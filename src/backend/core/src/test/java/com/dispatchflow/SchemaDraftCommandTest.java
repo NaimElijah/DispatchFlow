@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.planning.application.port.out.LiveUpdates;
 import com.dispatchflow.planning.application.service.plan.OpenPlan;
-import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -62,11 +61,7 @@ class SchemaDraftCommandTest {
                         .hasSingleBean(EntityManagerFactory.class)
                         .doesNotHaveBean(OpenPlan.class)
                         .doesNotHaveBean(LiveUpdates.class)
-                        .doesNotHaveBean(DatabaseSessionGuard.class)
-                        // Hikari starts its pool on the first getConnection that reaches a server.
-                        .satisfies(started -> assertThat(
-                                        started.getBean(HikariDataSource.class).getHikariPoolMXBean())
-                                .isNull()));
+                        .doesNotHaveBean(DatabaseSessionGuard.class));
     }
 
     /**
@@ -85,7 +80,11 @@ class SchemaDraftCommandTest {
                 .withPropertyValues(
                         "spring.profiles.active=" + SchemaDraftCommand.PROFILE,
                         DRAFT_TARGET + folder.resolve("schema-draft.sql"))
-                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(EntityManagerFactory.class));
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(EntityManagerFactory.class);
+                    // The count proves something only if Hibernate's data source is the counting one.
+                    assertThat(context.getBean(DataSource.class)).isInstanceOf(DelegatingDataSource.class);
+                });
 
         assertThat(asked).hasValue(0);
     }

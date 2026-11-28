@@ -271,6 +271,8 @@ class CallRetryTest {
 
         assertThat(auditLog.refusals)
                 .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE, List.of()));
+        // Listed as naming nothing, it is no bug: only an unlisted aggregate logs an ERROR.
+        assertThat(logs.at(Level.ERROR)).isEmpty();
     }
 
     /** A failed lock wait carries no record, so its 503's record names none. */
