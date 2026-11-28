@@ -65,7 +65,7 @@ Decided on 28 November 2026.
 1. **The client guards the request it sends, not the options it was given.**
    - `createCoreClient` wraps the app's fetch, which openapi-fetch calls last, with the final
      `Request`. The wrapper checks a copy, whose URL is the one sent, made with
-     `redirect: 'error'`, since the contract has no redirect:
+     `redirect: 'error'`, since the contract has no redirect, and keeping the call's referrer:
      - it refuses, before anything is sent, a request whose URL is not under the origin's
        `/api/v1/`, whose path holds a `;`, which Tomcat strips before it resolves `..`, or that is
        `no-cors`, which a browser sends without `X-App`;
@@ -75,15 +75,17 @@ Decided on 28 November 2026.
        `Accept`. It appends `application/problem+json` to a call's own `Accept`, such as `text/csv`
        for a file, so a refusal still reads as a problem.
    - The middleware still refuses a call's own base URL, fetch or path serializer, since a call's
-     own fetch would replace the wrapper. It also refuses a path whose `{name}` has no value.
-   - The path serializer refuses a value that would move the call: a dot segment, an empty value,
-     `undefined`, `null`, an object or a list.
+     own fetch would replace the wrapper.
+   - The middleware and the path serializer refuse a path whose `{name}` has no value, or a value
+     that would move the call: a dot segment, an empty value, `undefined`, `null`, an object or a
+     list. The middleware reads each value as openapi-fetch does, inherited keys included.
    - The web app's lint refuses a `coreClient` call whose path isn't a string literal, so no path
      is built from input. That is the one move the URL check can't see, as from
      `/plans/../orders/1/cancel` to another operation under `/api/v1/`. The rule matches calls on
      `coreClient` by name, so an alias of it gets past, and review catches that.
-   - `CoreClient` is openapi-fetch's client without `use` and `eject`. The type only keeps honest
-     code from reaching for them: the wrapper is the guarantee.
+   - `CoreClient` is openapi-fetch's client without `use`, `eject` and `request`, whose path the
+     literal-path rule can't see. The type only keeps honest code from reaching for them: the
+     wrapper is the guarantee.
    - The URL check relies on the platform's `Request` resolving the URL, as browsers and Node do.
      The phone app checks its own when it takes the package ([ADR-161]'s trigger).
    - **What this amends:**
@@ -95,7 +97,8 @@ Decided on 28 November 2026.
      - a catch-all block, which comes first, applies every import rule to every file under
        `src/`, the rule that keeps the app modules out of reach included;
      - the five senders above join the list;
-     - a test fails on any source file the lint can't read, such as a `.mts` or a `.jsx`.
+     - a test fails on any source file the lint can't read, such as a `.mts` or a `.jsx`, in a
+       dot-folder too.
    - **What it can't see:** `Reflect.get`, a computed name and `import()`. The content security
      policy's `connect-src` ([ADR-069]) is what limits where a request goes.
    - This extends [ADR-161] decision 5.
@@ -148,9 +151,9 @@ Decided on 28 November 2026.
      first connection, and sets the level only where they differ.
    - **The test:** the integration tests' database runs with REPEATABLE READ as its default, so
      the test fails if the pin goes.
-   - **The lock order:** a transaction takes its advisory locks before any row lock of the records
-     they guard, and takes two or more in one fixed order, by key text, so transactions wait their
-     turn and never deadlock. `docs/architecture/data-model.md` states the rule.
+   - **The lock order:** a transaction takes its advisory lock before any row lock of the records
+     it guards, so it never deadlocks over an advisory lock. One that takes two keys takes them in
+     one fixed order, by key text. `docs/architecture/data-model.md` states the rule.
    - This extends [ADR-127] decision 9.
 7. **Dependabot sends the generator alone, and names only what a manifest names.**
    - The Maven group excludes `openapi-generator-maven-plugin`, so each release comes as a pull

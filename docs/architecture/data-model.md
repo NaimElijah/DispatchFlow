@@ -124,9 +124,9 @@ Every table is one of four kinds, and its kind decides its key.
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
   waited only under READ COMMITTED, so every connection pins that level in its login options,
-  which no role's or database's setting overrides. A transaction takes its advisory locks before
-  any row lock of the records they guard, and takes two or more in one fixed order, by key text,
-  so transactions wait their turn and never deadlock ([ADR-162][ADR-162]).
+  which no role's or database's setting overrides. A transaction takes its advisory lock before
+  any row lock of the records it guards, so it never deadlocks over an advisory lock. One that
+  takes two keys takes them in one fixed order, by key text; none does yet ([ADR-162][ADR-162]).
 
 ### Choices worth knowing
 
