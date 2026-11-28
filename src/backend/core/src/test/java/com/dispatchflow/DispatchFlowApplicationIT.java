@@ -104,6 +104,22 @@ class DispatchFlowApplicationIT {
      * only the login's own startup option keeps the session at {@code READ COMMITTED}: it outranks
      * every role, database and file setting, which a later {@code ALTER} could change.
      */
+    /**
+     * The tests' init script ran, so the isolation test below meets a database whose default
+     * differs from the pin; a moved or renamed script would otherwise leave it passing for nothing.
+     */
+    @Test
+    void GivenTheTestsDatabase_WhenItsOwnSettingsAreRead_ThenItDefaultsToRepeatableRead() {
+        String settings = jdbc.sql("""
+                        SELECT pg_catalog.array_to_string(s.setconfig, ',')
+                        FROM pg_catalog.pg_db_role_setting s
+                        JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase
+                        WHERE d.datname = pg_catalog.current_database() AND s.setrole = 0
+                        """).query(String.class).single();
+
+        assertThat(settings).contains("default_transaction_isolation=repeatable read");
+    }
+
     @Test
     void GivenADatabaseThatDefaultsToRepeatableRead_WhenTheCoresPoolOpensATransaction_ThenReadCommittedFromTheLogin() {
         Map<String, Object> isolation =

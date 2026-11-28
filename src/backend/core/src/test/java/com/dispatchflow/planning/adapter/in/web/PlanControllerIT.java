@@ -486,6 +486,7 @@ class PlanControllerIT {
         CompletableFuture<Void> laneLocked = new CompletableFuture<>();
         CompletableFuture<Void> goOn = new CompletableFuture<>();
         ExecutorService threads = Executors.newFixedThreadPool(2);
+        boolean passed = false;
         try {
             CompletableFuture<Void> first = CompletableFuture.runAsync(
                     () -> transactions.inTransaction(() -> {
@@ -517,13 +518,16 @@ class PlanControllerIT {
             assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
             assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
             assertThat(jobsOf(plan)).isEqualTo(1);
+            passed = true;
         } finally {
             // Ends a holder still waiting, so its transaction rolls back and lets the lock go, and
             // waits for the call too, so it can't queue a job once the next test has emptied the lane.
             threads.shutdownNow();
-            assertThat(threads.awaitTermination(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS))
-                    .as("both threads ended")
-                    .isTrue();
+            boolean ended = threads.awaitTermination(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            // Asserted only after a passing test, so it never replaces the test's own failure.
+            if (passed) {
+                assertThat(ended).as("both threads ended").isTrue();
+            }
         }
     }
 
