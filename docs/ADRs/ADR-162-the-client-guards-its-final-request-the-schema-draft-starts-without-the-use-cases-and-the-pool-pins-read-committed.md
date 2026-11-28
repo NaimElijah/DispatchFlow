@@ -80,7 +80,8 @@ Decided on 28 November 2026.
      `undefined`, `null`, an object or a list.
    - The web app's lint refuses a `coreClient` call whose path isn't a string literal, so no path
      is built from input. That is the one move the URL check can't see, as from
-     `/plans/../orders/1/cancel` to another operation under `/api/v1/`.
+     `/plans/../orders/1/cancel` to another operation under `/api/v1/`. The rule matches calls on
+     `coreClient` by name, so an alias of it gets past, and review catches that.
    - `CoreClient` is openapi-fetch's client without `use` and `eject`. The type only keeps honest
      code from reaching for them: the wrapper is the guarantee.
    - The URL check relies on the platform's `Request` resolving the URL, as browsers and Node do.
