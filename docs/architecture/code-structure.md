@@ -309,6 +309,9 @@ src/backend/core/
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, and V0_2, app's grants on them (migration
                                    versions V0_* are reserved for tests)
+    postgres-test-initdb/          isolation-default.sql, which makes the test database default
+                                   to REPEATABLE READ, so the login's READ COMMITTED is what
+                                   holds (ADR-162)
 ```
 
 The shared kernel exists
