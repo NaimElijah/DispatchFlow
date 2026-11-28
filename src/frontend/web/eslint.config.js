@@ -67,8 +67,22 @@ const CORE_CLIENT_FILE = 'src/lib/coreClient.ts'
 const SERVER_MESSAGE =
   "Call the core through lib/coreClient.ts's coreClient, which @dispatchflow/api-client builds (ADR-161)."
 
-/** What the browser sends a request with, but for `navigator.sendBeacon`, a method. */
-const SENDERS = ['fetch', 'XMLHttpRequest', 'EventSource', 'WebSocket']
+/**
+ * What the browser sends a request with, or loads a script from that can send one, but for
+ * `navigator.sendBeacon`, a method. What a lint can't see, such as `Reflect.get(window, 'fetch')`,
+ * a computed property or `import()`, is the Content Security Policy's to refuse (ADR-162).
+ */
+const SENDERS = [
+  'fetch',
+  'fetchLater',
+  'XMLHttpRequest',
+  'EventSource',
+  'WebSocket',
+  'WebTransport',
+  'RTCPeerConnection',
+  'Worker',
+  'SharedWorker',
+]
 
 const toTestCode = {
   regex: '(^|/)test(/|$)',
@@ -125,6 +139,13 @@ export default defineConfig([
       ],
     },
   },
+  // Every other file of the app, such as one in a folder that doesn't exist yet. Each block below
+  // replaces it for the files it names.
+  restrict(
+    ['src/**/*.{ts,tsx}'],
+    [toTestCode, toDayjs, toZod, toFetchFromCore],
+    ['src/test/**', CORE_CLIENT_FILE],
+  ),
   ...FEATURES.map((feature) =>
     restrict(
       [`src/features/${feature}/**`],
@@ -163,9 +184,9 @@ export default defineConfig([
     [CORE_CLIENT_FILE],
     [toAppModules, toTestCode, toDayjs, toZod, toFolders(['features', 'routes', 'components'])],
   ),
-  restrict(['src/*.{ts,tsx}'], [toDayjs, toZod, toFetchFromCore], [DAYJS_LOCALE_FILE]),
+  restrict(['src/*.{ts,tsx}'], [toTestCode, toDayjs, toZod, toFetchFromCore], [DAYJS_LOCALE_FILE]),
   // The one file that may load Day.js still takes Zod only from @dispatchflow/schemas.
-  restrict([DAYJS_LOCALE_FILE], [toZod, toFetchFromCore]),
+  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toFetchFromCore]),
   // The tests' own helpers, which no other block covers; the test files themselves stay free.
   restrict(['src/test/**'], [toDayjs, toZod]),
 ])

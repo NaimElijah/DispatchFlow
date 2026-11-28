@@ -27,6 +27,13 @@ const SENDS = {
   'navigator.sendBeacon': "export const sent = navigator.sendBeacon('/api/v1/plans')\n",
   'window.navigator.sendBeacon':
     "export const sent = window.navigator.sendBeacon('/api/v1/plans')\n",
+  Worker: "export const worker = new Worker('/api/v1/plans')\n",
+  'window.Worker': "export const worker = new window.Worker('/api/v1/plans')\n",
+  SharedWorker: "export const worker = new SharedWorker('/api/v1/plans')\n",
+  WebTransport: "export const transport = new WebTransport('https://core.test/api/v1/plans')\n",
+  RTCPeerConnection: 'export const peer = new RTCPeerConnection({ iceServers: [] })\n',
+  fetchLater: "export const later = fetchLater('/api/v1/plans')\n",
+  'window.fetchLater': "export const later = window.fetchLater('/api/v1/plans')\n",
 }
 
 test.each(
@@ -71,6 +78,7 @@ test.each([
   ['src/components/form/useSchemaForm.ts', '../../lib/coreCalls.ts'],
   ['src/lib/versionedSave.ts', './coreCalls.ts'],
   ['src/main.tsx', './lib/coreCalls.ts'],
+  ['src/hooks/useThing.ts', '../lib/coreCalls.ts'],
 ])(
   'GivenAFileAt_%s_WhenItImportsFetchFromCoreFrom_%s_ThenLintRefusesTheImport',
   async (filePath, specifier) => {
@@ -83,6 +91,7 @@ test.each([
   ['src/lib/coreClient.ts', './coreCalls.ts'],
   ['src/lib/coreCalls.test.ts', './coreCalls.ts'],
   ['src/test/sendJson.ts', '../lib/coreCalls.ts'],
+  ['src/hooks/useThing.test.ts', '../lib/coreCalls.ts'],
 ])(
   'GivenAFileAt_%s_WhenItImportsFetchFromCoreFrom_%s_ThenLintAllowsTheImport',
   async (filePath, specifier) => {

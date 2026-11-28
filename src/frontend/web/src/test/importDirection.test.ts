@@ -31,6 +31,12 @@ test.each([
   ['src/main.tsx', 'zod'],
   ['src/test/ExampleForm.tsx', 'zod'],
   ['src/DatesLanguage.tsx', 'zod'],
+  ['src/App.tsx', './test/sendJson.ts'],
+  ['src/main.tsx', './test/renderApp.tsx'],
+  ['src/DatesLanguage.tsx', './test/sendJson.ts'],
+  ['src/hooks/useThing.ts', '../test/sendJson.ts'],
+  ['src/hooks/useThing.ts', 'dayjs'],
+  ['src/hooks/useThing.ts', 'zod'],
 ])(
   'GivenAFileAt_%s_WhenItImports_%s_ThenLintRefusesTheImport',
   async (filePath, specifier) => {
@@ -52,6 +58,8 @@ test.each([
   ['src/components/form/fields/DateField.test.tsx', 'dayjs'],
   ['src/components/form/planProblem.ts', '@dispatchflow/schemas'],
   ['src/components/form/SchemaForm.test.tsx', 'zod'],
+  ['src/hooks/useThing.test.ts', '../test/renderApp.tsx'],
+  ['src/hooks/useThing.ts', '../lib/coreClient.ts'],
 ])(
   'GivenAFileAt_%s_WhenItImports_%s_ThenLintAllowsTheImport',
   async (filePath, specifier) => {
