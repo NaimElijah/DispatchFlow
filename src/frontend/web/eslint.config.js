@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { reactVite, typeChecked } from '@dispatchflow/eslint-config'
+import { htmlSinks, reactVite, typeChecked } from '@dispatchflow/eslint-config'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 /** The modules directly under `src/` that assemble the app: nothing below them imports them. */
@@ -84,6 +84,17 @@ const SENDERS = [
   'SharedWorker',
 ]
 
+/**
+ * A call of the one client whose path isn't the contract's, written out: one built from input,
+ * or cast from another string, can reach another operation under `/api/v1`, such as
+ * `/plans/../orders/1/cancel`, which the client's URL check can't tell from its own (ADR-162).
+ */
+const literalCorePath = {
+  selector: "CallExpression[callee.object.name='coreClient'][arguments.0.type!='Literal']",
+  message:
+    "Write a coreClient call's path as the contract's own string literal: a path built from input can reach another operation (ADR-162).",
+}
+
 const toTestCode = {
   regex: '(^|/)test(/|$)',
   message: 'Test code stays out of the app: only a test file imports src/test/ (ADR-144).',
@@ -143,9 +154,14 @@ export default defineConfig([
   // replaces it for the files it names.
   restrict(
     ['src/**/*.{ts,tsx}'],
-    [toTestCode, toDayjs, toZod, toFetchFromCore],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore],
     ['src/test/**', CORE_CLIENT_FILE],
   ),
+  // reactVite's HTML sinks stay: no-restricted-syntax takes one list, and this one replaces it.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...htmlSinks, literalCorePath] },
+  },
   ...FEATURES.map((feature) =>
     restrict(
       [`src/features/${feature}/**`],

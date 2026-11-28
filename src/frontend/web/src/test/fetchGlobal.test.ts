@@ -99,3 +99,38 @@ test.each([
   },
   LINT_TIMEOUT,
 )
+
+// A path the URL check can't see: one built from input reaches another operation under /api/v1,
+// such as `/plans/../orders/1/cancel` (ADR-162).
+
+/** Lints a call of coreClient as if it sat in a feature's page, and says whether it was refused. */
+async function isPathRefused(call: string): Promise<boolean> {
+  const messages = await lintAs(
+    `import { coreClient } from '../../lib/coreClient.ts'\nexport const call = (path: string) => ${call}\n`,
+    'src/features/planning/PlanPage.tsx',
+  )
+  return messages.some(
+    (message) => message.ruleId === 'no-restricted-syntax' && /coreClient/.test(message.message),
+  )
+}
+
+test.each([
+  ['a path from a variable', 'coreClient.POST(path as "/plans", { body: { date: "x" } })'],
+  ['a template literal', 'coreClient.POST(`/plans/${path}/solves` as "/plans/{planId}/solves")'],
+  ['a literal cast to another path', 'coreClient.POST("/plans/../orders/1" as "/plans")'],
+  ['a computed method', 'coreClient["POST"](path as "/plans")'],
+])(
+  'GivenACoreClientCallWith_%s_WhenLinted_ThenLintRefusesIt',
+  async (_form, call) => {
+    expect(await isPathRefused(call)).toBe(true)
+  },
+  LINT_TIMEOUT,
+)
+
+test(
+  'GivenACoreClientCallWithTheContractsPathAsALiteral_WhenLinted_ThenLintAllowsIt',
+  async () => {
+    expect(await isPathRefused('coreClient.POST("/plans", { body: { date: path } })')).toBe(false)
+  },
+  LINT_TIMEOUT,
+)
