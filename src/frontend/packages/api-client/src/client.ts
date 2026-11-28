@@ -42,7 +42,8 @@ export type AppName = 'web' | 'phone'
 /**
  * A client of the client API, typed by the contract's operations: openapi-fetch's own client, so
  * a call reads `{ data, error, response }`, without `use` and `eject`, which would let one feature
- * change every other feature's calls. The type only keeps honest code from reaching for them: the
+ * change every other feature's calls, and without `request`, which takes its path as its second
+ * argument, out of the web app's literal-path lint. The type only keeps honest code from them: the
  * guarantee is the fetch the client wraps (ADR-162), which refuses, before anything is sent, a call
  * whose final URL is not under the origin's `/api/v1/`, whatever a call's own middleware or
  * `Request` did; {@link createCoreClient} lists what else a call is refused for. That check relies
@@ -56,7 +57,7 @@ export type AppName = 'web' | 'phone'
  * A success that isn't JSON throws openapi-fetch's bare `SyntaxError`, unless the app's fetch
  * rejects it first, as the web app's `fetchFromCore` does.
  */
-export type CoreClient = Omit<Client<paths>, 'use' | 'eject'>
+export type CoreClient = Omit<Client<paths>, 'use' | 'eject' | 'request'>
 
 /** What {@link createCoreClient} needs from the app that calls the core. */
 export interface CoreClientOptions {
@@ -88,7 +89,9 @@ export interface CoreClientOptions {
  * call's own middleware, its own `Request` or a path built by interpolation did is checked there.
  * The check relies on the platform's `Request` resolving the URL, as browsers and undici do; a
  * phone app's polyfill must be checked when the phone app takes this package (ADR-161). A call's
- * own `onError` middleware can answer in place of a refusal, but nothing is sent either way.
+ * own `onError` middleware can answer in place of a refusal, but nothing is sent either way. The
+ * wrapper checks and sends a copy of the `Request`, which keeps the call's `referrer` and
+ * `referrerPolicy`.
  *
  * @param options the app's origin, fetch, name and release
  * @returns the client
@@ -105,8 +108,9 @@ export interface CoreClientOptions {
  *     - when it brings its own `baseUrl`, `fetch` or `pathSerializer`, which openapi-fetch would
  *       take over the client's.
  *     An answer that redirects rejects as the given fetch rejects a failed request: the web app's
- *     `fetchFromCore` as a `network` `RequestError`. A success that isn't JSON rejects with openapi-fetch's bare `SyntaxError`, unless the app's
- *     fetch rejects it first, as the web app's `fetchFromCore` does.
+ *     `fetchFromCore` as a `network` `RequestError`. A success that isn't JSON rejects with
+ *     openapi-fetch's bare `SyntaxError`, unless the app's fetch rejects it first, as the web app's
+ *     `fetchFromCore` does.
  */
 export function createCoreClient(options: CoreClientOptions): CoreClient {
   if (!isOrigin(options.origin)) {
@@ -136,7 +140,9 @@ function isOrigin(text: string): boolean {
  *
  * It checks and sends a copy: the copy's `url` is the one fetch sends to, where a subclass of
  * `Request` could override the getter, and an object that is no `Request` would be sent to what
- * its `toString` says. The copy never follows a redirect, whose target nothing here would check.
+ * its `toString` says. The copy never follows a redirect, whose target nothing here would check,
+ * and keeps the call's `referrer` and `referrerPolicy`, which a `Request` built with an init would
+ * otherwise reset to the defaults.
  *
  * @param apiRoot the URL every call must sit under, ending in `/`
  * @param options the app's fetch, name and release
@@ -146,7 +152,11 @@ function guardedFetch(
   { fetch, app, version }: CoreClientOptions,
 ): (input: Request) => Promise<Response> {
   return async (input) => {
-    const request = new Request(input, { redirect: 'error' })
+    const request = new Request(input, {
+      redirect: 'error',
+      referrer: input.referrer,
+      referrerPolicy: input.referrerPolicy,
+    })
     if (!request.url.startsWith(apiRoot)) {
       throw new Error(`A call must stay under ${apiRoot}, not go to ${request.url}`)
     }
@@ -176,30 +186,36 @@ function acceptingTheProblem(accept: string): string {
 }
 
 /**
- * openapi-fetch's own path serializer, after refusing a value that would move the call or leave a
- * hole in it: a dot segment, `undefined` or `null`, for which openapi-fetch leaves the literal
- * `{name}` in the path, or an object or a list, whose keys and items it writes in as they are.
+ * Refuses a path value that would move the call or leave a hole in it: a dot segment or an empty
+ * value, `undefined` or `null`, for which openapi-fetch leaves the literal `{name}` in the path, or
+ * an object or a list, whose keys and items it writes in as they are.
  */
+function refuseUnsafePathValue(name: string, value: unknown): void {
+  if (value === undefined || value === null) {
+    throw new Error(`The path value ${name} may not be ${String(value)}`)
+  }
+  if (typeof value === 'object') {
+    throw new Error(`The path value ${name} may not be an object or a list`)
+  }
+  if (DOT_SEGMENTS.has(String(value))) {
+    throw new Error(`The path value ${name} may not be '${String(value)}'`)
+  }
+}
+
+/** openapi-fetch's own path serializer, after refusing each unsafe value the call lists. */
 const refusingUnsafePathValues: PathSerializer = (pathname, pathParams) => {
   for (const [name, value] of Object.entries(pathParams)) {
-    if (value === undefined || value === null) {
-      throw new Error(`The path value ${name} may not be ${String(value)}`)
-    }
-    if (typeof value === 'object') {
-      throw new Error(`The path value ${name} may not be an object or a list`)
-    }
-    if (DOT_SEGMENTS.has(String(value))) {
-      throw new Error(`The path value ${name} may not be '${String(value)}'`)
-    }
+    refuseUnsafePathValue(name, value)
   }
   return defaultPathSerializer(pathname, pathParams)
 }
 
 /**
  * Refuses a call that brought its own base URL, fetch or path serializer, which openapi-fetch takes
- * over the client's: its own fetch would also replace the guarded one. Refuses too a call that
- * leaves a placeholder of its path with no value: openapi-fetch runs the path serializer only over
- * the values given, and leaves the literal `{name}` in the path.
+ * over the client's: its own fetch would also replace the guarded one. Refuses too a call whose
+ * path's placeholder has no value or an unsafe one, read as openapi-fetch reads it, `path[name]`:
+ * the serializer sees only the values the call lists as its own, enumerable keys, and openapi-fetch
+ * fills the path from inherited and hidden keys too, or leaves the literal `{name}` for none.
  *
  * @param baseUrl the client's base URL
  * @param fetchWithin the guarded fetch the client hands openapi-fetch
@@ -218,10 +234,7 @@ function refusingReplacedOptions(
         throw new Error("A call may not replace the client's base URL, fetch or path serializer")
       }
       for (const name of placeholdersOf(schemaPath)) {
-        const value = params.path?.[name]
-        if (value === undefined || value === null) {
-          throw new Error(`The path value ${name} is missing`)
-        }
+        refuseUnsafePathValue(name, params.path?.[name])
       }
     },
   }
