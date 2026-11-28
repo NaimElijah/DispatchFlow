@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class RequestSolveChange {
 
-    private static final String KIND = "Plan";
+    private static final String KIND = Plan.class.getSimpleName();
 
     private final PlanRepository plans;
     private final SolveJobRepository jobs;
