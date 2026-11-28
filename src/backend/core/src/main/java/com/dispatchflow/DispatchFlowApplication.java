@@ -1,6 +1,8 @@
 package com.dispatchflow;
 
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -16,6 +18,9 @@ public class DispatchFlowApplication {
     /** How Spring Boot tells an option from a bare argument, which it ignores. */
     private static final String OPTION_PREFIX = "--";
 
+    /** The commands the jar runs in the core's place, each only as the first argument. */
+    private static final Set<String> COMMANDS = Set.of(MigrateCommand.NAME, SchemaDraftCommand.NAME);
+
     /**
      * Starts the core backend, or, when the first argument is {@value MigrateCommand#NAME}, applies
      * the pending migrations and returns ({@link MigrateCommand}), or, when it is {@value
@@ -23,7 +28,8 @@ public class DispatchFlowApplication {
      *
      * @param args command-line arguments, passed on to Spring Boot, the command's name left out
      * @throws IllegalArgumentException when an argument isn't a {@code --} option, but for a first
-     *     {@value MigrateCommand#NAME} or {@value SchemaDraftCommand#NAME}, or is {@code --migrate}:
+     *     {@value MigrateCommand#NAME} or {@value SchemaDraftCommand#NAME}, or is either command
+     *     written as an option, such as {@code --migrate}:
      *     Spring Boot would ignore it, so a misplaced or misspelt command would start the whole core in
      *     the migrate step's place, holding the owner's credential, and never exit (ADR-146)
      */
@@ -44,12 +50,12 @@ public class DispatchFlowApplication {
         SpringApplication.run(DispatchFlowApplication.class, args);
     }
 
-    /** A bare word, which the core never reads, or the command written as an option. */
+    /** A bare word, which the core never reads, or a command written as an option. */
     private static boolean isNoOptionOfTheCore(String argument) {
         if (!argument.startsWith(OPTION_PREFIX)) {
             return true;
         }
         String name = argument.substring(OPTION_PREFIX.length()).split("=", 2)[0];
-        return name.strip().equalsIgnoreCase(MigrateCommand.NAME);
+        return COMMANDS.contains(name.strip().toLowerCase(Locale.ROOT));
     }
 }
