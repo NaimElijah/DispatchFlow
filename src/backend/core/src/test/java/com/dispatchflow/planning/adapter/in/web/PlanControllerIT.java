@@ -4,13 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
+import com.dispatchflow.TestActors;
+import com.dispatchflow.Transactions;
+import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
+import com.dispatchflow.planning.application.service.plan.RequestSolveChange;
+import com.dispatchflow.planning.domain.plan.LaneCapacity;
+import com.dispatchflow.planning.events.Lane;
+import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.Version;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
+import java.time.Duration;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +62,22 @@ class PlanControllerIT {
     private static final String TRACE_OF_THE_OPENING = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
     private static final String NO_PLAN = "0194d6f0-0000-7000-8000-00000000dead";
     private static final long QUEUED_KEYS = 0x0194d6f0_0000_7000L;
-    private static final ZoneId ISRAEL = ZoneId.of("Asia/Jerusalem");
+    /** Where the race test's planted jobs start among {@link #QUEUED_KEYS}, past the full lane's five. */
+    private static final long RACE_KEYS = 10;
+    /** A date always past, whatever today the core's real clock reads. */
+    private static final LocalDate A_PAST_DATE = LocalDate.of(2020, 1, 1);
+
     private static final String PLANS = "/api/v1/plans";
+    /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
+    private static final String APPS_ACCEPT =
+            MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
+
+    private static final String X_APP = "X-App";
+    private static final String X_APP_VERSION = "X-App-Version";
+    private static final String A_RELEASE = "1.4.0";
+    /** The longest a step of the race test waits for another thread, or for the lock's waiter. */
+    private static final Duration RACE_WAIT = Duration.ofSeconds(20);
+
     private static final String NO_STORE_NO_TRANSFORM = "no-store, no-transform";
     private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -57,6 +87,19 @@ class PlanControllerIT {
     @Autowired
     @DatabaseOwner
     private JdbcClient owner;
+
+    /** The core's own pool, connected as {@code app}, which sees the state of {@code app}'s sessions. */
+    @Autowired
+    private JdbcClient app;
+
+    @Autowired
+    private Transactions transactions;
+
+    @Autowired
+    private SolveJobRepository jobs;
+
+    @Autowired
+    private RequestSolveChange requestSolveChange;
 
     @BeforeEach
     void emptyTheDailyLaneFirst() {
@@ -86,13 +129,11 @@ class PlanControllerIT {
 
     @Test
     void GivenAPastDate_WhenOpenPlan_Then422DateInPast() {
-        LocalDate yesterday = LocalDate.now(ISRAEL).minusDays(1);
-
-        MvcTestResult result = open(yesterday);
+        MvcTestResult result = open(A_PAST_DATE);
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("DATE_IN_PAST");
-        assertThat(result).bodyJson().extractingPath("$.params.date").asString().isEqualTo(yesterday.toString());
+        assertThat(result).bodyJson().extractingPath("$.params.date").asString().isEqualTo(A_PAST_DATE.toString());
     }
 
     @Test
@@ -194,6 +235,37 @@ class PlanControllerIT {
                 .containsEntry("record_id", UUID.fromString(plan));
     }
 
+    /** A client that names itself in both headers is named in the record (ADR-082, ADR-110). */
+    @Test
+    void GivenXAppWebAndARelease_WhenOpenPlan_ThenTheRecordNamesTheClient() {
+        MvcTestResult result = openAs(dateOf(60), List.of("web"), List.of(A_RELEASE));
+
+        assertThat(clientRecordedFor(planIdOf(result)))
+                .containsEntry("app", "WEB")
+                .containsEntry("app_version", A_RELEASE);
+    }
+
+    /** Each case opens its plan on a date of its own, so no case meets another's plan. */
+    static Stream<Arguments> clientsTheRecordLeavesOut() {
+        return Stream.of(
+                Arguments.of("an app spelt otherwise", List.of("WEB"), List.of(A_RELEASE), 61),
+                Arguments.of("a release of two numbers", List.of("web"), List.of("1.4"), 62),
+                Arguments.of("two X-App lines", List.of("web", "web"), List.of(A_RELEASE), 63));
+    }
+
+    /** A client the headers don't name exactly is left out of the record, and never refused (ADR-110). */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("clientsTheRecordLeavesOut")
+    void GivenAnUnknownXAppOrAMalformedRelease_WhenOpenPlan_Then201AndTheRecordNamesNoClient(
+            String what, List<String> apps, List<String> releases, int day) {
+        MvcTestResult result = openAs(dateOf(day), apps, releases);
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(clientRecordedFor(planIdOf(result)))
+                .containsEntry("app", null)
+                .containsEntry("app_version", null);
+    }
+
     // --- requestSolve
 
     /** #161 step 9: a call from the stand-in Dispatcher reaches the use case behind the interface. */
@@ -250,6 +322,9 @@ class PlanControllerIT {
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
         assertThat(result).bodyJson().extractingPath("$.params.id").asString().isEqualTo(plan);
         assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
+        // The race's one refused record names the plan whose version moved (NFR-93, ADR-162).
+        assertThat(namedRecords(traceIdOf(result)))
+                .containsExactly(Map.of("kind", "PLAN", "record_id", UUID.fromString(plan)));
     }
 
     @Test
@@ -282,7 +357,9 @@ class PlanControllerIT {
                 Arguments.of("a weak tag", "W/\"0\"", 31),
                 Arguments.of("a list", "\"0\", \"1\"", 32),
                 Arguments.of("a bare version", "0", 33),
-                Arguments.of("a leading zero", "\"00\"", 34));
+                Arguments.of("a leading zero", "\"00\"", 34),
+                // Nineteen digits could pass Long.MAX_VALUE, so the pattern stops at eighteen.
+                Arguments.of("nineteen digits", "\"1000000000000000000\"", 35));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -298,6 +375,18 @@ class PlanControllerIT {
                 .extractingPath("$.errors[0].code")
                 .asString()
                 .isEqualTo("WRONG_FORMAT");
+        assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
+    }
+
+    /** The largest version the pattern takes still reads as a version, one the plan isn't at. */
+    @Test
+    void GivenEighteenNinesAsIfMatch_WhenRequestSolve_Then412StaleVersion() {
+        String plan = planIdOf(open(dateOf(36)));
+
+        MvcTestResult result = solve(plan, "\"999999999999999999\"", "{}");
+
+        assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
+        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
         assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
     }
 
@@ -377,6 +466,51 @@ class PlanControllerIT {
         assertThat(jobsOf(plan)).isZero();
     }
 
+    /**
+     * Two requests for one plan, with room for one more job in the lane: one holds the lane's lock
+     * while the call waits for it, then queues its job and commits. The call then loads the plan
+     * the first saved, so it answers 412 {@code STALE_VERSION}, and not the full lane's 422 it
+     * would have met had it loaded the plan before the lock (BR-76, BR-112, ADR-162).
+     */
+    @Test
+    void GivenAnotherRequestHoldsTheLanesLock_WhenRequestSolveWaitsForIt_Then412StaleVersionAndOneJob()
+            throws Exception {
+        String plan = planIdOf(open(dateOf(70)));
+        for (long n = 1; n < LaneCapacity.QUEUE_LIMIT; n++) {
+            queueADailyJob(new UUID(QUEUED_KEYS, RACE_KEYS + n));
+        }
+        CompletableFuture<Void> laneLocked = new CompletableFuture<>();
+        CompletableFuture<Void> goOn = new CompletableFuture<>();
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = threads.submit(() -> transactions.inTransaction(() -> {
+                jobs.capacityUnderLock(Lane.DAILY);
+                laneLocked.complete(null);
+                waitFor(goOn);
+                requestSolveChange.apply(
+                        TestActors.dispatcher(),
+                        PlanId.of(UUID.fromString(plan)),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Version.of(0));
+            }));
+            waitFor(laneLocked);
+            Future<MvcTestResult> waiting = threads.submit(() -> solve(plan, "\"0\"", "{}"));
+            awaitOneSessionWaitingOnAnAdvisoryLock();
+            goOn.complete(null);
+            first.get(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+
+            MvcTestResult result = waiting.get(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+
+            assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
+            assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
+            assertThat(jobsOf(plan)).isEqualTo(1);
+        } finally {
+            // Ends a holder still waiting, so its transaction rolls back and lets the lock go.
+            threads.shutdownNow();
+        }
+    }
+
     /** The limit's own bounds pass both the contract's check and the domain's (FR-19). */
     @ParameterizedTest
     @CsvSource({"5, 40", "60, 41"})
@@ -400,8 +534,12 @@ class PlanControllerIT {
 
     // --- every answer
 
+    /**
+     * Every kind of answer, to the {@code Accept} both apps send: each is never stored, and is JSON
+     * or a problem, never a 406 (ADR-157, ADR-160 decision 4).
+     */
     @Test
-    void GivenAnyAnswer_WhenAnOperationIsCalled_ThenCacheControlIsNoStoreNoTransform() {
+    void GivenTheAppsAcceptAndAnyAnswer_WhenAnOperationIsCalled_ThenNoStoreNoTransformAndJsonOrAProblem() {
         String plan = planIdOf(open(dateOf(91)));
         List<MvcTestResult> answers = List.of(
                 open(dateOf(92)),
@@ -412,6 +550,7 @@ class PlanControllerIT {
                 mvc.post()
                         .uri(PLANS)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
+                        .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"" + dateOf(93) + "\"}")
                         .exchange());
@@ -422,23 +561,93 @@ class PlanControllerIT {
         assertThat(answers)
                 .allSatisfy(answer ->
                         assertThat(answer).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM));
+        assertThat(answers)
+                .extracting(PlanControllerIT::mediaTypeOf)
+                .containsExactly(
+                        MediaType.APPLICATION_JSON,
+                        MediaType.APPLICATION_PROBLEM_JSON,
+                        MediaType.APPLICATION_PROBLEM_JSON,
+                        MediaType.APPLICATION_PROBLEM_JSON,
+                        MediaType.APPLICATION_JSON,
+                        MediaType.APPLICATION_PROBLEM_JSON);
     }
 
+    /** Opens a date's plan as the apps call: with their {@code Accept}. */
     private MvcTestResult open(LocalDate date) {
         return mvc.post()
                 .uri(PLANS)
+                .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"date\":\"" + date + "\"}")
                 .exchange();
     }
 
+    /** Opens a date's plan, sending each of the given values as a line of its client header. */
+    private MvcTestResult openAs(LocalDate date, List<String> apps, List<String> releases) {
+        return mvc.post()
+                .uri(PLANS)
+                .header(X_APP, apps.toArray())
+                .header(X_APP_VERSION, releases.toArray())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"" + date + "\"}")
+                .exchange();
+    }
+
+    /** Requests a plan's solve as the apps call: with their {@code Accept}. */
     private MvcTestResult solve(String plan, String ifMatch, String body) {
         return mvc.post()
                 .uri(PLANS + "/" + plan + "/solves")
                 .header(HttpHeaders.IF_MATCH, ifMatch)
+                .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .exchange();
+    }
+
+    /** An answer's media type, its parameters, such as a charset, left out. */
+    private static MediaType mediaTypeOf(MvcTestResult answer) {
+        MediaType sent = MediaType.parseMediaType(answer.getResponse().getContentType());
+        return new MediaType(sent.getType(), sent.getSubtype());
+    }
+
+    /** The client the record of a plan's opening names: its {@code app} and {@code app_version}. */
+    private Map<String, Object> clientRecordedFor(String plan) {
+        return owner.sql("""
+                        SELECT r.app, r.app_version
+                        FROM audit.audit_record r JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
+                        WHERE r.operation = 'openPlan' AND n.record_id = ?
+                        """).param(UUID.fromString(plan)).query().singleRow();
+    }
+
+    /** Waits a bounded time, polling, until exactly one session waits for an advisory lock. */
+    private void awaitOneSessionWaitingOnAnAdvisoryLock() {
+        long deadline = System.nanoTime() + RACE_WAIT.toNanos();
+        while (sessionsWaitingOnAnAdvisoryLock() != 1) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("no session waited for the lane's lock within " + RACE_WAIT);
+            }
+            Thread.onSpinWait();
+        }
+    }
+
+    /** Each statement of the core's pool runs in a transaction of its own, so it reads the state afresh. */
+    private int sessionsWaitingOnAnAdvisoryLock() {
+        return app.sql("""
+                        SELECT count(*) FROM pg_catalog.pg_stat_activity
+                        WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'
+                        """).query(Integer.class).single();
+    }
+
+    /** Waits a bounded time for another thread's step. */
+    private static void waitFor(CompletableFuture<Void> step) {
+        try {
+            step.get(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("interrupted while waiting for the other thread", interrupted);
+        } catch (ExecutionException | TimeoutException failed) {
+            throw new AssertionError("the other thread's step never came", failed);
+        }
     }
 
     private static String planIdOf(MvcTestResult opened) {
@@ -478,6 +687,15 @@ class PlanControllerIT {
                 .param(traceId)
                 .query(String.class)
                 .list();
+    }
+
+    /** The records the call's audit records name, each as its kind and its ID. */
+    private List<Map<String, Object>> namedRecords(String traceId) {
+        return owner.sql("""
+                        SELECT n.kind, n.record_id
+                        FROM audit.audit_record r JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
+                        WHERE r.trace_id = ?
+                        """).param(traceId).query().listOfRows();
     }
 
     private void endEveryUnfinishedDailyJob() {

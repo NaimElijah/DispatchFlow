@@ -12,12 +12,14 @@ import java.util.Objects;
  * RouteOptimizer#solvers()}, which lists only FR-20's solvers, so the baseline's is refused too;
  * until it is built, {@code RequestSolve} offers OR-Tools alone and refuses any other name. It is
  * not a domain refusal, because only the optimizer knows its solvers, so it is no {@code
- * DomainError}: the web adapter answers it with 422 and {@link #code()}. The message names the
- * solver only.
+ * DomainError}. No web handler answers it yet, and none needs to: {@code PlanController} passes no
+ * solver, so no call over the API meets it. The operation that first passes a solver brings
+ * Planning's module handler, which answers it with 422 and {@link #code()}; until then it would
+ * answer 500 (ADR-162). The message names the solver only.
  */
 public final class SolverNotOffered extends RuntimeException implements ApplicationRefusal {
 
-    /** The stable code the web adapter answers with, beside the 422 status. */
+    /** The stable code that Planning's module handler is to answer with, beside the 422 status. */
     public static final String CODE = "SOLVER_NOT_OFFERED";
 
     private final SolverName solver;

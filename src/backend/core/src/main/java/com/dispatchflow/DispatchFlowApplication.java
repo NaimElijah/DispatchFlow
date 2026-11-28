@@ -18,23 +18,28 @@ public class DispatchFlowApplication {
 
     /**
      * Starts the core backend, or, when the first argument is {@value MigrateCommand#NAME}, applies
-     * the pending migrations and returns ({@link MigrateCommand}).
+     * the pending migrations and returns ({@link MigrateCommand}), or, when it is {@value
+     * SchemaDraftCommand#NAME}, writes the schema draft and returns ({@link SchemaDraftCommand}).
      *
      * @param args command-line arguments, passed on to Spring Boot, the command's name left out
      * @throws IllegalArgumentException when an argument isn't a {@code --} option, but for a first
-     *     {@value MigrateCommand#NAME}, or is {@code --migrate}: Spring Boot would ignore it, so a
-     *     misplaced or misspelt command would start the whole core in the migrate step's place, holding
-     *     the owner's credential, and never exit (ADR-146)
+     *     {@value MigrateCommand#NAME} or {@value SchemaDraftCommand#NAME}, or is {@code --migrate}:
+     *     Spring Boot would ignore it, so a misplaced or misspelt command would start the whole core in
+     *     the migrate step's place, holding the owner's credential, and never exit (ADR-146)
      */
     public static void main(String[] args) {
         if (args.length > 0 && MigrateCommand.NAME.equals(args[0])) {
             MigrateCommand.run(Arrays.copyOfRange(args, 1, args.length));
             return;
         }
+        if (args.length > 0 && SchemaDraftCommand.NAME.equals(args[0])) {
+            SchemaDraftCommand.run(Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         if (Arrays.stream(args).anyMatch(DispatchFlowApplication::isNoOptionOfTheCore)) {
             // The arguments stay out of the message: one of them may be a password.
-            throw new IllegalArgumentException("The core takes only --options, and " + MigrateCommand.NAME
-                    + " only as the first argument, spelt so");
+            throw new IllegalArgumentException("The core takes only --options, and " + MigrateCommand.NAME + " or "
+                    + SchemaDraftCommand.NAME + " only as the first argument, spelt so");
         }
         SpringApplication.run(DispatchFlowApplication.class, args);
     }

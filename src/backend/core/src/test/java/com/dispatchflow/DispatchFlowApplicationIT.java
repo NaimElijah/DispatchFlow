@@ -96,6 +96,20 @@ class DispatchFlowApplicationIT {
     }
 
     /**
+     * An advisory lock and the read after it, such as a lane's capacity, see what the lock's last
+     * holder committed only when each statement takes a fresh snapshot: under {@code REPEATABLE
+     * READ} the count would be stale, and a sixth daily job would queue (BR-112, ADR-162). The pool
+     * pins the level, so a server or a role whose default differs can't change it.
+     */
+    @Test
+    void GivenTheCoresPool_WhenAReadWriteTransactionAsksItsIsolation_ThenReadCommitted() {
+        String isolation = transactions.inTransaction(
+                () -> jdbc.sql("SHOW transaction_isolation").query(String.class).single());
+
+        assertThat(isolation).isEqualTo("read committed");
+    }
+
+    /**
      * A native query through the entity manager ends with JPA's {@code PessimisticLockException}; a
      * Spring Data query's ends with Spring's {@code PessimisticLockingFailureException}, which the
      * persistence tests show (ADR-136). The waiting
