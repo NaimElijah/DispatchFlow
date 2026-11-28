@@ -95,7 +95,7 @@ describe('isProblem against the generated types', () => {
     expectTypeOf<Problem['type']>().toEqualTypeOf<'about:blank'>()
   })
 
-  test('GivenTheGeneratedTypes_WhenTheirFieldsAreListed_ThenTheGuardChecksEachOne', () => {
+  test('GivenTheGeneratedTypes_WhenTheirKeysAreListed_ThenTheyAreExactlyTheOnesTheGuardKnows', () => {
     // A new optional field would pass the required keys above and narrow through isProblem
     // unchecked: check it in the guard, then list it here. `tsc -b` checks these; `vitest run`
     // doesn't.
