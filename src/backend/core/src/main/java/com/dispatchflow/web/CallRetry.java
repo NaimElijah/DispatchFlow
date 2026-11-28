@@ -1,6 +1,5 @@
 package com.dispatchflow.web;
 
-import com.dispatchflow.audit.application.api.AggregateRecords;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.audit.application.api.CallContext;
@@ -33,9 +32,10 @@ import org.springframework.stereotype.Component;
  * <p>A use case never audits a race: this writes the one record, after the answer is chosen and
  * before it is thrown. The record names the call's caller, as {@code web.security} built it for a
  * call under {@code /api} (NFR-93); any other handler is a server step's, with no user, session
- * or client. A {@code StaleVersion}'s record names the record whose version moved, as Audit's
- * {@link AggregateRecords} maps its aggregate, or nothing for an aggregate keyed by no record the
- * audit trail names; a failed lock wait carries no record, so its record names none (ADR-162).
+ * or client. A {@code StaleVersion}'s record names the record whose version moved, as {@link
+ * AggregateRecords} maps its aggregate, or nothing for an aggregate keyed by no record the audit
+ * trail names, or one the table misses, which it logs at ERROR; a failed lock wait carries no
+ * record, so its record names none (ADR-162).
  */
 @Component
 class CallRetry {
@@ -46,6 +46,7 @@ class CallRetry {
     private static final Logger log = LoggerFactory.getLogger(CallRetry.class);
     private static final String OPERATION = "operation";
     private static final String NEXT_TRY = "nextTry";
+    private static final String AGGREGATE = "aggregate";
 
     private final AuditLog auditLog;
     private final Clock clock;
@@ -75,8 +76,6 @@ class CallRetry {
      * @throws RaceAfterCommit when any race follows a read-write commit of the same try
      * @throws IllegalStateException when a race is to be audited but the MDC holds no trace ID,
      *     which means {@code TraceIdFilter} didn't run
-     * @throws IllegalArgumentException when a race's {@code StaleVersion} names an aggregate that
-     *     {@link AggregateRecords} doesn't list, with the race suppressed
      */
     @Nullable
     Object run(HttpServletRequest request, String operation, Call call) throws Exception {
@@ -117,12 +116,21 @@ class CallRetry {
         }
     }
 
-    /** The record a race names: a {@code StaleVersion}'s, if Audit's table maps its aggregate. */
+    /**
+     * The record a race names: a {@code StaleVersion}'s, if the table maps its aggregate. An
+     * aggregate the table doesn't list is a bug, logged at ERROR, but the race keeps its answer and
+     * its record, which then names nothing (NFR-93, ADR-162): an aggregate's name is no personal data.
+     */
     private static List<AuditedRecord> recordsOf(Exception answered) {
-        if (answered instanceof StaleVersion stale) {
-            return AggregateRecords.of(stale.kind(), stale.id()).stream().toList();
+        if (!(answered instanceof StaleVersion stale)) {
+            return List.of();
         }
-        return List.of();
+        if (!AggregateRecords.lists(stale.kind())) {
+            log.atError()
+                    .addKeyValue(AGGREGATE, stale.kind())
+                    .log("A race's aggregate is missing from the table of audited records, so its record names none");
+        }
+        return AggregateRecords.of(stale.kind(), stale.id()).stream().toList();
     }
 
     /**

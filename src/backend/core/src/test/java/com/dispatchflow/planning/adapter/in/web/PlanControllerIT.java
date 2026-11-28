@@ -471,6 +471,10 @@ class PlanControllerIT {
      * while the call waits for it, then queues its job and commits. The call then loads the plan
      * the first saved, so it answers 412 {@code STALE_VERSION}, and not the full lane's 422 it
      * would have met had it loaded the plan before the lock (BR-76, BR-112, ADR-162).
+     *
+     * <p>That proof holds while the first request commits within the call's {@code lock_timeout} of
+     * 2 seconds, as it does at once here. Past it, the call's wait fails, {@code CallRetry} runs it
+     * again, and the retry, which loads the plan under the lock, answers 412 too.
      */
     @Test
     void GivenAnotherRequestHoldsTheLanesLock_WhenRequestSolveWaitsForIt_Then412StaleVersionAndOneJob()
@@ -483,17 +487,25 @@ class PlanControllerIT {
         CompletableFuture<Void> goOn = new CompletableFuture<>();
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            Future<?> first = threads.submit(() -> transactions.inTransaction(() -> {
-                jobs.capacityUnderLock(Lane.DAILY);
-                laneLocked.complete(null);
-                waitFor(goOn);
-                requestSolveChange.apply(
-                        TestActors.dispatcher(),
-                        PlanId.of(UUID.fromString(plan)),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Version.of(0));
-            }));
+            CompletableFuture<Void> first = CompletableFuture.runAsync(
+                    () -> transactions.inTransaction(() -> {
+                        jobs.capacityUnderLock(Lane.DAILY);
+                        laneLocked.complete(null);
+                        waitFor(goOn);
+                        requestSolveChange.apply(
+                                TestActors.dispatcher(),
+                                PlanId.of(UUID.fromString(plan)),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Version.of(0));
+                    }),
+                    threads);
+            // A holder that fails before it holds the lane fails the test at once, with its cause.
+            first.whenComplete((ignored, failure) -> {
+                if (failure != null) {
+                    laneLocked.completeExceptionally(failure);
+                }
+            });
             waitFor(laneLocked);
             Future<MvcTestResult> waiting = threads.submit(() -> solve(plan, "\"0\"", "{}"));
             awaitOneSessionWaitingOnAnAdvisoryLock();
@@ -506,8 +518,12 @@ class PlanControllerIT {
             assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
             assertThat(jobsOf(plan)).isEqualTo(1);
         } finally {
-            // Ends a holder still waiting, so its transaction rolls back and lets the lock go.
+            // Ends a holder still waiting, so its transaction rolls back and lets the lock go, and
+            // waits for the call too, so it can't queue a job once the next test has emptied the lane.
             threads.shutdownNow();
+            assertThat(threads.awaitTermination(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS))
+                    .as("both threads ended")
+                    .isTrue();
         }
     }
 
@@ -646,7 +662,7 @@ class PlanControllerIT {
             Thread.currentThread().interrupt();
             throw new AssertionError("interrupted while waiting for the other thread", interrupted);
         } catch (ExecutionException | TimeoutException failed) {
-            throw new AssertionError("the other thread's step never came", failed);
+            throw new AssertionError("the other thread's step failed or never came", failed);
         }
     }
 

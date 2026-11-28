@@ -1,9 +1,10 @@
-package com.dispatchflow.audit.application.api;
+package com.dispatchflow.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.architecture.ProductionClasses;
+import com.dispatchflow.audit.application.api.AuditedKind;
+import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.shared.AggregateRoot;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AggregateRecordsTest {
 
     private static final UUID KEY = UUID.fromString("0190a5e2-7c3b-7def-8a12-3456789abcde");
+    private static final String UNLISTED = "NoSuchAggregate";
 
     /** Every aggregate root's entity name: the {@code @Entity} name, or the class's simple name. */
     private static List<String> aggregateRoots() {
@@ -41,6 +43,7 @@ class AggregateRecordsTest {
         return declared.isEmpty() ? root.getSimpleName() : declared;
     }
 
+    /** Lists, not sets, so a name listed twice, or both mapped and naming nothing, fails too. */
     @Test
     void GivenEveryAggregateRoot_WhenTheTableIsRead_ThenEachIsListedOnceAndNothingElse() {
         assertThat(aggregateRoots()).isNotEmpty();
@@ -68,19 +71,21 @@ class AggregateRecordsTest {
     })
     void GivenAnAggregateKeyedByARecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesThatRecord(
             String aggregate, AuditedKind kind) {
+        assertThat(AggregateRecords.lists(aggregate)).isTrue();
         assertThat(AggregateRecords.of(aggregate, KEY)).contains(new AuditedRecord(kind, KEY));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"CompanyProfile", "PlanningSettings", "MessagingSettings", "FleetRegister", "DayRoster"})
-    void GivenAnAggregateKeyedByNoRecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesNothing(String aggregate) {
+    void GivenAnAggregateKeyedByNoRecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesNothingAndIsListed(
+            String aggregate) {
+        assertThat(AggregateRecords.lists(aggregate)).isTrue();
         assertThat(AggregateRecords.of(aggregate, KEY)).isEmpty();
     }
 
     @Test
-    void GivenAnAggregateTheTableDoesNotList_WhenItsRecordIsAsked_ThenIllegalArgumentExceptionNamingIt() {
-        assertThatThrownBy(() -> AggregateRecords.of("NoSuchAggregate", KEY))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("NoSuchAggregate");
+    void GivenAnAggregateTheTableDoesNotList_WhenItsRecordIsAsked_ThenItNamesNothingAndIsUnlisted() {
+        assertThat(AggregateRecords.lists(UNLISTED)).isFalse();
+        assertThat(AggregateRecords.of(UNLISTED, KEY)).isEmpty();
     }
 }

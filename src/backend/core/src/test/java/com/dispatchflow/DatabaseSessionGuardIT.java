@@ -279,13 +279,17 @@ class DatabaseSessionGuardIT {
                 .run(started -> assertThat(started).hasNotFailed().hasSingleBean(DatabaseSessionGuard.class));
     }
 
-    /** {@code just core-schema-draft} opens no connection, so it has no guard to open one. */
+    /**
+     * The draft's own context is never scanned, so it has no guard; a scanned context under the
+     * draft's profile is the whole core, which must be guarded as any other is.
+     */
     @Test
-    void GivenTheSchemaDraftProfile_WhenAContextStarts_ThenItHasNoGuard() {
+    void GivenTheSchemaDraftProfile_WhenAScannedContextStarts_ThenItHoldsTheGuard() {
         new ApplicationContextRunner()
-                .withPropertyValues("spring.profiles.active=" + DatabaseSessionGuard.SCHEMA_DRAFT)
+                .withPropertyValues("spring.profiles.active=" + SchemaDraftCommand.PROFILE)
+                .withBean(JdbcClient.class, () -> jdbc)
                 .withUserConfiguration(DatabaseSessionGuard.class)
-                .run(started -> assertThat(started).hasNotFailed().doesNotHaveBean(DatabaseSessionGuard.class));
+                .run(started -> assertThat(started).hasNotFailed().hasSingleBean(DatabaseSessionGuard.class));
     }
 
     /** The container's own user, which Testcontainers makes a superuser. */

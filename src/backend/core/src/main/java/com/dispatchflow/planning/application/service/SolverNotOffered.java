@@ -15,7 +15,7 @@ import java.util.Objects;
  * DomainError}. No web handler answers it yet, and none needs to: {@code PlanController} passes no
  * solver, so no call over the API meets it. The operation that first passes a solver brings
  * Planning's module handler, which answers it with 422 and {@link #code()}; until then it would
- * answer 500 (ADR-162). The message names the solver only.
+ * answer 500 (ADR-142). The message names the solver only.
  */
 public final class SolverNotOffered extends RuntimeException implements ApplicationRefusal {
 

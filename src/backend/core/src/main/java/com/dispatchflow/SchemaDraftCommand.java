@@ -10,7 +10,7 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 /**
  * The {@code schema-draft} command of {@code just core-schema-draft}: writes the DDL Hibernate would
  * generate for the current mapping to {@code target/schema-draft.sql}, a draft to copy into a new
- * migration, then exits (ADR-126). The {@value DatabaseSessionGuard#SCHEMA_DRAFT} profile's
+ * migration, then exits (ADR-126). The {@value #PROFILE} profile's
  * properties say where the draft goes and keep every connection closed.
  *
  * <p>Its context holds the data source, JPA and the entity scan, and nothing else, as the migrate
@@ -25,6 +25,9 @@ public final class SchemaDraftCommand {
 
     /** The first command-line argument that runs this command instead of the core. */
     public static final String NAME = "schema-draft";
+
+    /** The profile the command turns on, whose properties file holds the draft's settings. */
+    static final String PROFILE = "schema-draft";
 
     private SchemaDraftCommand() {}
 
@@ -42,7 +45,7 @@ public final class SchemaDraftCommand {
                 // though the core itself had started.
                 .main(SchemaDraftCommand.class)
                 .web(WebApplicationType.NONE)
-                .profiles(DatabaseSessionGuard.SCHEMA_DRAFT)
+                .profiles(PROFILE)
                 .run(args)
                 .close();
     }
