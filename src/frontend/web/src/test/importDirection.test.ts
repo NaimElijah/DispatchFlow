@@ -37,6 +37,8 @@ test.each([
   ['src/hooks/useThing.ts', '../test/sendJson.ts'],
   ['src/hooks/useThing.ts', 'dayjs'],
   ['src/hooks/useThing.ts', 'zod'],
+  ['src/hooks/useThing.ts', '../router.ts'],
+  ['src/hooks/useThing.ts', '../App.tsx'],
 ])(
   'GivenAFileAt_%s_WhenItImports_%s_ThenLintRefusesTheImport',
   async (filePath, specifier) => {

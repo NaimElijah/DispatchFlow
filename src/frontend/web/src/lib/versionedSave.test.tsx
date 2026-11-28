@@ -39,12 +39,11 @@ interface SolveProbeProps {
 }
 
 /**
- * A button that requests a solve as a screen would: `requestSolve` requires `If-Match`, so the
- * hook is told the view always has a version, and hands over headers the operation takes as they
- * are.
+ * A solve requested as a screen would: `requestSolve` requires `If-Match`, so the hook is told the
+ * view always has a version, and hands over headers the operation takes as they are.
  */
-function SolveProbe({ onSaved }: SolveProbeProps) {
-  const solve = useVersionedSave<RequestSolveRequest, RequestedSolve, string>({
+function useSolve(onSaved?: (saved: Answer<RequestedSolve>) => void) {
+  return useVersionedSave<RequestSolveRequest, RequestedSolve, string>({
     send: (body, headers) =>
       coreClient.POST('/plans/{planId}/solves', {
         params: { path: { planId: PLAN_ID }, header: headers },
@@ -52,6 +51,11 @@ function SolveProbe({ onSaved }: SolveProbeProps) {
       }),
     onSaved,
   })
+}
+
+/** A button that requests a solve. */
+function SolveProbe({ onSaved }: SolveProbeProps) {
+  const solve = useSolve(onSaved)
   return (
     <button type="button" onClick={() => solve.mutate({ body: {}, etag: PLAN_ETAG })}>
       Solve
@@ -66,7 +70,18 @@ describe('useVersionedSave', () => {
     server.use(
       http.post('/api/v1/plans/:planId/solves', ({ request }) => {
         preconditions.push([request.headers.get('If-Match'), request.headers.get('If-None-Match')])
-        return HttpResponse.json({ jobId: JOB_ID }, { status: 202, headers: { ETag: '"4"' } })
+        // As the contract's 202 answers: the job's Location, and no ETag, since the plan's
+        // version moved and the plan is read again before its next change.
+        return HttpResponse.json(
+          { jobId: JOB_ID },
+          {
+            status: 202,
+            headers: {
+              Location: `/api/v1/solve-jobs/${JOB_ID}`,
+              'Cache-Control': 'no-store, no-transform',
+            },
+          },
+        )
       }),
     )
     const onSaved = vi.fn()
@@ -75,8 +90,30 @@ describe('useVersionedSave', () => {
     await user.click(screen.getByRole('button', { name: 'Solve' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
-    expect(onSaved.mock.calls[0][0]).toEqual({ data: { jobId: JOB_ID }, etag: '"4"' })
+    expect(onSaved.mock.calls[0][0]).toEqual({ data: { jobId: JOB_ID }, etag: null })
     expect(preconditions).toEqual([[PLAN_ETAG, null]])
+  })
+
+  test('GivenAViewThatAlwaysHasAVersion_WhenTypeChecked_ThenANullETagAndEitherHeaderAreRefused', () => {
+    // `tsc -b` checks the two `@ts-expect-error` lines, which fail it once they compile; neither
+    // hook runs.
+    function useNullETag() {
+      const solve = useSolve()
+      // @ts-expect-error A view that always has a version never sends `If-None-Match: *`.
+      return () => solve.mutate({ body: {}, etag: null })
+    }
+    function useEitherHeader() {
+      return useVersionedSave<RequestSolveRequest, RequestedSolve>({
+        send: (body, headers) =>
+          coreClient.POST('/plans/{planId}/solves', {
+            // @ts-expect-error The default ETag may be null, and requestSolve requires If-Match.
+            params: { path: { planId: PLAN_ID }, header: headers },
+            body,
+          }),
+      })
+    }
+
+    expect([useNullETag, useEitherHeader]).toHaveLength(2)
   })
 
   test('GivenASendWithABugThatThrowsATypeError_WhenSaving_ThenItFailsAsItselfAndNotAsUnreachable', async () => {

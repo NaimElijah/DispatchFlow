@@ -269,6 +269,6 @@ describe('a success in a type the call did not ask for', () => {
     })
 
     expect(await answer.text()).toBe('<html>a page</html>')
-    expect(accepts).not.toContain(askingForJson.headers.Accept)
+    expect(accepts).toEqual(['*/*'])
   })
 })

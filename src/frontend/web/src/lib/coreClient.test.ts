@@ -117,5 +117,5 @@ test('GivenACallThatAcceptsCsv_WhenTheCoreAnswersInCsv_ThenTheAnswerIsHandedOnAs
   })
 
   expect(data).toBe(csv)
-  expect(accepts).toEqual(['text/csv'])
+  expect(accepts).toEqual(['text/csv, application/problem+json'])
 })

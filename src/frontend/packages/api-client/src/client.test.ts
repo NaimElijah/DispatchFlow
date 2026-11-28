@@ -9,6 +9,8 @@ const PLANS = `${ORIGIN}/api/v1/plans`
 const PLAN_ID = '0194d6f0-0000-7000-8000-000000000001'
 const ELSEWHERE = 'http://elsewhere.test/api/v1/plans'
 const ACCEPT = 'application/json, application/problem+json'
+const SOLVES = '/plans/{planId}/solves'
+const IF_MATCH = { 'If-Match': '"0"' }
 
 const server = setupServer()
 
@@ -316,7 +318,23 @@ test('GivenACallThatNamesItsOwnAppVersionAndAccept_WhenTheClientSends_ThenTheCli
       headers.get('X-App-Version'),
       headers.get('Accept'),
     ]),
-  ).toEqual([['web', '1.4.0', 'text/csv']])
+  ).toEqual([['web', '1.4.0', 'text/csv, application/problem+json']])
+})
+
+test('GivenACallWhoseOwnAcceptNamesTheProblem_WhenTheClientSends_ThenItIsNotAddedTwice', async () => {
+  const sent = answerEverything()
+
+  for (const accept of [
+    'text/csv, application/problem+json',
+    'text/csv, Application/Problem+JSON',
+  ]) {
+    await client().POST('/plans', { body: { date: '2030-01-01' }, headers: { Accept: accept } })
+  }
+
+  expect(sent.map(({ headers }) => headers.get('Accept'))).toEqual([
+    'text/csv, application/problem+json',
+    'text/csv, Application/Problem+JSON',
+  ])
 })
 
 test('GivenAMissingPathValue_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsSent', async () => {
@@ -332,6 +350,51 @@ test('GivenAMissingPathValue_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsS
     ).rejects.toThrow(/may not be/)
   }
   expect(sent).toEqual([])
+})
+
+test('GivenAPathKeyThatIsMissing_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsSent', async () => {
+  const sent = answerEverything()
+  // The contract requires every path value, so only a cast leaves one out.
+  const calls = [
+    { params: { path: {}, header: IF_MATCH } },
+    { params: { header: IF_MATCH } },
+  ] as unknown as {
+    params: { path: { planId: string }; header: typeof IF_MATCH }
+  }[]
+
+  for (const call of calls) {
+    await expect(client().POST(SOLVES, call), JSON.stringify(call)).rejects.toThrow(/planId/)
+  }
+  expect(sent).toEqual([])
+})
+
+test('GivenAPathWithASemicolon_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsSent', async () => {
+  const sent = answerEverything()
+
+  // Tomcat drops each `;` parameter before it resolves `..`, so `..;` would climb out of /api/v1.
+  await expect(
+    client().POST(`/plans/${'..;/..;/e2e/reset'}/solves` as typeof SOLVES, {
+      params: { path: { planId: PLAN_ID }, header: IF_MATCH },
+    }),
+  ).rejects.toThrow(/;/)
+  expect(sent).toEqual([])
+})
+
+test('GivenAnAnswerThatRedirects_WhenTheClientCalls_ThenItRejectsAndNothingFollowsTheRedirect', async () => {
+  const followed: string[] = []
+  server.use(
+    http.post(
+      PLANS,
+      () => new HttpResponse(null, { status: 307, headers: { Location: ELSEWHERE } }),
+    ),
+    http.all('http://elsewhere.test/*', ({ request }) => {
+      followed.push(request.url)
+      return HttpResponse.json({ planId: PLAN_ID }, { status: 201 })
+    }),
+  )
+
+  await expect(openPlan()).rejects.toThrow()
+  expect(followed).toEqual([])
 })
 
 // `tsc -b`, the package's build, checks the type assertions; `vitest run` doesn't.
