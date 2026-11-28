@@ -13,6 +13,7 @@ import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.AuditRecord;
 import com.dispatchflow.audit.domain.ErrorCode;
 import com.dispatchflow.audit.domain.OperationName;
+import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.application.Clock;
@@ -48,6 +49,10 @@ class CallRetryTest {
     private static final Instant NOW = Instant.parse("2026-03-15T10:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 3, 15);
     private static final Pattern LOCK_TIMEOUT = Pattern.compile("lock_timeout=(\\d+)s");
+    /** What a refused record of a race over the plan {@link #ID} names (NFR-93, ADR-162). */
+    private static final List<AuditedRecord> THE_PLAN = List.of(AuditedRecord.of(PlanId.of(ID)));
+    /** An aggregate whose key is the audit trail's no record, so its race's record names nothing. */
+    private static final String AN_AGGREGATE_OF_NO_KIND = "PlanningSettings";
 
     private final RecordingAuditLog auditLog = new RecordingAuditLog();
     private final CallRetry retry = new CallRetry(auditLog, fixedClock());
@@ -137,7 +142,8 @@ class CallRetryTest {
                         retry.run(withoutAVersion, OPERATION, failingFirst(1, attempt -> requireCurrentsRefusal())))
                 .isInstanceOf(StaleVersion.class);
         assertThat(tries).hasValue(1);
-        assertThat(auditLog.refusals).containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE));
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE, THE_PLAN));
     }
 
     @Test
@@ -159,7 +165,8 @@ class CallRetryTest {
                         StaleVersion.class,
                         stale -> assertThat(Race.of(stale, true)).isEqualTo(Race.PRECONDITION_FAILED));
         assertThat(tries).hasValue(1);
-        assertThat(auditLog.refusals).containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE));
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE, THE_PLAN));
     }
 
     @Test
@@ -231,7 +238,59 @@ class CallRetryTest {
         assertThatThrownBy(() -> retry.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> savesConflict())))
                 .isInstanceOf(StaleVersion.class);
 
-        assertThat(auditLog.refusals).containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, WebCodes.TRY_AGAIN_LATER));
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, WebCodes.TRY_AGAIN_LATER, THE_PLAN));
+    }
+
+    /** A 412's one refused record names the record whose version moved (NFR-93, ADR-162). */
+    @Test
+    void GivenASavesStaleVersionOnACallThatSentIfMatch_WhenItIsAnswered412_ThenItsRefusedRecordNamesThePlan() {
+        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> savesConflict())))
+                .isInstanceOf(StaleVersion.class);
+
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE, THE_PLAN));
+    }
+
+    /** A singleton's key is no record the audit trail names, so the record names nothing. */
+    @Test
+    void GivenAStaleVersionOfAnAggregateWithNoAuditedKind_WhenItIsAnswered412_ThenItsRefusedRecordNamesNothing() {
+        StaleVersion settingsRace =
+                new StaleVersion(AN_AGGREGATE_OF_NO_KIND, ID, new IllegalStateException("optimistic lock"));
+
+        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> settingsRace)))
+                .isSameAs(settingsRace);
+
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE, List.of()));
+    }
+
+    /** A failed lock wait carries no record, so its 503's record names none. */
+    @Test
+    void GivenFourFailedLockWaits_WhenTheCallIsAnswered503_ThenItsRefusedRecordNamesNothing() {
+        assertThatThrownBy(() -> retry.run(
+                        withoutAVersion,
+                        OPERATION,
+                        failingFirst(1 + CallRetry.MORE_TRIES, attempt -> new PessimisticLockException("lock wait"))))
+                .isInstanceOf(PessimisticLockException.class);
+
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, WebCodes.TRY_AGAIN_LATER, List.of()));
+    }
+
+    /**
+     * An aggregate the table lists neither way is a bug, which the table's completeness test
+     * catches first: the record fails loudly instead of quietly naming nothing.
+     */
+    @Test
+    void GivenAStaleVersionOfAnUnlistedAggregate_WhenItsRaceIsAudited_ThenItFailsWithTheRaceSuppressed() {
+        StaleVersion unlisted = new StaleVersion("NoSuchAggregate", ID, new IllegalStateException("optimistic lock"));
+
+        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> unlisted)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("NoSuchAggregate")
+                .satisfies(thrown -> assertThat(thrown.getSuppressed()).containsExactly(unlisted));
+        assertThat(auditLog.refusals).isEmpty();
     }
 
     @Test
@@ -311,7 +370,7 @@ class CallRetryTest {
         assertThat(Integer.parseInt(timeout.group(1))).isEqualTo(Race.RETRY_AFTER_SECONDS);
     }
 
-    record Refusal(String operation, String traceId, Instant at, String errorCode) {}
+    record Refusal(String operation, String traceId, Instant at, String errorCode, List<AuditedRecord> records) {}
 
     static final class RecordingAuditLog implements AuditLog {
 
@@ -325,8 +384,7 @@ class CallRetryTest {
         @Override
         public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             assertThat(call.user()).isEmpty();
-            assertThat(records).isEmpty();
-            refusals.add(new Refusal(call.operation(), call.traceId(), at, errorCode));
+            refusals.add(new Refusal(call.operation(), call.traceId(), at, errorCode, List.copyOf(records)));
         }
     }
 
