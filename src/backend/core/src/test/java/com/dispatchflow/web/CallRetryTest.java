@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import ch.qos.logback.classic.Level;
+import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.audit.application.api.CallContext;
@@ -35,6 +37,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -53,6 +56,11 @@ class CallRetryTest {
     private static final List<AuditedRecord> THE_PLAN = List.of(AuditedRecord.of(PlanId.of(ID)));
     /** An aggregate whose key is the audit trail's no record, so its race's record names nothing. */
     private static final String AN_AGGREGATE_OF_NO_KIND = "PlanningSettings";
+    /** A name the table lists neither way, as a misspelt hand-written check would give. */
+    private static final String UNLISTED = "NoSuchAggregate";
+
+    @RegisterExtension
+    final CapturedLogs logs = CapturedLogs.of(CallRetry.class);
 
     private final RecordingAuditLog auditLog = new RecordingAuditLog();
     private final CallRetry retry = new CallRetry(auditLog, fixedClock());
@@ -280,17 +288,21 @@ class CallRetryTest {
 
     /**
      * An aggregate the table lists neither way is a bug, which the table's completeness test
-     * catches first: the record fails loudly instead of quietly naming nothing.
+     * catches for every entity root; a hand-written check's name is free text, so the race keeps its
+     * answer and its record, which names nothing, and one ERROR line names the aggregate (NFR-93).
      */
     @Test
-    void GivenAStaleVersionOfAnUnlistedAggregate_WhenItsRaceIsAudited_ThenItFailsWithTheRaceSuppressed() {
-        StaleVersion unlisted = new StaleVersion("NoSuchAggregate", ID, new IllegalStateException("optimistic lock"));
+    void GivenAStaleVersionOfAnUnlistedAggregate_WhenItsRaceIsAnswered412_ThenItsRecordNamesNothingAndAnErrorNamesIt() {
+        StaleVersion unlisted = new StaleVersion(UNLISTED, ID, new IllegalStateException("optimistic lock"));
 
         assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> unlisted)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("NoSuchAggregate")
-                .satisfies(thrown -> assertThat(thrown.getSuppressed()).containsExactly(unlisted));
-        assertThat(auditLog.refusals).isEmpty();
+                .isSameAs(unlisted);
+
+        assertThat(auditLog.refusals)
+                .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, StaleVersion.CODE, List.of()));
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(event -> assertThat(CapturedLogs.keyValues(event)).containsEntry("aggregate", UNLISTED));
     }
 
     @Test
