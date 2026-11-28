@@ -27,6 +27,13 @@ const SENDS = {
   'navigator.sendBeacon': "export const sent = navigator.sendBeacon('/api/v1/plans')\n",
   'window.navigator.sendBeacon':
     "export const sent = window.navigator.sendBeacon('/api/v1/plans')\n",
+  Worker: "export const worker = new Worker('/api/v1/plans')\n",
+  'window.Worker': "export const worker = new window.Worker('/api/v1/plans')\n",
+  SharedWorker: "export const worker = new SharedWorker('/api/v1/plans')\n",
+  WebTransport: "export const transport = new WebTransport('https://core.test/api/v1/plans')\n",
+  RTCPeerConnection: 'export const peer = new RTCPeerConnection({ iceServers: [] })\n',
+  fetchLater: "export const later = fetchLater('/api/v1/plans')\n",
+  'window.fetchLater': "export const later = window.fetchLater('/api/v1/plans')\n",
 }
 
 test.each(
@@ -71,6 +78,7 @@ test.each([
   ['src/components/form/useSchemaForm.ts', '../../lib/coreCalls.ts'],
   ['src/lib/versionedSave.ts', './coreCalls.ts'],
   ['src/main.tsx', './lib/coreCalls.ts'],
+  ['src/hooks/useThing.ts', '../lib/coreCalls.ts'],
 ])(
   'GivenAFileAt_%s_WhenItImportsFetchFromCoreFrom_%s_ThenLintRefusesTheImport',
   async (filePath, specifier) => {
@@ -83,10 +91,46 @@ test.each([
   ['src/lib/coreClient.ts', './coreCalls.ts'],
   ['src/lib/coreCalls.test.ts', './coreCalls.ts'],
   ['src/test/sendJson.ts', '../lib/coreCalls.ts'],
+  ['src/hooks/useThing.test.ts', '../lib/coreCalls.ts'],
 ])(
   'GivenAFileAt_%s_WhenItImportsFetchFromCoreFrom_%s_ThenLintAllowsTheImport',
   async (filePath, specifier) => {
     expect(await isImportRefused(filePath, specifier)).toBe(false)
+  },
+  LINT_TIMEOUT,
+)
+
+// A path the URL check can't see: one built from input reaches another operation under /api/v1,
+// such as `/plans/../orders/1/cancel` (ADR-162).
+
+/** Lints a call of coreClient as if it sat in a feature's page, and says whether it was refused. */
+async function isPathRefused(call: string): Promise<boolean> {
+  const messages = await lintAs(
+    `import { coreClient } from '../../lib/coreClient.ts'\nexport const call = (path: string) => ${call}\n`,
+    'src/features/planning/PlanPage.tsx',
+  )
+  return messages.some(
+    (message) => message.ruleId === 'no-restricted-syntax' && /coreClient/.test(message.message),
+  )
+}
+
+test.each([
+  ['a path from a variable', 'coreClient.POST(path as "/plans", { body: { date: "x" } })'],
+  ['a template literal', 'coreClient.POST(`/plans/${path}/solves` as "/plans/{planId}/solves")'],
+  ['a literal cast to another path', 'coreClient.POST("/plans/../orders/1" as "/plans")'],
+  ['a computed method', 'coreClient["POST"](path as "/plans")'],
+])(
+  'GivenACoreClientCallWith_%s_WhenLinted_ThenLintRefusesIt',
+  async (_form, call) => {
+    expect(await isPathRefused(call)).toBe(true)
+  },
+  LINT_TIMEOUT,
+)
+
+test(
+  'GivenACoreClientCallWithTheContractsPathAsALiteral_WhenLinted_ThenLintAllowsIt',
+  async () => {
+    expect(await isPathRefused('coreClient.POST("/plans", { body: { date: path } })')).toBe(false)
   },
   LINT_TIMEOUT,
 )

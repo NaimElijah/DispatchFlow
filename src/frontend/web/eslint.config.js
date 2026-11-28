@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { reactVite, typeChecked } from '@dispatchflow/eslint-config'
+import { htmlSinks, reactVite, typeChecked } from '@dispatchflow/eslint-config'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 /** The modules directly under `src/` that assemble the app: nothing below them imports them. */
@@ -67,8 +67,33 @@ const CORE_CLIENT_FILE = 'src/lib/coreClient.ts'
 const SERVER_MESSAGE =
   "Call the core through lib/coreClient.ts's coreClient, which @dispatchflow/api-client builds (ADR-161)."
 
-/** What the browser sends a request with, but for `navigator.sendBeacon`, a method. */
-const SENDERS = ['fetch', 'XMLHttpRequest', 'EventSource', 'WebSocket']
+/**
+ * What the browser sends a request with, or loads a script from that can send one, but for
+ * `navigator.sendBeacon`, a method. What a lint can't see, such as `Reflect.get(window, 'fetch')`,
+ * a computed property or `import()`, is the Content Security Policy's to refuse (ADR-162).
+ */
+const SENDERS = [
+  'fetch',
+  'fetchLater',
+  'XMLHttpRequest',
+  'EventSource',
+  'WebSocket',
+  'WebTransport',
+  'RTCPeerConnection',
+  'Worker',
+  'SharedWorker',
+]
+
+/**
+ * A call of the one client whose path isn't the contract's, written out: one built from input,
+ * or cast from another string, can reach another operation under `/api/v1`, such as
+ * `/plans/../orders/1/cancel`, which the client's URL check can't tell from its own (ADR-162).
+ */
+const literalCorePath = {
+  selector: "CallExpression[callee.object.name='coreClient'][arguments.0.type!='Literal']",
+  message:
+    "Write a coreClient call's path as the contract's own string literal: a path built from input can reach another operation (ADR-162).",
+}
 
 const toTestCode = {
   regex: '(^|/)test(/|$)',
@@ -125,6 +150,18 @@ export default defineConfig([
       ],
     },
   },
+  // Every other file of the app, such as one in a folder that doesn't exist yet. Each block below
+  // replaces it for the files it names.
+  restrict(
+    ['src/**/*.{ts,tsx}'],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore],
+    ['src/test/**', CORE_CLIENT_FILE],
+  ),
+  // reactVite's HTML sinks stay: no-restricted-syntax takes one list, and this one replaces it.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...htmlSinks, literalCorePath] },
+  },
   ...FEATURES.map((feature) =>
     restrict(
       [`src/features/${feature}/**`],
@@ -163,9 +200,9 @@ export default defineConfig([
     [CORE_CLIENT_FILE],
     [toAppModules, toTestCode, toDayjs, toZod, toFolders(['features', 'routes', 'components'])],
   ),
-  restrict(['src/*.{ts,tsx}'], [toDayjs, toZod, toFetchFromCore], [DAYJS_LOCALE_FILE]),
+  restrict(['src/*.{ts,tsx}'], [toTestCode, toDayjs, toZod, toFetchFromCore], [DAYJS_LOCALE_FILE]),
   // The one file that may load Day.js still takes Zod only from @dispatchflow/schemas.
-  restrict([DAYJS_LOCALE_FILE], [toZod, toFetchFromCore]),
+  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toFetchFromCore]),
   // The tests' own helpers, which no other block covers; the test files themselves stay free.
   restrict(['src/test/**'], [toDayjs, toZod]),
 ])

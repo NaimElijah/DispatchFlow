@@ -27,6 +27,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+        # A generator release changes code that is never committed, so it comes as a pull request
+        # of its own, whose generated interfaces are read for changes before it is taken (ADR-160
+        # decision 9).
+        exclude-patterns: [org.openapitools:openapi-generator-maven-plugin]
 
   - package-ecosystem: uv
     directories:
@@ -62,8 +66,10 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
         # Frozen upstream, so a release of these is unexpected: it comes as a pull request of its
-        # own, for a look, never inside the weekly group (ADR-161).
-        exclude-patterns: [openapi-typescript, openapi-fetch, openapi-typescript-helpers]
+        # own, for a look, never inside the weekly group (ADR-161). openapi-typescript-helpers is
+        # openapi-fetch's dependency, which no manifest names, so Dependabot never proposes it: it
+        # moves only with openapi-fetch, and `just audit` watches it (ADR-162).
+        exclude-patterns: [openapi-typescript, openapi-fetch]
     # TypeScript stays on 6 until typescript-eslint supports 7 (ADR-039), and @types/node follows
     # the Node line in .nvmrc (ADR-038). See ADR-021.
     ignore:

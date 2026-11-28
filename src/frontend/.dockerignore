@@ -11,3 +11,10 @@ mobile/
 # A .env file anywhere in the build context, not only at its root, never enters an image
 **/.env*
 **/*.env
+# Nor does a key or a certificate, which the root .gitignore keeps out of the repository too, as
+# the core's Dockerfile.dockerignore does, or an .npmrc, which can hold a registry token
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/.npmrc

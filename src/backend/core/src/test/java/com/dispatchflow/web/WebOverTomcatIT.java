@@ -212,6 +212,21 @@ class WebOverTomcatIT {
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
     }
 
+    /**
+     * A path under {@code /api} that Spring can't parse reaches no handler, and the trace filter
+     * answers it 400; the cache filter runs before it, and marks that answer never stored too
+     * (ADR-160).
+     */
+    @Test
+    void GivenAnApiPathWithAMalformedEscape_WhenItArrives_Then400NoStoreNoTransform() throws Exception {
+        RawResponse response = sendRaw("/api/v1/plans;a=%zz");
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(response.head())
+                .containsIgnoringCase(HttpHeaders.CACHE_CONTROL + ": " + NoStoreFilter.NO_STORE_NO_TRANSFORM);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo(Problems.INVALID_REQUEST);
+    }
+
     private HttpRequest.Builder to(String pathAndQuery) {
         return HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery))
                 .header("traceparent", TRACEPARENT)
@@ -302,19 +317,37 @@ class WebOverTomcatIT {
 
     /**
      * Another spelling of {@code /api/v1}, one Spring's API versioning would have read as {@code v1},
-     * or one percent-encoded, reaches no operation unchecked: the access check guards all of {@code
-     * /api} on the decoded path, so a caller with no principal gets the one 401, never a 500 from a
-     * handler that found no caller (ADR-160).
+     * one percent-encoded, one with a path parameter, an empty or a dot segment, or a trailing
+     * slash, reaches no operation unchecked: the access check guards all of {@code /api} on the
+     * decoded path, so a caller with no principal gets the one 401, never a 500 from a handler that
+     * found no caller (ADR-160).
      */
     @ParameterizedTest
-    @ValueSource(strings = {"/api/V1/plans", "/api/1/plans", "/api/v1.0/plans", "/api/v01/plans", "/%61pi/v1/plans"})
+    @ValueSource(
+            strings = {
+                "/api/V1/plans",
+                "/api/1/plans",
+                "/api/v1.0/plans",
+                "/api/v01/plans",
+                "/%61pi/v1/plans",
+                "/api;x=1/v1/plans",
+                "/api/v1;x=1/plans",
+                "/api/v1/plans;x=1",
+                "/api//v1/plans",
+                "/api/./v1/plans",
+                "/api/v1/./plans",
+                "/api/v1/plans/",
+                "/api/v1/%70lans"
+            })
     void GivenNoPrincipalAndAnotherSpellingOfTheApiPath_WhenOpenPlanIsCalled_ThenItIsRefusedAndNever500(String path)
             throws Exception {
         HttpResponse<String> response = send(to(path).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .POST(BodyPublishers.ofString("{\"date\":\"9001-01-01\"}")));
 
-        problemOf(response, 401, Problems.ACCESS_TOKEN_REFUSED);
+        JsonNode problem = problemOf(response, 401, Problems.ACCESS_TOKEN_REFUSED);
+        // The client sends the spelling as it is, a dot segment included, so the server meets it.
+        assertThat(problem.path("instance").asString()).isEqualTo(path);
         assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).contains("no-store, no-transform");
     }
 

@@ -11,8 +11,9 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
  * developer exported, such as {@code DISPATCHFLOW_STANDIN_ACCOUNT} or {@code
  * DISPATCHFLOW_DEPLOYED}, changes no test. The source takes the environment's own name, so Spring
  * Boot maps its names as it maps real environment variables, and it replaces the real source.
+ * Public, since the tests of every stand-in use it, the adapters' in their own packages.
  */
-final class ProcessEnvironment {
+public final class ProcessEnvironment {
 
     private ProcessEnvironment() {}
 
@@ -22,7 +23,7 @@ final class ProcessEnvironment {
      * @param variables the environment variables, by their exported names
      * @return the initializer
      */
-    static ApplicationContextInitializer<ConfigurableApplicationContext> holding(Map<String, String> variables) {
+    public static ApplicationContextInitializer<ConfigurableApplicationContext> holding(Map<String, String> variables) {
         return context -> context.getEnvironment()
                 .getPropertySources()
                 .addAfter(
@@ -36,7 +37,7 @@ final class ProcessEnvironment {
      *
      * @return the initializer
      */
-    static ApplicationContextInitializer<ConfigurableApplicationContext> empty() {
+    public static ApplicationContextInitializer<ConfigurableApplicationContext> empty() {
         return holding(Map.of());
     }
 }

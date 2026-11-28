@@ -228,4 +228,47 @@ describe('a success in a type the call did not ask for', () => {
 
     expect(answer.status).toBe(502)
   })
+
+  test('GivenASuccessWithABodyAndNoMediaType_WhenFetchedAskingForJson_ThenItRejectsAsUnexpected', async () => {
+    // A body given as bytes, unlike a string, carries no Content-Type of its own.
+    server.use(http.get(PATH, () => new HttpResponse(new TextEncoder().encode('{"id":"e1"}'))))
+
+    const thrown = await thrownBy(() => fetchFromCore(address(), askingForJson))
+
+    expect(thrown).toBeInstanceOf(RequestError)
+    expect((thrown as RequestError).failure).toEqual({ kind: 'unexpected', problem: undefined })
+  })
+
+  test('GivenAMediaTypeInCapitals_WhenFetchedAskingForJson_ThenItIsHandedOn', async () => {
+    // Media types are case-insensitive (RFC 9110 §8.3.1).
+    server.use(
+      http.get(
+        PATH,
+        () => new HttpResponse('{"id":"e1"}', { headers: { 'Content-Type': 'Application/JSON' } }),
+      ),
+    )
+
+    const answer = await fetchFromCore(address(), askingForJson)
+
+    expect(await answer.json()).toEqual({ id: 'e1' })
+  })
+
+  test('GivenInitHeadersWithoutAccept_WhenARequestThatAcceptsJsonIsFetched_ThenTheyReplaceItsAccept', async () => {
+    // As in fetch, an init's headers replace the request's own, its Accept included, so the
+    // request names no type and takes any answer.
+    const accepts: (string | null)[] = []
+    server.use(
+      http.get(PATH, ({ request }) => {
+        accepts.push(request.headers.get('Accept'))
+        return HttpResponse.html('<html>a page</html>')
+      }),
+    )
+
+    const answer = await fetchFromCore(new Request(address(), askingForJson), {
+      headers: { 'X-Trace': '1' },
+    })
+
+    expect(await answer.text()).toBe('<html>a page</html>')
+    expect(accepts).toEqual(['*/*'])
+  })
 })

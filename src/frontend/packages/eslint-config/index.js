@@ -17,6 +17,21 @@ const HTML_SINK_MESSAGE =
   'Render text as text, or markup through react-i18next Trans: translations are not HTML-escaped, and text from a user or the server would become markup.'
 
 /**
+ * The `no-restricted-syntax` entries that refuse writing HTML into the page, which
+ * {@link reactVite} sets. `no-restricted-syntax` takes one list, so a configuration that adds a
+ * selector of its own spreads these into its list, or it would drop them.
+ *
+ * @type {readonly { selector: string, message: string }[]}
+ */
+export const htmlSinks = [
+  "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+  "Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']",
+  'AssignmentExpression > MemberExpression.left[property.name=/^(innerHTML|outerHTML)$/]',
+  "CallExpression[callee.property.name='insertAdjacentHTML']",
+  "CallExpression[callee.object.name='document'][callee.property.name=/^write(ln)?$/]",
+].map((selector) => ({ selector, message: HTML_SINK_MESSAGE }))
+
+/**
  * The rules for a React app that Vite bundles: ESLint's and typescript-eslint's recommended
  * rules, the rules of hooks, and the Fast Refresh export rule, over every `.ts`, `.tsx` and `.jsx`
  * file, with the browser's globals.
@@ -25,7 +40,8 @@ const HTML_SINK_MESSAGE =
  * `dangerouslySetInnerHTML` as an attribute or as an object's key, an assignment to `innerHTML` or
  * `outerHTML`, `insertAdjacentHTML`, and `document.write`. Translated text is not HTML-escaped
  * (React escapes what it renders as text), so markup built from it could carry a user's input into
- * the page. `no-restricted-syntax` takes one list: a later config that sets it replaces this one.
+ * the page. `no-restricted-syntax` takes one list: a later config that sets it replaces this one,
+ * so it spreads {@link htmlSinks} into its own.
  */
 export const reactVite = defineConfig({
   files: ['**/*.{ts,tsx,jsx}'],
@@ -40,16 +56,7 @@ export const reactVite = defineConfig({
     globals: globals.browser,
   },
   rules: {
-    'no-restricted-syntax': [
-      'error',
-      ...[
-        "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-        "Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']",
-        'AssignmentExpression > MemberExpression.left[property.name=/^(innerHTML|outerHTML)$/]',
-        "CallExpression[callee.property.name='insertAdjacentHTML']",
-        "CallExpression[callee.object.name='document'][callee.property.name=/^write(ln)?$/]",
-      ].map((selector) => ({ selector, message: HTML_SINK_MESSAGE })),
-    ],
+    'no-restricted-syntax': ['error', ...htmlSinks],
   },
 })
 

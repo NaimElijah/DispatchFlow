@@ -486,6 +486,10 @@ class DatabaseRolesIT {
                                     .query(String.class)
                                     .single())
                             .isEqualTo("2s");
+                    assertThat(asFlyway.sql("SHOW default_transaction_isolation")
+                                    .query(String.class)
+                                    .single())
+                            .isEqualTo("read committed");
                 });
     }
 

@@ -48,6 +48,7 @@ import com.dispatchflow.archfixture.zeta.report.application.service.ReportReadsA
 import com.dispatchflow.archfixture.zeta.report.application.service.ReportReadsTheApi;
 import com.dispatchflow.archfixture.zeta.report.application.service.ReportTakesTheActor;
 import com.dispatchflow.archfixture.zeta.shared.KernelRootUsesTheClock;
+import com.dispatchflow.archfixture.zeta.shared.adapter.in.web.KernelWebUsesTheGeneratedModel;
 import com.dispatchflow.archfixture.zeta.shared.adapter.out.clock.ClockHearsAModulesEvent;
 import com.dispatchflow.archfixture.zeta.shared.adapter.out.clock.ClockReadsAModulesDomain;
 import com.dispatchflow.archfixture.zeta.shared.adapter.out.clock.ClockReadsAModulesPort;
@@ -85,7 +86,9 @@ import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.InboundUsesTheStor
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.PlainClassTakesAStream;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.ThingsController;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.UpperPlainsWithoutController;
+import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.UpperReportsBase;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.UpperServesLowerReports;
+import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.UpperServesLowerReportsThroughABase;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.WebCallsTheSolverClient;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.WebUsesTheLowerCache;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.form.FormUsesTheRows;
@@ -1086,13 +1089,44 @@ class ApplicationRulesTest {
     @Test
     void GivenTheZetaFixtures_WhenGeneratedTypesAreChecked_ThenAnApplicationClassUsingOneIsReported() {
         assertThat(violatorsOfPart(ApplicationRules.GENERATED_TYPE_OUTSIDE_THE_EDGE, rule22(), zeta()))
-                .containsExactlyInAnyOrder(namesOf(UsesTheGeneratedModel.class, ListenerUsesTheGeneratedModel.class));
+                .containsExactlyInAnyOrder(namesOf(
+                        UsesTheGeneratedModel.class,
+                        ListenerUsesTheGeneratedModel.class,
+                        KernelWebUsesTheGeneratedModel.class));
+    }
+
+    /** The kernel's adapter.in.web is no module's, so it is no web edge (rule 22's part (a)). */
+    @Test
+    void GivenTheKernelsOwnWebAdapterUsingAGeneratedModel_WhenGeneratedTypesAreChecked_ThenItIsReported() {
+        assertThat(violatorsOfPart(
+                        ApplicationRules.GENERATED_TYPE_OUTSIDE_THE_EDGE,
+                        rule22(),
+                        FixtureClasses.only(KernelWebUsesTheGeneratedModel.class, ThingDto.class)))
+                .containsExactly(KernelWebUsesTheGeneratedModel.class.getName());
     }
 
     @Test
     void GivenAControllerOfAnotherModule_WhenGeneratedTypesAreChecked_ThenItsUseOfTheInterfaceIsReported() {
         assertThat(violatorsOfPart(ApplicationRules.CONTROLLER_OF_ANOTHER_MODULE, rule22(), zeta()))
-                .containsExactlyInAnyOrder(namesOf(LowerServesUpperThings.class, UpperServesLowerReports.class));
+                .containsExactlyInAnyOrder(namesOf(
+                        LowerServesUpperThings.class,
+                        UpperServesLowerReports.class,
+                        UpperReportsBase.class,
+                        UpperServesLowerReportsThroughABase.class));
+    }
+
+    /** A class that declares no interface still implements its supertype's (rule 22's part (b)). */
+    @Test
+    void
+            GivenAControllerThatImplementsAnotherModulesInterfaceThroughASupertype_WhenGeneratedTypesAreChecked_ThenItIsReported() {
+        assertThat(violatorsOfPart(
+                        ApplicationRules.CONTROLLER_OF_ANOTHER_MODULE,
+                        rule22(),
+                        FixtureClasses.only(
+                                UpperReportsBase.class,
+                                UpperServesLowerReportsThroughABase.class,
+                                LowerReportsApi.class)))
+                .containsExactlyInAnyOrder(namesOf(UpperReportsBase.class, UpperServesLowerReportsThroughABase.class));
     }
 
     @Test
@@ -1150,8 +1184,11 @@ class ApplicationRulesTest {
                 .containsExactlyInAnyOrder(namesOf(
                         UsesTheGeneratedModel.class,
                         ListenerUsesTheGeneratedModel.class,
+                        KernelWebUsesTheGeneratedModel.class,
                         LowerServesUpperThings.class,
                         UpperServesLowerReports.class,
+                        UpperReportsBase.class,
+                        UpperServesLowerReportsThroughABase.class,
                         UpperOrphansApi.class,
                         UpperThingsApi.class,
                         LowerReportsApi.class,
@@ -1443,6 +1480,7 @@ class ApplicationRulesTest {
                         ROOT + ".lower.adapter.out.cache.deep",
                         ROOT + ".lower.adapter.out.optimizer",
                         ROOT + ".report.adapter.out",
+                        ROOT + ".shared.adapter.in.web",
                         ROOT + ".shared.adapter.out.clock",
                         ROOT + ".shared.adapter.out.clock.system",
                         ROOT + ".shared.adapter.out.optimizer",
@@ -1473,7 +1511,7 @@ class ApplicationRulesTest {
                         "report",
                         Set.of("out"),
                         "shared",
-                        Set.of("out.clock", "out.optimizer", "out.persistence"),
+                        Set.of("in.web", "out.clock", "out.optimizer", "out.persistence"),
                         "upper",
                         Set.of(
                                 "common",

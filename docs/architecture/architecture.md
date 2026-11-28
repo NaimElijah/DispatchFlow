@@ -48,7 +48,7 @@ today.
 
 | Component | Is | Does today |
 |---|---|---|
-| `core` (`src/backend/core`) | Spring Boot 4.1.2, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan` and `requestSolve` under `/api/v1`, starts only when the active profiles are exactly `dev` or exactly `test` until #193's event-stream adapter replaces `LiveUpdatesStandIn` (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), and stores every module's aggregates through its persistence adapters |
+| `core` (`src/backend/core`) | Spring Boot 4.1.2, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan` and `requestSolve` under `/api/v1`, starts only when the active profiles are exactly `dev` or exactly `test` until #193's event-stream adapter replaces `LiveUpdatesStandIn` (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), and stores every module's aggregates through its persistence adapters |
 | `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), and a declared application layer; nothing calls either yet |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next | Renders its shell: a header, the navigation, and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, fleet and settings, with not-found and error pages. It is in English, or in Hebrew right to left once its Settings page says so. The planning page shows its date over an empty area for the map (#174), every page but planning and settings says it is not built yet, and no page calls the API ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces, which no screen uses yet, are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
@@ -286,9 +286,15 @@ Components meet only at the two contracts under `contracts/`
   `getLiveness`, which is `GET /health/liveness`.
 
 `@dispatchflow/api-client` holds the apps' one HTTP client: openapi-fetch over the types
-openapi-typescript generates from `client-api`, sending `X-App`, `X-App-Version` and an `Accept`
-of both media types on every call ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). The web app builds its `coreClient` from it, sending
-through `fetchFromCore`, but no page calls it, so the frontends make no request. The `core`
+openapi-typescript generates from `client-api`
+([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)).
+It wraps the app's fetch, which openapi-fetch calls last with the final request, so whatever a
+call's own middleware or `Request` did, the wrapper refuses a request outside the origin's
+`/api/v1/`, with a `;` in its path, redirected or sent `no-cors`, sets the client's own `X-App` and
+`X-App-Version`, and sends an `Accept` that always holds `application/problem+json`
+([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)).
+The web app builds its `coreClient` from it, sending through `fetchFromCore`, but no page calls it,
+so the frontends make no request. The `core`
 health probe at `/actuator/health` is in neither contract. The one link between components that
 exists is in the build: `research` installs `optimizer` as an editable path dependency
 ([code-structure.md](code-structure.md#how-the-components-depend-on-each-other)). In the
@@ -478,22 +484,30 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   `src/test/importDirection.test.ts` pins each rule
   ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md),
   [ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
-- **Only `@dispatchflow/api-client` talks to the server.** In the web app's source, ESLint refuses
-  the globals `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`, and those names and
-  `sendBeacon` read from any object, but in `src/lib/coreCalls.ts` and the tests, and refuses an
-  import of `fetchFromCore` but in `src/lib/coreClient.ts`; `src/test/fetchGlobal.test.ts` pins
-  each. In the package, `no-restricted-imports` and `no-import-type-side-effects` refuse a value
-  from the generated file, allowing types, so nothing at run time needs it, and
-  `generatedImports.test.ts` pins both. Typed ESLint's `switch-exhaustiveness-check` refuses a
-  `switch` that misses a member of its union, in every package and the web app, and
-  `src/test/switchExhaustiveness.test.ts` pins it
-  ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)).
+- **Only `@dispatchflow/api-client` talks to the server.** In every source file of the web app,
+  ESLint refuses the globals `fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `Worker`,
+  `SharedWorker`, `WebTransport`, `RTCPeerConnection` and `fetchLater`, and those names and
+  `sendBeacon` read from any object, but in `src/lib/coreCalls.ts` and the tests, refuses an import
+  of `fetchFromCore` but in `src/lib/coreClient.ts`, and refuses a `coreClient` call whose path
+  isn't a string literal; `src/test/fetchGlobal.test.ts` pins each, and a test fails on a source
+  file the lint can't read. The lint is a review aid: `Reflect.get`, a computed name and `import()`
+  are out of its reach, and the content security policy's `connect-src`, which names only the app's
+  origin and its GlitchTip ([ADR-069](../ADRs/ADR-069-sign-in-and-transport-security.md)), is what
+  limits where a request goes. In the package, `no-restricted-imports` and
+  `no-import-type-side-effects` refuse a value from the generated file, allowing types, so nothing
+  at run time needs it, and `generatedImports.test.ts` pins both. Typed ESLint's
+  `switch-exhaustiveness-check` refuses a `switch` that misses a member of its union, in every
+  package and the web app, and `src/test/switchExhaustiveness.test.ts` pins it
+  ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md),
+  [ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)).
 - **Flyway owns the schema.** `core` sets `spring.jpa.hibernate.ddl-auto=validate`, so Hibernate
   never changes it ([ADR-007](../ADRs/ADR-007-postgresql-with-flyway-migrations.md), superseded by
   [ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md),
   amended by [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), which replaces jOOQ with JPA). `just core-schema-draft` writes the DDL Hibernate
   would generate to `src/backend/core/target/schema-draft.sql`, as a draft for a migration, without a
-  database connection. At startup `validate` checks each mapped table and column against the
+  database connection: the jar's `schema-draft` command starts only the data source and JPA, as
+  `migrate` starts only Flyway, so no use case or stand-in is built
+  ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)). At startup `validate` checks each mapped table and column against the
   migrations, which [data-model.md](data-model.md#migrations) lists. `V11` grants `app` what each
   adapter runs, and every later migration grants on the tables it creates
   ([ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md),
@@ -562,18 +576,22 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   arguments, `ContractErrorHandler` answers it, 413 or 400; thrown in a filter, `TraceIdFilter` asks
   Tomcat for its status, and `ErrorEndpoint` answers it.
 - **A call that lost a race runs again.** `CallWrapper`'s handler adapter invokes each handler
-  through `CallRetry`, with the arguments Spring already read and validated. A save's
-  `StaleVersion` on a call that sent no version, and a failed lock wait on any call, matched on the
-  type thrown, run up to 3 more times, each in new transactions, while no read-write transaction of
-  the try has committed, which `CommitWatch` hears from the transaction manager; a read-only commit
-  doesn't count. Then 503. A `StaleVersion` on a call that sent `If-Match` or `If-None-Match`
-  answers 412, and one that compared a body's version 409, at once (ADR-140, decision 6). A race
-  after a read-write commit answers 500 `UNEXPECTED_ERROR` and is neither retried nor audited,
-  because the change is stored and a 503 would invite a duplicate ([ADR-142](../ADRs/ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md), decisions 1
-  and 2). `CallRetry` writes the refused audit record of a 412, 409 or 503, `AccessInterceptor`
-  that of a changing call's 401, and `ContractErrorHandler` that of a signed-in changing call it
-  refuses before the handler starts, each through the injected `AuditLog` once every transaction of
-  the call has ended ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)).
+  through `CallRetry`, with the arguments Spring already read and validated. A save's `StaleVersion`
+  on a call that sent no version, and a failed lock wait on any call, matched on the type thrown,
+  run up to 3 more times, each in new transactions, while no read-write transaction of the try has
+  committed, which `CommitWatch` hears from the transaction manager; a read-only commit doesn't
+  count. Then 503. A `StaleVersion` on a call that sent `If-Match` or `If-None-Match` answers 412,
+  and one that compared a body's version 409, at once (ADR-140, decision 6). A race after a
+  read-write commit answers 500 `UNEXPECTED_ERROR` and is neither retried nor audited, because the
+  change is stored and a 503 would invite a duplicate
+  ([ADR-142](../ADRs/ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md),
+  decisions 1 and 2). `CallRetry` writes the refused audit record of a 412, 409 or 503, naming the
+  record whose version moved through the name table beside it
+  ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)),
+  `AccessInterceptor` that of a changing call's 401, and `ContractErrorHandler` that of a signed-in
+  changing call it refuses before the handler starts, each through the injected `AuditLog` once
+  every transaction of the call has ended
+  ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)).
 - **Every log line is JSON.** The console writes Elastic Common Schema, with the MDC, so every line
   of a request carries its `traceId`, and every line of a signed-in call after the access
   interceptor its `accountId` and `sessionId` too (ADR-140, decision 8).

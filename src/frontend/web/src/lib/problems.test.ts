@@ -95,6 +95,17 @@ describe('isProblem against the generated types', () => {
     expectTypeOf<Problem['type']>().toEqualTypeOf<'about:blank'>()
   })
 
+  test('GivenTheGeneratedTypes_WhenTheirKeysAreListed_ThenTheyAreExactlyTheOnesTheGuardKnows', () => {
+    // A new optional field would pass the required keys above and narrow through isProblem
+    // unchecked: check it in the guard, then list it here. `tsc -b` checks these; `vitest run`
+    // doesn't.
+    expectTypeOf<keyof Problem>().toEqualTypeOf<
+      'type' | 'title' | 'status' | 'detail' | 'instance' | 'code' | 'params' | 'traceId' | 'errors'
+    >()
+    expectTypeOf<keyof ProblemItem>().toEqualTypeOf<'code' | 'pointer' | 'parameter' | 'params'>()
+    expectTypeOf<keyof ProblemParameter>().toEqualTypeOf<'name' | 'in'>()
+  })
+
   test('GivenAFailingParameterWithoutAFieldTheContractRequires_WhenChecked_ThenItIsNoProblem', () => {
     for (const parameter of [{ in: 'header' }, { name: 'If-Match' }]) {
       const item = { code: 'MISSING_PARAMETER', parameter } as unknown as ProblemItem

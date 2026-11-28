@@ -18,9 +18,9 @@ import org.springframework.core.env.MapPropertySource;
  *
  * <p>Its context starts the data source and Flyway and nothing else, so the owner's credential never
  * reaches the application's own beans: no web server, job or adapter. Flyway runs on the same pool
- * settings as the core, from {@code application.properties}: UTC, no server error detail, and the
- * 2-second lock timeout a migration waits at most (ADR-136, ADR-145). The class is no {@code
- * @Configuration}, so the core's component scan never picks it up.
+ * settings as the core, from {@code application.properties}: UTC, no server error detail, the
+ * 2-second lock timeout a migration waits at most, and READ COMMITTED (ADR-136, ADR-145, ADR-162).
+ * The class is no {@code @Configuration}, so the core's component scan never picks it up.
  */
 @ImportAutoConfiguration({DataSourceAutoConfiguration.class, FlywayAutoConfiguration.class})
 public final class MigrateCommand {

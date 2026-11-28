@@ -98,3 +98,24 @@ test('GivenAPageInPlaceOfASuccess_WhenTheWebAppsClientCalls_ThenItFailsAsUnexpec
     }),
   )
 })
+
+test('GivenACallThatAcceptsCsv_WhenTheCoreAnswersInCsv_ThenTheAnswerIsHandedOnAsText', async () => {
+  // No operation answers CSV yet; FR-72's route export and FR-84's template download will.
+  const csv = 'date\n2030-01-01\n'
+  const accepts: (string | null)[] = []
+  server.use(
+    http.post(PLANS, ({ request }) => {
+      accepts.push(request.headers.get('Accept'))
+      return new HttpResponse(csv, { status: 201, headers: { 'Content-Type': 'text/csv' } })
+    }),
+  )
+
+  const { data } = await coreClient.POST('/plans', {
+    body: { date: '2030-01-01' },
+    headers: { Accept: 'text/csv' },
+    parseAs: 'text',
+  })
+
+  expect(data).toBe(csv)
+  expect(accepts).toEqual(['text/csv, application/problem+json'])
+})

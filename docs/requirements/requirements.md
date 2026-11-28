@@ -613,7 +613,7 @@ Rules are grouped by subject.
 |---|---|---|---|
 | BR-12 | **Plan lifecycle.** A plan moves `draft → solving → ready → published → completed`, and makes no other transition except those of [BR-59] (a failed solve reverts the plan), [BR-60] (a ready plan may be solved again), [BR-103] (a cancelled plan is final) and [BR-127] (an unpublished plan is abandoned at midnight). |  |  |
 | BR-59 | **Failed solve.** A failed solve returns a plan to `draft`, or to `ready` if it was solved before. |  |  |
-| BR-60 | **Solving again.** A `ready` plan may be solved again. |  |  |
+| BR-60 | **Solving again.** A `ready` plan may be solved again. |  | `RequestSolveTest.GivenAReadyPlan_WhenRequestSolve_ThenItIsSolvingAgain` |
 | BR-61 | **Manual edits.** Manual edits keep a plan `ready`. |  |  |
 | BR-62 | **Accepted re-optimization.** An accepted re-optimization keeps a plan `published` and changes it in place. |  |  |
 | BR-102 | **Plan completion.** A published plan becomes `completed` at midnight, Israel time, at the end of its date, and late reports are still accepted ([BR-27]: late outcomes are still accepted). Priority: Must. |  |  |
@@ -640,7 +640,7 @@ Rules are grouped by subject.
 | BR-32 | **No plan stays `solving`.** A solve that has started and has not returned within 30 seconds past its limit fails, and the failed-solve transition of [BR-59] (a failed solve reverts the plan) then applies. ([ADR-051]: solve job timeout) |  |  |
 | BR-74 | **Solve interrupted.** A solve running when a restart interrupts it fails. |  |  |
 | BR-75 | **Solve limit start.** The limit of a solve runs from the start of its search, after the travel-time matrix is built, and a queued solve still waits its turn ([NFR-12]: queued solves survive restarts). |  |  |
-| BR-112 | **Queue limits.** A queued solve or re-optimization waits at most 5 minutes and then fails, and a request beyond 5 queued is refused. Priority: Must. |  | `RequestSolveTest`, `PlanControllerIT`, `SolveJobPersistenceIT` (the queue limit of 5) |
+| BR-112 | **Queue limits.** A queued solve or re-optimization waits at most 5 minutes and then fails, and a request beyond 5 queued is refused. Priority: Must. |  | `RequestSolveTest`, `PlanControllerIT`, `SolveJobPersistenceIT` (the queue limit of 5), `DispatchFlowApplicationIT` (every connection's READ COMMITTED, which the lane's count needs) |
 | BR-34 | **One plan per date.** The company has at most one plan for a date, not counting cancelled ones. |  | `PlanPersistenceIT.GivenADatesPlan_WhenAnotherIsAddedPastTheRead_ThenPlanAlreadyExistsNamesTheFirst`, `OpenPlanTest`, `PlanControllerIT` |
 | BR-38 | **One change at a time.** A plan has at most one re-optimization running at a time; a second request is refused with its reason, and an open preview does not count. ([ADR-057]: concurrent changes to a plan) |  |  |
 | BR-76 | **No silent overwrite.** Two dispatchers cannot silently overwrite each other's changes to a plan: an out-of-date change is refused with its reason. |  | `RequestSolveTest`, `PlanControllerIT` (requesting a solve) |
@@ -760,10 +760,10 @@ Rules are grouped by subject.
 | <a id="nfr-223"></a>NFR-223 | Emails that carry a link token have link and open tracking turned off. Priority: Must. |  |  |
 | <a id="nfr-224"></a>NFR-224 | Only setting the password, or confirming the email, spends a token; a newer link of a kind voids older ones of that kind, and an email or password change, a deactivation or ending a user's sessions voids every unspent link. Priority: Must. |  |  |
 | <a id="nfr-92"></a>NFR-92 | Every refusal of a refresh token looks the same. |  |  |
-| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  |  |
+| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records) |
 | <a id="nfr-229"></a>NFR-229 | AWS Systems Manager (SSM) records who opened each session on the VM and when (CloudTrail), and records no session stream, so the reads made inside a session are not audited. |  |  |
 | <a id="nfr-265"></a>NFR-265 | Every human account that can deploy or release the app, at AWS, GitHub, Expo, Apple, Google, Mend and the domain's registrar, requires a second sign-in factor. Priority: Must. |  |  |
-| <a id="nfr-93"></a>NFR-93 | An audit record holds when, the acting user and session when known, the app and its version as the client declares them, the operation, the records it names, its outcome and its trace id. |  | `AuditRecordTest`, `AuditLogServiceTest`, `AuditRecordsPersistenceIT`; the apps' side: `@dispatchflow/api-client`'s `client.test.ts` |
+| <a id="nfr-93"></a>NFR-93 | An audit record holds when, the acting user and session when known, the app and its version as the client declares them, the operation, the records it names, its outcome and its trace id. |  | `AuditRecordTest`, `AuditLogServiceTest`, `AuditRecordsPersistenceIT`, `AggregateRecordsTest` and `CallRetryTest` (a race's record), `PlanControllerIT` (the client a call declares); the apps' side: `@dispatchflow/api-client`'s `client.test.ts` |
 | <a id="nfr-94"></a>NFR-94 | An audit record never carries personal data or a secret ([NFR-19]: no personal data in logs, [NFR-03]: secrets kept out of the repository and logs). |  | `AuditRecordTest`, `AuditLogServiceTest` |
 | <a id="nfr-26"></a>NFR-26 | In every deployed environment, all traffic between clients and the server is encrypted in transit, and an unencrypted request is refused or redirected, never served. ([ADR-069]: sign-in and transport security) |  |  |
 | <a id="nfr-35"></a>NFR-35 | Failed sign-ins for one typed address from one source address are limited to 10 in a rolling 15 minutes; past that, that pair is refused until the window clears, and a success resets the count. ([ADR-036](../ADRs/ADR-036-one-account-per-person-signed-in-by-email.md): one account per person, signed in by email) |  |  |
@@ -808,7 +808,7 @@ Rules are grouped by subject.
 | <a id="nfr-106"></a>NFR-106 | Any cookie that carries a session is Secure, HttpOnly and SameSite=Lax or Strict. Priority: Must. |  |  |
 | <a id="nfr-107"></a>NFR-107 | A change made with a session cookie needs anti-forgery protection. Priority: Must. |  |  |
 | <a id="nfr-108"></a>NFR-108 | Cross-origin requests are accepted only from named origins. Priority: Must. |  |  |
-| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  |  |
+| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  | `PlanControllerIT` (its 400s), `ContractErrorHandlerTest` |
 
 ### Performance and scale
 

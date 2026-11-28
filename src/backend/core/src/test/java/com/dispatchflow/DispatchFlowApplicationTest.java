@@ -23,6 +23,8 @@ class DispatchFlowApplicationTest {
                 Arguments.of((Object) new String[] {"MIGRATE", OWNERS_PASSWORD}),
                 Arguments.of((Object) new String[] {"migrate ", OWNERS_PASSWORD}),
                 Arguments.of((Object) new String[] {"--migrate", OWNERS_PASSWORD}),
+                Arguments.of((Object) new String[] {"--" + SchemaDraftCommand.NAME, OWNERS_PASSWORD}),
+                Arguments.of((Object) new String[] {"--x=1", SchemaDraftCommand.NAME}),
                 Arguments.of((Object) new String[] {OWNERS_PASSWORD, "--spring.main.banner-mode", "off"}));
     }
 

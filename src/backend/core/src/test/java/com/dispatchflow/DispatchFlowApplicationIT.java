@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PessimisticLockException;
 import java.sql.SQLException;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -93,6 +94,41 @@ class DispatchFlowApplicationIT {
     @Test
     void GivenTheCoresDatabase_WhenItsSessionIsAskedItsLockTimeout_ThenTwoSeconds() {
         assertThat(jdbc.sql("SHOW lock_timeout").query(String.class).single()).isEqualTo("2s");
+    }
+
+    /**
+     * An advisory lock and the read after it, such as a lane's capacity, see what the lock's last
+     * holder committed only when each statement takes a fresh snapshot: under {@code REPEATABLE
+     * READ} the count would be stale, and a sixth daily job would queue (BR-112, ADR-162). The
+     * tests' database defaults to {@code REPEATABLE READ} ({@code TestcontainersConfiguration}), so
+     * only the login's own startup option keeps the session at {@code READ COMMITTED}: it outranks
+     * every role, database and file setting, which a later {@code ALTER} could change.
+     */
+    /**
+     * The tests' init script ran, so the isolation test below meets a database whose default
+     * differs from the pin; a moved or renamed script would otherwise leave it passing for nothing.
+     */
+    @Test
+    void GivenTheTestsDatabase_WhenItsOwnSettingsAreRead_ThenItDefaultsToRepeatableRead() {
+        String settings = jdbc.sql("""
+                        SELECT pg_catalog.array_to_string(s.setconfig, ',')
+                        FROM pg_catalog.pg_db_role_setting s
+                        JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase
+                        WHERE d.datname = pg_catalog.current_database() AND s.setrole = 0
+                        """).query(String.class).single();
+
+        assertThat(settings).contains("default_transaction_isolation=repeatable read");
+    }
+
+    @Test
+    void GivenADatabaseThatDefaultsToRepeatableRead_WhenTheCoresPoolOpensATransaction_ThenReadCommittedFromTheLogin() {
+        Map<String, Object> isolation =
+                transactions.inTransaction(() -> jdbc.sql("""
+                        SELECT pg_catalog.current_setting('transaction_isolation') AS level, s.source
+                        FROM pg_catalog.pg_settings s WHERE s.name = 'default_transaction_isolation'
+                        """).query().singleRow());
+
+        assertThat(isolation).containsEntry("level", "read committed").containsEntry("source", "client");
     }
 
     /**

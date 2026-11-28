@@ -26,6 +26,7 @@ import com.dispatchflow.audit.domain.DeclaredApp;
 import com.dispatchflow.audit.domain.ErrorCode;
 import com.dispatchflow.audit.domain.OperationName;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.FixedClock;
@@ -972,6 +973,7 @@ class AccessInterceptorTest {
                 assertThat(refusal.call().user()).contains(dispatcher);
                 assertThat(refusal.call().session()).contains(StandInSession.SESSION);
                 assertThat(refusal.call().operation()).isEqualTo("loseARace");
+                assertThat(refusal.records()).containsExactly(AuditedRecord.of(PlanId.of(PLAN)));
             });
         });
     }
@@ -1074,7 +1076,7 @@ class AccessInterceptorTest {
     /** A note short enough that a name is refused, so the refusal's exception quotes it. */
     record ShortNote(@Size(max = SHORT_NOTE_LENGTH) String text) {}
 
-    record Refusal(CallContext call, Instant at, String errorCode) {}
+    record Refusal(CallContext call, Instant at, String errorCode, List<AuditedRecord> records) {}
 
     /** Records every refusal it is given, with its whole context. */
     static final class RecordingAuditLog implements AuditLog {
@@ -1092,8 +1094,11 @@ class AccessInterceptorTest {
             if (failing) {
                 throw new IllegalStateException("the audit log failed");
             }
-            assertThat(records).isEmpty();
-            refusals.add(new Refusal(call, at, errorCode));
+            // Only a race over a record names one (ADR-162); every refusal of the access check names none.
+            if (!errorCode.equals(StaleVersion.CODE)) {
+                assertThat(records).isEmpty();
+            }
+            refusals.add(new Refusal(call, at, errorCode, List.copyOf(records)));
         }
     }
 

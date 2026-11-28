@@ -18,6 +18,7 @@ import com.dispatchflow.planning.application.port.out.RecordedLiveUpdates.JobCha
 import com.dispatchflow.planning.application.port.out.RecordedLiveUpdates.PlanChanged;
 import com.dispatchflow.planning.application.port.out.SequentialSeeds;
 import com.dispatchflow.planning.application.port.out.plan.InMemoryPlanRepository;
+import com.dispatchflow.planning.application.port.out.plan.PlanRepository;
 import com.dispatchflow.planning.application.port.out.settings.InMemoryPlanningSettingsRepository;
 import com.dispatchflow.planning.application.port.out.solvejob.InMemorySolveJobRepository;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
@@ -84,10 +85,20 @@ class RequestSolveTest {
     }
 
     private RequestSolve requestSolve(SolveJobRepository lane) {
+        return requestSolve(plans, lane);
+    }
+
+    private RequestSolve requestSolve(PlanRepository planStore, SolveJobRepository lane) {
         FixedClock clock = new FixedClock(NOW, today);
         AuditLogService auditLog = new AuditLogService(appended);
         RequestSolveChange change = new RequestSolveChange(
-                plans, lane, settings, new SequentialSeeds(FIRST_SEED), clock, new SequentialIds(ID_PREFIX), auditLog);
+                planStore,
+                lane,
+                settings,
+                new SequentialSeeds(FIRST_SEED),
+                clock,
+                new SequentialIds(ID_PREFIX),
+                auditLog);
         return new RequestSolve(liveUpdates, change, auditLog, clock);
     }
 
@@ -233,7 +244,11 @@ class RequestSolveTest {
      * while the second waits for the lane's lock. The second then loads the plan the first saved,
      * so its version check answers STALE_VERSION, a race the call wrapper owns, and not the full
      * lane's or the solving plan's refusal (BR-76). Loaded before the lock, it would have passed the
-     * check and met the plan as solving.
+     * check, and been refused as SOLVE_QUEUE_FULL by the first's job.
+     *
+     * <p>JPA gives each transaction its own copy of the plan, so the first request changes and saves
+     * a copy of its own, which then replaces the stored one: a plan this request loaded before the
+     * lock stays as it was loaded, at the version the dispatcher saw.
      */
     @Test
     void GivenAnotherRequestQueuedWhileThisOneWaitsForTheLanesLock_WhenRequestSolve_ThenStaleVersion() {
@@ -245,9 +260,12 @@ class RequestSolveTest {
                         PlanId.of(new UUID(OTHER_PLANS_PREFIX, 100 + n)),
                         Lane.DAILY,
                         NOW)));
-        RequestSolve first = requestSolve();
-        SolveJobRepository lane = new FirstAtTheLock(
-                jobs, () -> first.request(dispatcher, plan.id(), Optional.empty(), Optional.empty(), seen));
+        InMemoryPlanRepository firstsCopy = new InMemoryPlanRepository().holding(aPlan().draft());
+        RequestSolve first = requestSolve(firstsCopy, jobs);
+        SolveJobRepository lane = new FirstAtTheLock(jobs, () -> {
+            first.request(dispatcher, plan.id(), Optional.empty(), Optional.empty(), seen);
+            firstsCopy.all().forEach(plans::holding);
+        });
 
         assertThatThrownBy(() ->
                         requestSolve(lane).request(dispatcher, plan.id(), Optional.empty(), Optional.empty(), seen))

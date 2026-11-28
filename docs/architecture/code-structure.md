@@ -102,10 +102,13 @@ src/backend/core/
                                    this image only
   .env.example                     the database connection keys, app's, with no values
   src/main/java/com/dispatchflow/
-    DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` to the
-                                   next and refuses any other argument that isn't an option (ADR-146)
+    DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` or
+                                   `schema-draft` to its command and refuses any other argument
+                                   that isn't an option (ADR-146, ADR-162)
     MigrateCommand.java            the migrate step: the data source and Flyway alone, run as
                                    dispatchflow_owner before the core starts (ADR-145)
+    SchemaDraftCommand.java        `just core-schema-draft`: the data source and JPA alone, which
+                                   write the DDL draft and exit (ADR-126, ADR-162)
     DatabaseSessionGuard.java      refuses to start as a superuser, an owner, a member of any
                                    role, a login that switched role, or on a server whose
                                    lc_messages isn't C or POSIX (ADR-151, ADR-152)
@@ -168,9 +171,11 @@ src/backend/core/
       CallWrapper.java             the handler adapter that runs every handler through CallRetry,
                                    and binds CurrentCall and CurrentActor around a call under
                                    /api
+      AggregateRecords.java        the record a race's audit record names for each aggregate:
+                                   a closed table, which its test holds to every root (ADR-162)
       CallRetry.java               re-runs a call that lost a race, and audits the race it answers,
-                                   naming its caller; after a commit it audits nothing and answers
-                                   500
+                                   naming its caller and the record whose version moved; after a
+                                   commit it audits nothing and answers 500
       CommitWatch.java             marks a try committed, so it isn't re-run
       Race.java                    what a lost race answers: 412, 409 or a retry, then 503
       ContractErrorHandler.java    400, 404, 405, 406, 413 and 415, Spring MVC's other errors and
@@ -211,7 +216,7 @@ src/backend/core/
       package-info.java
   src/main/resources/
     application.properties         Flyway off: the core never migrates
-    application-schema-draft.properties  the profile `just core-schema-draft` runs
+    application-schema-draft.properties  the profile the schema-draft command runs under
     application-dev.properties     the dev profile: the seeded list's import and the loopback
                                    address; never Flyway, and no stand-in account (ADR-147)
     seeded-accounts.properties     the one shared list of seeded accounts, which dev and test
@@ -304,6 +309,9 @@ src/backend/core/
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, and V0_2, app's grants on them (migration
                                    versions V0_* are reserved for tests)
+    postgres-test-initdb/          isolation-default.sql, which makes the test database default
+                                   to REPEATABLE READ, so the login's READ COMMITTED is what
+                                   holds (ADR-162)
 ```
 
 The shared kernel exists
