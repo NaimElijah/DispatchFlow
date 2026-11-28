@@ -44,7 +44,8 @@ Every issue's *Done when* held, but the audit found these:
 
   A `StaleVersion` carries an aggregate's name, such as `SolveJob`, `Baseline` or
   `FleetRegister`, and a UUID. The audit trail names a record by one of 14 kinds, such as `JOB` or
-  `PLAN`. The two vocabularies don't line up, and seven aggregates have no audited kind.
+  `PLAN`. The two vocabularies don't line up, and five aggregates, the settings among them, are
+  keyed by no record the trail names.
 - **Nothing pinned the isolation level that the advisory locks need.** Each lock is followed by a
   read: the lane's count, the date's plans, a day's orders. Only READ COMMITTED takes a fresh
   snapshot for each statement. Under REPEATABLE READ the count would be stale, and the lane would
@@ -107,7 +108,8 @@ Decided on 28 November 2026.
      names:
      - an aggregate keyed by its own ID names its own kind, such as `SolveJob` naming `JOB`;
      - one keyed by another record's ID names that record, as `Baseline` names its `PLAN`,
-       `StopMessages` its `STOP` and `Driver` its `ACCOUNT`;
+       `Delivery` and `StopMessages` their `STOP`, `RouteRun` its `ROUTE` and `Driver` its
+       `ACCOUNT`;
      - the aggregates with no audited kind are listed as naming nothing.
    - A test fails when an aggregate that can lose a race is in neither list, so a new one can't
      drop its record without anyone noticing.
