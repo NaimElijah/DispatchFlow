@@ -352,6 +352,42 @@ test('GivenAMissingPathValue_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsS
   expect(sent).toEqual([])
 })
 
+test('GivenAPathValueTheSerializerDoesNotList_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsSent', async () => {
+  const sent = answerEverything()
+  // openapi-fetch reads `path[name]`, inherited and non-enumerable keys included, where a check
+  // over the path's own entries sees nothing.
+  const inherited: unknown = Object.create({ planId: '..' })
+  const hidden: unknown = Object.defineProperty({}, 'planId', { value: '..', enumerable: false })
+
+  for (const path of [inherited, hidden] as { planId: string }[]) {
+    await expect(
+      client().POST(SOLVES, { params: { path, header: IF_MATCH } }),
+      Object.getPrototypeOf(path) === Object.prototype ? 'non-enumerable' : 'inherited',
+    ).rejects.toThrow(/may not be/)
+  }
+  expect(sent).toEqual([])
+})
+
+test('GivenACallWithItsOwnReferrer_WhenTheClientSends_ThenTheCopyKeepsItAndItsPolicy', async () => {
+  const seen: Request[] = []
+  const recording = (request: Request) => {
+    seen.push(request)
+    return Promise.resolve(HttpResponse.json({ planId: PLAN_ID }, { status: 201 }))
+  }
+
+  await client({ fetch: recording }).POST('/plans', {
+    body: { date: '2030-01-01' },
+    referrer: `${ORIGIN}/plans/2030-01-01`,
+    referrerPolicy: 'no-referrer',
+  })
+  await client({ fetch: recording }).POST('/plans', { body: { date: '2030-01-01' } })
+
+  expect(seen.map(({ referrer, referrerPolicy }) => [referrer, referrerPolicy])).toEqual([
+    [`${ORIGIN}/plans/2030-01-01`, 'no-referrer'],
+    ['about:client', ''],
+  ])
+})
+
 test('GivenAPathKeyThatIsMissing_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsSent', async () => {
   const sent = answerEverything()
   // The contract requires every path value, so only a cast leaves one out.
@@ -393,7 +429,8 @@ test('GivenAnAnswerThatRedirects_WhenTheClientCalls_ThenItRejectsAndNothingFollo
     }),
   )
 
-  await expect(openPlan()).rejects.toThrow()
+  // undici rejects a redirect it may not follow with a TypeError, as a failed request.
+  await expect(openPlan()).rejects.toThrow(TypeError)
   expect(followed).toEqual([])
 })
 
@@ -401,4 +438,6 @@ test('GivenAnAnswerThatRedirects_WhenTheClientCalls_ThenItRejectsAndNothingFollo
 test('GivenTheClientsType_WhenAFeatureLooksForMiddleware_ThenItHasNoUseOrEject', () => {
   expectTypeOf<CoreClient>().not.toHaveProperty('use')
   expectTypeOf<CoreClient>().not.toHaveProperty('eject')
+  // `request` takes its path second, out of reach of the web app's literal-path lint.
+  expectTypeOf<CoreClient>().not.toHaveProperty('request')
 })
