@@ -5,10 +5,10 @@ with its layout, rules and commands.
 
 ## Contracts
 
-- A change to either contract goes in the same PR as its provider and every consumer that calls
-  what it changes, and each side is tested against the contract. See `contracts/CLAUDE.md`.
+- `contracts/CLAUDE.md` says which pull request a contract change goes in, and each side is tested
+  against the contract.
 - Both services generate their boundary types from the contracts, never by hand ([ADR-043]).
-  `contracts/CLAUDE.md` says when the generator comes.
+  `contracts/CLAUDE.md` says which generators run, and when the optimization API's comes.
 - Only `core` owns a database. `optimizer` keeps no business data of its own.
 
 ## Rules for both services

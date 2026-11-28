@@ -102,10 +102,13 @@ src/backend/core/
                                    this image only
   .env.example                     the database connection keys, app's, with no values
   src/main/java/com/dispatchflow/
-    DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` to the
-                                   next and refuses any other argument that isn't an option (ADR-146)
+    DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` or
+                                   `schema-draft` to its command and refuses any other argument
+                                   that isn't an option (ADR-146, ADR-162)
     MigrateCommand.java            the migrate step: the data source and Flyway alone, run as
                                    dispatchflow_owner before the core starts (ADR-145)
+    SchemaDraftCommand.java        `just core-schema-draft`: the data source and JPA alone, which
+                                   write the DDL draft and exit (ADR-126, ADR-162)
     DatabaseSessionGuard.java      refuses to start as a superuser, an owner, a member of any
                                    role, a login that switched role, or on a server whose
                                    lc_messages isn't C or POSIX (ADR-151, ADR-152)
@@ -211,7 +214,7 @@ src/backend/core/
       package-info.java
   src/main/resources/
     application.properties         Flyway off: the core never migrates
-    application-schema-draft.properties  the profile `just core-schema-draft` runs
+    application-schema-draft.properties  the profile the schema-draft command runs under
     application-dev.properties     the dev profile: the seeded list's import and the loopback
                                    address; never Flyway, and no stand-in account (ADR-147)
     seeded-accounts.properties     the one shared list of seeded accounts, which dev and test

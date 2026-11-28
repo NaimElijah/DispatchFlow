@@ -191,11 +191,13 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-None of the calls between components exists in code yet. Today the optimizer answers its liveness
-probe, the core its health probe, the web app its shell (navigation, routes, and English, or Hebrew
-right to left once its Settings page says so), and the phone app a heading; the domain layers, in
-the core and in the optimizer, are built and tested, and their application layers are declared but
-not built.
+The core calls no other component yet, and no screen calls the core. Today the optimizer answers
+its liveness probe; the core its health probe and the client API's first two operations, `openPlan`
+and `requestSolve`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+once its Settings page says so), with a client of the core generated from the contract that no page
+calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
+built and tested; their application layers are declared, and only the audit log and Planning's two
+use cases are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL. Only the audit log,
 which every changing call will write through, and Planning's two use cases call one.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
@@ -266,7 +268,9 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until #193's adapter replaces `LiveUpdatesStandIn`,
 the core starts only under the `dev` or `test` profile, and refuses to start under any other
-([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10).
+([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
+`SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
+`infra/deploy/compose.dev.yaml` sets them for its core.
 `src/backend/core/.env.example` lists the core's; Spring Boot does not read a `.env` file itself, so
 export them, or pass the file to Docker with `docker run --env-file .env`.
 

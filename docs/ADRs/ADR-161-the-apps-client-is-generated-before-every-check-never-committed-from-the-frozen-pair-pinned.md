@@ -1,6 +1,6 @@
 # ADR-161: The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-162
 - **Date:** 2026-11-28
 
 ## Context

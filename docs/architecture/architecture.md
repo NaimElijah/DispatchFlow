@@ -286,9 +286,15 @@ Components meet only at the two contracts under `contracts/`
   `getLiveness`, which is `GET /health/liveness`.
 
 `@dispatchflow/api-client` holds the apps' one HTTP client: openapi-fetch over the types
-openapi-typescript generates from `client-api`, sending `X-App`, `X-App-Version` and an `Accept`
-of both media types on every call ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). The web app builds its `coreClient` from it, sending
-through `fetchFromCore`, but no page calls it, so the frontends make no request. The `core`
+openapi-typescript generates from `client-api`
+([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)).
+It wraps the app's fetch, which openapi-fetch calls last with the final request, so whatever a
+call's own middleware or `Request` did, the wrapper refuses a request outside the origin's
+`/api/v1/` or one sent `no-cors`, sets the client's own `X-App` and `X-App-Version`, and sets an
+`Accept` of both media types when the call names none
+([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)).
+The web app builds its `coreClient` from it, sending through `fetchFromCore`, but no page calls it,
+so the frontends make no request. The `core`
 health probe at `/actuator/health` is in neither contract. The one link between components that
 exists is in the build: `research` installs `optimizer` as an editable path dependency
 ([code-structure.md](code-structure.md#how-the-components-depend-on-each-other)). In the
@@ -478,22 +484,29 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   `src/test/importDirection.test.ts` pins each rule
   ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md),
   [ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
-- **Only `@dispatchflow/api-client` talks to the server.** In the web app's source, ESLint refuses
-  the globals `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`, and those names and
+- **Only `@dispatchflow/api-client` talks to the server.** In every source file of the web app,
+  ESLint refuses the globals `fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `Worker`,
+  `SharedWorker`, `WebTransport`, `RTCPeerConnection` and `fetchLater`, and those names and
   `sendBeacon` read from any object, but in `src/lib/coreCalls.ts` and the tests, and refuses an
   import of `fetchFromCore` but in `src/lib/coreClient.ts`; `src/test/fetchGlobal.test.ts` pins
-  each. In the package, `no-restricted-imports` and `no-import-type-side-effects` refuse a value
-  from the generated file, allowing types, so nothing at run time needs it, and
+  each. The lint is a review aid: `Reflect.get`, a computed name and `import()` are out of its
+  reach, and the content security policy's `connect-src`, which names only the app's origin and its
+  GlitchTip ([ADR-069](../ADRs/ADR-069-sign-in-and-transport-security.md)), is what limits where a
+  request goes. In the package, `no-restricted-imports` and `no-import-type-side-effects` refuse a
+  value from the generated file, allowing types, so nothing at run time needs it, and
   `generatedImports.test.ts` pins both. Typed ESLint's `switch-exhaustiveness-check` refuses a
   `switch` that misses a member of its union, in every package and the web app, and
   `src/test/switchExhaustiveness.test.ts` pins it
-  ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)).
+  ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md),
+  [ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)).
 - **Flyway owns the schema.** `core` sets `spring.jpa.hibernate.ddl-auto=validate`, so Hibernate
   never changes it ([ADR-007](../ADRs/ADR-007-postgresql-with-flyway-migrations.md), superseded by
   [ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md),
   amended by [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), which replaces jOOQ with JPA). `just core-schema-draft` writes the DDL Hibernate
   would generate to `src/backend/core/target/schema-draft.sql`, as a draft for a migration, without a
-  database connection. At startup `validate` checks each mapped table and column against the
+  database connection: the jar's `schema-draft` command starts only the data source and JPA, as
+  `migrate` starts only Flyway, so no use case or stand-in is built
+  ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)). At startup `validate` checks each mapped table and column against the
   migrations, which [data-model.md](data-model.md#migrations) lists. `V11` grants `app` what each
   adapter runs, and every later migration grants on the tables it creates
   ([ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md),

@@ -46,6 +46,9 @@ Every operation follows these; [ADR-140], [ADR-155] and [ADR-157] hold the reaso
   ([ADR-157]);
 - every answer carries `Cache-Control: no-store, no-transform` ([ADR-157]), and a response header
   the core always sends is `required: true`;
+- an operation with no success body declares only `application/problem+json`, as generated, which
+  the apps' default `Accept: application/json, application/problem+json` matches; the first such
+  operation adds an integration test that calls it with that `Accept` ([ADR-160], [ADR-162]);
 - in a body, a moment, or a time a solve works out from the date's midnight in Israel, is an
   RFC 3339 `date-time` in UTC. A time a person enters for a date is that date and a local
   `HH:mm`, both ways, which the core resolves ([BR-111]), and a time of day that holds on every
@@ -66,6 +69,8 @@ Every operation follows these; [ADR-140], [ADR-155] and [ADR-157] hold the reaso
 [ADR-140]: ../../docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md
 [ADR-155]: ../../docs/ADRs/ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md
 [ADR-157]: ../../docs/ADRs/ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md
+[ADR-160]: ../../docs/ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md
+[ADR-162]: ../../docs/ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md
 [BR-111]: ../../docs/requirements/requirements.md#time-and-limits
 [NFR-92]: ../../docs/requirements/requirements.md#nfr-92
 [NFR-145]: ../../docs/requirements/requirements.md#nfr-145

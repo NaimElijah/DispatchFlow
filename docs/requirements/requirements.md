@@ -613,7 +613,7 @@ Rules are grouped by subject.
 |---|---|---|---|
 | BR-12 | **Plan lifecycle.** A plan moves `draft → solving → ready → published → completed`, and makes no other transition except those of [BR-59] (a failed solve reverts the plan), [BR-60] (a ready plan may be solved again), [BR-103] (a cancelled plan is final) and [BR-127] (an unpublished plan is abandoned at midnight). |  |  |
 | BR-59 | **Failed solve.** A failed solve returns a plan to `draft`, or to `ready` if it was solved before. |  |  |
-| BR-60 | **Solving again.** A `ready` plan may be solved again. |  |  |
+| BR-60 | **Solving again.** A `ready` plan may be solved again. |  | `RequestSolveTest.GivenAReadyPlan_WhenRequestSolve_ThenItIsSolvingAgain` |
 | BR-61 | **Manual edits.** Manual edits keep a plan `ready`. |  |  |
 | BR-62 | **Accepted re-optimization.** An accepted re-optimization keeps a plan `published` and changes it in place. |  |  |
 | BR-102 | **Plan completion.** A published plan becomes `completed` at midnight, Israel time, at the end of its date, and late reports are still accepted ([BR-27]: late outcomes are still accepted). Priority: Must. |  |  |
@@ -760,7 +760,7 @@ Rules are grouped by subject.
 | <a id="nfr-223"></a>NFR-223 | Emails that carry a link token have link and open tracking turned off. Priority: Must. |  |  |
 | <a id="nfr-224"></a>NFR-224 | Only setting the password, or confirming the email, spends a token; a newer link of a kind voids older ones of that kind, and an email or password change, a deactivation or ending a user's sessions voids every unspent link. Priority: Must. |  |  |
 | <a id="nfr-92"></a>NFR-92 | Every refusal of a refresh token looks the same. |  |  |
-| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  |  |
+| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records) |
 | <a id="nfr-229"></a>NFR-229 | AWS Systems Manager (SSM) records who opened each session on the VM and when (CloudTrail), and records no session stream, so the reads made inside a session are not audited. |  |  |
 | <a id="nfr-265"></a>NFR-265 | Every human account that can deploy or release the app, at AWS, GitHub, Expo, Apple, Google, Mend and the domain's registrar, requires a second sign-in factor. Priority: Must. |  |  |
 | <a id="nfr-93"></a>NFR-93 | An audit record holds when, the acting user and session when known, the app and its version as the client declares them, the operation, the records it names, its outcome and its trace id. |  | `AuditRecordTest`, `AuditLogServiceTest`, `AuditRecordsPersistenceIT`; the apps' side: `@dispatchflow/api-client`'s `client.test.ts` |
@@ -808,7 +808,7 @@ Rules are grouped by subject.
 | <a id="nfr-106"></a>NFR-106 | Any cookie that carries a session is Secure, HttpOnly and SameSite=Lax or Strict. Priority: Must. |  |  |
 | <a id="nfr-107"></a>NFR-107 | A change made with a session cookie needs anti-forgery protection. Priority: Must. |  |  |
 | <a id="nfr-108"></a>NFR-108 | Cross-origin requests are accepted only from named origins. Priority: Must. |  |  |
-| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  |  |
+| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  | `PlanControllerIT` (its 400s), `ContractErrorHandlerTest` |
 
 ### Performance and scale
 

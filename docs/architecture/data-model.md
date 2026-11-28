@@ -122,7 +122,10 @@ Every table is one of four kinds, and its kind decides its key.
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
-  `FOR UPDATE SKIP LOCKED`.
+  `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
+  waited only under READ COMMITTED, so the core's pool pins that level. A transaction takes its
+  advisory lock before any row lock of the records it guards, so two transactions never wait on
+  each other ([ADR-162][ADR-162]).
 
 ### Choices worth knowing
 
@@ -791,3 +794,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-145]: ../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
 [ADR-146]: ../ADRs/ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md
 [ADR-149]: ../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md
+[ADR-162]: ../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md

@@ -74,10 +74,9 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 - A controller in `adapter/in/web` implements its module's generated `<Tag>Api`, one each
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
   refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160). It passes
-  `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext`, which only `web` and `in/web` read, the
-  call wrapper alone binds and `web.security` alone builds (`ApplicationRules` 14, 18, 17; tests use
-  `TestActors`). `just gen` writes the interfaces and `Dto` models into `target/`. Changing use
-  cases call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
+  `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18; tests
+  use `TestActors`). `just gen` writes the interfaces and `Dto`s into `target/`. Changing use cases
+  call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
   with `shared.adapter.in.web.Problems` and takes `@Order(HandlerOrder.MODULE)` (ADR-142).
 - Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]).
@@ -99,10 +98,11 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   - `@Retryable` and `@ConcurrencyLimit` sit on the adapter that makes the outside call, where a
     retry is safe. A listener is `@Async` and a job `@Scheduled`, through `SchedulingConfiguration`:
     add no `@Enable*`. A listener is idempotent, and each retry gets a fresh transaction.
-- Every handler under `/api/v1` is checked in `web.security`'s interceptor once it is chosen, before
+- Every handler under `/api` is checked in `web.security`'s interceptor once it is chosen, before
   the body is validated: no principal answers 401 `ACCESS_TOKEN_REFUSED`, and #171 adds the role
   check's 403 from `x-capability`. #199's token filter sets the principal and answers none. A check
   on the data, such as a driver's own route, lives in the use case ([ADR-068], [ADR-140]).
+  `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; a hand-written one maps it.
 - The schema changes only through a new migration, `src/main/resources/db/migration/V<n>__<x>.sql`:
   never edit an applied one, and `ddl-auto` stays `validate`. `MigrateCommand` runs Flyway as the
   owner; the core, as `app`, gets only what the adapters run, so a new table, or a mapping that
