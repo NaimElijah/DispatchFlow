@@ -123,9 +123,10 @@ Every table is one of four kinds, and its kind decides its key.
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
-  waited only under READ COMMITTED, so the core's pool pins that level. A transaction takes its
-  advisory lock before any row lock of the records it guards, so two transactions never wait on
-  each other ([ADR-162][ADR-162]).
+  waited only under READ COMMITTED, so every connection pins that level in its login options,
+  which no role's or database's setting overrides. A transaction takes its advisory locks before
+  any row lock of the records they guard, and takes two or more in one fixed order, by key text,
+  so transactions wait their turn and never deadlock ([ADR-162][ADR-162]).
 
 ### Choices worth knowing
 

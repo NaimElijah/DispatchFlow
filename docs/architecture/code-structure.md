@@ -171,9 +171,11 @@ src/backend/core/
       CallWrapper.java             the handler adapter that runs every handler through CallRetry,
                                    and binds CurrentCall and CurrentActor around a call under
                                    /api
+      AggregateRecords.java        the record a race's audit record names for each aggregate:
+                                   a closed table, which its test holds to every root (ADR-162)
       CallRetry.java               re-runs a call that lost a race, and audits the race it answers,
-                                   naming its caller; after a commit it audits nothing and answers
-                                   500
+                                   naming its caller and the record whose version moved; after a
+                                   commit it audits nothing and answers 500
       CommitWatch.java             marks a try committed, so it isn't re-run
       Race.java                    what a lost race answers: 412, 409 or a retry, then 503
       ContractErrorHandler.java    400, 404, 405, 406, 413 and 415, Spring MVC's other errors and

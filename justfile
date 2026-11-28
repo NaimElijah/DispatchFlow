@@ -91,8 +91,9 @@ core-gen:
 core-run:
     {{ mvnw }} -B -ntp spring-boot:test-run
 
-# Write the DDL Hibernate would generate to target/schema-draft.sql, a migration's draft. No database.
-# The core's schema-draft command starts only JPA, so no use case or stand-in needs a profile (ADR-162).
+# Run the jar's schema-draft command, which builds only the data source and JPA, under its own
+# profile, so no use case or stand-in has to exist (ADR-162).
+[doc("Write the DDL Hibernate would generate to target/schema-draft.sql, a migration's draft; no database")]
 [working-directory('src/backend/core')]
 core-schema-draft:
     {{ mvnw }} -B -ntp spring-boot:run "-Dspring-boot.run.arguments=schema-draft"
