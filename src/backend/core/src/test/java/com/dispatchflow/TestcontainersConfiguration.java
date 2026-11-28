@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
 
 /**
  * A real PostgreSQL in a container, with DispatchFlow's two database roles (ADR-041, ADR-145), and the
@@ -47,6 +48,17 @@ public class TestcontainersConfiguration {
         "lc_messages=C"
     };
 
+    /**
+     * A script that makes the tests' database default to {@code REPEATABLE READ}, so every session a
+     * pool fails to pin to {@code READ COMMITTED} shows it (ADR-162). It is no server option: the
+     * stack's command must equal {@link #POSTGRES_COMMAND} but for {@code fsync=off}, which {@code
+     * just infra-check} checks.
+     */
+    private static final String ISOLATION_DEFAULT = "postgres-test-initdb/isolation-default.sql";
+
+    /** Where the container's entrypoint runs it, beside the roles' script, as the database first starts. */
+    private static final String CONTAINER_ISOLATION_DEFAULT = "/docker-entrypoint-initdb.d/isolation-default.sql";
+
     /** Flyway holds both while it migrates, its main and its migration connection; tests reuse them. */
     private static final int OWNER_POOL_SIZE = 2;
 
@@ -58,7 +70,9 @@ public class TestcontainersConfiguration {
      * @return the container
      */
     static PostgreSQLContainer postgres(DatabaseRoles roles) {
-        return roles.createIn(new PostgreSQLContainer(POSTGRES_IMAGE).withCommand(POSTGRES_COMMAND));
+        return roles.createIn(new PostgreSQLContainer(POSTGRES_IMAGE).withCommand(POSTGRES_COMMAND))
+                .withCopyFileToContainer(
+                        MountableFile.forClasspathResource(ISOLATION_DEFAULT), CONTAINER_ISOLATION_DEFAULT);
     }
 
     @Bean
@@ -78,7 +92,8 @@ public class TestcontainersConfiguration {
 
     /**
      * The owner's pool, which Flyway runs on. It binds the core's own pool settings, so its sessions
-     * run as the core's do: in UTC, without the server's error detail, and with the same lock timeout.
+     * run as the core's do: in UTC, without the server's error detail, with the same lock timeout,
+     * and at READ COMMITTED, whatever the database's default.
      * Spring Boot binds them after this method returns, so a core pool setting of a name or a size
      * would replace the ones set here; {@code application.properties} sets neither.
      */
