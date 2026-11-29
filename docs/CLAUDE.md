@@ -18,6 +18,7 @@ and never restates them.
 | `operations/` | What running the system needs: the data inventory, the runbook and the ASVS self-check (`tech_stack.md`) | `data-inventory.md` is NFR-72's and NFR-217's inventory; the other files are written by the work that needs them |
 | `requirements/ARD/` | The Application Requirements Document (ARD), as a PDF | Built outside the repository; the PDF is the only file here |
 | `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck (`meeting_1Dec/`) | Dated snapshots, never kept current; the board's timeline stays the living Gantt chart |
+| `brand/` | The DispatchFlow logo: the lockups for light and dark backgrounds, the app icon, the colour and type sheet, and two alternative marks | The sheet's fonts are the logo's only; the apps use Heebo ([ADR-143](ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)) |
 
 `bounded-contexts.md` and `optimization-engine.md` describe the domain layers that are built and
 point to the design sections that define their topics. `data-model.md` describes the tables the

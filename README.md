@@ -361,7 +361,6 @@ infra/                 road-network data (osrm/), deployment (deploy/) and, from
 data/                  built map, routing and benchmark data; git ignores its contents
 logs/                  local log output; git ignores its contents
 docs/                  requirements, architecture and design, ADRs, the roadmap, presentations
-media/                 the DispatchFlow logo files
 justfile               every command, the same locally and in CI
 ```
 
