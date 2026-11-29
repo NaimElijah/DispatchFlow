@@ -17,7 +17,7 @@ and never restates them.
 | `guides/{he,en}/`, `research/usability/`, `architecture/generated/` | Placeholders ([ADR-130]): the user guides, the usability study and the generated module diagrams ([TS §19][TS-19]) | Each is filled by the work that produces its files. The usability study commits its task scripts and summed scores only: its recordings and raw answers stay out of the repository (Q-60, NFR-50), and `.gitignore` tracks only its Markdown |
 | `operations/` | What running the system needs: the data inventory, the runbook and the ASVS self-check (`tech_stack.md`) | `data-inventory.md` is NFR-72's and NFR-217's inventory; the other files are written by the work that needs them |
 | `requirements/ARD/` | The Application Requirements Document (ARD), as a PDF | Built outside the repository; the PDF is the only file here |
-| `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck (`meeting_1Dec/`) | Dated snapshots, never kept current |
+| `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck with its study guide (`meeting_1Dec/`) | Dated snapshots, never kept current |
 | `brand/` | The DispatchFlow logo: the lockups for light and dark backgrounds, the app icon, the colour and type sheet, and two alternative marks | The sheet's fonts are the logo's only; the apps use Heebo ([ADR-143](ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)) |
 
 `bounded-contexts.md` and `optimization-engine.md` describe the domain layers that are built and
