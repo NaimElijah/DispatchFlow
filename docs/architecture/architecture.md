@@ -206,7 +206,7 @@ package per aggregate, then into concept packages, and an application package th
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 49 still empty (47 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 53 still empty (51 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
 and Access's `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
@@ -641,8 +641,8 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   client typed that key; the body keeps the whole pointer
   ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
 - **Every read of a body has a cap.** `BodySizeLimit` caps what a converter reads at 1 MiB, Tomcat's
-  form cap a form POST's parameters, and a multipart body has its own, 8 MB per file and 10 MB per
-  request (`application.properties`). No handler takes a streaming parameter, which
+  form cap a form POST's parameters, and a multipart body has its own, 5 MB per file and 6 MB per
+  request, staged in memory below 5 MB (`application.properties`, NFR-37, ADR-086). No handler takes a streaming parameter, which
   `ApplicationRules` rule 16 checks, and `application.properties` turns Spring's form-content filter
   off, which would read a PUT, PATCH or DELETE form body whole before the request is routed
   (ADR-142, decision 6). A form POST's parameters, which Spring reads for a handler before any
