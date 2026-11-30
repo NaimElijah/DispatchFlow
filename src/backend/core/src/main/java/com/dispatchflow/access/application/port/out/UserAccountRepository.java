@@ -45,6 +45,8 @@ public interface UserAccountRepository {
      *
      * @param role the role
      * @return the accounts, each once, in any order; empty when no active account holds the role
+     * @throws com.dispatchflow.shared.StoredStateInvalid when a stored active holder holds no
+     *     address, a damaged row, as loading that account would throw
      */
     List<AccountAddress> activeHoldersOf(Role role);
 

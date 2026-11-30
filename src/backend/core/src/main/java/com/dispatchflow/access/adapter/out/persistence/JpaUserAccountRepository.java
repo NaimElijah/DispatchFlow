@@ -13,6 +13,7 @@ import com.dispatchflow.access.domain.account.Role;
 import com.dispatchflow.access.domain.account.UserAccount;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.RuleViolation;
+import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
 import com.dispatchflow.shared.adapter.out.persistence.VersionedSave;
 import jakarta.persistence.EntityManager;
@@ -42,6 +43,10 @@ class JpaUserAccountRepository implements UserAccountRepository {
 
     /** The migration's name for the unique constraint on the canonical email (BR-45). */
     private static final String EMAIL_UNIQUE = "user_account_email_unique";
+
+    /** The detail the account's load check gives for the same broken invariant, so both read alike. */
+    private static final String ACTIVE_WITHOUT_EMAIL =
+            "an anonymized account holds no email, and every other account holds one";
 
     private final UserAccounts accounts;
     private final VersionedSave versionedSave;
@@ -87,8 +92,20 @@ class JpaUserAccountRepository implements UserAccountRepository {
     @Override
     public List<AccountAddress> activeHoldersOf(Role role) {
         return accounts.activeHolderAddresses(role).stream()
-                .map(holder -> new AccountAddress(AccountId.of(holder.id()), holder.address()))
+                .map(JpaUserAccountRepository::accountAddress)
                 .toList();
+    }
+
+    /**
+     * The holder as the port answers it. The query builds no aggregate, so no load check runs: it
+     * checks the one invariant its columns can break itself, as the load check would.
+     */
+    private static AccountAddress accountAddress(UserAccounts.ActiveHolder holder) {
+        EmailAddress address = holder.address();
+        if (address == null) {
+            throw new StoredStateInvalid(UserAccount.class, ACTIVE_WITHOUT_EMAIL);
+        }
+        return new AccountAddress(AccountId.of(holder.id()), address);
     }
 
     @Override

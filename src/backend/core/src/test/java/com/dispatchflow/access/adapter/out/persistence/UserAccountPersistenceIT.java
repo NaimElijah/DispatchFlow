@@ -573,6 +573,29 @@ class UserAccountPersistenceIT {
                 .containsExactly(new AccountAddress(account(n), email(n)));
     }
 
+    /**
+     * The read builds no aggregate, so it checks the one invariant its columns can break, as the load
+     * check would: an active account holds an email. The damage is put back afterwards, because other
+     * tests read every holder of a role in the shared database.
+     */
+    @Test
+    void GivenAnActiveHolderWithNoEmailAtRest_WhenTheActiveHoldersAreRead_ThenStoredStateInvalid() {
+        int n = 31;
+        transactions.inTransaction(() -> repository.add(opened(n, Role.DISPATCHER)));
+        Rows rows = new Rows(owner, n);
+        rows.setOnAccount("email = NULL");
+        try {
+            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.activeHoldersOf(Role.DISPATCHER)))
+                    .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
+                        assertThat(invalid.subject()).isEqualTo("UserAccount");
+                        assertThat(invalid.detail())
+                                .isEqualTo("an anonymized account holds no email, and every other account holds one");
+                    });
+        } finally {
+            rows.setOnAccount("email = ?", email(n).value());
+        }
+    }
+
     // --- the load check (ADR-127 decision 1)
 
     static Stream<Arguments> damagedRows() {

@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -87,9 +88,10 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * it prints redacted (NFR-19).
      *
      * @param id the account's UUID
-     * @param address the address it signs in with
+     * @param address the address it signs in with; null only in a damaged row, since no load check
+     *     runs on a row this query reads
      */
-    record ActiveHolder(UUID id, EmailAddress address) implements PersonalData {
+    record ActiveHolder(UUID id, @Nullable EmailAddress address) implements PersonalData {
 
         /**
          * A form that hides the address.

@@ -8,7 +8,6 @@ import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.StandInProfiles;
 import com.dispatchflow.TestcontainersConfiguration;
 import com.dispatchflow.Transactions;
-import com.dispatchflow.access.application.port.out.AccountAddress;
 import com.dispatchflow.access.application.port.out.UserAccountRepository;
 import com.dispatchflow.access.domain.account.AccountState;
 import com.dispatchflow.access.domain.account.Role;
@@ -59,17 +58,24 @@ class SeedAccountsAtStartupIT {
     @Autowired
     private JdbcClient jdbc;
 
-    /** The list must name each role first: other tests add active accounts of every role to the shared database. */
+    /**
+     * It reads the seeded accounts by their IDs, never every holder of a role: other tests keep
+     * accounts of every role in the shared database, a deliberately damaged one among them.
+     */
     @Test
     void GivenTheTestProfile_WhenSeeded_ThenEachRoleHasAnAccount() {
+        List<UserAccount> seeded = transactions.inTransaction(() -> accounts.getAll(LISTED.keySet()));
+
+        assertThat(seeded).hasSize(LISTED.size());
         for (Role role : Role.values()) {
             Set<AccountId> listed = listedHolding(role);
-            List<AccountAddress> holders = transactions.inTransaction(() -> accounts.activeHoldersOf(role));
 
             assertThat(listed).as(role.name()).isNotEmpty();
-            assertThat(holders)
+            assertThat(seeded)
                     .as(role.name())
-                    .extracting(AccountAddress::account)
+                    .filteredOn(account -> account.state() instanceof AccountState.Active)
+                    .filteredOn(account -> account.roles().contains(role))
+                    .extracting(UserAccount::id)
                     .containsAll(listed);
         }
     }

@@ -90,7 +90,10 @@ each lock, through its `lock_timeout`
 `Plan`'s adapter sits in a `plan/` subpackage of Planning's, with the `@Immutable` entity its
 revisions are appended as. Every root's load check refuses a gap in its stored lists first, and
 Hibernate batch-fetches the collections a load reads, 200 roots at a time
-([ADR-128](../ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md)). Each
+([ADR-128](../ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md)).
+`UserAccountRepository.activeHoldersOf` reads an account's key and address without building the
+account, so it checks the one invariant those columns can break, that an active account holds an
+address, and refuses a damaged row with the load check's `StoredStateInvalid`. Each
 module's `*PersistenceIT` tests its adapters against PostgreSQL. No aggregate keeps a `restore`
 factory or a snapshot record. Three adapter methods still throw: `SolveJobRepository`'s two blanking
 methods (`UnsupportedOperationException("To Be Implemented.")`, because nothing stores a job's input yet)
