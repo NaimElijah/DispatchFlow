@@ -16,6 +16,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * One seeded entry stored by two cores that start at once on one database, such as {@code just
  * dev}'s core and one run from the IDE: the second waits for the first's transaction, then finds the
  * account and skips it, instead of failing its start on the primary key (ADR-133 guard 2). It runs
- * on one thread per core and waits on the database's own lock table, never a sleep.
+ * on one thread of its own per core and waits on the database's own lock table, never a sleep. The
+ * second core's wait would end at the pool's 2-second {@code lock_timeout} (ADR-136), so its
+ * transaction lifts it to the test's own bound, and a slow runner can't fail the test for nothing.
  */
 @IntegrationTest
 class SeedAccountsChangeIT {
@@ -39,8 +43,9 @@ class SeedAccountsChangeIT {
             Language.HEBREW);
 
     /** Not the seed's own step name, so the seed's tests that count its records never see this one. */
-    private static final CallContext CALL =
-            CallContext.serverStep("seedAccountsRaceTest", "5eedc0de5eedc0de5eedc0de5eedc0de");
+    private static final String STEP = "seedAccountsRaceTest";
+
+    private static final CallContext CALL = CallContext.serverStep(STEP, "5eedc0de5eedc0de5eedc0de5eedc0de");
 
     @Autowired
     private SeedAccountsChange change;
@@ -56,42 +61,58 @@ class SeedAccountsChangeIT {
         CountDownLatch stored = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
 
-        CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(() -> transactions.inTransaction(() -> {
-            boolean storedNow = change.store(ENTRY, CALL);
-            stored.countDown();
-            await(release);
-            return storedNow;
-        }));
-        await(stored);
-        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> change.store(ENTRY, CALL));
-        awaitOneSessionWaitingOnALock();
-        release.countDown();
+        try (ExecutorService cores = Executors.newFixedThreadPool(2)) {
+            CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(
+                    () -> transactions.inTransaction(() -> {
+                        boolean storedNow = change.store(ENTRY, CALL);
+                        stored.countDown();
+                        await(release);
+                        return storedNow;
+                    }),
+                    cores);
+            await(stored);
+            CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(
+                    () -> transactions.inTransaction(() -> {
+                        // RACE_WAIT's 10 seconds, written out: SET takes no bound value.
+                        jdbc.sql("SET LOCAL lock_timeout = '10s'").update();
+                        return change.store(ENTRY, CALL);
+                    }),
+                    cores);
+            awaitOneSessionWaitingOnTheSeedsLock();
+            release.countDown();
 
-        assertThat(resultOf(first)).isTrue();
-        assertThat(resultOf(second)).isFalse();
+            assertThat(resultOf(first)).isTrue();
+            assertThat(resultOf(second)).isFalse();
+        }
         assertThat(jdbc.sql("SELECT count(*) FROM access.user_account WHERE id = ?")
                         .param(ENTRY.id().value())
                         .query(Integer.class)
                         .single())
                 .isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM audit.audit_record WHERE operation = ?")
+                        .param(STEP)
+                        .query(Integer.class)
+                        .single())
+                .isOne();
     }
 
-    /** Waits a bounded time, polling, until one session waits for a lock another holds. */
-    private void awaitOneSessionWaitingOnALock() {
+    /** Waits a bounded time, polling, until another session waits for an advisory lock. */
+    private void awaitOneSessionWaitingOnTheSeedsLock() {
         long deadline = System.nanoTime() + RACE_WAIT.toNanos();
-        while (sessionsWaitingOnALock() < 1) {
+        while (sessionsWaitingOnAnAdvisoryLock() < 1) {
             if (System.nanoTime() > deadline) {
-                throw new AssertionError("no session waited for a lock within " + RACE_WAIT);
+                throw new AssertionError("no session waited for the seed's lock within " + RACE_WAIT);
             }
             Thread.onSpinWait();
         }
     }
 
     /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
-    private int sessionsWaitingOnALock() {
+    private int sessionsWaitingOnAnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity
-                        WHERE wait_event_type = 'Lock' AND datname = current_database()
+                        WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'
+                          AND datname = current_database() AND pid <> pg_backend_pid()
                         """).query(Integer.class).single();
     }
 

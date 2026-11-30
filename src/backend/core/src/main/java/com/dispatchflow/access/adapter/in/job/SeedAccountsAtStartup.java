@@ -78,13 +78,11 @@ class SeedAccountsAtStartup implements ApplicationRunner {
      * Stores every entry whose ID no account has yet.
      *
      * @param arguments the core's arguments, which the seed doesn't read
-     * @throws org.springframework.boot.context.properties.bind.BindException when an entry lacks a
-     *     part or names an unknown role or language
-     * @throws IllegalStateException when no entry is listed, though the profile imports the list;
-     *     when an entry's address doesn't parse, naming the entry and its ID; or what {@link
-     *     SeedAccounts#seed} throws for a wrong list
-     * @throws com.dispatchflow.shared.RuleViolation what {@link SeedAccounts#seed} throws, after
-     *     recording it
+     * @throws IllegalStateException naming the step's trace ID, with what stopped the seed as its
+     *     cause: a {@code BindException} for an entry that lacks a part or names an unknown role or
+     *     language; an {@code IllegalStateException} when no entry is listed, though the profile
+     *     imports the list, or when an entry's address doesn't parse, naming the entry and its ID;
+     *     or what {@link SeedAccounts#seed} throws, a refusal after its record is stored
      */
     @Override
     public void run(ApplicationArguments arguments) {
@@ -97,6 +95,11 @@ class SeedAccountsAtStartup implements ApplicationRunner {
                     .addKeyValue(STORED, stored.size())
                     .addKeyValue(LISTED, entries.size())
                     .log("Seeded accounts");
+        } catch (RuntimeException stopped) {
+            // Spring Boot logs a failed start once this scope has closed, so the message carries the
+            // trace ID that a refused entry's audit record holds (ADR-140 decision 8).
+            throw new IllegalStateException(
+                    "The seed of the seeded accounts stopped the start, trace " + traceId, stopped);
         }
     }
 
@@ -131,7 +134,9 @@ class SeedAccountsAtStartup implements ApplicationRunner {
         }
 
         /**
-         * The entry as the use case takes it.
+         * The entry as the use case takes it. An address that doesn't parse is a bug in the list,
+         * found before the use case runs, as the binding finds a missing part, so no refused record
+         * is written for it: {@code SeededAccountsFileTest} parses every listed address.
          *
          * @param name the entry's name on the list, such as {@code driver-2}
          * @return the entry

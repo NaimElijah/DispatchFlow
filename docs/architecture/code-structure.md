@@ -251,9 +251,10 @@ src/backend/core/
                                    for the transaction rules
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
-                                   for each aggregate or record, and the converters' tests; Access
-                                   alone also holds its use cases' tests with their in-memory
-                                   accounts (application/), and its seed trigger's (adapter/in/job/)
+                                   for each aggregate or record, and the converters' tests; and,
+                                   its own beyond those, application/ holds its use cases' tests
+                                   and the in-memory accounts they use, and adapter/in/job/ its
+                                   seed trigger's tests
     fleet/                         the same as access/
     orders/                        the same as access/
     planning/                      the same as access/; the Plan's is in

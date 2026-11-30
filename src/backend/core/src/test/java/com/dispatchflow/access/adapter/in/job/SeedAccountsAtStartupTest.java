@@ -4,6 +4,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.StandInProfiles;
@@ -11,6 +12,7 @@ import com.dispatchflow.access.application.port.out.InMemoryUserAccountRepositor
 import com.dispatchflow.access.application.service.account.SeedAccounts;
 import com.dispatchflow.access.application.service.account.SeedAccountsChange;
 import com.dispatchflow.access.domain.AccessError.InvalidEmail;
+import com.dispatchflow.access.domain.AccessError.NoRoleGiven;
 import com.dispatchflow.access.domain.Language;
 import com.dispatchflow.access.domain.account.AccountState;
 import com.dispatchflow.access.domain.account.EmailAddress;
@@ -28,6 +30,9 @@ import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.web.security.ProcessEnvironment;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.lang.ArchRule;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -42,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.MDC;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.context.properties.bind.BindException;
@@ -153,6 +159,29 @@ class SeedAccountsAtStartupTest {
                     .containsEntry(SeedAccountsAtStartup.STORED, listedIds().size())
                     .containsEntry(SeedAccountsAtStartup.LISTED, listedIds().size());
         });
+        assertThat(MDC.get(Problems.TRACE_ID)).isNull();
+    }
+
+    /**
+     * Spring Boot logs a failed start once the trigger's scope has closed, so the failure itself names
+     * the trace ID its refused record holds, and the start's error line can be joined to the record.
+     */
+    @Test
+    void GivenARolelessEntryOnTheList_WhenRun_ThenTheFailureNamesTheTraceOfItsRefusedRecord() {
+        MockEnvironment environment = oneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "");
+
+        Throwable stopped = catchThrowable(() -> trigger(environment).run(new DefaultApplicationArguments()));
+
+        AuditRecord refused = appended.only();
+        assertThat(refused.outcome()).isEqualTo(AuditOutcome.refused(new NoRoleGiven()));
+        assertThat(stopped)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(refused.traceId().value())
+                .cause()
+                .isInstanceOfSatisfying(
+                        RuleViolation.class,
+                        refusal -> assertThat(refusal.error()).isEqualTo(new NoRoleGiven()));
+        assertThat(MDC.get(Problems.TRACE_ID)).isNull();
     }
 
     @Test
@@ -177,6 +206,9 @@ class SeedAccountsAtStartupTest {
 
         assertThatIllegalStateException()
                 .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .withMessageNotContaining("not-an-address")
+                .havingCause()
+                .isInstanceOf(IllegalStateException.class)
                 .withMessageContaining("lone")
                 .withMessageContaining(LONE_ID)
                 .withMessageNotContaining("not-an-address")
@@ -191,7 +223,9 @@ class SeedAccountsAtStartupTest {
     void GivenAnUnknownRoleOnTheList_WhenRun_ThenItFailsAndStoresNothing() {
         MockEnvironment environment = oneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "PILOT");
 
-        assertThatThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+        assertThatIllegalStateException()
+                .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .havingCause()
                 .isInstanceOf(BindException.class);
         assertThat(accounts.all()).isEmpty();
     }
@@ -201,6 +235,8 @@ class SeedAccountsAtStartupTest {
     void GivenNoListImported_WhenRun_ThenItFails() {
         assertThatIllegalStateException()
                 .isThrownBy(() -> trigger(new MockEnvironment()).run(new DefaultApplicationArguments()))
+                .havingCause()
+                .isInstanceOf(IllegalStateException.class)
                 .withMessageContaining(StandInProfiles.SEEDED_ACCOUNTS);
         assertThat(accounts.all()).isEmpty();
     }
@@ -212,15 +248,46 @@ class SeedAccountsAtStartupTest {
      */
     @Test
     void GivenTheProductionCode_WhenItsDependenciesAreRead_ThenOnlyTheStartupTriggerReachesTheSeed() {
-        noClasses()
+        assertThat(ProductionClasses.ALL.contain(ACCESS_CONFIGURATION))
+                .as(ACCESS_CONFIGURATION)
+                .isTrue();
+
+        onlyTheStartupTriggerReachesTheSeed().check(ProductionClasses.ALL);
+    }
+
+    /** The rule's deliberately wrong fixture, so a rule that matches nothing can't pass unseen. */
+    @Test
+    void GivenAClassOutsideTheTriggerThatReachesTheSeed_WhenTheRuleIsChecked_ThenItIsFlagged() {
+        JavaClasses outside = new ClassFileImporter().importClasses(OutsideCaller.class);
+
+        assertThatThrownBy(() -> onlyTheStartupTriggerReachesTheSeed().check(outside))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining(OutsideCaller.class.getSimpleName());
+    }
+
+    private static ArchRule onlyTheStartupTriggerReachesTheSeed() {
+        return noClasses()
                 .that()
                 .doNotBelongToAnyOf(SeedAccountsAtStartup.class, SeedAccounts.class, SeedAccountsChange.class)
                 .and()
                 .doNotHaveFullyQualifiedName(ACCESS_CONFIGURATION)
                 .should()
                 .dependOnClassesThat()
-                .belongToAnyOf(SeedAccounts.class, SeedAccountsChange.class)
-                .check(ProductionClasses.ALL);
+                .belongToAnyOf(SeedAccounts.class, SeedAccountsChange.class);
+    }
+
+    /** A class that reaches the seed from outside the trigger, which the rule must flag. */
+    private static final class OutsideCaller {
+
+        private final SeedAccounts seedAccounts;
+
+        private OutsideCaller(SeedAccounts seedAccounts) {
+            this.seedAccounts = seedAccounts;
+        }
+
+        private SeedAccounts seedAccounts() {
+            return seedAccounts;
+        }
     }
 
     @Test
@@ -230,7 +297,9 @@ class SeedAccountsAtStartupTest {
                 .withProperty(PREFIX + "lone.roles", "DRIVER")
                 .withProperty(PREFIX + "lone.address", "lone@dispatchflow.test");
 
-        assertThatThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+        assertThatIllegalStateException()
+                .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .havingCause()
                 .isInstanceOf(BindException.class);
         assertThat(accounts.all()).isEmpty();
     }

@@ -359,7 +359,7 @@ are tested, each inside its own component:
   every start and adds only what the list gained. A refused entry is recorded once its transaction
   has rolled back, and the entries before it stay stored. A list that names one ID or one address
   twice, an entry whose address an account with another ID holds, or an entry that doesn't parse
-  stops the start, naming the entry or its ID, never an address
+  stops the start, naming the entry or its ID, never an address, and the step's trace ID
   ([ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)). The list holds
   an Admin, a Dispatcher and the demo day's five Drivers, `driver-1@dispatchflow.test` to
   `driver-5@dispatchflow.test`. `SeedAccountsTest` and `SeedAccountsAtStartupTest` run it against

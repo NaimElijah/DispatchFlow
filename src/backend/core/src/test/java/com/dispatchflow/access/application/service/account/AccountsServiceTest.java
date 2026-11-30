@@ -122,11 +122,11 @@ class AccountsServiceTest {
     @Test
     void GivenTwoUnknownIds_WhenStandingsOf_ThenNotFoundNamesTheFirstAsked() {
         UserAccount driver = held(account(1).withRoles(Role.DRIVER));
-        AccountId secondUnknown = id(98);
+        AccountId firstUnknown = id(98);
 
-        assertThatThrownBy(() -> service.standingsOf(List.of(secondUnknown, driver.id(), UNKNOWN)))
+        assertThatThrownBy(() -> service.standingsOf(List.of(firstUnknown, driver.id(), UNKNOWN)))
                 .isInstanceOfSatisfying(
-                        NotFound.class, notFound -> assertThat(notFound.id()).isEqualTo(secondUnknown.value()));
+                        NotFound.class, notFound -> assertThat(notFound.id()).isEqualTo(firstUnknown.value()));
     }
 
     @Test
