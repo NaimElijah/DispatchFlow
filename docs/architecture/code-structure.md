@@ -143,9 +143,10 @@ src/backend/core/
                                    Planning's and Live Operations' sse adapters send through
                                    (ADR-140)
     access/                        a bounded context's module: domain/ (account, session,
-                                   companyprofile), events/, application/ (declared) and
-                                   adapter/ (below); at its root only package-info.java and
-                                   AccessConfiguration, the @Import list of its built use cases;
+                                   companyprofile), events/, application/ (declared, but for
+                                   AccountsService and SeedAccounts) and adapter/ (below); at
+                                   its root only package-info.java and AccessConfiguration, the
+                                   @Import list of its built use cases;
                                    every module's root holds the same, as <Module>Configuration
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
@@ -250,7 +251,9 @@ src/backend/core/
                                    for the transaction rules
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
-                                   for each aggregate or record, and the converters' tests
+                                   for each aggregate or record, and the converters' tests; Access
+                                   alone also holds its use cases' tests with their in-memory
+                                   accounts (application/), and its seed trigger's (adapter/in/job/)
     fleet/                         the same as access/
     orders/                        the same as access/
     planning/                      the same as access/; the Plan's is in
@@ -296,7 +299,9 @@ src/backend/core/
                                          test's own damage SQL runs on
     Transactions.java                    the ITs' shared transaction helper: it runs work in a
                                          transaction of its own, as a use case would, so a test
-                                         can hold two copies of an aggregate and prove a conflict
+                                         can hold two copies of an aggregate and prove a conflict,
+                                         or in one it rolls back, so a test can change a seeded
+                                         account and leave it as it was
     TestPersistenceConfiguration.java    what the persistence tests add: the test-only Flyway
                                          location, no archfixture in Hibernate's scan, the
                                          Transactions bean, and a recorder of published events

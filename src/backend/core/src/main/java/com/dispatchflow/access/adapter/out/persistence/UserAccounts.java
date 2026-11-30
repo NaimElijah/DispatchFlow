@@ -87,9 +87,9 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * it prints redacted (NFR-19).
      *
      * @param id the account's UUID
-     * @param email the address it signs in with
+     * @param address the address it signs in with
      */
-    record ActiveHolder(UUID id, EmailAddress email) implements PersonalData {
+    record ActiveHolder(UUID id, EmailAddress address) implements PersonalData {
 
         /**
          * A form that hides the address.
@@ -129,6 +129,15 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      */
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('access:active-admins'))", nativeQuery = true)
     int lockActiveAdmins();
+
+    /**
+     * Takes the seed's lock for the caller's transaction, waiting for it. It has one key, because
+     * the seed is one list.
+     *
+     * @return 1, always: the call is made for its lock
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('access:seed'))", nativeQuery = true)
+    int lockSeed();
 
     /**
      * The active accounts holding the Admin role, each row locked for the caller's transaction.

@@ -10,6 +10,8 @@ import com.dispatchflow.access.domain.account.RoleSet;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.PersonalData;
+import com.dispatchflow.shared.RuleViolation;
+import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.TraceIds;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -32,14 +35,15 @@ import org.springframework.stereotype.Component;
  * the list, {@code web.security}'s guard refuses to boot first (guard 1).
  *
  * <p>It is an {@link ApplicationRunner} because that is where Spring Boot runs a startup task:
- * after the context has started and before the core counts as ready to take traffic, and a runner
- * that throws fails the start. A lifecycle callback would run inside the context's own start, which
- * Boot's guidance steers startup tasks away from.
+ * once the context has started, when the web server already listens, and before the core reports
+ * itself ready (its readiness state); a runner that throws fails the start. A lifecycle callback
+ * would run inside the context's own start, which Boot's guidance steers startup tasks away from.
  *
  * <p>It reads all four parts of each entry itself: the stand-in session in {@code web} binds only
  * the IDs and roles, and no module may use {@code web} (ADR-147 decision 1). The entries go to
- * {@link SeedAccounts} in the order of their names, under one server step's trace. The trigger
- * holds no transaction and no port.
+ * {@link SeedAccounts} in the order of their names, under one server step's trace ID, which its
+ * audit records and its log lines both carry (ADR-140 decision 8). The trigger holds no transaction
+ * and no port.
  */
 @Component
 @StandInOnly
@@ -47,6 +51,12 @@ class SeedAccountsAtStartup implements ApplicationRunner {
 
     /** The server step's name, which each account's audit record carries as its operation. */
     static final String STEP = "seedAccounts";
+
+    /** The log line's field for how many accounts this start stored. */
+    static final String STORED = "stored";
+
+    /** The log line's field for how many entries the list holds. */
+    static final String LISTED = "listed";
 
     private static final Logger log = LoggerFactory.getLogger(SeedAccountsAtStartup.class);
 
@@ -70,23 +80,36 @@ class SeedAccountsAtStartup implements ApplicationRunner {
      * @param arguments the core's arguments, which the seed doesn't read
      * @throws org.springframework.boot.context.properties.bind.BindException when an entry lacks a
      *     part or names an unknown role or language
-     * @throws com.dispatchflow.shared.RuleViolation with Access's {@code InvalidEmail} for an
-     *     address that doesn't parse, or what {@link SeedAccounts#seed} throws
-     * @throws IllegalStateException what {@link SeedAccounts#seed} throws for a wrong list
+     * @throws IllegalStateException when no entry is listed, though the profile imports the list;
+     *     when an entry's address doesn't parse, naming the entry and its ID; or what {@link
+     *     SeedAccounts#seed} throws for a wrong list
+     * @throws com.dispatchflow.shared.RuleViolation what {@link SeedAccounts#seed} throws, after
+     *     recording it
      */
     @Override
     public void run(ApplicationArguments arguments) {
-        List<SeedAccounts.Entry> entries = listed();
-        List<AccountId> stored = seedAccounts.seed(entries, CallContext.serverStep(STEP, TraceIds.fresh()));
-        // Counts only: the entries hold addresses, which never enter a log (NFR-19).
-        log.info("Seeded accounts stored={} listed={}", stored.size(), entries.size());
+        String traceId = TraceIds.fresh();
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
+            List<SeedAccounts.Entry> entries = listed();
+            List<AccountId> stored = seedAccounts.seed(entries, CallContext.serverStep(STEP, traceId));
+            // Counts only: the entries hold addresses, which never enter a log (NFR-19).
+            log.atInfo()
+                    .addKeyValue(STORED, stored.size())
+                    .addKeyValue(LISTED, entries.size())
+                    .log("Seeded accounts");
+        }
     }
 
+    /** Both profiles that run the trigger import the list, so finding none means the import was lost. */
     private List<SeedAccounts.Entry> listed() {
         Map<String, ListedEntry> byName = Binder.get(environment)
                 .bind(StandInProfiles.SEEDED_ACCOUNTS, Bindable.mapOf(String.class, ListedEntry.class))
-                .orElse(Map.of());
-        return new TreeMap<>(byName).values().stream().map(ListedEntry::entry).toList();
+                .orElseThrow(() -> new IllegalStateException("No seeded account is listed under "
+                        + StandInProfiles.SEEDED_ACCOUNTS + ", though the active profile imports the list"));
+        return new TreeMap<>(byName)
+                .entrySet().stream()
+                        .map(named -> named.getValue().entry(named.getKey()))
+                        .toList();
     }
 
     /**
@@ -107,9 +130,24 @@ class SeedAccountsAtStartup implements ApplicationRunner {
             Objects.requireNonNull(language, "language");
         }
 
-        /** The entry as the use case takes it; the domain refuses an address that doesn't parse. */
-        SeedAccounts.Entry entry() {
-            return new SeedAccounts.Entry(AccountId.of(id), RoleSet.of(roles), EmailAddress.parse(address), language);
+        /**
+         * The entry as the use case takes it.
+         *
+         * @param name the entry's name on the list, such as {@code driver-2}
+         * @return the entry
+         * @throws IllegalStateException when its address doesn't parse, naming the entry and its ID
+         *     but not the address, which is personal (NFR-19); the domain's refusal is its cause
+         */
+        SeedAccounts.Entry entry(String name) {
+            EmailAddress parsed;
+            try {
+                parsed = EmailAddress.parse(address);
+            } catch (RuleViolation refused) {
+                throw new IllegalStateException(
+                        "The seeded entry " + name + ", account " + id + ", lists an address that doesn't parse",
+                        refused);
+            }
+            return new SeedAccounts.Entry(AccountId.of(id), RoleSet.of(roles), parsed, language);
         }
 
         /**

@@ -12,9 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction that stores one seeded entry's account and its audit record, so the record
- * commits with the account it names (NFR-23, ADR-110, ADR-133 guard 4). A failed entry records no
- * refusal: the seed is a server step, not a call (ADR-150 decision 3), and its failure stops the
- * core's start.
+ * commits with the account it names (NFR-23, ADR-110, ADR-133 guard 4). It takes the seed's lock
+ * first, so two cores that start at once on one database store each entry one after the other, and
+ * the second finds the first's account. A refusal leaves it for {@link SeedAccounts}, which records
+ * it once this transaction has rolled back (ADR-149).
  */
 @Transactional
 public class SeedAccountsChange {
@@ -49,6 +50,7 @@ public class SeedAccountsChange {
      *     read
      */
     public boolean store(SeedAccounts.Entry entry, CallContext call) {
+        accounts.lockSeed();
         if (accounts.get(entry.id()).isPresent()) {
             return false;
         }

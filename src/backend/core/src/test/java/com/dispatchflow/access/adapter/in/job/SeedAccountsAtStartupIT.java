@@ -27,7 +27,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -60,16 +59,18 @@ class SeedAccountsAtStartupIT {
     @Autowired
     private JdbcClient jdbc;
 
+    /** The list must name each role first: other tests add active accounts of every role to the shared database. */
     @Test
     void GivenTheTestProfile_WhenSeeded_ThenEachRoleHasAnAccount() {
         for (Role role : Role.values()) {
+            Set<AccountId> listed = listedHolding(role);
             List<AccountAddress> holders = transactions.inTransaction(() -> accounts.activeHoldersOf(role));
 
+            assertThat(listed).as(role.name()).isNotEmpty();
             assertThat(holders)
                     .as(role.name())
                     .extracting(AccountAddress::account)
-                    .containsAll(listedHolding(role))
-                    .isNotEmpty();
+                    .containsAll(listed);
         }
     }
 
@@ -125,11 +126,10 @@ class SeedAccountsAtStartupIT {
 
     /**
      * A real start of the core with the list imported beside another profile (ADR-133 guard 1). It
-     * fails while the context creates its beans, so no runner, the seed's included, ever runs: a
-     * runner's failure would come wrapped in an {@code IllegalStateException} instead. Which refusal
-     * comes first follows the order Spring creates beans in: {@code web.security}'s guard, or a port
-     * whose only adapter is still a stand-in, such as {@code LiveUpdates}; {@code StandInGuardTest}
-     * pins the guard's own refusal.
+     * starts lazily, so only the beans that must exist at startup are made, the guards among them:
+     * the one that fails is {@code web.security}'s guard, not a port whose only adapter is still a
+     * stand-in, which would fail first in an eager start. It fails while the context starts, so no
+     * runner, the seed's included, ever runs.
      */
     @Test
     void GivenAnotherProfileWithTheSeedOn_WhenTheCoreStarts_ThenItRefusesToBoot() {
@@ -137,9 +137,13 @@ class SeedAccountsAtStartupIT {
                         DispatchFlowApplication.class, TestcontainersConfiguration.class)
                 .profiles(StandInProfiles.TEST, StandInProfiles.DEV)
                 .initializers(ProcessEnvironment.empty())
+                .lazyInitialization(true)
                 .properties("server.port=0");
 
-        assertThatThrownBy(core::run).isInstanceOf(BeanCreationException.class);
+        assertThatThrownBy(core::run)
+                .rootCause()
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("The stand-ins' configuration is set, but the active profiles are [test, dev]");
     }
 
     private long storedSeededAccounts() {

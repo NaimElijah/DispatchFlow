@@ -18,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Access's implementation of {@code Accounts}: whether accounts are active and hold the Driver
- * role, which Fleet and Planning translate into their own standings, and which accounts are (DL
- * §2.2, FR-06, FR-175, FR-302, BR-20). A deactivated or anonymized account is no active driver,
- * whatever roles it keeps.
+ * role, which Fleet and Planning translate into their own standings, and the list of the accounts
+ * that are active drivers now (DL §2.2, FR-06, FR-175, FR-302, BR-20). A deactivated or anonymized
+ * account is no active driver, whatever roles it keeps.
  */
 @Transactional(readOnly = true)
 public class AccountsService implements Accounts {
@@ -81,7 +81,7 @@ public class AccountsService implements Accounts {
     public List<DriverAccount> activeDriverAccounts() {
         return accounts.activeHoldersOf(Role.DRIVER).stream()
                 .map(holder ->
-                        new DriverAccount(holder.account(), holder.email().value()))
+                        new DriverAccount(holder.account(), holder.address().value()))
                 .sorted(BY_ADDRESS)
                 .toList();
     }

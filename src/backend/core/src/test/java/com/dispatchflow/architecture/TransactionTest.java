@@ -142,7 +142,7 @@ class TransactionTest {
     }
 
     @Test
-    void GivenTheProductionClasses_WhenTheLockTakingMethodsArePicked_ThenTheyAreTheEight() {
+    void GivenTheProductionClasses_WhenTheLockTakingMethodsArePicked_ThenTheyAreTheNine() {
         assertThat(ProductionClasses.ALL.stream()
                         .flatMap(type -> type.getMethods().stream())
                         .filter(method -> method.getMethodCallsFromSelf().stream()
@@ -150,6 +150,7 @@ class TransactionTest {
                         .map(method -> method.getOwner().getSimpleName() + "." + method.getName()))
                 .containsExactlyInAnyOrder(
                         "JpaUserAccountRepository.activeAdminsUnderLock",
+                        "JpaUserAccountRepository.lockSeed",
                         "JpaStopMessagesRepository.capOn",
                         "JpaStopMessagesRepository.countAnswer",
                         "JpaOrderRepository.capacityUnderLock",

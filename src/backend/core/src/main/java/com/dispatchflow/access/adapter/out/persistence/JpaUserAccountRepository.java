@@ -87,7 +87,7 @@ class JpaUserAccountRepository implements UserAccountRepository {
     @Override
     public List<AccountAddress> activeHoldersOf(Role role) {
         return accounts.activeHolderAddresses(role).stream()
-                .map(holder -> new AccountAddress(AccountId.of(holder.id()), holder.email()))
+                .map(holder -> new AccountAddress(AccountId.of(holder.id()), holder.address()))
                 .toList();
     }
 
@@ -120,6 +120,12 @@ class JpaUserAccountRepository implements UserAccountRepository {
         accounts.lockActiveAdmins();
         return ActiveAdmins.readUnderLock(
                 accounts.activeAdminsForUpdate().stream().map(AccountId::of).toList());
+    }
+
+    @Override
+    public void lockSeed() {
+        OpenTransaction.require("lockSeed");
+        accounts.lockSeed();
     }
 
     @Override

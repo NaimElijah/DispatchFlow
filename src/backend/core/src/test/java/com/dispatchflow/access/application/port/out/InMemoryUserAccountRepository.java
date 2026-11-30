@@ -107,6 +107,15 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
     }
 
     /**
+     * Does nothing: an application test runs on one thread, so there is no second core to wait for.
+     * {@code SeedAccountsChangeIT} tests the real lock.
+     */
+    @Override
+    public void lockSeed() {
+        // One thread holds the in-memory accounts, so no lock is needed.
+    }
+
+    /**
      * Not needed by any application test yet.
      *
      * @throws UnsupportedOperationException always

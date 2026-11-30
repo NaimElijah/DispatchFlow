@@ -3,9 +3,13 @@ package com.dispatchflow.access.application.service.account;
 import com.dispatchflow.access.domain.Language;
 import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.access.domain.account.RoleSet;
+import com.dispatchflow.audit.application.api.AuditLog;
+import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.audit.application.api.CallContext;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.PersonalData;
+import com.dispatchflow.shared.application.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -21,20 +25,28 @@ import java.util.Set;
  *
  * <p>It only adds (ADR-133 guard 2): an entry whose ID an account has already is skipped, and that
  * account keeps its state, roles and hash, so the seed is safe at every start. Each entry is stored
- * in a transaction of its own ({@link SeedAccountsChange}, ADR-063). A list that names one ID or
- * one address twice is wrong, and the seed stops before storing any of it.
+ * in a transaction of its own ({@link SeedAccountsChange}, ADR-063), and a refusal of one is
+ * recorded naming the entry's account once that transaction has rolled back, as every use case's is
+ * whoever runs it (ADR-149, ADR-150); the entries stored before it stay stored. A list that names
+ * one ID or one address twice is wrong, and the seed stops before storing any of it.
  */
 public final class SeedAccounts {
 
     private final SeedAccountsChange change;
+    private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
      * @param change the transaction that stores one entry's account
+     * @param auditLog where a refused entry's record is written
+     * @param clock the time a refused entry's record carries
      */
-    public SeedAccounts(SeedAccountsChange change) {
+    public SeedAccounts(SeedAccountsChange change, AuditLog auditLog, Clock clock) {
         this.change = change;
+        this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
@@ -49,13 +61,19 @@ public final class SeedAccounts {
      *     wrong
      * @throws com.dispatchflow.shared.RuleViolation with Access's {@code NoRoleGiven} when an entry
      *     names no role, or {@code EmailInUse} when another account took an entry's address while
-     *     the seed ran
+     *     the seed ran, rethrown once its refused record is stored
      */
     public List<AccountId> seed(List<Entry> entries, CallContext call) {
         requireDistinct(entries);
         List<AccountId> stored = new ArrayList<>();
         for (Entry entry : entries) {
-            if (change.store(entry, call)) {
+            boolean storedNow = Refusals.recordedBy(
+                    auditLog,
+                    call,
+                    clock.now(),
+                    List.of(AuditedRecord.of(entry.id())),
+                    () -> change.store(entry, call));
+            if (storedNow) {
                 stored.add(entry.id());
             }
         }

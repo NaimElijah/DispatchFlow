@@ -11,14 +11,14 @@ import java.util.Objects;
  * picks from (FR-06). It holds an address, so it prints redacted (NFR-19).
  *
  * @param account the account
- * @param email the address it signs in with
+ * @param address the address it signs in with
  */
-public record AccountAddress(AccountId account, EmailAddress email) implements PersonalData {
+public record AccountAddress(AccountId account, EmailAddress address) implements PersonalData {
 
     /** Checks both parts are present. */
     public AccountAddress {
         Objects.requireNonNull(account, "account");
-        Objects.requireNonNull(email, "email");
+        Objects.requireNonNull(address, "address");
     }
 
     /**

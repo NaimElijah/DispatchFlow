@@ -96,8 +96,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
     none is `final`. Review checks `readOnly` (no change, a `Change`'s reads) and each refusal's
     record: a race's is the wrapper's, unless the use case answers the race itself.
   - `@Retryable` and `@ConcurrencyLimit` sit on the adapter that makes the outside call, where a
-    retry is safe. A listener is `@Async` and a job `@Scheduled`, through `SchedulingConfiguration`:
-    add no `@Enable*`. A listener is idempotent, and each retry gets a fresh transaction.
+    retry is safe. A listener is `@Async` and idempotent, each retry a fresh transaction. A job is
+    `@Scheduled` (`SchedulingConfiguration`, no `@Enable*`), or at startup an `ApplicationRunner`.
 - Every handler under `/api` is checked in `web.security`'s interceptor once it is chosen, before
   the body is validated: no principal answers 401 `ACCESS_TOKEN_REFUSED`, and #171 adds the role
   check's 403 from `x-capability`. #199's token filter sets the principal and answers none. A check

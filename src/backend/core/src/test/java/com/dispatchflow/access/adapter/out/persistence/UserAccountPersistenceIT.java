@@ -556,7 +556,7 @@ class UserAccountPersistenceIT {
                 .singleElement()
                 .satisfies(holder -> {
                     assertThat(holder.account()).isEqualTo(account(n));
-                    assertThat(holder.email()).isEqualTo(email(n));
+                    assertThat(holder.address()).isEqualTo(email(n));
                 });
     }
 

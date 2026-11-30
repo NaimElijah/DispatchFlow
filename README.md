@@ -267,6 +267,9 @@ creates from `DISPATCHFLOW_OWNER_PASSWORD` and `DISPATCHFLOW_APP_PASSWORD`
 `dispatchflow_owner`: it applies the migrations and exits, non-zero when one fails. Then start the
 core with them set to `app`
 ([ADR-145](docs/ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)).
+Under `dev`, the core also stores the seeded accounts in whatever database it connects to
+([ADR-133](docs/ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)): never point a
+`dev` core at a database whose accounts you keep.
 Keep the two in separate files, so the core never gets the owner's password: with the image that
 `src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
 `docker run --env-file core.env <image>`. With a jar that `./mvnw package` builds, load each file in

@@ -3,9 +3,11 @@ package com.dispatchflow.access.application.service.account;
 import static com.dispatchflow.access.domain.account.AccountBuilder.anAccount;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.access.application.port.out.InMemoryUserAccountRepository;
 import com.dispatchflow.access.application.service.account.SeedAccounts.Entry;
+import com.dispatchflow.access.domain.AccessError.NoRoleGiven;
 import com.dispatchflow.access.domain.Language;
 import com.dispatchflow.access.domain.account.AccountState;
 import com.dispatchflow.access.domain.account.EmailAddress;
@@ -21,6 +23,7 @@ import com.dispatchflow.audit.domain.NamedRecord;
 import com.dispatchflow.audit.domain.OperationName;
 import com.dispatchflow.audit.domain.TraceId;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.FixedClock;
 import java.time.Instant;
@@ -50,8 +53,9 @@ class SeedAccountsTest {
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
 
     private SeedAccounts seedAccounts() {
+        FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
-        return new SeedAccounts(new SeedAccountsChange(accounts, new FixedClock(NOW, TODAY), auditLog));
+        return new SeedAccounts(new SeedAccountsChange(accounts, clock, auditLog), auditLog, clock);
     }
 
     @Test
@@ -130,6 +134,43 @@ class SeedAccountsTest {
                 .withMessageNotContaining(DRIVER.address().value());
         assertThat(accounts.get(DRIVER.id())).isEmpty();
         assertThat(appended.records()).isEmpty();
+    }
+
+    /** Each entry has its transaction, so the ones before a failure stay stored, and the next start adds the rest. */
+    @Test
+    void GivenTheSecondEntrysAddressHeldByAnotherAccount_WhenSeeded_ThenTheFirstStaysStoredAndItFails() {
+        accounts.holding(anAccount()
+                .withId(id(9))
+                .withEmail(DRIVER.address())
+                .withRoles(Role.DISPATCHER)
+                .build());
+
+        assertThatIllegalStateException().isThrownBy(() -> seedAccounts().seed(List.of(ADMIN, DRIVER), CALL));
+
+        assertStoredAsListed(ADMIN);
+        assertThat(accounts.get(DRIVER.id())).isEmpty();
+        assertThat(appended.records())
+                .extracting(AuditRecord::records)
+                .containsExactly(List.of(NamedRecord.of(ADMIN.id())));
+    }
+
+    /** A job's refusal is recorded as a call's is (ADR-149), naming the entry's account. */
+    @Test
+    void GivenAnEntryWithNoRole_WhenSeeded_ThenItsRefusalIsRecordedAndRethrown() {
+        Entry roleless = entry(3, "roleless@dispatchflow.test", Language.HEBREW);
+
+        assertThatThrownBy(() -> seedAccounts().seed(List.of(roleless), CALL))
+                .isInstanceOfSatisfying(
+                        RuleViolation.class,
+                        refusal -> assertThat(refusal.error()).isEqualTo(new NoRoleGiven()));
+
+        assertThat(accounts.all()).isEmpty();
+        AuditRecord record = appended.only();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(new NoRoleGiven()));
+        assertThat(record.records()).containsExactly(NamedRecord.of(roleless.id()));
+        assertThat(record.user()).isEmpty();
+        assertThat(record.operation()).isEqualTo(new OperationName(STEP));
+        assertThat(record.traceId()).isEqualTo(new TraceId(TRACE));
     }
 
     @Test

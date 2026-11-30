@@ -1,8 +1,11 @@
 package com.dispatchflow.access.adapter.in.job;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.StandInProfiles;
 import com.dispatchflow.access.application.port.out.InMemoryUserAccountRepository;
 import com.dispatchflow.access.application.service.account.SeedAccounts;
@@ -14,6 +17,7 @@ import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.access.domain.account.Role;
 import com.dispatchflow.access.domain.account.RoleSet;
 import com.dispatchflow.access.domain.account.UserAccount;
+import com.dispatchflow.architecture.ProductionClasses;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
 import com.dispatchflow.audit.domain.AuditOutcome;
@@ -21,6 +25,7 @@ import com.dispatchflow.audit.domain.AuditRecord;
 import com.dispatchflow.audit.domain.OperationName;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.RuleViolation;
+import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.web.security.ProcessEnvironment;
 import java.io.IOException;
@@ -34,6 +39,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.ApplicationRunner;
@@ -43,7 +49,6 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.support.ResourcePropertySource;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -59,9 +64,16 @@ class SeedAccountsAtStartupTest {
     private static final String PREFIX = StandInProfiles.SEEDED_ACCOUNTS + ".";
     private static final Instant NOW = Instant.parse("2027-06-15T05:00:00.123456Z");
     private static final LocalDate TODAY = LocalDate.of(2027, 6, 15);
+    private static final String LONE_ID = "0198c3a0-5d1e-7a01-8a00-00000000f001";
+
+    /** Access's configuration, package-private in the module's root, which imports the seed's two beans. */
+    private static final String ACCESS_CONFIGURATION = "com.dispatchflow.access.AccessConfiguration";
 
     private final InMemoryUserAccountRepository accounts = new InMemoryUserAccountRepository();
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
+
+    @RegisterExtension
+    private final CapturedLogs logs = CapturedLogs.of(SeedAccountsAtStartup.class);
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             // No variable a developer exported, such as SPRING_PROFILES_ACTIVE, reaches the profiles.
@@ -129,6 +141,20 @@ class SeedAccountsAtStartupTest {
                 .containsOnly(appended.records().getFirst().traceId());
     }
 
+    /** The log line and the audit records carry one trace ID, so a start's records can be found from its log. */
+    @Test
+    void GivenTheSharedList_WhenRun_ThenItsLogLineCarriesTheRecordsTraceAndTheCounts() throws IOException {
+        trigger(environmentWithTheList()).run(new DefaultApplicationArguments());
+
+        String recordsTrace = appended.records().getFirst().traceId().value();
+        assertThat(logs.events()).singleElement().satisfies(line -> {
+            assertThat(line.getMDCPropertyMap()).containsEntry(Problems.TRACE_ID, recordsTrace);
+            assertThat(CapturedLogs.keyValues(line))
+                    .containsEntry(SeedAccountsAtStartup.STORED, listedIds().size())
+                    .containsEntry(SeedAccountsAtStartup.LISTED, listedIds().size());
+        });
+    }
+
     @Test
     void GivenTheSeedHasRun_WhenItRunsAgain_ThenItStoresNothingMore() throws IOException {
         SeedAccountsAtStartup trigger = trigger(environmentWithTheList());
@@ -140,15 +166,61 @@ class SeedAccountsAtStartupTest {
         assertThat(appended.records()).hasSameSizeAs(listedIds());
     }
 
+    /** A good entry sorts first, so the failure shows the whole list is read before any account is stored. */
     @Test
-    void GivenAnInvalidAddressOnTheList_WhenRun_ThenItFailsAndStoresNothing() {
-        MockEnvironment environment = oneEntry("not-an-address");
+    void GivenAnInvalidAddressAfterAGoodEntry_WhenRun_ThenItFailsNamingTheEntryAndStoresNothing() {
+        MockEnvironment environment = oneEntry("not-an-address")
+                .withProperty(PREFIX + "a-good.id", "0198c3a0-5d1e-7a01-8a00-00000000f002")
+                .withProperty(PREFIX + "a-good.roles", "DISPATCHER")
+                .withProperty(PREFIX + "a-good.address", "good@dispatchflow.test")
+                .withProperty(PREFIX + "a-good.language", "HEBREW");
 
-        assertThatThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+        assertThatIllegalStateException()
+                .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .withMessageContaining("lone")
+                .withMessageContaining(LONE_ID)
+                .withMessageNotContaining("not-an-address")
+                .havingCause()
                 .isInstanceOfSatisfying(
                         RuleViolation.class,
                         refusal -> assertThat(refusal.error()).isInstanceOf(InvalidEmail.class));
         assertThat(accounts.all()).isEmpty();
+    }
+
+    @Test
+    void GivenAnUnknownRoleOnTheList_WhenRun_ThenItFailsAndStoresNothing() {
+        MockEnvironment environment = oneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "PILOT");
+
+        assertThatThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .isInstanceOf(BindException.class);
+        assertThat(accounts.all()).isEmpty();
+    }
+
+    /** Both profiles that run the trigger import the list, so an empty one means the import was lost. */
+    @Test
+    void GivenNoListImported_WhenRun_ThenItFails() {
+        assertThatIllegalStateException()
+                .isThrownBy(() -> trigger(new MockEnvironment()).run(new DefaultApplicationArguments()))
+                .withMessageContaining(StandInProfiles.SEEDED_ACCOUNTS);
+        assertThat(accounts.all()).isEmpty();
+    }
+
+    /**
+     * The seed is a bean under every profile, as the application layer holds no Spring condition, so
+     * only the trigger, which exists under exactly {@code dev} or {@code test}, may reach it: a
+     * second caller could seed a production database (ADR-133 guard 1).
+     */
+    @Test
+    void GivenTheProductionCode_WhenItsDependenciesAreRead_ThenOnlyTheStartupTriggerReachesTheSeed() {
+        noClasses()
+                .that()
+                .doNotBelongToAnyOf(SeedAccountsAtStartup.class, SeedAccounts.class, SeedAccountsChange.class)
+                .and()
+                .doNotHaveFullyQualifiedName(ACCESS_CONFIGURATION)
+                .should()
+                .dependOnClassesThat()
+                .belongToAnyOf(SeedAccounts.class, SeedAccountsChange.class)
+                .check(ProductionClasses.ALL);
     }
 
     @Test
@@ -175,23 +247,25 @@ class SeedAccountsAtStartupTest {
     }
 
     private SeedAccounts seedAccounts() {
+        FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
-        return new SeedAccounts(new SeedAccountsChange(accounts, new FixedClock(NOW, TODAY), auditLog));
+        return new SeedAccounts(new SeedAccountsChange(accounts, clock, auditLog), auditLog, clock);
     }
 
     private SeedAccountsAtStartup trigger(Environment environment) {
         return new SeedAccountsAtStartup(seedAccounts(), environment);
     }
 
-    private static StandardEnvironment environmentWithTheList() throws IOException {
-        StandardEnvironment environment = new StandardEnvironment();
+    /** The list alone, with no system property or variable a developer exported, which could bind as an entry. */
+    private static MockEnvironment environmentWithTheList() throws IOException {
+        MockEnvironment environment = new MockEnvironment();
         environment.getPropertySources().addFirst(new ResourcePropertySource("classpath:" + LIST.substring(1)));
         return environment;
     }
 
     private static MockEnvironment oneEntry(String address) {
         return new MockEnvironment()
-                .withProperty(PREFIX + "lone.id", "0198c3a0-5d1e-7a01-8a00-00000000f001")
+                .withProperty(PREFIX + "lone.id", LONE_ID)
                 .withProperty(PREFIX + "lone.roles", "DRIVER")
                 .withProperty(PREFIX + "lone.address", address)
                 .withProperty(PREFIX + "lone.language", "HEBREW");

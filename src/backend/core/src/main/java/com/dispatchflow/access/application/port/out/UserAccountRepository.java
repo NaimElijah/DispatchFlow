@@ -101,6 +101,15 @@ public interface UserAccountRepository {
     List<AdminNotice.Recipient> activeAdminRecipients();
 
     /**
+     * Takes the seed's lock for the caller's transaction, waiting for it, so two cores that start at
+     * once on one database store each seeded entry one after the other: the second then finds the
+     * first's account and skips it (ADR-133 guard 2) instead of failing its start on the primary key.
+     * It is refused when no transaction is open, because a lock taken and released within the call
+     * would guard nothing.
+     */
+    void lockSeed();
+
+    /**
      * The account holding a credential link with a token hash, whatever the link's kind or status
      * (NFR-211).
      *

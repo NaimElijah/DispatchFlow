@@ -120,6 +120,16 @@ class AccountsServiceTest {
     }
 
     @Test
+    void GivenTwoUnknownIds_WhenStandingsOf_ThenNotFoundNamesTheFirstAsked() {
+        UserAccount driver = held(account(1).withRoles(Role.DRIVER));
+        AccountId secondUnknown = id(98);
+
+        assertThatThrownBy(() -> service.standingsOf(List.of(secondUnknown, driver.id(), UNKNOWN)))
+                .isInstanceOfSatisfying(
+                        NotFound.class, notFound -> assertThat(notFound.id()).isEqualTo(secondUnknown.value()));
+    }
+
+    @Test
     void
             GivenTwoActiveDriversAnAdminAndADeactivatedDriver_WhenDriverAccountsAreRead_ThenOnlyTheTwoActiveDriversComeBackInAddressOrder() {
         UserAccount zoe = held(account(1, "zoe.driver@example.com").withRoles(Role.DRIVER));

@@ -80,9 +80,9 @@ P20). Four store a record by insert (`audit`'s audit records, `liveops`' kept po
 `messaging`'s opt-outs and its SMS replies, whose insert skips a reply already kept), and
 `reporting` keeps a baseline's outcome as a record row of its own, so five `@Immutable` `Stored…`
 entities keep records. No adapter carries `@Transactional`: each runs in the caller's transaction
-([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). The eight methods that take a lock lasting only as long as that transaction
-(the reads `activeAdminsUnderLock`, both `capacityUnderLock`, `claimNext` and `capOn`, and the
-writes `countAnswer`, `addUnlessKeyTaken` and the plan's `add`) call `OpenTransaction.require`
+([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). The nine methods that take a lock lasting only as long as that transaction
+(the reads `activeAdminsUnderLock`, both `capacityUnderLock`, `claimNext` and `capOn`, the seed's
+`lockSeed`, and the writes `countAnswer`, `addUnlessKeyTaken` and the plan's `add`) call `OpenTransaction.require`
 first, as does `deleteEndedBefore`, whose `DELETE … RETURNING` would otherwise commit on its own.
 Each refuses a call outside a read-write transaction. Every connection waits at most 2 seconds for
 each lock, through its `lock_timeout`
@@ -257,17 +257,7 @@ Below it, `web.security` knows who the caller is
 - `StandInGuard` refuses to boot with the stand-in's configuration under any other set of profiles,
   `dev` beside `e2e` included, or, where a stand-in may run, when `DISPATCHFLOW_DEPLOYED` or a
   provider's credential key is set. Its messages name the keys, never their values.
-- `SeedAccountsAtStartup`, Access's `in/job` trigger, is an `ApplicationRunner` that exists only
-  under `@StandInOnly`. Once the context has started, before the core counts as ready, it binds
-  every entry of the list, all four parts, and hands them in the order of their names to
-  `SeedAccounts`, under one `seedAccounts` server step's trace. `SeedAccounts` stores each entry
-  whose ID no account has, in a transaction of its own with its audit record, and never changes a
-  stored account, so it runs at every start and adds only what the list gained. A list that names
-  one ID or one address twice, an entry whose address an account with another ID holds, or an
-  entry that doesn't parse stops the start, naming IDs, never addresses
-  ([ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)). The list holds
-  an Admin, a Dispatcher and the demo day's five Drivers, `driver-1@dispatchflow.test` to
-  `driver-5@dispatchflow.test`.
+- The same list is what Access's startup seed stores (see [Data flow](#data-flow)).
 - `AccessInterceptor`, in front of every handler under `/api/`, builds the call's `Caller` from the
   principal and the chosen handler: the `CallContext`, with the account and session, the client the
   `X-App` and `X-App-Version` headers declare, the handler's operation and the trace ID, and the
@@ -357,6 +347,23 @@ are tested, each inside its own component:
   transaction has rolled back. `PlanControllerIT` sends each step through MockMvc against
   PostgreSQL, and `OpenPlanTest` and `RequestSolveTest` run the use cases against in-memory fakes of
   their ports.
+- The seeded accounts, at each start under exactly `dev` or exactly `test`: `SeedAccountsAtStartup`,
+  Access's `in/job` trigger, is an `ApplicationRunner` under `@StandInOnly`, so it runs once the
+  context has started, when the web server already listens and before the core reports itself
+  ready. It binds every entry of `seeded-accounts.properties`, all four parts, and fails the start
+  when the list is missing. It hands the entries, in the order of their names, to `SeedAccounts`
+  under one `seedAccounts` server step's trace ID, which the audit records and its log line both
+  carry. `SeedAccountsChange` stores each entry whose ID no account has, in a transaction of its own
+  that first takes the seed's advisory lock, so two cores starting at once store each entry once,
+  and writes the account's audit record in it. It never changes a stored account, so the seed runs at
+  every start and adds only what the list gained. A refused entry is recorded once its transaction
+  has rolled back, and the entries before it stay stored. A list that names one ID or one address
+  twice, an entry whose address an account with another ID holds, or an entry that doesn't parse
+  stops the start, naming the entry or its ID, never an address
+  ([ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)). The list holds
+  an Admin, a Dispatcher and the demo day's five Drivers, `driver-1@dispatchflow.test` to
+  `driver-5@dispatchflow.test`. `SeedAccountsTest` and `SeedAccountsAtStartupTest` run it against
+  in-memory fakes, and `SeedAccountsAtStartupIT` and `SeedAccountsChangeIT` against PostgreSQL.
 - An error inside `core`: `TraceIdFilter` gives the request its trace ID, from its `traceparent`
   or made fresh, in the MDC. The call wrapper runs the handler, again while it loses a race and no
   read-write transaction of the try has committed. An exception goes to the first handler, in `HandlerOrder`,
