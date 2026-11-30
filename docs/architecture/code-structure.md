@@ -143,9 +143,10 @@ src/backend/core/
                                    Planning's and Live Operations' sse adapters send through
                                    (ADR-140)
     access/                        a bounded context's module: domain/ (account, session,
-                                   companyprofile), events/, application/ (declared) and
-                                   adapter/ (below); at its root only package-info.java and
-                                   AccessConfiguration, the @Import list of its built use cases;
+                                   companyprofile), events/, application/ (declared, but for
+                                   AccountsService and SeedAccounts) and adapter/ (below); at
+                                   its root only package-info.java and AccessConfiguration, the
+                                   @Import list of its built use cases;
                                    every module's root holds the same, as <Module>Configuration
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
@@ -250,7 +251,10 @@ src/backend/core/
                                    for the transaction rules
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
-                                   for each aggregate or record, and the converters' tests
+                                   for each aggregate or record, and the converters' tests; and,
+                                   its own beyond those, application/ holds its use cases' tests
+                                   and the in-memory accounts they use, and adapter/in/job/ its
+                                   seed trigger's tests
     fleet/                         the same as access/
     orders/                        the same as access/
     planning/                      the same as access/; the Plan's is in
@@ -296,7 +300,9 @@ src/backend/core/
                                          test's own damage SQL runs on
     Transactions.java                    the ITs' shared transaction helper: it runs work in a
                                          transaction of its own, as a use case would, so a test
-                                         can hold two copies of an aggregate and prove a conflict
+                                         can hold two copies of an aggregate and prove a conflict,
+                                         or in one it rolls back, so a test can change a seeded
+                                         account and leave it as it was
     TestPersistenceConfiguration.java    what the persistence tests add: the test-only Flyway
                                          location, no archfixture in Hibernate's scan, the
                                          Transactions bean, and a recorder of published events
@@ -337,12 +343,13 @@ Each module also has an `application` package, declared ahead of its milestone a
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
-Audit's `AuditLogService`, which appends through `AuditRecords`, and Planning's `OpenPlan` and
-`RequestSolve`, each with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
+`RequestSolve`, each with its `Change`, and Access's `AccountsService` and `SeedAccounts`, with its
+`Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]); every list but
-`AuditConfiguration`'s and `PlanningConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
+`AuditConfiguration`'s, `PlanningConfiguration`'s and `AccessConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
 can refuse, holds its transactional `Change`, and it carries no transaction itself; nor does a
@@ -355,11 +362,12 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 50 of them are still
-empty, 48 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence
+in the package and which ports it implements, and it carries `@NullMarked`. 49 of them are still
+empty, 47 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `out/clock`'s `SystemClock` and `out/uuid`'s
-`UuidV7Generator`, and Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
-`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream.
+`UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, and Access's: `in/job`'s
+`SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),

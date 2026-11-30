@@ -254,6 +254,11 @@ from the web app's own origin or from a client that is no browser, until sign-in
 [ADR-148](docs/ADRs/ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md)).
 It listens on `127.0.0.1` alone, so the phone app reaches it as `localhost`: the iOS simulator does
 so itself, and an Android emulator or device through `adb reverse tcp:8080 tcp:8080`.
+Once started, the core stores each account on `src/backend/core/src/main/resources/seeded-accounts.properties`
+that its database lacks: an Admin, a Dispatcher and the demo day's five Drivers. It adds only
+what is missing, so on `just dev`'s database, which outlives a restart, an account you changed
+stays changed until `just db-reset`
+([ADR-133](docs/ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)).
 To try another role for one run, set the stand-in's entry on that command alone, as
 `DISPATCHFLOW_STANDIN_ACCOUNT=driver just core-run`, or `admin`: don't export it, because the core
 refuses to boot with it set under any other profile. To run the core jar against a real database, the database needs the two roles that `infra/deploy/postgres/initdb/create-roles.sql`
@@ -262,6 +267,9 @@ creates from `DISPATCHFLOW_OWNER_PASSWORD` and `DISPATCHFLOW_APP_PASSWORD`
 `dispatchflow_owner`: it applies the migrations and exits, non-zero when one fails. Then start the
 core with them set to `app`
 ([ADR-145](docs/ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)).
+Under `dev`, the core also stores the seeded accounts in whatever database it connects to
+([ADR-133](docs/ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)): never point a
+`dev` core at a database whose accounts you keep.
 Keep the two in separate files, so the core never gets the owner's password: with the image that
 `src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
 `docker run --env-file core.env <image>`. With a jar that `./mvnw package` builds, load each file in

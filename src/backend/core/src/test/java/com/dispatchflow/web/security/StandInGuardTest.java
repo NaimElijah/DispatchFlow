@@ -281,7 +281,8 @@ class StandInGuardTest {
 
         under(StandInProfiles.TEST).run(context -> {
             SeededAccounts underTest = SeededAccounts.from(context.getEnvironment());
-            assertThat(underTest.entries()).containsOnlyKeys("admin", "dispatcher", "driver");
+            assertThat(underTest.entries())
+                    .containsOnlyKeys("admin", "dispatcher", "driver", "driver-2", "driver-3", "driver-4", "driver-5");
             assertThat(underTest).isEqualTo(underDev.get());
             assertThat(signedIn(context)).isEqualTo(devStandIn.get());
         });

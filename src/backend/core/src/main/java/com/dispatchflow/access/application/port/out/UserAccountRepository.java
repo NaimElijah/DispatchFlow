@@ -5,11 +5,13 @@ import com.dispatchflow.access.domain.TokenHash;
 import com.dispatchflow.access.domain.account.ActiveAdmins;
 import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.access.domain.account.EmailHolder;
+import com.dispatchflow.access.domain.account.Role;
 import com.dispatchflow.access.domain.account.UserAccount;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +28,27 @@ public interface UserAccountRepository {
      * @return the account, or empty when no account has the ID
      */
     Optional<UserAccount> get(AccountId id);
+
+    /**
+     * The accounts with any of several IDs, each whole, read at once, for an answer about many
+     * accounts, such as their standings ({@code Accounts.standingsOf}).
+     *
+     * @param ids the IDs; an empty collection reads nothing
+     * @return the accounts found, each once, in any order; an ID no account has is left out
+     */
+    List<UserAccount> getAll(Collection<AccountId> ids);
+
+    /**
+     * The active accounts that hold a role, each with the address it signs in with, such as the
+     * Driver accounts the driver form picks from (FR-06). An anonymized account is never active, so
+     * none is among them.
+     *
+     * @param role the role
+     * @return the accounts, each once, in any order; empty when no active account holds the role
+     * @throws com.dispatchflow.shared.StoredStateInvalid when a stored active holder holds no
+     *     address, a damaged row, as loading that account would throw
+     */
+    List<AccountAddress> activeHoldersOf(Role role);
 
     /**
      * An active account's generation alone, which the token check compares with a token's {@code
@@ -78,6 +101,15 @@ public interface UserAccountRepository {
      * @return the recipients, each once, in any order; empty when no Admin is active
      */
     List<AdminNotice.Recipient> activeAdminRecipients();
+
+    /**
+     * Takes the seed's lock for the caller's transaction, waiting for it, so two cores that start at
+     * once on one database store each seeded entry one after the other: the second then finds the
+     * first's account and skips it (ADR-133 guard 2) instead of failing its start on the primary key.
+     * It is refused when no transaction is open, because a lock taken and released within the call
+     * would guard nothing.
+     */
+    void lockSeed();
 
     /**
      * The account holding a credential link with a token hash, whatever the link's kind or status
