@@ -23,7 +23,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  * rule 19), so an adapter that uses this class closes no cycle.
  *
  * <p>It also names the keys every stand-in reads: the shared list of seeded accounts, under {@link
- * #SEEDED_ACCOUNTS}, which the stand-in session and #181's seed both read, and the stand-in's own
+ * #SEEDED_ACCOUNTS}, which the stand-in session and Access's seed both read, and the stand-in's own
  * settings, under {@link #STAND_IN}. And it names what marks a deployed environment, in which the
  * core refuses to boot with a stand-in ({@code web.security}'s guard): {@link #DEPLOYED_MARKER},
  * which every deployed environment sets, and the provider credentials {@link #SMS_CREDENTIAL},

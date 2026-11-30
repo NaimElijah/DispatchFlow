@@ -17,8 +17,11 @@ How DispatchFlow is built, as it is today. What it must do is in
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
-> changing use case's outcome as each is built, Audit's static `Refusals` helper, and Planning's
-> `OpenPlan` and `RequestSolve`, each with its `Change`: every other body that would do work throws,
+> changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
+> `OpenPlan` and `RequestSolve`, each with its `Change`, and Access's `AccountsService`, which
+> answers whether accounts may drive and lists the active Driver accounts, and `SeedAccounts`, with
+> its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`:
+> every other body that would do work throws,
 > and `core` serves two operations of the client API, `openPlan` and `requestSolve`, which no screen
 > calls yet. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
@@ -48,7 +51,7 @@ today.
 
 | Component | Is | Does today |
 |---|---|---|
-| `core` (`src/backend/core`) | Spring Boot 4.1.2, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan` and `requestSolve` under `/api/v1`, starts only when the active profiles are exactly `dev` or exactly `test` until #193's event-stream adapter replaces `LiveUpdatesStandIn` (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), and stores every module's aggregates through its persistence adapters |
+| `core` (`src/backend/core`) | Spring Boot 4.1.2, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan` and `requestSolve` under `/api/v1`, starts only when the active profiles are exactly `dev` or exactly `test` until #193's event-stream adapter replaces `LiveUpdatesStandIn` (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), and stores every module's aggregates through its persistence adapters |
 | `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), and a declared application layer; nothing calls either yet |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next | Renders its shell: a header, the navigation, and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, fleet and settings, with not-found and error pages. It is in English, or in Hebrew right to left once its Settings page says so. The planning page shows its date over an empty area for the map (#174), every page but planning and settings says it is not built yet, and no page calls the API ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces, which no screen uses yet, are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
@@ -132,23 +135,27 @@ and publishes the events its methods raised when a repository's `save` runs. The
 of `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning` and `reporting` are
 built ahead of their milestones, with the `events` packages of the six modules that raise events
 (not `audit` or `reporting`), and no use case calls them yet but Planning's `OpenPlan` and
-`RequestSolve`.
+`RequestSolve` and Access's `AccountsService` and `SeedAccounts`.
 
 Each core module also has an `application` package, and the kernel has `shared/application`. They
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
 and every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`. They are
 not built, but for Audit's `AuditLogService`, the `AuditLog` every changing use case will write
-through, and its `Refusals` helper, and Planning's `OpenPlan` and `RequestSolve` with their
-`Change`s, the first use cases a controller serves. `RequestSolve` offers OR-Tools alone and asks
+through, and its `Refusals` helper, Planning's `OpenPlan` and `RequestSolve` with their
+`Change`s, the first use cases a controller serves, and Access's `AccountsService`, the `Accounts`
+answer Fleet and Planning will ask, and `SeedAccounts` with its `Change`, which a startup trigger
+calls. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet.
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
-`AuditLogService`, and `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`
-and `RequestSolveChange`. A use case and its `Change` join it in the
+`AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`
+and `RequestSolveChange`, and `AccessConfiguration`'s names `AccountsService`, `SeedAccounts` and
+`SeedAccountsChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
-decision 10). `AuditLogService` calls the port `AuditRecords.append`, and Planning's two `Change`s
-call the plan, solve-job and planning-settings repositories: no other use case calls a persistence
+decision 10). `AuditLogService` calls the port `AuditRecords.append`, Planning's two `Change`s
+call the plan, solve-job and planning-settings repositories, and `AccountsService` and
+`SeedAccountsChange` call the user-account repository: no other use case calls a persistence
 adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
 whose transaction can refuse is two classes, and each one-class skeleton that can refuse splits as
@@ -185,8 +192,9 @@ package per aggregate, then into concept packages, and an application package th
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 50 still empty (48 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
-carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one. An inbound adapter is `adapter/in/<kind>`, of six kinds:
+declared the application layer: 49 still empty (47 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
+carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
+and Access's `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
 named for the outside system or channel it talks to, `persistence` for the module's own database,
 or the technology it wraps when it calls nothing outside the process. Each module's packages and the
@@ -249,6 +257,17 @@ Below it, `web.security` knows who the caller is
 - `StandInGuard` refuses to boot with the stand-in's configuration under any other set of profiles,
   `dev` beside `e2e` included, or, where a stand-in may run, when `DISPATCHFLOW_DEPLOYED` or a
   provider's credential key is set. Its messages name the keys, never their values.
+- `SeedAccountsAtStartup`, Access's `in/job` trigger, is an `ApplicationRunner` that exists only
+  under `@StandInOnly`. Once the context has started, before the core counts as ready, it binds
+  every entry of the list, all four parts, and hands them in the order of their names to
+  `SeedAccounts`, under one `seedAccounts` server step's trace. `SeedAccounts` stores each entry
+  whose ID no account has, in a transaction of its own with its audit record, and never changes a
+  stored account, so it runs at every start and adds only what the list gained. A list that names
+  one ID or one address twice, an entry whose address an account with another ID holds, or an
+  entry that doesn't parse stops the start, naming IDs, never addresses
+  ([ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)). The list holds
+  an Admin, a Dispatcher and the demo day's five Drivers, `driver-1@dispatchflow.test` to
+  `driver-5@dispatchflow.test`.
 - `AccessInterceptor`, in front of every handler under `/api/`, builds the call's `Caller` from the
   principal and the chosen handler: the `CallContext`, with the account and session, the client the
   `X-App` and `X-App-Version` headers declare, the handler's operation and the trace ID, and the

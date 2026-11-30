@@ -1,5 +1,6 @@
 package com.dispatchflow.access.adapter.out.persistence;
 
+import com.dispatchflow.access.application.port.out.AccountAddress;
 import com.dispatchflow.access.application.port.out.AdminNotice;
 import com.dispatchflow.access.application.port.out.UserAccountRepository;
 import com.dispatchflow.access.domain.AccessError.EmailInUse;
@@ -16,6 +17,7 @@ import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
 import com.dispatchflow.shared.adapter.out.persistence.VersionedSave;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -61,6 +63,32 @@ class JpaUserAccountRepository implements UserAccountRepository {
     @Override
     public Optional<UserAccount> get(AccountId id) {
         return load(id.value());
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Two queries, as {@link #get} makes: the accounts with their links, then their roles into
+     * the same instances.
+     */
+    @Override
+    public List<UserAccount> getAll(Collection<AccountId> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> keys = ids.stream().map(AccountId::value).distinct().toList();
+        List<UserAccount> found = accounts.findByIdIn(keys);
+        if (!found.isEmpty()) {
+            accounts.withRolesIn(keys);
+        }
+        return found;
+    }
+
+    @Override
+    public List<AccountAddress> activeHoldersOf(Role role) {
+        return accounts.activeHolderAddresses(role).stream()
+                .map(holder -> new AccountAddress(AccountId.of(holder.id()), holder.email()))
+                .toList();
     }
 
     @Override

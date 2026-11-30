@@ -5,7 +5,9 @@ import com.dispatchflow.access.domain.TokenHash;
 import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.access.domain.account.Role;
 import com.dispatchflow.access.domain.account.UserAccount;
+import com.dispatchflow.shared.PersonalData;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +48,59 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      */
     @Query("select a from UserAccount a left join fetch a.roles where a.id = :id")
     Optional<UserAccount> withRoles(UUID id);
+
+    /**
+     * Loads several accounts with their links; {@link #withRolesIn} then loads their roles, as
+     * {@link #findById} and {@link #withRoles} do for one.
+     *
+     * @param ids the accounts' UUIDs, at least one
+     * @return the accounts found, each once, in no order
+     */
+    @EntityGraph(attributePaths = "links")
+    List<UserAccount> findByIdIn(Collection<UUID> ids);
+
+    /**
+     * Loads several accounts' roles into the accounts this transaction already holds.
+     *
+     * @param ids the accounts' UUIDs, at least one
+     * @return the accounts found
+     */
+    @Query("select a from UserAccount a left join fetch a.roles where a.id in :ids")
+    List<UserAccount> withRolesIn(Collection<UUID> ids);
+
+    /**
+     * The key and address of every active account holding a role, which an account's key alone
+     * can't give, since JPQL can't build an {@code AccountId}.
+     *
+     * @param role the role, the Driver role for the driver form's list
+     * @return the holders, each once, in no order
+     */
+    @Query("""
+            select new com.dispatchflow.access.adapter.out.persistence.UserAccounts$ActiveHolder(a.id, a.email)
+            from UserAccount a join a.roles r
+            where a.state = ACTIVE and r = :role
+            """)
+    List<ActiveHolder> activeHolderAddresses(Role role);
+
+    /**
+     * An active holder of a role as {@link #activeHolderAddresses} reads it. It holds an address, so
+     * it prints redacted (NFR-19).
+     *
+     * @param id the account's UUID
+     * @param email the address it signs in with
+     */
+    record ActiveHolder(UUID id, EmailAddress email) implements PersonalData {
+
+        /**
+         * A form that hides the address.
+         *
+         * @return {@code ActiveHolder[redacted]}
+         */
+        @Override
+        public String toString() {
+            return "ActiveHolder[redacted]";
+        }
+    }
 
     /**
      * An active account's generation alone, as its stored count. A native query, because Spring

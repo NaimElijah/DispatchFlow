@@ -53,6 +53,8 @@ public final class AccountBuilder {
     private static final Duration SPENT_AFTER = Duration.ofSeconds(1);
     private static final ActiveAdmins NO_ADMINS = ActiveAdmins.readUnderLock(List.of());
 
+    private AccountId id = ACCOUNT;
+    private EmailAddress email = EMAIL;
     private RoleSet roles = RoleSet.of(Role.DISPATCHER);
     private boolean withPassword = true;
     private @Nullable EmailSetByAnother emailSetByAnother;
@@ -69,6 +71,21 @@ public final class AccountBuilder {
     /** An account deactivated at {@code deactivatedAt} and anonymized at {@code anonymizedAt}. */
     static AccountBuilder anAnonymizedAccount(Instant deactivatedAt, Instant anonymizedAt) {
         return anAccount().withState(new AccountState.Anonymized(deactivatedAt, anonymizedAt));
+    }
+
+    /** The account's ID, {@link #ACCOUNT} unless named, so a test can hold several accounts. */
+    public AccountBuilder withId(AccountId newId) {
+        id = newId;
+        return this;
+    }
+
+    /**
+     * The address the account holds at the end, {@link #EMAIL} unless named, so several accounts
+     * can be held at once.
+     */
+    public AccountBuilder withEmail(EmailAddress newEmail) {
+        email = newEmail;
+        return this;
     }
 
     /**
@@ -175,8 +192,8 @@ public final class AccountBuilder {
         EmailSetByAnother setBy = emailSetByAnother;
         if (setBy != null) {
             account.issueLink(
-                    new LinkPurpose.EmailChange(EMAIL, setBy.by()), EMAIL_SET_LINK, EMAIL_SET_HASH, setBy.at());
-            account.confirmEmailByLink(EMAIL_SET_HASH, EmailHolder.nobody(EMAIL), setBy.at());
+                    new LinkPurpose.EmailChange(email, setBy.by()), EMAIL_SET_LINK, EMAIL_SET_HASH, setBy.at());
+            account.confirmEmailByLink(EMAIL_SET_HASH, EmailHolder.nobody(email), setBy.at());
         }
         Instant accepted = termsAcceptedAt;
         if (accepted != null) {
@@ -197,10 +214,9 @@ public final class AccountBuilder {
     }
 
     private UserAccount opened() {
-        EmailAddress address = emailSetByAnother == null ? EMAIL : FIRST_EMAIL;
+        EmailAddress address = emailSetByAnother == null ? email : FIRST_EMAIL;
         RoleSet openedWith = roles.isEmpty() ? RoleSet.of(Role.DRIVER) : roles;
-        UserAccount account =
-                UserAccount.open(ACCOUNT, address, openedWith, Language.HEBREW, EmailHolder.nobody(address));
+        UserAccount account = UserAccount.open(id, address, openedWith, Language.HEBREW, EmailHolder.nobody(address));
         if (roles.isEmpty()) {
             account.removeDriverRole(OPENED);
         }

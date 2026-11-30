@@ -8,6 +8,7 @@ import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
 import com.dispatchflow.Transactions;
+import com.dispatchflow.access.application.port.out.AccountAddress;
 import com.dispatchflow.access.application.port.out.AdminNotice;
 import com.dispatchflow.access.application.port.out.UserAccountRepository;
 import com.dispatchflow.access.domain.AccessError.EmailInUse;
@@ -15,6 +16,7 @@ import com.dispatchflow.access.domain.AccountGeneration;
 import com.dispatchflow.access.domain.Language;
 import com.dispatchflow.access.domain.TokenHash;
 import com.dispatchflow.access.domain.account.AccountDescription;
+import com.dispatchflow.access.domain.account.AccountState;
 import com.dispatchflow.access.domain.account.ActiveAdmins;
 import com.dispatchflow.access.domain.account.CredentialLinkId;
 import com.dispatchflow.access.domain.account.EmailAddress;
@@ -490,6 +492,85 @@ class UserAccountPersistenceIT {
                 .containsExactlyInAnyOrder(
                         new AdminNotice.Recipient(email(n), Language.HEBREW),
                         new AdminNotice.Recipient(email(300 + n), Language.HEBREW));
+    }
+
+    /** Each account is read outside the transaction that loaded it, so its links and roles came whole. */
+    @Test
+    void GivenThreeStoredAccounts_WhenLoadedByTheirIds_ThenAllThreeComeBack() {
+        int n = 28;
+        transactions.inTransaction(() -> {
+            repository.add(linksInEveryStatus(n));
+            repository.add(opened(100 + n, Role.ADMIN, Role.DRIVER));
+            repository.add(deactivated(200 + n));
+        });
+
+        List<UserAccount> loaded = transactions.inTransaction(() -> repository.getAll(
+                List.of(account(200 + n), account(n), account(300 + n), account(100 + n), account(n))));
+
+        assertThat(loaded)
+                .extracting(UserAccount::id)
+                .containsExactlyInAnyOrder(account(n), account(100 + n), account(200 + n));
+        assertThat(loaded)
+                .filteredOn(account -> account.id().equals(account(n)))
+                .singleElement()
+                .satisfies(account -> {
+                    assertThat(account.links()).hasSize(4);
+                    assertThat(account.roles()).isEqualTo(RoleSet.of(Role.DISPATCHER));
+                });
+        assertThat(loaded)
+                .filteredOn(account -> account.id().equals(account(100 + n)))
+                .singleElement()
+                .satisfies(account -> assertThat(account.roles()).isEqualTo(RoleSet.of(Role.ADMIN, Role.DRIVER)));
+        assertThat(loaded)
+                .filteredOn(account -> account.id().equals(account(200 + n)))
+                .singleElement()
+                .satisfies(account -> assertThat(account.state()).isEqualTo(new AccountState.Deactivated(at(10))));
+    }
+
+    @Test
+    void GivenNoIds_WhenLoadedByTheirIds_ThenNoneComeBack() {
+        assertThat(repository.getAll(List.of())).isEmpty();
+    }
+
+    @Test
+    void
+            GivenAnActiveDriverAnAdminAndADeactivatedDriver_WhenTheActiveAccountsHoldingTheDriverRoleAreRead_ThenOnlyTheActiveDriverComesBack() {
+        int n = 29;
+        transactions.inTransaction(() -> {
+            repository.add(opened(n, Role.DRIVER));
+            repository.add(opened(100 + n, Role.ADMIN));
+            UserAccount gone = opened(200 + n, Role.DRIVER);
+            gone.deactivate(NO_ADMINS, at(1));
+            repository.add(gone);
+            UserAccount anonymized = opened(300 + n, Role.DRIVER);
+            anonymized.deactivate(NO_ADMINS, at(1));
+            anonymized.anonymize(at(1).plus(A_YEAR_AND_A_DAY));
+            repository.add(anonymized);
+        });
+
+        List<AccountAddress> holders = transactions.inTransaction(() -> repository.activeHoldersOf(Role.DRIVER));
+
+        Set<AccountId> ours = Set.of(account(n), account(100 + n), account(200 + n), account(300 + n));
+        assertThat(holders)
+                .filteredOn(holder -> ours.contains(holder.account()))
+                .singleElement()
+                .satisfies(holder -> {
+                    assertThat(holder.account()).isEqualTo(account(n));
+                    assertThat(holder.email()).isEqualTo(email(n));
+                });
+    }
+
+    /** The read joins each account's roles, so an account holding two of them must still come once. */
+    @Test
+    void GivenAnActiveAccountWithTheAdminAndDriverRoles_WhenTheActiveDriverHoldersAreRead_ThenItComesBackOnce() {
+        int n = 30;
+        transactions.inTransaction(() -> repository.add(opened(n, Role.ADMIN, Role.DRIVER)));
+
+        List<AccountAddress> holders = transactions.inTransaction(() -> repository.activeHoldersOf(Role.DRIVER));
+
+        assertThat(holders)
+                .filteredOn(holder -> holder.account().equals(account(n)))
+                .containsExactly(new AccountAddress(account(n), email(n)));
     }
 
     // --- the load check (ADR-127 decision 1)
