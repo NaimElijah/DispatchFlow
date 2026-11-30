@@ -59,7 +59,9 @@ import org.springframework.transaction.IllegalTransactionStateException;
  *
  * <p>The database is shared and never cleaned, and some lookups read every account. So test {@code
  * n} keys its own accounts ({@code account(n)}, {@code account(100 + n)}, …), each with its own
- * address, and the tests that read every account keep to their own. Link {@code m} of account
+ * address, and the tests that read every account keep to their own. A test that damages a row puts
+ * it back or removes its account once it has asserted, so no damaged row meets another test's read
+ * of every holder of a role. Link {@code m} of account
  * {@code n} is {@code link(n, m)}. Each getter is read outside the transaction that loaded the
  * account, which shows the account was loaded whole.
  */
@@ -659,13 +661,17 @@ class UserAccountPersistenceIT {
             String broken, int n, Base base, Damage damage, String detail) {
         transactions.inTransaction(() -> repository.add(base.build(n)));
 
-        damage.apply(new Rows(owner, n));
-
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(account(n))))
-                .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
-                    assertThat(invalid.subject()).isEqualTo("UserAccount");
-                    assertThat(invalid.detail()).isEqualTo(detail);
-                });
+        Rows rows = new Rows(owner, n);
+        damage.apply(rows);
+        try {
+            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(account(n))))
+                    .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
+                        assertThat(invalid.subject()).isEqualTo("UserAccount");
+                        assertThat(invalid.detail()).isEqualTo(detail);
+                    });
+        } finally {
+            rows.removeTheAccount();
+        }
     }
 
     static Stream<Arguments> damageTheSchemaForbids() {
@@ -782,6 +788,18 @@ class UserAccountPersistenceIT {
                             at(1).atOffset(ZoneOffset.UTC),
                             at(61).atOffset(ZoneOffset.UTC))
                     .update();
+        }
+
+        /** Deletes the account with its links and roles, so no damaged row outlives its test. */
+        void removeTheAccount() {
+            UUID key = account(n).value();
+            jdbc.sql("DELETE FROM access.credential_link WHERE user_account_id = ?")
+                    .param(key)
+                    .update();
+            jdbc.sql("DELETE FROM access.user_account_role WHERE user_account_id = ?")
+                    .param(key)
+                    .update();
+            jdbc.sql("DELETE FROM access.user_account WHERE id = ?").param(key).update();
         }
 
         private void update(String sql, Object[] values, UUID key) {
