@@ -20,6 +20,7 @@
 		<argLine>-Duser.timezone=Asia/Jerusalem</argLine>
 		<java.version>25</java.version>
 		<archunit.version>1.5.1</archunit.version>
+		<commons-csv.version>1.12.0</commons-csv.version>
 		<jts.version>1.20.0</jts.version>
 		<libphonenumber.version>9.0.43</libphonenumber.version>
 		<openapi-generator.version>7.27.0</openapi-generator.version>
@@ -57,6 +58,15 @@
 			<groupId>org.locationtech.jts</groupId>
 			<artifactId>jts-core</artifactId>
 			<version>${jts.version}</version>
+		</dependency>
+		<!-- Reads uploaded order imports, the one CSV path the Alpha builds (ADR-086). It replaces no
+		     existing dependency; the JDK has no CSV parser, and a quoted field may hold a comma or a
+		     line break. Apache Commons CSV is maintained by the Apache Commons project under the
+		     Apache 2.0 licence (tech_stack.md, Imports). -->
+		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-csv</artifactId>
+			<version>${commons-csv.version}</version>
 		</dependency>
 		<!-- The JDK makes no UUID version 7, the IDs the kernel's typed IDs carry (tech_stack.md, section 6). -->
 		<dependency>
