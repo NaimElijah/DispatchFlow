@@ -86,8 +86,11 @@ core-gen:
     {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api
 
 # Start the core backend on 127.0.0.1:8080, under the dev profile, against a throwaway PostgreSQL
-# container. Needs Docker.
+# container. Needs Docker. The console is readable text with each request's trace ID, and the JSON
+# lines go to logs/core.log at the repository's root (ADR-164). A variable, not an argument, carries
+# the path, so neither PowerShell nor the Maven plugin splits a path that holds a space.
 [working-directory('src/backend/core')]
+[env("LOGGING_FILE_NAME", justfile_directory() / "logs" / "core.log")]
 core-run:
     {{ mvnw }} -B -ntp spring-boot:test-run
 
