@@ -84,18 +84,18 @@ just web-run          # web app (Vite dev server; it prints the URL)
 just mobile-run       # phone app (Expo dev server for phones and the browser)
 ```
 
-`just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
-ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
-`logs/optimizer.log`, which hold every field and which git ignores
-([ADR-164](docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
-`src/backend/CLAUDE.md` says how to log.
-
 Success looks like this:
 
 ```bash
 curl http://localhost:8080/actuator/health   # {"groups":["liveness","readiness"],"status":"UP"}
 curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
+
+`just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
+ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
+`logs/optimizer.log`, which hold every field and which git ignores
+([ADR-164](docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
+`src/backend/CLAUDE.md` says how to log.
 
 Or start the whole stack, each service in its container, every port on `127.0.0.1`
 ([ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md)):
@@ -294,6 +294,15 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `SPRING_DATASOURCE_URL` | JDBC URL of the PostgreSQL database | none | Yes |
 | `SPRING_DATASOURCE_USERNAME` | Database user: `app` for the core, `dispatchflow_owner` for `migrate` | none | Yes |
 | `SPRING_DATASOURCE_PASSWORD` | That user's password | none | Yes |
+
+The optimizer reads three optional variables, all about its logs; `just optimizer-run` sets the
+first two:
+
+| Variable | Purpose | Default | Required |
+|---|---|---|---|
+| `DISPATCHFLOW_LOG_FORMAT` | The console's format: `json`, or `console` for readable lines | `json` | No |
+| `DISPATCHFLOW_LOG_FILE` | A file that also receives every line as JSON | none | No |
+| `DISPATCHFLOW_LOG_LEVEL` | The lowest level written: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
 
 `.env` files are ignored by git. Never commit real values.
 

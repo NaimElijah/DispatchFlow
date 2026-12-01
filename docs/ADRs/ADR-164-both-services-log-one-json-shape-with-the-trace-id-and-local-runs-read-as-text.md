@@ -19,21 +19,27 @@ Alpha. Issue #295 found that only part of this was built:
 
 Facts that shaped the choices:
 
-- Spring Boot 4.1.2's `logging.structured.json.customizer` takes a
-  `StructuredLoggingJsonMembersCustomizer`, whose value processor sees every member's path, at
-  every depth, before it is written. The ECS formatter writes the MDC and then the key-value pairs
-  at the top level, and nests a dotted key. Spring checks a value processor declared as a named
+- Spring Boot 4.1.2 applies every `StructuredLoggingJsonMembersCustomizer` that
+  `META-INF/spring.factories` lists, besides those `logging.structured.json.customizer` names. A
+  customizer's value processor sees every member's path, at every depth, before it is written. The ECS formatter writes the MDC and then the key-value pairs
+  at the top level, and nests a dotted key; the Logstash and GELF formatters keep it flat. Spring
+  checks a value processor declared as a named
   class against the member's path rather than its value, so only a lambda sees every member.
 - A logback converter, the word [TS §6] used, works on a pattern layout, which the structured
   encoder doesn't use.
 - The root test folder holds exactly 20 files, so a 21st there would split it under [ADR-125],
   moving shared helpers that 64 test files import. `web` holds the trace-ID filter and 6 of the
-  core's 8 loggers, and its folders hold 17 and 16 files.
+  core's 8 loggers, and its folders held 17 and 16 files before this change.
 - uvicorn's command line applies its own logging configuration before it calls the app factory.
   With `--reload`, which `just optimizer-run` and the Compose dev stack use ([ADR-151] decision 4),
   a watcher process starts the server and never imports the app.
 - uvicorn runs each request in its own asyncio task, and logs a request that crashed after the app
-  has returned, in that same task.
+  has returned, in that same task. The task starts from a copy of whatever context the connection's
+  callback ran in, which can still hold an earlier request's values (cpython#140947).
+- [ADR-131] keeps the solver worker apart from `http`, so that a process started with `spawn` loads
+  neither FastAPI nor Pydantic.
+- In the core, the application layer may use only the JDK and JSpecify, so it already has no
+  logger. In the optimizer, nothing in `application` logs.
 
 ## Decision
 
@@ -73,24 +79,29 @@ Decided on 1 December 2026.
    | `message` | The text, which never holds a value from a request |
    | `traceId` | The request's W3C trace-id, 32 lower-case hex digits |
    | `service.name` | `dispatchflow-core` or `dispatchflow-optimizer` |
-   | `error.type`, `error.message`, `error.stack_trace` | An exception's class, message and stack trace |
+   | `error.type`, `error.message`, `error.stack_trace` | An exception's class, message and stack trace; a validation error's message names each error's location and type, never its input |
    | `ecs.version` | `8.11` |
 
-   - A key-value pair's dotted key nests in both services, as the core's ECS formatter does.
+   - A key-value pair's dotted key nests in both services, as the core's ECS formatter does. In the
+     optimizer, a field that would overwrite one of the line's own members (`@timestamp`, `log`,
+     `service`, `message`, `error` or `ecs`) is written under `labels.<name>` instead.
    - The core's MDC adds `accountId` and `sessionId` ([ADR-147]).
    - The optimizer's request line adds `http.request.method`, `http.route`,
      `http.response.status_code` and `event.duration`, in nanoseconds.
 4. **The core masks every JSON member named on one list, as a backstop.**
-   - `web.LogScrubber` is a `StructuredLoggingJsonMembersCustomizer`, turned on by
-     `logging.structured.json.customizer` in `application.properties`. It applies to the console
-     and to a file alike.
-   - It replaces the value of every member whose own name is on its list with `[redacted]`, the
-     word a `PersonalData` value's `toString()` already prints. It matches the last part of a
-     dotted key, ignoring case, `_` and `-`. A list or an object under a listed name is replaced
-     whole.
+   - `web.LogScrubber` is a `StructuredLoggingJsonMembersCustomizer`, registered in the core's
+     `META-INF/spring.factories`. A property would let an environment variable replace it, and the
+     masking would stop with no sign. It applies to the console and to a file alike, in every
+     structured format.
+   - It replaces with `[redacted]`, the word a `PersonalData` value's `toString()` already prints,
+     the value of every member whose own name is on its list, or ends in one of seven stems with or
+     without a plural: `phone`, `email`, `address`, `password`, `token`, `secret` and `note`. So
+     `customerPhone`, `phones` and `newEmail` are caught, while `name` matches only whole, so
+     `solverName` and `hostname` stay readable. It matches the last part of a dotted key, nested or
+     flat, ignoring case, `_` and `-`. A list or an object under such a name is replaced whole.
    - It spares only the ECS formatter's own `service.name`, `service.node.name` and
      `process.thread.name`.
-   - The list lives in the class, not in a property, so no setting can shorten it. It starts from
+   - The list lives in the class, not in a property, so no setting can shorten it either. It starts from
      [NFR-19]'s examples and the core's `PersonalData` types, and #251 checks it against the data
      inventory. Bare `reason`, `detail` and `subject` stay off it, because the error handlers log
      them as value-free codes.
@@ -100,10 +111,17 @@ Decided on 1 December 2026.
      every JSON line, a job's and a startup's included. Nothing depends on it: Spring loads it by
      name.
 5. **The optimizer renders every line through structlog.**
-   - `adapters/inbound/http/logs.py` configures it, and `create_app()` runs it first. The module
-     imports no FastAPI, so #189's worker can call it.
+   - `adapters/inbound/logs.py` configures it from plain values, and imports only the standard
+     library and structlog, so #189's worker can call it without loading FastAPI or Pydantic
+     ([ADR-131]). `adapters/inbound/http/settings.py` reads `DISPATCHFLOW_LOG_FORMAT`,
+     `DISPATCHFLOW_LOG_FILE` and `DISPATCHFLOW_LOG_LEVEL`, which defaults to INFO, and `create_app()`
+     calls the setup first. An import-linter contract keeps the worker from importing `http`,
+     FastAPI, Starlette, uvicorn or Pydantic.
    - The standard library's records, uvicorn's included, go through `ProcessorFormatter`. uvicorn's
-     loggers hand their records to the root logger, and its access logger is silenced.
+     loggers hand their records to the root logger, and its access logger is silenced. No handler
+     takes a record below DEBUG, so uvicorn's `--log-level trace` can't write a request's scope.
+   - The readable console prints a stack trace's frames without their local variables, which could
+     hold a request's values.
    - The service writes one line of its own per request, at INFO, or at DEBUG for `/health/*`.
      - `http.route` is the matched route's template, and an unmatched request logs no path, since
        the client chose that text.
@@ -112,14 +130,17 @@ Decided on 1 December 2026.
        OpenTelemetry's semantic conventions write it.
    - A pure ASGI middleware takes the trace-id of a valid `traceparent`, by the core's `Traceparent`
      rules, or makes a fresh one. The header itself is never logged.
-   - import-linter keeps structlog out of `domain` and `application`.
+   - import-linter keeps structlog out of `domain` and `application`, and the standard library's
+     `logging` out of `application` (decision 11).
 6. **The optimizer clears the trace ID when a request starts, not when it ends.**
    - uvicorn logs a crashed request's "Exception in ASGI application" after the app has returned,
      in the request's own task. A binding reset when the request ended would leave that line, the
      one most needed, without the ID.
-   - Nothing leaks into the next request. Each request runs in its own task with its own copy of
-     the context, under uvicorn and under Starlette's `TestClient`, and a thread-pool endpoint runs
-     in a copy too.
+   - Nothing leaks into the next request's lines. Each request runs in its own task, which the
+     middleware starts by clearing, since uvicorn copies the context the connection's callback ran
+     in. A thread-pool endpoint runs in a copy of the request's context, so its lines carry the ID.
+     A line that uvicorn's protocol writes between two requests, such as a refused malformed
+     request, may carry the previous request's ID: a wrong correlation, holding no data.
    - The core keeps clearing its MDC when a request ends, because Tomcat reuses its threads.
 7. **Local runs read as text, and only they do.**
    - `just core-run` and `just optimizer-run` show readable console lines carrying the trace ID.
@@ -135,16 +156,28 @@ Decided on 1 December 2026.
    - Compose, the images and the tests keep JSON on the console.
    - The core's text console prints no key-value pairs, because the scrubber only sees JSON. The
      fields are read in the file.
+   - The text consoles don't escape control characters, so a value could break a line or move the
+     cursor. That is accepted: they run only on a developer's own machine, and every JSON line
+     escapes them.
 8. **The reloader's own lines stay as uvicorn's text, in development only.** Under `--reload`, the
    watcher never loads the app, so its few lines about watching and reloading keep uvicorn's
    format. They carry no request data, and the image runs no reloader, so every production line is
    JSON.
 9. **The optimizer gets no scrubber of its own.** It logs no request data: no body, and the route's
-   template rather than the path.
+   template rather than the path. A validation error from pydantic or FastAPI quotes the input it
+   refused, so its message and its stack trace are written from each error's location and type
+   alone. That holds when the validation error is a cause, a context or an exception group's
+   member, at any depth, and on the readable console too.
 10. **The trace ID crosses to the optimizer through the two issues that build each end,** as #295
     sets out:
     - #198's optimizer client sends the request's trace ID in `traceparent` ([ADR-140] decision 8);
-    - #189's worker calls `configure_logging` and receives the trace ID with the job.
+    - #189's worker calls `configure_logging` and receives the trace ID with the job. A worker
+      logs to the console only: the standard library's rotating file can't be shared between
+      processes, and only the HTTP process writes `logs/optimizer.log`.
+11. **The application layer logs nothing, in either service.** An adapter logs from a use case's
+    outcome or error. So a log line's fields are always set where structlog or SLF4J is at hand:
+    the optimizer's application can't import either, and the core's application already uses only
+    the JDK and JSpecify.
 
 ## Consequences
 
@@ -162,8 +195,9 @@ Decided on 1 December 2026.
 - **Risk:**
   - Spring Boot 4.2's upgrade in January could change the customizer's API. `LogScrubberTest`
     runs Spring's own encoder, so it would catch that.
-  - A future uvicorn that stops giving each request its own task would make clearing at the start
-    the only guard. The two-request test would show it.
+  - uvicorn decides when its access line is written by whether its logger has a handler. A version
+    that changes that test could start writing the line again. The test of the silenced access
+    logger would show it.
 
 ## Alternatives considered
 
@@ -171,8 +205,14 @@ Decided on 1 December 2026.
   not on the structured encoder that writes the JSON.
 - **The scrubber in the root package, as #295 suggested.** Rejected: its test would split the root
   test folder under [ADR-125] and move the helpers that 64 test files import.
-- **Matching by part of a name.** Rejected: it would mask `solverName` and `hostname`.
-- **The list in a property.** Rejected: an environment variable could shorten it.
+- **Matching any part of a name.** Rejected: it would mask `solverName` and `hostname`. Only the
+  seven stems match as an ending.
+- **Exact names alone.** Rejected: every compound name, such as `customerPhone`, and every plural
+  would need its own entry.
+- **The list, or the scrubber's registration, in a property.** Rejected: an environment variable
+  could shorten the list, or replace the scrubber.
+- **Standard-library logging in the optimizer's application layer, with fields through `extra`.**
+  Rejected: the core's application has no logger either, and adapters already see every outcome.
 - **Sparing the formatter's whole objects.** Rejected: a dotted key such as `error.phone` would
   pass unmasked.
 - **structlog's default names in the optimizer.** Rejected: the level and the message would sit
@@ -195,10 +235,17 @@ Decided on 1 December 2026.
 - Spring Boot moves to 4.2. Run `LogScrubberTest` first.
 - The optimizer logs a field taken from a request. Give it a scrubber too.
 - A log pipeline reads the Compose dev stack's logs. Give the reloader a JSON configuration.
-- uvicorn stops giving each request its own task. Check again when the trace ID is cleared.
+- uvicorn stops giving each request its own task, or changes how it decides to write its access
+  line. Check again when the trace ID is cleared, and that the access line stays silent.
+- OpenTelemetry instrumentation arrives in either service. Keep `traceId` as the shared field,
+  mapping the agent's own key to it, and let the span context replace `TraceMiddleware` and
+  `TraceIdFilter`.
+- A second concern that spans the whole process, outside the web, needs a home in the core. Decide
+  where such concerns live, rather than adding them to `web`.
 
 [ADR-046]: ADR-046-renovate-replaces-dependabot-and-targets-dev.md
 [ADR-125]: ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
+[ADR-131]: ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md
 [ADR-140]: ADR-140-the-app-wide-web-package-sits-above-the-modules.md
 [ADR-147]: ADR-147-the-stand-in-condition-sits-in-the-root-package-and-a-refused-access-token-answers-one-code.md
 [ADR-151]: ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md

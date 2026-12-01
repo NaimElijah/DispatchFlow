@@ -42,7 +42,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-145](ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md) | The migrate command runs Flyway as the owner, and the core connects as app with only what its adapters run | Accepted; extended by ADR-151; amended by ADR-146 |
 | [ADR-146](ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md) | The jar takes only options but for its command, and the roles' guards cover every object and log | Accepted; extended by ADR-151; amended by ADR-162 |
 | [ADR-130](ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) | Every folder the design draws is declared ahead, empty and documented | Accepted; extended by ADR-140; amended by ADR-131, ADR-132 and ADR-133 |
-| [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 |
+| [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 and ADR-164 |
 | [ADR-132](ADR-132-unbuilt-bodies-say-to-be-implemented.md) | Unbuilt bodies say "To Be Implemented." and name no milestone | Accepted |
 | [ADR-133](ADR-133-a-startup-step-is-a-job-and-access-declares-one.md) | A step that runs once at startup is a `job` adapter, and Access declares one | Accepted; extended by ADR-147 |
 | [ADR-140](ADR-140-the-app-wide-web-package-sits-above-the-modules.md) | The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel | Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160 and ADR-162; amended by ADR-142, ADR-147, ADR-148, ADR-150 and ADR-164 |
@@ -411,8 +411,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-164, on 2026-12-01, brings structlog into the Alpha and adopts pydantic-settings, so both
 > services write the same ECS fields, `traceId` first. It amends ADR-140: `web` also holds the
-> scrubber that masks every JSON log member named on its list. The optimizer clears the trace ID
-> when a request starts, so uvicorn's line for a crashed request keeps it. `just core-run` and
-> `just optimizer-run` show text and write JSON to `logs/`, and the reloader's own lines stay text
-> in development.
+> scrubber, registered so no setting can remove it, which masks every JSON log member whose name
+> is on its list or ends in one of seven stems. It extends ADR-131 with a contract that keeps the
+> solver worker from importing `http`. Neither service's application layer logs. The optimizer
+> clears the trace ID when a request starts, so uvicorn's line for a crashed request keeps it.
+> `just core-run` and `just optimizer-run` show text and write JSON to `logs/`, and the reloader's
+> own lines stay text in development.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

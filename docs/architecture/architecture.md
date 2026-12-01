@@ -12,8 +12,9 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `messaging`, `orders`, `planning` and `reporting` is built: a migration, mapped aggregates and a
 > persistence adapter each. The web plumbing is built: the `Clock` and `IdGenerator` adapters,
 > `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs with their
-> scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built. The web app's shell is built: its routes, layout, languages and
-> Settings page; no screen of it calls the API. Its shared form, refusal and table pieces are built
+> scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built.
+> The web app's shell is built: its routes, layout, languages and Settings page; no screen of it
+> calls the API. Its shared form, refusal and table pieces are built
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
@@ -238,8 +239,9 @@ The application-wide `web` package, `com.dispatchflow.web`, is no module. It hol
   a streaming parameter (`ApplicationRules` rule 16), and Spring's form-content filter is off; a
   form POST's parameters, which Spring reads before any converter, and a multipart body have caps
   of their own (see below);
-- `LogScrubber`, which masks the value of every JSON log member whose name is on its list, the lines
-  of a job and of startup included ([ADR-164](../ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
+- `LogScrubber`, registered in `META-INF/spring.factories`, which masks the value of every JSON log
+  member whose name is on its list or ends in a personal stem, the lines of a job and of startup
+  included ([ADR-164](../ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
 
 Below it, `web.security` knows who the caller is
 ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decisions 3, 4 and
@@ -383,7 +385,6 @@ are tested, each inside its own component:
   aggregate into a PostgreSQL container and loads it in another transaction, and where a stored
   value can be damaged it damages one with SQL to check that the load refuses it
   ([data-model.md](data-model.md#where-the-stored-state-is-tested)).
-
 - A request inside `optimizer`: `TraceMiddleware` takes the trace-id of a valid `traceparent`, by
   the core's rules, or makes a fresh one, and binds it to every line the request logs. When the
   request is answered, it logs one line with the method, the matched route's template, the status
@@ -633,9 +634,13 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - The core's console writes Elastic Common Schema, with the MDC. Every line of a request carries
     its `traceId`, and every line of a signed-in call after the access interceptor carries its
     `accountId` and `sessionId` too (ADR-140, decision 8).
-  - `LogScrubber` masks every member named on its list, from a key-value pair or the MDC alike.
+  - `LogScrubber` masks every member whose name is on its list or ends in a personal stem, from a
+    key-value pair or the MDC alike, in every structured format.
   - The optimizer writes the same fields through structlog, uvicorn's lines included.
-    `adapters/inbound/http/logs.py` sets that up when `create_app()` runs.
+    `adapters/inbound/logs.py` sets that up when `create_app()` runs, from the settings that
+    `adapters/inbound/http/settings.py` reads. It imports neither FastAPI nor Pydantic, so the
+    solver worker can use it too, and an import-linter contract keeps the worker out of `http`.
+  - Neither service's application layer logs: adapters log from a use case's outcome or error.
   - Only `just core-run` and `just optimizer-run` write text to the console. They also write the
     JSON to `logs/core.log` and `logs/optimizer.log`. Under `--reload`, the reloader's own few
     lines stay uvicorn's text ([ADR-164](../ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).

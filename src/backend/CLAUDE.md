@@ -31,16 +31,22 @@ with its layout, rules and commands.
 Both services write one JSON object per line in the same ECS fields, each line carrying the
 request's `traceId` ([ADR-164]; NFR-19, NFR-20).
 
+- Only adapters log. The application layer logs nothing; an adapter logs from a use case's outcome
+  or error. In the optimizer, import-linter enforces it.
 - A value goes into a field, never into the message's text. In the core:
   `log.atInfo().addKeyValue("stops", count).log("Plan solved")`. In the optimizer:
   `log.info("Plan solved", **{"solve.stops": count})`, where a dotted key nests. Fields hold IDs,
-  counts, codes and durations.
+  counts, codes and durations. In the optimizer, a field named after one of the line's own members
+  (`log`, `message`, `error`, and so on) is moved under `labels`.
 - No personal value goes into a log at all. That covers names, addresses, phones, emails,
   coordinates, entrance codes, notes, passwords, tokens, request and answer bodies, and an exception
   message that quotes any of them.
-  - The core's `web.LogScrubber` masks a field whose name is on its list, but only as a backstop.
-    It can't read a message's text. A new personal field adds its name to the list.
-  - The optimizer has no scrubber: it never logs request data.
+  - The core's `web.LogScrubber` masks a field whose name is on its list, or ends in `phone`,
+    `email`, `address`, `password`, `token`, `secret` or `note`, but only as a backstop. It can't
+    read a message's text. A new personal field adds its name to the list, even where a stem
+    already catches it, so the data inventory can be checked against it name by name.
+  - The optimizer has no scrubber: it never logs request data. Its logs write a validation error
+    by each error's location and type, because pydantic's text quotes the input.
 - ERROR is actionable now, WARN is degraded, INFO is a state change, and DEBUG is for whoever is
   debugging. Nothing logs inside a hot loop, such as a solver's iterations.
 - Where to read the lines:
