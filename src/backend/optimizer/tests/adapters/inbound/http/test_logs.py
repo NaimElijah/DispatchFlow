@@ -199,6 +199,31 @@ def test_given_a_dotted_field_under_a_member_of_the_line_when_logged_then_it_goe
     assert line["log"] == {"level": "INFO", "logger": LOGGER}
 
 
+def test_given_labels_bound_to_the_request_when_a_member_named_field_is_logged_then_both_stay(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+    structlog.contextvars.bind_contextvars(labels={"lane": "daily"})
+
+    structlog.stdlib.get_logger(LOGGER).info("Solve timed out", error="SOLVER_TIMEOUT")
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["labels"] == {"lane": "daily", "error": "SOLVER_TIMEOUT"}
+
+
+def test_given_a_callers_dict_when_a_dotted_field_joins_it_then_the_callers_dict_is_unchanged(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+    solve = {"stops": 3}
+
+    structlog.stdlib.get_logger(LOGGER).info("Solved", solve=solve, **{"solve.routes": 1})
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["solve"] == {"stops": 3, "routes": 1}
+    assert solve == {"stops": 3}
+
+
 def test_given_an_error_field_beside_an_exception_when_logged_then_both_are_written(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -296,6 +321,49 @@ def test_given_a_validation_error_inside_an_exception_group_when_logged_then_no_
     (line,) = json_lines(captured.out)
     assert line["error"]["type"] == "ExceptionGroup"
     assert line["error"]["message"] == "latitude: float_parsing"
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_given_a_member_raised_out_of_its_group_when_logged_then_the_line_is_written(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, log_format: str
+) -> None:
+    # Raising a member inside `except ExceptionGroup` makes the group its context, while the group
+    # still holds it: a cycle the standard traceback walks once.
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", log_format)
+    create_app()
+
+    try:
+        try:
+            raise ExceptionGroup("lane", [RuntimeError("solver crashed")])
+        except ExceptionGroup as group:
+            raise group.exceptions[0]  # noqa: B904 - the idiom whose cycle this test covers
+    except RuntimeError:
+        logging.getLogger(LOGGER).exception("Solve failed")
+
+    assert "Solve failed" in capsys.readouterr().out
+
+
+class _Stops(BaseModel):
+    stops: dict[str, float]
+
+
+def test_given_a_validation_error_at_a_dict_key_when_logged_then_the_key_is_not_written(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    try:
+        _Stops.model_validate({"stops": {PERSONAL_INPUT: "x"}})
+    except ValidationError:
+        logging.getLogger(LOGGER).exception("Solve rejected")
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["error"]["message"].endswith(": float_parsing")
+    assert line["error"]["message"].startswith("stops.")
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text

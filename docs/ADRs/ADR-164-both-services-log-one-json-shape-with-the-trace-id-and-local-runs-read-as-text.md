@@ -79,7 +79,7 @@ Decided on 1 December 2026.
    | `message` | The text, which never holds a value from a request |
    | `traceId` | The request's W3C trace-id, 32 lower-case hex digits |
    | `service.name` | `dispatchflow-core` or `dispatchflow-optimizer` |
-   | `error.type`, `error.message`, `error.stack_trace` | An exception's class, message and stack trace; a validation error's message names each error's location and type, never its input |
+   | `error.type`, `error.message`, `error.stack_trace` | An exception's class, message and stack trace; a validation error's message names each error's location and type, never its input, and writes `*` for a location part no field could be named, such as a dict key |
    | `ecs.version` | `8.11` |
 
    - A key-value pair's dotted key nests in both services, as the core's ECS formatter does. In the
@@ -115,8 +115,9 @@ Decided on 1 December 2026.
      library and structlog, so #189's worker can call it without loading FastAPI or Pydantic
      ([ADR-131]). `adapters/inbound/http/settings.py` reads `DISPATCHFLOW_LOG_FORMAT`,
      `DISPATCHFLOW_LOG_FILE` and `DISPATCHFLOW_LOG_LEVEL`, which defaults to INFO, and `create_app()`
-     calls the setup first. An import-linter contract keeps the worker from importing `http`,
-     FastAPI, Starlette, uvicorn or Pydantic.
+     calls the setup first. An import-linter contract keeps the worker and the setup from importing
+     `http`, FastAPI, Starlette, uvicorn or Pydantic. This extends [ADR-131], whose rule had no
+     check.
    - The standard library's records, uvicorn's included, go through `ProcessorFormatter`. uvicorn's
      loggers hand their records to the root logger, and its access logger is silenced. No handler
      takes a record below DEBUG, so uvicorn's `--log-level trace` can't write a request's scope.
@@ -191,7 +192,7 @@ Decided on 1 December 2026.
   - A developer reads a line's fields in `logs/`, not on the local console.
 - **Cost:**
   - Two Python dependencies and python-dotenv, all free.
-  - The scrubber runs one hash lookup per member of each line.
+  - The scrubber runs one hash lookup and up to 14 suffix checks per member of each line.
 - **Risk:**
   - Spring Boot 4.2's upgrade in January could change the customizer's API. `LogScrubberTest`
     runs Spring's own encoder, so it would catch that.

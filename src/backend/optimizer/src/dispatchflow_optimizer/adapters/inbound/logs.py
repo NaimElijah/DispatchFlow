@@ -47,6 +47,9 @@ _TRACEBACK_HEADER = "Traceback (most recent call last):\n"
 _CAUSE_SEPARATOR = "\nThe above exception was the direct cause of the following exception:\n\n"
 _CONTEXT_SEPARATOR = "\nDuring handling of the above exception, another exception occurred:\n\n"
 _ERRORS_SEPARATOR = "; "
+# A validation error's location part longer than any field name the models declare is a dict key.
+_LONGEST_FIELD_NAME = 64
+_UNNAMED_PART = "*"
 _BUILTINS = "builtins"
 
 
@@ -174,8 +177,13 @@ def _to_ecs(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
         "message": event_dict.pop("event"),
     }
     exc_info = _exc_info(event_dict.pop("exc_info", None))
+    relocated = {k: v for k, v in event_dict.items() if k.partition(".")[0] in _LINE_MEMBERS}
     for key, value in event_dict.items():
-        _put(line, f"{_LABELS}.{key}" if key.partition(".")[0] in _LINE_MEMBERS else key, value)
+        if key not in relocated:
+            _put(line, key, value)
+    # After the rest, so labels bound to the context are joined rather than replaced.
+    for key, value in relocated.items():
+        _put(line, f"{_LABELS}.{key}", value)
     if exc_info is not None:
         line["error"] = _error(*exc_info)
     line["ecs"] = {"version": _ECS_VERSION}
@@ -240,19 +248,40 @@ def _validation_errors_in(chain: Sequence[BaseException]) -> list[Mapping[Any, A
     return None
 
 
-def _with_group_members(chain: Sequence[BaseException]) -> Iterator[BaseException]:
+def _with_group_members(
+    chain: Sequence[BaseException], seen: set[int] | None = None
+) -> Iterator[BaseException]:
+    # One set for the whole walk: a member raised out of its group has the group as its context,
+    # while the group still holds it.
+    seen = set() if seen is None else seen
     for exc in chain:
+        if id(exc) in seen:
+            continue
+        seen.add(id(exc))
         yield exc
         if isinstance(exc, BaseExceptionGroup):
             for member in exc.exceptions:
-                yield from _with_group_members(_chain(member))
+                yield from _with_group_members(_chain(member), seen)
 
 
 def _located_type(error: Mapping[Any, Any]) -> str:
-    """One validation error as its location and type, such as ``latitude: float_parsing``."""
+    """One validation error as its location and type, such as ``latitude: float_parsing``.
+
+    A location also holds the keys of a dict the input carried, which the client chose: a part
+    that is no name a field could have is written ``*``.
+    """
     loc = error.get("loc", ())
-    location = ".".join(str(part) for part in loc) if isinstance(loc, list | tuple) else ""
+    parts = loc if isinstance(loc, list | tuple) else ()
+    location = ".".join(_location_part(part) for part in parts)
     return f"{location}: {error.get('type')}"
+
+
+def _location_part(part: object) -> str:
+    if isinstance(part, int):
+        return str(part)
+    if isinstance(part, str) and part.isidentifier() and len(part) <= _LONGEST_FIELD_NAME:
+        return part
+    return _UNNAMED_PART
 
 
 def _stack_trace_without_messages(chain: Sequence[BaseException]) -> str:
@@ -296,5 +325,7 @@ def _put(line: dict[str, Any], key: str, value: object) -> None:
             # A plain value already holds that name: keep the key flat rather than lose either.
             line[key] = value
             return
+        # A copy, so a dict the caller logged is never changed by the fields joined to it.
+        child = target[parent] = dict(child)
         target = child
     target[leaf] = value

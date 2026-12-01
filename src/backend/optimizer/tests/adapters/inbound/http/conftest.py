@@ -31,7 +31,8 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     test_client.setLevel(logging.WARNING)
     yield
     test_client.setLevel(test_client_level)
-    # Only the setup's handlers are closed: pytest's own capture handlers are gone by teardown.
+    # Only the handlers the setup added are closed: pytest's capture handlers are the same
+    # instances at setup and at teardown, so they are among those kept.
     for handler in list(root.handlers):
         if handler not in root_handlers:
             root.removeHandler(handler)

@@ -46,7 +46,8 @@ request's `traceId` ([ADR-164]; NFR-19, NFR-20).
     read a message's text. A new personal field adds its name to the list, even where a stem
     already catches it, so the data inventory can be checked against it name by name.
   - The optimizer has no scrubber: it never logs request data. Its logs write a validation error
-    by each error's location and type, because pydantic's text quotes the input.
+    by each error's location and type, because pydantic's text quotes the input. No model keys a
+    dict by request text, since such a key can stand in a location.
 - ERROR is actionable now, WARN is degraded, INFO is a state change, and DEBUG is for whoever is
   debugging. Nothing logs inside a hot loop, such as a solver's iterations.
 - Where to read the lines:

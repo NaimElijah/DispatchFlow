@@ -202,9 +202,12 @@ forbidden_modules = [
 # never reaches the HTTP adapter, its web framework or Pydantic. It calls the logging setup in
 # adapters/inbound/logs.py, which imports only the standard library and structlog.
 [[tool.importlinter.contracts]]
-name = "The solver worker imports no HTTP adapter, web framework or Pydantic"
+name = "The solver worker and its logging setup import no HTTP adapter, web framework or Pydantic"
 type = "forbidden"
-source_modules = ["dispatchflow_optimizer.adapters.inbound.worker"]
+source_modules = [
+    "dispatchflow_optimizer.adapters.inbound.worker",
+    "dispatchflow_optimizer.adapters.inbound.logs",
+]
 forbidden_modules = [
     "dispatchflow_optimizer.adapters.inbound.http",
     "fastapi",

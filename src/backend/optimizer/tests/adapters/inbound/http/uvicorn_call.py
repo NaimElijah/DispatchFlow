@@ -39,7 +39,7 @@ def call_as_uvicorn(app: ASGIApp, path: str, headers: list[tuple[bytes, bytes]])
         try:
             await app(scope, receive, send)
         # uvicorn's own catch, copied so the test logs what uvicorn would.
-        except Exception as exc:
+        except BaseException as exc:
             logging.getLogger("uvicorn.error").error(CRASH_MESSAGE, exc_info=exc)
 
     asyncio.run(run_asgi())
