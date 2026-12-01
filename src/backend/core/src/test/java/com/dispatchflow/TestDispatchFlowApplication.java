@@ -37,7 +37,8 @@ public class TestDispatchFlowApplication {
     // and the environment, so no exported variable turns Flyway off or widens the address.
     private static final List<String> PINNED = List.of("--spring.flyway.enabled=true", "--server.address=127.0.0.1");
     // An empty console format makes Spring Boot write text, and the correlation pattern puts the
-    // trace ID in each line: "[4bf92f3577b34da6a3ce929d0e0e4736] ", or 32 spaces outside a request.
+    // trace ID in each line: "[4bf92f3577b34da6a3ce929d0e0e4736] ". Outside a request the brackets
+    // stay and the ID becomes 32 spaces.
     private static final List<String> LOCAL_LOGS = List.of(
             "--logging.structured.format.console=",
             "--logging.pattern.correlation=%correlationId{traceId(32)}",

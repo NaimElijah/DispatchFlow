@@ -2,9 +2,6 @@ package com.dispatchflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ch.qos.logback.classic.LoggerContext;
-import ch.qos.logback.classic.util.ContextInitializer;
-import ch.qos.logback.core.joran.spi.JoranException;
 import com.dispatchflow.shared.IsraelDateTime;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +46,7 @@ class TestDispatchFlowApplicationTest {
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final String PHONE = "0501234567";
     private static final String MESSAGE = "Request handled";
+    private static final String RESTORED = "Logging restored";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** An environment with the given variables exported, and the given command line above them. */
@@ -62,6 +60,14 @@ class TestDispatchFlowApplicationTest {
                                 StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, exported));
         environment.getPropertySources().addFirst(new SimpleCommandLinePropertySource(commandLine));
         ConfigurationPropertySources.attach(environment);
+        return environment;
+    }
+
+    /** The environment a booted application has, with nothing exported and no command line. */
+    private static StandardEnvironment applicationPropertiesAlone() throws IOException {
+        StandardEnvironment environment = environment(Map.of());
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+        environment.getPropertySources().addLast(new ResourcePropertySource("classpath:application.properties"));
         return environment;
     }
 
@@ -95,24 +101,25 @@ class TestDispatchFlowApplicationTest {
         // An empty format is what makes Spring Boot write the console as text.
         assertThat(pinned.getProperty(CONSOLE_FORMAT)).isEmpty();
         assertThat(pinned.getProperty(FILE_FORMAT)).isEqualTo("ecs");
-        assertThat(pinned.getProperty("logging.pattern.correlation")).contains("traceId");
+        assertThat(pinned.getProperty("logging.pattern.correlation")).isEqualTo("%correlationId{traceId(32)}");
     }
 
     /**
      * Starts Spring Boot's own logging system with the local run's options, as {@code just core-run}
-     * does, and puts the test JVM's logging back afterwards: the other tests in this JVM read events,
-     * never the console, but the file must be closed before the temporary folder is deleted.
+     * does. Afterwards it puts the JVM's logging back as a booted application leaves it, started from
+     * {@code application.properties} alone: an integration test's cached context in the same JVM, as
+     * an IDE's "run all" makes, then still logs JSON. Starting again resets logback, which closes the
+     * file before the temporary folder is deleted.
      */
     @Test
     void GivenTheLocalRun_WhenARequestIsLogged_ThenTheConsoleLineIsTextWithTheTraceIdAndTheFileLineIsJson(
-            CapturedOutput output, @TempDir Path logs) throws IOException, JoranException {
+            CapturedOutput output, @TempDir Path logs) throws IOException {
         Path file = logs.resolve("core.log");
         StandardEnvironment environment = environment(
                 Map.of("LOGGING_FILE_NAME", file.toString()),
                 TestDispatchFlowApplication.withPinnedOptions(new String[0]));
         environment.getPropertySources().addLast(new ResourcePropertySource("classpath:application.properties"));
         LogbackLoggingSystem logging = new LogbackLoggingSystem(getClass().getClassLoader());
-        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         Properties systemProperties = (Properties) System.getProperties().clone();
         try {
             logging.cleanUp();
@@ -142,10 +149,18 @@ class TestDispatchFlowApplicationTest {
             assertThat(line.path("phone").asString()).isEqualTo("[redacted]");
         } finally {
             logging.cleanUp();
-            context.reset();
-            new ContextInitializer(context).autoConfig();
+            logging.beforeInitialize();
+            logging.initialize(new LoggingInitializationContext(applicationPropertiesAlone()), null, null);
             System.setProperties(systemProperties);
         }
+
+        LoggerFactory.getLogger(TestDispatchFlowApplicationTest.class).info(RESTORED);
+        assertThat(output.getOut()
+                        .lines()
+                        .filter(text -> text.contains(RESTORED))
+                        .findFirst()
+                        .orElseThrow())
+                .startsWith("{");
     }
 
     /**
