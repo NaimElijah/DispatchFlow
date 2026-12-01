@@ -10,8 +10,8 @@ from collections.abc import Iterator
 import pytest
 import structlog
 
-_SETTINGS = ("DISPATCHFLOW_LOG_FORMAT", "DISPATCHFLOW_LOG_FILE")
-_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+_SETTINGS = ("DISPATCHFLOW_LOG_FORMAT", "DISPATCHFLOW_LOG_FILE", "DISPATCHFLOW_LOG_LEVEL")
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
 # The test client logs each request it sends, with its URL, which no running service writes.
 _TEST_CLIENT_LOGGER = "httpx2"
 
@@ -31,6 +31,7 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     test_client.setLevel(logging.WARNING)
     yield
     test_client.setLevel(test_client_level)
+    # Only the setup's handlers are closed: pytest's own capture handlers are gone by teardown.
     for handler in list(root.handlers):
         if handler not in root_handlers:
             root.removeHandler(handler)

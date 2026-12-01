@@ -1,11 +1,15 @@
+import logging
 import re
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
+from dispatchflow_optimizer.adapters.inbound.http import trace
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from tests.adapters.inbound.http.lines import json_lines, request_lines
+from tests.adapters.inbound.http.uvicorn_call import CRASH_MESSAGE, call_as_uvicorn
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 PARENT_ID = "00f067aa0ba902b7"
@@ -13,6 +17,13 @@ VALID = f"00-{TRACE_ID}-{PARENT_ID}-01"
 HIGHER_VERSION = f"01-{TRACE_ID}-{PARENT_ID}-01"
 UNMATCHED = "/v1/unknown"
 TRACE_ID_SHAPE = re.compile(r"[0-9a-f]{32}")
+PHONE = "0501234567"
+LOGGER = "dispatchflow_optimizer.tests"
+
+
+class Customer(BaseModel):
+    name: str
+    phone: str
 
 
 def _fresh(trace_id: str) -> bool:
@@ -24,11 +35,24 @@ def test_given_a_traceparent_when_a_request_is_logged_then_its_line_is_json_carr
 ) -> None:
     TestClient(create_app()).get(UNMATCHED, headers={"traceparent": VALID})
 
-    (line,) = request_lines(capsys.readouterr().out)
+    out = capsys.readouterr().out
+    (line,) = request_lines(out)
     assert line["traceId"] == TRACE_ID
     assert line["http"] == {"request": {"method": "GET"}, "response": {"status_code": 404}}
     assert line["event"]["duration"] >= 0
     assert line["log"]["level"] == "INFO"
+    assert "testclient" not in out
+
+
+def test_given_a_measured_request_when_it_is_logged_then_its_duration_is_exact_in_nanoseconds(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(trace, "perf_counter_ns", iter([1_000, 1_250_000]).__next__)
+
+    TestClient(create_app()).get(UNMATCHED)
+
+    (line,) = request_lines(capsys.readouterr().out)
+    assert line["event"]["duration"] == 1_249_000
 
 
 @pytest.mark.parametrize("header", [f"{HIGHER_VERSION}-what-comes-next", HIGHER_VERSION])
@@ -82,17 +106,34 @@ def test_given_an_invalid_traceparent_when_logged_then_a_fresh_id_is_used_and_he
         assert value not in out
 
 
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        pytest.param(f'{{"name": "Dana Cohen", "phone": "{PHONE}"}}', 200, id="valid"),
+        pytest.param(f'{{"name": "Dana Cohen", "phone": ["{PHONE}"]}}', 422, id="invalid"),
+    ],
+)
 def test_given_a_request_body_when_the_request_is_handled_then_no_line_holds_it(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], body: str, status: int
 ) -> None:
-    body = b'{"name": "Dana Cohen", "phone": "0501234567", "location": [31.2518, 34.7913]}'
+    app = create_app()
 
-    TestClient(create_app()).post(UNMATCHED, content=body)
+    def register(customer: Customer) -> None:
+        return None
 
-    out = capsys.readouterr().out
-    assert request_lines(out)
-    for value in ("Dana Cohen", "0501234567", "31.2518"):
-        assert value not in out
+    app.add_api_route("/v1/customers", register, methods=["POST"])
+
+    response = TestClient(app).post(
+        "/v1/customers", content=body, headers={"content-type": "application/json"}
+    )
+
+    assert response.status_code == status
+    captured = capsys.readouterr()
+    (line,) = request_lines(captured.out)
+    assert line["http"]["response"]["status_code"] == status
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
 
 
 def test_given_two_requests_when_the_second_has_no_traceparent_then_it_gets_a_new_id(
@@ -115,13 +156,13 @@ def test_given_a_matched_route_when_a_request_is_logged_then_its_template_is_log
     app: FastAPI = create_app()
     app.add_api_route("/v1/things/{thing_id}", lambda thing_id: {})
 
-    TestClient(app).get("/v1/things/0501234567")
+    TestClient(app).get(f"/v1/things/{PHONE}?phone={PHONE}")
 
     out = capsys.readouterr().out
     (line,) = request_lines(out)
     assert line["http"]["route"] == "/v1/things/{thing_id}"
     assert line["http"]["response"]["status_code"] == 200
-    assert "0501234567" not in out
+    assert PHONE not in out
 
 
 def test_given_a_health_probe_when_it_is_answered_then_no_line_is_written_at_info(
@@ -150,6 +191,42 @@ def test_given_an_endpoint_that_raises_when_it_is_called_then_its_line_carries_5
     (line,) = request_lines(capsys.readouterr().out)
     assert line["traceId"] == TRACE_ID
     assert line["http"]["response"]["status_code"] == 500
+
+
+def test_given_a_thread_pool_endpoint_when_it_logs_then_its_line_carries_the_trace_id(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = create_app()
+
+    def solve() -> None:
+        logging.getLogger(LOGGER).info("Solving")
+
+    app.add_api_route("/v1/solve", solve)
+
+    TestClient(app).get("/v1/solve", headers={"traceparent": VALID})
+
+    (line,) = [line for line in json_lines(capsys.readouterr().out) if line["message"] == "Solving"]
+    assert line["traceId"] == TRACE_ID
+
+
+def test_given_an_endpoint_that_raises_when_uvicorn_logs_the_crash_then_its_line_keeps_the_id(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = create_app()
+
+    def fails() -> None:
+        raise RuntimeError("solver crashed")
+
+    app.add_api_route("/v1/fails", fails)
+
+    call_as_uvicorn(app, "/v1/fails", [(b"traceparent", VALID.encode("ascii"))])
+
+    (line,) = [
+        line for line in json_lines(capsys.readouterr().out) if line["message"] == CRASH_MESSAGE
+    ]
+    assert line["traceId"] == TRACE_ID
+    assert line["log"] == {"level": "ERROR", "logger": "uvicorn.error"}
+    assert line["error"]["type"] == "RuntimeError"
 
 
 def test_given_a_method_http_doesnt_define_when_logged_then_it_is_written_as_other(

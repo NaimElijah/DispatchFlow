@@ -9,8 +9,8 @@ define or the client's address.
 import logging
 import re
 import secrets
-import time
 from collections.abc import Sequence
+from time import perf_counter_ns
 
 import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -75,8 +75,11 @@ class TraceMiddleware:
 
     The ID is bound when a request starts and is not unbound when it ends. uvicorn logs a request
     that crashed after the app has returned, in the request's own task, and that line must keep the
-    ID. Nothing leaks into the next request: uvicorn and the test client run each request in a task
-    of its own, with its own copy of the context, and binding starts by clearing what was there.
+    ID. uvicorn runs each request in a task of its own, but the task copies the context the
+    protocol's callback ran in, which can still hold an earlier request's values
+    (https://github.com/python/cpython/issues/140947), so binding starts by clearing what was there.
+    A line uvicorn's protocol writes between two requests may still carry the previous request's
+    ID: a mis-correlation, which holds no data.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -97,7 +100,7 @@ class TraceMiddleware:
         ]
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(traceId=trace_id_of(values) or fresh_trace_id())
-        started = time.perf_counter_ns()
+        started = perf_counter_ns()
         status: int | None = None
 
         async def send_noting_status(message: Message) -> None:
@@ -119,7 +122,7 @@ def _log_answered(scope: Scope, status: int, started: int) -> None:
         if (method := scope["method"]) in _KNOWN_METHODS
         else _OTHER_METHOD,
         "http.response.status_code": status,
-        "event.duration": time.perf_counter_ns() - started,
+        "event.duration": perf_counter_ns() - started,
     }
     # The matched route's template, never the path: a client chose that text.
     template = getattr(scope.get("route"), "path", None)

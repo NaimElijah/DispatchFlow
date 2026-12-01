@@ -1,21 +1,52 @@
 import logging
 import logging.config
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 import structlog
 import uvicorn.config
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
-from dispatchflow_optimizer.adapters.inbound.http.logs import LogFormat, LogSettings
-from tests.adapters.inbound.http.lines import REQUEST_HANDLED, json_lines
+from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
+from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel
+from tests.adapters.inbound.http.lines import REQUEST_HANDLED, json_lines, request_lines
+from tests.adapters.inbound.http.uvicorn_call import call_as_uvicorn
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 TRACEPARENT = f"00-{TRACE_ID}-00f067aa0ba902b7-01"
 LOGGER = "dispatchflow_optimizer.tests"
+PHONE = "0501234567"
+PERSONAL_INPUT = f"Dana Cohen {PHONE}"
+# uvicorn's --log-level trace logs whole ASGI scopes at this level.
+UVICORN_TRACE = 5
+
+
+class Stop(BaseModel):
+    latitude: float
+
+
+def _stdlib_exception(exc: Exception) -> None:
+    logging.getLogger(LOGGER).exception("Solve failed")
+
+
+def _structlog_exception(exc: Exception) -> None:
+    structlog.stdlib.get_logger(LOGGER).exception("Solve failed")
+
+
+def _structlog_error_with_exc_info(exc: Exception) -> None:
+    structlog.stdlib.get_logger(LOGGER).error("Solve failed", exc_info=exc)
+
+
+def _invalid_stop() -> ValidationError:
+    try:
+        Stop.model_validate({"latitude": PERSONAL_INPUT})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("the stop validated")
 
 
 def test_given_uvicorns_own_logger_when_it_writes_then_its_line_is_json(
@@ -32,6 +63,22 @@ def test_given_uvicorns_own_logger_when_it_writes_then_its_line_is_json(
     assert line["message"] == "Started server process [42]"
     assert line["log"] == {"level": "INFO", "logger": "uvicorn.error"}
     assert captured.err == ""
+
+
+def test_given_uvicorns_access_logger_when_it_writes_then_nothing_is_written(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logging.config.dictConfig(uvicorn.config.LOGGING_CONFIG)
+    create_app()
+
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "127.0.0.1:5000", "GET", f"/v1/x/{PHONE}", "1.1", 200
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+    assert not logging.getLogger("uvicorn.access").hasHandlers()
 
 
 @pytest.mark.parametrize(
@@ -63,6 +110,43 @@ def test_given_a_level_when_a_line_is_logged_then_it_carries_the_cores_ecs_field
     assert line["ecs"] == {"version": "8.11"}
 
 
+def test_given_the_debug_level_when_a_health_probe_is_answered_then_its_line_is_written(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_LEVEL", "DEBUG")
+
+    TestClient(create_app()).get("/health/liveness")
+
+    (line,) = request_lines(capsys.readouterr().out)
+    assert line["log"]["level"] == "DEBUG"
+    assert line["http"]["route"] == "/health/liveness"
+
+
+def test_given_a_level_the_service_doesnt_know_when_it_starts_then_it_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_LEVEL", "LOUD")
+
+    with pytest.raises(ValidationError):
+        create_app()
+
+
+@pytest.mark.parametrize("log_level", ["DEBUG", "INFO"])
+def test_given_uvicorns_trace_level_when_it_logs_a_scope_then_nothing_is_written(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, log_level: str
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_LEVEL", log_level)
+    create_app()
+    asgi = logging.getLogger("uvicorn.asgi")
+    asgi.setLevel(UVICORN_TRACE)
+
+    asgi.log(UVICORN_TRACE, "ASGI [%d] Started scope=%s", 1, {"path": f"/v1/x/{PHONE}"})
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+
+
 def test_given_a_dotted_field_when_logged_then_it_nests_as_in_the_core(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -74,7 +158,48 @@ def test_given_a_dotted_field_when_logged_then_it_nests_as_in_the_core(
     assert line["solve"] == {"stops": 3, "routes": 1}
 
 
-def test_given_an_exception_when_logged_then_its_line_carries_its_type_message_and_stack_trace(
+def test_given_a_dotted_field_under_a_plain_one_when_logged_then_both_are_kept(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solved", solve=1, **{"solve.stops": 3})
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["solve"] == 1
+    assert line["solve.stops"] == 3
+
+
+@pytest.mark.parametrize("key", ["log", "message", "error", "service", "ecs", "@timestamp"])
+def test_given_a_field_named_like_a_member_of_the_line_when_logged_then_it_goes_under_labels(
+    capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solve failed", **{key: "CODE"})
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["labels"] == {key: "CODE"}
+    assert line["message"] == "Solve failed"
+    assert line["log"] == {"level": "INFO", "logger": LOGGER}
+    assert line["service"] == {"name": "dispatchflow-optimizer"}
+    assert line["ecs"] == {"version": "8.11"}
+    assert "error" not in line
+
+
+def test_given_a_dotted_field_under_a_member_of_the_line_when_logged_then_it_goes_under_labels(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solve failed", **{"log.reason": "CODE"})
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["labels"] == {"log": {"reason": "CODE"}}
+    assert line["log"] == {"level": "INFO", "logger": LOGGER}
+
+
+def test_given_an_error_field_beside_an_exception_when_logged_then_both_are_written(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     create_app()
@@ -82,15 +207,133 @@ def test_given_an_exception_when_logged_then_its_line_carries_its_type_message_a
     try:
         raise ValueError("no vehicle fits")
     except ValueError:
-        logging.getLogger(LOGGER).exception("Solve failed")
+        structlog.stdlib.get_logger(LOGGER).exception("Solve failed", error="CODE")
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["labels"] == {"error": "CODE"}
+    assert line["error"]["type"] == "ValueError"
+    assert line["error"]["message"] == "no vehicle fits"
+
+
+@pytest.mark.parametrize(
+    "log_it",
+    [
+        pytest.param(_stdlib_exception, id="stdlib exception"),
+        pytest.param(_structlog_exception, id="structlog exception"),
+        pytest.param(_structlog_error_with_exc_info, id="structlog error with exc_info"),
+    ],
+)
+def test_given_an_exception_when_logged_then_its_line_carries_its_type_message_and_stack_trace(
+    capsys: pytest.CaptureFixture[str], log_it: Callable[[Exception], None]
+) -> None:
+    create_app()
+
+    try:
+        raise ValueError("no vehicle fits")
+    except ValueError as exc:
+        log_it(exc)
 
     (line,) = json_lines(capsys.readouterr().out)
     assert line["error"]["type"] == "ValueError"
     assert line["error"]["message"] == "no vehicle fits"
     assert "Traceback" in line["error"]["stack_trace"]
+    assert "no vehicle fits" in line["error"]["stack_trace"]
     assert line["log"]["level"] == "ERROR"
     assert "exc_info" not in line
     assert "exception" not in line
+
+
+def test_given_a_validation_error_when_logged_then_no_line_quotes_its_input(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).error("Solve rejected", exc_info=_invalid_stop())
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["error"]["type"] == "ValidationError"
+    assert line["error"]["message"] == "latitude: float_parsing"
+    assert "ValidationError" in line["error"]["stack_trace"]
+    assert "Traceback" in line["error"]["stack_trace"]
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def test_given_a_validation_error_as_the_cause_when_logged_then_no_line_quotes_its_input(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    try:
+        raise RuntimeError(f"bad stop: {PERSONAL_INPUT}") from _invalid_stop()
+    except RuntimeError:
+        logging.getLogger(LOGGER).exception("Solve rejected")
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["error"]["type"] == "RuntimeError"
+    assert line["error"]["message"] == "latitude: float_parsing"
+    assert "ValidationError" in line["error"]["stack_trace"]
+    assert "RuntimeError" in line["error"]["stack_trace"]
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def test_given_a_validation_error_inside_an_exception_group_when_logged_then_no_line_quotes_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    try:
+        raise ExceptionGroup("solve failed", [ExceptionGroup("lane", [_invalid_stop()])])
+    except ExceptionGroup:
+        logging.getLogger(LOGGER).exception("Solve rejected")
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["error"]["type"] == "ExceptionGroup"
+    assert line["error"]["message"] == "latitude: float_parsing"
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def test_given_the_console_format_when_a_validation_error_is_logged_then_it_quotes_no_input(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", "console")
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).error("Solve rejected", exc_info=_invalid_stop())
+
+    captured = capsys.readouterr()
+    assert "ValidationError" in captured.out
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def test_given_the_console_format_when_an_endpoint_crashes_then_no_local_variable_is_written(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", "console")
+    app = create_app()
+
+    def leaks() -> None:
+        phone = PHONE
+        raise RuntimeError(f"solver crashed on a number {len(phone)} digits long")
+
+    app.add_api_route("/v1/leaks", leaks)
+
+    call_as_uvicorn(app, "/v1/leaks", [(b"traceparent", TRACEPARENT.encode("ascii"))])
+
+    captured = capsys.readouterr()
+    assert "solver crashed" in captured.out
+    for text in (captured.out, captured.err):
+        assert PHONE not in text
 
 
 def test_given_the_local_run_when_a_request_is_logged_then_console_is_text_and_file_is_json(
@@ -113,6 +356,15 @@ def test_given_the_local_run_when_a_request_is_logged_then_console_is_text_and_f
     assert line["traceId"] == TRACE_ID
 
 
+def test_given_a_log_file_in_a_missing_folder_when_the_service_starts_then_it_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FILE", str(tmp_path / "missing" / "optimizer.log"))
+
+    with pytest.raises(OSError):
+        create_app()
+
+
 def test_given_a_format_the_service_doesnt_know_when_it_starts_then_it_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -126,7 +378,12 @@ def test_given_a_dotenv_file_in_the_working_directory_when_the_settings_load_the
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # Settings come from the environment alone (NFR-03): a stray .env changes nothing.
-    (tmp_path / ".env").write_text("DISPATCHFLOW_LOG_FORMAT=console\n", "utf-8")
+    (tmp_path / ".env").write_text(
+        "DISPATCHFLOW_LOG_FORMAT=console\nDISPATCHFLOW_LOG_LEVEL=DEBUG\n", "utf-8"
+    )
     monkeypatch.chdir(tmp_path)
 
-    assert LogSettings().format is LogFormat.JSON
+    settings = LogSettings()
+
+    assert settings.format is LogFormat.JSON
+    assert settings.level is LogLevel.INFO

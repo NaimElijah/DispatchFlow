@@ -10,8 +10,9 @@ and it hosts every solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvi
 | `domain/` | `Problem` (`validate`, `cost`, `explain_drop`), `ProblemFactory`, `Solution`, `TravelTimeModel`, `PenaltyScale`, `RuleId`; `problem_parts` the parts of a problem, `problem_view` the `ProblemView` protocol the rules read it through ([ADR-113]) |
 | `application/` | The `Solver` protocol, `SolverRegistry`, `Budget`, `Stopwatch`, the errors, the requests and outcomes, and the use cases `Solve`, `Reoptimize`, `Evaluate`, `Baseline` and `ListSolvers` |
 | `adapters/outbound/solvers/<name>/` | One adapter per solver: OR-Tools, ours and `nearest_neighbour` ([ADR-040], [TS §4]). Ours runs the `alns` package (MIT) as its outer loop; the rest is ours ([ADR-092]) |
-| `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `logs.py`, the logging setup, which imports no FastAPI so the worker can call it too; `trace.py`, the request's trace ID ([ADR-164]) |
-| `adapters/inbound/worker/` | The solver worker per lane ([ADR-051]), apart from `http` so `spawn` never loads FastAPI in a solver process |
+| `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `settings.py`, the logging's settings; `trace.py`, the request's trace ID and its line ([ADR-164]) |
+| `adapters/inbound/logs.py` | The logging setup, which imports only the standard library and structlog, so the worker can call it too ([ADR-164]) |
+| `adapters/inbound/worker/` | The solver worker per lane ([ADR-051]), apart from `http` so `spawn` never loads FastAPI in a solver process; import-linter enforces it |
 | `adapters/outbound/clock/` | The `Stopwatch` adapter, over the monotonic clock |
 
 An unbuilt `application/` body raises `NotImplementedError("To Be Implemented.")`, and
@@ -73,8 +74,9 @@ with every caller in the same pull request, and drops the docstring's "To Be Imp
   overruns its limit by 30 seconds is killed, and validation runs inside the limit ([TS §7.2],
   [ADR-051], NFR-119).
 - Settings come from environment variables only, through pydantic-settings (NFR-03). Never set
-  `env_file`. `DISPATCHFLOW_LOG_FORMAT` (`json` or `console`) and `DISPATCHFLOW_LOG_FILE` are the
-  logging's.
+  `env_file`; `test_logs.py` checks that a `.env` is ignored. The logging's are
+  `DISPATCHFLOW_LOG_FORMAT` (`json` or `console`), `DISPATCHFLOW_LOG_FILE` and
+  `DISPATCHFLOW_LOG_LEVEL` (`INFO` by default).
 - PyVRP never enters the product (FR-286): only `src/research` installs it.
   `tests/test_dependency_boundary.py` fails if it is installed or locked here. import-linter checks
   imports only, so that test keeps its environment and lockfile checks.

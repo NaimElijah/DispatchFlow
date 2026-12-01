@@ -175,17 +175,18 @@ forbidden_modules = ["dispatchflow_optimizer.domain.problem"]
 # ADR-092: Numba and the alns package belong to our solver's adapter. ADR-051 keeps the process
 # model in the adapter too, so this contract bans three process-model modules from the
 # application: `multiprocessing`, `concurrent` and `subprocess`. grimp records the standard
-# library as external packages, so `concurrent` catches concurrent.futures. ADR-164 keeps structlog in
-# the adapters, which configure it; the standard library's lines, a use case's too, still render
-# through it.
+# library as external packages, so `concurrent` catches concurrent.futures. The application logs
+# nothing, so neither `logging` nor structlog: the adapters log from its outcomes and its errors
+# (ADR-164).
 [[tool.importlinter.contracts]]
-name = "The application imports no FastAPI, Pydantic, structlog, solver library or process model"
+name = "The application imports no FastAPI, Pydantic, logging, solver library or process model"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer.application"]
 forbidden_modules = [
     "alns",
     "concurrent",
     "fastapi",
+    "logging",
     "multiprocessing",
     "numba",
     "ortools",
@@ -194,6 +195,22 @@ forbidden_modules = [
     "starlette",
     "structlog",
     "subprocess",
+    "uvicorn",
+]
+
+# ADR-131, ADR-051: `spawn` re-imports a worker's modules in every solver process, so the worker
+# never reaches the HTTP adapter, its web framework or Pydantic. It calls the logging setup in
+# adapters/inbound/logs.py, which imports only the standard library and structlog.
+[[tool.importlinter.contracts]]
+name = "The solver worker imports no HTTP adapter, web framework or Pydantic"
+type = "forbidden"
+source_modules = ["dispatchflow_optimizer.adapters.inbound.worker"]
+forbidden_modules = [
+    "dispatchflow_optimizer.adapters.inbound.http",
+    "fastapi",
+    "pydantic",
+    "pydantic_settings",
+    "starlette",
     "uvicorn",
 ]
 

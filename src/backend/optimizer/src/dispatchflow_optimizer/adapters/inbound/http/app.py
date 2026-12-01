@@ -5,8 +5,9 @@ from enum import StrEnum
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from dispatchflow_optimizer.adapters.inbound.http.logs import LogSettings, configure_logging
+from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
 from dispatchflow_optimizer.adapters.inbound.http.trace import TraceMiddleware
+from dispatchflow_optimizer.adapters.inbound.logs import configure_logging
 
 
 class ProbeStatus(StrEnum):
@@ -34,7 +35,8 @@ def create_app() -> FastAPI:
         pydantic.ValidationError: a ``DISPATCHFLOW_LOG_*`` variable holds a value it can't use.
         OSError: the log file can't be opened.
     """
-    configure_logging(LogSettings())
+    settings = LogSettings()
+    configure_logging(settings.format, settings.file, settings.level)
     # contracts/optimization-api is the API's description (ADR-006), so the service publishes no
     # generated spec or docs pages of its own.
     app = FastAPI(title="DispatchFlow optimizer", openapi_url=None, docs_url=None, redoc_url=None)
