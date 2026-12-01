@@ -24,12 +24,25 @@ import org.springframework.context.annotation.PropertySource;
  * ENTRYPOINT}) do, so a bug around a clock change shows the same in each (ADR-088, #250). It sets
  * the zone itself, so a run started from the IDE gets it too, and the Maven plugin is left a
  * developer's own JVM options, such as a debugger's (ADR-152).
+ *
+ * <p>Its console is readable text, each line carrying the request's trace ID, and the deployed
+ * services' JSON goes to the file that {@code LOGGING_FILE_NAME} names: {@code just core-run} sets
+ * it to the repository's {@code logs/core.log}, and a run from the IDE writes no file (ADR-164).
+ * The tests and the Compose core never start here, so their console stays JSON. The text console
+ * prints no key-value pairs, since the JSON scrubber never sees it: they are read in the file.
  */
 public class TestDispatchFlowApplication {
 
     // Options, which DispatchFlowApplication.main accepts, and the command line outranks every file
     // and the environment, so no exported variable turns Flyway off or widens the address.
     private static final List<String> PINNED = List.of("--spring.flyway.enabled=true", "--server.address=127.0.0.1");
+    // An empty console format makes Spring Boot write text, and the correlation pattern puts the
+    // trace ID in each line: "[4bf92f3577b34da6a3ce929d0e0e4736] ". Outside a request the brackets
+    // stay and the ID becomes 32 spaces.
+    private static final List<String> LOCAL_LOGS = List.of(
+            "--logging.structured.format.console=",
+            "--logging.pattern.correlation=%correlationId{traceId(32)}",
+            "--logging.structured.format.file=ecs");
 
     /**
      * Starts the core backend with a containerised database.
@@ -60,9 +73,11 @@ public class TestDispatchFlowApplication {
 
     /**
      * The command line {@code just core-run} starts with: the given arguments, then the pinned
-     * options.
+     * options and the local run's logging.
      */
     static String[] withPinnedOptions(String[] args) {
-        return Stream.concat(Stream.of(args), PINNED.stream()).toArray(String[]::new);
+        return Stream.of(Stream.of(args), PINNED.stream(), LOCAL_LOGS.stream())
+                .flatMap(options -> options)
+                .toArray(String[]::new);
     }
 }

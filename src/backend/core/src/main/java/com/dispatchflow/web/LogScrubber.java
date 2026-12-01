@@ -1,0 +1,166 @@
+package com.dispatchflow.web;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.boot.json.JsonWriter;
+import org.springframework.boot.json.JsonWriter.MemberPath;
+import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersCustomizer;
+
+/**
+ * Masks the value of every member of a JSON log line whose name is on {@link #NAMES} or ends in one
+ * of {@link #STEMS}, so a personal value put into an SLF4J key-value pair or the MDC never reaches a
+ * log (NFR-19, NFR-156, ADR-164). {@code META-INF/spring.factories} registers it for the console
+ * and the file alike, where no setting can switch it off.
+ *
+ * <p>It is a backstop, not the rule. It matches a member by its own name, the last part of a dotted
+ * key, ignoring case, {@code _} and {@code -}, so {@code phone_number}, {@code PhoneNumber} and
+ * {@code customer.phone} are all caught, in a nested format such as ECS and a flat one such as
+ * Logstash or GELF alike. A name is masked when it is on the list, or when it ends in a stem, so
+ * {@code ipAddress} and {@code sessionToken} are caught too; {@code name} is no stem, so {@code
+ * solverName} and {@code hostname} stay. It can't read a message's text or an exception's message,
+ * so no personal value goes into either. A list or an object under a masked name is replaced whole.
+ */
+final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object> {
+
+    /** What a masked value reads, as a {@code PersonalData} value's own {@code toString()} does. */
+    static final String MASK = "[redacted]";
+
+    // The kinds of value NFR-19 names, the core's PersonalData types hold and the contracts' fields
+    // carry. A new personal field adds its name here (src/backend/CLAUDE.md), even where a stem
+    // already catches it, so #251 can check the list against the data inventory name by name.
+    // Bare reason, detail and subject stay off it: the error handlers log them as value-free codes.
+    private static final Set<String> NAMES = Stream.of(
+                    // People
+                    "name",
+                    "fullName",
+                    "firstName",
+                    "lastName",
+                    "customerName",
+                    "contactName",
+                    "driverName",
+                    "recipientName",
+                    "recipient",
+                    "recipients",
+                    "names",
+                    "newName",
+                    // Contact
+                    "phone",
+                    "phoneNumber",
+                    "mobile",
+                    "recipientPhone",
+                    "customerPhone",
+                    "dispatchPhone",
+                    "newPhone",
+                    "email",
+                    "emailAddress",
+                    "newEmail",
+                    "driverContact",
+                    // Places
+                    "address",
+                    "addressLine",
+                    "normalizedAddress",
+                    "newAddress",
+                    "street",
+                    "houseNumber",
+                    "apartment",
+                    "floor",
+                    "entranceCode",
+                    "accessDetails",
+                    "location",
+                    "locations",
+                    "coordinates",
+                    "latitude",
+                    "longitude",
+                    "lat",
+                    "lng",
+                    "lon",
+                    "geoPoint",
+                    "position",
+                    "positions",
+                    "positionFix",
+                    // Credentials
+                    "password",
+                    "newPassword",
+                    "passwordHash",
+                    "token",
+                    "accessToken",
+                    "refreshToken",
+                    "pushToken",
+                    "linkToken",
+                    "tokenHash",
+                    "phoneHash",
+                    "secret",
+                    "authorization",
+                    "cookie",
+                    // Free text and proofs
+                    "note",
+                    "driverNote",
+                    "proofNote",
+                    "comment",
+                    "failureReason",
+                    "correctionReason",
+                    "messageText",
+                    "reply",
+                    "externalReference",
+                    "signature",
+                    "photo")
+            .map(LogScrubber::normalized)
+            .collect(Collectors.toUnmodifiableSet());
+
+    // A name ending in one of these is masked whatever comes before it: a new field such as
+    // backupPhone is caught before anyone adds it to the list. Name is not one, since solverName and
+    // hostname hold no person's name.
+    private static final List<String> STEMS = List.of(
+            "phone",
+            "phones",
+            "email",
+            "emails",
+            "address",
+            "addresses",
+            "password",
+            "passwords",
+            "token",
+            "tokens",
+            "secret",
+            "secrets",
+            "note",
+            "notes");
+
+    // The ECS formatter's own members whose name is on the list. Only these exact nested paths are
+    // spared: sparing the formatter's whole objects would let a dotted key such as error.phone
+    // through, and a flat format's caller key that is literally named service.name is no nesting.
+    private static final Set<String> FORMATTERS_OWN =
+            Set.of("service.name", "service.node.name", "process.thread.name");
+
+    @Override
+    public void customize(JsonWriter.Members<Object> members) {
+        // A lambda, not a named class: Spring checks a named ValueProcessor's type argument against
+        // the member's path rather than its value, and would skip a ValueProcessor<String>.
+        members.applyingValueProcessor((path, value) -> masks(path) ? MASK : value);
+    }
+
+    private static boolean masks(MemberPath path) {
+        String name = path.name();
+        // An array element has no name of its own; a list under a masked name was masked whole.
+        if (name == null || isFormattersOwn(path)) {
+            return false;
+        }
+        // A flat format such as Logstash writes a dotted key as one member, named customer.phone.
+        String own = normalized(name.substring(name.lastIndexOf('.') + 1));
+        return NAMES.contains(own) || STEMS.stream().anyMatch(own::endsWith);
+    }
+
+    private static boolean isFormattersOwn(MemberPath path) {
+        // A top-level member's parent is the root, the one path with no parent of its own.
+        MemberPath parent = path.parent();
+        boolean nested = parent != null && parent.parent() != null;
+        return nested && FORMATTERS_OWN.contains(path.toUnescapedString());
+    }
+
+    private static String normalized(String name) {
+        return name.replace("_", "").replace("-", "").toLowerCase(Locale.ROOT);
+    }
+}

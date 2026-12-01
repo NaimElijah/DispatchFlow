@@ -10,8 +10,9 @@ and it hosts every solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvi
 | `domain/` | `Problem` (`validate`, `cost`, `explain_drop`), `ProblemFactory`, `Solution`, `TravelTimeModel`, `PenaltyScale`, `RuleId`; `problem_parts` the parts of a problem, `problem_view` the `ProblemView` protocol the rules read it through ([ADR-113]) |
 | `application/` | The `Solver` protocol, `SolverRegistry`, `Budget`, `Stopwatch`, the errors, the requests and outcomes, and the use cases `Solve`, `Reoptimize`, `Evaluate`, `Baseline` and `ListSolvers` |
 | `adapters/outbound/solvers/<name>/` | One adapter per solver: OR-Tools, ours and `nearest_neighbour` ([ADR-040], [TS §4]). Ours runs the `alns` package (MIT) as its outer loop; the rest is ours ([ADR-092]) |
-| `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models |
-| `adapters/inbound/worker/` | The solver worker per lane ([ADR-051]), apart from `http` so `spawn` never loads FastAPI in a solver process |
+| `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `settings.py`, the logging's settings; `trace.py`, the request's trace ID and its line ([ADR-164]) |
+| `adapters/inbound/logs.py` | The logging setup, which imports only the standard library and structlog, so the worker can call it too ([ADR-164]) |
+| `adapters/inbound/worker/` | The solver worker per lane ([ADR-051]), apart from `http` so `spawn` never loads FastAPI in a solver process; import-linter enforces it |
 | `adapters/outbound/clock/` | The `Stopwatch` adapter, over the monotonic clock |
 
 An unbuilt `application/` body raises `NotImplementedError("To Be Implemented.")`, and
@@ -72,7 +73,10 @@ with every caller in the same pull request, and drops the docstring's "To Be Imp
 - One HTTP process, and one solver worker process per lane, started with `spawn`. A solve that
   overruns its limit by 30 seconds is killed, and validation runs inside the limit ([TS §7.2],
   [ADR-051], NFR-119).
-- Settings come from environment variables only, through pydantic-settings (NFR-03).
+- Settings come from environment variables only, through pydantic-settings (NFR-03). Never set
+  `env_file`; `test_logs.py` checks that a `.env` is ignored. The logging's are
+  `DISPATCHFLOW_LOG_FORMAT` (`json` or `console`), `DISPATCHFLOW_LOG_FILE` and
+  `DISPATCHFLOW_LOG_LEVEL` (`INFO` by default).
 - PyVRP never enters the product (FR-286): only `src/research` installs it.
   `tests/test_dependency_boundary.py` fails if it is installed or locked here. import-linter checks
   imports only, so that test keeps its environment and lockfile checks.
@@ -113,7 +117,7 @@ Run `just` recipes from the repository root, and `uv` from this folder.
 |---|---|
 | `just optimizer-check` | ruff format check, ruff lint, mypy strict, import-linter, pytest |
 | `just optimizer-format` | ruff format and `ruff check --fix` |
-| `just optimizer-run` | Starts the service on port 8000, reloading on change |
+| `just optimizer-run` | Starts the service on port 8000, reloading on change; text on the console, JSON in `logs/optimizer.log` |
 | `uv run --locked pytest tests/path/test_x.py::test_name` | One test |
 
 [ADR-001]: ../../../docs/ADRs/ADR-001-domain-driven-design-with-hexagonal-architecture.md
@@ -132,6 +136,7 @@ Run `just` recipes from the repository root, and `uv` from this folder.
 [ADR-119]: ../../../docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md
 [ADR-120]: ../../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-132]: ../../../docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md
+[ADR-164]: ../../../docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md
 [TS §2.1]: ../../../docs/architecture/tech_stack.md#21-the-dependency-rule
 [TS §4]: ../../../docs/architecture/tech_stack.md#4-repository-layout
 [TS §7.1]: ../../../docs/architecture/tech_stack.md#71-the-hexagon

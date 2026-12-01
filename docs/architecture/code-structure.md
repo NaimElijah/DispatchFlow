@@ -169,6 +169,9 @@ src/backend/core/
                                    or made fresh, in the MDC; hands an escaped exception to
                                    Tomcat's error dispatch; refuses with 400 a path Spring
                                    can't parse
+      LogScrubber.java             masks every JSON log member whose name is on its list or ends
+                                   in a personal stem, registered in META-INF/spring.factories
+                                   (ADR-164)
       CallWrapper.java             the handler adapter that runs every handler through CallRetry,
                                    and binds CurrentCall and CurrentActor around a call under
                                    /api
@@ -222,6 +225,7 @@ src/backend/core/
                                    address; never Flyway, and no stand-in account (ADR-147)
     seeded-accounts.properties     the one shared list of seeded accounts, which dev and test
                                    import (ADR-133, ADR-147)
+    META-INF/spring.factories      registers LogScrubber, so no setting can switch it off (ADR-164)
     db/migration/                  Flyway migrations: V1 creates the eight schemas, then one per
                                    module, V2 access, V3 audit, V4 fleet, V5 liveops, V6
                                    messaging, V7 orders, V8 planning and V9 reporting; V10 refuses
@@ -289,7 +293,8 @@ src/backend/core/
     DatabaseSessionGuardIT.java          each session the core refuses to start on, against PostgreSQL;
                                          DatabaseSessionGuardTest, the messages settings
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
-                                         Israel's zone set by its own main
+                                         Israel's zone set by its own main, a text console with
+                                         the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's
@@ -443,7 +448,11 @@ src/backend/optimizer/
                                    objective and the drop reasons read a problem through)
     application/                   declared, bodies not built (ADR-119): the Solver port, the
                                    registry, the requests and outcomes, and five use cases
-    adapters/inbound/http/app.py   create_app(): the FastAPI app, with GET /health/liveness
+    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
+                                   settings.py, the logging's settings; trace.py, each request's
+                                   trace ID and its one line (ADR-164)
+    adapters/inbound/logs.py       the JSON logs in the core's fields, imported by no FastAPI or
+                                   Pydantic code, so the worker can use them too
     adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
     adapters/outbound/solvers/     one package per solver, each declared, empty
       ortools/                     the OR-Tools adapter
@@ -452,7 +461,8 @@ src/backend/optimizer/
     adapters/outbound/clock/       declared, empty: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/test_app.py
+    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py
+                                   and lines.py
     test_dependency_boundary.py
 ```
 
