@@ -12,6 +12,8 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.162.0",
     "numpy>=2.5.4",
+    "pydantic-settings>=2.16.3",
+    "structlog>=26.1.0",
     "uvicorn>=0.54.0",
 ]
 
@@ -173,9 +175,11 @@ forbidden_modules = ["dispatchflow_optimizer.domain.problem"]
 # ADR-092: Numba and the alns package belong to our solver's adapter. ADR-051 keeps the process
 # model in the adapter too, so this contract bans three process-model modules from the
 # application: `multiprocessing`, `concurrent` and `subprocess`. grimp records the standard
-# library as external packages, so `concurrent` catches concurrent.futures.
+# library as external packages, so `concurrent` catches concurrent.futures. ADR-164 keeps structlog in
+# the adapters, which configure it; the standard library's lines, a use case's too, still render
+# through it.
 [[tool.importlinter.contracts]]
-name = "The application imports no FastAPI, Pydantic, solver library or process model"
+name = "The application imports no FastAPI, Pydantic, structlog, solver library or process model"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer.application"]
 forbidden_modules = [
@@ -188,6 +192,7 @@ forbidden_modules = [
     "pydantic",
     "pydantic_settings",
     "starlette",
+    "structlog",
     "subprocess",
     "uvicorn",
 ]

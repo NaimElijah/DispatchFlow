@@ -121,8 +121,12 @@ optimizer-format:
     uv run --locked ruff format .
     uv run --locked ruff check --fix .
 
-# Start the optimizer on port 8000, reloading on every change.
+# Start the optimizer on port 8000, reloading on every change. The console is readable text with
+# each request's trace ID, and the JSON lines go to logs/optimizer.log at the repository's root; the
+# reloader's own few lines stay uvicorn's text (ADR-164).
 [working-directory('src/backend/optimizer')]
+[env("DISPATCHFLOW_LOG_FORMAT", "console")]
+[env("DISPATCHFLOW_LOG_FILE", justfile_directory() / "logs" / "optimizer.log")]
 optimizer-run:
     uv run --locked uvicorn dispatchflow_optimizer.adapters.inbound.http.app:create_app --factory --reload
 
