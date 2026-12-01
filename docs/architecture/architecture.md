@@ -11,8 +11,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `optimizer` are built and tested. The persistence of `access`, `audit`, `fleet`, `liveops`,
 > `messaging`, `orders`, `planning` and `reporting` is built: a migration, mapped aggregates and a
 > persistence adapter each. The web plumbing is built: the `Clock` and `IdGenerator` adapters,
-> `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs and
-> `SchedulingConfiguration`. The web app's shell is built: its routes, layout, languages and
+> `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs with their
+> scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built. The web app's shell is built: its routes, layout, languages and
 > Settings page; no screen of it calls the API. Its shared form, refusal and table pieces are built
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
@@ -52,7 +52,7 @@ today.
 | Component | Is | Does today |
 |---|---|---|
 | `core` (`src/backend/core`) | Spring Boot 4.1.2, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan` and `requestSolve` under `/api/v1`, starts only when the active profiles are exactly `dev` or exactly `test` until #193's event-stream adapter replaces `LiveUpdatesStandIn` (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), and stores every module's aggregates through its persistence adapters |
-| `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), and a declared application layer; nothing calls either yet |
+| `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), and a declared application layer; nothing calls either yet. Logs each request in one JSON line carrying its trace ID |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next | Renders its shell: a header, the navigation, and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, fleet and settings, with not-found and error pages. It is in English, or in Hebrew right to left once its Settings page says so. The planning page shows its date over an empty area for the map (#174), every page but planning and settings says it is not built yet, and no page calls the API ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces, which no screen uses yet, are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment, and imports neither yet: `tests/test_environment.py` only checks that both can be found. `benchmark/`, `simulation/` and `generator/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
@@ -237,7 +237,9 @@ The application-wide `web` package, `com.dispatchflow.web`, is no module. It hol
   and leave an absent value out of what it writes, and `BodySizeLimit`, which caps at 1 MiB a request body that a converter reads. No handler takes
   a streaming parameter (`ApplicationRules` rule 16), and Spring's form-content filter is off; a
   form POST's parameters, which Spring reads before any converter, and a multipart body have caps
-  of their own (see below).
+  of their own (see below);
+- `LogScrubber`, which masks the value of every JSON log member whose name is on its list, the lines
+  of a job and of startup included ([ADR-164](../ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
 
 Below it, `web.security` knows who the caller is
 ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decisions 3, 4 and
@@ -381,6 +383,12 @@ are tested, each inside its own component:
   aggregate into a PostgreSQL container and loads it in another transaction, and where a stored
   value can be damaged it damages one with SQL to check that the load refuses it
   ([data-model.md](data-model.md#where-the-stored-state-is-tested)).
+
+- A request inside `optimizer`: `TraceMiddleware` takes the trace-id of a valid `traceparent`, by
+  the core's rules, or makes a fresh one, and binds it to every line the request logs. When the
+  request is answered, it logs one line with the method, the matched route's template, the status
+  and the duration; a health probe's line is at DEBUG. `test_trace.py` drives it through
+  `TestClient`.
 
 A request traced from a frontend through `core` and `optimizer` and back can be written once those
 calls exist.
@@ -621,9 +629,16 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   changing call it refuses before the handler starts, each through the injected `AuditLog` once
   every transaction of the call has ended
   ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)).
-- **Every log line is JSON.** The console writes Elastic Common Schema, with the MDC, so every line
-  of a request carries its `traceId`, and every line of a signed-in call after the access
-  interceptor its `accountId` and `sessionId` too (ADR-140, decision 8).
+- **Every log line is JSON, in the same fields in both services.**
+  - The core's console writes Elastic Common Schema, with the MDC. Every line of a request carries
+    its `traceId`, and every line of a signed-in call after the access interceptor carries its
+    `accountId` and `sessionId` too (ADR-140, decision 8).
+  - `LogScrubber` masks every member named on its list, from a key-value pair or the MDC alike.
+  - The optimizer writes the same fields through structlog, uvicorn's lines included.
+    `adapters/inbound/http/logs.py` sets that up when `create_app()` runs.
+  - Only `just core-run` and `just optimizer-run` write text to the console. They also write the
+    JSON to `logs/core.log` and `logs/optimizer.log`. Under `--reload`, the reloader's own few
+    lines stay uvicorn's text ([ADR-164](../ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
 
 ## Target design
 

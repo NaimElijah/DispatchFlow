@@ -84,6 +84,12 @@ just web-run          # web app (Vite dev server; it prints the URL)
 just mobile-run       # phone app (Expo dev server for phones and the browser)
 ```
 
+`just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
+ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
+`logs/optimizer.log`, which hold every field and which git ignores
+([ADR-164](docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md)).
+`src/backend/CLAUDE.md` says how to log.
+
 Success looks like this:
 
 ```bash
@@ -130,7 +136,8 @@ reports as a failed recipe, and leaves the stack running; a change to the core n
 service again when its lockfile or manifest changes. Compose watches a project once, so a
 second `just dev` beside a running one rebuilds, runs the migrate step and restarts the core,
 then stops with an error at its watch.
-`docker compose -f infra/deploy/compose.dev.yaml logs -f core` follows one service's log. The stack
+`docker compose -f infra/deploy/compose.dev.yaml logs -f core` follows one service's log, one JSON
+object per line. The stack
 starts with no fleet and no orders, and its core's stand-in session signs the laptop's own calls in
 as the seeded Dispatcher (see [Configuration](#configuration)). Checked on Windows with Docker
 29.9.3 and Compose v5.7.1.
@@ -367,7 +374,7 @@ contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/
 infra/                 road-network data (osrm/), deployment (deploy/) and, from M13, terraform/
 data/                  built map, routing and benchmark data; git ignores its contents
-logs/                  local log output; git ignores its contents
+logs/                  local runs' JSON logs; git ignores its contents
 docs/                  requirements, architecture and design, ADRs, the roadmap, presentations
 justfile               every command, the same locally and in CI
 ```
