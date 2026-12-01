@@ -49,7 +49,7 @@ Expo SDK 58, React Native 0.88, React 19, TypeScript 6.0, npm.
 - `tsconfig.json` sets `"types": ["jest"]`, because TypeScript 6 no longer loads every
   installed `@types` package by default. A new global type package goes into that list.
 - `osv-scanner.toml` lists the vulnerabilities the audit ignores, each with a reason and an
-  `ignoreUntil` date ([ADR-016], [ADR-023]). The zod and deepmerge entries were accepted in
+  `ignoreUntil` date ([ADR-016], [ADR-023], [ADR-163]). The zod entry was accepted in
   [ADR-095]. Add an entry only with both, and fix or re-justify an entry when it expires.
 
 ## Tests
@@ -78,5 +78,6 @@ Run `just` recipes from the repository root, and `npm` or `npx` from this folder
 [ADR-081]: ../../../docs/ADRs/ADR-081-eas-update-for-javascript-only-fixes-during-the-pilot.md
 [ADR-095]: ../../../docs/ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md
 [ADR-130]: ../../../docs/ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md
+[ADR-163]: ../../../docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md
 [TS §11]: ../../../docs/architecture/tech_stack.md#11-phone-app
 [TS §23]: ../../../docs/architecture/tech_stack.md#23-alternatives-rejected-across-the-stack
