@@ -602,7 +602,10 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   a malformed escape outside a path parameter, gets Tomcat's own 400 page before any filter runs: a
   connector-level refusal, which ADR-142 accepts, so no `Problem` answers it.
 - **A 400 lists at most 100 of its failing items,** in the body and in its log line, which also
-  carries the total. A 422 lists every refusal, which the domain bounds (ADR-142, decision 3).
+  carries the total. A 422 lists every refusal, which the domain bounds (ADR-142, decision 3). The
+  log line writes an unknown or repeated key as `a key within` the object holding it, since the
+  client typed that key; the body keeps the whole pointer
+  ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
 - **Every read of a body has a cap.** `BodySizeLimit` caps what a converter reads at 1 MiB, Tomcat's
   form cap a form POST's parameters, and a multipart body has its own, 8 MB per file and 10 MB per
   request (`application.properties`). No handler takes a streaming parameter, which

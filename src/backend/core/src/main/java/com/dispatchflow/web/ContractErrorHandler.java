@@ -11,6 +11,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -89,6 +90,12 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     private static final String WHOLE_BODY = "";
     // How the log line names an item that has neither a pointer nor a parameter.
     private static final String WHOLE_REQUEST = "the whole request";
+    // The items whose pointer ends in a key the client typed, which may be a name or a phone: the
+    // log line names the object holding the key instead (ADR-165, NFR-19).
+    private static final Set<String> CLIENTS_OWN_KEYS = Set.of(WebCodes.UNKNOWN_PROPERTY, WebCodes.DUPLICATE_PROPERTY);
+    private static final String KEY_WITHIN = "a key within ";
+    private static final String THE_BODY = "the body";
+    private static final char POINTER_STEP = '/';
     private static final String PARAMETERS_REFUSED = "Tomcat refused the request's parameters";
 
     private final AuditLog auditLog;
@@ -286,7 +293,7 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
 
     /**
      * An item's code and where it failed, its cut pointer, its parameter or the whole request:
-     * never a value.
+     * never a value, and never a key the client typed.
      */
     private static String describe(ProblemItem item) {
         ProblemItem.Parameter parameter = item.parameter();
@@ -294,11 +301,23 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         String place;
         if (parameter != null) {
             place = parameter.name() + " in " + parameter.in().wireName();
+        } else if (pointer != null && CLIENTS_OWN_KEYS.contains(item.code())) {
+            place = keyWithin(pointer);
         } else if (pointer != null) {
             place = pointer;
         } else {
             place = WHOLE_REQUEST;
         }
         return item.code() + " at " + place;
+    }
+
+    /**
+     * Where a key the client chose sits, without the key. The answer's pointer ends in the key, or,
+     * when it was cut, in an ancestor of it; either way the key lies within what is left once the
+     * last token goes.
+     */
+    private static String keyWithin(String pointer) {
+        String object = pointer.substring(0, Math.max(pointer.lastIndexOf(POINTER_STEP), 0));
+        return KEY_WITHIN + (object.isEmpty() ? THE_BODY : object);
     }
 }
