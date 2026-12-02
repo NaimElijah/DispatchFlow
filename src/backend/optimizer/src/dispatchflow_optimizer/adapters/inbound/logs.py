@@ -1,8 +1,8 @@
 """The optimizer's logging: one JSON object per line, in the core's ECS field names (ADR-164).
 
 Every line goes through structlog, the standard library's and uvicorn's included, so each carries
-the ``traceId`` bound to its context. A local run reads as text on the console and writes the JSON
-to a file.
+the ``traceId`` that ``bind_trace_id`` bound to its context. A local run reads as text on the
+console and writes the JSON to a file.
 
 This module sits in ``inbound``, beside ``http`` and ``worker`` rather than in either, because both
 call it. It imports only the standard library and structlog: ``spawn`` re-imports a worker's modules
@@ -24,6 +24,8 @@ import structlog
 from structlog.typing import EventDict, ExcInfo, Processor, WrappedLogger
 
 _SERVICE_NAME = "dispatchflow-optimizer"
+# The field both services name the request's trace ID by (ADR-164 decision 3).
+_TRACE_ID = "traceId"
 _ECS_VERSION = "8.11"
 # The core's levels are Logback's, so one search by level reads both services.
 _ECS_LEVELS = {"warning": "WARN", "critical": "ERROR"}
@@ -141,6 +143,19 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     access = logging.getLogger(_UVICORN_ACCESS_LOGGER)
     access.handlers.clear()
     access.propagate = False
+
+
+def bind_trace_id(trace_id: str) -> None:
+    """Makes ``trace_id`` the one value bound to every line the current context logs from now on.
+
+    It clears whatever the context held first, so nothing an earlier unit of work bound reaches the
+    next one's lines. The trace middleware calls it when a request starts (ADR-165).
+
+    Args:
+        trace_id: the W3C trace-id, 32 lower-case hex digits.
+    """
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(**{_TRACE_ID: trace_id})
 
 
 def _console_formatter(shared: list[Processor], stream: TextIO) -> logging.Formatter:
