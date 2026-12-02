@@ -418,16 +418,16 @@ def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
         "message": event_dict.pop("event", ""),
     }
     exc_info = _exc_info(event_dict.pop("exc_info", None))
-    # Plain keys first, then dotted ones by depth, so a dotted field joins a dict of its name, or
-    # stays flat beside a plain value, whichever order the call and the context gave them in.
-    fields = sorted(event_dict.items(), key=lambda field: field[0].count("."))
-    relocated = [(k, v) for k, v in fields if k.partition(".")[0] in _LINE_MEMBERS]
-    for key, value in fields:
-        if key.partition(".")[0] not in _LINE_MEMBERS:
-            _put(line, key, value)
-    # After the rest, so labels bound to the context are joined rather than replaced.
-    for key, value in relocated:
-        _put(line, f"{_LABELS}.{key}", value)
+    # Each field is placed at the key it ends up under, a member-named one under labels, plain
+    # keys first and dotted ones by depth. A dotted field then joins a dict of its name, labels
+    # bound to the context included, or stays flat beside a plain value, whatever the order the
+    # call and the context gave them in.
+    placed = [
+        (f"{_LABELS}.{key}" if key.partition(".")[0] in _LINE_MEMBERS else key, value)
+        for key, value in event_dict.items()
+    ]
+    for key, value in sorted(placed, key=lambda field: field[0].count(".")):
+        _put(line, key, value)
     if exc_info is not None:
         line["error"] = _error(*exc_info)
     line["ecs"] = {"version": _ECS_VERSION}

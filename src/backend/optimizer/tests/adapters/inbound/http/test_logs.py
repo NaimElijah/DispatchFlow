@@ -280,6 +280,18 @@ def test_given_a_dotted_field_under_a_member_of_the_line_when_logged_then_it_goe
     assert line["log"] == {"level": "INFO", "logger": LOGGER}
 
 
+def test_given_a_dotted_labels_field_beside_a_member_named_one_when_logged_then_both_are_kept(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solve failed", **{"labels.log.reason": 1}, log=2)
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["labels"] == {"log": 2}
+    assert line["labels.log.reason"] == 1
+
+
 def test_given_labels_bound_to_the_request_when_a_member_named_field_is_logged_then_both_stay(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
