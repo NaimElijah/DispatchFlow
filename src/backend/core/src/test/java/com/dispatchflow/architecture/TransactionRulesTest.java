@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.AuditsASuccess;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.AuditsThroughTheService;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.HandsOnASuccess;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.InheritedListenerUnderAnId;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ListenerInATransaction;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ListensAsync;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ListensUnderAnId;
@@ -425,6 +426,14 @@ class TransactionRulesTest {
     @ValueSource(classes = {ListensUnderNoId.class, ModuleListenerUnderNoId.class})
     void GivenAListenerUnderNoIdOfItsOwn_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
         assertThat(flags(TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT), fixture))
+                .isTrue();
+    }
+
+    @Test
+    void GivenAListenerDeclaredOnAnAbstractClass_WhenChecked_ThenItIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
+                        InheritedListenerUnderAnId.class))
                 .isTrue();
     }
 
