@@ -45,6 +45,7 @@ class TestDispatchFlowApplicationTest {
     private static final String FILE_FORMAT = "logging.structured.format.file";
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final String PHONE = "0501234567";
+    private static final String EMAIL = "dana@example.com";
     private static final String MESSAGE = "Request handled";
     private static final String RESTORED = "Logging restored";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -125,7 +126,8 @@ class TestDispatchFlowApplicationTest {
             logging.cleanUp();
             logging.beforeInitialize();
             logging.initialize(new LoggingInitializationContext(environment), null, LogFile.get(environment));
-            try (MDC.MDCCloseable trace = MDC.putCloseable("traceId", TRACE_ID)) {
+            try (MDC.MDCCloseable trace = MDC.putCloseable("traceId", TRACE_ID);
+                    MDC.MDCCloseable email = MDC.putCloseable("email", EMAIL)) {
                 LoggerFactory.getLogger(TestDispatchFlowApplicationTest.class)
                         .atInfo()
                         .addKeyValue("phone", PHONE)
@@ -140,13 +142,14 @@ class TestDispatchFlowApplicationTest {
             assertThat(console)
                     .doesNotStartWith("{")
                     .contains("[" + TRACE_ID + "] ")
-                    .doesNotContain(PHONE);
+                    .doesNotContain(PHONE, EMAIL);
             JsonNode line = JSON.readTree(Files.readAllLines(file, StandardCharsets.UTF_8).stream()
                     .filter(text -> text.contains(MESSAGE))
                     .findFirst()
                     .orElseThrow());
             assertThat(line.path("traceId").asString()).isEqualTo(TRACE_ID);
             assertThat(line.path("phone").asString()).isEqualTo("[redacted]");
+            assertThat(line.path("email").asString()).isEqualTo("[redacted]");
         } finally {
             logging.cleanUp();
             logging.beforeInitialize();

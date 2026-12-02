@@ -295,14 +295,14 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `SPRING_DATASOURCE_USERNAME` | Database user: `app` for the core, `dispatchflow_owner` for `migrate` | none | Yes |
 | `SPRING_DATASOURCE_PASSWORD` | That user's password | none | Yes |
 
-The optimizer reads three optional variables, all about its logs; `just optimizer-run` sets the
-first two:
+The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
+and `just optimizer-run` sets the first two:
 
 | Variable | Purpose | Default | Required |
 |---|---|---|---|
 | `DISPATCHFLOW_LOG_FORMAT` | The console's format: `json`, or `console` for readable lines | `json` | No |
 | `DISPATCHFLOW_LOG_FILE` | A file that also receives every line as JSON | none | No |
-| `DISPATCHFLOW_LOG_LEVEL` | The lowest level written: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
+| `DISPATCHFLOW_LOG_LEVEL` | The lowest level written, uvicorn's lines included: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
 
 `.env` files are ignored by git. Never commit real values.
 
@@ -355,7 +355,7 @@ comments. The rules apply to people and to coding assistants alike.
 
 | Layer | Covers | Command |
 |---|---|---|
-| Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), the clock and ID adapters, the problem factory, `web`'s trace filter, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
+| Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, `web`'s pieces are wired in the whole application, and `openPlan` and `requestSolve` answer through the generated interface | `just core-check` |
 | Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
 | Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |

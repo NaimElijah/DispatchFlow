@@ -175,6 +175,50 @@ class LogScrubberTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
+                "customerContact",
+                "orderRecipient",
+                "contact",
+                "contacts",
+                "newContact",
+                "otherName",
+                "access",
+                "comments",
+                "commentDue",
+                "lastPositions",
+                "fixes",
+                "locationPoint",
+                "newLocation",
+                "waypoints",
+                "newHash",
+                "newTokenHash",
+                "photos",
+                "signatures"
+            })
+    void GivenAPersonalValuesNameInTheCoresCode_WhenItIsLogged_ThenItIsMasked(String name) {
+        JsonNode line = lineOf(new KeyValuePair(name, PHONE));
+
+        assertThat(line.path(name).asString()).isEqualTo(MASK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(floats = {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY})
+    void GivenAFloatJsonCantHold_WhenItIsLogged_ThenTheLineIsStillJson(float ratio) {
+        JsonNode line = lineOf(new KeyValuePair("ratio", ratio));
+
+        assertThat(line.path("ratio").asString()).isEqualTo(Float.toString(ratio));
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void GivenANumberJsonCantHold_WhenItIsLogged_ThenTheLineIsStillJson(double cost) {
+        JsonNode line = lineOf(new KeyValuePair("cost", cost));
+
+        assertThat(line.path("cost").asString()).isEqualTo(Double.toString(cost));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
                 "ipAddress",
                 "pickup_addresses",
                 "workPhones",
@@ -222,6 +266,19 @@ class LogScrubberTest {
         JsonNode line = lineOf(new KeyValuePair("customer.phone", PHONE));
 
         // A flat format writes the dotted key as one member's name.
+        assertThat(line.path(writtenKey).asString()).isEqualTo(MASK);
+        assertThat(line.toString()).doesNotContain(PHONE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ecs, phone", "logstash, phone.number", "gelf, _phone.number"})
+    void GivenADottedKeyStartingWithAListedName_WhenItIsLoggedInAnyFormat_ThenTheValueIsMasked(
+            String format, String writtenKey) throws IOException {
+        restart(format, Map.of());
+
+        JsonNode line = lineOf(new KeyValuePair("phone.number", PHONE));
+
+        // ECS nests the key and masks the whole object under phone; a flat format writes one member.
         assertThat(line.path(writtenKey).asString()).isEqualTo(MASK);
         assertThat(line.toString()).doesNotContain(PHONE);
     }

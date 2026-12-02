@@ -500,6 +500,32 @@ class ContractErrorHandlerTest {
     }
 
     @Test
+    void GivenAnUnknownPropertyTheClientNamed_WhenItIsRefused_ThenTheLogLineNamesItsObjectAndNotTheKey() {
+        MvcTestResult result =
+                postOrder("{\"name\":\"Dana\",\"items\":[\"box\"],\"address\":{\"" + PERSONAL_NAME + "\":1}}");
+
+        isAnInvalidRequest(result);
+        assertThat(CapturedLogs.keyValues(theRefusalLine()))
+                .containsEntry("items", List.of("UNKNOWN_PROPERTY at a key within /address"));
+        noLineCarries(PERSONAL_NAME);
+        // The answer goes back to the sender, so it keeps the whole pointer.
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.errors[0].pointer")
+                .asString()
+                .isEqualTo("/address/" + PERSONAL_NAME);
+    }
+
+    @Test
+    void GivenADuplicateKey_WhenItIsRefused_ThenTheLogLineNamesItsObjectAndNotTheKey() {
+        MvcTestResult result = postOrder("{\"name\":\"Dana\",\"name\":\"Noa\",\"items\":[\"box\"]}");
+
+        isAnInvalidRequest(result);
+        assertThat(CapturedLogs.keyValues(theRefusalLine()))
+                .containsEntry("items", List.of("DUPLICATE_PROPERTY at a key within the body"));
+    }
+
+    @Test
     void GivenTomcatsRefusalOfAnUndecodableParameter_WhenAHandlerThrowsIt_Then400ForTheWholeRequestAndNoValueAnywhere()
             throws Exception {
         MvcTestResult result = mvc.get().uri(UNDECODABLE).exchange();

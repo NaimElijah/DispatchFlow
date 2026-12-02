@@ -5,6 +5,7 @@ bound trace ID would reach the next.
 """
 
 import logging
+import warnings
 from collections.abc import Iterator
 
 import pytest
@@ -26,6 +27,7 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         name: (list(logger.handlers), logger.propagate, logger.level)
         for name, logger in ((name, logging.getLogger(name)) for name in _UVICORN_LOGGERS)
     }
+    showwarning = warnings.showwarning
     test_client = logging.getLogger(_TEST_CLIENT_LOGGER)
     test_client_level = test_client.level
     test_client.setLevel(logging.WARNING)
@@ -43,5 +45,6 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         logger.handlers = handlers
         logger.propagate = propagate
         logger.setLevel(level)
+    warnings.showwarning = showwarning
     structlog.reset_defaults()
     structlog.contextvars.clear_contextvars()

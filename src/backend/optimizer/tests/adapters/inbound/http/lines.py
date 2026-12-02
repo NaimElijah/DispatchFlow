@@ -7,8 +7,15 @@ REQUEST_HANDLED = "Request handled"
 
 
 def json_lines(text: str) -> list[dict[str, Any]]:
-    """Parses every line of the captured text, failing the test on one that isn't JSON."""
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    """Parses every line of the captured text, failing the test on one that isn't strict JSON."""
+    return [
+        json.loads(line, parse_constant=_not_json) for line in text.splitlines() if line.strip()
+    ]
+
+
+def _not_json(constant: str) -> object:
+    # Python's json reads NaN and Infinity, which RFC 8259 and every strict parser refuse.
+    raise ValueError(f"{constant} is not JSON")
 
 
 def request_lines(text: str) -> list[dict[str, Any]]:

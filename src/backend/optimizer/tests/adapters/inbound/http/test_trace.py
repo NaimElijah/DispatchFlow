@@ -2,6 +2,7 @@ import logging
 import re
 
 import pytest
+import structlog
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -227,6 +228,21 @@ def test_given_an_endpoint_that_raises_when_uvicorn_logs_the_crash_then_its_line
     assert line["traceId"] == TRACE_ID
     assert line["log"] == {"level": "ERROR", "logger": "uvicorn.error"}
     assert line["error"]["type"] == "RuntimeError"
+
+
+def test_given_a_value_an_earlier_request_left_when_a_request_starts_then_its_line_drops_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = create_app()
+    # uvicorn's task copies the context its protocol's callback ran in, which can still hold what
+    # an earlier request bound.
+    structlog.contextvars.bind_contextvars(solveId="earlier")
+
+    call_as_uvicorn(app, UNMATCHED, [])
+
+    (line,) = request_lines(capsys.readouterr().out)
+    assert "solveId" not in line
+    assert _fresh(line["traceId"])
 
 
 def test_given_a_method_http_doesnt_define_when_logged_then_it_is_written_as_other(

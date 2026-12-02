@@ -15,6 +15,8 @@ from time import perf_counter_ns
 import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from dispatchflow_optimizer.adapters.inbound.logs import bind_trace_id
+
 _TRACEPARENT = b"traceparent"
 # Version 00's layout: version, trace-id, parent-id and flags, in lower-case hex.
 _VERSION_00_LAYOUT = re.compile(r"([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}")
@@ -98,8 +100,7 @@ class TraceMiddleware:
         values = [
             value.decode("latin-1") for name, value in scope["headers"] if name == _TRACEPARENT
         ]
-        structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(traceId=trace_id_of(values) or fresh_trace_id())
+        bind_trace_id(trace_id_of(values) or fresh_trace_id())
         started = perf_counter_ns()
         status: int | None = None
 
