@@ -77,10 +77,13 @@ Decided on 2 December 2026.
 4. **No service runs in root's group,** by number or by name, in `user:` or in `group_add`, whether
    or not it is under a profile.
 5. **A step another service waits on with `service_completed_successfully` names a numeric non-root
-   `"<uid>:<gid>"` user,** as a service under a profile does, since no live check reads it.
-   `migrate` is written `user: "10001:10001"`, the core image's user.
-6. **The file as written sets no user, group, capability, security option, device, namespace or
-   mount through a variable.**
+   `"<uid>:<gid>"` user and adds no group but by number,** as a service under a profile does,
+   since no live check reads it. `migrate` is written `user: "10001:10001"`: uid 10001 is the core
+   image's `dispatchflow` user, and gid 10001 a group the image doesn't name, where the running
+   core keeps the image's own system group. Nothing `migrate` reads is open to a group alone.
+6. **The file as written sets no user, group, privilege, capability, security option, device,
+   namespace, mount, build or watch rule through a variable,** so a developer's own `.env` can't
+   point one at root or outside the repository.
 7. **Every lifecycle hook and Compose Watch `exec` names a numeric non-root `"<uid>:<gid>"` user,
    and none runs privileged.** An `exec` counts when it holds a command. Compose writes one with no
    command into every watch rule of the resolved file.
@@ -102,11 +105,11 @@ holds the file to [ADR-019] and [ADR-140] decision 4.
 - **Hard:**
   - A harmless key, such as `working_dir` or `tmpfs`, needs a line in `SERVICE_KEYS_READ` before a
     service can use it.
-  - A second network, a mount from outside the repository or a writable one needs this ADR
+  - A second network, a mount from outside the repository or a writable bind needs this ADR
     reopened.
   - A hook can't simply inherit its service's user.
 - **Cost:**
-  - The checker's new rules and 135 new tests.
+  - The checker's new rules and 145 new tests.
   - One line of the real file: `migrate`'s user.
 - **Risk:**
   - **CI's Compose is unpinned.** CI's `infra` job runs whatever Compose its runner image ships,
@@ -119,7 +122,7 @@ holds the file to [ADR-019] and [ADR-140] decision 4.
     - logging drivers that send off the laptop;
     - a remote `include` or `extends`, which Compose resolves before the check reads the file;
     - postgres's health check, which runs as the image's root;
-    - an `image` or a build `target` given through a variable.
+    - an `image` given through a variable.
 
 ## Alternatives considered
 

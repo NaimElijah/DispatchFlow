@@ -185,9 +185,10 @@ RUNS_ONCE = "service_completed_successfully"
 LIFECYCLE_HOOKS = ("post_start", "pre_stop")
 WATCH_EXEC = "develop.watch exec"
 
-# The settings that decide a service's user, groups, powers, namespaces and mounts, which the file
-# as written must give outright: a developer's own infra/deploy/.env could set a variable in one to
-# root, privileged or the host's, though CI's throwaway values pass.
+# The settings that decide a service's user, groups, powers, namespaces and mounts, and what its
+# build and its watch rules read from the laptop, which the file as written must give outright: a
+# developer's own infra/deploy/.env could set a variable in one to root, privileged, the host's or
+# a folder outside the repository, though CI's throwaway values pass.
 SETTINGS_WITHOUT_VARIABLES = (
     "user",
     "group_add",
@@ -197,6 +198,8 @@ SETTINGS_WITHOUT_VARIABLES = (
     "devices",
     "security_opt",
     "volumes",
+    "build",
+    "develop",
     *HOST_NAMESPACES,
 )
 
@@ -604,7 +607,7 @@ def is_within(path: str, folder: str) -> bool:
 
 
 def is_inside_the_repository(source: str) -> bool:
-    """Whether a bind mount's source is the repository or lies below it, however it is spelled.
+    """Whether a path the stack reads from the laptop lies in the repository, however spelled.
 
     A path that reads as inside is then followed through its links, so a link committed in the
     repository can't point a mount outside it. Only such a path is, so that a path outside, such as
@@ -637,16 +640,18 @@ def bind_problems(configuration: Configuration) -> list[str]:
 
 
 def build_location_problems(configuration: Configuration) -> list[str]:
-    """Each build whose context isn't a folder of the repository, such as ~/.ssh or a URL.
+    """Each build whose context isn't a folder of the repository, such as ~/.ssh or a Git remote.
 
     A build's steps read its whole context, and a remote one can change after CI checked it.
+    Compose writes a local context as an absolute path and leaves a remote one as written, such as
+    git@github.com:org/repo.git, so a context that isn't absolute is remote.
     """
     problems = []
     for name, service in configuration["services"].items():
         context = (service.get("build") or {}).get("context")
         if context is None:
             continue
-        if "://" in str(context) or not is_inside_the_repository(str(context)):
+        if not os.path.isabs(str(context)) or not is_inside_the_repository(str(context)):
             problems.append(f"{name} builds from {context}, outside the repository")
     return problems
 
@@ -669,11 +674,12 @@ def watch_problems(configuration: Configuration) -> list[str]:
 
 
 def one_shot_problems(configuration: Configuration) -> list[str]:
-    """Each step another service waits on to finish that names no numeric non-root `<uid>:<gid>`.
+    """Each step another service waits on to finish that may run as root or in root's group.
 
-    Such a step, migrate among them, has exited before the live check reads any process, so the
-    file is all that holds it to ADR-019, as it is for a service under a profile. Run on the file as
-    written too, where a user given through a variable shows.
+    It must name a numeric non-root `<uid>:<gid>` and add no group but by number. Such a step,
+    migrate among them, has exited before the live check reads any process, so the file is all that
+    holds it to ADR-019, as it is for a service under a profile. Run on the file as written too,
+    where a user given through a variable shows.
     """
     run_once = {
         dependency
@@ -681,12 +687,20 @@ def one_shot_problems(configuration: Configuration) -> list[str]:
         for dependency, waits in (service.get("depends_on") or {}).items()
         if (waits or {}).get("condition") == RUNS_ONCE
     }
-    return [
-        f"{name} runs once, which no live check reads, but not as a numeric non-root `<uid>:<gid>`"
-        for name in sorted(run_once)
-        if name in configuration["services"]
-        and not is_numeric_non_root_pair(str(configuration["services"][name].get("user", "")))
-    ]
+    problems = []
+    for name in sorted(run_once & configuration["services"].keys()):
+        service = configuration["services"][name]
+        if not is_numeric_non_root_pair(str(service.get("user", ""))):
+            problems.append(
+                f"{name} runs once, which no live check reads, but not as a numeric non-root"
+                " `<uid>:<gid>`"
+            )
+        problems += [
+            f"{name} runs once but adds the group {group}, which isn't a number"
+            for group in added_groups_of(service)
+            if not is_number(group)
+        ]
+    return problems
 
 
 def volume_key_problems(configuration: Configuration) -> list[str]:
@@ -1223,7 +1237,8 @@ def additional_contexts(build: dict[str, Any]) -> dict[str, str]:
     """A build's named contexts, which Compose writes as a mapping or as ``name=path`` entries.
 
     BuildKit sends a named context whole: no ignore file filters it, so one that holds
-    infra/deploy/.env would carry every dev password into the build.
+    infra/deploy/.env would carry every dev password into the build. The build allow-list refuses
+    named contexts today (ADR-167); this stays so that allowing them again keeps .env out.
     """
     named = build.get("additional_contexts") or {}
     if isinstance(named, dict):

@@ -8,10 +8,14 @@ the rules against the real file and the running stack.
 from __future__ import annotations
 
 import signal
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+if sys.platform == "win32":
+    import _winapi
 
 import check_dev_stack as check
 
@@ -614,7 +618,7 @@ def adds_no_number(group: str) -> str:
         ("${OSRM_USER:-10001}", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
     ],
 )
-def test_given_a_profiled_service_with_no_numeric_non_root_user_when_checked_then_named(
+def test_given_a_profiled_service_with_no_numeric_non_root_user_then_it_is_named(
     user: str | None, expected: list[str]
 ) -> None:
     """A user with no group after a colon names that too: Docker may give it the root group."""
@@ -942,10 +946,11 @@ def test_given_a_link_in_the_repository_to_a_folder_outside_when_checked_then_it
     repository.mkdir()
     outside.mkdir()
     link = repository / "data"
-    try:
+    if sys.platform == "win32":
+        # A symbolic link needs a privilege on Windows, a junction doesn't; both point elsewhere.
+        _winapi.CreateJunction(str(outside), str(link))
+    else:
         link.symlink_to(outside, target_is_directory=True)
-    except OSError as refused:
-        pytest.skip(f"this host may not make a link: {refused}")
     monkeypatch.setattr(check, "REPOSITORY", repository)
     service = {
         "volumes": [
@@ -974,7 +979,13 @@ def test_given_a_bind_mount_a_container_may_write_when_checked_then_it_is_named(
 
 
 @pytest.mark.parametrize(
-    "context", [str(check.REPOSITORY.parent / "elsewhere"), "https://github.com/x/y.git#main"]
+    "context",
+    [
+        str(check.REPOSITORY.parent / "elsewhere"),
+        "https://github.com/x/y.git#main",
+        "git@github.com:org/repo.git#main",
+        "github.com/docker/compose",
+    ],
 )
 def test_given_a_build_context_outside_the_repository_when_checked_then_it_is_named(
     context: str,
@@ -1024,18 +1035,33 @@ def test_given_watch_rules_inside_the_repository_when_checked_then_none_is_named
     assert check.watch_problems(services(web={"develop": {"watch": rules}}, postgres={})) == []
 
 
-RUNS_ONCE = {"depends_on": {"migrate": {"condition": "service_completed_successfully"}}}
+CORE_WAITING_TO_FINISH = {
+    "depends_on": {"migrate": {"condition": "service_completed_successfully"}}
+}
 
 
 @pytest.mark.parametrize("user", [None, "10001", "0:0", "10001:0", "${MIGRATE_USER:-10001:10001}"])
-def test_given_a_step_another_waits_to_finish_not_as_a_numeric_pair_when_checked_then_named(
+def test_given_a_step_another_waits_to_finish_not_as_a_numeric_pair_then_it_is_named(
     user: str | None,
 ) -> None:
     """It has exited before the live check reads any process, as migrate has."""
     migrate = {} if user is None else {"user": user}
 
-    assert check.one_shot_problems(services(migrate=migrate, core=RUNS_ONCE)) == [
+    assert check.one_shot_problems(services(migrate=migrate, core=CORE_WAITING_TO_FINISH)) == [
         "migrate runs once, which no live check reads, but not as a numeric non-root `<uid>:<gid>`"
+    ]
+
+
+@pytest.mark.parametrize("group_add", [["wheel"], ["${MIGRATE_GROUP:-10002}"]])
+def test_given_a_step_another_waits_to_finish_adding_a_named_group_when_checked_then_it_is_named(
+    group_add: list[str],
+) -> None:
+    """A name resolves in the image's /etc/group, which may make it root's, as for a profiled
+    service."""
+    migrate = {"user": "10001:10001", "group_add": group_add}
+
+    assert check.one_shot_problems(services(migrate=migrate, core=CORE_WAITING_TO_FINISH)) == [
+        f"migrate runs once but adds the group {group_add[0]}, which isn't a number"
     ]
 
 
@@ -1049,7 +1075,7 @@ def test_given_steps_waited_on_healthy_or_as_a_numeric_pair_when_checked_then_no
             "user": "10001:10001",
             "depends_on": {"postgres": {"condition": "service_healthy"}},
         },
-        core=RUNS_ONCE,
+        core=CORE_WAITING_TO_FINISH,
     )
 
     assert check.one_shot_problems(configuration) == []
@@ -1109,6 +1135,12 @@ def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
         ("security_opt", ["${CORE_OPTION:-no-new-privileges:true}"]),
         ("devices", ["${CORE_DEVICE}"]),
         ("pid", "${CORE_PID:-}"),
+        ("ipc", "${CORE_IPC:-}"),
+        ("userns_mode", "${CORE_USERNS:-}"),
+        ("cgroup", "${CORE_CGROUP:-}"),
+        ("uts", "${CORE_UTS:-}"),
+        ("build", {"context": "${CORE_CONTEXT:-../..}"}),
+        ("develop", {"watch": [{"path": "${CORE_WATCHED:-./src}", "action": "sync"}]}),
     ],
 )
 def test_given_a_security_setting_through_a_variable_when_checked_then_it_is_named(
@@ -1369,12 +1401,17 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
                             "path": str(check.REPOSITORY / "x"),
                             "action": "sync",
                             "initial_sync": True,
-                        }
+                        },
+                        {"path": str(check.REPOSITORY.parent / "elsewhere"), "action": "sync"},
                     ]
                 },
                 **HARDENED,
             },
-            "seed": {"image": "alpine:3", **HARDENED},
+            "seed": {
+                "image": "alpine:3",
+                "build": {"context": "git@github.com:org/repo.git#main"},
+                **HARDENED,
+            },
             "migrate": {
                 "build": {"context": str(check.REPOSITORY), "dockerfile": "Dockerfile.missing"},
                 "depends_on": {
@@ -1480,6 +1517,8 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "web sets pre_start, which no rule here reads",
         "the volume postgres-data sets driver_opts, which no rule here reads",
         "postgres syncs",
+        "postgres watches",
+        "seed builds from git@github.com:org/repo.git#main, outside the repository",
         "seed runs once, which no live check reads",
         "core mounts /run/host-services/ssh-auth.sock writable",
         "core's build sets network, which no rule here reads",

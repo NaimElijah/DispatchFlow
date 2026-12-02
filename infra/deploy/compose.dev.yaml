@@ -146,8 +146,9 @@ services:
 
   # Applies the pending migrations as the owner, then exits; the core starts only after it succeeds
   # (ADR-041, ADR-145). `migrate` must be the first argument (ADR-146 decision 1). It has exited
-  # before the live check reads any process, so its user and group are written out: the image's
-  # dispatchflow user, 10001, in a group of that number (ADR-167).
+  # before the live check reads any process, so its user and group are written out: uid 10001, the
+  # image's dispatchflow user, in gid 10001, which the image names no group for; nothing it reads
+  # is open to a group alone (ADR-167).
   migrate:
     <<: *core-image
     user: "10001:10001"
