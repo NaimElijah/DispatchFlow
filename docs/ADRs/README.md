@@ -55,7 +55,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-165](ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md) | Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names | Accepted |
 | [ADR-166](ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) | Spring Modulith verifies the modules through named interfaces, and a kernel job retries the event registry | Accepted; amended by ADR-168 |
 | [ADR-168](ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md) | Every layer of a module keeps to the `spi` its arrows name, and the registry's job is tested as scheduled | Accepted |
-| [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted |
+| [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted; amended by ADR-171 |
+| [ADR-171](ADR-171-tomcats-and-springs-lines-that-quote-a-request-are-held-off-by-tested-levels.md) | Tomcat's and Spring's lines that quote a request are held off by levels of their own, each one tested | Accepted |
 | [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140 and ADR-161; amended by ADR-123, ADR-153 and ADR-160 |
 | [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
@@ -490,4 +491,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > stand-in. A converter's own failure, such as Jackson's type-definition error, now answers 500
 > through the contract's handler, and Spring MVC's quoting lines are held off by levels of their
 > own. It extends ADR-140 decision 5 and amends ADR-142 decision 5 and ADR-164 decision 3 (NFR-19).
+>
+> ADR-171, on 2026-12-02, holds off the lines a client could write at the default levels: Tomcat's
+> line for a cookie it can't parse, which quotes the cookie's name and value, and Spring's handler
+> of static files, which writes a path it refuses, such as one naming `META-INF`, at WARN. Tomcat's
+> loggers are held at INFO, as Spring MVC's are, so neither a raised root level nor Boot's
+> `trace=true` switches on what they write below it, every whole cookie header included. Boot's
+> mapping of static files stays, since it is what lets the access check answer an unknown `/api`
+> path with 401. Every level held for NFR-19 now has a test that reads it, and each held line a test
+> over a real Tomcat. It also corrects four points of ADR-170's wording, and so amends it.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
