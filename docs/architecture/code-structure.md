@@ -255,7 +255,8 @@ src/backend/core/
     architecture/                  the domain purity, shape and package rules, the application
                                    rules, the JPA mapping rules and the transaction rules
                                    (ArchUnit), Spring Modulith's verify() and its lists' check
-                                   (ModularityTest), and the error-code,
+                                   (ModularityTest), each module's one schema
+                                   (ModuleSchemasIT), and the error-code,
                                    event-name, refusal-test and application-refusal checks
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
