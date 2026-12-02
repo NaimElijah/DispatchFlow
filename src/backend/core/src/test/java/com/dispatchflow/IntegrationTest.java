@@ -33,8 +33,10 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>A test method may take Spring Modulith's {@code Scenario}, through which an event test
  * publishes or stimulates and waits for its outcome, never sleeping (ADR-166). {@code
  * EnableScenarios} only adds a parameter resolver, so the context stays the shared one. The
- * scenario runs its stimulus through the context's one {@code TransactionTemplate}, which Spring
- * Boot makes because the owner's pool has no transaction manager of its own.
+ * scenario's {@code publish} and its {@code stimulate} taking a {@code Runnable} or a {@code Supplier}
+ * run in a new transaction of the context's one {@code TransactionTemplate}, which Spring Boot makes
+ * because the owner's pool has no transaction manager of its own; {@code stimulate((tx, events) ->
+ * ...)} runs outside one, as a scheduled job or an incoming call does.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

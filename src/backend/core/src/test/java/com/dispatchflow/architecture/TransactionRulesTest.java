@@ -8,7 +8,11 @@ import com.dispatchflow.archfixture.theta.adapter.in.listen.AuditsThroughTheServ
 import com.dispatchflow.archfixture.theta.adapter.in.listen.HandsOnASuccess;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ListenerInATransaction;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ListensAsync;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.ListensUnderAnId;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.ListensUnderNoId;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ListensWithoutAsync;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.ModuleListenerUnderAnId;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.ModuleListenerUnderNoId;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.OpensATransaction;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.PlainListener;
 import com.dispatchflow.archfixture.theta.adapter.out.persistence.JakartaTransactionalLedgers;
@@ -413,6 +417,23 @@ class TransactionRulesTest {
     void GivenAListenerThatRunsSynchronouslyAfterTheCommit_WhenChecked_ThenItIsFlagged() {
         assertThat(flags(TransactionRules.everyListenerIsAsync(FIXTURE_ROOT), ListensWithoutAsync.class))
                 .isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {ListensUnderNoId.class, ModuleListenerUnderNoId.class})
+    void GivenAListenerUnderNoIdOfItsOwn_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
+        assertThat(flags(TransactionRules.everyListenerNamesAStableId(FIXTURE_ROOT), fixture))
+                .isTrue();
+    }
+
+    @Test
+    void GivenListenersThatNameTheirIds_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.everyListenerNamesAStableId(FIXTURE_ROOT),
+                        ListensUnderAnId.class,
+                        ModuleListenerUnderAnId.class,
+                        PlainListener.class))
+                .isFalse();
     }
 
     @Test

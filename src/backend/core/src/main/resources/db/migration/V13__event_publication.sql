@@ -10,6 +10,10 @@
 -- skipped. So it follows Modulith's conventions rather than ours: status and completion_attempts may
 -- be null, and nothing checks status's values. The core starts with Modulith's own schema
 -- initialization off, so this migration is the table's only source.
+--
+-- One constraint is ours, beyond Modulith's schema: the registry turns event_type back into the class
+-- it deserializes a stored event into, so a row may name only one of the core's own classes. A row
+-- written past the core, through app's credential, can then make Jackson build nothing else.
 
 CREATE SCHEMA events;
 
@@ -24,7 +28,8 @@ CREATE TABLE events.event_publication
   status                 TEXT,
   completion_attempts    INT,
   last_resubmission_date TIMESTAMP WITH TIME ZONE,
-  PRIMARY KEY (id)
+  PRIMARY KEY (id),
+  CONSTRAINT event_publication_event_type_ours CHECK (event_type LIKE 'com.dispatchflow.%')
 );
 CREATE INDEX event_publication_serialized_event_hash_idx ON events.event_publication USING hash(serialized_event);
 CREATE INDEX event_publication_by_completion_date_idx ON events.event_publication (completion_date);

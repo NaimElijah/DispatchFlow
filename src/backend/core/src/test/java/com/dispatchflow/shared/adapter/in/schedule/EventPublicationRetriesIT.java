@@ -12,13 +12,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.EventPublication.Status;
 import org.springframework.modulith.test.Scenario;
 
 /**
  * The job that keeps ADR-064's retries and retention, against a real PostgreSQL (ADR-166 decision
  * 9). The integration tests run with scheduling off, so each test calls the job as its schedule
- * would, and waits on the stored row, never a fixed time.
+ * would, outside any transaction, and waits on the stored row, never a fixed time.
  *
  * <p>Each test publishes a {@link RegistryProbe} with its own ID and reads only that probe's row.
  * The job works on every stored publication, so a row another test left may be resubmitted too;
@@ -29,8 +30,14 @@ class EventPublicationRetriesIT {
 
     private static final Duration WAIT = Duration.ofSeconds(30);
     private static final long KEY_PREFIX = 0x0190a5e2_7c3b_7e02L;
-    private static final Duration OLDER_THAN_THE_RETENTION = EventPublicationRetries.RETENTION.plusDays(1);
-    private static final Duration WELL_WITHIN_THE_RETENTION = Duration.ofDays(1);
+    // ADR-064's retention, written out rather than read from the job, so the test pins it; an hour
+    // either side keeps the database's clock and the JVM's, which the purge reads, apart.
+    private static final Duration SEVEN_DAYS = Duration.ofDays(7);
+    private static final Duration JUST_PAST_THE_RETENTION = SEVEN_DAYS.plusHours(1);
+    private static final Duration JUST_WITHIN_THE_RETENTION = SEVEN_DAYS.minusHours(1);
+    /** Spring Modulith's default resubmission batch, the window {@code FailedEventPublications} reads. */
+    private static final int MODULITH_DEFAULT_BATCH = 100;
+
     private static final int ALWAYS = Integer.MAX_VALUE;
 
     @Autowired
@@ -42,6 +49,9 @@ class EventPublicationRetriesIT {
     @Autowired
     private StoredPublications publications;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     @Test
     void GivenAListenerThatFailedOnce_WhenIncompletePublicationsAreResubmitted_ThenItIsDeliveredAgainAndMarkedComplete(
             Scenario scenario) {
@@ -49,7 +59,9 @@ class EventPublicationRetriesIT {
         listener.failTimes(probe, 1);
         failed(scenario, probe, 1);
 
-        scenario.stimulate(retries::resubmitFailed)
+        scenario.stimulate((tx, events) -> {
+                    retries.resubmitFailed();
+                })
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> publications.of(probe), stored -> hasStatus(stored, Status.COMPLETED))
                 .andVerify(stored ->
@@ -66,7 +78,9 @@ class EventPublicationRetriesIT {
 
         for (int resubmission = 1; resubmission <= EventPublicationRetries.MAX_RESUBMISSIONS; resubmission++) {
             int attempts = 1 + resubmission;
-            scenario.stimulate(retries::resubmitFailed)
+            scenario.stimulate((tx, events) -> {
+                        retries.resubmitFailed();
+                    })
                     .andWaitAtMost(WAIT)
                     .andWaitForStateChange(() -> publications.of(probe), stored -> isFailedAfter(stored, attempts))
                     .andVerify(stored ->
@@ -89,15 +103,51 @@ class EventPublicationRetriesIT {
         completed(scenario, recent);
         listener.failTimes(oldButFailed, ALWAYS);
         failed(scenario, oldButFailed, 1);
-        publications.backdateCompletion(old, OLDER_THAN_THE_RETENTION);
-        publications.backdateCompletion(recent, WELL_WITHIN_THE_RETENTION);
-        publications.backdatePublication(oldButFailed, OLDER_THAN_THE_RETENTION);
+        publications.backdateCompletion(old, JUST_PAST_THE_RETENTION);
+        publications.backdateCompletion(recent, JUST_WITHIN_THE_RETENTION);
+        publications.backdatePublication(oldButFailed, JUST_PAST_THE_RETENTION);
 
         retries.purgeCompleted();
 
         assertThat(publications.of(old)).isEmpty();
         assertThat(publications.of(recent)).isPresent();
         assertThat(publications.of(oldButFailed)).isPresent();
+    }
+
+    /**
+     * The reason the job filters every incomplete publication rather than using Modulith's batched
+     * {@code FailedEventPublications.resubmit}, which reads the oldest failed rows first and filters
+     * after (Modulith issue #1906): a batch of publications past the limit, all older, must not keep a
+     * newer failed one from being resubmitted. The old rows are written straight into the table.
+     */
+    @Test
+    void GivenMorePublicationsPastTheLimitThanABatch_WhenTheJobResubmits_ThenANewerFailedOneIsStillDelivered(
+            Scenario scenario) {
+        jdbc.sql("""
+                        INSERT INTO events.event_publication
+                            (id, listener_id, event_type, serialized_event, publication_date, status,
+                             completion_attempts)
+                        SELECT ('0190a5e2-7c3b-7e03-8000-' || lpad(n::text, 12, '0'))::uuid,
+                               'a listener no longer there', :type,
+                               '{"id":"0190a5e2-7c3b-7e03-8000-' || lpad(n::text, 12, '0') || '"}',
+                               now() - interval '1 day', 'FAILED', :attempts
+                        FROM generate_series(1, :rows) AS n
+                        """)
+                .param("type", RegistryProbe.class.getName())
+                .param("attempts", 1 + EventPublicationRetries.MAX_RESUBMISSIONS)
+                .param("rows", MODULITH_DEFAULT_BATCH)
+                .update();
+        UUID probe = key(6);
+        listener.failTimes(probe, 1);
+        failed(scenario, probe, 1);
+
+        scenario.stimulate((tx, events) -> {
+                    retries.resubmitFailed();
+                })
+                .andWaitAtMost(WAIT)
+                .andWaitForStateChange(() -> publications.of(probe), stored -> hasStatus(stored, Status.COMPLETED))
+                .andVerify(stored ->
+                        assertThat(stored.orElseThrow().completionAttempts()).isEqualTo(2));
     }
 
     /** Publishes a probe in a transaction of its own and waits for its listener to complete it. */

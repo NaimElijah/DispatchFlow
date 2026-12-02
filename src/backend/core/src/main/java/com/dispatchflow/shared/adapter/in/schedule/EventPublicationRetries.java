@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * fewer than {@link #MAX_RESUBMISSIONS} times, and every hour it deletes the completed publications
  * older than {@link #RETENTION}. A publication still running past the 2-minute staleness limit is
  * marked failed by Modulith's own monitor, and so comes here too; one past the limit waits for the
- * next restart, where Modulith republishes every incomplete publication.
+ * next restart, where Modulith republishes every incomplete publication not mid-resubmission.
  *
  * <p>It reads every incomplete publication and picks with {@link #RESUBMITTABLE}, rather than
  * {@code FailedEventPublications.resubmit}, which reads only the oldest failed ones before it

@@ -161,9 +161,9 @@ public class TestPersistenceConfiguration {
             @Nullable Instant completionDate) {}
 
     /**
-     * Reads a probe's publication from {@code events.event_publication} as {@code app}, so a test
-     * sees the stored state and the grants the migrations give (ADR-166). A probe's ID sits in its
-     * serialized event, which no other probe's carries.
+     * Reads a publication from {@code events.event_publication} as {@code app}, so a test sees the
+     * stored state and the grants the migrations give (ADR-166). An event is found by its type and an
+     * ID its serialized form carries, such as a probe's own ID or an aggregate's.
      */
     public static final class StoredPublications {
 
@@ -182,13 +182,24 @@ public class TestPersistenceConfiguration {
          * @return its row, or empty when none is stored
          */
         public Optional<StoredPublication> of(UUID probe) {
+            return of(RegistryProbe.class, probe);
+        }
+
+        /**
+         * The one publication of an event of the given type whose serialized form carries an ID.
+         *
+         * @param eventType the event's class, as the registry stores it
+         * @param id an ID only that event carries
+         * @return its row, or empty when none is stored
+         */
+        public Optional<StoredPublication> of(Class<?> eventType, UUID id) {
             return jdbc.sql("""
                             SELECT status, completion_attempts, publication_date, completion_date
                             FROM events.event_publication
                             WHERE event_type = :type AND serialized_event LIKE :probe
                             """)
-                    .param("type", PROBE_TYPE)
-                    .param("probe", "%" + probe + "%")
+                    .param("type", eventType.getName())
+                    .param("probe", "%" + id + "%")
                     .query((row, number) -> new StoredPublication(
                             Status.valueOf(row.getString("status")),
                             row.getInt("completion_attempts"),

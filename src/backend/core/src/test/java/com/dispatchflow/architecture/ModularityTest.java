@@ -3,6 +3,7 @@ package com.dispatchflow.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DispatchFlowApplication;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -11,8 +12,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 
 /**
@@ -29,7 +30,6 @@ class ModularityTest {
     private static final String ROOT = ProductionClasses.ROOT;
     private static final String KERNEL = "shared";
     private static final String WEB = "web";
-    private static final String REPORTING = "reporting";
     private static final String PACKAGE_INFO = ".package-info";
 
     private static final String API_PACKAGE = "application.api";
@@ -96,7 +96,7 @@ class ModularityTest {
      * rule 8).
      */
     private static Stream<String> allowedOf(String module, String target) {
-        if (module.equals(REPORTING)) {
+        if (module.equals(ApplicationRules.REPORTING)) {
             return ApplicationRules.REPORTING_SOURCES.contains(target)
                     ? contractIfPresent(target, EVENTS_PACKAGE)
                     : contractIfPresent(target, API_PACKAGE);
@@ -126,11 +126,18 @@ class ModularityTest {
     }
 
     private static Set<String> declaredOf(String module) throws ClassNotFoundException {
-        ApplicationModule annotation = packageInfoOf(module).getAnnotation(ApplicationModule.class);
+        org.springframework.modulith.ApplicationModule annotation =
+                packageInfoOf(module).getAnnotation(org.springframework.modulith.ApplicationModule.class);
         assertThat(annotation)
                 .as("%s's package-info carries @ApplicationModule", module)
                 .isNotNull();
-        return new TreeSet<>(Set.of(annotation.allowedDependencies()));
+        // An open module would leave Modulith's cycle detection and expose all its internals.
+        assertThat(annotation.type())
+                .as("%s is a closed module", module)
+                .isEqualTo(org.springframework.modulith.ApplicationModule.Type.CLOSED);
+        List<String> allowed = List.of(annotation.allowedDependencies());
+        assertThat(allowed).as("%s's allowed dependencies", module).doesNotHaveDuplicates();
+        return new TreeSet<>(allowed);
     }
 
     private static @Nullable String namedInterfaceOf(String packageBelowTheRoot) throws ClassNotFoundException {
@@ -138,9 +145,79 @@ class ModularityTest {
         return named == null ? null : String.join(",", named.value());
     }
 
+    /** What Spring Modulith must see: the graph's modules, the kernel and {@code web}. */
+    private static Set<String> expectedModules() {
+        Set<String> modules = new TreeSet<>(ApplicationRules.MODULE_GRAPH.keySet());
+        modules.add(KERNEL);
+        modules.add(WEB);
+        return modules;
+    }
+
+    /**
+     * Each named interface a module should publish, and the one package it covers: its contract
+     * packages, the kernel's published packages, and none for {@code web}.
+     */
+    private static Map<String, String> expectedInterfacesOf(String module) {
+        Map<String, String> interfaces = new TreeMap<>();
+        if (module.equals(KERNEL)) {
+            KERNEL_INTERFACES.forEach(name -> interfaces.put(name, ROOT + "." + KERNEL + "." + name));
+        } else if (!module.equals(WEB)) {
+            CONTRACT.forEach((contractPackage, name) -> {
+                if (hasContract(module, contractPackage)) {
+                    interfaces.put(name, ROOT + "." + module + "." + contractPackage);
+                }
+            });
+        }
+        return interfaces;
+    }
+
+    /** The packages a module's named interface draws its types from, as Modulith reads them. */
+    private static Map<String, Set<String>> publishedPackagesOf(ApplicationModule module) {
+        Map<String, Set<String>> published = new TreeMap<>();
+        module.getNamedInterfaces().stream()
+                .filter(named -> named.isNamed())
+                .forEach(named -> published.put(
+                        named.getName(),
+                        named.asJavaClasses()
+                                .map(type -> type.getPackageName())
+                                .collect(Collectors.toCollection(TreeSet::new))));
+        return published;
+    }
+
     @Test
     void GivenTheCore_WhenItsModulesAreVerified_ThenNoCycleAndOnlyExposedTypesAreUsed() {
-        ApplicationModules.of(DispatchFlowApplication.class).verify();
+        ApplicationModules modules = ApplicationModules.of(DispatchFlowApplication.class);
+
+        Set<String> detected = modules.stream()
+                .map(module -> module.getIdentifier().toString())
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        assertThat(detected).as("the modules Spring Modulith detects").isEqualTo(expectedModules());
+        modules.verify();
+    }
+
+    /**
+     * Modulith merges named interfaces that share a name, so a stray {@code @NamedInterface("api")}
+     * on another package, or on a type, would quietly publish its types; this reads Modulith's own
+     * model, which counts both.
+     */
+    @Test
+    void GivenTheModulesAsModulithSeesThem_WhenTheirNamedInterfacesAreRead_ThenEachCoversOnlyItsOwnPackage() {
+        Map<String, Map<String, Set<String>>> published = new TreeMap<>();
+        Map<String, Map<String, Set<String>>> allowed = new TreeMap<>();
+        ApplicationModules.of(DispatchFlowApplication.class).stream().forEach(module -> {
+            String name = module.getIdentifier().toString();
+            Map<String, Set<String>> packages = publishedPackagesOf(module);
+            published.put(name, packages);
+            Map<String, Set<String>> own = new TreeMap<>();
+            expectedInterfacesOf(name)
+                    .forEach((interfaceName, ownPackage) -> own.put(
+                            interfaceName,
+                            packages.getOrDefault(interfaceName, Set.of()).isEmpty() ? Set.of() : Set.of(ownPackage)));
+            allowed.put(name, own);
+        });
+
+        assertThat(published).isEqualTo(allowed);
     }
 
     @Test

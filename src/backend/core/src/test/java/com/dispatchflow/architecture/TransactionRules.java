@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMember;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -200,6 +202,41 @@ final class TransactionRules {
                     }
                 })
                 .because("ADR-129 decision 7: a listener has no transaction of its own");
+    }
+
+    /**
+     * Rule 11: every transactional event listener names a stable ID, on its {@code
+     * TransactionalEventListener} or on Spring Modulith's {@code ApplicationModuleListener}. The event
+     * publication registry stores each publication with its listener's ID, and Spring's default ID is
+     * the method's signature, so renaming the method or moving its class would leave every incomplete
+     * publication with no listener to deliver it to, and its retries spent on nothing (ADR-166). A
+     * listener whose ID changes ships a migration that rewrites its incomplete rows.
+     */
+    static ArchRule everyListenerNamesAStableId(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(new ArchCondition<JavaClass>("name a stable ID on each transactional event listener") {
+                    @Override
+                    public void check(JavaClass item, ConditionEvents events) {
+                        item.getMethods().stream()
+                                .filter(method -> carries(method, TransactionalEventListener.class))
+                                .filter(method -> !namesAnId(method))
+                                .forEach(method -> events.add(SimpleConditionEvent.violated(
+                                        method, method.getFullName() + " listens after a commit under no stable ID")));
+                    }
+                })
+                .because("ADR-166: the registry finds a publication's listener by the ID it stored");
+    }
+
+    /** Whether a listener names a non-blank ID on the annotation it carries. */
+    private static boolean namesAnId(JavaMethod method) {
+        return method.tryGetAnnotationOfType(TransactionalEventListener.class)
+                .map(TransactionalEventListener::id)
+                .or(() -> method.tryGetAnnotationOfType(ApplicationModuleListener.class)
+                        .map(ApplicationModuleListener::id))
+                .filter(id -> !id.isBlank())
+                .isPresent();
     }
 
     /**
