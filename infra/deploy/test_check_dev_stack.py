@@ -781,13 +781,81 @@ def test_given_a_service_key_no_rule_reads_when_checked_then_it_is_named(
     ]
 
 
+# The keys the real file's services hold as Compose 5.8.1 resolves it, entrypoint and networks
+# written in by Compose itself, and those a rule judges.
+KEYS_OF_THE_REAL_FILE = [
+    "build",
+    "cap_drop",
+    "command",
+    "depends_on",
+    "develop",
+    "entrypoint",
+    "environment",
+    "healthcheck",
+    "image",
+    "init",
+    "logging",
+    "networks",
+    "ports",
+    "profiles",
+    "restart",
+    "security_opt",
+    "user",
+    "volumes",
+]
+KEYS_A_RULE_JUDGES = [
+    "cap_add",
+    "devices",
+    "env_file",
+    "group_add",
+    "post_start",
+    "pre_stop",
+    "privileged",
+    "volumes_from",
+    *check.HOST_NAMESPACES,
+]
+
+
 def test_given_the_keys_the_file_uses_and_the_rules_judge_when_checked_then_none_is_named() -> None:
-    service = {key: None for key in check.SERVICE_KEYS_READ}
+    service = {key: None for key in KEYS_OF_THE_REAL_FILE + KEYS_A_RULE_JUDGES}
 
     assert check.service_key_problems(services(web=service)) == []
 
 
-@pytest.mark.parametrize("key", ["privileged", "entitlements", "network", "ssh"])
+@pytest.mark.parametrize(
+    ("key", "value"), [("driver", "local"), ("driver_opts", {"type": "none", "o": "bind"})]
+)
+def test_given_a_volume_set_past_its_name_when_checked_then_it_is_named(
+    key: str, value: Any
+) -> None:
+    """The local driver's options can make a named volume a bind of any host path, which the bind
+    rule, reading only binds, would never see."""
+    configuration = {
+        **services(postgres={}),
+        "volumes": {"postgres-data": {"name": "x", key: value}},
+    }
+
+    assert check.volume_key_problems(configuration) == [
+        f"the volume postgres-data sets {key}, which no rule here reads"
+    ]
+
+
+@pytest.mark.parametrize(
+    "volumes", [None, {"postgres-data": {"name": "dispatchflow_postgres-data"}}, {"cache": None}]
+)
+def test_given_volumes_named_alone_when_checked_then_none_is_named(
+    volumes: dict[str, Any] | None,
+) -> None:
+    configuration = services(postgres={})
+    if volumes is not None:
+        configuration["volumes"] = volumes
+
+    assert check.volume_key_problems(configuration) == []
+
+
+@pytest.mark.parametrize(
+    "key", ["privileged", "entitlements", "network", "ssh", "additional_contexts"]
+)
 def test_given_a_build_key_no_rule_reads_when_checked_then_it_is_named(key: str) -> None:
     """Each would grant the build's steps the host's network, privilege or the SSH agent."""
     service = {"build": {"context": ".", key: True}}
@@ -798,7 +866,7 @@ def test_given_a_build_key_no_rule_reads_when_checked_then_it_is_named(key: str)
 
 
 def test_given_a_build_of_the_keys_the_rules_read_when_checked_then_none_is_named() -> None:
-    build = {"context": ".", "dockerfile": "Dockerfile", "target": "run", "additional_contexts": {}}
+    build = {"context": ".", "dockerfile": "Dockerfile", "target": "run"}
 
     assert check.build_key_problems(services(core={"build": build}, postgres={})) == []
 
@@ -858,19 +926,141 @@ def test_given_a_bind_mount_from_outside_the_repository_when_checked_then_it_is_
 ) -> None:
     """Docker's socket spelled another way, the SSH agent or the host's /proc, which no rule that
     names a path can foresee, and a folder whose name only starts like the repository's."""
-    service = {"volumes": [{"type": "bind", "source": source, "target": "/mnt"}]}
+    service = {"volumes": [{"type": "bind", "source": source, "target": "/mnt", "read_only": True}]}
 
     assert check.bind_problems(services(web=service)) == [
         f"web mounts {source}, outside the repository"
     ]
 
 
+def test_given_a_link_in_the_repository_to_a_folder_outside_when_checked_then_it_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A link committed in the repository reads as inside it, so the rule follows it."""
+    repository = tmp_path / "repository"
+    outside = tmp_path / "outside"
+    repository.mkdir()
+    outside.mkdir()
+    link = repository / "data"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError as refused:
+        pytest.skip(f"this host may not make a link: {refused}")
+    monkeypatch.setattr(check, "REPOSITORY", repository)
+    service = {
+        "volumes": [
+            {"type": "bind", "source": str(link / "tiles"), "target": "/srv", "read_only": True}
+        ]
+    }
+
+    assert check.bind_problems(services(web=service)) == [
+        f"web mounts {link / 'tiles'}, outside the repository"
+    ]
+
+
+@pytest.mark.parametrize("read_only", [None, False])
+def test_given_a_bind_mount_a_container_may_write_when_checked_then_it_is_named(
+    read_only: bool | None,
+) -> None:
+    """A container that writes the repository could change .git/hooks, which the host then runs."""
+    source = str(check.REPOSITORY / ".git")
+    volume: dict[str, Any] = {"type": "bind", "source": source, "target": "/git"}
+    if read_only is not None:
+        volume["read_only"] = read_only
+
+    assert check.bind_problems(services(web={"volumes": [volume]})) == [
+        f"web mounts {source} writable"
+    ]
+
+
+@pytest.mark.parametrize(
+    "context", [str(check.REPOSITORY.parent / "elsewhere"), "https://github.com/x/y.git#main"]
+)
+def test_given_a_build_context_outside_the_repository_when_checked_then_it_is_named(
+    context: str,
+) -> None:
+    """A build reads its whole context, and a remote one can change after CI checked it."""
+    assert check.build_location_problems(services(core={"build": {"context": context}})) == [
+        f"core builds from {context}, outside the repository"
+    ]
+
+
+def test_given_build_contexts_in_the_repository_when_checked_then_none_is_named() -> None:
+    configuration = services(
+        core={"build": {"context": str(check.REPOSITORY)}},
+        web={"build": {"context": str(check.REPOSITORY / "src" / "frontend")}},
+        postgres={"image": "postgres:18.7"},
+    )
+
+    assert check.build_location_problems(configuration) == []
+
+
+@pytest.mark.parametrize("path", [str(check.REPOSITORY.parent / "elsewhere"), "/root/.ssh"])
+def test_given_a_watch_rule_outside_the_repository_when_checked_then_it_is_named(path: str) -> None:
+    """A rule copies what it watches into the container."""
+    service = {"develop": {"watch": [{"path": path, "action": "sync", "target": "/w"}]}}
+
+    assert check.watch_problems(services(web=service)) == [
+        f"web watches {path}, outside the repository"
+    ]
+
+
+def test_given_a_watch_rule_with_initial_sync_when_checked_then_it_is_named() -> None:
+    """It copies even what its ignore rules leave out (ADR-152)."""
+    path = str(check.REPOSITORY / "src")
+    rule = {"path": path, "action": "sync", "target": "/w", "initial_sync": True}
+
+    assert check.watch_problems(services(web={"develop": {"watch": [rule]}})) == [
+        f"web syncs {path} with initial_sync"
+    ]
+
+
+def test_given_watch_rules_inside_the_repository_when_checked_then_none_is_named() -> None:
+    rules = [
+        {"path": str(check.REPOSITORY / "src"), "action": "sync", "target": "/w"},
+        {"path": str(check.REPOSITORY / "uv.lock"), "action": "rebuild"},
+    ]
+
+    assert check.watch_problems(services(web={"develop": {"watch": rules}}, postgres={})) == []
+
+
+RUNS_ONCE = {"depends_on": {"migrate": {"condition": "service_completed_successfully"}}}
+
+
+@pytest.mark.parametrize("user", [None, "10001", "0:0", "10001:0", "${MIGRATE_USER:-10001:10001}"])
+def test_given_a_step_another_waits_to_finish_not_as_a_numeric_pair_when_checked_then_named(
+    user: str | None,
+) -> None:
+    """It has exited before the live check reads any process, as migrate has."""
+    migrate = {} if user is None else {"user": user}
+
+    assert check.one_shot_problems(services(migrate=migrate, core=RUNS_ONCE)) == [
+        "migrate runs once, which no live check reads, but not as a numeric non-root `<uid>:<gid>`"
+    ]
+
+
+def test_given_steps_waited_on_healthy_or_as_a_numeric_pair_when_checked_then_none_is_named() -> (
+    None
+):
+    """A service waited on until healthy keeps running, so the live check reads it."""
+    configuration = services(
+        postgres={},
+        migrate={
+            "user": "10001:10001",
+            "depends_on": {"postgres": {"condition": "service_healthy"}},
+        },
+        core=RUNS_ONCE,
+    )
+
+    assert check.one_shot_problems(configuration) == []
+
+
 def test_given_bind_mounts_inside_the_repository_when_checked_then_none_is_named() -> None:
     """The stack's own mounts, its ignored data folder among them, and named volumes."""
     volumes = [
-        {"type": "bind", "source": str(check.DEPLOY / "postgres" / "initdb"), "target": "/i"},
-        {"type": "bind", "source": str(check.REPOSITORY / "data" / "tiles"), "target": "/srv"},
-        {"type": "bind", "source": str(check.REPOSITORY), "target": "/repository"},
+        {"type": "bind", "source": str(check.DEPLOY / "postgres" / "initdb"), "read_only": True},
+        {"type": "bind", "source": str(check.REPOSITORY / "data" / "tiles"), "read_only": True},
+        {"type": "bind", "source": str(check.REPOSITORY), "read_only": True},
         {"type": "volume", "source": "postgres-data", "target": "/var/lib/postgresql"},
     ]
 
@@ -915,6 +1105,10 @@ def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
         ("cap_add", ["${CORE_CAPABILITY:-CHOWN}"]),
         ("network_mode", "${CORE_NETWORK:-bridge}"),
         ("volumes", [{"type": "bind", "source": "${CORE_FOLDER}", "target": "/x"}]),
+        ("cap_drop", ["${CORE_DROP:-ALL}"]),
+        ("security_opt", ["${CORE_OPTION:-no-new-privileges:true}"]),
+        ("devices", ["${CORE_DEVICE}"]),
+        ("pid", "${CORE_PID:-}"),
     ],
 )
 def test_given_a_security_setting_through_a_variable_when_checked_then_it_is_named(
@@ -1166,10 +1360,27 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
     throwaway = "0wnerpa55"
     resolved = {
         "services": {
-            "postgres": {"image": "postgres:18.6", "command": ["postgres"], **HARDENED},
+            "postgres": {
+                "image": "postgres:18.6",
+                "command": ["postgres"],
+                "develop": {
+                    "watch": [
+                        {
+                            "path": str(check.REPOSITORY / "x"),
+                            "action": "sync",
+                            "initial_sync": True,
+                        }
+                    ]
+                },
+                **HARDENED,
+            },
+            "seed": {"image": "alpine:3", **HARDENED},
             "migrate": {
                 "build": {"context": str(check.REPOSITORY), "dockerfile": "Dockerfile.missing"},
-                "depends_on": {"postgres": {"condition": "service_healthy"}},
+                "depends_on": {
+                    "postgres": {"condition": "service_healthy"},
+                    "seed": {"condition": "service_completed_successfully"},
+                },
                 "volumes": [{"type": "volume", "target": "/cache", "volume": {}}],
                 "post_start": [{"command": ["id"], "user": "0"}],
                 "user": "10001:0",
@@ -1200,7 +1411,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
             },
         },
         "secrets": {"owner": {"environment": "DISPATCHFLOW_OWNER_PASSWORD"}},
-        "volumes": {"postgres-data": {}, "osrm-data": {}},
+        "volumes": {"postgres-data": {"driver_opts": {"o": "bind"}}, "osrm-data": {}},
         "networks": {"default": {"name": "dispatchflow_default"}, "hostnet": {"name": "host"}},
         "jobs": {"osrm-prepare": {"image": "osrm/osrm-backend", "triggers": {"manual": True}}},
     }
@@ -1267,6 +1478,10 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "web runs a pre_stop hook not as a numeric non-root",
         "core sets use_api_socket, which no rule here reads",
         "web sets pre_start, which no rule here reads",
+        "the volume postgres-data sets driver_opts, which no rule here reads",
+        "postgres syncs",
+        "seed runs once, which no live check reads",
+        "core mounts /run/host-services/ssh-auth.sock writable",
         "core's build sets network, which no rule here reads",
         "the file declares the network hostnet",
         "core mounts /run/host-services/ssh-auth.sock, outside the repository",
@@ -1370,10 +1585,14 @@ OTHERS = "10001\t10001\t10001\t10001"
 @pytest.mark.parametrize(
     ("uid", "gid", "groups", "expected"),
     [
+        ("0\t10001\t10001\t10001", OTHERS, "", [AS_ROOT]),
         ("10001\t0\t10001\t10001", OTHERS, "", [AS_ROOT]),
-        ("0\t10001\t0\t10001", OTHERS, "", [AS_ROOT]),
-        (OTHERS, "10001\t0\t10001\t10001", "", [IN_THE_ROOT_GROUP_LIVE]),
+        ("10001\t10001\t0\t10001", OTHERS, "", [AS_ROOT]),
+        ("10001\t10001\t10001\t0", OTHERS, "", [AS_ROOT]),
         (OTHERS, "0\t10001\t10001\t10001", "", [IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, "10001\t0\t10001\t10001", "", [IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, "10001\t10001\t0\t10001", "", [IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, "10001\t10001\t10001\t0", "", [IN_THE_ROOT_GROUP_LIVE]),
         (OTHERS, OTHERS, "70 0", [IN_THE_ROOT_GROUP_LIVE]),
         (OTHERS, OTHERS, "00", [IN_THE_ROOT_GROUP_LIVE]),
         ("0\t0\t0\t0", "0\t0\t0\t0", "0", [AS_ROOT, IN_THE_ROOT_GROUP_LIVE]),

@@ -3,18 +3,22 @@
 The static checks read the file as Compose resolves it, with every profile, .env.example's keys and
 a throwaway value for each secret, never a developer's own infra/deploy/.env or exported settings:
 
-- the file, each service and each build set no key but those a rule reads (ADR-167): a Compose
-  job, a pre_start init container, use_api_socket or a provider, which Compose 5.8 adds and could
-  run as root or on the host, fails, and so does any key Compose adds later; the stack uses only
-  Compose's default network, set by its name and addresses alone;
+- the file, each service, each build and each volume set no key but those a rule reads (ADR-167):
+  a Compose job, a pre_start init container, use_api_socket, a provider or a volume's driver_opts,
+  which Compose 5.8.1 accepts and which could run as root or reach the host, fails, and so does any
+  key Compose adds later; the stack uses only Compose's default network, set by its name and
+  addresses alone, and reads nothing from the laptop outside the repository: each bind, read-only,
+  each build's context and each watch rule's path, none of which sets initial_sync;
 - every published port binds 127.0.0.1, written so rather than through a variable, and no service
   shares a namespace of the host or of another container, runs privileged or with a security
   option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
   or mounts Docker's socket, infra/deploy/.env or anything outside the repository, so the stand-in
   session answers nobody off the laptop (ADR-019, ADR-140 decision 4); the file as written sets
-  none of these through a variable, which a developer's own infra/deploy/.env could change;
-- each lifecycle hook and Compose Watch exec names a numeric non-root `"<uid>:<gid>"` user and runs
-  unprivileged, since the live checks read only each main process's user;
+  none of these, nor the capabilities it drops, through a variable, which a developer's own
+  infra/deploy/.env could change;
+- each lifecycle hook and Compose Watch exec, and each step another service waits on to finish,
+  names a numeric non-root `"<uid>:<gid>"` user, and no hook runs privileged, since the live checks
+  read only each running main process's user;
 - every service gains no privilege, and each one built from our own images drops every capability;
 - each service holds only its own secrets, and no service reads an env file or a Compose secret or
   config, which the holder rule can't follow: the core never sees the owner's password (ADR-041,
@@ -121,16 +125,17 @@ DEV_PROFILES = frozenset({"data"})
 
 # The top-level keys the file may hold, each read by a rule: the holder rule refuses Compose
 # secrets and configs, and the network rule holds the stack to Compose's default network. Any
-# other, such as Compose 5.8's jobs, could start a container no rule reads, save an extension
+# other, such as Compose's jobs, could start a container no rule reads, save an extension
 # field, which only feeds the file's anchors. The checks fail closed on a key Compose adds later.
 TOP_LEVEL_KEYS_READ = frozenset({"name", "services", "networks", "volumes", "secrets", "configs"})
 EXTENSION_PREFIX = "x-"
 
-# The keys a service may set: those the file uses, and those a rule judges, so that it names what
-# is wrong with them. Any other, such as Compose 5.8's pre_start init containers, use_api_socket or
-# provider, could start a container, hand one the Docker API or run a program on the host, past
-# every rule. The same holds for a build's keys, one of which could grant its steps the host's
-# network.
+# The keys a service may set: those the file uses, those Compose writes into every service of the
+# resolved file (entrypoint, networks), and those a rule judges, so that it names what is wrong
+# with them. Any other, such as Compose's pre_start init containers, use_api_socket or provider,
+# could start a container, hand one the Docker API or run a program on the host, past every rule.
+# The same holds for a build's keys, one of which could grant its steps the host's network, and for
+# a volume's, whose driver_opts could bind a path of the host.
 SERVICE_KEYS_READ = frozenset(
     {
         "build",
@@ -158,16 +163,22 @@ SERVICE_KEYS_READ = frozenset(
         "security_opt",
         "user",
         "volumes",
+        "volumes_from",
         *HOST_NAMESPACES,
     }
 )
-BUILD_KEYS_READ = frozenset({"context", "dockerfile", "target", "additional_contexts"})
+BUILD_KEYS_READ = frozenset({"context", "dockerfile", "target"})
+VOLUME_KEYS_READ = frozenset({"name", "external"})
 
 # The one network the stack uses, Compose's default, and what it may set: its name and its
 # addresses. Another network, an external one or another driver could put a service on the host's
 # network or the laptop's, past the 127.0.0.1 rule (ADR-140 decision 4).
 DEFAULT_NETWORK = "default"
 DEFAULT_NETWORK_KEYS = frozenset({"name", "ipam"})
+
+# The condition under which a service waits for a step that runs once and exits, which the live
+# check, reading only running containers, never sees.
+RUNS_ONCE = "service_completed_successfully"
 
 # The commands a service runs in its container beside its main process, each with a user and a
 # privileged flag of its own: its lifecycle hooks, and the exec of a Compose Watch rule.
@@ -182,6 +193,7 @@ SETTINGS_WITHOUT_VARIABLES = (
     "group_add",
     "privileged",
     "cap_add",
+    "cap_drop",
     "devices",
     "security_opt",
     "volumes",
@@ -487,8 +499,14 @@ def static_problems(
         *service_key_problems(resolved),
         *service_key_problems(written),
         *build_key_problems(resolved),
+        *volume_key_problems(resolved),
+        *volume_key_problems(written),
         *network_problems(resolved),
         *bind_problems(resolved),
+        *build_location_problems(resolved),
+        *watch_problems(resolved),
+        *one_shot_problems(resolved),
+        *one_shot_problems(written),
         *root_group_problems(resolved),
         *variable_problems(written),
         *hook_problems(resolved),
@@ -515,7 +533,7 @@ def static_problems(
 
 
 def top_level_problems(configuration: Configuration) -> list[str]:
-    """Each top-level key no rule reads, such as Compose 5.8's jobs.
+    """Each top-level key no rule reads, such as Compose's jobs.
 
     Every rule reads the services, so a key beside them that starts a container of its own would
     escape them all: Compose runs a job on a `docker compose run` or on a schedule, and the live
@@ -530,7 +548,7 @@ def top_level_problems(configuration: Configuration) -> list[str]:
 
 
 def service_key_problems(configuration: Configuration) -> list[str]:
-    """Each key a service sets that no rule reads, such as Compose 5.8's pre_start init containers.
+    """Each key a service sets that no rule reads, such as Compose's pre_start init containers.
 
     The rules name what is wrong with a key they know; one they don't, such as use_api_socket,
     which hands the container the Docker API, or provider, which runs a program on the host, would
@@ -579,25 +597,109 @@ def network_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
+def is_within(path: str, folder: str) -> bool:
+    """Whether an absolute path is the folder or lies below it, its case read as the OS reads it."""
+    path, folder = os.path.normcase(path), os.path.normcase(folder)
+    return path == folder or path.startswith(folder + os.sep)
+
+
 def is_inside_the_repository(source: str) -> bool:
-    """Whether a bind mount's source is the repository or lies below it, however it is spelled."""
-    mounted = os.path.normcase(os.path.abspath(source))
-    repository = os.path.normcase(str(REPOSITORY))
-    return mounted == repository or mounted.startswith(repository + os.sep)
+    """Whether a bind mount's source is the repository or lies below it, however it is spelled.
+
+    A path that reads as inside is then followed through its links, so a link committed in the
+    repository can't point a mount outside it. Only such a path is, so that a path outside, such as
+    //var/run/docker.sock, is never looked up on the network.
+    """
+    return is_within(os.path.abspath(source), os.path.abspath(REPOSITORY)) and is_within(
+        os.path.realpath(source), os.path.realpath(REPOSITORY)
+    )
 
 
 def bind_problems(configuration: Configuration) -> list[str]:
-    """Each bind mount whose source lies outside the repository.
+    """Each bind mount whose source lies outside the repository, or that a container may write.
 
-    Every file the stack mounts is in the repository, its ignored data/ folder among them. A path
-    outside it could be Docker's socket spelled another way, such as //var/run/docker.sock, the
-    developer's SSH agent, or the host's /proc, which the rules that name a path can't foresee.
+    Every file the stack mounts is in the repository, its ignored data/ folder among them, and
+    read-only. A path outside it could be Docker's socket spelled another way, such as
+    //var/run/docker.sock, the developer's SSH agent, or the host's /proc, which the rules that name
+    a path can't foresee; a writable one could change .git/hooks, which the host then runs.
+    """
+    problems = []
+    for name, service in configuration["services"].items():
+        for volume in service.get("volumes", []):
+            if volume.get("type") != "bind":
+                continue
+            source = str(volume.get("source"))
+            if not is_inside_the_repository(source):
+                problems.append(f"{name} mounts {source}, outside the repository")
+            if volume.get("read_only") is not True:
+                problems.append(f"{name} mounts {source} writable")
+    return problems
+
+
+def build_location_problems(configuration: Configuration) -> list[str]:
+    """Each build whose context isn't a folder of the repository, such as ~/.ssh or a URL.
+
+    A build's steps read its whole context, and a remote one can change after CI checked it.
+    """
+    problems = []
+    for name, service in configuration["services"].items():
+        context = (service.get("build") or {}).get("context")
+        if context is None:
+            continue
+        if "://" in str(context) or not is_inside_the_repository(str(context)):
+            problems.append(f"{name} builds from {context}, outside the repository")
+    return problems
+
+
+def watch_problems(configuration: Configuration) -> list[str]:
+    """Each Compose Watch rule that reads outside the repository, or syncs as the stack starts.
+
+    A rule copies what it watches into the container; initial_sync copies even what its ignore
+    rules leave out, the reason no sync sets it (ADR-152).
+    """
+    problems = []
+    for name, service in configuration["services"].items():
+        for rule in (service.get("develop") or {}).get("watch") or []:
+            path = str(rule.get("path"))
+            if not is_inside_the_repository(path):
+                problems.append(f"{name} watches {path}, outside the repository")
+            if rule.get("initial_sync"):
+                problems.append(f"{name} syncs {path} with initial_sync")
+    return problems
+
+
+def one_shot_problems(configuration: Configuration) -> list[str]:
+    """Each step another service waits on to finish that names no numeric non-root `<uid>:<gid>`.
+
+    Such a step, migrate among them, has exited before the live check reads any process, so the
+    file is all that holds it to ADR-019, as it is for a service under a profile. Run on the file as
+    written too, where a user given through a variable shows.
+    """
+    run_once = {
+        dependency
+        for service in configuration["services"].values()
+        for dependency, waits in (service.get("depends_on") or {}).items()
+        if (waits or {}).get("condition") == RUNS_ONCE
+    }
+    return [
+        f"{name} runs once, which no live check reads, but not as a numeric non-root `<uid>:<gid>`"
+        for name in sorted(run_once)
+        if name in configuration["services"]
+        and not is_numeric_non_root_pair(str(configuration["services"][name].get("user", "")))
+    ]
+
+
+def volume_key_problems(configuration: Configuration) -> list[str]:
+    """Each key a top-level volume sets beyond its name and whether it is external.
+
+    A driver, or the local driver's driver_opts, could make a named volume a bind of any path on
+    the host, Docker's socket's folder among them, past the bind rule, which reads only binds.
     """
     return [
-        f"{name} mounts {volume.get('source')}, outside the repository"
-        for name, service in configuration["services"].items()
-        for volume in service.get("volumes", [])
-        if volume.get("type") == "bind" and not is_inside_the_repository(str(volume.get("source")))
+        f"the volume {volume} sets {key}, which no rule here reads"
+        for volume, settings in (configuration.get("volumes") or {}).items()
+        for key in settings or {}
+        if key not in VOLUME_KEYS_READ
     ]
 
 

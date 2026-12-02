@@ -449,12 +449,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > still takes a migration.
 >
 > ADR-167, on 2026-12-02, closes what an audit after #311 found in the stack's check, measured
-> with Docker Compose v5.8.1. The check now allows only the keys a rule reads, of the file, of a
-> service and of a build, so a `jobs:` entry, a `pre_start` init container, `use_api_socket` or a
-> provider fails by name, and so does a key Compose adds later. The stack keeps to Compose's
-> default network, mounts nothing from outside the repository, and sets no user, group, power or
-> mount through a variable. Every lifecycle hook and Compose Watch `exec` names a numeric non-root
-> `"<uid>:<gid>"`, no service runs in root's group, and the live check reads all four of a main
-> process's user and group ids. A step that prepares data runs in `just data`. It extends ADR-152
-> and ADR-156.
+> with Docker Compose v5.8.1. The check now allows only the keys a rule reads, of the file, a
+> service, a build and a volume, so a `jobs:` entry, a `pre_start` init container, `use_api_socket`,
+> a provider or a volume's `driver_opts` fails by name, and so does a key Compose adds later. The
+> stack keeps to Compose's default network, reads nothing from outside the repository, mounts
+> nothing writable, and sets no user, group, power or mount through a variable. Every hook and
+> every step another service waits on names a numeric non-root `"<uid>:<gid>"`, so `migrate` now
+> does, no service runs in root's group, and the live check reads all four of a main process's
+> user and group ids. A step that prepares data runs in `just data`. It extends ADR-152 and
+> ADR-156.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
