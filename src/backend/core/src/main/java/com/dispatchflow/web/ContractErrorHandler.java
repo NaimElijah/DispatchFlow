@@ -60,10 +60,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *
  * <p>It runs before the kernel's handler ({@link HandlerOrder#CONTRACT}), so a converter's
  * exception that wraps a refusal still answers 400. A 400 or a 413 is logged at WARN with its codes
- * and where each failed (a cut pointer, a parameter or the whole request), the first {@link
- * Problems#MAX_ITEMS} of them and their count; a 503 at WARN; a
- * 401, 404, 405, 406 or 415 at INFO; and a 500 at ERROR. A refusal's line never carries a value nor the
- * exception's message.
+ * and where each failed (a cut pointer, a parameter, the whole request, or for a key the client typed,
+ * the object holding it), the first {@link Problems#MAX_ITEMS} of them and their count; a 503 at
+ * WARN; a 401, 404, 405, 406 or 415 at INFO; and a 500 at ERROR. A refusal's line never carries a
+ * value, a key the client typed or the exception's message.
  *
  * <p>A changing call it refuses before its handler runs leaves one refused audit record, with the
  * answer's code and no records, written once every transaction of the call has ended (NFR-23,
