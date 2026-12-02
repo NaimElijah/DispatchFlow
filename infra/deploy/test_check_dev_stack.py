@@ -734,10 +734,10 @@ def test_given_a_service_under_no_profile_when_profiled_services_are_checked_the
     assert check.profiled_service_problems(services(postgres=service)) == []
 
 
-@pytest.mark.parametrize("key", ["jobs", "models", "include"])
+@pytest.mark.parametrize("key", ["jobs", "models"])
 def test_given_a_top_level_key_no_rule_reads_when_checked_then_it_is_named(key: str) -> None:
-    """Compose 5.8 starts a job's container only on an explicit `run`, so no live check starts one,
-    and every rule reads services alone: a job could run as root and privileged unchecked."""
+    """Compose 5.8 runs a job on a `run` or on a schedule, which no live check makes, and every
+    rule reads services alone: a job could run as root and privileged unchecked."""
     configuration = {**services(core={}), key: {"prepare": {"image": "osrm/osrm-backend"}}}
 
     assert check.top_level_problems(configuration) == [
@@ -760,55 +760,291 @@ def test_given_the_keys_the_rules_read_and_extensions_when_checked_then_none_is_
     assert check.top_level_problems(configuration) == []
 
 
-def hook_of(kind: str, hook: dict[str, Any]) -> dict[str, Any]:
-    """A service running the given hook: a lifecycle hook, or a Compose Watch rule's exec."""
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("pre_start", [{"image": "busybox", "command": ["id"]}]),
+        ("use_api_socket", True),
+        ("provider", {"type": "model", "options": {"model": "ai/smollm2"}}),
+        ("device_cgroup_rules", ["b *:* rwm"]),
+        ("gpus", "all"),
+        ("deploy", {"resources": {"reservations": {"devices": [{"capabilities": ["gpu"]}]}}}),
+    ],
+)
+def test_given_a_service_key_no_rule_reads_when_checked_then_it_is_named(
+    key: str, value: Any
+) -> None:
+    """An init container, the Docker API, a program on the host or a device would pass every rule
+    that names a key, so a key no rule reads is refused itself."""
+    assert check.service_key_problems(services(web={"image": "node", key: value})) == [
+        f"web sets {key}, which no rule here reads"
+    ]
+
+
+def test_given_the_keys_the_file_uses_and_the_rules_judge_when_checked_then_none_is_named() -> None:
+    service = {key: None for key in check.SERVICE_KEYS_READ}
+
+    assert check.service_key_problems(services(web=service)) == []
+
+
+@pytest.mark.parametrize("key", ["privileged", "entitlements", "network", "ssh"])
+def test_given_a_build_key_no_rule_reads_when_checked_then_it_is_named(key: str) -> None:
+    """Each would grant the build's steps the host's network, privilege or the SSH agent."""
+    service = {"build": {"context": ".", key: True}}
+
+    assert check.build_key_problems(services(core=service)) == [
+        f"core's build sets {key}, which no rule here reads"
+    ]
+
+
+def test_given_a_build_of_the_keys_the_rules_read_when_checked_then_none_is_named() -> None:
+    build = {"context": ".", "dockerfile": "Dockerfile", "target": "run", "additional_contexts": {}}
+
+    assert check.build_key_problems(services(core={"build": build}, postgres={})) == []
+
+
+def test_given_a_network_beside_the_default_when_checked_then_it_is_named() -> None:
+    """An external network named host, or a macvlan one, puts a service past the loopback."""
+    configuration = {
+        **services(web={"networks": {"hostnet": None}}),
+        "networks": {"default": {"name": "dispatchflow_default"}, "hostnet": {"name": "host"}},
+    }
+
+    assert check.network_problems(configuration) == [
+        "the file declares the network hostnet, beside Compose's default one"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("external", True), ("driver", "macvlan"), ("driver_opts", {"parent": "eth0"})],
+)
+def test_given_a_default_network_set_past_its_name_when_checked_then_it_is_named(
+    key: str, value: Any
+) -> None:
+    configuration = {**services(web={}), "networks": {"default": {"name": "host", key: value}}}
+
+    assert check.network_problems(configuration) == [
+        f"the default network sets {key}, which no rule here reads"
+    ]
+
+
+@pytest.mark.parametrize(
+    "networks", [None, {"default": {"name": "dispatchflow_default", "ipam": {}}}]
+)
+def test_given_only_composes_default_network_when_checked_then_none_is_named(
+    networks: dict[str, Any] | None,
+) -> None:
+    configuration = services(web={})
+    if networks is not None:
+        configuration["networks"] = networks
+
+    assert check.network_problems(configuration) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "//var/run/docker.sock",
+        "/var//run/docker.sock",
+        "/var/run/./docker.sock",
+        "/run/host-services/ssh-auth.sock",
+        "/proc",
+        str(check.REPOSITORY) + "-sibling",
+    ],
+)
+def test_given_a_bind_mount_from_outside_the_repository_when_checked_then_it_is_named(
+    source: str,
+) -> None:
+    """Docker's socket spelled another way, the SSH agent or the host's /proc, which no rule that
+    names a path can foresee, and a folder whose name only starts like the repository's."""
+    service = {"volumes": [{"type": "bind", "source": source, "target": "/mnt"}]}
+
+    assert check.bind_problems(services(web=service)) == [
+        f"web mounts {source}, outside the repository"
+    ]
+
+
+def test_given_bind_mounts_inside_the_repository_when_checked_then_none_is_named() -> None:
+    """The stack's own mounts, its ignored data folder among them, and named volumes."""
+    volumes = [
+        {"type": "bind", "source": str(check.DEPLOY / "postgres" / "initdb"), "target": "/i"},
+        {"type": "bind", "source": str(check.REPOSITORY / "data" / "tiles"), "target": "/srv"},
+        {"type": "bind", "source": str(check.REPOSITORY), "target": "/repository"},
+        {"type": "volume", "source": "postgres-data", "target": "/var/lib/postgresql"},
+    ]
+
+    assert check.bind_problems(services(web={"volumes": volumes})) == []
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [{"user": "10001:0"}, {"user": "10001:root"}, {"group_add": ["0"]}, {"group_add": [0]}],
+)
+def test_given_a_service_under_no_profile_in_the_root_group_when_checked_then_it_is_named(
+    setting: dict[str, Any],
+) -> None:
+    """A one-shot step such as migrate has exited before the live check reads any group."""
+    assert check.root_group_problems(services(migrate=setting)) == [
+        "migrate runs in the root group"
+    ]
+
+
+def test_given_a_profiled_service_in_the_root_group_when_groups_are_checked_then_it_is_left() -> (
+    None
+):
+    """The profiled rule names it, with the reason a profile gives."""
+    service = {"profiles": ["data"], "user": "10001:0"}
+
+    assert check.root_group_problems(services(osrm=service)) == []
+
+
+@pytest.mark.parametrize("setting", [{}, {"user": "10001:10001", "group_add": ["10002"]}])
+def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
+    setting: dict[str, Any],
+) -> None:
+    assert check.root_group_problems(services(core=setting)) == []
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("privileged", "${CORE_PRIVILEGED:-false}"),
+        ("user", "${CORE_USER:-10001:10001}"),
+        ("group_add", ["${CORE_GROUP}"]),
+        ("cap_add", ["${CORE_CAPABILITY:-CHOWN}"]),
+        ("network_mode", "${CORE_NETWORK:-bridge}"),
+        ("volumes", [{"type": "bind", "source": "${CORE_FOLDER}", "target": "/x"}]),
+    ],
+)
+def test_given_a_security_setting_through_a_variable_when_checked_then_it_is_named(
+    setting: str, value: Any
+) -> None:
+    """CI's throwaway values pass, but a developer's own .env could set it to root's or to the
+    host's."""
+    assert check.variable_problems(services(core={setting: value})) == [
+        f"core sets {setting} through a variable, which a developer's own .env could change"
+    ]
+
+
+def test_given_security_settings_written_outright_when_checked_then_none_is_named() -> None:
+    """A literal dollar, written $$, is no variable."""
+    service = {
+        "user": "10001:10001",
+        "privileged": False,
+        "environment": {"DISPATCHFLOW_DB_URL": "${DISPATCHFLOW_DB_URL:-jdbc:postgresql://x}"},
+        "command": ["sh", "-c", "echo $$HOME"],
+        "security_opt": ["no-new-privileges:true"],
+    }
+
+    assert check.variable_problems(services(core=service)) == []
+
+
+def hook_of(kind: str, *hooks: dict[str, Any]) -> dict[str, Any]:
+    """A service running the given hooks: lifecycle hooks, or Compose Watch rules' execs."""
     if kind == check.WATCH_EXEC:
-        return {"develop": {"watch": [{"path": "./src", "action": "sync+exec", "exec": hook}]}}
-    return {kind: [hook]}
+        rules = [{"path": "./src", "action": "sync+exec", "exec": hook} for hook in hooks]
+        quiet = {"path": "./docs", "action": "sync", "exec": {"command": None}}
+        return {"develop": {"watch": [quiet, *rules]}}
+    return {kind: list(hooks)}
 
 
 HOOK_KINDS = ["post_start", "pre_stop", "develop.watch exec"]
+PAIR = "10001:10001"
+
+
+def not_as_a_pair(kind: str) -> str:
+    """The problem named for a hook of the given kind not run as a numeric non-root pair."""
+    return f"web runs a {kind} hook not as a numeric non-root `<uid>:<gid>` user"
 
 
 @pytest.mark.parametrize("kind", HOOK_KINDS)
 @pytest.mark.parametrize(
-    "user", ["root", "0", "0:10001", "10001", "10001:0", "10001:osrm", "${HOOK_USER:-10001:10001}"]
+    "user",
+    [None, "root", "0", "0:10001", "10001", "10001:0", "10001:osrm", "${HOOK_USER:-10001:10001}"],
 )
-def test_given_a_hook_whose_user_is_no_numeric_non_root_pair_when_checked_then_it_is_named(
-    kind: str, user: str
+def test_given_a_hook_not_run_as_a_numeric_non_root_pair_when_checked_then_it_is_named(
+    kind: str, user: str | None
 ) -> None:
-    """A hook's user is held to a profiled service's rule, since no live check reads a hook's."""
-    service = {"user": "10001:10001", **hook_of(kind, {"command": ["id"], "user": user})}
+    """A hook naming no user runs as its image's user, root for postgres, whose main process alone
+    drops it, and the live checks read only the main process."""
+    hook: dict[str, Any] = {"command": ["id"]}
+    if user is not None:
+        hook["user"] = user
+    service = {"user": PAIR, **hook_of(kind, hook)}
+
+    assert check.hook_problems(services(web=service)) == [not_as_a_pair(kind)]
+
+
+@pytest.mark.parametrize("kind", HOOK_KINDS)
+@pytest.mark.parametrize(
+    ("privileged", "named"),
+    [
+        (True, "web runs a {kind} hook privileged"),
+        (
+            "${HOOK_PRIVILEGED:-false}",
+            "web sets a {kind} hook's privileged flag through a variable",
+        ),
+    ],
+)
+def test_given_a_hook_that_may_run_privileged_when_checked_then_it_is_named(
+    kind: str, privileged: Any, named: str
+) -> None:
+    service = hook_of(kind, {"command": ["id"], "user": PAIR, "privileged": privileged})
+
+    assert check.hook_problems(services(web=service)) == [named.format(kind=kind)]
+
+
+@pytest.mark.parametrize("kind", HOOK_KINDS)
+def test_given_a_hook_as_root_and_privileged_when_checked_then_both_are_named(kind: str) -> None:
+    service = hook_of(kind, {"command": ["id"], "user": "0", "privileged": True})
 
     assert check.hook_problems(services(web=service)) == [
-        f"web runs a {kind} hook whose user isn't a numeric non-root `<uid>:<gid>`"
+        not_as_a_pair(kind),
+        f"web runs a {kind} hook privileged",
     ]
 
 
 @pytest.mark.parametrize("kind", HOOK_KINDS)
-def test_given_a_privileged_hook_when_checked_then_it_is_named(kind: str) -> None:
-    service = hook_of(kind, {"command": ["id"], "privileged": True})
+def test_given_a_bad_hook_after_a_harmless_one_when_checked_then_it_is_named(kind: str) -> None:
+    """Every hook counts, not the first of its list alone."""
+    service = hook_of(kind, {"command": ["id"], "user": PAIR}, {"command": ["id"], "user": "0"})
 
-    assert check.hook_problems(services(web=service)) == [f"web runs a {kind} hook privileged"]
+    assert check.hook_problems(services(web=service)) == [not_as_a_pair(kind)]
 
 
 @pytest.mark.parametrize("kind", HOOK_KINDS)
-@pytest.mark.parametrize(
-    "hook",
-    [
-        {"command": ["id"]},
-        {"command": ["id"], "user": "10001:10001", "privileged": False},
-    ],
-)
-def test_given_a_hook_as_the_services_user_or_a_numeric_pair_when_checked_then_none_is_named(
-    kind: str, hook: dict[str, Any]
+@pytest.mark.parametrize("privileged", [None, False, "false"])
+def test_given_a_hook_run_as_a_numeric_non_root_pair_when_checked_then_none_is_named(
+    kind: str, privileged: Any
 ) -> None:
-    """A hook with no user of its own runs as its service's, which the other rules check."""
+    """The file as written keeps a literal flag as text; the resolved file judges its value."""
+    hook: dict[str, Any] = {"command": ["id"], "user": PAIR}
+    if privileged is not None:
+        hook["privileged"] = privileged
+
     assert check.hook_problems(services(web=hook_of(kind, hook))) == []
 
 
-def test_given_a_watch_rule_that_only_syncs_when_hooks_are_checked_then_none_is_named() -> None:
-    service = {"develop": {"watch": [{"path": "./src", "action": "sync", "target": "/src"}]}}
+@pytest.mark.parametrize("develop", [None, {}, {"watch": None}])
+def test_given_a_service_with_no_watch_rule_when_hooks_are_checked_then_none_is_named(
+    develop: dict[str, Any] | None,
+) -> None:
+    """Compose writes an empty develop: as null in the file as written."""
+    service = {"develop": develop, "post_start": None}
+
+    assert check.hook_problems(services(web=service)) == []
+
+
+@pytest.mark.parametrize("exec_", [None, {"command": None}])
+def test_given_a_watch_rule_that_only_syncs_when_hooks_are_checked_then_none_is_named(
+    exec_: dict[str, Any] | None,
+) -> None:
+    """The resolved file gives every rule an exec with no command, which runs nothing."""
+    rule: dict[str, Any] = {"path": "./src", "action": "sync", "target": "/src"}
+    if exec_ is not None:
+        rule["exec"] = exec_
+    service = {"develop": {"watch": [rule]}}
 
     assert check.hook_problems(services(web=service)) == []
 
@@ -936,15 +1172,20 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
                 "depends_on": {"postgres": {"condition": "service_healthy"}},
                 "volumes": [{"type": "volume", "target": "/cache", "volume": {}}],
                 "post_start": [{"command": ["id"], "user": "0"}],
+                "user": "10001:0",
                 **HARDENED,
             },
             "core": {
                 "ports": [{"published": "8080", "target": 8080}],
                 "privileged": True,
-                "build": {"context": "."},
+                "build": {"context": ".", "network": "host"},
+                "use_api_socket": True,
                 "environment": {"SPRING_DATASOURCE_PASSWORD": throwaway},
                 "depends_on": {"migrate": {"condition": "service_started"}},
-                "volumes": [{"type": "volume", "source": "postgres-data"}],
+                "volumes": [
+                    {"type": "volume", "source": "postgres-data"},
+                    {"type": "bind", "source": "/run/host-services/ssh-auth.sock"},
+                ],
             },
             "osrm": {
                 "profiles": ["osrm"],
@@ -960,15 +1201,23 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         },
         "secrets": {"owner": {"environment": "DISPATCHFLOW_OWNER_PASSWORD"}},
         "volumes": {"postgres-data": {}, "osrm-data": {}},
+        "networks": {"default": {"name": "dispatchflow_default"}, "hostnet": {"name": "host"}},
         "jobs": {"osrm-prepare": {"image": "osrm/osrm-backend", "triggers": {"manual": True}}},
     }
     written = {
         **services(
             postgres={},
             migrate={},
-            core={"env_file": [{"path": ".env"}], "environment": ["DISPATCHFLOW_NEW_TOKEN"]},
+            core={
+                "env_file": [{"path": ".env"}],
+                "environment": ["DISPATCHFLOW_NEW_TOKEN"],
+                "privileged": "${CORE_PRIVILEGED:-false}",
+            },
             osrm={"profiles": ["osrm"], "user": "${OSRM_USER:-10001}", **HARDENED},
-            web={"pre_stop": [{"command": ["id"], "user": "${HOOK_USER:-10001:10001}"}]},
+            web={
+                "pre_stop": [{"command": ["id"], "user": "${HOOK_USER:-10001:10001}"}],
+                "pre_start": [{"image": "busybox", "user": "0"}],
+            },
         ),
         "models": {"smollm": {"model": "ai/smollm2"}},
     }
@@ -1014,8 +1263,15 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "migrate builds from a context that holds infra/deploy/.env",
         "the file declares Compose jobs, which no rule here reads",
         "the file declares Compose models, which no rule here reads",
-        "migrate runs a post_start hook whose user isn't",
-        "web runs a pre_stop hook whose user isn't",
+        "migrate runs a post_start hook not as a numeric non-root",
+        "web runs a pre_stop hook not as a numeric non-root",
+        "core sets use_api_socket, which no rule here reads",
+        "web sets pre_start, which no rule here reads",
+        "core's build sets network, which no rule here reads",
+        "the file declares the network hostnet",
+        "core mounts /run/host-services/ssh-auth.sock, outside the repository",
+        "migrate runs in the root group",
+        "core sets privileged through a variable",
     ]:
         assert named in problems, named
 
@@ -1070,35 +1326,69 @@ def test_given_projects_in_every_state_when_the_sweep_picks_then_only_stopped_ch
     ]
 
 
-@pytest.mark.parametrize(("effective", "expected"), [("0", "0"), ("10001", "10001")])
-def test_given_a_main_process_status_when_its_user_is_read_then_the_effective_uid_is(
-    effective: str, expected: str
+@pytest.mark.parametrize(
+    ("kind", "expected"), [("Uid", ["1", "2", "3", "4"]), ("Gid", ["5", "6", "7", "8"])]
+)
+def test_given_a_main_process_status_when_its_ids_are_read_then_all_four_are_returned(
+    kind: str, expected: list[str]
 ) -> None:
-    status = f"Name:\tnode\nPid:\t1\nUid:\t10001\t{effective}\t10001\t10001\nGid:\t10001\n"
+    """The kernel writes the real, effective, saved and file-system ids, in that order."""
+    status = "Name:\tnode\nPid:\t1\nUid:\t1\t2\t3\t4\nGid:\t5\t6\t7\t8\nGroups:\t\n"
 
-    assert check.main_process_uid(status) == expected
+    assert check.main_process_ids(status, kind) == expected
 
 
 def test_given_a_status_that_names_no_user_when_read_then_the_root_check_fails() -> None:
     with pytest.raises(check.CheckFailedError, match="names no Uid"):
-        check.main_process_uid("Name:\tnode\nPid:\t1\n")
+        check.main_process_ids("Name:\tnode\nPid:\t1\n", "Uid")
 
 
 @pytest.mark.parametrize(
-    ("gid_line", "groups_line", "expected"),
+    ("groups_line", "expected"),
     [
-        ("Gid:\t10001\t10001\t10001\t10001", "Groups:\t10001 ", ["10001", "10001"]),
-        ("Gid:\t10001\t0\t10001\t10001", "Groups:\t", ["0"]),
-        ("Gid:\t10001\t10001\t10001\t10001", "Groups:\t70 0 ", ["10001", "70", "0"]),
+        ("Groups:\t", ["10001", "10001", "10001", "10001"]),
+        ("Groups:\t70 0 ", ["10001", "10001", "10001", "10001", "70", "0"]),
     ],
 )
-def test_given_a_main_process_status_when_its_groups_are_read_then_effective_and_added_are(
-    gid_line: str, groups_line: str, expected: list[str]
+def test_given_a_main_process_status_when_its_groups_are_read_then_its_ids_and_added_ones_return(
+    groups_line: str, expected: list[str]
 ) -> None:
-    """The kernel writes the effective group second, and the added ones space-separated."""
-    status = f"Name:\tpostgres\nUid:\t999\t999\t999\t999\n{gid_line}\n{groups_line}\nNSpid:\t1\n"
+    """The kernel writes the added groups space-separated, after a tab, and none as nothing."""
+    status = (
+        f"Name:\tpostgres\nUid:\t999\t999\t999\t999\nGid:\t10001\t10001\t10001\t10001\n"
+        f"{groups_line}\nNSpid:\t1\n"
+    )
 
     assert check.main_process_groups(status) == expected
+
+
+AS_ROOT = "core's main process runs as root"
+IN_THE_ROOT_GROUP_LIVE = "core's main process runs in the root group"
+OTHERS = "10001\t10001\t10001\t10001"
+
+
+@pytest.mark.parametrize(
+    ("uid", "gid", "groups", "expected"),
+    [
+        ("10001\t0\t10001\t10001", OTHERS, "", [AS_ROOT]),
+        ("0\t10001\t0\t10001", OTHERS, "", [AS_ROOT]),
+        (OTHERS, "10001\t0\t10001\t10001", "", [IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, "0\t10001\t10001\t10001", "", [IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, OTHERS, "70 0", [IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, OTHERS, "00", [IN_THE_ROOT_GROUP_LIVE]),
+        ("0\t0\t0\t0", "0\t0\t0\t0", "0", [AS_ROOT, IN_THE_ROOT_GROUP_LIVE]),
+        (OTHERS, OTHERS, "", []),
+        (OTHERS, OTHERS, "10001 70", []),
+    ],
+)
+def test_given_a_main_process_status_when_judged_then_root_and_its_group_are_named(
+    uid: str, gid: str, groups: str, expected: list[str]
+) -> None:
+    """A real, saved or file-system id of 0 counts as an effective one: the process can take it
+    back with no privilege. An image whose user has no /etc/passwd line runs in group 0."""
+    status = f"Name:\tcore\nUid:\t{uid}\nGid:\t{gid}\nGroups:\t{groups}\n"
+
+    assert check.main_process_problems("core", status) == expected
 
 
 @pytest.mark.parametrize(

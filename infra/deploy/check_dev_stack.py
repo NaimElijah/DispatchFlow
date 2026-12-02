@@ -3,16 +3,18 @@
 The static checks read the file as Compose resolves it, with every profile, .env.example's keys and
 a throwaway value for each secret, never a developer's own infra/deploy/.env or exported settings:
 
-- the file has no top-level key but the services, networks, volumes, secrets and configs the rules
-  read, its name and extension fields, so a Compose job, which only an explicit `run` starts,
-  can't escape them;
+- the file, each service and each build set no key but those a rule reads (ADR-167): a Compose
+  job, a pre_start init container, use_api_socket or a provider, which Compose 5.8 adds and could
+  run as root or on the host, fails, and so does any key Compose adds later; the stack uses only
+  Compose's default network, set by its name and addresses alone;
 - every published port binds 127.0.0.1, written so rather than through a variable, and no service
   shares a namespace of the host or of another container, runs privileged or with a security
-  option but no-new-privileges, adds a capability or a device, sets a root user, or mounts
-  Docker's socket or infra/deploy/.env, so the stand-in session answers nobody off the laptop
-  (ADR-019, ADR-140 decision 4);
-- no lifecycle hook or Compose Watch exec runs privileged, or as a user other than a numeric
-  non-root `user: "<uid>:<gid>"`, since the live checks read only each main process's user;
+  option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
+  or mounts Docker's socket, infra/deploy/.env or anything outside the repository, so the stand-in
+  session answers nobody off the laptop (ADR-019, ADR-140 decision 4); the file as written sets
+  none of these through a variable, which a developer's own infra/deploy/.env could change;
+- each lifecycle hook and Compose Watch exec names a numeric non-root `"<uid>:<gid>"` user and runs
+  unprivileged, since the live checks read only each main process's user;
 - every service gains no privilege, and each one built from our own images drops every capability;
 - each service holds only its own secrets, and no service reads an env file or a Compose secret or
   config, which the holder rule can't follow: the core never sees the owner's password (ADR-041,
@@ -41,7 +43,8 @@ on the host, so it never meets a running ``just dev`` or another check. It first
 interrupted earlier check left stopped:
 
 - every service turns healthy, no service's main process runs as root or in root's group inside
-  its container, and the migrate step exits 0;
+  its container, by any of its real, effective, saved and file-system ids, and the migrate step
+  exits 0;
 - the PostgreSQL server runs with #250's settings, and every Java connection is ``app``'s, past
   ``DatabaseSessionGuard``;
 - the core's JVM runs in Israel's zone (ADR-088);
@@ -109,7 +112,6 @@ CORE_IMAGE_SERVICES = ("migrate", "core")
 HOST_NAMESPACES = ("network_mode", "pid", "ipc", "userns_mode", "cgroup", "uts")
 ROOT_NAME = "root"
 SHARED_NAMESPACE_PREFIXES = ("service:", "container:")
-ROOT_UID = "0"
 DOCKER_SOCKETS = ("/var/run/docker.sock", "/run/docker.sock")
 NO_NEW_PRIVILEGES = "no-new-privileges:true"
 ALL_CAPABILITIES = "ALL"
@@ -117,16 +119,74 @@ ALL_CAPABILITIES = "ALL"
 # The one profile `just dev` starts, for the services whose files git ignores (ADR-152, #172).
 DEV_PROFILES = frozenset({"data"})
 
-# The top-level keys some rule reads; the holder rule reads Compose secrets and configs to refuse
-# them. Any other, such as Compose 5.8's jobs, could start a container that no rule reads, save an
-# extension field, which only feeds the file's anchors.
+# The top-level keys the file may hold, each read by a rule: the holder rule refuses Compose
+# secrets and configs, and the network rule holds the stack to Compose's default network. Any
+# other, such as Compose 5.8's jobs, could start a container no rule reads, save an extension
+# field, which only feeds the file's anchors. The checks fail closed on a key Compose adds later.
 TOP_LEVEL_KEYS_READ = frozenset({"name", "services", "networks", "volumes", "secrets", "configs"})
 EXTENSION_PREFIX = "x-"
+
+# The keys a service may set: those the file uses, and those a rule judges, so that it names what
+# is wrong with them. Any other, such as Compose 5.8's pre_start init containers, use_api_socket or
+# provider, could start a container, hand one the Docker API or run a program on the host, past
+# every rule. The same holds for a build's keys, one of which could grant its steps the host's
+# network.
+SERVICE_KEYS_READ = frozenset(
+    {
+        "build",
+        "cap_add",
+        "cap_drop",
+        "command",
+        "depends_on",
+        "develop",
+        "devices",
+        "entrypoint",
+        "env_file",
+        "environment",
+        "group_add",
+        "healthcheck",
+        "image",
+        "init",
+        "logging",
+        "networks",
+        "ports",
+        "post_start",
+        "pre_stop",
+        "privileged",
+        "profiles",
+        "restart",
+        "security_opt",
+        "user",
+        "volumes",
+        *HOST_NAMESPACES,
+    }
+)
+BUILD_KEYS_READ = frozenset({"context", "dockerfile", "target", "additional_contexts"})
+
+# The one network the stack uses, Compose's default, and what it may set: its name and its
+# addresses. Another network, an external one or another driver could put a service on the host's
+# network or the laptop's, past the 127.0.0.1 rule (ADR-140 decision 4).
+DEFAULT_NETWORK = "default"
+DEFAULT_NETWORK_KEYS = frozenset({"name", "ipam"})
 
 # The commands a service runs in its container beside its main process, each with a user and a
 # privileged flag of its own: its lifecycle hooks, and the exec of a Compose Watch rule.
 LIFECYCLE_HOOKS = ("post_start", "pre_stop")
 WATCH_EXEC = "develop.watch exec"
+
+# The settings that decide a service's user, groups, powers, namespaces and mounts, which the file
+# as written must give outright: a developer's own infra/deploy/.env could set a variable in one to
+# root, privileged or the host's, though CI's throwaway values pass.
+SETTINGS_WITHOUT_VARIABLES = (
+    "user",
+    "group_add",
+    "privileged",
+    "cap_add",
+    "devices",
+    "security_opt",
+    "volumes",
+    *HOST_NAMESPACES,
+)
 
 # The only volume the stack creates. `just db-reset` runs `down --volumes`, which deletes every
 # named volume the file creates and every anonymous one, so any other service keeps its data in a
@@ -248,11 +308,14 @@ request.end();
 FINISHED_STATES = {"exited", "dead"}
 PROJECT_STATE = re.compile(r"(?P<state>[a-z]+)\(\d+\)")
 
-# The line of /proc/<pid>/status that names a process's real, effective, saved and file-system
-# users, as numbers inside the container's own user namespace.
-STATUS_UID = re.compile(r"^Uid:\s+(?P<real>\d+)\s+(?P<effective>\d+)", re.MULTILINE)
-# Its lines that name the process's real and effective groups, and the groups added to them.
-STATUS_GID = re.compile(r"^Gid:\s+(?P<real>\d+)\s+(?P<effective>\d+)", re.MULTILINE)
+# The lines of /proc/<pid>/status that name a process's real, effective, saved and file-system
+# users and groups, as numbers inside the container's own user namespace, and the line that names
+# the groups added to them. A process whose real, saved or file-system id is 0 can take root's
+# back with no privilege, so each of the four counts.
+STATUS_IDS = {
+    kind: re.compile(rf"^{kind}:\s+(?P<ids>\d+(?:\s+\d+){{3}})[ \t]*$", re.MULTILINE)
+    for kind in ("Uid", "Gid")
+}
 STATUS_GROUPS = re.compile(r"^Groups:(?P<groups>[^\n]*)$", re.MULTILINE)
 
 # The signals that end a run without Python's own unwinding, which the run turns into an exit so
@@ -421,6 +484,13 @@ def static_problems(
         *loopback_problems(resolved),
         *loopback_problems(written),
         *host_access_problems(resolved),
+        *service_key_problems(resolved),
+        *service_key_problems(written),
+        *build_key_problems(resolved),
+        *network_problems(resolved),
+        *bind_problems(resolved),
+        *root_group_problems(resolved),
+        *variable_problems(written),
         *hook_problems(resolved),
         *hook_problems(written),
         *hardening_problems(resolved),
@@ -448,14 +518,113 @@ def top_level_problems(configuration: Configuration) -> list[str]:
     """Each top-level key no rule reads, such as Compose 5.8's jobs.
 
     Every rule reads the services, so a key beside them that starts a container of its own would
-    escape them all: a job runs only on an explicit `docker compose run`, which no live check
-    makes. Run on the file as written too, since Compose leaves out of the resolved file a model no
-    service uses.
+    escape them all: Compose runs a job on a `docker compose run` or on a schedule, and the live
+    check starts neither. Run on the file as written too, since Compose leaves out of the resolved
+    file a model no service uses.
     """
     return [
         f"the file declares Compose {key}, which no rule here reads"
         for key in configuration
         if key not in TOP_LEVEL_KEYS_READ and not key.startswith(EXTENSION_PREFIX)
+    ]
+
+
+def service_key_problems(configuration: Configuration) -> list[str]:
+    """Each key a service sets that no rule reads, such as Compose 5.8's pre_start init containers.
+
+    The rules name what is wrong with a key they know; one they don't, such as use_api_socket,
+    which hands the container the Docker API, or provider, which runs a program on the host, would
+    pass them all. Run on the file as written too, which may show a key the resolved file folds.
+    """
+    return [
+        f"{name} sets {key}, which no rule here reads"
+        for name, service in configuration["services"].items()
+        for key in service
+        if key not in SERVICE_KEYS_READ
+    ]
+
+
+def build_key_problems(configuration: Configuration) -> list[str]:
+    """Each key a service's build sets that no rule reads, such as privileged or entitlements.
+
+    Either would grant the build's steps more than the image needs: the host's network, a
+    privileged container or the developer's SSH agent.
+    """
+    return [
+        f"{name}'s build sets {key}, which no rule here reads"
+        for name, service in configuration["services"].items()
+        for key in service.get("build") or {}
+        if key not in BUILD_KEYS_READ
+    ]
+
+
+def network_problems(configuration: Configuration) -> list[str]:
+    """Each network beside Compose's default one, and each other setting of the default.
+
+    A network of another driver, an external one or the default's own driver_opts could put a
+    service on the host's network, or on the laptop's own through macvlan, where the stand-in
+    session would answer anyone who reaches it (ADR-140 decision 4).
+    """
+    networks = configuration.get("networks") or {}
+    problems = [
+        f"the file declares the network {network}, beside Compose's default one"
+        for network in networks
+        if network != DEFAULT_NETWORK
+    ]
+    problems += [
+        f"the default network sets {key}, which no rule here reads"
+        for key in networks.get(DEFAULT_NETWORK) or {}
+        if key not in DEFAULT_NETWORK_KEYS
+    ]
+    return problems
+
+
+def is_inside_the_repository(source: str) -> bool:
+    """Whether a bind mount's source is the repository or lies below it, however it is spelled."""
+    mounted = os.path.normcase(os.path.abspath(source))
+    repository = os.path.normcase(str(REPOSITORY))
+    return mounted == repository or mounted.startswith(repository + os.sep)
+
+
+def bind_problems(configuration: Configuration) -> list[str]:
+    """Each bind mount whose source lies outside the repository.
+
+    Every file the stack mounts is in the repository, its ignored data/ folder among them. A path
+    outside it could be Docker's socket spelled another way, such as //var/run/docker.sock, the
+    developer's SSH agent, or the host's /proc, which the rules that name a path can't foresee.
+    """
+    return [
+        f"{name} mounts {volume.get('source')}, outside the repository"
+        for name, service in configuration["services"].items()
+        for volume in service.get("volumes", [])
+        if volume.get("type") == "bind" and not is_inside_the_repository(str(volume.get("source")))
+    ]
+
+
+def root_group_problems(configuration: Configuration) -> list[str]:
+    """Each service under no profile that runs in root's group, in `user:` or in `group_add`.
+
+    The live check reads only the services still running, which a one-shot step such as migrate no
+    longer is, and the profiled rule names a service under a profile itself.
+    """
+    return [
+        f"{name} runs in the root group"
+        for name, service in configuration["services"].items()
+        if not service.get("profiles") and any(is_root(group) for group in groups_of(service))
+    ]
+
+
+def variable_problems(written: Configuration) -> list[str]:
+    """Each setting of a service's user, groups, powers, namespaces or mounts given by a variable.
+
+    It reads the file as written, since a developer's own infra/deploy/.env could set such a
+    variable to root, privileged or the host's, though CI's throwaway values pass.
+    """
+    return [
+        f"{name} sets {setting} through a variable, which a developer's own .env could change"
+        for name, service in written["services"].items()
+        for setting in SETTINGS_WITHOUT_VARIABLES
+        if setting in service and VARIABLE.search(json.dumps(service[setting]))
     ]
 
 
@@ -530,41 +699,45 @@ def host_access_problems(configuration: Configuration) -> list[str]:
 def hooks_of(service: Configuration) -> list[tuple[str, Configuration]]:
     """Each command a service runs beside its main process, with its kind.
 
-    Those are its lifecycle hooks, and the exec of each Compose Watch rule that has one.
+    Those are its lifecycle hooks, and the exec of each Compose Watch rule that holds a command:
+    Compose writes an exec with no command into every rule of the resolved file, which runs nothing.
     """
-    hooks = [(kind, hook) for kind in LIFECYCLE_HOOKS for hook in service.get(kind, [])]
-    hooks += [
-        (WATCH_EXEC, rule["exec"])
-        for rule in service.get("develop", {}).get("watch", [])
-        if rule.get("exec")
-    ]
+    hooks = [(kind, hook) for kind in LIFECYCLE_HOOKS for hook in service.get(kind) or []]
+    for rule in (service.get("develop") or {}).get("watch") or []:
+        command = rule.get("exec") or {}
+        if command.get("command") is not None:
+            hooks.append((WATCH_EXEC, command))
     return hooks
 
 
 def is_numeric_non_root_pair(user: str) -> bool:
     """Whether a `user:` is written `<uid>:<gid>`, both numbers and neither of them 0."""
-    uid, colon, gid = user.partition(":")
-    return bool(colon) and all(is_number(part) and not is_root(part) for part in (uid, gid))
+    uid, _, gid = user.partition(":")
+    return all(is_number(part) and not is_root(part) for part in (uid, gid))
 
 
 def hook_problems(configuration: Configuration) -> list[str]:
-    """Each hook that runs privileged, or as a user other than a numeric non-root `<uid>:<gid>`.
+    """Each hook that runs privileged, or not as a numeric non-root `<uid>:<gid>`.
 
-    A hook runs in its service's container as the user it names, and the live checks read only the
-    main process's, so a hook is held to a profiled service's rule (ADR-019, ADR-156). One that
-    names no user runs as its service's, which the other rules check. Run on the file as written
-    too, where a user given through a variable isn't a number, since a developer's own
-    infra/deploy/.env could set that variable to 0.
+    A hook runs in its service's container, and the live checks read only the main process's user,
+    so a hook is held to a profiled service's rule (ADR-019, ADR-156). One that names no user runs
+    as its image's, which for postgres is root, though its main process drops it. Run on the file
+    as written too, where a user or a flag given through a variable shows, since a developer's own
+    infra/deploy/.env could set it to root's or to true; Compose writes a literal flag there as
+    text, so the resolved file judges that.
     """
     problems = []
     for name, service in configuration["services"].items():
         for kind, hook in hooks_of(service):
-            if "user" in hook and not is_numeric_non_root_pair(str(hook["user"])):
+            if not is_numeric_non_root_pair(str(hook.get("user", ""))):
                 problems.append(
-                    f"{name} runs a {kind} hook whose user isn't a numeric non-root `<uid>:<gid>`"
+                    f"{name} runs a {kind} hook not as a numeric non-root `<uid>:<gid>` user"
                 )
-            if hook.get("privileged"):
+            privileged = hook.get("privileged", False)
+            if privileged is True:
                 problems.append(f"{name} runs a {kind} hook privileged")
+            elif isinstance(privileged, str) and VARIABLE.search(privileged):
+                problems.append(f"{name} sets a {kind} hook's privileged flag through a variable")
     return problems
 
 
@@ -1042,7 +1215,7 @@ def check_live_stack(environment: dict[str, str]) -> int:
         stack = LiveStack(project, override, environment)
         try:
             stack.start()
-            stack.check_no_main_process_runs_as_root()
+            stack.check_no_main_process_runs_as_root_or_in_its_group()
             stack.check_migrate_succeeded()
             stack.check_server_settings()
             stack.check_core_connects_as_app()
@@ -1088,20 +1261,24 @@ def finished_projects(listing: list[dict[str, Any]]) -> list[str]:
     return finished
 
 
-def main_process_uid(status_text: str) -> str:
-    """The effective user of a container's main process, from its /proc/1/status.
+def main_process_ids(status_text: str, kind: str) -> list[str]:
+    """The real, effective, saved and file-system ids of a container's main process.
+
+    Args:
+        status_text: the container's /proc/1/status.
+        kind: ``Uid`` or ``Gid``.
 
     Raises:
-        CheckFailedError: when the status names no user, so the root check can't pass unchecked.
+        CheckFailedError: when the status names none, so the root check can't pass unchecked.
     """
-    found = STATUS_UID.search(status_text)
+    found = STATUS_IDS[kind].search(status_text)
     if found is None:
-        raise CheckFailedError("a container's /proc/1/status names no Uid")
-    return found.group("effective")
+        raise CheckFailedError(f"a container's /proc/1/status names no {kind}")
+    return found.group("ids").split()
 
 
 def main_process_groups(status_text: str) -> list[str]:
-    """The effective group of a container's main process, then the groups added to it.
+    """The four group ids of a container's main process, then the groups added to them.
 
     Read from the container's /proc/1/status.
 
@@ -1109,13 +1286,29 @@ def main_process_groups(status_text: str) -> list[str]:
         CheckFailedError: when the status names no Gid or no Groups, so the group check can't pass
             unchecked.
     """
-    effective = STATUS_GID.search(status_text)
-    if effective is None:
-        raise CheckFailedError("a container's /proc/1/status names no Gid")
+    ids = main_process_ids(status_text, "Gid")
     added = STATUS_GROUPS.search(status_text)
     if added is None:
         raise CheckFailedError("a container's /proc/1/status names no Groups")
-    return [effective.group("effective"), *added.group("groups").split()]
+    return [*ids, *added.group("groups").split()]
+
+
+def main_process_problems(name: str, status_text: str) -> list[str]:
+    """Whether a service's main process runs as root, or in root's group, by any of its ids.
+
+    Args:
+        name: the service.
+        status_text: its container's /proc/1/status.
+
+    Returns:
+        The problems found, none when each user and group id is another's (ADR-019, ADR-156).
+    """
+    problems = []
+    if any(is_root(uid) for uid in main_process_ids(status_text, "Uid")):
+        problems.append(f"{name}'s main process runs as root")
+    if any(is_root(group) for group in main_process_groups(status_text)):
+        problems.append(f"{name}'s main process runs in the root group")
+    return problems
 
 
 def proxy_problems(answers: Iterable[tuple[dict[str, str], int, int]]) -> list[str]:
@@ -1201,28 +1394,29 @@ class LiveStack:
         if result.returncode != 0:
             raise CheckFailedError(f"the stack did not start healthy:\n{self.logs()}")
 
-    def check_no_main_process_runs_as_root(self) -> None:
+    def check_no_main_process_runs_as_root_or_in_its_group(self) -> None:
         """Each running service's main process runs neither as root nor in root's group.
 
-        Root's group counts as its effective group and as one added to it (ADR-019, ADR-156). It
-        reads them inside the container's own namespace, so a daemon that remaps users can't
-        hide root, and only the main process counts: a health check, or a ``docker compose exec``,
-        runs as the image's user, which for postgres stays root; its entrypoint hands only the main
-        process to the postgres user. An image whose user has no line in its /etc/passwd runs in
-        group 0, which the user alone doesn't show (#311).
+        Each of its real, effective, saved and file-system ids counts, and each group added to it
+        (ADR-019, ADR-156). It reads them inside the container's own namespace, so a daemon that
+        remaps users can't hide root, and only the main process counts: a health check, or a
+        ``docker compose exec``, runs as the image's user, which for postgres stays root; its
+        entrypoint hands only the main process to the postgres user. An image whose user has no line
+        in its /etc/passwd runs in group 0, which the user alone doesn't show (#311).
         """
         services = parse_json_lines(
             self.checked(self.command("ps", "--format", "json"), "docker compose ps")
         )
+        problems: list[str] = []
         for service in services:
             name = str(service["Service"])
             status = self.checked(
-                self.command("exec", "-T", name, "cat", "/proc/1/status"), f"reading {name}'s user"
+                self.command("exec", "-T", name, "cat", "/proc/1/status"),
+                f"reading {name}'s user and groups",
             )
-            if main_process_uid(status) == ROOT_UID:
-                raise CheckFailedError(f"{name}'s main process runs as root")
-            if any(is_root(group) for group in main_process_groups(status)):
-                raise CheckFailedError(f"{name}'s main process runs in the root group")
+            problems += main_process_problems(name, status)
+        if problems:
+            raise CheckFailedError("; ".join(problems))
 
     def check_migrate_succeeded(self) -> None:
         """The one-shot migrate step ran to its end and exited 0."""
