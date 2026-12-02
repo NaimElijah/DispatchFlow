@@ -208,6 +208,31 @@ def test_given_a_dotted_field_under_a_plain_one_when_logged_then_both_are_kept(
     assert line["solve.stops"] == 3
 
 
+def test_given_a_dotted_field_before_a_plain_one_of_its_name_when_logged_then_both_are_kept(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.stops": 3}, solve=1)
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["solve"] == 1
+    assert line["solve.stops"] == 3
+
+
+def test_given_a_dict_bound_to_the_request_when_a_dotted_field_joins_it_then_both_are_kept(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+    # The context's values come after the call's own fields.
+    structlog.contextvars.bind_contextvars(labels={"lane": "daily"})
+
+    structlog.stdlib.get_logger(LOGGER).info("Solve retried", **{"labels.attempt": 2})
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["labels"] == {"lane": "daily", "attempt": 2}
+
+
 @pytest.mark.parametrize("key", ["log", "message", "error", "service", "ecs", "@timestamp"])
 def test_given_a_field_named_like_a_member_of_the_line_when_logged_then_it_goes_under_labels(
     capsys: pytest.CaptureFixture[str], key: str
