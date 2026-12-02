@@ -1,6 +1,6 @@
 # ADR-164: Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text
 
-- **Status:** Accepted; amended by ADR-165
+- **Status:** Accepted; amended by ADR-165 and ADR-170
 - **Date:** 2026-12-01
 
 ## Context

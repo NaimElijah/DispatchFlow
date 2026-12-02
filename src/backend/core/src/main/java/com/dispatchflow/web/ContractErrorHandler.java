@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
@@ -53,7 +54,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *       Spring's own, such as a {@code ResponseStatusException};
  *   <li>404 {@code NO_SUCH_OPERATION}, 405, 406 and 415, each with a code of its own;
  *   <li>503 {@code TRY_AGAIN_LATER} for a timed-out asynchronous request, and 500 {@code
- *       UNEXPECTED_ERROR} for Spring's own server errors;
+ *       UNEXPECTED_ERROR} for Spring's own server errors, a converter's failure to read or write a
+ *       type among them;
  *   <li>500 {@code UNEXPECTED_ERROR} for a status the contract doesn't list, such as the 410 of a
  *       {@code ResponseStatusException}: only a bug makes one.
  * </ul>
@@ -151,6 +153,18 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     @Nullable
     ResponseEntity<Object> unreadableMultipart(MultipartException unreadable, WebRequest request) {
         return handleExceptionInternal(unreadable, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+    }
+
+    /**
+     * Answers a converter's failure that is neither an unreadable body nor an unwritable answer,
+     * which Spring's own handler leaves out, such as Jackson's error for a type it refuses to write,
+     * with 500. Jackson's message names the answer's reference chain, a map's keys included, so it is
+     * logged as Spring's other server errors are (ADR-170).
+     */
+    @ExceptionHandler(HttpMessageConversionException.class)
+    @Nullable
+    ResponseEntity<Object> unconvertible(HttpMessageConversionException failed, WebRequest request) {
+        return handleExceptionInternal(failed, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
     }
 
     /**

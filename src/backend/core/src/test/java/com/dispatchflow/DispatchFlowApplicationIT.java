@@ -66,7 +66,8 @@ class DispatchFlowApplicationIT {
 
     /**
      * These loggers write SQL, bind values, values read or the server's error detail, all of which
-     * hold personal data (NFR-19). An explicit level keeps them quiet when the root level is raised.
+     * hold personal data, or at DEBUG an exception Spring MVC resolved, whole (NFR-19, ADR-170). An
+     * explicit level keeps them quiet when the root level is raised.
      */
     @ParameterizedTest
     @ValueSource(
@@ -74,11 +75,29 @@ class DispatchFlowApplicationIT {
                 "org.postgresql",
                 "org.hibernate.SQL",
                 "org.hibernate.orm.jdbc.bind",
-                "org.hibernate.orm.jdbc.extract"
+                "org.hibernate.orm.jdbc.extract",
+                "org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver",
+                "org.springframework.web.servlet.DispatcherServlet"
             })
     void GivenALoggerThatCanQuotePersonalData_WhenItsLevelIsRead_ThenItIsSetToInfoOfItsOwn(String logger) {
         assertThat(loggingSystem.getLoggerConfiguration(logger).getConfiguredLevel())
                 .isEqualTo(LogLevel.INFO);
+    }
+
+    /**
+     * These Spring loggers write a refused request's details at WARN: the client's method for a 405,
+     * and an exception Spring's default resolver answers whole, which it does only once the
+     * contract's handler has failed and logged that failure itself (NFR-19, ADR-170).
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "org.springframework.web.servlet.PageNotFound",
+                "org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver"
+            })
+    void GivenASpringLoggerThatQuotesARefusedRequest_WhenItsLevelIsRead_ThenItIsSetToErrorOfItsOwn(String logger) {
+        assertThat(loggingSystem.getLoggerConfiguration(logger).getConfiguredLevel())
+                .isEqualTo(LogLevel.ERROR);
     }
 
     /**

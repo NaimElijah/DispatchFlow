@@ -234,6 +234,9 @@ The application-wide `web` package, `com.dispatchflow.web`, is no module. It hol
   `WebCodes`, the codes they answer of their own;
 - `ErrorEndpoint`, the last resort: the `@RestController` behind Spring Boot's error path, which
   answers as a `Problem` an error that no handler answered or that a servlet filter raised;
+- `ValueFreeException`, the stand-in that `ContractErrorHandler` and `ErrorEndpoint` put on a log
+  line in place of a Spring MVC exception: its chain's types and stack frames, no messages
+  ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md));
 - `ClientApiPaths`, which serves every class that implements a generated interface under the
   literal prefix `/api/v1` and leaves every other path as its handler maps it. It configures no
   Spring API versioning: Spring's version parser read `/api/1`, `/api/V1` and `/api/v1.0` as
@@ -609,8 +612,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   and `ContractErrorHandler`'s, carry the exception as a `ValueFreeException`, which keeps every
   type and stack frame of its chain and drops every message, since Spring MVC's messages quote what
   they failed on; Spring's own line for a response already committed is given it too
-  ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)). Its `instance` is
-  the failed request's raw path, quoted by `Problems.at` where `java.net.URI` would refuse it.
+  ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
+  `ErrorEndpoint`'s `instance` is the failed request's raw path, quoted by `Problems.at` where
+  `java.net.URI` would refuse it.
   `TraceIdFilter` catches an exception that escapes every handler, on a request or async dispatch,
   and asks Tomcat for the error dispatch with `sendError(500)`, the exception in
   `jakarta.servlet.error.exception`, so Tomcat logs no line of its own without the trace ID.
@@ -668,6 +672,12 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - `LogScrubber` masks every member whose name is on its list or ends in a personal stem, from a
     key-value pair or the MDC alike, in every structured format, and writes a NaN or an infinity
     as text. It sees only JSON, so a console or a file set back to text goes around it ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
+  - A Spring MVC exception on `ContractErrorHandler`'s or `ErrorEndpoint`'s line is its
+    `ValueFreeException`, so that line's `error.type` is the stand-in's class, `error.message`
+    the original's class name, and its `exception` key the original's simple name
+    ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
+    Spring's default resolver is held at ERROR, and its annotation resolver and `DispatcherServlet`
+    at INFO, since each writes such an exception whole; `DispatchFlowApplicationIT` reads the levels.
   - The optimizer writes the same fields through structlog, uvicorn's lines included, and Python's
     warnings as lines naming their category and place, never their text. `DISPATCHFLOW_LOG_LEVEL`
     sets every logger's level. A line that can't be written as JSON is replaced by one that holds

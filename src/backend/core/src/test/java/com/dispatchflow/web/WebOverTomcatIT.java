@@ -463,6 +463,21 @@ class WebOverTomcatIT {
                         assertThat(line.path(Problems.TRACE_ID).asString()).isEqualTo(TRACE_ID));
     }
 
+    /**
+     * Rendered as the JSON line the console writes, an escaped exception's messages, its cause's
+     * included, quote nothing the request sent (NFR-19, ADR-170).
+     */
+    @Test
+    void GivenAnExceptionQuotingAValueThatEscapesEveryAdvice_WhenTomcatDispatchesIt_ThenTheJsonErrorLineQuotesNoValue()
+            throws Exception {
+        HttpResponse<String> response =
+                send(to(EscapingController.ESCAPING_QUOTING).GET());
+
+        problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
+        theOneErrorLine();
+        assertThat(newOutput()).doesNotContain(SENTINEL);
+    }
+
     /** Handlers that only a real Tomcat serves as a client would see them. */
     @RestController
     static class EscapingController {
@@ -470,6 +485,7 @@ class WebOverTomcatIT {
         static final String ESCAPING = "/web-over-tomcat-it/escaping";
         static final String ESCAPING_LATER = "/web-over-tomcat-it/escaping-later";
         static final String ESCAPING_AFTER_COMMIT = "/web-over-tomcat-it/escaping-after-commit";
+        static final String ESCAPING_QUOTING = "/web-over-tomcat-it/escaping-quoting";
         static final String API_ESCAPING = "/api/v1/web-over-tomcat-it/escaping";
         static final String API_ESCAPING_LATER = "/api/v1/web-over-tomcat-it/escaping-later";
         static final String FORM = "/web-over-tomcat-it/form";
@@ -486,6 +502,13 @@ class WebOverTomcatIT {
             return () -> {
                 throw escaped();
             };
+        }
+
+        /** An escaped exception whose Spring MVC cause quotes a value the request sent. */
+        @GetMapping(ESCAPING_QUOTING)
+        String escapeQuoting() {
+            throw new EscapedEveryAdvice(new HttpMessageNotReadableException(
+                    "JSON parse error: Unrecognized token '" + SENTINEL + "'", new MockHttpInputMessage(new byte[0])));
         }
 
         @GetMapping(ESCAPING_AFTER_COMMIT)

@@ -51,7 +51,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-148](ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md) | The stand-in serves only its own origin, every unsigned call under `/api/v1` answers 401, and the guard outlives the session | Accepted; extended by ADR-160 |
 | [ADR-149](ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md) | The use case records its refusal after the rollback, and the audit purge counts its year back from now | Accepted; extended and amended by ADR-150 |
 | [ADR-150](ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md) | One Audit helper records the refusals a use case sees, and the contract's handler records a changing call it refuses | Accepted |
-| [ADR-164](ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md) | Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text | Accepted; amended by ADR-165 |
+| [ADR-164](ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md) | Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text | Accepted; amended by ADR-165 and ADR-170 |
 | [ADR-165](ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md) | Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names | Accepted |
 | [ADR-166](ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) | Spring Modulith verifies the modules through named interfaces, and a kernel job retries the event registry | Accepted; amended by ADR-168 |
 | [ADR-168](ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md) | Every layer of a module keeps to the `spi` its arrows name, and the registry's job is tested as scheduled | Accepted |
@@ -486,6 +486,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > be written. The contract's handler and the last-resort error endpoint log such an exception as
 > a stand-in that keeps every type and stack frame of its chain and no message, and Spring's own
 > line for a response already committed is given the same stand-in. The kernel's and the
-> unexpected-error handlers still log our own bugs whole. It extends ADR-140 decision 5 and amends
-> ADR-142 decision 5 (NFR-19).
+> unexpected-error handlers still log our own bugs whole. On those lines `error.type` names the
+> stand-in. A converter's type error now answers 500 through the contract's handler, and Spring's
+> resolvers' quoting lines are held off by levels of their own. It extends ADR-140 decision 5 and amends ADR-142 decision 5 and ADR-164 decision 3
+> (NFR-19).
+>
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

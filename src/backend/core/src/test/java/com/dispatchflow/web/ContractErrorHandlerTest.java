@@ -33,12 +33,15 @@ import java.util.stream.Stream;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.SimpleTypeConverter;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.format.support.FormattingConversionService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConversionException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.web.DelegatingServletInputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -85,6 +88,9 @@ class ContractErrorHandlerTest {
     private static final String COMMITTED_THEN_UNCONVERTIBLE =
             "/contract-error-handler-test/committed-then-unconvertible";
     private static final String GONE_QUOTING = "/contract-error-handler-test/gone-quoting";
+    private static final String COMMITTED_THEN_GONE_QUOTING =
+            "/contract-error-handler-test/committed-then-gone-quoting";
+    private static final String UNDEFINED_ANSWER = "/contract-error-handler-test/undefined-answer";
     // The start of the line Spring's base handler writes for a response already committed.
     private static final String SPRINGS_COMMITTED_LINE = "Response already committed. Ignoring: ";
     // A value that occurs in no other line.
@@ -451,7 +457,10 @@ class ContractErrorHandlerTest {
             assertThat(event.getLevel()).isEqualTo(Level.ERROR);
             assertThat(CapturedLogs.keyValues(event))
                     .containsEntry("exception", ResponseStatusException.class.getSimpleName());
-            assertThat(event.getThrowableProxy()).isNotNull();
+            IThrowableProxy thrown = event.getThrowableProxy();
+            assertThat(thrown).isNotNull();
+            assertThat(thrown.getMessage()).isEqualTo(ResponseStatusException.class.getName());
+            assertThat(framesOf(thrown)).first().isEqualTo(ContractController.class.getName());
         });
         noLineCarries(SENTINEL);
     }
@@ -492,16 +501,52 @@ class ContractErrorHandlerTest {
                 mvc.get().uri(UNWRITABLE).accept(MediaType.APPLICATION_JSON).exchange();
 
         assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
-        assertThat(logs.at(Level.ERROR)).hasSize(1);
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(event -> assertThat(CapturedLogs.keyValues(event))
+                        .containsEntry("exception", HttpMessageNotWritableException.class.getSimpleName()));
+        noLineCarries(SENTINEL);
+    }
+
+    /**
+     * Jackson's type definition error reaches Spring as neither an unreadable body nor an unwritable
+     * answer, and its message names the answer's reference chain, a map's keys included.
+     */
+    @Test
+    void GivenAnAnswerWhoseTypeJacksonCannotWrite_WhenItFails_ThenItAnswers500AndNoLineQuotesTheMapKey() {
+        MvcTestResult result = mvc.get()
+                .uri(UNDEFINED_ANSWER)
+                .accept(MediaType.APPLICATION_JSON)
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(event -> assertThat(CapturedLogs.keyValues(event))
+                        .containsEntry("exception", HttpMessageConversionException.class.getSimpleName()));
         noLineCarries(SENTINEL);
     }
 
     @Test
-    void GivenAnAnswerAlreadyCommitted_WhenARefusalArrives_ThenSpringsWarningQuotesNoValue() {
+    void GivenAnAnswerAlreadyCommitted_WhenSpringCannotConvertAValue_ThenSpringsWarningNamesTheTypeAndQuotesNoValue() {
         mvc.get().uri(COMMITTED_THEN_UNCONVERTIBLE).exchange();
 
         assertThat(logs.at(Level.WARN))
-                .anySatisfy(event -> assertThat(event.getFormattedMessage()).startsWith(SPRINGS_COMMITTED_LINE));
+                .anySatisfy(event -> assertThat(event.getFormattedMessage())
+                        .startsWith(SPRINGS_COMMITTED_LINE)
+                        .contains(ConversionNotSupportedException.class.getName()));
+        noLineCarries(SENTINEL);
+    }
+
+    @Test
+    void
+            GivenAnAnswerAlreadyCommitted_WhenSpringChoosesAStatusTheContractDoesNotList_ThenSpringsWarningNamesTheTypeAndQuotesNoValue() {
+        mvc.get().uri(COMMITTED_THEN_GONE_QUOTING).exchange();
+
+        assertThat(logs.at(Level.WARN))
+                .anySatisfy(event -> assertThat(event.getFormattedMessage())
+                        .startsWith(SPRINGS_COMMITTED_LINE)
+                        .contains(ResponseStatusException.class.getName()));
         noLineCarries(SENTINEL);
     }
 
@@ -1013,6 +1058,12 @@ class ContractErrorHandlerTest {
             return new Unwritable();
         }
 
+        /** An answer keyed by a value, holding a type Jackson refuses to write. */
+        @GetMapping(value = UNDEFINED_ANSWER, produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, Undefined> undefinedAnswer() {
+            return Map.of(SENTINEL, new Undefined());
+        }
+
         /** A conversion Spring can't perform, once the response is committed. */
         @GetMapping(COMMITTED_THEN_UNCONVERTIBLE)
         void committedThenUnconvertible(HttpServletResponse response) throws IOException {
@@ -1026,6 +1077,14 @@ class ContractErrorHandlerTest {
         /** A status the contract doesn't list, whose reason quotes a value. */
         @GetMapping(GONE_QUOTING)
         String goneQuoting() {
+            throw new ResponseStatusException(HttpStatus.GONE, "No plan is named " + SENTINEL);
+        }
+
+        /** The same status, once the response is committed. */
+        @GetMapping(COMMITTED_THEN_GONE_QUOTING)
+        void committedThenGoneQuoting(HttpServletResponse response) throws IOException {
+            response.getWriter().write("begun");
+            response.flushBuffer();
             throw new ResponseStatusException(HttpStatus.GONE, "No plan is named " + SENTINEL);
         }
     }
@@ -1042,6 +1101,14 @@ class ContractErrorHandlerTest {
         @Override
         public void setAsText(String text) {
             throw new IllegalStateException("Cannot read [" + text + "]");
+        }
+    }
+
+    /** A type that refers to itself, which Jackson refuses to write as a bad type definition. */
+    static final class Undefined {
+
+        public Undefined getSelf() {
+            return this;
         }
     }
 
