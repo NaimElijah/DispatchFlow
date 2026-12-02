@@ -175,6 +175,42 @@ class LogScrubberTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
+                "customerContact",
+                "orderRecipient",
+                "contact",
+                "contacts",
+                "newContact",
+                "otherName",
+                "access",
+                "comments",
+                "commentDue",
+                "lastPositions",
+                "fixes",
+                "locationPoint",
+                "newLocation",
+                "waypoints",
+                "newHash",
+                "newTokenHash",
+                "photos",
+                "signatures"
+            })
+    void GivenAPersonalValuesNameInTheCoresCode_WhenItIsLogged_ThenItIsMasked(String name) {
+        JsonNode line = lineOf(new KeyValuePair(name, PHONE));
+
+        assertThat(line.path(name).asString()).isEqualTo(MASK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void GivenANumberJsonCantHold_WhenItIsLogged_ThenTheLineIsStillJson(double cost) {
+        JsonNode line = lineOf(new KeyValuePair("cost", cost));
+
+        assertThat(line.path("cost").asString()).isEqualTo(Double.toString(cost));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
                 "ipAddress",
                 "pickup_addresses",
                 "workPhones",

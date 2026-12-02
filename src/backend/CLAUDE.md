@@ -41,10 +41,11 @@ request's `traceId` ([ADR-164]; NFR-19, NFR-20).
 - No personal value goes into a log at all. That covers names, addresses, phones, emails,
   coordinates, entrance codes, notes, passwords, tokens, request and answer bodies, and an exception
   message that quotes any of them.
-  - The core's `web.LogScrubber` masks a field whose name is on its list, or ends in `phone`,
-    `email`, `address`, `password`, `token`, `secret` or `note`, but only as a backstop. It can't
-    read a message's text. A new personal field adds its name to the list, even where a stem
-    already catches it, so the data inventory can be checked against it name by name.
+  - The core's `web.LogScrubber` masks a field whose name is on its list, or ends in a personal
+    stem ([ADR-164] decision 4), but only as a backstop. It can't read a message's text. A new
+    personal field adds its name to the list, even where a stem already catches it, so the data
+    inventory can be checked against it name by name. It never masks a generic word, such as `at`,
+    `to` or `text` ([ADR-165]), so a field holding a personal value is named for what it holds.
   - The optimizer has no scrubber: it never logs request data. Its logs write a validation error
     by each error's location and type, because pydantic's text quotes the input. No model keys a
     dict by request text, since such a key can stand in a location.
@@ -69,6 +70,7 @@ request's `traceId` ([ADR-164]; NFR-19, NFR-20).
 [ADR-051]: ../../docs/ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md
 [ADR-088]: ../../docs/ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-164]: ../../docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md
+[ADR-165]: ../../docs/ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md
 [DL §10.2]: ../../docs/architecture/domain_layer/domain_layer_design.md#102-one-travel-time-model-in-python
 [TS §2.1]: ../../docs/architecture/tech_stack.md#21-the-dependency-rule
 [TS §6.3]: ../../docs/architecture/tech_stack.md#63-persistence

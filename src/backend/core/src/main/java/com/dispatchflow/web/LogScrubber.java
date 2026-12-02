@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.json.JsonWriter;
 import org.springframework.boot.json.JsonWriter.MemberPath;
 import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersCustomizer;
@@ -13,7 +14,10 @@ import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersC
  * Masks the value of every member of a JSON log line whose name is on {@link #NAMES} or ends in one
  * of {@link #STEMS}, so a personal value put into an SLF4J key-value pair or the MDC never reaches a
  * log (NFR-19, NFR-156, ADR-164). {@code META-INF/spring.factories} registers it for the console
- * and the file alike, where no setting can switch it off.
+ * and the file alike, so no customizer setting can replace it. Configuration can still go around it:
+ * a console set back to Spring's text pattern, or a {@code logging.config} of one's own, writes no
+ * JSON for it to see (ADR-165). It also writes a NaN or an infinity as text: Spring writes a number
+ * by its {@code toString()}, and JSON has neither.
  *
  * <p>It is a backstop, not the rule. It matches a member by its own name, the last part of a dotted
  * key, ignoring case, {@code _} and {@code -}, so {@code phone_number}, {@code PhoneNumber} and
@@ -32,6 +36,9 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
     // carry. A new personal field adds its name here (src/backend/CLAUDE.md), even where a stem
     // already catches it, so #251 can check the list against the data inventory name by name.
     // Bare reason, detail and subject stay off it: the error handlers log them as value-free codes.
+    // So do the generic words the code also gives a personal value, such as at, from, to, text,
+    // point, number and next: masking them would hide every key so named, so the rule that no
+    // personal value goes into a log covers them alone (ADR-165).
     private static final Set<String> NAMES = Stream.of(
                     // People
                     "name",
@@ -46,6 +53,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "recipients",
                     "names",
                     "newName",
+                    "otherName",
                     // Contact
                     "phone",
                     "phoneNumber",
@@ -58,6 +66,11 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "emailAddress",
                     "newEmail",
                     "driverContact",
+                    "customerContact",
+                    "orderRecipient",
+                    "contact",
+                    "contacts",
+                    "newContact",
                     // Places
                     "address",
                     "addressLine",
@@ -69,6 +82,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "floor",
                     "entranceCode",
                     "accessDetails",
+                    "access",
                     "location",
                     "locations",
                     "coordinates",
@@ -81,6 +95,11 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "position",
                     "positions",
                     "positionFix",
+                    "lastPositions",
+                    "fixes",
+                    "locationPoint",
+                    "newLocation",
+                    "waypoints",
                     // Credentials
                     "password",
                     "newPassword",
@@ -91,6 +110,8 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "pushToken",
                     "linkToken",
                     "tokenHash",
+                    "newTokenHash",
+                    "newHash",
                     "phoneHash",
                     "secret",
                     "authorization",
@@ -100,13 +121,17 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "driverNote",
                     "proofNote",
                     "comment",
+                    "comments",
+                    "commentDue",
                     "failureReason",
                     "correctionReason",
                     "messageText",
                     "reply",
                     "externalReference",
                     "signature",
-                    "photo")
+                    "signatures",
+                    "photo",
+                    "photos")
             .map(LogScrubber::normalized)
             .collect(Collectors.toUnmodifiableSet());
 
@@ -139,7 +164,17 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
     public void customize(JsonWriter.Members<Object> members) {
         // A lambda, not a named class: Spring checks a named ValueProcessor's type argument against
         // the member's path rather than its value, and would skip a ValueProcessor<String>.
-        members.applyingValueProcessor((path, value) -> masks(path) ? MASK : value);
+        members.applyingValueProcessor((path, value) -> masks(path) ? MASK : withinJson(value));
+    }
+
+    private static @Nullable Object withinJson(@Nullable Object value) {
+        if (value instanceof Double number && !Double.isFinite(number)) {
+            return number.toString();
+        }
+        if (value instanceof Float number && !Float.isFinite(number)) {
+            return number.toString();
+        }
+        return value;
     }
 
     private static boolean masks(MemberPath path) {
