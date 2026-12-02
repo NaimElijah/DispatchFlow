@@ -1,7 +1,8 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.architecture.ProductionClasses;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.library.dependencies.Slices;
 import java.util.List;

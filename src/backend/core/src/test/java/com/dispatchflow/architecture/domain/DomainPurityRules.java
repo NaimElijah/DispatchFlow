@@ -1,7 +1,8 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.domain;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
+import com.dispatchflow.architecture.RestrictedTypes;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;

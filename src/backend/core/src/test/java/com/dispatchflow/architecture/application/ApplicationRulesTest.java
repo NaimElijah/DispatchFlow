@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -153,6 +153,7 @@ import com.dispatchflow.archfixture.zeta.web.security.SessionBuildsTheCall;
 import com.dispatchflow.archfixture.zeta.web.security.SessionUsesTheService;
 import com.dispatchflow.archfixture.zeta.web.security.SessionUsesTheWeb;
 import com.dispatchflow.archfixture.zeta.web.securityx.SecurityxBuildsTheCall;
+import com.dispatchflow.architecture.FixtureClasses;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
