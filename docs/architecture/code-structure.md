@@ -225,7 +225,8 @@ src/backend/core/
                                    address; never Flyway, and no stand-in account (ADR-147)
     seeded-accounts.properties     the one shared list of seeded accounts, which dev and test
                                    import (ADR-133, ADR-147)
-    META-INF/spring.factories      registers LogScrubber, so no setting can switch it off (ADR-164)
+    META-INF/spring.factories      registers LogScrubber, so no customizer setting can remove it
+                                   (ADR-164, ADR-165)
     db/migration/                  Flyway migrations: V1 creates the eight schemas, then one per
                                    module, V2 access, V3 audit, V4 fleet, V5 liveops, V6
                                    messaging, V7 orders, V8 planning and V9 reporting; V10 refuses
@@ -451,8 +452,9 @@ src/backend/optimizer/
     adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
                                    settings.py, the logging's settings; trace.py, each request's
                                    trace ID and its one line (ADR-164)
-    adapters/inbound/logs.py       the JSON logs in the core's fields, imported by no FastAPI or
-                                   Pydantic code, so the worker can use them too
+    adapters/inbound/logs.py       the JSON logs in the core's fields and the trace ID's binding,
+                                   importing no FastAPI or Pydantic code, so the worker can use
+                                   them too (ADR-165)
     adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
     adapters/outbound/solvers/     one package per solver, each declared, empty
       ortools/                     the OR-Tools adapter
@@ -461,8 +463,8 @@ src/backend/optimizer/
     adapters/outbound/clock/       declared, empty: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py
-                                   and lines.py
+    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
+                                   lines.py and uvicorn_call.py
     test_dependency_boundary.py
 ```
 
