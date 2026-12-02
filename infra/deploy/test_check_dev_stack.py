@@ -586,20 +586,86 @@ def test_given_a_service_under_data_and_another_profile_when_checked_then_none_i
     assert check.profile_problems(configuration) == []
 
 
+NO_NUMERIC_USER = "osrm is under a profile but sets no numeric non-root user"
+NO_NUMERIC_GROUP = (
+    "osrm is under a profile but names no numeric group, so Docker may run it in the root group"
+)
+IN_THE_ROOT_GROUP = "osrm is under a profile but runs in the root group"
+
+
+def adds_by_name(group: str) -> str:
+    """The problem named for a group a profiled service adds by name."""
+    return (
+        f"osrm is under a profile but adds the group {group} by name, which may be the root group"
+        " inside its image"
+    )
+
+
 @pytest.mark.parametrize(
-    "user",
-    [None, "root", "0", "0:1000", "00", "\u0661\u0660", "osrm", "${OSRM_USER:-10001}"],
+    ("user", "expected"),
+    [
+        (None, [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+        ("root", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+        ("0", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+        ("0:1000", [NO_NUMERIC_USER]),
+        ("00", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+        ("\u0661\u0660", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+        ("osrm", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+        ("${OSRM_USER:-10001}", [NO_NUMERIC_USER, NO_NUMERIC_GROUP]),
+    ],
 )
 def test_given_a_profiled_service_with_no_numeric_non_root_user_when_checked_then_named(
-    user: str | None,
+    user: str | None, expected: list[str]
 ) -> None:
+    """A user with no group after a colon names that too: Docker may give it the root group."""
     service: dict[str, Any] = {"profiles": ["data"], **HARDENED}
     if user is not None:
         service["user"] = user
 
-    assert check.profiled_service_problems(services(osrm=service)) == [
-        "osrm is under a profile but sets no numeric non-root user"
-    ]
+    assert check.profiled_service_problems(services(osrm=service)) == expected
+
+
+def test_given_a_profiled_service_with_a_bare_numeric_user_when_checked_then_it_is_named() -> None:
+    """Docker runs a uid with no line in the image's /etc/passwd in group 0 (#311)."""
+    service = {"profiles": ["data"], "user": "10001", **HARDENED}
+
+    assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
+
+
+def test_given_a_profiled_service_with_a_named_group_when_checked_then_it_is_named() -> None:
+    """A group given by name resolves in the image's /etc/group, which may make it root's."""
+    service = {"profiles": ["data"], "user": "10001:osrm", **HARDENED}
+
+    assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
+
+
+@pytest.mark.parametrize("user", ["10001:", "10001:\u0661\u0660", "10001:${OSRM_GID:-10001}"])
+def test_given_a_profiled_service_whose_group_is_no_ascii_number_when_checked_then_it_is_named(
+    user: str,
+) -> None:
+    """An empty group, digits Docker doesn't read as a number, or a group from a variable, which a
+    developer's own infra/deploy/.env could set to 0, as the file as written shows it."""
+    service = {"profiles": ["data"], "user": user, **HARDENED}
+
+    assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
+
+
+@pytest.mark.parametrize(
+    ("group_add", "expected"),
+    [
+        (["osrm"], [adds_by_name("osrm")]),
+        (["10002", "${OSRM_GID:-10002}"], [adds_by_name("${OSRM_GID:-10002}")]),
+        (["10002"], []),
+        ([10002], []),
+    ],
+)
+def test_given_a_profiled_service_adding_a_group_by_name_when_checked_then_it_is_named(
+    group_add: list[Any], expected: list[str]
+) -> None:
+    """An added group counts as a number only, for the same reason as the user's own group."""
+    service = {"profiles": ["data"], "user": "10001:10001", "group_add": group_add, **HARDENED}
+
+    assert check.profiled_service_problems(services(osrm=service)) == expected
 
 
 @pytest.mark.parametrize("dropped", [None, ["NET_RAW"]])
@@ -616,16 +682,22 @@ def test_given_a_profiled_service_keeping_capabilities_when_checked_then_it_is_n
 
 
 @pytest.mark.parametrize(
-    "setting", [{"user": "10001:0"}, {"user": "10001:root"}, {"user": "10001", "group_add": ["0"]}]
+    ("setting", "expected"),
+    [
+        ({"user": "10001:0"}, [IN_THE_ROOT_GROUP]),
+        ({"user": "10001:00"}, [IN_THE_ROOT_GROUP]),
+        ({"user": "10001:root"}, [NO_NUMERIC_GROUP, IN_THE_ROOT_GROUP]),
+        ({"user": "10001", "group_add": ["0"]}, [NO_NUMERIC_GROUP, IN_THE_ROOT_GROUP]),
+        ({"user": "10001:10001", "group_add": ["root"]}, [adds_by_name("root"), IN_THE_ROOT_GROUP]),
+    ],
 )
 def test_given_a_profiled_service_in_the_root_group_when_checked_then_it_is_named(
-    setting: dict[str, Any],
+    setting: dict[str, Any], expected: list[str]
 ) -> None:
+    """Root's group is named however it is written, beside any group not given as a number."""
     service = {"profiles": ["data"], **HARDENED, **setting}
 
-    assert check.profiled_service_problems(services(osrm=service)) == [
-        "osrm is under a profile but runs in the root group"
-    ]
+    assert check.profiled_service_problems(services(osrm=service)) == expected
 
 
 def test_given_a_hardened_non_root_profiled_service_when_checked_then_none_is_named() -> None:
@@ -834,6 +906,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "osrm is under the osrm profile",
         "osrm is under a profile but keeps its capabilities",
         "osrm is under a profile but sets no numeric non-root user",
+        "osrm is under a profile but names no numeric group",
         "the named volume osrm-data",
         "migrate mounts an anonymous volume at /cache",
         "core mounts the database's volume",
