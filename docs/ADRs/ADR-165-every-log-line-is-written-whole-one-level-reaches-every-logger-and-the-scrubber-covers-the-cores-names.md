@@ -56,13 +56,14 @@ Decided on 2 December 2026.
      - NaN, infinity and minus infinity, as the strings `NaN`, `Infinity` and `-Infinity`, as Java
        writes them;
      - any other value, as its `repr()`, as structlog's renderer already did.
-   - A line that still can't be written becomes one line that holds:
+   - A line that still can't be written, such as one holding a value that holds itself, becomes
+     one line that holds:
      - its time, level, logger and trace ID;
      - the message `A log line could not be written as JSON`;
-     - the original message under `labels.event`, when that message is text;
      - the failure's type, as `error.type`.
-   - When a handler can't write a line at all, it writes one such line to stderr, in place of the
-     standard library's report.
+   - When a handler can't write a line at all, such as to a console that can't encode it, it
+     writes a line of the same kind to stderr, with the message `A log line could not be written`.
+     This replaces the standard library's report.
 2. **The core writes NaN and infinity as text too.** `LogScrubber` turns a non-finite `double` or
    `float` into its `toString()`. One value processor sees every member, and the masking already
    runs there.

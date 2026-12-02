@@ -10,15 +10,19 @@ in every solver process, which must never load FastAPI or Pydantic (ADR-131, ADR
 settings, read through pydantic-settings, live in ``http.settings`` and arrive here as plain values.
 """
 
+import contextlib
+import json
 import logging
+import math
 import sys
 import traceback
 from collections.abc import Iterator, Mapping, Sequence
+from datetime import UTC, datetime
 from enum import StrEnum
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import TracebackType
-from typing import Any, TextIO
+from typing import Any, TextIO, override
 
 import structlog
 from structlog.typing import EventDict, ExcInfo, Processor, WrappedLogger
@@ -45,6 +49,9 @@ _UVICORN_ACCESS_LOGGER = "uvicorn.access"
 # neither replace the member nor break the line.
 _LINE_MEMBERS = frozenset({"@timestamp", "log", "service", "message", "error", "ecs"})
 _LABELS = "labels"
+# The messages of the lines that stand in for one that couldn't be rendered or written (ADR-165).
+_UNRENDERED = "A log line could not be written as JSON"
+_UNWRITTEN = "A log line could not be written"
 _TRACEBACK_HEADER = "Traceback (most recent call last):\n"
 _CAUSE_SEPARATOR = "\nThe above exception was the direct cause of the following exception:\n\n"
 _CONTEXT_SEPARATOR = "\nDuring handling of the above exception, another exception occurred:\n\n"
@@ -106,11 +113,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     # No ExtraAdder: a record's `extra` is dropped, uvicorn's colour codes included.
     json_formatter = structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=shared,
-        processors=[
-            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            _to_ecs,
-            structlog.processors.JSONRenderer(),
-        ],
+        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, _render],
     )
 
     root = logging.getLogger()
@@ -118,7 +121,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
         root.removeHandler(handler)
         handler.close()
     # The stream is read now, not at import, so whatever replaced sys.stdout is written to.
-    console = logging.StreamHandler(sys.stdout)
+    console = _ConsoleHandler(sys.stdout)
     console.set_name(_CONSOLE_HANDLER)
     console.setLevel(_LOWEST_WRITTEN)
     console.setFormatter(
@@ -126,7 +129,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     )
     root.addHandler(console)
     if file is not None:
-        file_handler = RotatingFileHandler(
+        file_handler = _FileHandler(
             file, maxBytes=_FILE_MAX_BYTES, backupCount=_FILE_BACKUPS, encoding="utf-8"
         )
         file_handler.set_name(_FILE_HANDLER)
@@ -158,6 +161,44 @@ def bind_trace_id(trace_id: str) -> None:
     structlog.contextvars.bind_contextvars(**{_TRACE_ID: trace_id})
 
 
+class _ConsoleHandler(logging.StreamHandler[TextIO]):
+    """The console's handler, which reports a line it can't write without the line's values."""
+
+    @override
+    def handleError(self, record: logging.LogRecord) -> None:
+        _report_unwritten(record)
+
+
+class _FileHandler(RotatingFileHandler):
+    """The file's handler, which reports a line it can't write without the line's values."""
+
+    @override
+    def handleError(self, record: logging.LogRecord) -> None:
+        _report_unwritten(record)
+
+
+def _report_unwritten(record: logging.LogRecord) -> None:
+    """Writes one JSON line to stderr in place of the standard library's report, which holds none.
+
+    That report prints the record's message and arguments, which carry every field of a structlog
+    line, and the exception being handled, a validation error's input included (ADR-165).
+    """
+    stream = sys.stderr
+    if stream is None:  # pythonw runs with no stderr at all.
+        return
+    line = _value_free_line(
+        _iso(record.created),
+        record.levelname.lower(),
+        record.name,
+        structlog.contextvars.get_contextvars().get(_TRACE_ID),
+        sys.exc_info()[1],
+        _UNWRITTEN,
+    )
+    # A stderr that fails too has nowhere left to report to: the standard library gives up as well.
+    with contextlib.suppress(OSError):
+        stream.write(json.dumps(line) + "\n")
+
+
 def _console_formatter(shared: list[Processor], stream: TextIO) -> logging.Formatter:
     # Colours only on a terminal; structlog decides whether the terminal can show them. With Rich
     # installed, structlog's default traceback prints every frame's local variables, so the
@@ -182,14 +223,94 @@ def _console_traceback(sio: TextIO, exc_info: ExcInfo) -> None:
         sio.write("\n" + _stack_trace_without_messages(chain).rstrip("\n"))
 
 
-def _to_ecs(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+def _render(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
+    """The line as one JSON object in the core's ECS fields, whatever its fields hold.
+
+    A key that is no string is written as its text, a NaN or an infinity as a string, and any other
+    value JSON can't hold as its ``repr()``. A line that still can't be written, such as one with a
+    value that refers to itself, becomes a line holding no field's value: the standard library would
+    otherwise drop it and print every field to stderr (ADR-165).
+    """
+    timestamp, level, logger = (event_dict.get(key) for key in ("timestamp", "level", "logger"))
+    trace_id = event_dict.get(_TRACE_ID)
+    try:
+        return json.dumps(_jsonable(_to_ecs(event_dict), ()), default=repr)
+    # Broad on purpose: whatever the failure, the line is replaced, and the failure named in it.
+    except Exception as failure:
+        return json.dumps(
+            _value_free_line(
+                str(timestamp), str(level), str(logger), trace_id, failure, _UNRENDERED
+            )
+        )
+
+
+def _jsonable(value: object, holders: tuple[int, ...]) -> object:
+    """``value`` with what JSON can't hold made text; ``holders`` are the containers it sits in.
+
+    Raises:
+        ValueError: the value holds itself, so it can't be written.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        # The names Java's Double.toString() gives them, as the core writes them.
+        return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
+    if not isinstance(value, dict | list | tuple):
+        return value
+    if id(value) in holders:
+        raise ValueError("a logged value holds itself")
+    inner = (*holders, id(value))
+    if isinstance(value, dict):
+        return {_json_key(key): _jsonable(item, inner) for key, item in value.items()}
+    return [_jsonable(item, inner) for item in value]
+
+
+def _json_key(key: object) -> object:
+    # JSON writes these kinds of key itself; any other becomes its text, as a UUID's does.
+    return key if key is None or isinstance(key, str | int | float) else str(key)
+
+
+def _value_free_line(
+    timestamp: str,
+    level: str,
+    logger: str,
+    trace_id: object,
+    failure: BaseException | None,
+    message: str,
+) -> dict[str, Any]:
+    """A line in place of one that couldn't be rendered or written, holding none of its values."""
+    line: dict[str, Any] = {
+        "@timestamp": timestamp,
+        "log": {"level": _ecs_level(level), "logger": logger},
+        "service": {"name": _SERVICE_NAME},
+        "message": message,
+    }
+    if isinstance(trace_id, str):
+        line[_TRACE_ID] = trace_id
+    if failure is not None:
+        line["error"] = {"type": type(failure).__qualname__}
+    line["ecs"] = {"version": _ECS_VERSION}
+    return line
+
+
+def _ecs_level(level: str) -> str:
+    return _ECS_LEVELS.get(level, level.upper())
+
+
+def _iso(seconds: float) -> str:
+    """An instant as structlog's ``TimeStamper(fmt="iso", utc=True)`` writes it."""
+    return datetime.fromtimestamp(seconds, tz=UTC).isoformat().replace("+00:00", "Z")
+
+
+def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
     """Renames structlog's keys to the core's ECS fields, and nests every dotted key."""
-    level = str(event_dict.pop("level"))
     line: dict[str, Any] = {
         "@timestamp": event_dict.pop("timestamp"),
-        "log": {"level": _ECS_LEVELS.get(level, level.upper()), "logger": event_dict.pop("logger")},
+        "log": {
+            "level": _ecs_level(str(event_dict.pop("level"))),
+            "logger": event_dict.pop("logger"),
+        },
         "service": {"name": _SERVICE_NAME},
-        "message": event_dict.pop("event"),
+        # structlog leaves the key out when a call gives no message.
+        "message": event_dict.pop("event", ""),
     }
     exc_info = _exc_info(event_dict.pop("exc_info", None))
     relocated = {k: v for k, v in event_dict.items() if k.partition(".")[0] in _LINE_MEMBERS}

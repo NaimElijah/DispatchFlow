@@ -1,6 +1,9 @@
+import io
 import logging
 import logging.config
 import re
+import sys
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
-from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel
+from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bind_trace_id
 from tests.adapters.inbound.http.lines import REQUEST_HANDLED, json_lines, request_lines
 from tests.adapters.inbound.http.uvicorn_call import call_as_uvicorn
 
@@ -228,6 +231,104 @@ def test_given_a_callers_dict_when_a_dotted_field_joins_it_then_the_callers_dict
     (line,) = json_lines(capsys.readouterr().out)
     assert line["solve"] == {"stops": 3, "routes": 1}
     assert solve == {"stops": 3}
+
+
+def test_given_a_dict_keyed_by_objects_when_logged_then_its_keys_are_written_as_text(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.per_route": {uuid.UUID(int=1): 3}})
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["solve"]["per_route"] == {"00000000-0000-0000-0000-000000000001": 3}
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    ("number", "written"),
+    [(float("nan"), "NaN"), (float("inf"), "Infinity"), (float("-inf"), "-Infinity")],
+)
+def test_given_a_number_json_cant_hold_when_logged_then_it_is_written_as_text(
+    capsys: pytest.CaptureFixture[str], number: float, written: str
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.cost": number, "gaps": [number]})
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["solve"]["cost"] == written
+    assert line["gaps"] == [written]
+
+
+def test_given_a_call_with_no_message_when_logged_then_its_line_is_written(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).info()
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["message"] == ""
+    assert captured.err == ""
+
+
+def test_given_a_field_no_line_can_hold_while_an_error_is_handled_then_no_output_holds_a_value(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+    bind_trace_id(TRACE_ID)
+    looped: dict[str, object] = {}
+    looped["itself"] = looped
+
+    try:
+        Stop.model_validate({"latitude": PERSONAL_INPUT})
+    except ValidationError:
+        structlog.stdlib.get_logger(LOGGER).exception(
+            "Solve rejected", stops=looped, customer=PERSONAL_INPUT
+        )
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["message"] == "A log line could not be written as JSON"
+    assert line["log"] == {"level": "ERROR", "logger": LOGGER}
+    assert line["traceId"] == TRACE_ID
+    assert line["error"]["type"] == "ValueError"
+    assert set(line) == {"@timestamp", "log", "service", "message", "traceId", "error", "ecs"}
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+class _Unwritable(io.StringIO):
+    """A console that can't encode what it is given, as a Windows pipe can't encode Hebrew."""
+
+    def write(self, text: str) -> int:
+        raise UnicodeEncodeError("cp1252", text, 0, 1, "character maps to <undefined>")
+
+
+def test_given_a_console_that_cant_write_a_line_when_logged_then_stderr_gets_a_line_with_no_value(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "stdout", _Unwritable())
+    create_app()
+    bind_trace_id(TRACE_ID)
+
+    try:
+        Stop.model_validate({"latitude": PERSONAL_INPUT})
+    except ValidationError:
+        structlog.stdlib.get_logger(LOGGER).exception("Solve rejected", customer=PERSONAL_INPUT)
+
+    err = capsys.readouterr().err
+    (line,) = json_lines(err)
+    assert line["message"] == "A log line could not be written"
+    assert line["log"] == {"level": "ERROR", "logger": LOGGER}
+    assert line["traceId"] == TRACE_ID
+    assert line["error"]["type"] == "UnicodeEncodeError"
+    assert "Dana Cohen" not in err
+    assert PHONE not in err
 
 
 def test_given_an_error_field_beside_an_exception_when_logged_then_both_are_written(
