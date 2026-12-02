@@ -10,8 +10,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   - `shared/`, the shared kernel ([ADR-097], [ADR-106], [ADR-111]): add no type holding one
     context's rule. `shared/application/`, the ports every module uses ([ADR-120]), keeps the
     kernel's purity rules (no Spring) but has `@NamedInterface` on its `package-info` ([ADR-121]).
-  - `shared/adapter/{in/web,out/{persistence,clock,uuid,optimizer,sse}}/`, shared adapters beside
-    the kernel, outside its purity rules, imported by no application class ([ADR-126], [ADR-130]).
+  - `shared/adapter/{in/{web,schedule},out/{persistence,clock,uuid,optimizer,sse}}/`: adapters by
+    the kernel, outside its purity rules, used by no application class ([ADR-126], [ADR-130]).
   - A module's `adapter/out/<name>` is the outside system, else `persistence` or the technology.
 - Package size ([ADR-125], amending ADR-118): the 20-file threshold counts Java files, not
   `package-info.java`. A domain splits by aggregate under a root `domain/` of its error and shared
@@ -79,10 +79,10 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
   with `shared.adapter.in.web.Problems` and takes `@Order(HandlerOrder.MODULE)` (ADR-142).
-- Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]).
-  Review checks an adapter's use of another module until Modulith's `verify()` runs ([ADR-040]);
-  `ApplicationRules` rules 9 to 12 keep adapters apart and shared ones off modules ([ADR-130]). Each
-  module owns its tables, in its own PostgreSQL schema: no SQL reads another module's schema.
+- Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]), which
+  `ModularityTest`'s `verify()` enforces: a new one, or a kernel package a module needs, takes a
+  `@NamedInterface` ([ADR-166]). `ApplicationRules` rules 9 to 12 keep adapters apart and shared
+  ones off modules ([ADR-130]). A module owns its tables in its own schema; no SQL reads another's.
 - An unbuilt application body throws `UnsupportedOperationException("To Be Implemented.")`; `grep
   -rF "To Be Implemented."` lists them ([ADR-132]). To build one ([ADR-119] decision 5): write the
   failing test, replace the `throw`, build the adapter, add it and its `Change` to the `@Import` of
@@ -141,9 +141,9 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   - A refusal test asserts through `DomainAssertions.assertRefused` (or `assertAllRefused`): a
     `@Test` or `@ParameterizedTest` ending in `_Then<ErrorName>`, under its error's package.
   - Application tests run each use case against in-memory fakes of its ports.
-  - Module and event tests (`@ApplicationModuleTest`, `Scenario`) boot Spring, so they aren't
-    Surefire unit tests; their suffix and container wiring come with the first module. Publish each
-    event twice: a second delivery changes nothing. Wait through `Scenario`, never `sleep`.
+  - An event test is an `*IT` taking a `Scenario`, which `@IntegrationTest` enables; never
+    `@ApplicationModuleTest`, which starts a context and a container per module ([ADR-166]). Publish
+    each event twice: a second delivery changes nothing. Wait through `Scenario`, never `sleep`.
   - Permission tests come from the contract's `x-capability` and the permission matrix ([NFR-176]).
   - A test sits in the package of the type it tests, and one that covers several packages' values
     sits in the module's root. A helper that several test packages use is public.
@@ -167,7 +167,6 @@ Run `just` recipes from the repository root, and `mvnw` from this folder (`.\mvn
 - Spotless checks in `validate`, failing every build but the image's. Run `just core-format`.
 - Keep `mvnw` executable in git (`git add --chmod=+x mvnw`), or CI fails with "permission denied".
 
-[ADR-040]: ../../../docs/ADRs/ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md
 [ADR-043]: ../../../docs/ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md
 [ADR-057]: ../../../docs/ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
 [ADR-063]: ../../../docs/ADRs/ADR-063-a-transaction-changes-one-aggregate-and-every-rule-has-one-owner.md
@@ -187,6 +186,7 @@ Run `just` recipes from the repository root, and `mvnw` from this folder (`.\mvn
 [ADR-132]: ../../../docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md
 [ADR-140]: ../../../docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md
 [ADR-145]: ../../../docs/ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
+[ADR-166]: ../../../docs/ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
 [DL §2.1]: ../../../docs/architecture/domain_layer/domain_layer_design.md#21-module-graph
 [DL §2.3]: ../../../docs/architecture/domain_layer/domain_layer_design.md#23-rules-between-contexts
 [DL §3.9]: ../../../docs/architecture/domain_layer/domain_layer_design.md#39-purity

@@ -137,8 +137,13 @@ src/backend/core/
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
                                    writes into target/generated-sources/openapi and never commits
-                                   (ADR-160), and @RequiresCapability will join them; every
-                                   module's controllers and handlers use it (ADR-140)
+                                   (ADR-160), beside a hand-written package-info each that names
+                                   it a Spring Modulith interface (ADR-166); @RequiresCapability
+                                   will join them; every module's controllers and handlers use it
+                                   (ADR-140)
+      adapter/in/schedule/         EventPublicationRetries, which resubmits each failed event
+                                   publication every minute, at most 5 times, and purges the
+                                   completed ones after 7 days (ADR-064, ADR-166)
       adapter/out/sse/             declared, empty: the registry of open event streams, which
                                    Planning's and Live Operations' sse adapters send through
                                    (ADR-140)
@@ -243,10 +248,13 @@ src/backend/core/
                                    does; application/ holds FixedClock and SequentialIds, which the
                                    use case tests share;
                                    adapter/out/persistence/ holds the shared adapter's tests and
-                                   the test-only entities Ledger and its child LedgerEntry
+                                   the test-only entities Ledger and its child LedgerEntry, and
+                                   EventPublicationRegistryIT, the event registry beside JPA;
+                                   adapter/in/schedule/ holds the registry job's tests
     architecture/                  the domain purity, shape and package rules, the application
                                    rules, the JPA mapping rules and the transaction rules
-                                   (ArchUnit), and the error-code,
+                                   (ArchUnit), Spring Modulith's verify() and its lists' check
+                                   (ModularityTest), and the error-code,
                                    event-name, refusal-test and application-refusal checks
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
@@ -311,7 +319,10 @@ src/backend/core/
                                          account and leave it as it was
     TestPersistenceConfiguration.java    what the persistence tests add: the test-only Flyway
                                          location, no archfixture in Hibernate's scan, the
-                                         Transactions bean, and a recorder of published events
+                                         Transactions bean, a recorder of published events,
+                                         which is a registry listener too, and the event
+                                         registry's test probe, its listener and a reader of its
+                                         rows (ADR-166)
   src/test/resources/
     application-test.properties    the test profile: the seeded list's import, the stand-in's
                                    account, the loopback address, Flyway in the JVM and the
@@ -370,8 +381,8 @@ ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
 in the package and which ports it implements, and it carries `@NullMarked`. 49 of them are still
 empty, 47 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence
-adapters are the kernel's: `in/web`'s problem factory, `out/clock`'s `SystemClock` and `out/uuid`'s
-`UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
+`out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, and Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`.
 The names follow two rules:
@@ -388,8 +399,9 @@ The names follow two rules:
   `resources`, `roaddata`).
 
 ADR-130 decision 4 and [ADR-131][ADR-131] decision 4 list each module's packages and the ports they
-implement, [ADR-133][ADR-133] adds Access's `in/job`, and ADR-140 adds the kernel's `in/web`, the code
-generated from `client-api`, and `out/sse`. Every module also has an `in/cli` for its
+implement, [ADR-133][ADR-133] adds Access's `in/job`, ADR-140 adds the kernel's `in/web`, the code
+generated from `client-api`, and `out/sse`, and [ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) the kernel's `in/schedule`,
+the event registry's job. Every module also has an `in/cli` for its
 part of the server steps that span the modules (ADR-131 decision 5). Adapters meet only through
 ports: no adapter uses another adapter of its module or an adapter of another module, no shared
 adapter uses anything outside the kernel, and only Planning's and Reporting's optimizer adapters use
@@ -427,7 +439,7 @@ are written to tech stack §4.
 [ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md)
 (Accepted, amended by [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) and [ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)) gives each module its own schema, accessed through JPA with the
 mapping on the domain classes. ADR-040's module packages and adapter layout are in the tree
-(ADR-130 declared them); Spring Modulith, which it also adopts, is not. ADR-041 and ADR-126 are, for every
+(ADR-130 declared them), and so is Spring Modulith, which it also adopts ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)). ADR-041 and ADR-126 are, for every
 module: their schemas, tables, mapped aggregates and persistence adapters exist, and so do the two
 database roles and the `migrate` step.
 [ADR-001](../ADRs/ADR-001-domain-driven-design-with-hexagonal-architecture.md)'s layout (one package
@@ -720,10 +732,13 @@ Rule 16 is [ADR-142][ADR-142]'s: no request handler, a method of a `@Controller`
 `OutputStream`, `Writer`, or a servlet request or response), because the call wrapper re-invokes a
 handler with the arguments it already read.
 
-[Tech stack §2.2](tech_stack.md#22-enforcement) also plans Spring Modulith's `verify()` for the
-Alpha
-([ADR-040](../ADRs/ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md),
-Accepted).
+Spring Modulith's `verify()` runs in `ModularityTest`, as [tech stack §2.2](tech_stack.md#22-enforcement)
+and [ADR-040](../ADRs/ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) have
+it ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)): no cycle between the modules, the kernel and `web`, and no module using
+another's internals, from an adapter as much as from its application layer. Each module's
+`application.api`, `application.spi` and `events` are named interfaces, and each module's root
+lists the ones it may use; the same test derives those lists and names from `ApplicationRules`'
+graph and fails when they drift.
 
 [ADR-130]: ../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md
 [ADR-131]: ../ADRs/ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md
