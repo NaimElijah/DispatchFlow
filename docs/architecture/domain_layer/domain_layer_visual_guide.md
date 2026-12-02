@@ -119,7 +119,7 @@ An arrow means *depends on*. The sources for each box:
 
 **Dependency direction.** Dependencies point inwards, as DL [§13](domain_layer_design.md#13-inside-each-module-hexagon)
 draws. The rules that keep the domain pure are DL [§2.3](domain_layer_design.md#23-rules-between-contexts)
-and [§3.9](domain_layer_design.md#39-purity), and ArchUnit tests in `core-test/architecture/` fail the
+and [§3.9](domain_layer_design.md#39-purity), and ArchUnit tests under `core-test/architecture/` fail the
 build when one breaks (`DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest`, `PersistenceTest`). A
 scan of every `import` at this commit finds no file under any `domain/` or `events/` package that imports
 another module. The only cross-module imports are in `application/` packages. In Python,
@@ -1886,7 +1886,7 @@ domain and `events/` packages finds.
 Two uniqueness rules are tested. `ErrorCodeUniquenessTest` fails when two error records derive the same
 code, except for three allow-listed codes that several modules share on purpose: `DATE_IN_PAST`,
 `RETENTION_NOT_OVER` and `NOT_AN_ACTIVE_DRIVER`. `EventNameUniquenessTest` fails when two events share a
-name. Both are in `core-test/architecture/`.
+name. Both are in `core-test/architecture/`, beside the shared helpers.
 
 ---
 
@@ -1910,7 +1910,7 @@ component `CLAUDE.md` files).
 | 9. Planning | `core/planning/domain/plan/SolveJob.java`, `ReoptimizationProposal.java`, then `Plan.java` by section | `planning/domain/plan/SolveJobTest`, `PlanLifecycleTest`, `PlanSequenceTest` |
 | 10. Messaging and reporting | `core/messaging/domain/rating/RatingRequest.java`, `reporting/domain/OnTimeRate.java`, `baseline/Baseline.java` | `messaging/domain/rating/RatingRequestTest`, `reporting/domain/baseline/BaselineTest` |
 | 11. The optimizer | `optimizer/domain/solution.py`, `problem_view.py`, `feasibility.py`, `problem.py`, `factory.py` | `optimizer-test/domain/test_problem.py`, `test_violation_catalogue.py` |
-| 12. The guards | The rules: `core-test/architecture/DomainPurityRules.java`, `DomainShapeRules.java`, `DomainPackageRules.java`, `ApplicationRules.java`, `PersistenceRules.java`, which `DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest` and `PersistenceTest` run over the production classes | `DomainPurityRulesTest`, `DomainShapeRulesTest`, `DomainPackageRulesTest`, `ApplicationRulesTest`, `PersistenceRulesTest`: each rule must flag its deliberately wrong fixture in `core-test/archfixture/` |
+| 12. The guards | The rules: `core-test/architecture/domain/DomainPurityRules.java`, `DomainShapeRules.java`, `DomainPackageRules.java`, `architecture/application/ApplicationRules.java`, `architecture/PersistenceRules.java`, which `DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest` and `PersistenceTest` run over the production classes | `DomainPurityRulesTest`, `DomainShapeRulesTest`, `DomainPackageRulesTest`, `ApplicationRulesTest`, `PersistenceRulesTest`: each rule must flag its deliberately wrong fixture in `core-test/archfixture/` |
 | 13. What is next | `core/planning/application/service/solvejob/RunSolveJob.java`, which takes the job `RequestSolve` queues, then `grep -rn "To Be Implemented." src/backend` | none: bodies throw |
 
 After step 4 you can read any other aggregate with the §4 pattern in hand. Step 9 is the longest: `Plan.java`

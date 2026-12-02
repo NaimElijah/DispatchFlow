@@ -25,8 +25,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 
 ## Rules
 
-- `domain`, `events` and `shared` stay pure ([DL §3.9], [ADR-097]). `DomainPurityRules` (in the test
-  `architecture/`) holds the full lists and fails the build. What goes against Java's defaults:
+- `domain`, `events` and `shared` stay pure ([DL §3.9], [ADR-097]). `DomainPurityRules` (test
+  `architecture/domain/`) has the full lists and fails the build. What goes against Java's defaults:
   - A module's domain imports only the JDK, the kernel, its own domain and `events`, JSpecify,
     libphonenumber and JTS; the kernel only the JDK, JSpecify and libphonenumber; an `events`
     package only the JDK, JSpecify, the kernel and itself. A domain and the kernel also carry
