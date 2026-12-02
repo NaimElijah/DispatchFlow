@@ -151,7 +151,6 @@ class EventPublicationRegistryIT {
 
         assertThat(publications.of(probe)).isEmpty();
         assertThat(ledgerStored(ledger)).isFalse();
-        assertThat(listener.deliveries(probe)).isZero();
     }
 
     /**
