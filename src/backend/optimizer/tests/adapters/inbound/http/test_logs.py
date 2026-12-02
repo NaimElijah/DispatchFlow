@@ -463,7 +463,10 @@ def test_given_a_python_warning_when_it_is_raised_then_its_line_names_its_catego
     captured = capsys.readouterr()
     (line,) = json_lines(captured.out)
     assert line["log"] == {"level": "WARN", "logger": "py.warnings"}
-    assert re.fullmatch(r"UserWarning raised at .*test_logs\.py:\d+", line["message"])
+    assert line["message"] == "A Python warning was raised"
+    assert line["warning"]["category"] == "UserWarning"
+    assert line["warning"]["file"].endswith("test_logs.py")
+    assert isinstance(line["warning"]["line"], int)
     assert line["traceId"] == TRACE_ID
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text

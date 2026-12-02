@@ -97,7 +97,9 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     their records to the root logger and take its level, so uvicorn's ``--log-level`` changes
     nothing; its access logger is silenced, since the trace middleware writes a line of its own per
     request. Nothing below DEBUG is written, whatever the level. A Python warning becomes a line
-    naming its category and where it was raised, never its text.
+    naming its category and where it was raised, never its text. It installs the process's warning
+    hook, so it runs first in a process, outside any ``warnings.catch_warnings`` block: a worker
+    calls it before it imports a solver.
 
     Args:
         log_format: how the console writes each line; the file is always JSON.
@@ -175,13 +177,14 @@ def _log_warning(
     file: TextIO | None = None,
     line: str | None = None,
 ) -> None:
-    """Writes a Python warning as a line naming its category and where it was raised.
+    """Writes a Python warning as a line whose fields name its category and where it was raised.
 
     Never its text, unlike ``logging.captureWarnings``: a warning's text can quote a value, as
     Pydantic's serializer warnings quote the input they met (ADR-165).
     """
-    logging.getLogger(_WARNINGS_LOGGER).warning(
-        "%s raised at %s:%d", category.__name__, filename, lineno
+    structlog.stdlib.get_logger(_WARNINGS_LOGGER).warning(
+        "A Python warning was raised",
+        **{"warning.category": category.__name__, "warning.file": filename, "warning.line": lineno},
     )
 
 
