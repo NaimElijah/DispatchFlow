@@ -62,6 +62,8 @@ _ERRORS_SEPARATOR = "; "
 # A validation error's location part longer than any field name the models declare is a dict key.
 _LONGEST_FIELD_NAME = 64
 _UNNAMED_PART = "*"
+# The error whose location ends in a key the client sent, which no field declares.
+_UNKNOWN_KEY_ERROR = "extra_forbidden"
 _BUILTINS = "builtins"
 
 
@@ -429,19 +431,27 @@ def _with_group_members(
 def _located_type(error: Mapping[Any, Any]) -> str:
     """One validation error as its location and type, such as ``latitude: float_parsing``.
 
-    A location also holds the keys of a dict the input carried, which the client chose: a part
-    that is no name a field could have is written ``*``.
+    A location also holds keys the client chose: the keys of a dict the input carried, and the
+    unknown key a model that forbids extra keys refused. That unknown key, and any part that is no
+    ASCII name a field could have, is written ``*`` (ADR-165).
     """
     loc = error.get("loc", ())
-    parts = loc if isinstance(loc, list | tuple) else ()
-    location = ".".join(_location_part(part) for part in parts)
-    return f"{location}: {error.get('type')}"
+    parts = [_location_part(part) for part in (loc if isinstance(loc, list | tuple) else ())]
+    error_type = error.get("type")
+    if error_type == _UNKNOWN_KEY_ERROR and parts:
+        parts[-1] = _UNNAMED_PART
+    return f"{'.'.join(parts)}: {error_type}"
 
 
 def _location_part(part: object) -> str:
     if isinstance(part, int):
         return str(part)
-    if isinstance(part, str) and part.isidentifier() and len(part) <= _LONGEST_FIELD_NAME:
+    if (
+        isinstance(part, str)
+        and part.isascii()
+        and part.isidentifier()
+        and len(part) <= _LONGEST_FIELD_NAME
+    ):
         return part
     return _UNNAMED_PART
 

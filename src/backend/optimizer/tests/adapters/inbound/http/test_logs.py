@@ -12,7 +12,7 @@ import pytest
 import structlog
 import uvicorn.config
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
@@ -25,6 +25,8 @@ TRACEPARENT = f"00-{TRACE_ID}-00f067aa0ba902b7-01"
 LOGGER = "dispatchflow_optimizer.tests"
 PHONE = "0501234567"
 PERSONAL_INPUT = f"Dana Cohen {PHONE}"
+# Named, so a stack trace's copy of the line that sends it shows the name and not the text.
+UNKNOWN_KEY = "Dana_Cohen"
 # uvicorn's --log-level trace logs whole ASGI scopes at this level.
 UVICORN_TRACE = 5
 
@@ -522,6 +524,44 @@ def test_given_a_validation_error_at_a_dict_key_when_logged_then_the_key_is_not_
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text
+
+
+class _StrictStop(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float
+
+
+def test_given_an_unknown_key_a_strict_model_refuses_when_logged_then_the_key_is_not_written(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    try:
+        _StrictStop.model_validate({"latitude": 31.25, UNKNOWN_KEY: PHONE})
+    except ValidationError:
+        logging.getLogger(LOGGER).exception("Solve rejected")
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["error"]["message"] == "*: extra_forbidden"
+    for text in (captured.out, captured.err):
+        assert "Dana" not in text
+        assert PHONE not in text
+
+
+def test_given_a_dict_key_in_another_script_when_logged_then_the_key_is_not_written(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    try:
+        _Stops.model_validate({"stops": {"דנה": "x"}})
+    except ValidationError:
+        logging.getLogger(LOGGER).exception("Solve rejected")
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["error"]["message"] == "stops.*: float_parsing"
 
 
 def test_given_the_console_format_when_a_validation_error_is_logged_then_it_quotes_no_input(
