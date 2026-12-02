@@ -87,6 +87,35 @@
 			<groupId>org.springframework.modulith</groupId>
 			<artifactId>spring-modulith-api</artifactId>
 		</dependency>
+		<!-- The event publication registry on JDBC, so its rows stay out of Hibernate's persistence
+		     context (ADR-064, ADR-126 decision 13), and the API of the job that retries and purges it
+		     (ADR-166). Moments is left out: its auto-configuration turns scheduling on past
+		     dispatchflow.scheduling.enabled (ADR-140 decision 10). The annotation processor is left
+		     out too: it only feeds the documenter's canvases, which the build doesn't make. So is
+		     jcl-over-slf4j: Spring's commons-logging already routes to SLF4J, and the two jars hold
+		     the same classes. -->
+		<dependency>
+			<groupId>org.springframework.modulith</groupId>
+			<artifactId>spring-modulith-events-api</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.modulith</groupId>
+			<artifactId>spring-modulith-starter-jdbc</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>org.springframework.modulith</groupId>
+					<artifactId>spring-modulith-moments</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>org.springframework.modulith</groupId>
+					<artifactId>spring-modulith-apt</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>org.slf4j</groupId>
+					<artifactId>jcl-over-slf4j</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<dependency>
 			<groupId>org.jspecify</groupId>
 			<artifactId>jspecify</artifactId>

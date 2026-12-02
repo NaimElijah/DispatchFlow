@@ -191,7 +191,8 @@ final class ApplicationRules {
      * purpose, as a new module joins {@link #MODULE_GRAPH}. The kernel's {@code in.web}, the code
      * generated from {@code client-api}, and its {@code out.sse}, the registry of open event
      * streams, sit beside it so that the modules reach them without depending on {@code web}
-     * (ADR-140).
+     * (ADR-140). Its {@code in.schedule} retries and purges Spring Modulith's event publication
+     * registry, which belongs to no module (ADR-166).
      */
     static final Map<String, Set<String>> DECLARED_ADAPTERS = Map.of(
             "access",
@@ -255,7 +256,7 @@ final class ApplicationRules {
             "reporting",
             Set.of("in.web", "in.listen", "in.cli", "out.persistence", "out.optimizer", "out.config"),
             KERNEL,
-            Set.of("in.web", "out.persistence", "out.clock", "out.uuid", "out.optimizer", "out.sse"));
+            Set.of("in.web", "in.schedule", "out.persistence", "out.clock", "out.uuid", "out.optimizer", "out.sse"));
 
     /**
      * ADR-130 decision 5: the client generated from {@code optimization-api}, below the root. Only

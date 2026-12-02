@@ -7,6 +7,7 @@ import java.lang.annotation.Target;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.modulith.test.EnableScenarios;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
@@ -28,6 +29,12 @@ import org.springframework.test.context.ActiveProfiles;
  * act as another entry, they share one meta-annotation that sets {@code
  * dispatchflow.stand-in.account}, never a {@code @TestPropertySource} each, which would start a
  * context and a container per class.
+ *
+ * <p>A test method may take Spring Modulith's {@code Scenario}, through which an event test
+ * publishes or stimulates and waits for its outcome, never sleeping (ADR-166). {@code
+ * EnableScenarios} only adds a parameter resolver, so the context stays the shared one. The
+ * scenario runs its stimulus through the context's one {@code TransactionTemplate}, which Spring
+ * Boot makes because the owner's pool has no transaction manager of its own.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -35,6 +42,7 @@ import org.springframework.test.context.ActiveProfiles;
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
 @Import(TestcontainersConfiguration.class)
+@EnableScenarios
 public @interface IntegrationTest {
 
     /**
