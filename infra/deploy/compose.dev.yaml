@@ -37,9 +37,11 @@
 # - A service built from our own images takes <<: *hardening. One whose data git ignores, such as
 #   osrm's data/osrm/ or tiles' data/tiles/, joins under the `data` profile, which `just dev`
 #   starts and `just infra-check` doesn't, since CI has no such data (ADR-152). Since no live check
-#   starts it, it drops every capability, as *hardening does, and sets a numeric non-root `user:`
-#   outside the root group. `just infra-check` fails on a service none of whose profiles is
-#   `data`, and on a profiled service that misses any of these.
+#   starts it, it drops every capability, as *hardening does, and is written `user: "<uid>:<gid>"`,
+#   both numbers and neither of them 0, with any group_add a non-zero number too: Docker takes a
+#   bare uid's groups from the image's /etc/passwd and /etc/group, and gives one they lack the
+#   root group (#311). `just infra-check` fails on a service none of whose profiles is `data`, and
+#   on a profiled service that misses any of these.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image

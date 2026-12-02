@@ -15,9 +15,9 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   name the services that may hold it in SECRET_HOLDERS;
 - .env.example lists every key the file reads;
 - the core waits for the migrate step to succeed, and the migrate step for PostgreSQL to be healthy;
-- every service under a profile is under `data`, the one `just dev` starts, and sets a numeric
-  non-root user outside the root group and drops every capability, since the live checks below
-  never start it;
+- every service under a profile is under `data`, the one `just dev` starts, runs as
+  `user: "<uid>:<gid>"`, both numbers and neither of them 0, adds no group but by a non-zero
+  number, and drops every capability, since the live checks below never start it;
 - the database's is the only named volume the file creates, and no service mounts an anonymous
   one, since `just db-reset` runs `down --volumes`, which deletes both; only postgres mounts the
   database's volume, and no other key names it again (ADR-145);
@@ -494,21 +494,31 @@ def user_of(service: Configuration) -> str:
     return str(service.get("user", "")).split(":")[0]
 
 
+def primary_group_of(service: Configuration) -> str | None:
+    """The part of a service's `user:` after the colon, or None when it names no group."""
+    user = str(service.get("user", ""))
+    return user.split(":", 1)[1] if ":" in user else None
+
+
+def added_groups_of(service: Configuration) -> list[str]:
+    """The groups a service's `group_add` adds, as written: names or numbers."""
+    return [str(group) for group in service.get("group_add", [])]
+
+
 def groups_of(service: Configuration) -> list[str]:
     """The groups a service runs in: the part of `user:` after the colon, and `group_add`."""
-    user = str(service.get("user", ""))
-    primary = [user.split(":", 1)[1]] if ":" in user else []
-    return primary + [str(group) for group in service.get("group_add", [])]
+    primary = primary_group_of(service)
+    return ([] if primary is None else [primary]) + added_groups_of(service)
 
 
-def is_number(user: str) -> bool:
-    """Whether a user is written as a number, in ASCII digits as Docker reads one."""
-    return user.isascii() and user.isdigit()
+def is_number(identifier: str) -> bool:
+    """Whether a user or group is written as a number, in ASCII digits as Docker reads one."""
+    return identifier.isascii() and identifier.isdigit()
 
 
-def is_root(user: str) -> bool:
-    """Whether a user is root, by name or by a number however it is written, such as `00`."""
-    return user == ROOT_NAME or (is_number(user) and int(user) == 0)
+def is_root(identifier: str) -> bool:
+    """Whether a user or group is root's, by name or by a number however written, such as `00`."""
+    return identifier == ROOT_NAME or (is_number(identifier) and int(identifier) == 0)
 
 
 def hardening_problems(configuration: Configuration) -> list[str]:
@@ -576,12 +586,15 @@ def profile_problems(configuration: Configuration) -> list[str]:
 
 
 def profiled_service_problems(configuration: Configuration) -> list[str]:
-    """Each service under a profile that may run as root or keep a capability.
+    """Each service under a profile that may run as root or in root's group, or keep a capability.
 
     The live checks start no service under a profile, so the static rules are all that hold one to
-    ADR-019: a user given by name could still be root inside the image, so only a number counts.
-    Run on the file as written too, where a `user:` given through a variable isn't a number, since
-    a developer's own infra/deploy/.env could set that variable to 0.
+    ADR-019 and ADR-156: it runs as `user: "<uid>:<gid>"`, both numbers and neither of them 0, and
+    adds no group but by a non-zero number. A user or group given by name could still be root's
+    inside the image, so only a number counts, and a bare uid isn't enough: Docker takes its groups
+    from the image's /etc/passwd and /etc/group, and gives one they lack group 0 (#311). Run on the
+    file as written too, where a user or group given through a variable isn't a number, since a
+    developer's own infra/deploy/.env could set that variable to 0.
     """
     problems = []
     for name, service in configuration["services"].items():
@@ -590,6 +603,18 @@ def profiled_service_problems(configuration: Configuration) -> list[str]:
         user = user_of(service)
         if not is_number(user) or is_root(user):
             problems.append(f"{name} is under a profile but sets no numeric non-root user")
+        primary = primary_group_of(service)
+        if primary is None or not is_number(primary):
+            problems.append(
+                f"{name} is under a profile but names no numeric group, so Docker may run it in the"
+                " root group"
+            )
+        problems += [
+            f"{name} is under a profile but adds the group {group}, which isn't a number, so it may"
+            " be the root group inside its image"
+            for group in added_groups_of(service)
+            if not is_number(group)
+        ]
         if any(is_root(group) for group in groups_of(service)):
             problems.append(f"{name} is under a profile but runs in the root group")
         if ALL_CAPABILITIES not in service.get("cap_drop", []):
