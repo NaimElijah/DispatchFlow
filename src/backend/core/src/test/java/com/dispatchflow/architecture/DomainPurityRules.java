@@ -46,12 +46,11 @@ final class DomainPurityRules {
     private static final List<String> DOMAIN_LIBRARIES =
             List.of("com.google.i18n.phonenumbers", "org.locationtech.jts");
     private static final List<String> ALWAYS_ALLOWED = List.of("java", "org.jspecify");
-    // Once Spring Modulith is added, @ApplicationModule and @NamedInterface go on these packages'
+    // Spring Modulith's annotations go on a domain's, an events package's and the kernel root's
     // package-info (ADR-040), and @NamedInterface alone on shared.application's (ADR-120 decision
-    // 2).
+    // 2, ADR-166).
     private static final String MODULITH = "org.springframework.modulith";
-    // The fixtures' stand-in keeps the simple name, so one name serves Modulith and the stand-in.
-    private static final String NAMED_INTERFACE = "NamedInterface";
+    private static final String NAMED_INTERFACE = MODULITH + ".NamedInterface";
     // ADR-126: a domain or kernel class may carry Jakarta Persistence's annotations, with the enums
     // they take as values (such as EnumType), and these four from Hibernate and Spring Data. Only
     // annotations: never an EntityManager, a Spring Data type or another Hibernate annotation.
@@ -188,19 +187,9 @@ final class DomainPurityRules {
      * the kernel's application package-info only {@code @NamedInterface}.
      */
     static ArchRule onlyAllowedDependencies(String root) {
-        return onlyAllowedDependencies(root, MODULITH);
-    }
-
-    /**
-     * Rule 1, with the package whose annotations a {@code package-info} may carry given: Spring
-     * Modulith's for production, a stand-in for the fixtures, because Modulith is not on the
-     * classpath before Spring Modulith is added. Of that package, the kernel's application
-     * package-info may carry only the {@code NamedInterface} annotation.
-     */
-    static ArchRule onlyAllowedDependencies(String root, String moduleAnnotations) {
         return classes()
                 .that(inPureLayers(root))
-                .should(dependOnlyOnAllowedPackages(root, moduleAnnotations))
+                .should(dependOnlyOnAllowedPackages(root))
                 .because("DL §3.9 rule 1 and §7.3: the kernel imports only the JDK, JSpecify and libphonenumber;"
                         + " a domain also its own domain and events, the kernel and JTS; events only the JDK,"
                         + " JSpecify, the kernel and their own package; the kernel and a domain may also carry"
@@ -327,12 +316,12 @@ final class DomainPurityRules {
                 .anyMatch(direction -> packageName.startsWith(sharedAdapter + direction + "."));
     }
 
-    private static ArchCondition<JavaClass> dependOnlyOnAllowedPackages(String root, String moduleAnnotations) {
+    private static ArchCondition<JavaClass> dependOnlyOnAllowedPackages(String root) {
         return new ArchCondition<>("depend only on the packages DL §3.9 allows") {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
-                List<String> allowed = allowedPackages(root, moduleAnnotations, item);
-                Set<String> allowedTypes = allowedTypes(root, moduleAnnotations, item);
+                List<String> allowed = allowedPackages(root, item);
+                Set<String> allowedTypes = allowedTypes(root, item);
                 boolean mayCarryMapping = mayCarryPersistenceAnnotations(root, item);
                 List<String> sharedAdapters = List.of(root + "." + KERNEL + "." + ADAPTER);
                 item.getDirectDependenciesFromSelf().stream()
@@ -360,7 +349,7 @@ final class DomainPurityRules {
      * module annotations; the kernel's application package-info takes one of them only, through
      * {@link #allowedTypes}.
      */
-    private static List<String> allowedPackages(String root, String moduleAnnotations, JavaClass item) {
+    private static List<String> allowedPackages(String root, JavaClass item) {
         String[] segments = segmentsBelow(root, item);
         List<String> allowed = new ArrayList<>(ALWAYS_ALLOWED);
         allowed.add(root + "." + KERNEL);
@@ -369,7 +358,7 @@ final class DomainPurityRules {
             allowed.addAll(KERNEL_LIBRARIES);
             boolean kernelRoot = segments.length == 1;
             if (packageInfo && kernelRoot) {
-                allowed.add(moduleAnnotations);
+                allowed.add(MODULITH);
             }
             return allowed;
         }
@@ -380,7 +369,7 @@ final class DomainPurityRules {
             allowed.addAll(DOMAIN_LIBRARIES);
         }
         if (packageInfo) {
-            allowed.add(moduleAnnotations);
+            allowed.add(MODULITH);
         }
         return allowed;
     }
@@ -390,13 +379,11 @@ final class DomainPurityRules {
      * application package-info may carry {@code @NamedInterface}, which makes it a named interface
      * of the kernel (ADR-120 decision 2), and no other module annotation, since it is no module.
      */
-    private static Set<String> allowedTypes(String root, String moduleAnnotations, JavaClass item) {
+    private static Set<String> allowedTypes(String root, JavaClass item) {
         String[] segments = segmentsBelow(root, item);
         boolean kernelApplication =
                 segments.length == 2 && segments[0].equals(KERNEL) && segments[1].equals(APPLICATION);
-        return kernelApplication && item.getSimpleName().equals(PACKAGE_INFO)
-                ? Set.of(moduleAnnotations + "." + NAMED_INTERFACE)
-                : Set.of();
+        return kernelApplication && item.getSimpleName().equals(PACKAGE_INFO) ? Set.of(NAMED_INTERFACE) : Set.of();
     }
 
     /**

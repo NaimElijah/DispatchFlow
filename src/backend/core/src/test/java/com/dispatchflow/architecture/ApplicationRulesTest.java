@@ -2,7 +2,6 @@ package com.dispatchflow.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dispatchflow.archfixture.modulith.NamedInterface;
 import com.dispatchflow.archfixture.zeta.ImportsNothing;
 import com.dispatchflow.archfixture.zeta.ImportsPeersUseCase;
 import com.dispatchflow.archfixture.zeta.ZetaApplication;
@@ -181,7 +180,6 @@ class ApplicationRulesTest {
 
     private static final String ZETA = "zeta";
     private static final String ROOT = FixtureClasses.ROOT + "." + ZETA;
-    private static final String FIXTURE_MODULE_ANNOTATIONS = NamedInterface.class.getPackageName();
     private static final String PACKAGE_INFO = ".package-info";
     private static final String LOOPED_USE_CASES = ROOT + ".upper.application.service.looped";
     private static final String LOOPED_PORTS = ROOT + ".upper.application.port.out.looped";
@@ -221,7 +219,7 @@ class ApplicationRulesTest {
     private static final Set<String> CALLS_HOLDERS = Set.of("upper.application.api.UpperCurrentCaller");
 
     private static ArchRule rule1() {
-        return ApplicationRules.onlyAllowedDependencies(ROOT, FIXTURE_MODULE_ANNOTATIONS, SPI_IMPLEMENTERS);
+        return ApplicationRules.onlyAllowedDependencies(ROOT, SPI_IMPLEMENTERS);
     }
 
     private static ArchRule spiRule4(Map<String, String> implementers) {
@@ -411,7 +409,7 @@ class ApplicationRulesTest {
         Map<String, String> sideImplements = Map.of("lower.application.spi.LowerUsage", "side");
 
         assertThat(violators(
-                        ApplicationRules.onlyAllowedDependencies(ROOT, FIXTURE_MODULE_ANNOTATIONS, sideImplements),
+                        ApplicationRules.onlyAllowedDependencies(ROOT, sideImplements),
                         FixtureClasses.only(CallsAnSpiItDoesNotImplement.class)))
                 .isEmpty();
     }

@@ -6,5 +6,5 @@
 @ApplicationModule
 package com.dispatchflow.archfixture.eta.shared.application;
 
-import com.dispatchflow.archfixture.modulith.ApplicationModule;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.ApplicationModule;

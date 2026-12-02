@@ -106,7 +106,6 @@ import com.dispatchflow.archfixture.alpha.events.EventDependsOnLibphonenumber;
 import com.dispatchflow.archfixture.alpha.events.EventUsesTheSharedAdapter;
 import com.dispatchflow.archfixture.alpha.events.EventWithAJpaAnnotation;
 import com.dispatchflow.archfixture.beta.application.BuildsARecordEvaluation;
-import com.dispatchflow.archfixture.modulith.NamedInterface;
 import com.dispatchflow.archfixture.planning.adapter.out.optimizer.OptimizerAdapter;
 import com.dispatchflow.archfixture.planning.application.BuildsAShapedEvaluation;
 import com.dispatchflow.archfixture.planning.application.BuildsAValidationReport;
@@ -147,7 +146,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 class DomainPurityRulesTest {
 
     private static final String FIXTURE_ROOT = FixtureClasses.ROOT;
-    private static final String FIXTURE_MODULE_ANNOTATIONS = NamedInterface.class.getPackageName();
     // A root of its own, so its kernel application package-info can carry another module annotation
     // beside the one archfixture.shared.application carries.
     private static final String ETA = "eta";
@@ -157,7 +155,7 @@ class DomainPurityRulesTest {
     }
 
     private static ArchRule rule1() {
-        return DomainPurityRules.onlyAllowedDependencies(FIXTURE_ROOT, FIXTURE_MODULE_ANNOTATIONS);
+        return DomainPurityRules.onlyAllowedDependencies(FIXTURE_ROOT);
     }
 
     @ParameterizedTest
@@ -274,7 +272,7 @@ class DomainPurityRulesTest {
                 .that(JavaClass.Predicates.simpleName("package-info"));
 
         assertThat(packageInfo).hasSize(1);
-        assertThat(DomainPurityRules.onlyAllowedDependencies(FIXTURE_ROOT + "." + ETA, FIXTURE_MODULE_ANNOTATIONS)
+        assertThat(DomainPurityRules.onlyAllowedDependencies(FIXTURE_ROOT + "." + ETA)
                         .evaluate(packageInfo)
                         .hasViolation())
                 .isTrue();
