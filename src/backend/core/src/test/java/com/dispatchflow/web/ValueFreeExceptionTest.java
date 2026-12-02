@@ -104,6 +104,22 @@ class ValueFreeExceptionTest {
                 .satisfies(kept -> assertThat(kept.getCause()).isNull());
     }
 
+    /** A cause the chain and a suppressed exception share is mirrored once, where the chain meets it first. */
+    @Test
+    void GivenACauseSharedByTheChainAndASuppressedException_WhenMirrored_ThenItsStandInAppearsOnce() {
+        IllegalArgumentException shared = new IllegalArgumentException(VALUE);
+        RuntimeException top = new RuntimeException(VALUE, shared);
+        top.addSuppressed(new IllegalStateException(VALUE, shared));
+
+        ValueFreeException standIn = ValueFreeException.of(top);
+
+        assertThat(standIn.getCause()).isNotNull().hasMessage(IllegalArgumentException.class.getName());
+        assertThat(standIn.getSuppressed()).singleElement().satisfies(kept -> {
+            assertThat(kept).hasMessage(IllegalStateException.class.getName());
+            assertThat(kept.getCause()).isNull();
+        });
+    }
+
     @Test
     void GivenAnErrorWithNoMessage_WhenMirrored_ThenItsStandInNamesItsType() {
         StackOverflowError error = new StackOverflowError();

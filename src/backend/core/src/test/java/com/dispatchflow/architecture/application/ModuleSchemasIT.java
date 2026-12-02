@@ -69,9 +69,10 @@ class ModuleSchemasIT {
     }
 
     /**
-     * With the first test, the schemas beside PostgreSQL's own, the fixture's and the registry's are
-     * exactly the modules', one each: none is left over, and none is spelled another way, such as a
-     * quoted {@code "Planning"} beside {@code planning}.
+     * The schemas beside PostgreSQL's own, the fixture's and the registry's are exactly the modules',
+     * one each: none is missing, none is left over, and none is spelled another way, such as a quoted
+     * {@code "Planning"} beside {@code planning}. A missing one also fails the first test, which
+     * names only that.
      */
     @Test
     void GivenTheModuleGraph_WhenTheSchemasAreListed_ThenEachModuleHasExactlyOneSchemaOfItsName() {
@@ -84,9 +85,10 @@ class ModuleSchemasIT {
 
         assertThat(moduleSchemas)
                 .as(
-                        "every schema but PostgreSQL's own, the fixture's and the registry's is a module's: %s",
-                        A_SCHEMA_OF_NO_MODULE_NEEDS)
-                .isSubsetOf(ApplicationRules.MODULE_GRAPH.keySet());
+                        "the schemas but PostgreSQL's own, the fixture's and the registry's are the modules', one"
+                                + " each: %s; %s",
+                        A_NEW_MODULE_NEEDS, A_SCHEMA_OF_NO_MODULE_NEEDS)
+                .containsExactlyInAnyOrderElementsOf(ApplicationRules.MODULE_GRAPH.keySet());
     }
 
     /**

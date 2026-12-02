@@ -258,11 +258,15 @@ class WebOverTomcatIT {
                 .toList();
     }
 
-    /** Exactly one line tells of the escaped exception: at ERROR, as one JSON line with the trace ID. */
+    /**
+     * Exactly one line tells of the escaped exception: the error endpoint's, at ERROR, as one JSON
+     * line with the trace ID.
+     */
     private void theOneErrorLine() {
         assertThat(linesMentioning(EscapedEveryAdvice.class.getName()))
                 .singleElement()
                 .satisfies(line -> {
+                    assertThat(line.path("log").path("logger").asString()).isEqualTo(ErrorEndpoint.class.getName());
                     assertThat(line.path(Problems.TRACE_ID).asString()).isEqualTo(TRACE_ID);
                     assertThat(levelOf(line)).isEqualTo("ERROR");
                 });
