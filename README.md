@@ -136,8 +136,8 @@ reports as a failed recipe, and leaves the stack running; a change to the core n
 service again when its lockfile or manifest changes. Compose watches a project once, so a
 second `just dev` beside a running one rebuilds, runs the migrate step and restarts the core,
 then stops with an error at its watch.
-`docker compose -f infra/deploy/compose.dev.yaml logs -f core` follows one service's log, one JSON
-object per line. The stack
+`docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml logs -f core` follows one service's
+log, one JSON object per line. The stack
 starts with no fleet and no orders, and its core's stand-in session signs the laptop's own calls in
 as the seeded Dispatcher (see [Configuration](#configuration)). Checked on Windows with Docker
 29.9.3 and Compose v5.7.1.
@@ -149,7 +149,8 @@ curl http://localhost:8081/health/liveness   # the stack's optimizer: {"status":
 
 The stack and `just core-run` or `just web-run` share ports 8080 and 5173, so run one or the other.
 To debug the core in the IDE, stop the stack's two with
-`docker compose -f infra/deploy/compose.dev.yaml stop core web`, then run `TestDispatchFlowApplication`
+`docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml stop core web`, then run
+`TestDispatchFlowApplication`
 (what `just core-run` starts) and `just web-run` on the laptop.
 
 > [!NOTE]
@@ -364,7 +365,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
-| Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network, reads nothing from outside the repository and binds nothing writable, sets no user, group, power or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
+| Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
 Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
 request into `dev` and `main`; any red job fails the run. Browser end-to-end tests (`tests/e2e`)

@@ -8,6 +8,7 @@ the rules against the real file and the running stack.
 from __future__ import annotations
 
 import signal
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -166,18 +167,26 @@ def test_given_a_non_root_confined_service_when_host_access_is_checked_then_none
     assert check.host_access_problems(services(web=service)) == []
 
 
-def test_given_a_built_service_keeping_capabilities_when_hardening_checked_then_named() -> None:
-    service = {"build": {"context": "."}, "security_opt": ["no-new-privileges:true"]}
+@pytest.mark.parametrize(
+    "source", [{"build": {"context": "."}}, {"image": "wiremock/wiremock:3.13.1"}]
+)
+def test_given_a_service_keeping_capabilities_when_hardening_is_checked_then_it_is_named(
+    source: dict[str, Any],
+) -> None:
+    """Not only what we build: an image keeps its own capabilities unless the file drops them."""
+    service = {**source, "security_opt": ["no-new-privileges:true"]}
 
     assert check.hardening_problems(services(web=service)) == [
-        "web is built here but keeps its capabilities: take *hardening"
+        "web keeps its capabilities: take *hardening"
     ]
 
 
 def test_given_a_service_that_may_gain_privileges_when_hardening_is_checked_then_it_is_named() -> (
     None
 ):
-    assert check.hardening_problems(services(postgres={"image": "postgres:18.7"})) == [
+    postgres = {"image": "postgres:18.7", "cap_drop": ["ALL"]}
+
+    assert check.hardening_problems(services(postgres=postgres)) == [
         "postgres lacks no-new-privileges:true"
     ]
 
@@ -185,7 +194,11 @@ def test_given_a_service_that_may_gain_privileges_when_hardening_is_checked_then
 def test_given_hardened_services_when_hardening_is_checked_then_none_is_named() -> None:
     configuration = services(
         web={"build": {"context": "."}, **HARDENED},
-        postgres={"image": "postgres:18.7", "security_opt": ["no-new-privileges=true"]},
+        postgres={
+            "image": "postgres:18.7",
+            "cap_drop": ["ALL"],
+            "security_opt": ["no-new-privileges=true"],
+        },
     )
 
     assert check.hardening_problems(configuration) == []
@@ -902,16 +915,213 @@ def test_given_a_default_network_set_past_its_name_when_checked_then_it_is_named
 
 
 @pytest.mark.parametrize(
+    ("key", "value"),
+    [("aliases", ["postgres"]), ("ipv4_address", "172.30.0.9"), ("driver_opts", {"x": "y"})],
+)
+def test_given_a_service_set_on_the_default_network_when_checked_then_it_is_named(
+    key: str, value: Any
+) -> None:
+    """An alias could answer for postgres, taking the owner's password; no rule reads the rest."""
+    configuration = services(web={"networks": {"default": {key: value}}})
+
+    assert check.network_problems(configuration) == [
+        f"web sets {key} on the default network, which no rule here reads"
+    ]
+
+
+@pytest.mark.parametrize("network_name", ["someoneelse_default", "${DISPATCHFLOW_NETWORK:-x}"])
+def test_given_a_default_network_named_past_the_project_when_checked_then_it_is_named(
+    network_name: str,
+) -> None:
+    """Compose joins a network that already exists under the name, another project's included."""
+    configuration = {
+        "name": "dispatchflow",
+        **services(web={}),
+        "networks": {"default": {"name": network_name}},
+    }
+
+    assert check.network_problems(configuration) == [
+        f"the default network is named {network_name}, not dispatchflow_default, so it may join"
+        " another project's"
+    ]
+
+
+@pytest.mark.parametrize("mode", ["bridge", "someoneelse_default", "host", "service:postgres"])
+def test_given_a_service_leaving_the_default_network_by_its_mode_when_checked_then_it_is_named(
+    mode: str,
+) -> None:
+    """bridge puts it on the laptop's docker0, where every other container reaches it."""
+    configuration = services(web={"network_mode": mode})
+
+    assert check.network_problems(configuration) == [
+        f"web sets network_mode {mode}, off Compose's default network"
+    ]
+
+
+def test_given_a_service_on_no_network_when_checked_then_none_is_named() -> None:
+    assert check.network_problems(services(web={"network_mode": "none"})) == []
+
+
+def test_given_the_file_when_resolved_for_the_static_checks_then_it_is_under_their_own_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A default network whose name the file fixes keeps it under any project, so only under a
+    project not the file's own does the fixed name show as one past it."""
+    commands: list[list[str]] = []
+
+    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout='{"services": {}}', stderr="")
+
+    monkeypatch.setattr(check, "run", answer)
+
+    check.compose_configuration({}, interpolate=False)
+
+    assert ["-p", check.STATIC_PROJECT] in [commands[0][i : i + 2] for i in range(len(commands[0]))]
+    assert check.STATIC_PROJECT != check.DEV_PROJECT
+
+
+@pytest.mark.parametrize(
+    ("justfile_text", "expected"),
+    [
+        (JUSTFILE_ON_CADDY, ["the root justfile sets no dev_stack, the command `just dev` runs"]),
+        (
+            'dev_stack := "docker compose -f infra/deploy/compose.dev.yaml --profile data"\n',
+            [
+                "the root justfile's dev_stack names no -p dispatchflow, so a COMPOSE_PROJECT_NAME"
+                " in infra/deploy/.env could move `just dev` onto another project's network"
+            ],
+        ),
+        (
+            'dev_stack := "docker compose -p dispatchflow2 -f infra/deploy/compose.dev.yaml"\n',
+            [
+                "the root justfile's dev_stack names no -p dispatchflow, so a COMPOSE_PROJECT_NAME"
+                " in infra/deploy/.env could move `just dev` onto another project's network"
+            ],
+        ),
+        (
+            'dev_stack := "docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml"\n',
+            [],
+        ),
+    ],
+)
+def test_given_the_justfiles_dev_stack_when_checked_then_only_one_naming_the_project_passes(
+    justfile_text: str, expected: list[str]
+) -> None:
+    """Without -p, a COMPOSE_PROJECT_NAME in a developer's .env names the project, and so its
+    network."""
+    assert check.dev_stack_problems(justfile_text) == expected
+
+
+@pytest.mark.parametrize(
     "networks", [None, {"default": {"name": "dispatchflow_default", "ipam": {}}}]
 )
 def test_given_only_composes_default_network_when_checked_then_none_is_named(
     networks: dict[str, Any] | None,
 ) -> None:
-    configuration = services(web={})
+    configuration = {"name": "dispatchflow", **services(web={"networks": {"default": None}})}
     if networks is not None:
         configuration["networks"] = networks
 
     assert check.network_problems(configuration) == []
+
+
+@pytest.mark.parametrize("driver", ["gelf", "syslog", "fluentd", "awslogs", "splunk"])
+def test_given_a_logging_driver_that_may_send_lines_off_the_laptop_when_checked_then_named(
+    driver: str,
+) -> None:
+    """Company and personal data stay in Israel (NFR-209), and a log line may carry either."""
+    service = {"logging": {"driver": driver, "options": {"gelf-address": "udp://10.0.0.1:12201"}}}
+
+    assert check.logging_problems(services(web=service)) == [
+        f"web logs through the {driver} driver, which may send its lines off the laptop"
+    ]
+
+
+@pytest.mark.parametrize(
+    "logging", [None, {}, {"driver": ""}, {"options": {"gelf-address": "udp://10.0.0.1:12201"}}]
+)
+def test_given_a_service_that_names_no_logging_driver_when_checked_then_it_is_named(
+    logging: dict[str, Any] | None,
+) -> None:
+    """With none named, Docker uses the daemon's default, which a laptop's daemon.json may set."""
+    service: dict[str, Any] = {}
+    if logging is not None:
+        service["logging"] = logging
+
+    assert check.logging_problems(services(web=service)) == [
+        "web names no logging driver, so the daemon's default applies, which may send its lines"
+        " off the laptop: take *logging"
+    ]
+
+
+@pytest.mark.parametrize("driver", ["json-file", "local", "none"])
+def test_given_a_logging_driver_that_keeps_lines_on_the_laptop_when_checked_then_none_is_named(
+    driver: str,
+) -> None:
+    service = {"logging": {"driver": driver}}
+
+    assert check.logging_problems(services(web=service)) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("include:\n  - https://example.com/compose.yaml\nservices: {}\n", "include"),
+        ("name: d\n# the parts\ninclude:\n  - x.yaml\n", "include"),
+        ('"include":\n  - x.yaml\nservices: {}\n', "include"),
+        ("{include: [x.yaml], services: {}}\n", "include"),
+        ("  include:\n    - x.yaml\n  services: {}\n", "include"),
+        ("\ufeffinclude:\n  - x.yaml\n", "include"),
+        ("x-parts: &parts\n  include:\n    - x.yaml\n<<: *parts\nservices: {}\n", "include"),
+        ("? include\n: [x.yaml]\n", "include"),
+        (
+            "services:\n  web:\n    extends:\n      file: other.yaml\n      service: web\n",
+            "extends",
+        ),
+        ("services:\n  web: {extends: {file: o.yaml, service: web}}\n", "extends"),
+        ('services:\n  web:\n    "extends":\n      file: o.yaml\n', "extends"),
+    ],
+)
+def test_given_a_file_that_brings_in_another_when_checked_then_it_is_named(
+    text: str, key: str
+) -> None:
+    """Compose resolves include and extends before the check reads the file, and a remote file can
+    change after CI read it, in any spelling YAML allows for the key."""
+    assert check.composition_problems(text) == [
+        f"the file names Compose's {key} outside a comment, which may bring in a file the check"
+        " never reads as written"
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '"incl\\u0075de":\n  - x.yaml\n',
+        '"incl\\x75de":\n  - x.yaml\n',
+        '"incl\\U00000075de":\n  - x.yaml\n',
+        '"incl\\\nude":\n  - x.yaml\n',
+    ],
+)
+def test_given_a_file_that_may_spell_a_key_through_an_escape_when_checked_then_it_is_named(
+    text: str,
+) -> None:
+    """Inside double quotes, YAML reads each of these as include."""
+    assert check.composition_problems(text) == [
+        "the file writes a \\x, \\u or \\U escape, or ends a line with \\, outside a comment,"
+        " which could spell include or extends: write the characters themselves"
+    ]
+
+
+def test_given_a_file_that_only_mentions_include_in_a_comment_when_checked_then_none_is_named() -> (
+    None
+):
+    text = (
+        "# Nothing here may include: another file, or extends: a service.\nservices:\n"
+        "  # nor this one's extends: \\u0069\n  web: {}\n"
+    )
+
+    assert check.composition_problems(text) == []
 
 
 @pytest.mark.parametrize(
@@ -1141,6 +1351,8 @@ def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
         ("uts", "${CORE_UTS:-}"),
         ("build", {"context": "${CORE_CONTEXT:-../..}"}),
         ("develop", {"watch": [{"path": "${CORE_WATCHED:-./src}", "action": "sync"}]}),
+        ("image", "${CORE_IMAGE:-dispatchflow-core:dev}"),
+        ("logging", {"driver": "${CORE_LOG_DRIVER:-json-file}"}),
     ],
 )
 def test_given_a_security_setting_through_a_variable_when_checked_then_it_is_named(
@@ -1192,8 +1404,8 @@ def not_as_a_pair(kind: str) -> str:
 def test_given_a_hook_not_run_as_a_numeric_non_root_pair_when_checked_then_it_is_named(
     kind: str, user: str | None
 ) -> None:
-    """A hook naming no user runs as its image's user, root for postgres, whose main process alone
-    drops it, and the live checks read only the main process."""
+    """A hook naming no user runs as its container's user, which a service may leave to its
+    image, and the live checks never see a hook run."""
     hook: dict[str, Any] = {"command": ["id"]}
     if user is not None:
         hook["user"] = user
@@ -1410,6 +1622,9 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
             "seed": {
                 "image": "alpine:3",
                 "build": {"context": "git@github.com:org/repo.git#main"},
+                "logging": {"driver": "gelf"},
+                "networks": {"default": {"aliases": ["postgres"]}},
+                "network_mode": "bridge",
                 **HARDENED,
             },
             "migrate": {
@@ -1449,7 +1664,8 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         },
         "secrets": {"owner": {"environment": "DISPATCHFLOW_OWNER_PASSWORD"}},
         "volumes": {"postgres-data": {"driver_opts": {"o": "bind"}}, "osrm-data": {}},
-        "networks": {"default": {"name": "dispatchflow_default"}, "hostnet": {"name": "host"}},
+        "name": "dispatchflow",
+        "networks": {"default": {"name": "elsewhere_default"}, "hostnet": {"name": "host"}},
         "jobs": {"osrm-prepare": {"image": "osrm/osrm-backend", "triggers": {"manual": True}}},
     }
     written = {
@@ -1468,9 +1684,11 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
             },
         ),
         "models": {"smollm": {"model": "ai/smollm2"}},
+        "name": "dispatchflow",
+        "networks": {"default": {"name": "${DISPATCHFLOW_NETWORK:-dispatchflow_default}"}},
     }
     sources = check.Sources(
-        compose_text="  P: ${POSTGRES_PASSWORD:?x}\n",
+        compose_text="include:\n  - other.yaml\n  P: ${POSTGRES_PASSWORD:?x}\n",
         env_example_text="POSTGRES_PASSWORD=\n",
         testcontainers_text=TESTS_AT_18_7,
         dockerfile_text=WEB_ON_NODE_24,
@@ -1489,7 +1707,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "core publishes 8080:8080 on every interface",
         "core runs privileged",
         "core lacks no-new-privileges:true",
-        "core is built here but keeps its capabilities",
+        "core keeps its capabilities",
         "core reads an env file",
         "the file declares Compose secrets",
         "core holds DISPATCHFLOW_OWNER_PASSWORD",
@@ -1519,6 +1737,13 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "postgres syncs",
         "postgres watches",
         "seed builds from git@github.com:org/repo.git#main, outside the repository",
+        "seed logs through the gelf driver",
+        "seed sets aliases on the default network",
+        "seed sets network_mode bridge, off Compose's default network",
+        "the root justfile sets no dev_stack",
+        "the default network is named elsewhere_default, not dispatchflow_default",
+        "the default network is named ${DISPATCHFLOW_NETWORK:-dispatchflow_default}, not",
+        "the file names Compose's include outside a comment",
         "seed runs once, which no live check reads",
         "core mounts /run/host-services/ssh-auth.sock writable",
         "core's build sets network, which no rule here reads",
@@ -1589,12 +1814,12 @@ def test_given_a_main_process_status_when_its_ids_are_read_then_all_four_are_ret
     """The kernel writes the real, effective, saved and file-system ids, in that order."""
     status = "Name:\tnode\nPid:\t1\nUid:\t1\t2\t3\t4\nGid:\t5\t6\t7\t8\nGroups:\t\n"
 
-    assert check.main_process_ids(status, kind) == expected
+    assert check.process_ids(status, kind) == expected
 
 
 def test_given_a_status_that_names_no_user_when_read_then_the_root_check_fails() -> None:
     with pytest.raises(check.CheckFailedError, match="names no Uid"):
-        check.main_process_ids("Name:\tnode\nPid:\t1\n", "Uid")
+        check.process_ids("Name:\tnode\nPid:\t1\n", "Uid")
 
 
 @pytest.mark.parametrize(
@@ -1613,7 +1838,7 @@ def test_given_a_main_process_status_when_its_groups_are_read_then_its_ids_and_a
         f"{groups_line}\nNSpid:\t1\n"
     )
 
-    assert check.main_process_groups(status) == expected
+    assert check.process_groups(status) == expected
 
 
 AS_ROOT = "core's main process runs as root"
@@ -1646,7 +1871,58 @@ def test_given_a_main_process_status_when_judged_then_root_and_its_group_are_nam
     back with no privilege. An image whose user has no /etc/passwd line runs in group 0."""
     status = f"Name:\tcore\nUid:\t{uid}\nGid:\t{gid}\nGroups:\t{groups}\n"
 
-    assert check.main_process_problems("core", status) == expected
+    assert check.process_problems("core's main process", status) == expected
+
+
+AS_POSTGRES = "Name:\tcat\nUid:\t999\t999\t999\t999\nGid:\t999\t999\t999\t999\nGroups:\t999\n"
+AS_ROOT_STATUS = "Name:\tcat\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nGroups:\t0\n"
+
+
+def a_live_stack_answering(
+    monkeypatch: pytest.MonkeyPatch, main_status: str, exec_status: str
+) -> check.LiveStack:
+    """A live stack whose one service is postgres, and whose docker answers with these statuses."""
+    statuses = {"/proc/1/status": main_status, "/proc/self/status": exec_status}
+
+    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        output = '{"Service": "postgres"}\n' if "ps" in command else statuses[command[-1]]
+        return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(check, "run", answer)
+    return check.LiveStack(f"{check.PROJECT_PREFIX}-test", Path("compose.check.yaml"), {})
+
+
+def test_given_a_container_whose_exec_runs_as_root_when_read_live_then_the_check_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A health check runs as the container's user, as an exec does: postgres started as root
+    dropped only its main process to the postgres user, so the check reads an exec's own ids."""
+    stack = a_live_stack_answering(monkeypatch, AS_POSTGRES, AS_ROOT_STATUS)
+
+    with pytest.raises(check.CheckFailedError) as failure:
+        stack.check_no_process_runs_as_root_or_in_its_group()
+
+    assert str(failure.value) == (
+        "a health check or exec in postgres runs as root; a health check or exec in postgres runs"
+        " in the root group"
+    )
+
+
+def test_given_a_container_whose_main_process_runs_as_root_when_read_live_then_it_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stack = a_live_stack_answering(monkeypatch, AS_ROOT_STATUS, AS_POSTGRES)
+
+    with pytest.raises(check.CheckFailedError, match="^postgres's main process runs as root;"):
+        stack.check_no_process_runs_as_root_or_in_its_group()
+
+
+def test_given_a_container_running_as_its_own_user_when_read_live_then_the_check_passes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stack = a_live_stack_answering(monkeypatch, AS_POSTGRES, AS_POSTGRES)
+
+    stack.check_no_process_runs_as_root_or_in_its_group()
 
 
 @pytest.mark.parametrize(
@@ -1660,7 +1936,7 @@ def test_given_a_status_that_names_no_groups_when_read_then_the_group_check_fail
     status: str, missing: str
 ) -> None:
     with pytest.raises(check.CheckFailedError, match=f"names no {missing}"):
-        check.main_process_groups(status)
+        check.process_groups(status)
 
 
 def test_given_a_proxy_that_sets_its_own_host_when_its_answers_are_judged_then_it_is_named() -> (
