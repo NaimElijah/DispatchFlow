@@ -68,6 +68,7 @@ _UNNAMED_PART = "*"
 # validated call's.
 _UNKNOWN_KEY_ERRORS = frozenset({"extra_forbidden", "unexpected_keyword_argument"})
 _BUILTINS = "builtins"
+_EXC_INFO = "exc_info"
 
 
 class LogFormat(StrEnum):
@@ -209,7 +210,10 @@ class _NoValidationInput(logging.Filter):
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg = _without_input(record.msg)
+        # A structlog record's message is its event dict, which the processors rewrite; its own
+        # exception must stay an exception there.
+        if not isinstance(record.msg, Mapping):
+            record.msg = _without_input(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(_without_input(argument) for argument in record.args)
         elif isinstance(record.args, Mapping):
@@ -217,13 +221,51 @@ class _NoValidationInput(logging.Filter):
         return True
 
 
-def _without_input(value: object) -> object:
-    """A validation error as its errors' locations and types; any other value as it is."""
+def _without_input(value: object, holders: tuple[int, ...] = ()) -> object:
+    """``value`` with each validation error in it written by its errors' locations and types.
+
+    It looks inside lists, tuples, sets and dicts, and gives back the value itself when nothing in
+    it changed, so every other value is written as before. An exception whose ``errors()`` can't
+    be read is written by its type alone, which holds no value. ``holders`` are the containers the
+    value sits in, so a value holding itself is left as it is.
+    """
     if isinstance(value, BaseException):
-        errors = _validation_errors_in(_chain(value))
-        if errors is not None:
-            return _ERRORS_SEPARATOR.join(_located_type(error) for error in errors)
-    return value
+        try:
+            errors = _validation_errors_in(_chain(value))
+        # Broad on purpose: another library's errors() may fail any way, and the exception is then
+        # named rather than read, as a stand-in line names its failure.
+        except Exception:
+            return type(value).__qualname__
+        if errors is None:
+            return value
+        return _ERRORS_SEPARATOR.join(_located_type(error) for error in errors)
+    if not isinstance(value, dict | list | tuple | set | frozenset) or id(value) in holders:
+        return value
+    inner = (*holders, id(value))
+    if isinstance(value, dict):
+        rewritten = {key: _without_input(item, inner) for key, item in value.items()}
+        return value if all(rewritten[key] is item for key, item in value.items()) else rewritten
+    items = list(value)
+    new_items = [_without_input(item, inner) for item in items]
+    if all(new is old for new, old in zip(new_items, items, strict=True)):
+        return value
+    if isinstance(value, list):
+        return new_items
+    if isinstance(value, tuple):
+        return tuple(new_items)
+    return frozenset(new_items) if isinstance(value, frozenset) else set(new_items)
+
+
+def _fields_without_input(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    """Every field but the line's own exception, with each validation error written by its places.
+
+    The readable console writes a field by its ``repr()``, which for a validation error quotes the
+    input; the line's own exception has its own formatter (ADR-165).
+    """
+    return {
+        key: value if key == _EXC_INFO else _without_input(value)
+        for key, value in event_dict.items()
+    }
 
 
 _NO_VALIDATION_INPUT = _NoValidationInput()
@@ -272,7 +314,7 @@ def _report_unwritten(record: logging.LogRecord) -> None:
 def _logged_error_type(record: logging.LogRecord, failure: BaseException | None) -> str | None:
     """The type of the exception the record was logged with, if any."""
     logged = record.exc_info or (
-        record.msg.get("exc_info") if isinstance(record.msg, Mapping) else None
+        record.msg.get(_EXC_INFO) if isinstance(record.msg, Mapping) else None
     )
     if logged is True:
         # structlog resolves exc_info=True only when it formats; the exception being handled then
@@ -303,7 +345,11 @@ def _console_formatter(foreign: list[Processor], stream: TextIO) -> logging.Form
     )
     return structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=foreign,
-        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, renderer],
+        processors=[
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            _fields_without_input,
+            renderer,
+        ],
     )
 
 
@@ -325,7 +371,7 @@ def _render(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
     otherwise drop it and print every field to stderr (ADR-165).
     """
     timestamp, level, logger = (event_dict.get(key) for key in ("timestamp", "level", "logger"))
-    logged = _exc_info(event_dict.get("exc_info"))
+    logged = _exc_info(event_dict.get(_EXC_INFO))
     logged_error = None if logged is None else logged[0].__qualname__
     try:
         return json.dumps(_jsonable(_to_ecs(event_dict), ()), default=repr)
@@ -416,9 +462,9 @@ def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
         },
         "service": {"name": _SERVICE_NAME},
         # structlog leaves the key out when a call gives no message.
-        "message": event_dict.pop("event", ""),
+        "message": _message(event_dict.pop("event", "")),
     }
-    exc_info = _exc_info(event_dict.pop("exc_info", None))
+    exc_info = _exc_info(event_dict.pop(_EXC_INFO, None))
     # Each field is placed at the key it ends up under, a member-named one under labels, plain
     # keys first and dotted ones by depth. A dotted field then joins a dict of its name, labels
     # bound to the context included, or stays flat beside a plain value, whatever the order the
@@ -433,6 +479,15 @@ def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
         line["error"] = _error(*exc_info)
     line["ecs"] = {"version": _ECS_VERSION}
     return line
+
+
+def _message(event: object) -> object:
+    """The line's message, with an exception given as the event written as text.
+
+    A validation error is written by its errors' places, so its input never reaches the message.
+    """
+    message = _without_input(event)
+    return str(message) if isinstance(message, BaseException) else message
 
 
 def _error(
@@ -513,8 +568,8 @@ def _located_type(error: Mapping[Any, Any]) -> str:
     """One validation error as its location and type, such as ``latitude: float_parsing``.
 
     A location also holds keys the client chose: the keys of a dict the input carried, and the
-    unknown key a model that forbids extra keys refused. That unknown key, and any part that is no
-    ASCII name a field could have, is written ``*`` (ADR-165).
+    unknown key that a model forbidding extra keys, or a validated call, refused. That unknown key,
+    and any part that is no ASCII name a field could have, is written ``*`` (ADR-165).
     """
     loc = error.get("loc", ())
     parts = [_location_part(part) for part in (loc if isinstance(loc, list | tuple) else ())]

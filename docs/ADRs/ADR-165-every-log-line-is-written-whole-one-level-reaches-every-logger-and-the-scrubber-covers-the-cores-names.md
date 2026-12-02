@@ -93,13 +93,16 @@ Decided on 2 December 2026.
    fields `warning.category`, `warning.file` and `warning.line`. It never holds the warning's text.
    The setup installs the process's warning hook, so it runs first in a process, outside any
    `warnings.catch_warnings` block: a worker calls it before it imports a solver.
-5. **A validation error never writes its input, however it reaches a line.**
+5. **A validation error never writes its input,** in JSON and on the readable console alike.
    - Its location writes `*` for:
      - the key of an `extra_forbidden` or an `unexpected_keyword_argument` error, which the client
        chose;
      - any part that is not an ASCII identifier of at most 64 characters.
-   - A validation error given as a field is written as the line's own error is, and one given as a
-     record's message or argument by its errors' locations and types.
+   - It may reach a line as the line's own error, as a field, as the event, or as a record's message
+     or argument, and inside a list, tuple, set or dict in any of those. Each is written by its
+     errors' locations and types. An exception whose `errors()` can't be read is written by its
+     type alone. Inside any other object, a validation error is that object's own `repr()`, which
+     the guide's rule keeps out: an exception goes into a log as the line's error or a field.
    - A location can't tell a dict keyed by a client's text, typed extra keys or `**kwargs` from a
      model's fields. So the guide's rule stands: no model takes any of them from a request.
 6. **Each field is placed at the key it ends up under, in one pass:** plain keys first, dotted ones

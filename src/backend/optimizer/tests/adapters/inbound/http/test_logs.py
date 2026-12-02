@@ -656,7 +656,7 @@ def _validated_call_given_an_unknown_keyword() -> None:
         (_validated_call_given_an_unknown_keyword, "*: unexpected_keyword_argument"),
     ],
 )
-def test_given_an_unknown_key_a_strict_model_refuses_when_logged_then_the_key_is_not_written(
+def test_given_an_unknown_key_when_its_validation_error_is_logged_then_the_key_is_not_written(
     capsys: pytest.CaptureFixture[str], send: Callable[[], None], written: str
 ) -> None:
     create_app()
@@ -695,15 +695,47 @@ def test_given_a_validation_error_as_a_field_when_logged_then_it_is_written_by_i
 ) -> None:
     create_app()
 
-    structlog.stdlib.get_logger(LOGGER).warning("Solve rejected", reason=_invalid_stop())
+    structlog.stdlib.get_logger(LOGGER).warning(
+        "Solve rejected", reason=_invalid_stop(), others={"stops": [_invalid_stop()]}
+    )
 
     captured = capsys.readouterr()
     (line,) = json_lines(captured.out)
     assert line["reason"]["type"] == "ValidationError"
     assert line["reason"]["message"] == "latitude: float_parsing"
+    assert line["others"]["stops"][0]["message"] == "latitude: float_parsing"
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text
+
+
+def test_given_the_console_format_when_a_validation_error_is_a_field_then_it_quotes_no_input(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", "console")
+    create_app()
+    log = structlog.stdlib.get_logger(LOGGER)
+
+    log.warning("Solve rejected", reason=_invalid_stop(), others={"stops": [_invalid_stop()]})
+    log.warning("Solve rejected: %s", _invalid_stop())
+
+    captured = capsys.readouterr()
+    assert captured.out.count("latitude: float_parsing") == 3
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def test_given_a_validation_error_as_the_event_when_logged_then_the_message_is_its_locations(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    # structlog's types want text: an exception as the event is the misuse this test covers.
+    structlog.stdlib.get_logger(LOGGER).warning(_invalid_stop())  # type: ignore[arg-type]
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["message"] == "latitude: float_parsing"
 
 
 def _as_an_argument(log: logging.Logger, error: ValidationError) -> None:
@@ -714,11 +746,16 @@ def _as_the_message(log: logging.Logger, error: ValidationError) -> None:
     log.warning(error)
 
 
+def _inside_a_list_argument(log: logging.Logger, error: ValidationError) -> None:
+    log.warning("Solves rejected: %s", [error])
+
+
 @pytest.mark.parametrize(
     ("log_it", "written"),
     [
         (_as_an_argument, "Solve rejected: latitude: float_parsing"),
         (_as_the_message, "latitude: float_parsing"),
+        (_inside_a_list_argument, "Solves rejected: ['latitude: float_parsing']"),
     ],
 )
 def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by_its_locations(
@@ -736,6 +773,24 @@ def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text
+
+
+class _OddError(Exception):
+    """An exception whose errors() can't be called as Pydantic's is."""
+
+    def errors(self, which: int) -> list[object]:
+        return [which]
+
+
+def test_given_an_argument_whose_errors_cant_be_read_when_logged_then_its_line_is_written(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    logging.getLogger(LOGGER).warning("Solve failed: %s", _OddError("solver crashed"))
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["message"] == "Solve failed: _OddError"
 
 
 def test_given_the_console_format_when_a_validation_error_is_logged_then_it_quotes_no_input(

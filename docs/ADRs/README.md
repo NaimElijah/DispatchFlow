@@ -424,9 +424,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > library's report of every field on stderr; NaN and infinity are written as text in both
 > services; `DISPATCHFLOW_LOG_LEVEL` reaches uvicorn's loggers; a Python warning becomes a log line
 > naming its category and place in fields, never its text; a validation error never writes its
-> input or a client's unknown key, however it reaches a line. The scrubber gains the names the
-> core's code gives personal values and masks a flat format's dotted key, and its claim is
-> narrowed: no setting removes it, but a text console or file, or a logging configuration of one's
-> own, goes around it. The core's 400 line writes a client's own key by the object holding it,
-> which extends ADR-140. It amends ADR-093's log converter, which ADR-164 replaced unsaid.
+> input or a client's unknown key, as a line's error, a field, a message or an argument. The
+> scrubber gains the names the core's code gives personal values and masks a flat format's dotted
+> key, and its claim is narrowed: no setting removes it, but a text console or file, or a logging
+> configuration of one's own, goes around it. The core's 400 line writes a client's own key by the
+> object holding it, which extends ADR-140. It amends ADR-093's log converter, which ADR-164
+> replaced unsaid.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
