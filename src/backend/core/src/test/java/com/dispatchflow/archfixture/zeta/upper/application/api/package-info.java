@@ -5,4 +5,4 @@
 @NamedInterface
 package com.dispatchflow.archfixture.zeta.upper.application.api;
 
-import com.dispatchflow.archfixture.modulith.NamedInterface;
+import org.springframework.modulith.NamedInterface;

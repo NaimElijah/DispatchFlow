@@ -15,6 +15,8 @@
  * web}, and never reach a use case.
  */
 @NullMarked
+@NamedInterface("adapter.in.web")
 package com.dispatchflow.shared.adapter.in.web;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

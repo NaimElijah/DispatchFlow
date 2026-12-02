@@ -18,6 +18,8 @@
  * answer alone, the stops of orders no longer on the date included.
  */
 @NullMarked
+@NamedInterface("api")
 package com.dispatchflow.planning.application.api;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

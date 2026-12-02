@@ -121,6 +121,11 @@ class TransactionTest {
     }
 
     @Test
+    void GivenTheProductionClasses_WhenListenersAreChecked_ThenEachNamesAUniqueStableId() {
+        TransactionRules.everyListenerNamesAUniqueStableId(ROOT).check(ProductionClasses.ALL);
+    }
+
+    @Test
     void GivenTheProductionClasses_WhenTransactionalClassesAreChecked_ThenSpringCanSubclassEach() {
         TransactionRules.transactionalClassesCanBeProxied(ROOT).check(ProductionClasses.ALL);
     }

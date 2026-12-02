@@ -100,8 +100,8 @@ final class ApplicationRules {
             "org.springframework.transaction.annotation.Transactional",
             "org.springframework.transaction.annotation.Propagation",
             "org.springframework.transaction.annotation.Isolation");
-    // Once Spring Modulith is added, @ApplicationModule and @NamedInterface go on these packages'
-    // package-info (ADR-040).
+    // Spring Modulith's annotations, which a package-info carries so that verify() holds its module
+    // to its contract (ADR-040, ADR-166).
     private static final String MODULITH = "org.springframework.modulith";
 
     /**
@@ -166,10 +166,11 @@ final class ApplicationRules {
                     "access.application.api.CurrentActor"));
 
     /**
-     * The top-level packages under the root that are no module: the kernel, below every module, and
-     * {@code web}, the app-wide web concerns, above them all. Rule 2 refuses every module a
-     * dependency on {@code web}, and rule 13 limits {@code web} to the modules' {@code api} and
-     * {@code events} (ADR-140).
+     * The top-level packages under the root that are no module of the graph: the kernel, below every
+     * module, and {@code web}, the app-wide web concerns, above them all. Rule 2 refuses every module
+     * a dependency on {@code web}, and rule 13 limits {@code web} to the modules' {@code api} and
+     * {@code events} (ADR-140). To Spring Modulith both are modules too, which {@code
+     * ModularityTest} checks (ADR-166).
      */
     static final Set<String> NOT_MODULES = Set.of(KERNEL, WEB);
 
@@ -190,7 +191,8 @@ final class ApplicationRules {
      * purpose, as a new module joins {@link #MODULE_GRAPH}. The kernel's {@code in.web}, the code
      * generated from {@code client-api}, and its {@code out.sse}, the registry of open event
      * streams, sit beside it so that the modules reach them without depending on {@code web}
-     * (ADR-140).
+     * (ADR-140). Its {@code in.schedule} retries and purges Spring Modulith's event publication
+     * registry, which belongs to no module (ADR-166).
      */
     static final Map<String, Set<String>> DECLARED_ADAPTERS = Map.of(
             "access",
@@ -254,7 +256,7 @@ final class ApplicationRules {
             "reporting",
             Set.of("in.web", "in.listen", "in.cli", "out.persistence", "out.optimizer", "out.config"),
             KERNEL,
-            Set.of("in.web", "out.persistence", "out.clock", "out.uuid", "out.optimizer", "out.sse"));
+            Set.of("in.web", "in.schedule", "out.persistence", "out.clock", "out.uuid", "out.optimizer", "out.sse"));
 
     /**
      * ADR-130 decision 5: the client generated from {@code optimization-api}, below the root. Only
@@ -348,25 +350,22 @@ final class ApplicationRules {
      * holds it to the kernel's purity rules too, and they allow no Spring.
      */
     static ArchRule onlyAllowedDependencies(String root) {
-        return onlyAllowedDependencies(root, MODULITH, SPI_IMPLEMENTERS);
+        return onlyAllowedDependencies(root, SPI_IMPLEMENTERS);
     }
 
     /**
-     * Rule 1, with the package whose annotations a {@code package-info} may carry given: Spring
-     * Modulith's for production, a stand-in for the fixtures, because Modulith is not on the
-     * classpath yet. The dashed arrows are given too, as rule 4 takes them.
+     * Rule 1, with the dashed arrows given, as rule 4 takes them.
      *
      * @param implementers each {@code spi} interface, by its name below the root, and the module
      *     that implements it
      */
-    static ArchRule onlyAllowedDependencies(String root, String moduleAnnotations, Map<String, String> implementers) {
+    static ArchRule onlyAllowedDependencies(String root, Map<String, String> implementers) {
         return classes()
                 .that()
                 .resideInAPackage(applicationLayers(root))
                 .should(dependOnlyOn(
                         "the packages TS §2.2 allows the application",
-                        (item, target) ->
-                                isAllowedInTheApplication(root, moduleAnnotations, implementers, item, target)))
+                        (item, target) -> isAllowedInTheApplication(root, implementers, item, target)))
                 .because("TS §2.2 and DL §2.3: the application imports the JDK, JSpecify, the kernel, its own"
                         + " module, other modules' api and events, the spi interfaces whose dashed arrows it"
                         + " implements and the records beside them, and from Spring only @Transactional");
@@ -1438,13 +1437,13 @@ final class ApplicationRules {
      * says.
      */
     private static boolean isAllowedInTheApplication(
-            String root, String moduleAnnotations, Map<String, String> implementers, JavaClass item, JavaClass target) {
+            String root, Map<String, String> implementers, JavaClass item, JavaClass target) {
         String targetPackage = target.getPackageName();
         if (isInAny(targetPackage, ALWAYS_ALLOWED)
                 || (isIn(targetPackage, root + "." + KERNEL)
                         && !isIn(targetPackage, root + "." + KERNEL + "." + ADAPTER))
                 || TRANSACTIONAL.contains(target.getName())
-                || (item.getSimpleName().equals(PACKAGE_INFO) && isIn(targetPackage, moduleAnnotations))) {
+                || (item.getSimpleName().equals(PACKAGE_INFO) && isIn(targetPackage, MODULITH))) {
             return true;
         }
         String itemModule = topLevelPackage(root, item).orElseThrow();

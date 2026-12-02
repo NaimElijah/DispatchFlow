@@ -10,9 +10,12 @@
  *
  * <p>It sits under the kernel, so the ArchUnit purity rules check it with the kernel: it imports
  * only the JDK, JSpecify and the kernel. A change here needs the agreement of every module's owner
- * (DL §2.3 rule 5).
+ * (DL §2.3 rule 5). It is the kernel's named interface {@code application}, through which Spring
+ * Modulith lets the modules reach it (ADR-120 decision 2, ADR-166).
  */
 @NullMarked
+@NamedInterface("application")
 package com.dispatchflow.shared.application;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

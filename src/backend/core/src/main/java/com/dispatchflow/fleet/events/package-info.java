@@ -4,6 +4,8 @@
  * {@link com.dispatchflow.fleet.events.DriverRetired} (ADR-103).
  */
 @NullMarked
+@NamedInterface("events")
 package com.dispatchflow.fleet.events;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

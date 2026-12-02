@@ -41,7 +41,7 @@ report findings.
 
 - **Correctness:** off-by-one, null and empty handling, wrong conditions, races, resource leaks, broken invariants.
 - **Error handling:** errors fail fast and loudly. Every catch handles, enriches or rethrows. Nothing is swallowed and nothing is caught broadly to silence it. Proper exception types are used, not sentinels.
-- **Layering in `core`** (ADR-001; the hexagon is [DL §13][DL-13]): each bounded context is one module. The package shape is in [TS §4][TS-4], [ADR-040], [ADR-118] and [ADR-125]: a package of more than 20 files splits wherever a group of 4 can move, a domain by aggregate, and each new package carries `@NullMarked`. The ArchUnit purity rules run in `just core-check` and must pass. Once adopted ([TS §2.2][TS-22]), Spring Modulith's `verify()` ([ADR-040], Accepted) must pass too.
+- **Layering in `core`** (ADR-001; the hexagon is [DL §13][DL-13]): each bounded context is one module. The package shape is in [TS §4][TS-4], [ADR-040], [ADR-118] and [ADR-125]: a package of more than 20 files splits wherever a group of 4 can move, a domain by aggregate, and each new package carries `@NullMarked`. The ArchUnit purity rules and Spring Modulith's `verify()` (`ModularityTest`, [ADR-166]) run in `just core-check` and must pass; a new contract package, or a kernel package a module needs, takes its `@NamedInterface`.
   - A module is reached only through its `api`, `spi` and `events` named interfaces ([DL §2.3][DL-23]).
   - An upstream module never imports a downstream type: it owns a port that the downstream module implements ([DL §2.3][DL-23], rule 2).
   - `domain` obeys the six purity rules of [DL §3.9][DL-39].
@@ -120,9 +120,9 @@ No praise, and no restating what the code does. End with:
 [ADR-118]: ../../docs/ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md
 [ADR-120]: ../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-125]: ../../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
+[ADR-166]: ../../docs/ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
 [TS]: ../../docs/architecture/tech_stack.md
 [TS-21]: ../../docs/architecture/tech_stack.md#21-the-dependency-rule
-[TS-22]: ../../docs/architecture/tech_stack.md#22-enforcement
 [TS-4]: ../../docs/architecture/tech_stack.md#4-repository-layout
 [TS-6]: ../../docs/architecture/tech_stack.md#6-core-service-java
 [TS-62]: ../../docs/architecture/tech_stack.md#62-application-layer

@@ -9,7 +9,8 @@ versioned, loaded and saved, and how the stored state is tested is in [ADR-126][
 file does not restate them. Where this file and a migration differ, the migration wins.
 
 Every module has tables: `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning`
-and `reporting`, 72 in all.
+and `reporting`, 72 in all. A ninth schema, `events`, holds the one table that belongs to no module,
+Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 ## Conventions
 
@@ -32,8 +33,9 @@ named after its package. Each module then adds its tables in one migration of it
 | `V10` | `V10__list_positions_start_at_0.sql` | every module's list tables |
 | `V11` | `V11__app_role_grants.sql` | what `app` may do on every module's tables |
 | `V12` | `V12__audit_purge.sql` | `audit`: the purge function and its cutoff |
+| `V13` | `V13__event_publication.sql` | `events`: the schema and Spring Modulith's event publication table |
 
-Every number from `V1` to `V12` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V13` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 
 - **Grants.** Flyway runs as `dispatchflow_owner`, which owns every schema and table, and the core
@@ -42,8 +44,8 @@ is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which
   `INSERT`, `UPDATE` and `DELETE` where rows change and go, no `DELETE` where none is ever deleted,
   no `UPDATE` where rows are only added and removed, `SELECT` and `INSERT` where they are appended
   once, `SELECT` and `INSERT` on the audit trail's two tables, and `INSERT` alone on a published
-  plan's revisions. Each later migration grants on the tables it creates ([ADR-127][ADR-127],
-  decision 8), and `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its
+  plan's revisions. Each later migration grants on the schemas and tables it creates
+  ([ADR-127][ADR-127], decision 8), as `V13` does on `events`, and `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its
   rows, on a function open to every role, on a function `app` may execute other than the audit
   purge, and on a schema `app` may create in ([ADR-146][ADR-146], [ADR-149][ADR-149]).
 - **`ddl-auto=validate`.** At startup Hibernate checks every mapping against the migrated schema and
@@ -753,6 +755,33 @@ it store the baseline. A refusal has a cause, and only a refusal does
   `SHIFT_RAN_OUT`, and `baseline_outcome_refusal_cause_known` lists `SOLVER_FAILED`,
   `NO_SOLUTION_WITHIN_BUDGET` and `VALIDATOR_REJECTED`.
 
+### `events` (V13)
+
+Spring Modulith's JDBC event publication registry ([ADR-064][ADR-064], [ADR-166][ADR-166]). Each
+event a change publishes is stored here in the change's own transaction, once for every listener
+bound to the commit, and stays incomplete until that listener returns. It belongs to no module, so
+it has a schema of its own, which `spring.modulith.events.jdbc.schema` names.
+
+| Table | Holds | Key |
+|---|---|---|
+| `event_publication` | One publication: the listener's ID, the event's type and its JSON, when it was published and completed, its state (`PUBLISHED`, `PROCESSING`, `COMPLETED`, `FAILED` or `RESUBMITTED`), its attempts, and when it was last resubmitted | An `id` Spring Modulith draws |
+
+- **Modulith's schema, not ours.** The columns and indexes copy Modulith 2.1.3's V2 PostgreSQL
+  schema, so they follow its conventions: `status` and `completion_attempts` may be null, nothing
+  checks `status`'s values, and there is no `version`. Modulith's own schema initialization is off,
+  so `V13` is the table's only source.
+- `event_publication_event_type_ours`, the one constraint beyond Modulith's schema: `event_type`
+  names one of the core's classes, since the registry deserializes a stored event into it.
+- A hash index on `serialized_event` serves completing a publication by its event, and one on
+  `completion_date` the purge.
+- `app` may read, insert, update and delete it (`V13`): the registry writes each state change, and
+  the kernel's `EventPublicationRetries` deletes the completed publications older than 7 days. It
+  resubmits each failed one every minute, at most 5 times; at startup Modulith delivers every
+  incomplete one again but one left mid-resubmission.
+- Every event the core publishes today is a `DomainEvent`, whose fields `DomainShapeRules` holds to
+  IDs, kernel values that aren't personal, enums, instants and numbers ([ADR-064][ADR-064]), so the
+  table holds no personal data.
+
 ## Where the stored state is tested
 
 Each module has integration tests against the PostgreSQL container, in its `adapter/out/persistence`
@@ -775,12 +804,14 @@ load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decisio
 | `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`) |
 | `reporting` | `BaselinePersistenceIT` |
 | `shared` (the kernel's adapter) | `VersionedSaveIT` (the save helper, the kernel's values and instantiators), `ListPositionsIT` (every list table refuses a negative position, [ADR-128][ADR-128], decision 4) |
+| `events` | `EventPublicationRegistryIT` (a publication commits and rolls back with a JPA change, the table comes from `V13` and matches Modulith's bundled schema, and an event type outside the core is refused), `EventPublicationRetriesIT` (the kernel job's resubmissions, their limit, a full batch of capped publications starving none, and the purge, in `shared/adapter/in/schedule`) |
 
 The test helpers they share are in [code-structure.md](code-structure.md#srcbackendcore).
 
 [ADR-041]: ../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md
 [ADR-057]: ../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
 [ADR-061]: ../ADRs/ADR-061-capacity-is-weight-and-volume.md
+[ADR-064]: ../ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
 [ADR-075]: ../ADRs/ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md
 [ADR-088]: ../ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-108]: ../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
@@ -796,3 +827,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-146]: ../ADRs/ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md
 [ADR-149]: ../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md
 [ADR-162]: ../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md
+[ADR-166]: ../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md

@@ -5,6 +5,8 @@
  * adapters.
  */
 @NullMarked
+@NamedInterface("adapter.out.optimizer")
 package com.dispatchflow.shared.adapter.out.optimizer;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

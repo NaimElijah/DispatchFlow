@@ -3,6 +3,8 @@
  * {@code Instant}s only: never an email address, a hash or a token.
  */
 @NullMarked
+@NamedInterface("events")
 package com.dispatchflow.access.events;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;
