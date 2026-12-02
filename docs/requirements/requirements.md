@@ -1038,7 +1038,7 @@ protocol).
 
 | ID | Requirement | Size | Enforced by |
 |---|---|---|---|
-| <a id="nfr-20"></a>NFR-20 | Every service writes structured logs carrying a correlation id propagated across every hop. |  | Partly: `TraceIdFilterTest` (the core's lines carry the request's trace ID), `test_trace.test_given_a_traceparent_when_a_request_is_logged_then_its_line_is_json_carrying_the_trace_id` (the optimizer's do); the hop between them waits on #198 |
+| <a id="nfr-20"></a>NFR-20 | Every service writes structured logs carrying a correlation id propagated across every hop. |  | `TraceIdFilterTest` and `TestDispatchFlowApplicationTest` (the core's lines carry the request's trace ID), `test_trace.test_given_a_traceparent_when_a_request_is_logged_then_its_line_is_json_carrying_the_trace_id` (the optimizer's do); not yet the hop between them, which #198 builds |
 | <a id="nfr-159"></a>NFR-159 | Every service exports OpenTelemetry traces and metrics. |  |  |
 | <a id="nfr-160"></a>NFR-160 | Every service exposes health and readiness endpoints. |  |  |
 | <a id="nfr-161"></a>NFR-161 | Solve latency, re-optimization latency, job queue depth, error rate, dropped-order rate and on-time percentage are measured. |  |  |

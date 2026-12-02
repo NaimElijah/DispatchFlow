@@ -44,8 +44,9 @@ request's `traceId` ([ADR-164]; NFR-19, NFR-20).
   - The core's `web.LogScrubber` masks a field whose name is on its list, or ends in a personal
     stem ([ADR-164] decision 4), but only as a backstop. It can't read a message's text. A new
     personal field adds its name to the list, even where a stem already catches it, so the data
-    inventory can be checked against it name by name. It never masks a generic word, such as `at`,
-    `to` or `text` ([ADR-165]), so a field holding a personal value is named for what it holds.
+    inventory can be checked against it name by name. It leaves generic words such as `at`, `to`
+    and `text` off its list ([ADR-165]), so a field holding a personal value is named for what it
+    holds.
   - The optimizer has no scrubber: it never logs request data. Its logs write a validation error
     by each error's location and type, because pydantic's text quotes the input. No model keys a
     dict by request text, or takes typed extra keys or `**kwargs` from a request, since such a key

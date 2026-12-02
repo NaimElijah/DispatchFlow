@@ -640,7 +640,7 @@ passes the grants, one that belongs to any other role or owns an object, and a s
     `accountId` and `sessionId` too (ADR-140, decision 8).
   - `LogScrubber` masks every member whose name is on its list or ends in a personal stem, from a
     key-value pair or the MDC alike, in every structured format, and writes a NaN or an infinity
-    as text. It sees only JSON, so a console set back to text goes around it ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
+    as text. It sees only JSON, so a console or a file set back to text goes around it ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
   - The optimizer writes the same fields through structlog, uvicorn's lines included, and Python's
     warnings as lines naming their category and place, never their text. `DISPATCHFLOW_LOG_LEVEL`
     sets every logger's level. A line that can't be written as JSON is replaced by one that holds
