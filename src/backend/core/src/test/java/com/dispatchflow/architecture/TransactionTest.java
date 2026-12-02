@@ -121,8 +121,8 @@ class TransactionTest {
     }
 
     @Test
-    void GivenTheProductionClasses_WhenListenersAreChecked_ThenEachNamesAStableId() {
-        TransactionRules.everyListenerNamesAStableId(ROOT).check(ProductionClasses.ALL);
+    void GivenTheProductionClasses_WhenListenersAreChecked_ThenEachNamesAUniqueStableId() {
+        TransactionRules.everyListenerNamesAUniqueStableId(ROOT).check(ProductionClasses.ALL);
     }
 
     @Test

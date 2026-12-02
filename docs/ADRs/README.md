@@ -443,6 +443,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > kernel job in `adapter/in/schedule` resubmits each failed one every minute, at most 5 times, and
 > purges completed ones after 7 days (ADR-064, ADR-130). Moments stays out, so scheduling keeps its
 > gate, and event tests take a `Scenario` in the shared integration context rather than booting a
-> module alone, which amends ADR-040. Each registry listener names a stable ID, so a rename can't
-> strand its publications.
+> module alone, which amends ADR-040. Each registry listener names a stable ID of its own, so
+> renaming its method or class strands none of its publications; renaming an event class or an ID
+> still takes a migration.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

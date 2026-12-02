@@ -97,7 +97,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
     record: a race's is the wrapper's, unless the use case answers the race itself.
   - `@Retryable` and `@ConcurrencyLimit` sit on the adapter that makes the outside call, where a
     retry is safe. A listener is `@Async` and idempotent, each retry a fresh transaction, and names
-    the stable `id` the registry stores (`TransactionRules` 11; renames need migrations). A job is
+    its own stable `id` for the registry (`TransactionRules` 11; renames need migrations). A job is
     `@Scheduled` (`SchedulingConfiguration`, no `@Enable*`), or at startup an `ApplicationRunner`.
 - Every handler under `/api` is checked in `web.security`'s interceptor once it is chosen, before
   the body is validated: no principal answers 401 `ACCESS_TOKEN_REFUSED`, and #171 adds the role

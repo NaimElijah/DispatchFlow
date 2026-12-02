@@ -15,6 +15,8 @@ import com.dispatchflow.archfixture.theta.adapter.in.listen.ModuleListenerUnderA
 import com.dispatchflow.archfixture.theta.adapter.in.listen.ModuleListenerUnderNoId;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.OpensATransaction;
 import com.dispatchflow.archfixture.theta.adapter.in.listen.PlainListener;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.SharesAnId;
+import com.dispatchflow.archfixture.theta.adapter.in.listen.SharesAnIdToo;
 import com.dispatchflow.archfixture.theta.adapter.out.persistence.JakartaTransactionalLedgers;
 import com.dispatchflow.archfixture.theta.adapter.out.persistence.LedgersWithATransactionalMethod;
 import com.dispatchflow.archfixture.theta.adapter.out.persistence.LocksARowWithoutTheCheck;
@@ -422,14 +424,23 @@ class TransactionRulesTest {
     @ParameterizedTest
     @ValueSource(classes = {ListensUnderNoId.class, ModuleListenerUnderNoId.class})
     void GivenAListenerUnderNoIdOfItsOwn_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(TransactionRules.everyListenerNamesAStableId(FIXTURE_ROOT), fixture))
+        assertThat(flags(TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT), fixture))
+                .isTrue();
+    }
+
+    @Test
+    void GivenTwoListenersUnderOneId_WhenChecked_ThenTheyAreFlagged() {
+        assertThat(flags(
+                        TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
+                        SharesAnId.class,
+                        SharesAnIdToo.class))
                 .isTrue();
     }
 
     @Test
     void GivenListenersThatNameTheirIds_WhenChecked_ThenNothingIsFlagged() {
         assertThat(flags(
-                        TransactionRules.everyListenerNamesAStableId(FIXTURE_ROOT),
+                        TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
                         ListensUnderAnId.class,
                         ModuleListenerUnderAnId.class,
                         PlainListener.class))

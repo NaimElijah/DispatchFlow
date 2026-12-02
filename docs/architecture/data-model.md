@@ -804,7 +804,7 @@ load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decisio
 | `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`) |
 | `reporting` | `BaselinePersistenceIT` |
 | `shared` (the kernel's adapter) | `VersionedSaveIT` (the save helper, the kernel's values and instantiators), `ListPositionsIT` (every list table refuses a negative position, [ADR-128][ADR-128], decision 4) |
-| `events` | `EventPublicationRegistryIT` (a publication commits and rolls back with a JPA change, and the table comes from `V13`), `EventPublicationRetriesIT` (the kernel job's resubmissions, their limit and the purge, in `shared/adapter/in/schedule`) |
+| `events` | `EventPublicationRegistryIT` (a publication commits and rolls back with a JPA change, the table comes from `V13` and matches Modulith's bundled schema, and an event type outside the core is refused), `EventPublicationRetriesIT` (the kernel job's resubmissions, their limit, a full batch of capped publications starving none, and the purge, in `shared/adapter/in/schedule`) |
 
 The test helpers they share are in [code-structure.md](code-structure.md#srcbackendcore).
 

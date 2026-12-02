@@ -120,10 +120,12 @@ Decided on 2 December 2026.
      days. Both run behind `SchedulingConfiguration`'s gate, so the integration tests call them.
    - The kernel declares `adapter/in/schedule` for it, which extends [ADR-130].
    - The registry stores each publication with its listener's ID and its event's class name. So
-     every registry listener names a stable `id` (`TransactionRules` rule 11), and renaming an
+     every registry listener names a stable `id` of its own (`TransactionRules` rule 11), and renaming an
      event class or changing a listener's ID ships a migration that rewrites the incomplete rows.
-   - Modulith's line for a failing listener quotes the exception's message, which the scrubber
-     can't read, so its logger is pinned to WARN; the registry records the failure.
+   - Modulith's INFO line for a failing listener repeats what Spring's handler of an uncaught
+     `@Async` exception already logs at ERROR, with the exception's message in text the scrubber
+     can't read, so its logger is pinned to WARN. The pin drops a duplicate, not the message:
+     keeping personal values out of an exception's message stays the logging rule.
    - All of this assumes one core instance, as [ADR-064] does.
 10. **Tests:**
     - `RecordedEvents`, the test configuration's listener bound to the commit, is now a registry

@@ -238,7 +238,7 @@ class EventPublicationRegistryIT {
         assertThat(environment.getProperty("spring.modulith.events.republish-outstanding-events-on-restart"))
                 .isEqualTo("true");
         assertThat(LoggerFactory.getLogger(COMPLETION_LOGGER).isInfoEnabled())
-                .as("a failing listener's exception message stays out of the log")
+                .as("Modulith's duplicate of a failing listener's line is off")
                 .isFalse();
     }
 

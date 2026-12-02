@@ -492,8 +492,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   every entity root, no `@GeneratedValue`, no Spring Data interface wider than its port needs, every mapped
   table in its module's schema, and no adapter that uses another module's entity. They check every
   production class, so a module mapped later is covered without editing a rule, and they fire on
-  deliberately wrong fixtures. `TransactionRules` has eleven on where a transaction starts and where
-  an audit record is written ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md),
+  deliberately wrong fixtures. `TransactionRules` has eleven on where a transaction starts, how a
+  listener names itself to the event registry, and where an audit record is written
+  ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md),
   [ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md),
   [ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)):
   - `@Transactional` only in the services, directly or through an annotation;
@@ -504,8 +505,8 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - `OpenTransaction.require` before every transaction-scoped lock;
   - no data reached by a service with no transaction, which may hold only its `Change`, outside-call
     and storeless ports, other services, and `api` or `spi` interfaces, `AuditLog` included;
-  - every transactional event listener `@Async`, and named by a stable `id` that the event registry
-    stores with its publications ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md));
+  - every transactional event listener `@Async`, and named by a stable `id` of its own that the
+    event registry stores with its publications ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md));
   - a success recorded only in a transactional service, at the default propagation and outside a
     read-only method;
   - a refusal recorded in no transactional class but the two named `Change`s that commit one on

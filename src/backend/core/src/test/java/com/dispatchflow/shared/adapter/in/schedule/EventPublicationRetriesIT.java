@@ -121,7 +121,7 @@ class EventPublicationRetriesIT {
      * newer failed one from being resubmitted. The old rows are written straight into the table.
      */
     @Test
-    void GivenMorePublicationsPastTheLimitThanABatch_WhenTheJobResubmits_ThenANewerFailedOneIsStillDelivered(
+    void GivenAFullBatchOfPublicationsPastTheLimit_WhenTheJobResubmits_ThenANewerFailedOneIsStillDelivered(
             Scenario scenario) {
         jdbc.sql("""
                         INSERT INTO events.event_publication
