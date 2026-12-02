@@ -1,6 +1,6 @@
 # ADR-160: The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix
 
-- **Status:** Accepted; amended by ADR-162
+- **Status:** Accepted; amended by ADR-162 and ADR-166
 - **Date:** 2026-11-28
 
 ## Context
