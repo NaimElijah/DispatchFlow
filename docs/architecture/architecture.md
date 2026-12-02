@@ -386,9 +386,10 @@ are tested, each inside its own component:
   value can be damaged it damages one with SQL to check that the load refuses it
   ([data-model.md](data-model.md#where-the-stored-state-is-tested)).
 - A request inside `optimizer`: `TraceMiddleware` takes the trace-id of a valid `traceparent`, by
-  the core's rules, or makes a fresh one, and binds it to every line the request logs. When the
-  request is answered, it logs one line with the method, the matched route's template, the status
-  and the duration; a health probe's line is at DEBUG. `test_trace.py` drives it through
+  the core's rules, or makes a fresh one, and binds it to every line the request logs through
+  `logs.bind_trace_id`, which first clears what an earlier request bound. When the request is
+  answered, it logs one line with the method, the matched route's template, the status and the
+  duration; a health probe's line is at DEBUG. `test_trace.py` drives it through
   `TestClient`.
 
 A request traced from a frontend through `core` and `optimizer` and back can be written once those
@@ -635,8 +636,13 @@ passes the grants, one that belongs to any other role or owns an object, and a s
     its `traceId`, and every line of a signed-in call after the access interceptor carries its
     `accountId` and `sessionId` too (ADR-140, decision 8).
   - `LogScrubber` masks every member whose name is on its list or ends in a personal stem, from a
-    key-value pair or the MDC alike, in every structured format.
-  - The optimizer writes the same fields through structlog, uvicorn's lines included.
+    key-value pair or the MDC alike, in every structured format, and writes a NaN or an infinity
+    as text. It sees only JSON, so a console set back to text goes around it ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
+  - The optimizer writes the same fields through structlog, uvicorn's lines included, and Python's
+    warnings as lines naming their category and place, never their text. `DISPATCHFLOW_LOG_LEVEL`
+    sets every logger's level. A line that can't be written as JSON is replaced by one that holds
+    no field's value, and a handler reports a line it can't write the same way on stderr
+    ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
     `adapters/inbound/logs.py` sets that up when `create_app()` runs, from the settings that
     `adapters/inbound/http/settings.py` reads. It imports neither FastAPI nor Pydantic, so the
     solver worker can use it too, and an import-linter contract keeps the worker out of `http`.

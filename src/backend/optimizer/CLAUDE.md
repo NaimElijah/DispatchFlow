@@ -11,7 +11,7 @@ and it hosts every solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvi
 | `application/` | The `Solver` protocol, `SolverRegistry`, `Budget`, `Stopwatch`, the errors, the requests and outcomes, and the use cases `Solve`, `Reoptimize`, `Evaluate`, `Baseline` and `ListSolvers` |
 | `adapters/outbound/solvers/<name>/` | One adapter per solver: OR-Tools, ours and `nearest_neighbour` ([ADR-040], [TS §4]). Ours runs the `alns` package (MIT) as its outer loop; the rest is ours ([ADR-092]) |
 | `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `settings.py`, the logging's settings; `trace.py`, the request's trace ID and its line ([ADR-164]) |
-| `adapters/inbound/logs.py` | The logging setup, which imports only the standard library and structlog, so the worker can call it too ([ADR-164]) |
+| `adapters/inbound/logs.py` | The logging setup and `bind_trace_id`, which import only the standard library and structlog, so the worker can call both ([ADR-164], [ADR-165]) |
 | `adapters/inbound/worker/` | The solver worker per lane ([ADR-051]), apart from `http` so `spawn` never loads FastAPI in a solver process; import-linter enforces it |
 | `adapters/outbound/clock/` | The `Stopwatch` adapter, over the monotonic clock |
 
@@ -137,6 +137,7 @@ Run `just` recipes from the repository root, and `uv` from this folder.
 [ADR-120]: ../../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-132]: ../../../docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md
 [ADR-164]: ../../../docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md
+[ADR-165]: ../../../docs/ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md
 [TS §2.1]: ../../../docs/architecture/tech_stack.md#21-the-dependency-rule
 [TS §4]: ../../../docs/architecture/tech_stack.md#4-repository-layout
 [TS §7.1]: ../../../docs/architecture/tech_stack.md#71-the-hexagon

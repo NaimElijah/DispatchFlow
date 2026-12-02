@@ -35,8 +35,8 @@ _TRACE_ID = "traceId"
 _ECS_VERSION = "8.11"
 # The core's levels are Logback's, so one search by level reads both services.
 _ECS_LEVELS = {"warning": "WARN", "critical": "ERROR"}
-# Like the core's log file, roll at 10 MB, and keep 7 old files: 70 MB of runs by size, whatever
-# span of time that covers.
+# Roll at 10 MB, as the core's log file does, and keep 7 old files: 70 MB of runs, whatever span of
+# time that covers. The core keeps 7 days of its files instead.
 _FILE_MAX_BYTES = 10 * 1024 * 1024
 _FILE_BACKUPS = 7
 # The names of the handlers this module adds, so a second call replaces them and nothing else.

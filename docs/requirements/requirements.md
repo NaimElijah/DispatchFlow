@@ -992,7 +992,7 @@ protocol).
 | <a id="nfr-17"></a>NFR-17 | Use of every third-party map or geocoding service complies with its terms. |  |  |
 | <a id="nfr-148"></a>NFR-148 | The geocoding provider's terms allow keeping its coordinates on customers and depots and showing them on our own map; this is checked before the pilot handles real data. |  |  |
 | <a id="nfr-18"></a>NFR-18 | Maps built on OpenStreetMap data show the attribution its licence requires. |  |  |
-| <a id="nfr-19"></a>NFR-19 | Personal data (for example customer names, addresses, coordinates and phone numbers, recipients' names and phones, entrance codes, users' email addresses, anything typed at sign-in, driver location pings, delivery photos and signatures) never appears in logs. |  | `LogScrubberTest` (a field whose name is on the scrubber's list, or ends in a personal stem, is masked; a backstop, since review keeps a message's text clean), `test_trace.test_given_a_request_body_when_the_request_is_handled_then_no_line_holds_it` (the optimizer logs no body) |
+| <a id="nfr-19"></a>NFR-19 | Personal data (for example customer names, addresses, coordinates and phone numbers, recipients' names and phones, entrance codes, users' email addresses, anything typed at sign-in, driver location pings, delivery photos and signatures) never appears in logs. |  | `LogScrubberTest` (a field whose name is on the scrubber's list, or ends in a personal stem, is masked; a backstop, since review keeps a message's text clean), `test_trace.test_given_a_request_body_when_the_request_is_handled_then_no_line_holds_it` (the optimizer logs no body), `test_logs.test_given_a_field_no_line_can_hold_while_an_error_is_handled_then_no_output_holds_a_value` (a line the optimizer can't write is replaced by one holding no value) |
 | <a id="nfr-30"></a>NFR-30 | Driver location is collected only while that driver's route is in progress ([FR-68]: start and finish a route), and stops as [FR-328] (location stops after shift end) says; it also stops for the previous driver at a hand-over ([FR-55]: hand a route to another driver) and when the driver is marked unavailable ([FR-82]: mark a driver unavailable). |  |  |
 | <a id="nfr-149"></a>NFR-149 | Both apps show the driver when location is being collected. |  |  |
 | <a id="nfr-31"></a>NFR-31 | Each kind of personal data has a stated retention period and is deleted automatically when it ends. [Q-14] (retention of proofs and records) [Q-42] (legal advice on personal data) |  |  |
@@ -1038,7 +1038,7 @@ protocol).
 
 | ID | Requirement | Size | Enforced by |
 |---|---|---|---|
-| <a id="nfr-20"></a>NFR-20 | Every service writes structured logs carrying a correlation id propagated across every hop. |  |  |
+| <a id="nfr-20"></a>NFR-20 | Every service writes structured logs carrying a correlation id propagated across every hop. |  | Partly: `TraceIdFilterTest` (the core's lines carry the request's trace ID), `test_trace.test_given_a_traceparent_when_a_request_is_logged_then_its_line_is_json_carrying_the_trace_id` (the optimizer's do); the hop between them waits on #198 |
 | <a id="nfr-159"></a>NFR-159 | Every service exports OpenTelemetry traces and metrics. |  |  |
 | <a id="nfr-160"></a>NFR-160 | Every service exposes health and readiness endpoints. |  |  |
 | <a id="nfr-161"></a>NFR-161 | Solve latency, re-optimization latency, job queue depth, error rate, dropped-order rate and on-time percentage are measured. |  |  |
