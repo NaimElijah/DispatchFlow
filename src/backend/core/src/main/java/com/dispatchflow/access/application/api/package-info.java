@@ -10,6 +10,8 @@
  * own values.
  */
 @NullMarked
+@NamedInterface("api")
 package com.dispatchflow.access.application.api;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

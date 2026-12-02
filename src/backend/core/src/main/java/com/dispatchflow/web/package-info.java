@@ -19,6 +19,24 @@
  * shared.adapter.out.sse}. {@code ApplicationRules} rules 2, 11 and 13 enforce this.
  */
 @NullMarked
+@ApplicationModule(
+        allowedDependencies = {
+            "shared",
+            "shared :: *",
+            "access :: api",
+            "access :: events",
+            "audit :: api",
+            "fleet :: api",
+            "fleet :: events",
+            "liveops :: api",
+            "liveops :: events",
+            "messaging :: events",
+            "orders :: api",
+            "orders :: events",
+            "planning :: api",
+            "planning :: events"
+        })
 package com.dispatchflow.web;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.ApplicationModule;

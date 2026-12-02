@@ -12,6 +12,8 @@
  * (NFR-94).
  */
 @NullMarked
+@NamedInterface("api")
 package com.dispatchflow.audit.application.api;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

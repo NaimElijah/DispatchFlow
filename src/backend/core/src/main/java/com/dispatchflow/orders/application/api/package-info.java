@@ -14,6 +14,8 @@
  * text is personal data and prints redacted (NFR-19, ADR-106).
  */
 @NullMarked
+@NamedInterface("api")
 package com.dispatchflow.orders.application.api;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;
