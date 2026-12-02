@@ -266,6 +266,12 @@
 					<environmentVariables>
 						<SERVER_ADDRESS>0.0.0.0</SERVER_ADDRESS>
 					</environmentVariables>
+					<!-- Tomcat writes a line that quotes a request it can't read at INFO only once a day,
+					     per JVM or per connection processor, then at DEBUG. Here it writes each one every
+					     time, so a test of such a line fails whenever the line is written (ADR-171). -->
+					<systemPropertyVariables>
+						<org.apache.juli.logging.UserDataHelper.CONFIG>INFO_ALL</org.apache.juli.logging.UserDataHelper.CONFIG>
+					</systemPropertyVariables>
 				</configuration>
 				<executions>
 					<execution>

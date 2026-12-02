@@ -273,6 +273,39 @@ class WebOverTomcatIT {
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
     }
 
+    /**
+     * Spring's handler of static files refuses a path that names {@code META-INF} or {@code WEB-INF}
+     * and writes it whole at WARN. No handler serves one, so it answers 404, and no line quotes what
+     * the client chose (NFR-19, ADR-171).
+     */
+    @Test
+    void GivenAPathNamingMetaInf_WhenNoHandlerServesIt_Then404AndNoLineQuotesThePath() throws Exception {
+        HttpResponse<String> response =
+                send(to("/web-over-tomcat-it/META-INF/" + SENTINEL).GET());
+
+        problemOf(response, 404, WebCodes.NO_SUCH_OPERATION);
+        assertThat(linesMentioning(TRACE_ID)).singleElement().satisfies(line -> {
+            assertThat(levelOf(line)).isEqualTo("INFO");
+            assertThat(line.path("status").asInt()).isEqualTo(404);
+        });
+        assertThat(newOutput()).doesNotContain(SENTINEL);
+    }
+
+    /**
+     * Tomcat parses a request's cookies before any filter runs, and its line for a cookie it can't
+     * parse quotes the cookie's name and value. The tests run Tomcat's daily throttle in its
+     * every-time mode, so this fails whenever that line is written (NFR-19, ADR-171).
+     */
+    @Test
+    void GivenACookieTomcatCannotParse_WhenARequestCarriesIt_ThenNoLineQuotesIt() throws Exception {
+        HttpResponse<String> response = send(to("/actuator/health")
+                .header(HttpHeaders.COOKIE, "probe=" + SENTINEL + " x")
+                .GET());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(newOutput()).doesNotContain(SENTINEL);
+    }
+
     @Test
     void GivenAQueryParameterThatIsNoUtf8_WhenTheHealthProbeReadsIt_Then400ForTheWholeRequestAndNoValueLogged()
             throws Exception {
