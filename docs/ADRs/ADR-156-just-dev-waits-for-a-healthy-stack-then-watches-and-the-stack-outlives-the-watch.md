@@ -1,6 +1,6 @@
 # ADR-156: `just dev` waits for a healthy stack, then watches, and the stack outlives the watch
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-167
 - **Date:** 2026-11-28
 
 ## Context
