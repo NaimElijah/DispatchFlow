@@ -119,6 +119,32 @@ def test_given_a_level_when_a_line_is_logged_then_it_carries_the_cores_ecs_field
     assert line["ecs"] == {"version": "8.11"}
 
 
+@pytest.mark.parametrize(
+    ("setting", "level", "written"),
+    [
+        ("ERROR", logging.INFO, False),
+        ("INFO", logging.INFO, True),
+        ("INFO", logging.DEBUG, False),
+        ("DEBUG", logging.DEBUG, True),
+    ],
+)
+def test_given_a_level_when_uvicorns_logger_writes_then_the_level_decides_if_it_is_written(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    level: int,
+    written: bool,
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_LEVEL", setting)
+    # uvicorn's command line sets its own loggers' level before it calls the factory.
+    logging.config.dictConfig(uvicorn.config.LOGGING_CONFIG)
+    create_app()
+
+    logging.getLogger("uvicorn.error").log(level, "Shutting down")
+
+    assert len(json_lines(capsys.readouterr().out)) == (1 if written else 0)
+
+
 def test_given_the_debug_level_when_a_health_probe_is_answered_then_its_line_is_written(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

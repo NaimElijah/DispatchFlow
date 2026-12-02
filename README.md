@@ -302,7 +302,7 @@ first two:
 |---|---|---|---|
 | `DISPATCHFLOW_LOG_FORMAT` | The console's format: `json`, or `console` for readable lines | `json` | No |
 | `DISPATCHFLOW_LOG_FILE` | A file that also receives every line as JSON | none | No |
-| `DISPATCHFLOW_LOG_LEVEL` | The lowest level written: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
+| `DISPATCHFLOW_LOG_LEVEL` | The lowest level written, uvicorn's lines included: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
 
 `.env` files are ignored by git. Never commit real values.
 

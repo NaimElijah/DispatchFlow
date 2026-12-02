@@ -85,13 +85,14 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
 
     It may be called again: it replaces only the handlers it added, and the new configuration
     applies to every logger, those created before the call included. uvicorn's own loggers hand
-    their records to the root logger, and its access logger is silenced, since the trace middleware
-    writes a line of its own per request. Nothing below DEBUG is written, whatever the level.
+    their records to the root logger and take its level, so uvicorn's ``--log-level`` changes
+    nothing; its access logger is silenced, since the trace middleware writes a line of its own per
+    request. Nothing below DEBUG is written, whatever the level.
 
     Args:
         log_format: how the console writes each line; the file is always JSON.
         file: a file that also receives every line, rolled at 10 MB; ``None`` for none.
-        level: the lowest level written.
+        level: the lowest level written, by every logger, uvicorn's included.
 
     Raises:
         OSError: the file can't be opened, for example because its folder doesn't exist.
@@ -142,6 +143,8 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()
         uvicorn_logger.propagate = True
+        # uvicorn sets INFO before it calls the factory; the root's level is the one setting.
+        uvicorn_logger.setLevel(logging.NOTSET)
     # With no handler to reach, uvicorn skips its access line altogether.
     access = logging.getLogger(_UVICORN_ACCESS_LOGGER)
     access.handlers.clear()
