@@ -3,11 +3,16 @@
 The static checks read the file as Compose resolves it, with every profile, .env.example's keys and
 a throwaway value for each secret, never a developer's own infra/deploy/.env or exported settings:
 
+- the file has no top-level key but the services, networks, volumes, secrets and configs the rules
+  read, its name and extension fields, so a Compose job, which only an explicit `run` starts,
+  can't escape them;
 - every published port binds 127.0.0.1, written so rather than through a variable, and no service
   shares a namespace of the host or of another container, runs privileged or with a security
   option but no-new-privileges, adds a capability or a device, sets a root user, or mounts
   Docker's socket or infra/deploy/.env, so the stand-in session answers nobody off the laptop
   (ADR-019, ADR-140 decision 4);
+- no lifecycle hook or Compose Watch exec runs privileged, or as a user other than a numeric
+  non-root `user: "<uid>:<gid>"`, since the live checks read only each main process's user;
 - every service gains no privilege, and each one built from our own images drops every capability;
 - each service holds only its own secrets, and no service reads an env file or a Compose secret or
   config, which the holder rule can't follow: the core never sees the owner's password (ADR-041,
@@ -35,8 +40,8 @@ With ``--live``, the whole stack then starts in a project of its own, with a ran
 on the host, so it never meets a running ``just dev`` or another check. It first removes what an
 interrupted earlier check left stopped:
 
-- every service turns healthy, no service's main process runs as root inside its container, and
-  the migrate step exits 0;
+- every service turns healthy, no service's main process runs as root or in root's group inside
+  its container, and the migrate step exits 0;
 - the PostgreSQL server runs with #250's settings, and every Java connection is ``app``'s, past
   ``DatabaseSessionGuard``;
 - the core's JVM runs in Israel's zone (ADR-088);
@@ -111,6 +116,17 @@ ALL_CAPABILITIES = "ALL"
 
 # The one profile `just dev` starts, for the services whose files git ignores (ADR-152, #172).
 DEV_PROFILES = frozenset({"data"})
+
+# The top-level keys some rule reads; the holder rule reads Compose secrets and configs to refuse
+# them. Any other, such as Compose 5.8's jobs, could start a container that no rule reads, save an
+# extension field, which only feeds the file's anchors.
+TOP_LEVEL_KEYS_READ = frozenset({"name", "services", "networks", "volumes", "secrets", "configs"})
+EXTENSION_PREFIX = "x-"
+
+# The commands a service runs in its container beside its main process, each with a user and a
+# privileged flag of its own: its lifecycle hooks, and the exec of a Compose Watch rule.
+LIFECYCLE_HOOKS = ("post_start", "pre_stop")
+WATCH_EXEC = "develop.watch exec"
 
 # The only volume the stack creates. `just db-reset` runs `down --volumes`, which deletes every
 # named volume the file creates and every anonymous one, so any other service keeps its data in a
@@ -235,6 +251,9 @@ PROJECT_STATE = re.compile(r"(?P<state>[a-z]+)\(\d+\)")
 # The line of /proc/<pid>/status that names a process's real, effective, saved and file-system
 # users, as numbers inside the container's own user namespace.
 STATUS_UID = re.compile(r"^Uid:\s+(?P<real>\d+)\s+(?P<effective>\d+)", re.MULTILINE)
+# Its lines that name the process's real and effective groups, and the groups added to them.
+STATUS_GID = re.compile(r"^Gid:\s+(?P<real>\d+)\s+(?P<effective>\d+)", re.MULTILINE)
+STATUS_GROUPS = re.compile(r"^Groups:(?P<groups>[^\n]*)$", re.MULTILINE)
 
 # The signals that end a run without Python's own unwinding, which the run turns into an exit so
 # its project is removed; SIGHUP exists only off Windows.
@@ -397,9 +416,13 @@ def static_problems(
     """
     keys = keys_read(sources.compose_text, written)
     problems = [
+        *top_level_problems(resolved),
+        *top_level_problems(written),
         *loopback_problems(resolved),
         *loopback_problems(written),
         *host_access_problems(resolved),
+        *hook_problems(resolved),
+        *hook_problems(written),
         *hardening_problems(resolved),
         *credential_problems(resolved, written, secret_values),
         *start_order_problems(resolved),
@@ -419,6 +442,21 @@ def static_problems(
         *server_command_problems(resolved, sources.testcontainers_text),
     ]
     return list(dict.fromkeys(problems))
+
+
+def top_level_problems(configuration: Configuration) -> list[str]:
+    """Each top-level key no rule reads, such as Compose 5.8's jobs.
+
+    Every rule reads the services, so a key beside them that starts a container of its own would
+    escape them all: a job runs only on an explicit `docker compose run`, which no live check
+    makes. Run on the file as written too, since Compose leaves out of the resolved file a model no
+    service uses.
+    """
+    return [
+        f"the file declares Compose {key}, which no rule here reads"
+        for key in configuration
+        if key not in TOP_LEVEL_KEYS_READ and not key.startswith(EXTENSION_PREFIX)
+    ]
 
 
 def loopback_problems(configuration: Configuration) -> list[str]:
@@ -486,6 +524,47 @@ def host_access_problems(configuration: Configuration) -> list[str]:
                 problems.append(f"{name} mounts Docker's socket")
             if volume.get("type") == "bind" and exposes_env_file(source):
                 problems.append(f"{name} mounts infra/deploy/.env")
+    return problems
+
+
+def hooks_of(service: Configuration) -> list[tuple[str, Configuration]]:
+    """Each command a service runs beside its main process, with its kind.
+
+    Those are its lifecycle hooks, and the exec of each Compose Watch rule that has one.
+    """
+    hooks = [(kind, hook) for kind in LIFECYCLE_HOOKS for hook in service.get(kind, [])]
+    hooks += [
+        (WATCH_EXEC, rule["exec"])
+        for rule in service.get("develop", {}).get("watch", [])
+        if rule.get("exec")
+    ]
+    return hooks
+
+
+def is_numeric_non_root_pair(user: str) -> bool:
+    """Whether a `user:` is written `<uid>:<gid>`, both numbers and neither of them 0."""
+    uid, colon, gid = user.partition(":")
+    return bool(colon) and all(is_number(part) and not is_root(part) for part in (uid, gid))
+
+
+def hook_problems(configuration: Configuration) -> list[str]:
+    """Each hook that runs privileged, or as a user other than a numeric non-root `<uid>:<gid>`.
+
+    A hook runs in its service's container as the user it names, and the live checks read only the
+    main process's, so a hook is held to a profiled service's rule (ADR-019, ADR-156). One that
+    names no user runs as its service's, which the other rules check. Run on the file as written
+    too, where a user given through a variable isn't a number, since a developer's own
+    infra/deploy/.env could set that variable to 0.
+    """
+    problems = []
+    for name, service in configuration["services"].items():
+        for kind, hook in hooks_of(service):
+            if "user" in hook and not is_numeric_non_root_pair(str(hook["user"])):
+                problems.append(
+                    f"{name} runs a {kind} hook whose user isn't a numeric non-root `<uid>:<gid>`"
+                )
+            if hook.get("privileged"):
+                problems.append(f"{name} runs a {kind} hook privileged")
     return problems
 
 
@@ -1021,6 +1100,24 @@ def main_process_uid(status_text: str) -> str:
     return found.group("effective")
 
 
+def main_process_groups(status_text: str) -> list[str]:
+    """The effective group of a container's main process, then the groups added to it.
+
+    Read from the container's /proc/1/status.
+
+    Raises:
+        CheckFailedError: when the status names no Gid or no Groups, so the group check can't pass
+            unchecked.
+    """
+    effective = STATUS_GID.search(status_text)
+    if effective is None:
+        raise CheckFailedError("a container's /proc/1/status names no Gid")
+    added = STATUS_GROUPS.search(status_text)
+    if added is None:
+        raise CheckFailedError("a container's /proc/1/status names no Groups")
+    return [effective.group("effective"), *added.group("groups").split()]
+
+
 def proxy_problems(answers: Iterable[tuple[dict[str, str], int, int]]) -> list[str]:
     """Each call through the proxy whose status isn't the one the core must answer.
 
@@ -1105,12 +1202,14 @@ class LiveStack:
             raise CheckFailedError(f"the stack did not start healthy:\n{self.logs()}")
 
     def check_no_main_process_runs_as_root(self) -> None:
-        """Each running service's main process runs as a user other than root (ADR-019).
+        """Each running service's main process runs neither as root nor in root's group.
 
-        It reads the user inside the container's own namespace, so a daemon that remaps users
-        can't hide root, and only the main process counts: a health check, or a ``docker compose
-        exec``, runs as the image's user, which for postgres stays root; its entrypoint hands only
-        the main process to the postgres user.
+        Root's group counts as its effective group and as one added to it (ADR-019, ADR-156). It
+        reads them inside the container's own namespace, so a daemon that remaps users can't
+        hide root, and only the main process counts: a health check, or a ``docker compose exec``,
+        runs as the image's user, which for postgres stays root; its entrypoint hands only the main
+        process to the postgres user. An image whose user has no line in its /etc/passwd runs in
+        group 0, which the user alone doesn't show (#311).
         """
         services = parse_json_lines(
             self.checked(self.command("ps", "--format", "json"), "docker compose ps")
@@ -1122,6 +1221,8 @@ class LiveStack:
             )
             if main_process_uid(status) == ROOT_UID:
                 raise CheckFailedError(f"{name}'s main process runs as root")
+            if any(is_root(group) for group in main_process_groups(status)):
+                raise CheckFailedError(f"{name}'s main process runs in the root group")
 
     def check_migrate_succeeded(self) -> None:
         """The one-shot migrate step ran to its end and exited 0."""

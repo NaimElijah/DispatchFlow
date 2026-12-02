@@ -42,6 +42,11 @@
 #   bare uid's groups from the image's /etc/passwd and /etc/group, and gives one they lack the
 #   root group (#311). `just infra-check` fails on a service none of whose profiles is `data`, and
 #   on a profiled service that misses any of these.
+# - A step that runs once and exits, such as preparing osrm's data, is a service held to the rules
+#   above, never a top-level `jobs:` entry: only an explicit `docker compose run` starts a job, so
+#   no check would read it. A lifecycle hook or a Compose Watch exec names no user of its own, or a
+#   numeric non-root `"<uid>:<gid>"`, and never runs privileged. `just infra-check` fails on a
+#   top-level key it doesn't read, `x-` extension fields aside, and on such a hook.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image

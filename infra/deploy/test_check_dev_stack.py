@@ -734,6 +734,85 @@ def test_given_a_service_under_no_profile_when_profiled_services_are_checked_the
     assert check.profiled_service_problems(services(postgres=service)) == []
 
 
+@pytest.mark.parametrize("key", ["jobs", "models", "include"])
+def test_given_a_top_level_key_no_rule_reads_when_checked_then_it_is_named(key: str) -> None:
+    """Compose 5.8 starts a job's container only on an explicit `run`, so no live check starts one,
+    and every rule reads services alone: a job could run as root and privileged unchecked."""
+    configuration = {**services(core={}), key: {"prepare": {"image": "osrm/osrm-backend"}}}
+
+    assert check.top_level_problems(configuration) == [
+        f"the file declares Compose {key}, which no rule here reads"
+    ]
+
+
+def test_given_the_keys_the_rules_read_and_extensions_when_checked_then_none_is_named() -> None:
+    """Compose secrets and configs are refused by the holder rule, for a reason of their own."""
+    configuration = {
+        "name": "dispatchflow",
+        **services(core={}),
+        "networks": {"default": {}},
+        "volumes": {"postgres-data": {}},
+        "secrets": {"owner": {}},
+        "configs": {"caddy": {}},
+        "x-hardening": {"cap_drop": ["ALL"]},
+    }
+
+    assert check.top_level_problems(configuration) == []
+
+
+def hook_of(kind: str, hook: dict[str, Any]) -> dict[str, Any]:
+    """A service running the given hook: a lifecycle hook, or a Compose Watch rule's exec."""
+    if kind == check.WATCH_EXEC:
+        return {"develop": {"watch": [{"path": "./src", "action": "sync+exec", "exec": hook}]}}
+    return {kind: [hook]}
+
+
+HOOK_KINDS = ["post_start", "pre_stop", "develop.watch exec"]
+
+
+@pytest.mark.parametrize("kind", HOOK_KINDS)
+@pytest.mark.parametrize(
+    "user", ["root", "0", "0:10001", "10001", "10001:0", "10001:osrm", "${HOOK_USER:-10001:10001}"]
+)
+def test_given_a_hook_whose_user_is_no_numeric_non_root_pair_when_checked_then_it_is_named(
+    kind: str, user: str
+) -> None:
+    """A hook's user is held to a profiled service's rule, since no live check reads a hook's."""
+    service = {"user": "10001:10001", **hook_of(kind, {"command": ["id"], "user": user})}
+
+    assert check.hook_problems(services(web=service)) == [
+        f"web runs a {kind} hook whose user isn't a numeric non-root `<uid>:<gid>`"
+    ]
+
+
+@pytest.mark.parametrize("kind", HOOK_KINDS)
+def test_given_a_privileged_hook_when_checked_then_it_is_named(kind: str) -> None:
+    service = hook_of(kind, {"command": ["id"], "privileged": True})
+
+    assert check.hook_problems(services(web=service)) == [f"web runs a {kind} hook privileged"]
+
+
+@pytest.mark.parametrize("kind", HOOK_KINDS)
+@pytest.mark.parametrize(
+    "hook",
+    [
+        {"command": ["id"]},
+        {"command": ["id"], "user": "10001:10001", "privileged": False},
+    ],
+)
+def test_given_a_hook_as_the_services_user_or_a_numeric_pair_when_checked_then_none_is_named(
+    kind: str, hook: dict[str, Any]
+) -> None:
+    """A hook with no user of its own runs as its service's, which the other rules check."""
+    assert check.hook_problems(services(web=hook_of(kind, hook))) == []
+
+
+def test_given_a_watch_rule_that_only_syncs_when_hooks_are_checked_then_none_is_named() -> None:
+    service = {"develop": {"watch": [{"path": "./src", "action": "sync", "target": "/src"}]}}
+
+    assert check.hook_problems(services(web=service)) == []
+
+
 def test_given_a_named_volume_beside_the_databases_when_volumes_are_checked_then_it_is_named() -> (
     None
 ):
@@ -856,6 +935,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
                 "build": {"context": str(check.REPOSITORY), "dockerfile": "Dockerfile.missing"},
                 "depends_on": {"postgres": {"condition": "service_healthy"}},
                 "volumes": [{"type": "volume", "target": "/cache", "volume": {}}],
+                "post_start": [{"command": ["id"], "user": "0"}],
                 **HARDENED,
             },
             "core": {
@@ -880,13 +960,18 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         },
         "secrets": {"owner": {"environment": "DISPATCHFLOW_OWNER_PASSWORD"}},
         "volumes": {"postgres-data": {}, "osrm-data": {}},
+        "jobs": {"osrm-prepare": {"image": "osrm/osrm-backend", "triggers": {"manual": True}}},
     }
-    written = services(
-        postgres={},
-        migrate={},
-        core={"env_file": [{"path": ".env"}], "environment": ["DISPATCHFLOW_NEW_TOKEN"]},
-        osrm={"profiles": ["osrm"], "user": "${OSRM_USER:-10001}", **HARDENED},
-    )
+    written = {
+        **services(
+            postgres={},
+            migrate={},
+            core={"env_file": [{"path": ".env"}], "environment": ["DISPATCHFLOW_NEW_TOKEN"]},
+            osrm={"profiles": ["osrm"], "user": "${OSRM_USER:-10001}", **HARDENED},
+            web={"pre_stop": [{"command": ["id"], "user": "${HOOK_USER:-10001:10001}"}]},
+        ),
+        "models": {"smollm": {"model": "ai/smollm2"}},
+    }
     sources = check.Sources(
         compose_text="  P: ${POSTGRES_PASSWORD:?x}\n",
         env_example_text="POSTGRES_PASSWORD=\n",
@@ -927,6 +1012,10 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "migrate mounts an anonymous volume at /cache",
         "core mounts the database's volume",
         "migrate builds from a context that holds infra/deploy/.env",
+        "the file declares Compose jobs, which no rule here reads",
+        "the file declares Compose models, which no rule here reads",
+        "migrate runs a post_start hook whose user isn't",
+        "web runs a pre_stop hook whose user isn't",
     ]:
         assert named in problems, named
 
@@ -993,6 +1082,37 @@ def test_given_a_main_process_status_when_its_user_is_read_then_the_effective_ui
 def test_given_a_status_that_names_no_user_when_read_then_the_root_check_fails() -> None:
     with pytest.raises(check.CheckFailedError, match="names no Uid"):
         check.main_process_uid("Name:\tnode\nPid:\t1\n")
+
+
+@pytest.mark.parametrize(
+    ("gid_line", "groups_line", "expected"),
+    [
+        ("Gid:\t10001\t10001\t10001\t10001", "Groups:\t10001 ", ["10001", "10001"]),
+        ("Gid:\t10001\t0\t10001\t10001", "Groups:\t", ["0"]),
+        ("Gid:\t10001\t10001\t10001\t10001", "Groups:\t70 0 ", ["10001", "70", "0"]),
+    ],
+)
+def test_given_a_main_process_status_when_its_groups_are_read_then_effective_and_added_are(
+    gid_line: str, groups_line: str, expected: list[str]
+) -> None:
+    """The kernel writes the effective group second, and the added ones space-separated."""
+    status = f"Name:\tpostgres\nUid:\t999\t999\t999\t999\n{gid_line}\n{groups_line}\nNSpid:\t1\n"
+
+    assert check.main_process_groups(status) == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "missing"),
+    [
+        ("Name:\tnode\nUid:\t1\t1\t1\t1\nGroups:\t1\n", "Gid"),
+        ("Name:\tnode\nUid:\t1\t1\t1\t1\nGid:\t1\t1\t1\t1\n", "Groups"),
+    ],
+)
+def test_given_a_status_that_names_no_groups_when_read_then_the_group_check_fails(
+    status: str, missing: str
+) -> None:
+    with pytest.raises(check.CheckFailedError, match=f"names no {missing}"):
+        check.main_process_groups(status)
 
 
 def test_given_a_proxy_that_sets_its_own_host_when_its_answers_are_judged_then_it_is_named() -> (
