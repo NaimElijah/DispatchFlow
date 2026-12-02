@@ -212,16 +212,18 @@ public class TestPersistenceConfiguration {
         }
 
         /**
-         * Moves a probe's completion back in time, as if it completed that long ago.
+         * Moves a probe's completion back in time, as if it completed that long before it did. It
+         * moves the time the registry wrote, by the JVM's clock, so the purge, which reads that clock
+         * too, compares two times from one clock.
          *
          * @param probe the probe's ID
-         * @param ago how long ago it now completed
+         * @param ago how much earlier it now completed
          * @throws AssertionError when the probe has no completed publication
          */
         public void backdateCompletion(UUID probe, Duration ago) {
             int moved = jdbc.sql("""
                             UPDATE events.event_publication
-                            SET completion_date = now() - make_interval(secs => :seconds)
+                            SET completion_date = completion_date - make_interval(secs => :seconds)
                             WHERE event_type = :type AND serialized_event LIKE :probe
                               AND completion_date IS NOT NULL
                             """)
@@ -235,16 +237,17 @@ public class TestPersistenceConfiguration {
         }
 
         /**
-         * Moves a probe's publication back in time, as if it was published that long ago.
+         * Moves a probe's publication back in time, as if it was published that long before it was,
+         * by the JVM's clock the registry wrote it with.
          *
          * @param probe the probe's ID
-         * @param ago how long ago it was now published
+         * @param ago how much earlier it was now published
          * @throws AssertionError when the probe has no publication
          */
         public void backdatePublication(UUID probe, Duration ago) {
             int moved = jdbc.sql("""
                             UPDATE events.event_publication
-                            SET publication_date = now() - make_interval(secs => :seconds)
+                            SET publication_date = publication_date - make_interval(secs => :seconds)
                             WHERE event_type = :type AND serialized_event LIKE :probe
                             """)
                     .param("seconds", ago.toSeconds())

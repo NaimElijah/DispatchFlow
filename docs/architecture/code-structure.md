@@ -727,7 +727,9 @@ Rule 22, [ADR-140][ADR-140]'s decision 2, is the twin of rule 12 for the code ge
 `client-api`: only `web` and the modules' `adapter.in.web` use its types, a class that implements a
 generated `<Tag>Api` lies in the `adapter.in.web` of the module its tag starts with, and every
 generated interface has exactly one implementation there, so an operation with no controller fails
-the build.
+the build. Rule 23, [ADR-168][ADR-168]'s, applies rule 1's `spi` check to every class of a module,
+its adapters and root included: Spring Modulith's `"orders :: spi"` opens the whole package, so
+without it a Planning adapter could hold `StopProgress`, which only Liveops implements.
 
 Rule 16 is [ADR-142][ADR-142]'s: no request handler, a method of a `@Controller` or one annotated
 `@RequestMapping` or a variant, declares a streaming parameter (`InputStream`, `Reader`,
@@ -749,5 +751,6 @@ graph and fails when they drift.
 [ADR-142]: ../ADRs/ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md
 [ADR-147]: ../ADRs/ADR-147-the-stand-in-condition-sits-in-the-root-package-and-a-refused-access-token-answers-one-code.md
 [ADR-148]: ../ADRs/ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md
+[ADR-168]: ../ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md
 [NFR-10]: ../requirements/requirements.md#nfr-10
 [NFR-162]: ../requirements/requirements.md#nfr-162

@@ -113,6 +113,11 @@ class ApplicationTest {
     }
 
     @Test
+    void GivenTheProductionClasses_WhenRule23IsChecked_ThenEachSpiReachesOnlyTheModulesItsArrowsName() {
+        ApplicationRules.spisReachOnlyTheModulesTheirArrowsName(ROOT).check(ProductionClasses.ALL);
+    }
+
+    @Test
     void GivenTheProductionClasses_WhenRule2IsChecked_ThenModulesDependOnlyAlongTheGraph() {
         ApplicationRules.modulesDependAlongTheGraph(ROOT).check(ProductionClasses.ALL);
     }

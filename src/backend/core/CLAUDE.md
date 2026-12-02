@@ -56,8 +56,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 - `ApplicationRules` ([ADR-119], [ADR-120]) numbers its rules in its methods' Javadoc, with a
   fixture under `archfixture/zeta/` for each. What goes against the defaults:
   - The application layer imports only the JDK, JSpecify, the kernel, its own module's `domain`,
-    `events` and `application`, and other modules' `api` and `events` (another module's `spi` only
-    as the rule allows). No `adapter`, libphonenumber or JTS, and from Spring only `@Transactional`.
+    `events` and `application`, other modules' `api` and `events`, and their `spi` as rules 1 and
+    23 allow. No `adapter`, libphonenumber or JTS, and from Spring only `@Transactional`.
   - Modules depend only along [DL §2.1]'s arrows. No `api` or `spi` type uses a domain type.
   - An `api` interface `X` has one `XService` in its module's `application.service`; an `spi` one
     has one in the module its dashed arrow names (`SPI_IMPLEMENTERS`, `SPI_IMPLEMENTATION_NAMES`).
@@ -79,10 +79,10 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
   with `shared.adapter.in.web.Problems` and takes `@Order(HandlerOrder.MODULE)` (ADR-142).
-- Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]), which
-  `ModularityTest`'s `verify()` enforces: a new one, or a kernel package a module needs, takes a
-  `@NamedInterface` ([ADR-166]). `ApplicationRules` rules 9 to 12 keep adapters apart and shared
-  ones off modules ([ADR-130]). A module owns its tables in its own schema; no SQL reads another's.
+- Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]):
+  `verify()` (`ModularityTest`) enforces it, a new one or a kernel package takes a `@NamedInterface`
+  ([ADR-166]), `ApplicationRules` 23 holds an `spi` to its arrows, and 9 to 12 keep adapters apart
+  and shared ones off modules ([ADR-130]). A module owns its schema; no SQL reads another's.
 - An unbuilt application body throws `UnsupportedOperationException("To Be Implemented.")`; `grep
   -rF "To Be Implemented."` lists them ([ADR-132]). To build one ([ADR-119] decision 5): write the
   failing test, replace the `throw`, build the adapter, add it and its `Change` to the `@Import` of

@@ -91,6 +91,8 @@ import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.UpperServesLowerRe
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.WebCallsTheSolverClient;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.WebUsesTheLowerCache;
 import com.dispatchflow.archfixture.zeta.upper.adapter.in.web.form.FormUsesTheRows;
+import com.dispatchflow.archfixture.zeta.upper.adapter.out.HoldsAnSpiInterfaceNamedForAnotherModule;
+import com.dispatchflow.archfixture.zeta.upper.adapter.out.HoldsTheSpiItImplements;
 import com.dispatchflow.archfixture.zeta.upper.adapter.out.UpperOutboxUsesTheMail;
 import com.dispatchflow.archfixture.zeta.upper.adapter.out.mail.MailReadsTheClock;
 import com.dispatchflow.archfixture.zeta.upper.adapter.out.mail.MailUsesTheStore;
@@ -220,6 +222,10 @@ class ApplicationRulesTest {
 
     private static ArchRule rule1() {
         return ApplicationRules.onlyAllowedDependencies(ROOT, SPI_IMPLEMENTERS);
+    }
+
+    private static ArchRule rule23() {
+        return ApplicationRules.spisReachOnlyTheModulesTheirArrowsName(ROOT, SPI_IMPLEMENTERS);
     }
 
     private static ArchRule spiRule4(Map<String, String> implementers) {
@@ -411,6 +417,45 @@ class ApplicationRulesTest {
         assertThat(violators(
                         ApplicationRules.onlyAllowedDependencies(ROOT, sideImplements),
                         FixtureClasses.only(CallsAnSpiItDoesNotImplement.class)))
+                .isEmpty();
+    }
+
+    @Test
+    void GivenTheZetaFixtures_WhenRule23Evaluates_ThenEveryClassUsingAnSpiNotPublishedToItsModuleIsFlagged() {
+        assertThat(violators(rule23(), zeta()))
+                .containsExactlyInAnyOrder(
+                        HoldsAnSpiInterfaceNamedForAnotherModule.class.getName(),
+                        CallsAnSpiItDoesNotImplement.class.getName(),
+                        CallsAnSpiInterfaceNamedForAnotherModule.class.getName(),
+                        UsageImplementedByTheWrongModuleService.class.getName(),
+                        WebUsesAModulesSpi.class.getName());
+    }
+
+    @Test
+    void GivenAnAdapterHoldingAnSpiInterfaceNamedForAnotherModule_WhenRule23Evaluates_ThenItIsFlagged() {
+        assertThat(violators(rule23(), FixtureClasses.only(HoldsAnSpiInterfaceNamedForAnotherModule.class)))
+                .containsExactly(HoldsAnSpiInterfaceNamedForAnotherModule.class.getName());
+    }
+
+    @Test
+    void GivenAnAdapterUsingTheSpiItsModuleImplementsAndItsRecords_WhenRule23Evaluates_ThenNothingIsFlagged() {
+        assertThat(violators(rule23(), FixtureClasses.only(HoldsTheSpiItImplements.class)))
+                .isEmpty();
+    }
+
+    @Test
+    void GivenTheSpisOwnerUsingItsOwnSpi_WhenRule23Evaluates_ThenNothingIsFlagged() {
+        assertThat(violators(rule23(), FixtureClasses.only(UsageImplementedAtHomeService.class)))
+                .isEmpty();
+    }
+
+    @Test
+    void GivenAMapNamingTheAdaptersModuleForThatInterface_WhenRule23Evaluates_ThenItsUseIsAllowed() {
+        Map<String, String> upperImplements = Map.of("lower.application.spi.PeerUsage", "upper");
+
+        assertThat(violators(
+                        ApplicationRules.spisReachOnlyTheModulesTheirArrowsName(ROOT, upperImplements),
+                        FixtureClasses.only(HoldsAnSpiInterfaceNamedForAnotherModule.class)))
                 .isEmpty();
     }
 

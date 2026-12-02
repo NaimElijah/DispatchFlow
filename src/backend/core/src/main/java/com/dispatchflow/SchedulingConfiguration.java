@@ -12,7 +12,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * Turns on the asynchronous listeners always, and the scheduled jobs unless {@link
  * #SCHEDULING_ENABLED} is off (ADR-140 decision 10). Spring Boot turns on neither by itself:
  * without {@code @EnableAsync}, an {@code @Async} listener of ADR-129 would run inside the caller's
- * request with no error. The modules' listeners and jobs use this class and add no other.
+ * request with no error. The listeners and jobs of the modules and the kernel use this class, and
+ * add no other.
  *
  * <p>The listeners run on Spring Boot's application executor, capped at {@link #ASYNC_THREADS},
  * with {@link MdcTaskDecorator} copying the caller's MDC, its trace ID included, to each. The proxy

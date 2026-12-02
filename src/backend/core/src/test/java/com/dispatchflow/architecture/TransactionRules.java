@@ -218,7 +218,9 @@ final class TransactionRules {
      * renaming the method or moving its class would leave every incomplete publication with no
      * listener to deliver it to; and two listeners under one ID would complete or resubmit each
      * other's publications. A listener whose ID changes ships a migration that rewrites its incomplete
-     * rows.
+     * rows. A listener declared on an abstract class, an interface or a class another extends is
+     * flagged too: Spring registers it once for each bean that inherits it, all under its one ID
+     * (ADR-168).
      */
     static ArchRule everyListenerNamesAUniqueStableId(String root) {
         return classes()
@@ -234,17 +236,29 @@ final class TransactionRules {
 
                     @Override
                     public void check(JavaClass item, ConditionEvents events) {
+                        boolean inherited = item.isInterface()
+                                || item.getModifiers().contains(JavaModifier.ABSTRACT)
+                                || !item.getSubclasses().isEmpty();
                         item.getMethods().stream()
                                 .filter(method -> carries(method, TransactionalEventListener.class))
-                                .forEach(method -> idOf(method)
-                                        .ifPresentOrElse(
-                                                id -> listenersById
-                                                        .computeIfAbsent(id, key -> new ArrayList<>())
-                                                        .add(method.getFullName()),
-                                                () -> events.add(SimpleConditionEvent.violated(
-                                                        method,
-                                                        method.getFullName()
-                                                                + " listens after a commit under no stable ID"))));
+                                .forEach(method -> {
+                                    if (inherited) {
+                                        events.add(SimpleConditionEvent.violated(
+                                                method,
+                                                method.getFullName()
+                                                        + " is declared on a type other beans inherit, so each"
+                                                        + " listens under one ID"));
+                                    }
+                                    idOf(method)
+                                            .ifPresentOrElse(
+                                                    id -> listenersById
+                                                            .computeIfAbsent(id, key -> new ArrayList<>())
+                                                            .add(method.getFullName()),
+                                                    () -> events.add(SimpleConditionEvent.violated(
+                                                            method,
+                                                            method.getFullName()
+                                                                    + " listens after a commit under no stable ID")));
+                                });
                     }
 
                     @Override

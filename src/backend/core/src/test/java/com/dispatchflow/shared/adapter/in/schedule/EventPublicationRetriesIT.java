@@ -30,11 +30,12 @@ class EventPublicationRetriesIT {
 
     private static final Duration WAIT = Duration.ofSeconds(30);
     private static final long KEY_PREFIX = 0x0190a5e2_7c3b_7e02L;
-    // ADR-064's retention, written out rather than read from the job, so the test pins it; an hour
-    // either side keeps the database's clock and the JVM's, which the purge reads, apart.
+    // ADR-064's retention, written out rather than read from the job, so the test pins it. The rows
+    // are moved back from the times the registry wrote, so a minute either side is wider than the
+    // test's own run between the completion and the purge.
     private static final Duration SEVEN_DAYS = Duration.ofDays(7);
-    private static final Duration JUST_PAST_THE_RETENTION = SEVEN_DAYS.plusHours(1);
-    private static final Duration JUST_WITHIN_THE_RETENTION = SEVEN_DAYS.minusHours(1);
+    private static final Duration JUST_PAST_THE_RETENTION = SEVEN_DAYS.plusMinutes(1);
+    private static final Duration JUST_WITHIN_THE_RETENTION = SEVEN_DAYS.minusMinutes(1);
     /** Spring Modulith's default resubmission batch, the window {@code FailedEventPublications} reads. */
     private static final int MODULITH_DEFAULT_BATCH = 100;
 
