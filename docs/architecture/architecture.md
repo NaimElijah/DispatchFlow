@@ -484,7 +484,10 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   the twin of rule 12 for the code generated from `client-api`: only `web` and the modules'
   `adapter.in.web` use its types, a class that implements a generated `<Tag>Api` lies in the
   `adapter.in.web` of the module its tag starts with, and every generated interface has exactly one
-  implementation there, so an operation with no controller fails the build.
+  implementation there, so an operation with no controller fails the build. Rule 23,
+  [ADR-168](../ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md)'s, holds every class of a module, its adapters
+  included, to rule 1's `spi` check: another module's `spi` interface only if a dashed arrow names
+  its module to implement it.
   The purity rules also allow the persistence annotations that [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) lists in the domain and the
   kernel, and `PersistenceRules` has nine rules on how the domain is mapped: every aggregate root an
   `@Entity`, relationships only inside
@@ -505,15 +508,16 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - `OpenTransaction.require` before every transaction-scoped lock;
   - no data reached by a service with no transaction, which may hold only its `Change`, outside-call
     and storeless ports, other services, and `api` or `spi` interfaces, `AuditLog` included;
-  - every transactional event listener `@Async`, and named by a stable `id` of its own that the
-    event registry stores with its publications ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md));
+  - every transactional event listener `@Async`, declared on no abstract type, and named by a
+    stable `id` of its own that the event registry stores with its publications ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md));
   - a success recorded only in a transactional service, at the default propagation and outside a
     read-only method;
   - a refusal recorded in no transactional class but the two named `Change`s that commit one on
     purpose, and Audit's `Refusals` helper called in none, those two included.
   Spring Modulith's `verify()` runs in `ModularityTest` ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)). It refuses a cycle
   between the eight modules, the kernel and `web`, and any use of another module's internals, an
-  adapter's included. Each module's root lists the named interfaces it may use, its `api`,
+  adapter's included; rule 23 narrows an `spi` to the modules its arrows name, which a named
+  interface can't. Each module's root lists the named interfaces it may use, its `api`,
   `spi` and `events` and the kernel's packages, and the test keeps those lists, and the names the
   packages carry, in step with `ApplicationRules`' graph.
 - **Every solver sits behind one `Solver` port** and is chosen by name

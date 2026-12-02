@@ -1,6 +1,6 @@
 # ADR-166: Spring Modulith verifies the modules through named interfaces, and a kernel job retries the event registry
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-168
 - **Date:** 2026-12-02
 
 ## Context

@@ -9,9 +9,10 @@
  * sent none, ADR-121, ADR-140).
  *
  * <p>It sits under the kernel, so the ArchUnit purity rules check it with the kernel: it imports
- * only the JDK, JSpecify and the kernel. A change here needs the agreement of every module's owner
- * (DL §2.3 rule 5). It is the kernel's named interface {@code application}, through which Spring
- * Modulith lets the modules reach it (ADR-120 decision 2, ADR-166).
+ * only the JDK, JSpecify and the kernel, with Spring Modulith's annotation on this file alone. A
+ * change here needs the agreement of every module's owner (DL §2.3 rule 5). It is the kernel's
+ * named interface {@code application}, through which Spring Modulith lets the modules reach it
+ * (ADR-120 decision 2, ADR-166).
  */
 @NullMarked
 @NamedInterface("application")

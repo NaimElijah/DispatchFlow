@@ -55,7 +55,7 @@ report findings.
     - a use case runs its own checks and its own `Change` through `Refusals.recordedBy`, never another use case or a step after the commit, and records itself, with `STALE_VERSION`, a conflict it answers without letting it leave; a new coded refusal of the application layer implements `ApplicationRefusal` (`ApplicationRefusalsTest` lists the rest); a `Change` joins rule 10's list only when no refusal leaves it once recorded (ADR-150);
     - every handler that answers a refusal takes the exception thrown and answers 500 when the refusal is only its cause, a module's own handler included (ADR-150 decision 6);
     - a new port that calls out of the process is added to `TransactionRules.OUTSIDE_CALL_PORTS`, and one that stores nothing to `STORELESS_PORTS`.
-  - Listeners have no transaction of their own (`@Async @TransactionalEventListener`, never `@ApplicationModuleListener`), and are idempotent ([ADR-064], [ADR-129]).
+  - Listeners have no transaction of their own (`@Async @TransactionalEventListener`, never `@ApplicationModuleListener`), and are idempotent ([ADR-064], [ADR-129]). Renaming an event class or changing a listener's `id` ships a migration that rewrites its incomplete rows in `events.event_publication`, and so does changing an event's fields or invariants while rows may be waiting ([ADR-166], [ADR-168]).
   - An error that crosses `api` is an `api` type, since no domain object crosses a boundary ([DL §2.3][DL-23], rule 1). Inside a module, every refusal is a named error of the module's sealed type, with a stable code that the web adapter puts in the problem response ([DL §3.8][DL-38]).
   - Outbound adapters implement ports the inside declares, and an adapter reaches another only through a port ([TS §2.1][TS-21]).
   - No Lombok ([TS §6][TS-6]).
@@ -121,6 +121,7 @@ No praise, and no restating what the code does. End with:
 [ADR-120]: ../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-125]: ../../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
 [ADR-166]: ../../docs/ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
+[ADR-168]: ../../docs/ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md
 [TS]: ../../docs/architecture/tech_stack.md
 [TS-21]: ../../docs/architecture/tech_stack.md#21-the-dependency-rule
 [TS-4]: ../../docs/architecture/tech_stack.md#4-repository-layout
