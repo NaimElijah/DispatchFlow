@@ -217,11 +217,13 @@ contracts-check:
 
 # --- infra: the development stack, infra/deploy/compose.dev.yaml ---
 
-# The stack's project is the file's own, `dispatchflow`, so every checkout and worktree of the
-# repository runs the one stack and its one database (ADR-156). The `data` profile is where the
+# The stack's project is `dispatchflow`, the file's own name, so every checkout and worktree of the
+# repository runs the one stack and its one database (ADR-156). It is named with -p, so a
+# COMPOSE_PROJECT_NAME in infra/deploy/.env can't move the stack onto another project's network,
+# where that project's containers would reach the core (ADR-169). The `data` profile is where the
 # services whose files git ignores join, tiles (#152) and then osrm (#168); `just infra-check`
 # starts none of them, and check_dev_stack.py's DEV_PROFILES holds the same name.
-dev_stack := "docker compose -f infra/deploy/compose.dev.yaml --profile data"
+dev_stack := "docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data"
 dev_env := justfile_directory() / "infra/deploy/.env"
 
 # Build and start the whole stack, wait until every service is healthy and the migrate step has

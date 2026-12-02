@@ -7,10 +7,11 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   a Compose job, a pre_start init container, use_api_socket, a provider or a volume's driver_opts,
   which Compose 5.8.1 accepts and which could run as root or reach the host, fails, and so does any
   key Compose adds later; the stack uses only Compose's default network, set by its name and
-  addresses alone, named for the project and set by no service, logs only to Docker's own files,
-  brings in no other Compose file through include or extends, and reads nothing from the laptop
-  outside the repository: each bind, read-only, each build's context and each watch rule's path,
-  none of which sets initial_sync;
+  addresses alone, under the project's own name and set by no service, and no service leaves it
+  through network_mode; each service names a log driver that keeps its lines on the laptop; no
+  line but a comment names include or extends, or writes an escape that could spell either; and
+  the stack reads nothing from the laptop outside the repository: each bind, read-only, each
+  build's context and each watch rule's path, none of which sets initial_sync;
 - every published port binds 127.0.0.1, written so rather than through a variable, and no service
   shares a namespace of the host or of another container, runs privileged or with a security
   option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
@@ -20,8 +21,8 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   infra/deploy/.env could change;
 - each lifecycle hook and Compose Watch exec, and each step another service waits on to finish,
   names a numeric non-root `"<uid>:<gid>"` user, and no hook runs privileged, since the live checks
-  read only each running main process's user;
-- every service gains no privilege, and each one built from our own images drops every capability;
+  see none of them run;
+- every service gains no privilege and drops every capability;
 - each service holds only its own secrets, and no service reads an env file or a Compose secret or
   config, which the holder rule can't follow: the core never sees the owner's password (ADR-041,
   ADR-145). A key read with no default, a bare environment entry among them, is a secret, and must
@@ -36,6 +37,9 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', its Node major is .nvmrc's, and
   the tiles service's image is the root justfile's caddy_image, which `just data` runs;
+- the root justfile runs `just dev` under the project `dispatchflow`, named with -p, so a
+  COMPOSE_PROJECT_NAME in a developer's infra/deploy/.env can't move it onto another project's
+  network;
 - the tiles service's Caddyfile lets no file it serves be read as a page: every answer carries
   nosniff and a sandboxing policy, the map's binary files get a type of their own, and no folder
   is listed;
@@ -97,6 +101,11 @@ JUSTFILE = REPOSITORY / "justfile"
 NVMRC = REPOSITORY / ".nvmrc"
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
+# The project the static checks resolve the file under, which starts nothing: a default network
+# whose name the file fixes keeps it under any project, so under this one it shows.
+STATIC_PROJECT = f"{PROJECT_PREFIX}-static"
+# The project `just dev` runs under, which the root justfile names with -p.
+DEV_PROJECT = "dispatchflow"
 CORE_IMAGE = "dispatchflow-core"
 
 # Each secret's key, and the services that may hold its value (ADR-041, ADR-145). A key the file
@@ -207,16 +216,22 @@ SETTINGS_WITHOUT_VARIABLES = (
     *HOST_NAMESPACES,
 )
 
-# The logging drivers that keep a container's lines on the laptop: Docker's own files. Any other,
-# such as gelf, syslog or a cloud's, sends them to a server, and a line may carry company or
-# personal data, which stays in Israel (NFR-209).
-LOGGING_DRIVERS_ON_THE_LAPTOP = frozenset({"json-file", "local"})
-DEFAULT_LOGGING_DRIVER = "json-file"
+# The logging drivers that send none of a container's lines off the laptop: Docker's own files, or
+# none at all. Any other, such as gelf, syslog or a cloud's, sends them to a server, and a line may
+# carry company or personal data, which stays in Israel (NFR-209). A service names its driver,
+# since with none named Docker uses the daemon's default, which a laptop's daemon.json may set.
+LOGGING_DRIVERS_ON_THE_LAPTOP = frozenset({"json-file", "local", "none"})
 
-# A top-level include, and a service's extends, which bring in another Compose file, perhaps a
-# remote one, that Compose resolves before the check reads the file.
-COMPOSE_INCLUDE = re.compile(r"^include\s*:", re.MULTILINE)
-COMPOSE_EXTENDS = re.compile(r"^\s+extends\s*:", re.MULTILINE)
+# The one network_mode a service may set: none, which joins no network at all. Any other leaves
+# Compose's default network, for the laptop's bridge, another project's network or the host's.
+NETWORK_MODE_NONE = "none"
+
+# Compose's two keys that bring in another Compose file, a top-level include and a service's
+# extends, which Compose resolves before the check reads the file; a comment line, which names
+# neither; and the YAML escapes that could spell either inside quotes, or join two lines of one.
+COMPOSITION_KEYS = re.compile(r"\b(?P<key>include|extends)\b")
+COMMENT_LINE = re.compile(r"^[ \t]*#.*$", re.MULTILINE)
+SPELLING_ESCAPE = re.compile(r"\\[xuU]|\\$", re.MULTILINE)
 
 # The only volume the stack creates. `just db-reset` runs `down --volumes`, which deletes every
 # named volume the file creates and every anonymous one, so any other service keeps its data in a
@@ -268,6 +283,7 @@ CADDY_BROWSE = re.compile(r"\bbrowse\b")
 # The files Caddy gives no type of its own, which a browser could otherwise sniff as a page.
 TILES_BINARY_PATHS = ("*.pmtiles", "*.pbf")
 JUSTFILE_CADDY_IMAGE = re.compile(r'^caddy_image := "(?P<image>[^"]+)"', re.MULTILINE)
+JUSTFILE_DEV_STACK = re.compile(r'^dev_stack := "(?P<command>[^"]+)"', re.MULTILINE)
 # A build's ignore file, beside its Dockerfile as BuildKit looks for it, and the patterns it needs
 # when the context holds infra/deploy/.env: ignore everything first, and every .env file last.
 DEFAULT_DOCKERFILE = "Dockerfile"
@@ -457,12 +473,13 @@ def compose_configuration(environment: dict[str, str], *, interpolate: bool) -> 
     """The file as Compose resolves it under every profile, which validates it as it resolves it.
 
     Interpolated, Compose also folds each env_file into the service's environment, so only the
-    file as written still shows that a service reads one.
+    file as written still shows that a service reads one. It resolves under STATIC_PROJECT, never
+    the file's own name, so a default network whose name the file fixes shows as one past it.
     """
     arguments = ["--profile", "*", "config", "--format", "json"]
     if not interpolate:
         arguments.append("--no-interpolate")
-    result = run(compose(*arguments), environment)
+    result = run(compose(*arguments, project=STATIC_PROJECT), environment)
     if result.returncode != 0:
         raise CheckFailedError(f"docker compose config refused the file:\n{result.stderr.strip()}")
     configuration: Configuration = json.loads(result.stdout)
@@ -546,6 +563,7 @@ def static_problems(
             resolved, sources.testcontainers_text, sources.dockerfile_text, sources.nvmrc_text
         ),
         *caddy_pin_problems(resolved, sources.justfile_text),
+        *dev_stack_problems(sources.justfile_text),
         *caddyfile_problems(sources.caddyfile_text),
         *build_context_problems(resolved),
         *server_command_problems(resolved, sources.testcontainers_text),
@@ -605,8 +623,9 @@ def network_problems(configuration: Configuration) -> list[str]:
     session would answer anyone who reaches it (ADR-140 decision 4). The default keeps the
     project's own name, since Compose joins a network that already exists under the name it is
     given, and a service sets nothing on it: an alias could answer for postgres, and take the
-    owner's password from migrate. Run on the file as written too, where a name given through a
-    variable shows.
+    owner's password from migrate. No service leaves the network through network_mode, but for
+    none. Run on the file as written too, where a name given through a variable shows. Compose
+    writes a service's list of networks as a mapping, which is what this reads.
     """
     networks = configuration.get("networks") or {}
     problems = [
@@ -631,31 +650,75 @@ def network_problems(configuration: Configuration) -> list[str]:
         for name, service in configuration["services"].items()
         for key in ((service.get("networks") or {}).get(DEFAULT_NETWORK) or {})
     ]
+    problems += [
+        f"{name} sets network_mode {service['network_mode']}, off Compose's default network"
+        for name, service in configuration["services"].items()
+        if service.get("network_mode", NETWORK_MODE_NONE) != NETWORK_MODE_NONE
+    ]
     return problems
 
 
 def logging_problems(configuration: Configuration) -> list[str]:
-    """Each service that logs through a driver that may send its lines off the laptop (NFR-209)."""
-    return [
-        f"{name} logs through the {driver} driver, which may send its lines off the laptop"
-        for name, service in configuration["services"].items()
-        if (driver := (service.get("logging") or {}).get("driver") or DEFAULT_LOGGING_DRIVER)
-        not in LOGGING_DRIVERS_ON_THE_LAPTOP
-    ]
+    """Each service whose log lines may leave the laptop (NFR-209).
+
+    That is one whose driver isn't Docker's own files or none, or one that names no driver, which
+    leaves it to the daemon's default, set outside the repository.
+    """
+    problems = []
+    for name, service in configuration["services"].items():
+        driver = (service.get("logging") or {}).get("driver")
+        if not driver:
+            problems.append(
+                f"{name} names no logging driver, so the daemon's default applies, which may send"
+                " its lines off the laptop: take *logging"
+            )
+        elif driver not in LOGGING_DRIVERS_ON_THE_LAPTOP:
+            problems.append(
+                f"{name} logs through the {driver} driver, which may send its lines off the laptop"
+            )
+    return problems
 
 
 def composition_problems(compose_text: str) -> list[str]:
-    """Each way the file brings in another Compose file: a top-level include, or an extends.
+    """Each way the file may bring in another Compose file, through include or extends.
 
     Compose resolves both before the check reads the file, so their keys pass as the file's own,
-    and a remote file can change after CI read it. It reads the text as written, where both still
-    show; a comment that names either is no use of it.
+    and a remote file can change after CI read it. Only the text as written still shows them, and
+    a key may be quoted, in a flow mapping, indented, behind a merge key or spelled through an
+    escape, so no line but a comment may name either word, or write an escape that could spell a
+    letter or join two lines. It fails closed: a value that names either is refused too, and the
+    file has none.
     """
-    return [
-        f"the file uses Compose {key}, which brings in a file the check never reads as written"
-        for key, pattern in (("include", COMPOSE_INCLUDE), ("extends", COMPOSE_EXTENDS))
-        if pattern.search(compose_text)
+    text = COMMENT_LINE.sub("", compose_text)
+    problems = [
+        f"the file names Compose's {key} outside a comment, which may bring in a file the check"
+        " never reads as written"
+        for key in sorted({match.group("key") for match in COMPOSITION_KEYS.finditer(text)})
     ]
+    if SPELLING_ESCAPE.search(text):
+        problems.append(
+            "the file writes a \\x, \\u or \\U escape, or ends a line with \\, outside a"
+            " comment, which could spell include or extends: write the characters themselves"
+        )
+    return problems
+
+
+def dev_stack_problems(justfile_text: str) -> list[str]:
+    """Whether the root justfile runs `just dev` under the project `dispatchflow`, named with -p.
+
+    Without -p, Compose takes the project's name from COMPOSE_PROJECT_NAME, which a developer's
+    own infra/deploy/.env may set, and the stack would join that project's default network, whose
+    containers then reach the core, where the stand-in signs them in (ADR-140 decision 4).
+    """
+    found = JUSTFILE_DEV_STACK.search(justfile_text)
+    if found is None:
+        return ["the root justfile sets no dev_stack, the command `just dev` runs"]
+    if f" -p {DEV_PROJECT} " not in f" {found.group('command')} ":
+        return [
+            f"the root justfile's dev_stack names no -p {DEV_PROJECT}, so a COMPOSE_PROJECT_NAME"
+            " in infra/deploy/.env could move `just dev` onto another project's network"
+        ]
+    return []
 
 
 def is_within(path: str, folder: str) -> bool:
@@ -893,10 +956,10 @@ def is_numeric_non_root_pair(user: str) -> bool:
 def hook_problems(configuration: Configuration) -> list[str]:
     """Each hook that runs privileged, or not as a numeric non-root `<uid>:<gid>`.
 
-    A hook runs in its service's container, and the live checks read only the main process's user,
-    so a hook is held to a profiled service's rule (ADR-019, ADR-156). One that names no user runs
-    as its image's, which for postgres is root, though its main process drops it. Run on the file
-    as written too, where a user or a flag given through a variable shows, since a developer's own
+    A hook runs in its service's container, where the live checks never see it run, so a hook is
+    held to a profiled service's rule (ADR-019, ADR-156). One that names no user runs as its
+    container's, which a service may leave to its image, root in many. Run on the file as written
+    too, where a user or a flag given through a variable shows, since a developer's own
     infra/deploy/.env could set it to root's or to true; Compose writes a literal flag there as
     text, so the resolved file judges that.
     """
@@ -948,13 +1011,13 @@ def is_root(identifier: str) -> bool:
 
 
 def hardening_problems(configuration: Configuration) -> list[str]:
-    """Each service that may gain a privilege, or that we build and that keeps a capability."""
+    """Each service that may gain a privilege, or that keeps a capability, its image's or ours."""
     problems = []
     for name, service in configuration["services"].items():
         if NO_NEW_PRIVILEGES not in security_options(service):
             problems.append(f"{name} lacks {NO_NEW_PRIVILEGES}")
-        if "build" in service and ALL_CAPABILITIES not in service.get("cap_drop", []):
-            problems.append(f"{name} is built here but keeps its capabilities: take *hardening")
+        if ALL_CAPABILITIES not in service.get("cap_drop", []):
+            problems.append(f"{name} keeps its capabilities: take *hardening")
     return problems
 
 
@@ -1390,7 +1453,7 @@ def check_live_stack(environment: dict[str, str]) -> int:
         stack = LiveStack(project, override, environment)
         try:
             stack.start()
-            stack.check_no_main_process_runs_as_root_or_in_its_group()
+            stack.check_no_process_runs_as_root_or_in_its_group()
             stack.check_migrate_succeeded()
             stack.check_server_settings()
             stack.check_core_connects_as_app()
@@ -1436,11 +1499,11 @@ def finished_projects(listing: list[dict[str, Any]]) -> list[str]:
     return finished
 
 
-def main_process_ids(status_text: str, kind: str) -> list[str]:
-    """The real, effective, saved and file-system ids of a container's main process.
+def process_ids(status_text: str, kind: str) -> list[str]:
+    """The real, effective, saved and file-system ids of a process.
 
     Args:
-        status_text: the container's /proc/1/status.
+        status_text: its /proc/<pid>/status.
         kind: ``Uid`` or ``Gid``.
 
     Raises:
@@ -1448,23 +1511,21 @@ def main_process_ids(status_text: str, kind: str) -> list[str]:
     """
     found = STATUS_IDS[kind].search(status_text)
     if found is None:
-        raise CheckFailedError(f"a container's /proc/1/status names no {kind}")
+        raise CheckFailedError(f"a process's status names no {kind}")
     return found.group("ids").split()
 
 
-def main_process_groups(status_text: str) -> list[str]:
-    """The four group ids of a container's main process, then the groups added to them.
-
-    Read from the container's /proc/1/status.
+def process_groups(status_text: str) -> list[str]:
+    """The four group ids of a process, then the groups added to them, from its /proc/<pid>/status.
 
     Raises:
         CheckFailedError: when the status names no Gid or no Groups, so the group check can't pass
             unchecked.
     """
-    ids = main_process_ids(status_text, "Gid")
+    ids = process_ids(status_text, "Gid")
     added = STATUS_GROUPS.search(status_text)
     if added is None:
-        raise CheckFailedError("a container's /proc/1/status names no Groups")
+        raise CheckFailedError("a process's status names no Groups")
     return [*ids, *added.group("groups").split()]
 
 
@@ -1479,9 +1540,9 @@ def process_problems(who: str, status_text: str) -> list[str]:
         The problems found, none when each user and group id is another's (ADR-019, ADR-156).
     """
     problems = []
-    if any(is_root(uid) for uid in main_process_ids(status_text, "Uid")):
+    if any(is_root(uid) for uid in process_ids(status_text, "Uid")):
         problems.append(f"{who} runs as root")
-    if any(is_root(group) for group in main_process_groups(status_text)):
+    if any(is_root(group) for group in process_groups(status_text)):
         problems.append(f"{who} runs in the root group")
     return problems
 
@@ -1569,7 +1630,7 @@ class LiveStack:
         if result.returncode != 0:
             raise CheckFailedError(f"the stack did not start healthy:\n{self.logs()}")
 
-    def check_no_main_process_runs_as_root_or_in_its_group(self) -> None:
+    def check_no_process_runs_as_root_or_in_its_group(self) -> None:
         """Each running service's main process, and what it execs, runs outside root and its group.
 
         Each of its real, effective, saved and file-system ids counts, and each group added to it
@@ -1592,7 +1653,7 @@ class LiveStack:
             problems += process_problems(f"{name}'s main process", status)
             exec_status = self.checked(
                 self.command("exec", "-T", name, "cat", "/proc/self/status"),
-                f"reading what {name}'s health check runs as",
+                f"reading what an exec in {name} runs as",
             )
             problems += process_problems(f"a health check or exec in {name}", exec_status)
         if problems:

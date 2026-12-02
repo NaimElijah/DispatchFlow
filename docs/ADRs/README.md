@@ -472,9 +472,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > `spi` package. Dependabot holds Boot at 4.1 and Modulith at 2.1 until January, and Renovate takes
 > the hold over if it comes first (ADR-046).
 >
-> ADR-169, on 2026-12-02, closes the gaps ADR-167 left. A service sets nothing on the default
-> network, which keeps the project's name; a service logs only to Docker's own files; the file uses
-> neither `include` nor `extends`; and no `image` comes through a variable. postgres runs as its
-> image's `postgres` user from the start, with no capability, so its health check no longer runs
-> as root, and the live check now reads the user an exec runs as. It extends ADR-167.
+> ADR-169, on 2026-12-02, closes the gaps ADR-167 left. The stack keeps to the default network:
+> no service sets anything on it or leaves it through `network_mode`, its name is the project's,
+> and `just dev` names its project with `-p`. Every service names a logging driver that keeps its
+> lines on the laptop, and drops every capability. No line but a comment names `include` or
+> `extends`, and no `image` comes through a variable. postgres runs as its image's `postgres` user
+> from the start, so its health check no longer runs as root, and the live check now reads the
+> user an exec runs as. It extends ADR-167.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

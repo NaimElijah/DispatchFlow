@@ -56,7 +56,8 @@ request's `traceId` ([ADR-164]; NFR-19, NFR-20).
 - Where to read the lines:
   - the console, which is text only under `just core-run` and `just optimizer-run`;
   - after a local run, `logs/core.log` and `logs/optimizer.log`, which hold every field;
-  - `docker compose -f infra/deploy/compose.dev.yaml logs -f <service>` for the dev stack;
+  - `docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml logs -f <service>` for the dev
+    stack;
   - Loki, from the Pilot.
 - In the core, a unit test reads events through `CapturedLogs`, and an integration test reads the
   console through `CapturedOutput` when the JSON line is the point. The optimizer's tests read

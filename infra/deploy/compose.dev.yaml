@@ -34,7 +34,7 @@
 #   check_dev_stack.py with the services that may hold it. A key only the dev profile reads, such as
 #   DISPATCHFLOW_STANDIN_ACCOUNT, goes in infra/deploy/.env.example alone: any other profile refuses
 #   to start with it (ADR-147, ADR-152).
-# - A service built from our own images takes <<: *hardening. One whose data git ignores, such as
+# - Every service takes <<: *hardening and logging: *logging. One whose data git ignores, such as
 #   osrm's data/osrm/ or tiles' data/tiles/, joins under the `data` profile, which `just dev`
 #   starts and `just infra-check` doesn't, since CI has no such data (ADR-152). Since no live check
 #   starts it, it drops every capability, as *hardening does, and is written `user: "<uid>:<gid>"`,
@@ -48,12 +48,14 @@
 #   `user: "<uid>:<gid>"`, since no live check reads a step that has exited. Neither is a
 #   top-level `jobs:` entry or a `pre_start` init container, which no rule reads. A lifecycle hook
 #   or a Compose Watch exec names a numeric non-root `"<uid>:<gid>"` user, since one that names
-#   none runs as its image's, root for postgres, and never runs privileged.
+#   none runs as its container's, which a service may leave to its image, and never runs
+#   privileged.
 # - `just infra-check` fails on a key of the file, a service, a build or a volume that no rule
 #   reads, top-level `x-` extension fields aside, on a network beside Compose's default, on one
-#   named past the project or set by a service, on a log driver past Docker's own files, on
-#   include or extends, on a bind mount, a build context or a watch path outside the repository,
-#   on a writable bind, on initial_sync, and on a user, group, power, image, namespace or mount set
+#   named past the project or set by a service, on a network_mode but none, on a service that names
+#   no log driver or one past Docker's own files, on any line but a comment that names include or
+#   extends, on a bind mount, a build context or a watch path outside the repository, on a writable
+#   bind, on initial_sync, and on a user, group, power, image, log driver, namespace or mount set
 #   through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists with the rule
 #   that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
