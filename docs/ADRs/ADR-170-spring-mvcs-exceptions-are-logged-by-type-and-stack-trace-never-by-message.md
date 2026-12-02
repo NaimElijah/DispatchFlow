@@ -69,13 +69,14 @@ Decided on 2 December 2026.
 6. **On these lines, the logs' `error.type` names the stand-in.** Logback takes a throwable's
    class, so `error.type` is `com.dispatchflow.web.ValueFreeException`, `error.message` holds the
    original exception's class name, and the `exception` key its simple name. This amends
-   [ADR-164] decision 3's `error.type` and `error.message` rows for these lines alone.
+   [ADR-164] decision 3's `error.type`, `error.message` and `error.stack_trace` row for these
+   lines alone.
 7. **Spring's resolvers keep their quoting lines off.** Spring's default resolver writes an
    exception it answers whole at WARN. Here it answers only once the contract's handler has failed,
    and Spring has already logged that failure with the handler's own exception, so its logger is
-   held at ERROR. The annotation resolver and `DispatcherServlet` write such an exception whole at
-   DEBUG, so each is held at INFO, as [ADR-126]'s SQL loggers are, and raising the root level
-   doesn't switch them on. `DispatchFlowApplicationIT` reads each level.
+   held at ERROR. Spring MVC's other loggers write such an exception, and request and answer
+   bodies, at DEBUG, so `org.springframework.web` is held at INFO, as [ADR-126]'s SQL loggers are,
+   and raising the root level doesn't switch them on. `DispatchFlowApplicationIT` reads each level.
 
 ## Consequences
 
@@ -91,7 +92,7 @@ Decided on 2 December 2026.
     or the message, which carries the original type.
 - **Cost:**
   - One package-private class of about 50 lines.
-  - Seventeen tests: seven on the contract's handler, one on the error endpoint, run for two
+  - Eighteen tests: seven on the contract's handler, one on the error endpoint, run for two
     statuses, one over a real Tomcat, six on the stand-in, and three logger levels read in
     `DispatchFlowApplicationIT`. One test of the error endpoint now
     reads the type from the message and the `exception` key, not from the throwable's class.
@@ -101,8 +102,14 @@ Decided on 2 December 2026.
     committed-response tests would show a change to that line, and no test would show the rest.
   - **A failure inside the contract's handler.** Spring then writes `Failure in @ExceptionHandler`
     at WARN with the handler's own exception, which quotes no request, and its default resolver
-    answers the original exception, whose WARN decision 7 holds off. Its answer reaches the error
-    endpoint, which still answers the contract's `Problem`.
+    answers the original exception, whose WARN decision 7 holds off, or, for a
+    `ResponseStatusException`, Spring's status resolver answers it first. Its answer reaches the
+    error endpoint, which still answers the contract's `Problem`.
+  - **The levels can be raised on purpose.** Each is a property, so an environment variable
+    (`LOGGING_LEVEL_...`), Boot's `debug=true` or its `web` group can raise it, and
+    `spring.mvc.log-resolved-exception=true` makes Spring's resolvers write `Resolved [...]` at
+    WARN. Each is a choice to log what the request sent, never a default, and the printer
+    alternative below has the same weakness.
   - **Tomcat's own line after a response is committed.** An exception that escapes every handler
     once the response is committed goes back through `TraceIdFilter` to Tomcat, which logs
     `Servlet.service() ... threw exception` at ERROR, with Spring's wrapper message and the root

@@ -159,12 +159,14 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
      * Answers a converter's failure that is neither an unreadable body nor an unwritable answer,
      * which Spring's own handler leaves out, such as Jackson's error for a type it refuses to write,
      * with 500. Jackson's message names the answer's reference chain, a map's keys included, so it is
-     * logged as Spring's other server errors are (ADR-170).
+     * logged as Spring's other server errors are (ADR-170). Spring binds the exception thrown to the
+     * parameter, so an exception of no other handler's whose cause is such a failure is answered the
+     * same way and logged by its own type.
      */
     @ExceptionHandler(HttpMessageConversionException.class)
     @Nullable
-    ResponseEntity<Object> unconvertible(HttpMessageConversionException failed, WebRequest request) {
-        return handleExceptionInternal(failed, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
+    ResponseEntity<Object> unconvertible(Exception thrown, WebRequest request) {
+        return handleExceptionInternal(thrown, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
     }
 
     /**

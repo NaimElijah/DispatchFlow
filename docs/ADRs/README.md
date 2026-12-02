@@ -487,8 +487,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > a stand-in that keeps every type and stack frame of its chain and no message, and Spring's own
 > line for a response already committed is given the same stand-in. The kernel's and the
 > unexpected-error handlers still log our own bugs whole. On those lines `error.type` names the
-> stand-in. A converter's type error now answers 500 through the contract's handler, and Spring's
-> resolvers' quoting lines are held off by levels of their own. It extends ADR-140 decision 5 and amends ADR-142 decision 5 and ADR-164 decision 3
-> (NFR-19).
->
+> stand-in. A converter's type error now answers 500 through the contract's handler, and Spring
+> MVC's quoting lines are held off by levels of their own. It extends ADR-140 decision 5 and
+> amends ADR-142 decision 5 and ADR-164 decision 3 (NFR-19).
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

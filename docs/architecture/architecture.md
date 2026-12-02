@@ -676,8 +676,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
     `ValueFreeException`, so that line's `error.type` is the stand-in's class, `error.message`
     the original's class name, and its `exception` key the original's simple name
     ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
-    Spring's default resolver is held at ERROR, and its annotation resolver and `DispatcherServlet`
-    at INFO, since each writes such an exception whole; `DispatchFlowApplicationIT` reads the levels.
+    Spring's default resolver is held at ERROR, and `org.springframework.web` at INFO, since each
+    writes such an exception whole, and the latter bodies at DEBUG; `DispatchFlowApplicationIT`
+    reads the levels.
   - The optimizer writes the same fields through structlog, uvicorn's lines included, and Python's
     warnings as lines naming their category and place, never their text. `DISPATCHFLOW_LOG_LEVEL`
     sets every logger's level. A line that can't be written as JSON is replaced by one that holds
