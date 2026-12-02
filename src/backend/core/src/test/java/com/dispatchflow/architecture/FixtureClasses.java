@@ -15,11 +15,13 @@ import java.util.stream.Collectors;
  * take most of a minute.
  *
  * <p>Every fixture taken from here is fully imported, with the types its fields name, as the
- * production check's whole-root import is.
+ * production check's whole-root import is. It is public because the rule tests in the
+ * architecture tests' subpackages read the same import.
  */
-final class FixtureClasses {
+public final class FixtureClasses {
 
-    static final String ROOT = "com.dispatchflow.archfixture";
+    /** The fixtures' root package, for which each rule test builds the rule it evaluates. */
+    public static final String ROOT = "com.dispatchflow.archfixture";
 
     private static final JavaClasses ALL = new ClassFileImporter().importPackages(ROOT);
 
@@ -31,13 +33,13 @@ final class FixtureClasses {
     }
 
     /** Exactly the given fixtures, without the types nested in them. */
-    static JavaClasses only(Class<?>... fixtures) {
+    public static JavaClasses only(Class<?>... fixtures) {
         Set<String> names = Arrays.stream(fixtures).map(Class::getName).collect(Collectors.toUnmodifiableSet());
         return ALL.that(DescribedPredicate.describe("one of " + names, type -> names.contains(type.getName())));
     }
 
     /** The fixtures in one package below the root, such as {@code gamma}, and its subpackages. */
-    static JavaClasses inPackage(String subpackage) {
+    public static JavaClasses inPackage(String subpackage) {
         return ALL.that(JavaClass.Predicates.resideInAPackage(ROOT + "." + subpackage + ".."));
     }
 }

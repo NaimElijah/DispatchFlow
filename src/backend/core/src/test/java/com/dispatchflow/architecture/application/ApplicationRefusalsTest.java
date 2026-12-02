@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,6 +6,8 @@ import com.dispatchflow.archfixture.refusal.adapter.CodedAdapterError;
 import com.dispatchflow.archfixture.refusal.application.CodedByAConstant;
 import com.dispatchflow.archfixture.refusal.application.MarkedRefusal;
 import com.dispatchflow.archfixture.refusal.application.UnmarkedRefusal;
+import com.dispatchflow.architecture.FixtureClasses;
+import com.dispatchflow.architecture.ProductionClasses;
 import com.dispatchflow.shared.application.ApplicationRefusal;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;

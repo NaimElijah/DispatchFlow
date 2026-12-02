@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,6 +12,7 @@ import com.dispatchflow.archfixture.epsilon.domain.unmarked.UnmarkedValue;
 import com.dispatchflow.archfixture.epsilon.domain.used.UsedByTheRoot;
 import com.dispatchflow.archfixture.epsilon.events.below.BelowTheEvents;
 import com.dispatchflow.archfixture.shared.KernelValue;
+import com.dispatchflow.architecture.FixtureClasses;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.library.dependencies.Slices;
 import java.util.List;

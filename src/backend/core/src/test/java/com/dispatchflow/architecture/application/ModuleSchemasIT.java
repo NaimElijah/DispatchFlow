@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

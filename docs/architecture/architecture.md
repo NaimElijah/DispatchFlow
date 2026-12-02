@@ -453,9 +453,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   none of its own subpackages, `@NullMarked` on the kernel and on every domain and events package,
   and no package below a module's `api`, `spi` or `events` or below the kernel, except
   `shared.adapter.in.<x>` and `shared.adapter.out.<x>`
-  (`src/test/java/com/dispatchflow/architecture/`, [ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
+  (`src/test/java/com/dispatchflow/architecture/domain/`, [ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
   [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
-  The application rules there are listed in [`ApplicationRules`](../../src/backend/core/src/test/java/com/dispatchflow/architecture/ApplicationRules.java);
+  The application rules, in `architecture/application/`, are listed in [`ApplicationRules`](../../src/backend/core/src/test/java/com/dispatchflow/architecture/application/ApplicationRules.java);
   rules 1 to 7 are [ADR-120](../ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)'s
   decision 10, with rule 4 extended and rule 8 added by [ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
   and rule 7 widened to every application package by [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md).

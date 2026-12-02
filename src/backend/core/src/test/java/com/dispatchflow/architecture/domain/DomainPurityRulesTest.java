@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -129,6 +129,7 @@ import com.dispatchflow.archfixture.shared.adapter.out.uuid.RandomIdsDrawAUuid;
 import com.dispatchflow.archfixture.shared.adapter.util.AdapterUtilityReadsTheClock;
 import com.dispatchflow.archfixture.shared.application.SharedPortCarriesAJpaAnnotation;
 import com.dispatchflow.archfixture.shared.application.SharedPortIsTransactional;
+import com.dispatchflow.architecture.FixtureClasses;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.lang.ArchRule;

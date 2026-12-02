@@ -1,8 +1,9 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DispatchFlowApplication;
+import com.dispatchflow.architecture.ProductionClasses;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
