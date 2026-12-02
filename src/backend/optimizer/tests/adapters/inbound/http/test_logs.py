@@ -6,6 +6,7 @@ import sys
 import uuid
 import warnings
 from collections.abc import Callable
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import pytest
@@ -344,8 +345,12 @@ def test_given_a_call_with_no_message_when_logged_then_its_line_is_written(
     assert captured.err == ""
 
 
-def test_given_a_field_no_line_can_hold_while_an_error_is_handled_then_no_output_holds_a_value(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize(
+    ("method", "level", "logged_error"),
+    [("exception", "ERROR", {"type": "ValidationError"}), ("warning", "WARN", None)],
+)
+def test_given_a_field_no_line_can_hold_when_logged_during_an_error_then_no_output_holds_a_value(
+    capsys: pytest.CaptureFixture[str], method: str, level: str, logged_error: dict[str, str] | None
 ) -> None:
     create_app()
     bind_trace_id(TRACE_ID)
@@ -355,20 +360,30 @@ def test_given_a_field_no_line_can_hold_while_an_error_is_handled_then_no_output
     try:
         Stop.model_validate({"latitude": PERSONAL_INPUT})
     except ValidationError:
-        structlog.stdlib.get_logger(LOGGER).exception(
-            "Solve rejected", stops=looped, customer=PERSONAL_INPUT
+        # A trace ID given in the call is a value like any other: the line keeps the bound one.
+        getattr(structlog.stdlib.get_logger(LOGGER), method)(
+            "Solve rejected", stops=looped, customer=PERSONAL_INPUT, traceId=PERSONAL_INPUT
         )
 
     captured = capsys.readouterr()
     (line,) = json_lines(captured.out)
     assert line["message"] == "A log line could not be written as JSON"
-    assert line["log"] == {"level": "ERROR", "logger": LOGGER}
+    assert line["log"] == {"level": level, "logger": LOGGER}
     assert line["traceId"] == TRACE_ID
-    assert line["error"]["type"] == "ValueError"
-    assert set(line) == {"@timestamp", "log", "service", "message", "traceId", "error", "ecs"}
+    assert line.get("error") == logged_error
+    assert line["labels"] == {"write_error": "ValueError"}
+    members = {"@timestamp", "log", "service", "message", "traceId", "labels", "ecs"}
+    assert set(line) == members | ({"error"} if logged_error else set())
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text
+
+
+class _Full(io.StringIO):
+    """A file on a full disk."""
+
+    def write(self, text: str) -> int:
+        raise OSError(28, "No space left on device")
 
 
 class _Unwritable(io.StringIO):
@@ -395,7 +410,39 @@ def test_given_a_console_that_cant_write_a_line_when_logged_then_stderr_gets_a_l
     assert line["message"] == "A log line could not be written"
     assert line["log"] == {"level": "ERROR", "logger": LOGGER}
     assert line["traceId"] == TRACE_ID
-    assert line["error"]["type"] == "UnicodeEncodeError"
+    assert line["error"] == {"type": "ValidationError"}
+    assert line["labels"] == {"write_error": "UnicodeEncodeError"}
+    assert "Dana Cohen" not in err
+    assert PHONE not in err
+
+
+def test_given_a_file_that_cant_write_a_line_when_logged_then_stderr_gets_a_line_with_no_value(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FILE", str(tmp_path / "optimizer.log"))
+    create_app()
+    bind_trace_id(TRACE_ID)
+    # A full disk, put where the file handler writes: its stream is the one place to fail it.
+    (file_handler,) = [
+        h for h in logging.getLogger().handlers if isinstance(h, RotatingFileHandler)
+    ]
+    opened = file_handler.stream
+    assert opened is not None
+    opened.close()
+    monkeypatch.setattr(file_handler, "stream", _Full())
+
+    try:
+        Stop.model_validate({"latitude": PERSONAL_INPUT})
+    except ValidationError:
+        structlog.stdlib.get_logger(LOGGER).warning("Solve rejected", customer=PERSONAL_INPUT)
+
+    err = capsys.readouterr().err
+    (line,) = json_lines(err)
+    assert line["message"] == "A log line could not be written"
+    assert line["log"] == {"level": "WARN", "logger": LOGGER}
+    assert line["traceId"] == TRACE_ID
+    assert "error" not in line
+    assert line["labels"] == {"write_error": "OSError"}
     assert "Dana Cohen" not in err
     assert PHONE not in err
 

@@ -56,6 +56,8 @@ _LABELS = "labels"
 # The messages of the lines that stand in for one that couldn't be rendered or written (ADR-165).
 _UNRENDERED = "A log line could not be written as JSON"
 _UNWRITTEN = "A log line could not be written"
+# Where a stand-in line names what stopped the line, beside the logged error's own type.
+_WRITE_ERROR = "write_error"
 _TRACEBACK_HEADER = "Traceback (most recent call last):\n"
 _CAUSE_SEPARATOR = "\nThe above exception was the direct cause of the following exception:\n\n"
 _CONTEXT_SEPARATOR = "\nDuring handling of the above exception, another exception occurred:\n\n"
@@ -194,7 +196,7 @@ def bind_trace_id(trace_id: str) -> None:
 
 
 class _ConsoleHandler(logging.StreamHandler[TextIO]):
-    """The console's handler, which reports a line it can't write without the line's values."""
+    """The console's handler, reporting a line it can't write on stderr without its values."""
 
     @override
     def handleError(self, record: logging.LogRecord) -> None:
@@ -202,7 +204,7 @@ class _ConsoleHandler(logging.StreamHandler[TextIO]):
 
 
 class _FileHandler(RotatingFileHandler):
-    """The file's handler, which reports a line it can't write without the line's values."""
+    """The file's handler, reporting a line it can't write on stderr without its values."""
 
     @override
     def handleError(self, record: logging.LogRecord) -> None:
@@ -210,25 +212,40 @@ class _FileHandler(RotatingFileHandler):
 
 
 def _report_unwritten(record: logging.LogRecord) -> None:
-    """Writes one JSON line to stderr in place of the standard library's report, which holds none.
+    """Writes to stderr one JSON line holding none of the record's values.
 
-    That report prints the record's message and arguments, which carry every field of a structlog
-    line, and the exception being handled, a validation error's input included (ADR-165).
+    It stands in for the standard library's report, which prints the record's message and
+    arguments, which carry every field of a structlog line, and the exception being handled, a
+    validation error's input included (ADR-165).
     """
     stream = sys.stderr
     if stream is None:  # pythonw runs with no stderr at all.
         return
+    failure = sys.exc_info()[1]
     line = _value_free_line(
         _iso(record.created),
         record.levelname.lower(),
         record.name,
-        structlog.contextvars.get_contextvars().get(_TRACE_ID),
-        sys.exc_info()[1],
+        _logged_error_type(record, failure),
+        failure,
         _UNWRITTEN,
     )
     # A stderr that fails too has nowhere left to report to: the standard library gives up as well.
     with contextlib.suppress(OSError):
         stream.write(json.dumps(line) + "\n")
+
+
+def _logged_error_type(record: logging.LogRecord, failure: BaseException | None) -> str | None:
+    """The type of the exception the record was logged with, if any."""
+    logged = record.exc_info or (
+        record.msg.get("exc_info") if isinstance(record.msg, Mapping) else None
+    )
+    if logged is True:
+        # structlog resolves exc_info=True only when it formats; the exception being handled then
+        # is the context of the failure that stopped the write.
+        logged = None if failure is None else failure.__context__
+    found = _exc_info(logged)
+    return None if found is None else found[0].__qualname__
 
 
 def _stamp_when_created(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
@@ -272,14 +289,15 @@ def _render(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
     otherwise drop it and print every field to stderr (ADR-165).
     """
     timestamp, level, logger = (event_dict.get(key) for key in ("timestamp", "level", "logger"))
-    trace_id = event_dict.get(_TRACE_ID)
+    logged = _exc_info(event_dict.get("exc_info"))
+    logged_error = None if logged is None else logged[0].__qualname__
     try:
         return json.dumps(_jsonable(_to_ecs(event_dict), ()), default=repr)
     # Broad on purpose: whatever the failure, the line is replaced, and the failure named in it.
     except Exception as failure:
         return json.dumps(
             _value_free_line(
-                str(timestamp), str(level), str(logger), trace_id, failure, _UNRENDERED
+                str(timestamp), str(level), str(logger), logged_error, failure, _UNRENDERED
             )
         )
 
@@ -312,21 +330,29 @@ def _value_free_line(
     timestamp: str,
     level: str,
     logger: str,
-    trace_id: object,
+    logged_error: str | None,
     failure: BaseException | None,
     message: str,
 ) -> dict[str, Any]:
-    """A line in place of one that couldn't be rendered or written, holding none of its values."""
+    """A line in place of one that couldn't be rendered or written, holding none of its values.
+
+    It keeps the type of the exception the line was logged with, a class name holding no value, so
+    a search by ``error.type`` still finds it, and names what stopped the line under ``labels``.
+    The trace ID is the one bound to the context: one given in the call is a value like any other.
+    """
     line: dict[str, Any] = {
         "@timestamp": timestamp,
         "log": {"level": _ecs_level(level), "logger": logger},
         "service": {"name": _SERVICE_NAME},
         "message": message,
     }
+    trace_id = structlog.contextvars.get_contextvars().get(_TRACE_ID)
     if isinstance(trace_id, str):
         line[_TRACE_ID] = trace_id
+    if logged_error is not None:
+        line["error"] = {"type": logged_error}
     if failure is not None:
-        line["error"] = {"type": type(failure).__qualname__}
+        line[_LABELS] = {_WRITE_ERROR: type(failure).__qualname__}
     line["ecs"] = {"version": _ECS_VERSION}
     return line
 
