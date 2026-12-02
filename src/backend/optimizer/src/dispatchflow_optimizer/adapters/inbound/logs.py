@@ -15,6 +15,7 @@ import json
 import logging
 import math
 import sys
+import time
 import traceback
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
@@ -103,14 +104,17 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     Raises:
         OSError: the file can't be opened, for example because its folder doesn't exist.
     """
-    shared: list[Processor] = [
+    context: list[Processor] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
-        structlog.processors.TimeStamper(fmt="iso", utc=True),
     ]
+    # A structlog call is stamped when it is made. A library's record is formatted once per
+    # handler, so its line takes the record's own time instead.
+    own: list[Processor] = [*context, structlog.processors.TimeStamper(fmt="iso", utc=True)]
+    foreign: list[Processor] = [*context, _stamp_when_created]
     structlog.configure(
-        processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
+        processors=[*own, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
         logger_factory=structlog.stdlib.LoggerFactory(),
         wrapper_class=structlog.stdlib.BoundLogger,
         # A module-level logger, such as trace.py's, is a proxy that caches its first chain when
@@ -119,7 +123,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     )
     # No ExtraAdder: a record's `extra` is dropped, uvicorn's colour codes included.
     json_formatter = structlog.stdlib.ProcessorFormatter(
-        foreign_pre_chain=shared,
+        foreign_pre_chain=foreign,
         processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, _render],
     )
 
@@ -132,7 +136,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     console.set_name(_CONSOLE_HANDLER)
     console.setLevel(_LOWEST_WRITTEN)
     console.setFormatter(
-        json_formatter if log_format is LogFormat.JSON else _console_formatter(shared, sys.stdout)
+        json_formatter if log_format is LogFormat.JSON else _console_formatter(foreign, sys.stdout)
     )
     root.addHandler(console)
     if file is not None:
@@ -227,7 +231,15 @@ def _report_unwritten(record: logging.LogRecord) -> None:
         stream.write(json.dumps(line) + "\n")
 
 
-def _console_formatter(shared: list[Processor], stream: TextIO) -> logging.Formatter:
+def _stamp_when_created(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    """Stamps a library's line with the time its record was created, as structlog stamps its own."""
+    record = event_dict.get("_record")
+    created = record.created if isinstance(record, logging.LogRecord) else time.time()
+    event_dict["timestamp"] = _iso(created)
+    return event_dict
+
+
+def _console_formatter(foreign: list[Processor], stream: TextIO) -> logging.Formatter:
     # Colours only on a terminal; structlog decides whether the terminal can show them. With Rich
     # installed, structlog's default traceback prints every frame's local variables, so the
     # console takes the plain one.
@@ -237,7 +249,7 @@ def _console_formatter(shared: list[Processor], stream: TextIO) -> logging.Forma
         else structlog.dev.ConsoleRenderer(colors=False, exception_formatter=_console_traceback)
     )
     return structlog.stdlib.ProcessorFormatter(
-        foreign_pre_chain=shared,
+        foreign_pre_chain=foreign,
         processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, renderer],
     )
 

@@ -77,6 +77,21 @@ def test_given_uvicorns_own_logger_when_it_writes_then_its_line_is_json(
     assert captured.err == ""
 
 
+def test_given_a_librarys_record_when_it_is_written_then_it_carries_the_time_it_was_created(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+    record = logging.LogRecord(
+        "uvicorn.error", logging.INFO, __file__, 1, "Started server process", None, None
+    )
+    record.created = 1_700_000_000.5
+
+    logging.getLogger("uvicorn.error").handle(record)
+
+    (line,) = json_lines(capsys.readouterr().out)
+    assert line["@timestamp"] == "2023-11-14T22:13:20.500000Z"
+
+
 def test_given_uvicorns_access_logger_when_it_writes_then_nothing_is_written(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
