@@ -91,6 +91,7 @@ class ContractErrorHandlerTest {
     private static final String COMMITTED_THEN_GONE_QUOTING =
             "/contract-error-handler-test/committed-then-gone-quoting";
     private static final String UNDEFINED_ANSWER = "/contract-error-handler-test/undefined-answer";
+    private static final String WRAPPED_CONVERSION_FAILURE = "/contract-error-handler-test/wrapped-conversion-failure";
     // The start of the line Spring's base handler writes for a response already committed.
     private static final String SPRINGS_COMMITTED_LINE = "Response already committed. Ignoring: ";
     // A value that occurs in no other line.
@@ -527,14 +528,42 @@ class ContractErrorHandlerTest {
         noLineCarries(SENTINEL);
     }
 
+    /**
+     * Spring matches a handler by the exception's causes too, and binds the exception thrown, so a
+     * wrapper of a converter's own failure, one Spring's handler leaves out, is answered 500 here and
+     * named by its own type.
+     */
+    @Test
+    void
+            GivenAnExceptionWrappingAConvertersOwnFailure_WhenItEscapesTheHandler_ThenItAnswers500AndTheLineNamesTheWrapper() {
+        MvcTestResult result = mvc.get().uri(WRAPPED_CONVERSION_FAILURE).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(WebCodes.UNEXPECTED_ERROR);
+        assertThat(logs.at(Level.ERROR)).singleElement().satisfies(event -> {
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsEntry("exception", ConversionWrapper.class.getSimpleName());
+            IThrowableProxy thrown = event.getThrowableProxy();
+            assertThat(thrown).isNotNull();
+            assertThat(thrown.getMessage()).isEqualTo(ConversionWrapper.class.getName());
+            assertThat(framesOf(thrown)).first().isEqualTo(ContractController.class.getName());
+            assertThat(thrown.getCause()).isNotNull();
+            assertThat(thrown.getCause().getMessage()).isEqualTo(HttpMessageConversionException.class.getName());
+        });
+        noLineCarries(SENTINEL);
+    }
+
     @Test
     void GivenAnAnswerAlreadyCommitted_WhenSpringCannotConvertAValue_ThenSpringsWarningNamesTheTypeAndQuotesNoValue() {
         mvc.get().uri(COMMITTED_THEN_UNCONVERTIBLE).exchange();
 
-        assertThat(logs.at(Level.WARN))
-                .anySatisfy(event -> assertThat(event.getFormattedMessage())
-                        .startsWith(SPRINGS_COMMITTED_LINE)
-                        .contains(ConversionNotSupportedException.class.getName()));
+        assertThat(logs.at(Level.WARN)).anySatisfy(event -> {
+            assertThat(event.getFormattedMessage())
+                    .startsWith(SPRINGS_COMMITTED_LINE)
+                    .contains(ValueFreeException.class.getName())
+                    .contains(ConversionNotSupportedException.class.getName());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
         noLineCarries(SENTINEL);
     }
 
@@ -543,10 +572,13 @@ class ContractErrorHandlerTest {
             GivenAnAnswerAlreadyCommitted_WhenSpringChoosesAStatusTheContractDoesNotList_ThenSpringsWarningNamesTheTypeAndQuotesNoValue() {
         mvc.get().uri(COMMITTED_THEN_GONE_QUOTING).exchange();
 
-        assertThat(logs.at(Level.WARN))
-                .anySatisfy(event -> assertThat(event.getFormattedMessage())
-                        .startsWith(SPRINGS_COMMITTED_LINE)
-                        .contains(ResponseStatusException.class.getName()));
+        assertThat(logs.at(Level.WARN)).anySatisfy(event -> {
+            assertThat(event.getFormattedMessage())
+                    .startsWith(SPRINGS_COMMITTED_LINE)
+                    .contains(ValueFreeException.class.getName())
+                    .contains(ResponseStatusException.class.getName());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
         noLineCarries(SENTINEL);
     }
 
@@ -1064,6 +1096,12 @@ class ContractErrorHandlerTest {
             return Map.of(SENTINEL, new Undefined());
         }
 
+        /** A converter's own failure that quotes a value, wrapped in an exception of no handler's own type. */
+        @GetMapping(WRAPPED_CONVERSION_FAILURE)
+        String wrappedConversionFailure() {
+            throw new ConversionWrapper(new HttpMessageConversionException("Type definition error: " + SENTINEL));
+        }
+
         /** A conversion Spring can't perform, once the response is committed. */
         @GetMapping(COMMITTED_THEN_UNCONVERTIBLE)
         void committedThenUnconvertible(HttpServletResponse response) throws IOException {
@@ -1101,6 +1139,14 @@ class ContractErrorHandlerTest {
         @Override
         public void setAsText(String text) {
             throw new IllegalStateException("Cannot read [" + text + "]");
+        }
+    }
+
+    /** An exception no handler maps by its own type, which wraps a converter's own failure. */
+    static final class ConversionWrapper extends RuntimeException {
+
+        ConversionWrapper(Throwable cause) {
+            super("The answer couldn't be converted", cause);
         }
     }
 

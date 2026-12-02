@@ -65,10 +65,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * and where each failed (a cut pointer, a parameter, the whole request, or for a key the client typed,
  * the object holding it), the first {@link Problems#MAX_ITEMS} of them and their count; a 503 at
  * WARN; a 401, 404, 405, 406 or 415 at INFO; and a 500 at ERROR. A refusal's line never carries a
- * value, a key the client typed or the exception's message. A 500's line carries the exception as
- * a {@link ValueFreeException}, each type and frame of its chain and no message, since Spring's
- * messages quote what they failed on; Spring's own line for a response already committed is given
- * that stand-in too (NFR-19, ADR-170).
+ * value, a key the client typed or the exception's message. The line for Spring's own 500, and the
+ * one for a status the contract doesn't list, carry the exception as a {@link ValueFreeException},
+ * each type and frame of its chain and no message, since Spring's messages quote what they failed
+ * on; Spring's own line for a response already committed is given that stand-in too (NFR-19,
+ * ADR-170).
  *
  * <p>A changing call it refuses before its handler runs leaves one refused audit record, with the
  * answer's code and no records, written once every transaction of the call has ended (NFR-23,
