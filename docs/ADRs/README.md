@@ -139,8 +139,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-141](ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md) | Prettier's settings live in one file in `src/frontend`, for the web app and every workspace package | Accepted |
 | [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; amended by ADR-123, ADR-139 and ADR-151 |
 | [ADR-151](ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md) | The dev stack runs the core as a Compose service, and the core checks its database session at startup | Accepted; amended by ADR-152 and ADR-156 |
-| [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156 |
-| [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted |
+| [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156 and ADR-167 |
+| [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted; extended by ADR-167 |
+| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 |
 | [ADR-072](ADR-072-images-scanned-by-pinned-trivy-and-secrets-by-gitleaks.md) | A pinned Trivy scans images and Terraform, and Gitleaks scans the full history for secrets | Accepted |
 | [ADR-074](ADR-074-dependency-licences-checked-against-an-allow-list.md) | Dependency licences are checked in CI against an allow-list, and GPL and AGPL services run unmodified | Accepted |
@@ -446,4 +447,15 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > module alone, which amends ADR-040. Each registry listener names a stable ID of its own, so
 > renaming its method or class strands none of its publications; renaming an event class or an ID
 > still takes a migration.
+>
+> ADR-167, on 2026-12-02, closes what an audit after #311 found in the stack's check, measured
+> with Docker Compose v5.8.1. The check now allows only the keys a rule reads, of the file, a
+> service, a build and a volume, so a `jobs:` entry, a `pre_start` init container, `use_api_socket`,
+> a provider or a volume's `driver_opts` fails by name, and so does a key Compose adds later. The
+> stack keeps to Compose's default network, reads nothing from outside the repository, binds
+> nothing writable, and sets no user, group, power or mount through a variable. Every hook and
+> every step another service waits on to finish names a numeric non-root `"<uid>:<gid>"`, so
+> `migrate` now does, no service runs in root's group, and the live check reads all four of a main process's
+> user and group ids. A step that prepares data runs in `just data`. It extends ADR-152 and
+> ADR-156.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

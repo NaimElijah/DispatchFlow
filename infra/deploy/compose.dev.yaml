@@ -42,6 +42,18 @@
 #   bare uid's groups from the image's /etc/passwd and /etc/group, and gives one they lack the
 #   root group (#311). `just infra-check` fails on a service none of whose profiles is `data`, and
 #   on a profiled service that misses any of these.
+# - A step that prepares data, such as osrm's extract, runs in `just data` as tiles' does, through
+#   the justfile's data_container (#168). One the stack itself needs before a service starts is a
+#   service that service waits on with `service_completed_successfully`, as migrate is, written
+#   `user: "<uid>:<gid>"`, since no live check reads a step that has exited. Neither is a
+#   top-level `jobs:` entry or a `pre_start` init container, which no rule reads. A lifecycle hook
+#   or a Compose Watch exec names a numeric non-root `"<uid>:<gid>"` user, since one that names
+#   none runs as its image's, root for postgres, and never runs privileged.
+# - `just infra-check` fails on a key of the file, a service, a build or a volume that no rule
+#   reads, top-level `x-` extension fields aside, on a network beside Compose's default, on a bind
+#   mount, a build context or a watch path outside the repository, on a writable bind, on
+#   initial_sync, and on a user, group, power, namespace or mount set through a variable (ADR-167).
+#   A new key joins check_dev_stack.py's lists with the rule that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image
@@ -133,9 +145,13 @@ services:
     logging: *logging
 
   # Applies the pending migrations as the owner, then exits; the core starts only after it succeeds
-  # (ADR-041, ADR-145). `migrate` must be the first argument (ADR-146 decision 1).
+  # (ADR-041, ADR-145). `migrate` must be the first argument (ADR-146 decision 1). It has exited
+  # before the live check reads any process, so its user and group are written out: uid 10001, the
+  # image's dispatchflow user, in gid 10001, which the image names no group for; nothing it reads
+  # is open to a group alone (ADR-167).
   migrate:
     <<: *core-image
+    user: "10001:10001"
     command: ["migrate"]
     restart: "no"
     environment:
