@@ -451,9 +451,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-168, on 2026-12-02, closes what an audit after #145 found. `ApplicationRules` rule 23 holds
 > every class of a module, its adapters included, to the `spi` interfaces its dashed arrows name,
 > which Modulith's `"m :: spi"` alone doesn't. A unit test reads the retry job's schedule, the purge
-> and V13 tests read one clock and every default and CHECK, and rule 11 refuses a listener declared
-> on an abstract type. It corrects ADR-166's text: the starter leaves out `jcl-over-slf4j` too, the
-> contract packages stay flat by ADR-125's choice rather than Modulith's, and a failing listener is
-> delivered 6 times, once and then 5 resubmissions. Dependabot holds Boot at 4.1 and Modulith at
-> 2.1 until January.
+> test reads one clock, the V13 test every default, precision and constraint, and rule 11 refuses a
+> listener another bean would inherit. An event's fields or checks change only with a migration of
+> its waiting rows. It corrects ADR-166's text: the starter leaves out `jcl-over-slf4j` too, the
+> contract packages stay flat by ADR-125's choice rather than Modulith's, a failing listener is
+> delivered 6 times, once and then 5 resubmissions, and the lists hold an adapter to the whole
+> `spi` package. Dependabot holds Boot at 4.1 and Modulith at 2.1 until January, and Renovate takes
+> the hold over if it comes first (ADR-046).
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

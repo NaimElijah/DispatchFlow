@@ -508,16 +508,16 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - `OpenTransaction.require` before every transaction-scoped lock;
   - no data reached by a service with no transaction, which may hold only its `Change`, outside-call
     and storeless ports, other services, and `api` or `spi` interfaces, `AuditLog` included;
-  - every transactional event listener `@Async`, declared on no abstract type, and named by a
-    stable `id` of its own that the event registry stores with its publications ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md));
+  - every transactional event listener `@Async`, declared on no type another bean inherits, and
+    named by a stable `id` of its own that the event registry stores with its publications ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md));
   - a success recorded only in a transactional service, at the default propagation and outside a
     read-only method;
   - a refusal recorded in no transactional class but the two named `Change`s that commit one on
     purpose, and Audit's `Refusals` helper called in none, those two included.
   Spring Modulith's `verify()` runs in `ModularityTest` ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)). It refuses a cycle
   between the eight modules, the kernel and `web`, and any use of another module's internals, an
-  adapter's included; rule 23 narrows an `spi` to the modules its arrows name, which a named
-  interface can't. Each module's root lists the named interfaces it may use, its `api`,
+  adapter's included; `ApplicationRules` rule 23 narrows an `spi` to the modules its arrows name
+  ([ADR-168](../ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md)). Each module's root lists the named interfaces it may use, its `api`,
   `spi` and `events` and the kernel's packages, and the test keeps those lists, and the names the
   packages carry, in step with `ApplicationRules`' graph.
 - **Every solver sits behind one `Solver` port** and is chosen by name
