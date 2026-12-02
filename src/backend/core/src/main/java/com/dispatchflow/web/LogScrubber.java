@@ -1,8 +1,10 @@
 package com.dispatchflow.web;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -19,10 +21,12 @@ import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersC
  * JSON for it to see (ADR-165). It also writes a NaN or an infinity as text: Spring writes a number
  * by its {@code toString()}, and JSON has neither.
  *
- * <p>It is a backstop, not the rule. It matches a member by its own name, the last part of a dotted
- * key, ignoring case, {@code _} and {@code -}, so {@code phone_number}, {@code PhoneNumber} and
- * {@code customer.phone} are all caught, in a nested format such as ECS and a flat one such as
- * Logstash or GELF alike. A name is masked when it is on the list, or when it ends in a stem, so
+ * <p>It is a backstop, not the rule. It matches a member's name ignoring case, {@code _} and {@code
+ * -}, so {@code phone_number} and {@code PhoneNumber} are both caught. ECS nests a dotted key, so
+ * each of its parts is a member of its own; a flat format such as Logstash or GELF writes it as one
+ * member, masked when any part is personal, as ECS masks the object under that part. So {@code
+ * customer.phone} and {@code phone.number} are caught in every format. A name is masked when it is
+ * on the list, or when it ends in a stem, so
  * {@code ipAddress} and {@code sessionToken} are caught too; {@code name} is no stem, so {@code
  * solverName} and {@code hostname} stay. It can't read a message's text or an exception's message,
  * so no personal value goes into either. A list or an object under a masked name is replaced whole.
@@ -160,6 +164,9 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
     private static final Set<String> FORMATTERS_OWN =
             Set.of("service.name", "service.node.name", "process.thread.name");
 
+    // What separates the parts of a dotted key that a flat format writes as one member's name.
+    private static final Pattern KEY_PARTS = Pattern.compile(Pattern.quote("."));
+
     @Override
     public void customize(JsonWriter.Members<Object> members) {
         // A lambda, not a named class: Spring checks a named ValueProcessor's type argument against
@@ -183,9 +190,12 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
         if (name == null || isFormattersOwn(path)) {
             return false;
         }
-        // A flat format such as Logstash writes a dotted key as one member, named customer.phone.
-        String own = normalized(name.substring(name.lastIndexOf('.') + 1));
-        return NAMES.contains(own) || STEMS.stream().anyMatch(own::endsWith);
+        // A flat format such as Logstash writes a dotted key as one member, named phone.number.
+        return Arrays.stream(KEY_PARTS.split(name)).map(LogScrubber::normalized).anyMatch(LogScrubber::isPersonal);
+    }
+
+    private static boolean isPersonal(String name) {
+        return NAMES.contains(name) || STEMS.stream().anyMatch(name::endsWith);
     }
 
     private static boolean isFormattersOwn(MemberPath path) {
