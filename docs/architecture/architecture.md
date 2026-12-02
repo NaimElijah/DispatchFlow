@@ -609,9 +609,10 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   so that `BasicErrorController` backs off. It answers the status Tomcat dispatched, with a code
   from `WebCodes`; it logs a listed 5xx at ERROR, a listed 4xx at INFO with its status alone, and a
   status the contract doesn't list at ERROR, answered 500 (ADR-142, decision 5). Its ERROR lines,
-  and `ContractErrorHandler`'s, carry the exception as a `ValueFreeException`, which keeps every
-  type and stack frame of its chain and drops every message, since Spring MVC's messages quote what
-  they failed on; Spring's own line for a response already committed is given it too
+  and `ContractErrorHandler`'s two for Spring's own 500 and for a status the contract doesn't list,
+  carry the exception as a `ValueFreeException`, which keeps every type and stack frame of its
+  chain and drops every message, since Spring MVC's messages quote what they failed on; Spring's
+  own line for a response already committed is given it too
   ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
   `ErrorEndpoint`'s `instance` is the failed request's raw path, quoted by `Problems.at` where
   `java.net.URI` would refuse it.
@@ -672,9 +673,11 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - `LogScrubber` masks every member whose name is on its list or ends in a personal stem, from a
     key-value pair or the MDC alike, in every structured format, and writes a NaN or an infinity
     as text. It sees only JSON, so a console or a file set back to text goes around it ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
-  - A Spring MVC exception on `ContractErrorHandler`'s or `ErrorEndpoint`'s line is its
+  - A Spring MVC exception on `ContractErrorHandler`'s or `ErrorEndpoint`'s ERROR line is its
     `ValueFreeException`, so that line's `error.type` is the stand-in's class, `error.message`
-    the original's class name, and its `exception` key the original's simple name
+    the original's class name, and its `exception` key the original's simple name; Spring's own
+    line for a response already committed carries no exception, and names the stand-in's class and
+    the original's in its text
     ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
     Spring's default resolver is held at ERROR, and `org.springframework.web` at INFO, since each
     writes such an exception whole, and the latter bodies at DEBUG; `DispatchFlowApplicationIT`

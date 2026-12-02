@@ -14,8 +14,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Each exception of the chain becomes one whose message is that exception's class name, and
  * whose stack trace is that exception's own. Its cause and its suppressed exceptions are mirrored
- * the same way, so a log line still prints every frame and every {@code Caused by} type. A cause or
- * a suppressed exception already met in the chain is left out, so a chain that loops back ends.
+ * the same way, so a log line still prints every frame, and each {@code Caused by} names the
+ * original's type in its message. A cause or a suppressed exception already met in the chain, in a
+ * loop or as a cause two branches share, is left out without a marker, so a chain that loops back
+ * ends and each exception's frames print once.
  */
 final class ValueFreeException extends RuntimeException {
 
