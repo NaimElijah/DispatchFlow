@@ -2,9 +2,15 @@ package com.dispatchflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.shared.adapter.in.schedule.EventPublicationRetries;
+import java.time.Duration;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -12,10 +18,18 @@ import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.event.EventListener;
+import org.springframework.modulith.events.CompletedEventPublications;
+import org.springframework.modulith.events.EventPublication;
+import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.config.FixedDelayTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.scheduling.config.TaskManagementConfigUtils;
 
 class SchedulingConfigurationTest {
@@ -98,6 +112,27 @@ class SchedulingConfigurationTest {
     }
 
     @Test
+    void GivenTheEventRegistrysRetries_WhenSchedulingIsOn_ThenTheyResubmitEveryMinuteAndPurgeEveryHour() {
+        String job = EventPublicationRetries.class.getName();
+
+        registrysRetries()
+                .run(context -> assertThat(scheduledEvery(context))
+                        .isEqualTo(Map.of(
+                                job + ".resubmitFailed", Duration.ofMinutes(1),
+                                job + ".purgeCompleted", Duration.ofHours(1))));
+    }
+
+    @Test
+    void GivenTheEventRegistrysRetriesAndTheSchedulingPropertyOff_WhenTheContextStarts_ThenNeitherIsScheduled() {
+        registrysRetries()
+                .withPropertyValues(SchedulingConfiguration.SCHEDULING_ENABLED + "=false")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(EventPublicationRetries.class);
+                    assertThat(context).doesNotHaveBean(ScheduledTaskHolder.class);
+                });
+    }
+
+    @Test
     void GivenPlatformThreads_WhenTheExecutorIsBuilt_ThenItsPoolIsTheNamedLimit() {
         runner.run(context -> {
             ThreadPoolTaskExecutor executor = context.getBean(APPLICATION_TASK_EXECUTOR, ThreadPoolTaskExecutor.class);
@@ -105,6 +140,52 @@ class SchedulingConfigurationTest {
             assertThat(executor.getCorePoolSize()).isEqualTo(SchedulingConfiguration.ASYNC_THREADS);
             assertThat(executor.getMaxPoolSize()).isEqualTo(SchedulingConfiguration.ASYNC_THREADS);
         });
+    }
+
+    /** The kernel's retry job, on registry interfaces that hold no publication. */
+    private ApplicationContextRunner registrysRetries() {
+        return runner.withBean(IncompleteEventPublications.class, NoIncompletePublications::new)
+                .withBean(CompletedEventPublications.class, NoCompletedPublications::new)
+                .withBean(EventPublicationRetries.class);
+    }
+
+    /**
+     * Each scheduled task, named as Spring names a scheduled method, by its class and method, and the
+     * delay between its runs.
+     */
+    private static Map<String, Duration> scheduledEvery(AssertableApplicationContext context) {
+        return context.getBean(ScheduledTaskHolder.class).getScheduledTasks().stream()
+                .map(ScheduledTask::getTask)
+                .map(FixedDelayTask.class::cast)
+                .collect(Collectors.toMap(FixedDelayTask::toString, FixedDelayTask::getIntervalDuration));
+    }
+
+    /** A registry with no incomplete publication, which the scheduler may call as it starts. */
+    static class NoIncompletePublications implements IncompleteEventPublications {
+
+        @Override
+        public void resubmitIncompletePublications(Predicate<EventPublication> filter) {}
+
+        @Override
+        public void resubmitIncompletePublicationsOlderThan(Duration duration) {}
+
+        @Override
+        public void resubmitIncompletePublications(ResubmissionOptions options) {}
+    }
+
+    /** A registry with no completed publication, which the scheduler may call as it starts. */
+    static class NoCompletedPublications implements CompletedEventPublications {
+
+        @Override
+        public Collection<? extends EventPublication> findAll() {
+            return List.of();
+        }
+
+        @Override
+        public void deletePublications(Predicate<EventPublication> filter) {}
+
+        @Override
+        public void deletePublicationsOlderThan(Duration duration) {}
     }
 
     record Happened() {}
