@@ -4,6 +4,7 @@ import logging.config
 import re
 import sys
 import uuid
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 
@@ -355,6 +356,27 @@ def test_given_a_console_that_cant_write_a_line_when_logged_then_stderr_gets_a_l
     assert line["error"]["type"] == "UnicodeEncodeError"
     assert "Dana Cohen" not in err
     assert PHONE not in err
+
+
+def test_given_a_python_warning_when_it_is_raised_then_its_line_names_its_category_not_its_text(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+    bind_trace_id(TRACE_ID)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("always")
+        # Pydantic's serializer warnings quote the value they met, as this one does.
+        warnings.warn(f"serialized value may not be as expected: {PERSONAL_INPUT}", stacklevel=1)
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["log"] == {"level": "WARN", "logger": "py.warnings"}
+    assert re.fullmatch(r"UserWarning raised at .*test_logs\.py:\d+", line["message"])
+    assert line["traceId"] == TRACE_ID
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
 
 
 def test_given_an_error_field_beside_an_exception_when_logged_then_both_are_written(

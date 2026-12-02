@@ -16,6 +16,7 @@ import logging
 import math
 import sys
 import traceback
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -45,6 +46,8 @@ _FILE_HANDLER = "dispatchflow-file"
 _LOWEST_WRITTEN = logging.DEBUG
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error")
 _UVICORN_ACCESS_LOGGER = "uvicorn.access"
+# The logger the standard library's own warning capture writes to.
+_WARNINGS_LOGGER = "py.warnings"
 # The line's own members. An event key under one of them goes under `labels` instead, so it can
 # neither replace the member nor break the line.
 _LINE_MEMBERS = frozenset({"@timestamp", "log", "service", "message", "error", "ecs"})
@@ -87,7 +90,8 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     applies to every logger, those created before the call included. uvicorn's own loggers hand
     their records to the root logger and take its level, so uvicorn's ``--log-level`` changes
     nothing; its access logger is silenced, since the trace middleware writes a line of its own per
-    request. Nothing below DEBUG is written, whatever the level.
+    request. Nothing below DEBUG is written, whatever the level. A Python warning becomes a line
+    naming its category and where it was raised, never its text.
 
     Args:
         log_format: how the console writes each line; the file is always JSON.
@@ -149,6 +153,25 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     access = logging.getLogger(_UVICORN_ACCESS_LOGGER)
     access.handlers.clear()
     access.propagate = False
+    warnings.showwarning = _log_warning
+
+
+def _log_warning(
+    message: Warning | str,
+    category: type[Warning],
+    filename: str,
+    lineno: int,
+    file: TextIO | None = None,
+    line: str | None = None,
+) -> None:
+    """Writes a Python warning as a line naming its category and where it was raised.
+
+    Never its text, unlike ``logging.captureWarnings``: a warning's text can quote a value, as
+    Pydantic's serializer warnings quote the input they met (ADR-165).
+    """
+    logging.getLogger(_WARNINGS_LOGGER).warning(
+        "%s raised at %s:%d", category.__name__, filename, lineno
+    )
 
 
 def bind_trace_id(trace_id: str) -> None:
