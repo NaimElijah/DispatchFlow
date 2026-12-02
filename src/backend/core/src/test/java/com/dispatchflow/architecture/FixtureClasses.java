@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
  */
 public final class FixtureClasses {
 
+    /** The fixtures' root package, for which each rule test builds the rule it evaluates. */
     public static final String ROOT = "com.dispatchflow.archfixture";
 
     private static final JavaClasses ALL = new ClassFileImporter().importPackages(ROOT);
@@ -27,7 +28,7 @@ public final class FixtureClasses {
     private FixtureClasses() {}
 
     /** Every fixture class. */
-    public static JavaClasses all() {
+    static JavaClasses all() {
         return ALL;
     }
 

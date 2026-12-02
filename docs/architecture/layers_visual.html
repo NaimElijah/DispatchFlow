@@ -241,7 +241,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
     <svg viewBox="0 0 36 52" aria-hidden="true"><path d="M18 50V6M8 16l10-10 10 10" fill="none" stroke="var(--db)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <div>
       <p><b>The database sits at the bottom of the picture, but it does not sit under the domain.</b> Every dependency points toward the domain. The persistence adapters depend upward: they implement the application layer's <code>port/out</code> interfaces with Spring Data repositories over the domain's own mapping, and Hibernate rebuilds aggregates from rows. The domain imports no Spring, Hibernate or SQL call, only the persistence annotations that ADR-126 allows (ADR-001).</p>
-      <p>The ArchUnit tests under <code>src/backend/core/src/test/java/com/dispatchflow/architecture/</code> enforce the domain's purity and the application layer's imports.</p>
+      <p>The ArchUnit tests in <code>src/backend/core/src/test/java/com/dispatchflow/architecture/</code> enforce the domain's purity and the application layer's imports.</p>
     </div>
   </div>
 

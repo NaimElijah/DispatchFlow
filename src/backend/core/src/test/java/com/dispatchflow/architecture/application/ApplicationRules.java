@@ -41,9 +41,9 @@ import org.jspecify.annotations.NullMarked;
  * §2.1, ADR-130), {@code web}'s (rules 13 and 14, ADR-140), the modules' configurations' (rule
  * 15, ADR-140 decision 10), the handlers' (rule 16, ADR-142), the generated client API's (rule
  * 22, ADR-140 decision 2) and every layer's reach into another module's {@code spi} (rule 23,
- * ADR-168), built for a root package as {@link
- * com.dispatchflow.architecture.domain.DomainPurityRules} is. {@code com.dispatchflow} checks production code; {@code
- * com.dispatchflow.archfixture.zeta} checks the fixtures that prove each rule fires.
+ * ADR-168), built for a root package as {@code DomainPurityRules} is. {@code com.dispatchflow}
+ * checks production code; {@code com.dispatchflow.archfixture.zeta} checks the fixtures that prove
+ * each rule fires.
  *
  * <p>Every violation is reported against the class that breaks the rule, so a test can name the
  * exact violating classes.
@@ -347,8 +347,7 @@ final class ApplicationRules {
      * open to every module an arrow names to implement one of its interfaces.
      *
      * <p>{@code @Transactional} is allowed here for a module's use cases. The shared application
-     * package can't take it all the same: it sits under the kernel, so {@link
-     * com.dispatchflow.architecture.domain.DomainPurityRules}
+     * package can't take it all the same: it sits under the kernel, so {@code DomainPurityRules}
      * holds it to the kernel's purity rules too, and they allow no Spring.
      */
     static ArchRule onlyAllowedDependencies(String root) {
@@ -630,8 +629,7 @@ final class ApplicationRules {
 
     /**
      * One slice per package under {@code <root>.<module>.application}, the shared application
-     * package included; every other class is left out, as {@link
-     * com.dispatchflow.architecture.domain.DomainPackageRules#domainPackages}
+     * package included; every other class is left out, as {@code DomainPackageRules.domainPackages}
      * does for the domain.
      */
     static SliceAssignment applicationPackageSlices(String root) {

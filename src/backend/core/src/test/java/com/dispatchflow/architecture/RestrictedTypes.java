@@ -8,17 +8,16 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The types only one caller may build, named once for {@link
- * com.dispatchflow.architecture.domain.DomainPurityRules}, {@link
- * com.dispatchflow.architecture.domain.DomainShapeRules} and {@link PersistenceRules}: aggregates,
- * which only their factories create and only Hibernate rebuilds, snapshots read by {@code
- * readUnderLock} (DL §3.5, §5), and Planning's optimizer results (DL §13). The optimizer results are
- * matched by name in Planning's domain only, so another module's type, or a generated client model,
- * that shares a name is not caught. It is public because the domain rules use it from their own
- * package.
+ * The types only one caller may build, named once for the domain purity and shape rules and
+ * {@link PersistenceRules}: aggregates, which only their factories create and only Hibernate
+ * rebuilds, snapshots read by {@code readUnderLock} (DL §3.5, §5), and Planning's optimizer results
+ * (DL §13). The optimizer results are matched by name in Planning's domain only, so another
+ * module's type, or a generated client model, that shares a name is not caught. It is public
+ * because the domain rules use it from their own package.
  */
 public final class RestrictedTypes {
 
+    /** The name of the static factory that marks a snapshot read under a lock. */
     public static final String READ_UNDER_LOCK = "readUnderLock";
 
     private static final Set<String> OPTIMIZER_RESULTS = Set.of("ValidationReport", "Evaluation");
