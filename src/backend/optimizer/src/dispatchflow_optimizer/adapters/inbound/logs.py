@@ -65,8 +65,9 @@ _ERRORS_SEPARATOR = "; "
 # A validation error's location part longer than any field name the models declare is a dict key.
 _LONGEST_FIELD_NAME = 64
 _UNNAMED_PART = "*"
-# The error whose location ends in a key the client sent, which no field declares.
-_UNKNOWN_KEY_ERROR = "extra_forbidden"
+# The errors whose location ends in a key the client sent, which no field declares: a model's and a
+# validated call's.
+_UNKNOWN_KEY_ERRORS = frozenset({"extra_forbidden", "unexpected_keyword_argument"})
 _BUILTINS = "builtins"
 
 
@@ -137,6 +138,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     console = _ConsoleHandler(sys.stdout)
     console.set_name(_CONSOLE_HANDLER)
     console.setLevel(_LOWEST_WRITTEN)
+    console.addFilter(_NO_VALIDATION_INPUT)
     console.setFormatter(
         json_formatter if log_format is LogFormat.JSON else _console_formatter(foreign, sys.stdout)
     )
@@ -147,6 +149,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
         )
         file_handler.set_name(_FILE_HANDLER)
         file_handler.setLevel(_LOWEST_WRITTEN)
+        file_handler.addFilter(_NO_VALIDATION_INPUT)
         file_handler.setFormatter(json_formatter)
         root.addHandler(file_handler)
     root.setLevel(logging.getLevelNamesMapping()[level])
@@ -193,6 +196,35 @@ def bind_trace_id(trace_id: str) -> None:
     """
     structlog.contextvars.clear_contextvars()
     structlog.contextvars.bind_contextvars(**{_TRACE_ID: trace_id})
+
+
+class _NoValidationInput(logging.Filter):
+    """Rewrites a validation error given as a record's message or argument by its errors' places.
+
+    The standard library formats such a record's message before any processor runs, and a
+    validation error's text quotes the input it refused (ADR-165).
+    """
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = _without_input(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(_without_input(argument) for argument in record.args)
+        elif isinstance(record.args, Mapping):
+            record.args = {key: _without_input(value) for key, value in record.args.items()}
+        return True
+
+
+def _without_input(value: object) -> object:
+    """A validation error as its errors' locations and types; any other value as it is."""
+    if isinstance(value, BaseException):
+        errors = _validation_errors_in(_chain(value))
+        if errors is not None:
+            return _ERRORS_SEPARATOR.join(_located_type(error) for error in errors)
+    return value
+
+
+_NO_VALIDATION_INPUT = _NoValidationInput()
 
 
 class _ConsoleHandler(logging.StreamHandler[TextIO]):
@@ -308,6 +340,10 @@ def _jsonable(value: object, holders: tuple[int, ...]) -> object:
     Raises:
         ValueError: the value holds itself, so it can't be written.
     """
+    if isinstance(value, BaseException):
+        # An exception given as a field is written as the line's own error would be, so a
+        # validation error's input never reaches it.
+        return _error(type(value), value, value.__traceback__)
     if isinstance(value, float) and not math.isfinite(value):
         # The names Java's Double.toString() gives them, as the core writes them.
         return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
@@ -479,7 +515,7 @@ def _located_type(error: Mapping[Any, Any]) -> str:
     loc = error.get("loc", ())
     parts = [_location_part(part) for part in (loc if isinstance(loc, list | tuple) else ())]
     error_type = error.get("type")
-    if error_type == _UNKNOWN_KEY_ERROR and parts:
+    if error_type in _UNKNOWN_KEY_ERRORS and parts:
         parts[-1] = _UNNAMED_PART
     return f"{'.'.join(parts)}: {error_type}"
 

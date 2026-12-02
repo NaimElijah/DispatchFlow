@@ -1,4 +1,5 @@
 import io
+import json
 import logging
 import logging.config
 import re
@@ -13,7 +14,7 @@ import pytest
 import structlog
 import uvicorn.config
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, validate_call
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
@@ -28,6 +29,7 @@ PHONE = "0501234567"
 PERSONAL_INPUT = f"Dana Cohen {PHONE}"
 # Named, so a stack trace's copy of the line that sends it shows the name and not the text.
 UNKNOWN_KEY = "Dana_Cohen"
+HEBREW_KEY = "דנה"
 # uvicorn's --log-level trace logs whole ASGI scopes at this level.
 UVICORN_TRACE = 5
 
@@ -619,19 +621,39 @@ class _StrictStop(BaseModel):
     latitude: float
 
 
+@validate_call
+def _place(latitude: float) -> float:
+    return latitude
+
+
+def _strict_model_given_an_unknown_key() -> None:
+    _StrictStop.model_validate({"latitude": 31.25, UNKNOWN_KEY: PHONE})
+
+
+def _validated_call_given_an_unknown_keyword() -> None:
+    _place(latitude=31.25, **{UNKNOWN_KEY: PHONE})
+
+
+@pytest.mark.parametrize(
+    ("send", "written"),
+    [
+        (_strict_model_given_an_unknown_key, "*: extra_forbidden"),
+        (_validated_call_given_an_unknown_keyword, "*: unexpected_keyword_argument"),
+    ],
+)
 def test_given_an_unknown_key_a_strict_model_refuses_when_logged_then_the_key_is_not_written(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], send: Callable[[], None], written: str
 ) -> None:
     create_app()
 
     try:
-        _StrictStop.model_validate({"latitude": 31.25, UNKNOWN_KEY: PHONE})
+        send()
     except ValidationError:
         logging.getLogger(LOGGER).exception("Solve rejected")
 
     captured = capsys.readouterr()
     (line,) = json_lines(captured.out)
-    assert line["error"]["message"] == "*: extra_forbidden"
+    assert line["error"]["message"] == written
     for text in (captured.out, captured.err):
         assert "Dana" not in text
         assert PHONE not in text
@@ -643,12 +665,62 @@ def test_given_a_dict_key_in_another_script_when_logged_then_the_key_is_not_writ
     create_app()
 
     try:
-        _Stops.model_validate({"stops": {"דנה": "x"}})
+        _Stops.model_validate({"stops": {HEBREW_KEY: "x"}})
     except ValidationError:
         logging.getLogger(LOGGER).exception("Solve rejected")
 
-    (line,) = json_lines(capsys.readouterr().out)
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
     assert line["error"]["message"] == "stops.*: float_parsing"
+    assert HEBREW_KEY not in json.dumps(line, ensure_ascii=False) + captured.err
+
+
+def test_given_a_validation_error_as_a_field_when_logged_then_it_is_written_by_its_locations(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).warning("Solve rejected", reason=_invalid_stop())
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["reason"]["type"] == "ValidationError"
+    assert line["reason"]["message"] == "latitude: float_parsing"
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def _as_an_argument(log: logging.Logger, error: ValidationError) -> None:
+    log.warning("Solve rejected: %s", error)
+
+
+def _as_the_message(log: logging.Logger, error: ValidationError) -> None:
+    log.warning(error)
+
+
+@pytest.mark.parametrize(
+    ("log_it", "written"),
+    [
+        (_as_an_argument, "Solve rejected: latitude: float_parsing"),
+        (_as_the_message, "latitude: float_parsing"),
+    ],
+)
+def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by_its_locations(
+    capsys: pytest.CaptureFixture[str],
+    log_it: Callable[[logging.Logger, ValidationError], None],
+    written: str,
+) -> None:
+    create_app()
+
+    log_it(logging.getLogger(LOGGER), _invalid_stop())
+
+    captured = capsys.readouterr()
+    (line,) = json_lines(captured.out)
+    assert line["message"] == written
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
 
 
 def test_given_the_console_format_when_a_validation_error_is_logged_then_it_quotes_no_input(

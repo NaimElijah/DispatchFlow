@@ -48,7 +48,8 @@ request's `traceId` ([ADR-164]; NFR-19, NFR-20).
     `to` or `text` ([ADR-165]), so a field holding a personal value is named for what it holds.
   - The optimizer has no scrubber: it never logs request data. Its logs write a validation error
     by each error's location and type, because pydantic's text quotes the input. No model keys a
-    dict by request text, since such a key can stand in a location.
+    dict by request text, or takes typed extra keys or `**kwargs` from a request, since such a key
+    can stand in a location.
 - ERROR is actionable now, WARN is degraded, INFO is a state change, and DEBUG is for whoever is
   debugging. Nothing logs inside a hot loop, such as a solver's iterations.
 - Where to read the lines:
