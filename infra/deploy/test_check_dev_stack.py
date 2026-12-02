@@ -902,16 +902,99 @@ def test_given_a_default_network_set_past_its_name_when_checked_then_it_is_named
 
 
 @pytest.mark.parametrize(
+    ("key", "value"),
+    [("aliases", ["postgres"]), ("ipv4_address", "172.30.0.9"), ("driver_opts", {"x": "y"})],
+)
+def test_given_a_service_set_on_the_default_network_when_checked_then_it_is_named(
+    key: str, value: Any
+) -> None:
+    """An alias could answer for postgres, taking the owner's password; no rule reads the rest."""
+    configuration = services(web={"networks": {"default": {key: value}}})
+
+    assert check.network_problems(configuration) == [
+        f"web sets {key} on the default network, which no rule here reads"
+    ]
+
+
+@pytest.mark.parametrize("network_name", ["someoneelse_default", "${DISPATCHFLOW_NETWORK:-x}"])
+def test_given_a_default_network_named_past_the_project_when_checked_then_it_is_named(
+    network_name: str,
+) -> None:
+    """Compose joins a network that already exists under the name, another project's included."""
+    configuration = {
+        "name": "dispatchflow",
+        **services(web={}),
+        "networks": {"default": {"name": network_name}},
+    }
+
+    assert check.network_problems(configuration) == [
+        f"the default network is named {network_name}, not dispatchflow_default, so it may join"
+        " another project's"
+    ]
+
+
+@pytest.mark.parametrize(
     "networks", [None, {"default": {"name": "dispatchflow_default", "ipam": {}}}]
 )
 def test_given_only_composes_default_network_when_checked_then_none_is_named(
     networks: dict[str, Any] | None,
 ) -> None:
-    configuration = services(web={})
+    configuration = {"name": "dispatchflow", **services(web={"networks": {"default": None}})}
     if networks is not None:
         configuration["networks"] = networks
 
     assert check.network_problems(configuration) == []
+
+
+@pytest.mark.parametrize("driver", ["gelf", "syslog", "fluentd", "awslogs", "splunk"])
+def test_given_a_logging_driver_that_may_send_lines_off_the_laptop_when_checked_then_named(
+    driver: str,
+) -> None:
+    """Company and personal data stay in Israel (NFR-209), and a log line may carry either."""
+    service = {"logging": {"driver": driver, "options": {"gelf-address": "udp://10.0.0.1:12201"}}}
+
+    assert check.logging_problems(services(web=service)) == [
+        f"web logs through the {driver} driver, which may send its lines off the laptop"
+    ]
+
+
+@pytest.mark.parametrize("logging", [None, {"driver": "json-file"}, {"driver": "local"}, {}])
+def test_given_a_logging_driver_that_keeps_lines_on_the_laptop_when_checked_then_none_is_named(
+    logging: dict[str, Any] | None,
+) -> None:
+    service: dict[str, Any] = {}
+    if logging is not None:
+        service["logging"] = logging
+
+    assert check.logging_problems(services(web=service)) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("include:\n  - https://example.com/compose.yaml\nservices: {}\n", "include"),
+        (
+            "services:\n  web:\n    extends:\n      file: other.yaml\n      service: web\n",
+            "extends",
+        ),
+    ],
+)
+def test_given_a_file_that_brings_in_another_when_checked_then_it_is_named(
+    text: str, key: str
+) -> None:
+    """Compose resolves include and extends before the check reads the file, and a remote file can
+    change after CI read it."""
+    assert check.composition_problems(text) == [
+        f"the file uses Compose {key}, which brings in a file the check never reads as written"
+    ]
+
+
+def test_given_a_file_that_only_mentions_include_in_a_comment_when_checked_then_none_is_named() -> (
+    None
+):
+    text = "# Nothing here may include: another file, or extends: a service.\nservices: {}\n"
+
+    assert check.composition_problems(text) == []
 
 
 @pytest.mark.parametrize(
@@ -1141,6 +1224,8 @@ def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
         ("uts", "${CORE_UTS:-}"),
         ("build", {"context": "${CORE_CONTEXT:-../..}"}),
         ("develop", {"watch": [{"path": "${CORE_WATCHED:-./src}", "action": "sync"}]}),
+        ("image", "${CORE_IMAGE:-dispatchflow-core:dev}"),
+        ("logging", {"driver": "${CORE_LOG_DRIVER:-json-file}"}),
     ],
 )
 def test_given_a_security_setting_through_a_variable_when_checked_then_it_is_named(
@@ -1410,6 +1495,8 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
             "seed": {
                 "image": "alpine:3",
                 "build": {"context": "git@github.com:org/repo.git#main"},
+                "logging": {"driver": "gelf"},
+                "networks": {"default": {"aliases": ["postgres"]}},
                 **HARDENED,
             },
             "migrate": {
@@ -1449,7 +1536,8 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         },
         "secrets": {"owner": {"environment": "DISPATCHFLOW_OWNER_PASSWORD"}},
         "volumes": {"postgres-data": {"driver_opts": {"o": "bind"}}, "osrm-data": {}},
-        "networks": {"default": {"name": "dispatchflow_default"}, "hostnet": {"name": "host"}},
+        "name": "dispatchflow",
+        "networks": {"default": {"name": "elsewhere_default"}, "hostnet": {"name": "host"}},
         "jobs": {"osrm-prepare": {"image": "osrm/osrm-backend", "triggers": {"manual": True}}},
     }
     written = {
@@ -1468,9 +1556,11 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
             },
         ),
         "models": {"smollm": {"model": "ai/smollm2"}},
+        "name": "dispatchflow",
+        "networks": {"default": {"name": "${DISPATCHFLOW_NETWORK:-dispatchflow_default}"}},
     }
     sources = check.Sources(
-        compose_text="  P: ${POSTGRES_PASSWORD:?x}\n",
+        compose_text="include:\n  - other.yaml\n  P: ${POSTGRES_PASSWORD:?x}\n",
         env_example_text="POSTGRES_PASSWORD=\n",
         testcontainers_text=TESTS_AT_18_7,
         dockerfile_text=WEB_ON_NODE_24,
@@ -1519,6 +1609,11 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "postgres syncs",
         "postgres watches",
         "seed builds from git@github.com:org/repo.git#main, outside the repository",
+        "seed logs through the gelf driver",
+        "seed sets aliases on the default network",
+        "the default network is named elsewhere_default, not dispatchflow_default",
+        "the default network is named ${DISPATCHFLOW_NETWORK:-dispatchflow_default}, not",
+        "the file uses Compose include",
         "seed runs once, which no live check reads",
         "core mounts /run/host-services/ssh-auth.sock writable",
         "core's build sets network, which no rule here reads",
@@ -1646,7 +1741,18 @@ def test_given_a_main_process_status_when_judged_then_root_and_its_group_are_nam
     back with no privilege. An image whose user has no /etc/passwd line runs in group 0."""
     status = f"Name:\tcore\nUid:\t{uid}\nGid:\t{gid}\nGroups:\t{groups}\n"
 
-    assert check.main_process_problems("core", status) == expected
+    assert check.process_problems("core's main process", status) == expected
+
+
+def test_given_an_exec_in_a_container_whose_user_is_root_when_judged_then_it_is_named() -> None:
+    """A health check runs as the container's user, as an exec does, whatever its main process
+    becomes: postgres's entrypoint dropped only that to the postgres user."""
+    status = "Name:\tcat\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nGroups:\t0\n"
+
+    assert check.process_problems("a health check or exec in postgres", status) == [
+        "a health check or exec in postgres runs as root",
+        "a health check or exec in postgres runs in the root group",
+    ]
 
 
 @pytest.mark.parametrize(

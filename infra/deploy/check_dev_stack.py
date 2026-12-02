@@ -7,8 +7,10 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   a Compose job, a pre_start init container, use_api_socket, a provider or a volume's driver_opts,
   which Compose 5.8.1 accepts and which could run as root or reach the host, fails, and so does any
   key Compose adds later; the stack uses only Compose's default network, set by its name and
-  addresses alone, and reads nothing from the laptop outside the repository: each bind, read-only,
-  each build's context and each watch rule's path, none of which sets initial_sync;
+  addresses alone, named for the project and set by no service, logs only to Docker's own files,
+  brings in no other Compose file through include or extends, and reads nothing from the laptop
+  outside the repository: each bind, read-only, each build's context and each watch rule's path,
+  none of which sets initial_sync;
 - every published port binds 127.0.0.1, written so rather than through a variable, and no service
   shares a namespace of the host or of another container, runs privileged or with a security
   option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
@@ -46,9 +48,9 @@ With ``--live``, the whole stack then starts in a project of its own, with a ran
 on the host, so it never meets a running ``just dev`` or another check. It first removes what an
 interrupted earlier check left stopped:
 
-- every service turns healthy, no service's main process runs as root or in root's group inside
-  its container, by any of its real, effective, saved and file-system ids, and the migrate step
-  exits 0;
+- every service turns healthy, neither a service's main process nor what it execs, its health
+  check among them, runs as root or in root's group inside its container, by any of its real,
+  effective, saved and file-system ids, and the migrate step exits 0;
 - the PostgreSQL server runs with #250's settings, and every Java connection is ``app``'s, past
   ``DatabaseSessionGuard``;
 - the core's JVM runs in Israel's zone (ADR-088);
@@ -200,8 +202,21 @@ SETTINGS_WITHOUT_VARIABLES = (
     "volumes",
     "build",
     "develop",
+    "image",
+    "logging",
     *HOST_NAMESPACES,
 )
+
+# The logging drivers that keep a container's lines on the laptop: Docker's own files. Any other,
+# such as gelf, syslog or a cloud's, sends them to a server, and a line may carry company or
+# personal data, which stays in Israel (NFR-209).
+LOGGING_DRIVERS_ON_THE_LAPTOP = frozenset({"json-file", "local"})
+DEFAULT_LOGGING_DRIVER = "json-file"
+
+# A top-level include, and a service's extends, which bring in another Compose file, perhaps a
+# remote one, that Compose resolves before the check reads the file.
+COMPOSE_INCLUDE = re.compile(r"^include\s*:", re.MULTILINE)
+COMPOSE_EXTENDS = re.compile(r"^\s+extends\s*:", re.MULTILINE)
 
 # The only volume the stack creates. `just db-reset` runs `down --volumes`, which deletes every
 # named volume the file creates and every anonymous one, so any other service keeps its data in a
@@ -505,6 +520,9 @@ def static_problems(
         *volume_key_problems(resolved),
         *volume_key_problems(written),
         *network_problems(resolved),
+        *network_problems(written),
+        *logging_problems(resolved),
+        *composition_problems(sources.compose_text),
         *bind_problems(resolved),
         *build_location_problems(resolved),
         *watch_problems(resolved),
@@ -584,7 +602,11 @@ def network_problems(configuration: Configuration) -> list[str]:
 
     A network of another driver, an external one or the default's own driver_opts could put a
     service on the host's network, or on the laptop's own through macvlan, where the stand-in
-    session would answer anyone who reaches it (ADR-140 decision 4).
+    session would answer anyone who reaches it (ADR-140 decision 4). The default keeps the
+    project's own name, since Compose joins a network that already exists under the name it is
+    given, and a service sets nothing on it: an alias could answer for postgres, and take the
+    owner's password from migrate. Run on the file as written too, where a name given through a
+    variable shows.
     """
     networks = configuration.get("networks") or {}
     problems = [
@@ -592,12 +614,48 @@ def network_problems(configuration: Configuration) -> list[str]:
         for network in networks
         if network != DEFAULT_NETWORK
     ]
+    default = networks.get(DEFAULT_NETWORK) or {}
     problems += [
         f"the default network sets {key}, which no rule here reads"
-        for key in networks.get(DEFAULT_NETWORK) or {}
+        for key in default
         if key not in DEFAULT_NETWORK_KEYS
     ]
+    project = configuration.get("name")
+    if project is not None and "name" in default and default["name"] != f"{project}_default":
+        problems.append(
+            f"the default network is named {default['name']}, not {project}_default, so it may"
+            " join another project's"
+        )
+    problems += [
+        f"{name} sets {key} on the default network, which no rule here reads"
+        for name, service in configuration["services"].items()
+        for key in ((service.get("networks") or {}).get(DEFAULT_NETWORK) or {})
+    ]
     return problems
+
+
+def logging_problems(configuration: Configuration) -> list[str]:
+    """Each service that logs through a driver that may send its lines off the laptop (NFR-209)."""
+    return [
+        f"{name} logs through the {driver} driver, which may send its lines off the laptop"
+        for name, service in configuration["services"].items()
+        if (driver := (service.get("logging") or {}).get("driver") or DEFAULT_LOGGING_DRIVER)
+        not in LOGGING_DRIVERS_ON_THE_LAPTOP
+    ]
+
+
+def composition_problems(compose_text: str) -> list[str]:
+    """Each way the file brings in another Compose file: a top-level include, or an extends.
+
+    Compose resolves both before the check reads the file, so their keys pass as the file's own,
+    and a remote file can change after CI read it. It reads the text as written, where both still
+    show; a comment that names either is no use of it.
+    """
+    return [
+        f"the file uses Compose {key}, which brings in a file the check never reads as written"
+        for key, pattern in (("include", COMPOSE_INCLUDE), ("extends", COMPOSE_EXTENDS))
+        if pattern.search(compose_text)
+    ]
 
 
 def is_within(path: str, folder: str) -> bool:
@@ -1410,21 +1468,21 @@ def main_process_groups(status_text: str) -> list[str]:
     return [*ids, *added.group("groups").split()]
 
 
-def main_process_problems(name: str, status_text: str) -> list[str]:
-    """Whether a service's main process runs as root, or in root's group, by any of its ids.
+def process_problems(who: str, status_text: str) -> list[str]:
+    """Whether a process runs as root, or in root's group, by any of its ids.
 
     Args:
-        name: the service.
-        status_text: its container's /proc/1/status.
+        who: the process, as a problem names it, such as "core's main process".
+        status_text: its /proc/<pid>/status.
 
     Returns:
         The problems found, none when each user and group id is another's (ADR-019, ADR-156).
     """
     problems = []
     if any(is_root(uid) for uid in main_process_ids(status_text, "Uid")):
-        problems.append(f"{name}'s main process runs as root")
+        problems.append(f"{who} runs as root")
     if any(is_root(group) for group in main_process_groups(status_text)):
-        problems.append(f"{name}'s main process runs in the root group")
+        problems.append(f"{who} runs in the root group")
     return problems
 
 
@@ -1512,13 +1570,13 @@ class LiveStack:
             raise CheckFailedError(f"the stack did not start healthy:\n{self.logs()}")
 
     def check_no_main_process_runs_as_root_or_in_its_group(self) -> None:
-        """Each running service's main process runs neither as root nor in root's group.
+        """Each running service's main process, and what it execs, runs outside root and its group.
 
         Each of its real, effective, saved and file-system ids counts, and each group added to it
         (ADR-019, ADR-156). It reads them inside the container's own namespace, so a daemon that
-        remaps users can't hide root, and only the main process counts: a health check, or a
-        ``docker compose exec``, runs as the image's user, which for postgres stays root; its
-        entrypoint hands only the main process to the postgres user. An image whose user has no line
+        remaps users can't hide root. A health check, or a ``docker compose exec``, runs as the
+        container's user, which an entrypoint that drops only its main process to another user
+        leaves root, so it reads an exec's own ids too (ADR-169). An image whose user has no line
         in its /etc/passwd runs in group 0, which the user alone doesn't show (#311).
         """
         services = parse_json_lines(
@@ -1531,7 +1589,12 @@ class LiveStack:
                 self.command("exec", "-T", name, "cat", "/proc/1/status"),
                 f"reading {name}'s user and groups",
             )
-            problems += main_process_problems(name, status)
+            problems += process_problems(f"{name}'s main process", status)
+            exec_status = self.checked(
+                self.command("exec", "-T", name, "cat", "/proc/self/status"),
+                f"reading what {name}'s health check runs as",
+            )
+            problems += process_problems(f"a health check or exec in {name}", exec_status)
         if problems:
             raise CheckFailedError("; ".join(problems))
 

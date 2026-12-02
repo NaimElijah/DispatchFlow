@@ -50,10 +50,12 @@
 #   or a Compose Watch exec names a numeric non-root `"<uid>:<gid>"` user, since one that names
 #   none runs as its image's, root for postgres, and never runs privileged.
 # - `just infra-check` fails on a key of the file, a service, a build or a volume that no rule
-#   reads, top-level `x-` extension fields aside, on a network beside Compose's default, on a bind
-#   mount, a build context or a watch path outside the repository, on a writable bind, on
-#   initial_sync, and on a user, group, power, namespace or mount set through a variable (ADR-167).
-#   A new key joins check_dev_stack.py's lists with the rule that reads it.
+#   reads, top-level `x-` extension fields aside, on a network beside Compose's default, on one
+#   named past the project or set by a service, on a log driver past Docker's own files, on
+#   include or extends, on a bind mount, a build context or a watch path outside the repository,
+#   on a writable bind, on initial_sync, and on a user, group, power, image, namespace or mount set
+#   through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists with the rule
+#   that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image
@@ -74,9 +76,9 @@ x-logging: &logging
     max-size: 10m
     max-file: "3"
 
-# The services built from our own images hold no Linux capability and can't gain one: each runs as
-# the non-root dispatchflow (ADR-019). postgres keeps the image's own capabilities, which its
-# entrypoint needs to hand its data folder to the postgres user, but gains none either.
+# Every service holds no Linux capability and can't gain one: those built from our own images run
+# as the non-root dispatchflow (ADR-019), tiles as nobody, and postgres as its image's postgres user
+# from the start (ADR-169).
 x-hardening: &hardening
   cap_drop:
     - ALL
@@ -99,8 +101,13 @@ x-core-image: &core-image
 
 services:
   postgres:
+    <<: *hardening
     # TestcontainersConfiguration's tag, so the tests and the stack run the same server.
     image: postgres:18.7
+    # The image's postgres user, 999 in group 999, from the start: started as root, its entrypoint
+    # drops only the server to that user, so its health check, and any exec, would still run as
+    # root (ADR-169). Its data folder is that user's, so it needs no root to hand it over.
+    user: "999:999"
     environment:
       POSTGRES_DB: dispatchflow
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in infra/deploy/.env}
@@ -126,8 +133,6 @@ services:
     ports:
       # A laptop that runs a PostgreSQL of its own on 5432 sets another host port in .env.
       - 127.0.0.1:${DISPATCHFLOW_POSTGRES_HOST_PORT:-5432}:5432
-    security_opt:
-      - no-new-privileges:true
     healthcheck:
       # Over TCP: while the init script runs, the image's temporary server listens on its socket
       # alone, so a socket check could pass before both roles exist and fail the migrate step.
