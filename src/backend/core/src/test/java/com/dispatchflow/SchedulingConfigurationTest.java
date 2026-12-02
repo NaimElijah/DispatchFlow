@@ -30,6 +30,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
+import org.springframework.scheduling.config.Task;
 import org.springframework.scheduling.config.TaskManagementConfigUtils;
 
 class SchedulingConfigurationTest {
@@ -116,10 +117,12 @@ class SchedulingConfigurationTest {
         String job = EventPublicationRetries.class.getName();
 
         registrysRetries()
-                .run(context -> assertThat(scheduledEvery(context))
+                .run(context -> assertThat(scheduled(context))
                         .isEqualTo(Map.of(
-                                job + ".resubmitFailed", Duration.ofMinutes(1),
-                                job + ".purgeCompleted", Duration.ofHours(1))));
+                                job + ".resubmitFailed",
+                                        new Schedule("fixed delay", Duration.ZERO, Duration.ofMinutes(1)),
+                                job + ".purgeCompleted",
+                                        new Schedule("fixed delay", Duration.ZERO, Duration.ofHours(1)))));
     }
 
     @Test
@@ -149,15 +152,22 @@ class SchedulingConfigurationTest {
                 .withBean(EventPublicationRetries.class);
     }
 
+    /** How a task is scheduled: its kind, the wait before its first run, and the time between runs. */
+    record Schedule(String kind, Duration first, Duration every) {}
+
     /**
-     * Each scheduled task, named as Spring names a scheduled method, by its class and method, and the
-     * delay between its runs.
+     * Each scheduled task, named as Spring names a scheduled method, by its class and method, with
+     * its schedule. A task that isn't a fixed delay is told apart by its kind, not by a failed cast.
      */
-    private static Map<String, Duration> scheduledEvery(AssertableApplicationContext context) {
+    private static Map<String, Schedule> scheduled(AssertableApplicationContext context) {
         return context.getBean(ScheduledTaskHolder.class).getScheduledTasks().stream()
                 .map(ScheduledTask::getTask)
-                .map(FixedDelayTask.class::cast)
-                .collect(Collectors.toMap(FixedDelayTask::toString, FixedDelayTask::getIntervalDuration));
+                .collect(Collectors.toMap(
+                        Task::toString,
+                        task -> task instanceof FixedDelayTask delay
+                                ? new Schedule(
+                                        "fixed delay", delay.getInitialDelayDuration(), delay.getIntervalDuration())
+                                : new Schedule(task.getClass().getSimpleName(), Duration.ZERO, Duration.ZERO)));
     }
 
     /** A registry with no incomplete publication, which the scheduler may call as it starts. */

@@ -73,6 +73,13 @@ class EventPublicationRegistryIT {
     /** V13's one constraint beyond Modulith's schema, which the comparison leaves out. */
     private static final String OUR_CHECK = "event_publication_event_type_ours";
 
+    /**
+     * That constraint as PostgreSQL writes it back. It decides which classes the registry may build
+     * from a stored row, so the test pins it rather than leaving it to the comparison it is left out
+     * of.
+     */
+    private static final String OUR_CHECK_DEFINITION = "CHECK ((event_type ~~ 'com.dispatchflow.%'::text))";
+
     /** The logger of the interceptor that logs a failing listener's exception message. */
     private static final String COMPLETION_LOGGER =
             "org.springframework.modulith.events.support.CompletionRegisteringAdvisor$CompletionRegisteringMethodInterceptor";
@@ -217,6 +224,7 @@ class EventPublicationRegistryIT {
         }
 
         assertThat(shapeOfTheRegistry()).isNotEmpty().isEqualTo(reference);
+        assertThat(definitionOfOurCheck()).isEqualTo(OUR_CHECK_DEFINITION);
     }
 
     @Test
@@ -259,7 +267,19 @@ class EventPublicationRegistryIT {
                 > 0;
     }
 
-    /** The registry table's columns, CHECK constraints and indexes in the schema V13 made. */
+    /** V13's own CHECK, as PostgreSQL writes it back. */
+    private String definitionOfOurCheck() throws SQLException {
+        try (Connection connection = ownerDataSource.getConnection();
+                PreparedStatement check = connection.prepareStatement(
+                        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ?")) {
+            check.setString(1, OUR_CHECK);
+            try (ResultSet rows = check.executeQuery()) {
+                return rows.next() ? rows.getString(1) : "no such constraint";
+            }
+        }
+    }
+
+    /** The registry table's columns, constraints and indexes in the schema V13 made. */
     private List<String> shapeOfTheRegistry() throws SQLException {
         try (Connection connection = ownerDataSource.getConnection()) {
             return shapeOf(connection, "events");
@@ -267,22 +287,28 @@ class EventPublicationRegistryIT {
     }
 
     /**
-     * A table's shape, schema-free: each column's name, type, nullability and default in order, each
-     * CHECK constraint but V13's own by its name and definition, then each index's definition with
-     * the schema's name taken out.
+     * A table's shape, schema-free: each column's name, type, precision, length, collation,
+     * nullability and default in order, each constraint but V13's own CHECK and the NOT NULLs the
+     * columns already show, by its name and definition, then each index's definition with the
+     * schema's name taken out.
      */
     private static List<String> shapeOf(Connection connection, String schema) throws SQLException {
         List<String> shape = new ArrayList<>();
         try (PreparedStatement columns = connection.prepareStatement("""
-                SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
+                SELECT column_name, data_type, datetime_precision, character_maximum_length, collation_name,
+                    is_nullable, column_default
+                FROM information_schema.columns
                 WHERE table_schema = ? AND table_name = 'event_publication'
                 ORDER BY ordinal_position
                 """)) {
             columns.setString(1, schema);
             try (ResultSet rows = columns.executeQuery()) {
                 while (rows.next()) {
-                    shape.add(String.join(
-                            " ", rows.getString(1), rows.getString(2), rows.getString(3), rows.getString(4)));
+                    List<String> column = new ArrayList<>();
+                    for (int index = 1; index <= rows.getMetaData().getColumnCount(); index++) {
+                        column.add(rows.getString(index));
+                    }
+                    shape.add(String.join(" ", column));
                 }
             }
         }
@@ -290,7 +316,7 @@ class EventPublicationRegistryIT {
                 SELECT c.conname, pg_get_constraintdef(c.oid) FROM pg_constraint c
                 JOIN pg_class t ON t.oid = c.conrelid
                 JOIN pg_namespace n ON n.oid = t.relnamespace
-                WHERE n.nspname = ? AND t.relname = 'event_publication' AND c.contype = 'c'
+                WHERE n.nspname = ? AND t.relname = 'event_publication' AND c.contype <> 'n'
                   AND c.conname <> ?
                 ORDER BY c.conname
                 """)) {
