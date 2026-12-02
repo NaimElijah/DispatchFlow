@@ -770,14 +770,17 @@ it has a schema of its own, which `spring.modulith.events.jdbc.schema` names.
   schema, so they follow its conventions: `status` and `completion_attempts` may be null, nothing
   checks `status`'s values, and there is no `version`. Modulith's own schema initialization is off,
   so `V13` is the table's only source.
+- `event_publication_event_type_ours`, the one constraint beyond Modulith's schema: `event_type`
+  names one of the core's classes, since the registry deserializes a stored event into it.
 - A hash index on `serialized_event` serves completing a publication by its event, and one on
   `completion_date` the purge.
 - `app` may read, insert, update and delete it (`V13`): the registry writes each state change, and
   the kernel's `EventPublicationRetries` deletes the completed publications older than 7 days. It
   resubmits each failed one every minute, at most 5 times; at startup Modulith delivers every
-  incomplete one again.
-- An event carries only IDs, kernel values, enums, instants and numbers ([ADR-064][ADR-064]), so
-  the table holds no personal data.
+  incomplete one again but one left mid-resubmission.
+- Every event the core publishes today is a `DomainEvent`, whose fields `DomainShapeRules` holds to
+  IDs, kernel values that aren't personal, enums, instants and numbers ([ADR-064][ADR-064]), so the
+  table holds no personal data.
 
 ## Where the stored state is tested
 
@@ -807,8 +810,8 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 
 [ADR-041]: ../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md
 [ADR-057]: ../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
-[ADR-064]: ../ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
 [ADR-061]: ../ADRs/ADR-061-capacity-is-weight-and-volume.md
+[ADR-064]: ../ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
 [ADR-075]: ../ADRs/ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md
 [ADR-088]: ../ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-108]: ../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md

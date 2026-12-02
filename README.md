@@ -178,8 +178,8 @@ flowchart LR
   its solve, which its one controller serves
   ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md); the conventions are in
   [ADR-120](docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)), and its built adapters store each module's aggregates in its own PostgreSQL schema
-  ([data model](docs/architecture/data-model.md)), and the kernel's give the clock, new IDs and
-  the error bodies; its other adapter packages are declared, empty
+  ([data model](docs/architecture/data-model.md)), and the kernel's give the clock, new IDs,
+  the error bodies and the event registry's retry job; its other adapter packages are declared, empty
   ([ADR-130](docs/ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). A folder that passes
   20 files splits wherever four of its files can move, a domain by aggregate
   ([ADR-118](docs/ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),

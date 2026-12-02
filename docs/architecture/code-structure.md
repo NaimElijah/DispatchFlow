@@ -237,7 +237,8 @@ src/backend/core/
                                    messaging, V7 orders, V8 planning and V9 reporting; V10 refuses
                                    a negative list position on every list table; V11 grants app
                                    what each adapter runs; V12 adds the audit purge and its
-                                   cutoff (data-model.md)
+                                   cutoff; V13 creates the events schema and Spring Modulith's
+                                   event publication table (data-model.md, ADR-166)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -665,7 +666,8 @@ These follow from
 Four sets of rules are checked automatically today:
 - the PyVRP rule;
 - in `core`, the domain's purity rules, the shape rules, the package rules, the application
-  rules, the JPA mapping rules and the transaction rules;
+  rules, the JPA mapping rules, the transaction rules and Spring Modulith's module check
+  (`ModularityTest`);
 - in `optimizer`, the import-linter contracts in `pyproject.toml`: the domain imports no framework,
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,

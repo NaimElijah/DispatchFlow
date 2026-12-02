@@ -24,9 +24,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-032](ADR-032-leave-at-door-windows-are-preferences.md) | A leave-at-door order's time window is a preference, priced into the objective | Accepted; extended by ADR-048; amended by ADR-100 |
 | [ADR-035](ADR-035-both-apps-serve-every-role.md) | Both apps serve Admins, Dispatchers and Drivers | Accepted; extended by ADR-076 and ADR-083; amended by ADR-037, ADR-039 and ADR-123 |
 | [ADR-036](ADR-036-one-account-per-person-signed-in-by-email.md) | Each person has one account, signed in with their email, holding one or more roles | Accepted; extended by ADR-069; amended by ADR-045 |
-| [ADR-040](ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) | The core is a Spring Modulith monolith with one module per bounded context, checked in CI | Accepted; extended by ADR-097, ADR-118, ADR-120, ADR-130, ADR-140 and ADR-166; amended by ADR-126 |
+| [ADR-040](ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) | The core is a Spring Modulith monolith with one module per bounded context, checked in CI | Accepted; extended by ADR-097, ADR-118, ADR-120, ADR-130, ADR-140 and ADR-166; amended by ADR-126 and ADR-166 |
 | [ADR-118](ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md) | A domain package above 30 files splits into one package per aggregate, over a root that holds the module's error | Accepted; extended by ADR-166; amended by ADR-120 and ADR-125 |
-| [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129, ADR-130 and ADR-166 |
+| [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129 and ADR-130; amended by ADR-166 |
 | [ADR-097](ADR-097-the-shared-kernel-holds-the-domains-building-blocks.md) | The shared kernel also holds the building blocks every module's domain uses | Accepted; extended by ADR-106, ADR-111 and ADR-128; amended by ADR-126 |
 | [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111 |
 | [ADR-111](ADR-111-attempt-is-a-shared-kernel-value-and-names-and-addresses-drop-invisible-fillers.md) | Attempt is a shared-kernel value, and names and addresses drop invisible fillers | Accepted |
@@ -437,10 +437,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > module's `api`, `spi` and `events` are named interfaces, and each module lists what it may use, a
 > list a test derives from `ApplicationRules`' graph. The kernel exposes its packages by named
 > interfaces, as ADR-120 decided; the generated `api` and `model` packages get hand-written
-> `package-info` files, which amends ADR-160, and the kernel stays flat, which answers ADR-118's and
-> ADR-125's wait. The event registry lives in its own `events` schema from `V13`; Modulith
+> `package-info` files, which amends ADR-160, and the kernel stays flat, which amends ADR-125 and
+> answers ADR-118's wait. The event registry lives in its own `events` schema from `V13`; Modulith
 > republishes at restart, a 2-minute staleness limit marks a stalled publication failed, and a
 > kernel job in `adapter/in/schedule` resubmits each failed one every minute, at most 5 times, and
 > purges completed ones after 7 days (ADR-064, ADR-130). Moments stays out, so scheduling keeps its
-> gate, and event tests take a `Scenario` in the shared integration context.
+> gate, and event tests take a `Scenario` in the shared integration context rather than booting a
+> module alone, which amends ADR-040. Each registry listener names a stable ID, so a rename can't
+> strand its publications.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

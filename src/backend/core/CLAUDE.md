@@ -96,7 +96,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
     none is `final`. Review checks `readOnly` (no change, a `Change`'s reads) and each refusal's
     record: a race's is the wrapper's, unless the use case answers the race itself.
   - `@Retryable` and `@ConcurrencyLimit` sit on the adapter that makes the outside call, where a
-    retry is safe. A listener is `@Async` and idempotent, each retry a fresh transaction. A job is
+    retry is safe. A listener is `@Async` and idempotent, each retry a fresh transaction, and names
+    the stable `id` the registry stores (`TransactionRules` 11; renames need migrations). A job is
     `@Scheduled` (`SchedulingConfiguration`, no `@Enable*`), or at startup an `ApplicationRunner`.
 - Every handler under `/api` is checked in `web.security`'s interceptor once it is chosen, before
   the body is validated: no principal answers 401 `ACCESS_TOKEN_REFUSED`, and #171 adds the role
@@ -141,9 +142,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   - A refusal test asserts through `DomainAssertions.assertRefused` (or `assertAllRefused`): a
     `@Test` or `@ParameterizedTest` ending in `_Then<ErrorName>`, under its error's package.
   - Application tests run each use case against in-memory fakes of its ports.
-  - An event test is an `*IT` taking a `Scenario`, which `@IntegrationTest` enables; never
-    `@ApplicationModuleTest`, which starts a context and a container per module ([ADR-166]). Publish
-    each event twice: a second delivery changes nothing. Wait through `Scenario`, never `sleep`.
+  - An event test is an `*IT` taking a `Scenario`, not `@ApplicationModuleTest` ([ADR-166]). Publish
+    each event twice (a second delivery changes nothing); wait through `Scenario`, never `sleep`.
   - Permission tests come from the contract's `x-capability` and the permission matrix ([NFR-176]).
   - A test sits in the package of the type it tests, and one that covers several packages' values
     sits in the module's root. A helper that several test packages use is public.
