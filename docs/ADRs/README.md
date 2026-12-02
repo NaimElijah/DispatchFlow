@@ -51,7 +51,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-148](ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md) | The stand-in serves only its own origin, every unsigned call under `/api/v1` answers 401, and the guard outlives the session | Accepted; extended by ADR-160 |
 | [ADR-149](ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md) | The use case records its refusal after the rollback, and the audit purge counts its year back from now | Accepted; extended and amended by ADR-150 |
 | [ADR-150](ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md) | One Audit helper records the refusals a use case sees, and the contract's handler records a changing call it refuses | Accepted |
-| [ADR-164](ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md) | Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text | Accepted |
+| [ADR-164](ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md) | Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text | Accepted; amended by ADR-165 |
+| [ADR-165](ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md) | Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names | Accepted |
 | [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140 and ADR-161; amended by ADR-123, ADR-153 and ADR-160 |
 | [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
@@ -155,7 +156,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-033](ADR-033-sync-with-dev-reviews-the-merge-on-sonnet.md) | `/sync-with-dev` reviews a merge with df-code-reviewer on Sonnet, and fixes what it finds | Accepted; amended by ADR-122 |
 | [ADR-034](ADR-034-ask-before-merging-changes-to-the-assistant-setup.md) | Both team skills ask before merging a `dev` change to the assistant's setup | Accepted |
 | [ADR-122](ADR-122-the-finish-skill-runs-no-agent-review.md) | The finish skill runs no agent review, and keeps its check for secrets | Accepted |
-| [ADR-093](ADR-093-the-implementation-plan-is-retired-and-a-roadmap-holds-the-dates.md) | The implementation plan is retired, and a roadmap holds the dates | Accepted |
+| [ADR-093](ADR-093-the-implementation-plan-is-retired-and-a-roadmap-holds-the-dates.md) | The implementation plan is retired, and a roadmap holds the dates | Accepted; amended by ADR-164 |
 | [ADR-080](ADR-080-team-accounts-stand-in-when-there-is-no-company.md) | The team's own accounts stand in when there is no company | Accepted |
 | **Deployment** | | |
 | [ADR-019](ADR-019-container-images-run-as-non-root.md) | Each service ships as a container image that runs as a non-root user | Accepted; amended by ADR-047 |
@@ -417,4 +418,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > clears the trace ID when a request starts, so uvicorn's line for a crashed request keeps it.
 > `just core-run` and `just optimizer-run` show text and write JSON to `logs/`, and the reloader's
 > own lines stay text in development.
+>
+> ADR-165, on 2026-12-02, closes the gaps a review found after ADR-164 merged. A line the
+> optimizer can't write is replaced by one holding no field's value, instead of the standard
+> library's report of every field on stderr; NaN and infinity are written as text in both
+> services; `DISPATCHFLOW_LOG_LEVEL` reaches uvicorn's loggers; a Python warning becomes a log line
+> naming its category and place, never its text; a validation error writes `*` for a client's
+> unknown key. The scrubber gains the names the core's code gives personal values, and its claim is
+> narrowed: no setting removes it, but a text console or a logging configuration of one's own goes
+> around it. It records that ADR-164 amended ADR-093's log converter.
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

@@ -1,6 +1,6 @@
 # ADR-093: The implementation plan is retired, and a roadmap holds the dates
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-164
 - **Date:** 2026-11-14
 
 ## Context
