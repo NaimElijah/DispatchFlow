@@ -197,6 +197,8 @@ src/backend/core/
       UnexpectedErrorHandler.java  answers an unhandled exception with a 500 problem body
       ErrorEndpoint.java           the last resort: answers as a problem an error no handler
                                    answered, or that a servlet filter raised
+      ValueFreeException.java      stands in for an exception on a log line: every type and
+                                   stack frame of its chain, no message (ADR-170)
       WebCodes.java                the codes web answers of its own, 401 ACCESS_TOKEN_REFUSED
                                    among them
       ClientApiPaths.java          serves a class that implements a generated interface under
