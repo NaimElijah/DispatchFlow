@@ -39,8 +39,9 @@ import org.jspecify.annotations.NullMarked;
 /**
  * The application layer's rules (TS §2.2, TS §4, DL §2.1, DL §2.3, ADR-120), the adapters' (TS
  * §2.1, ADR-130), {@code web}'s (rules 13 and 14, ADR-140), the modules' configurations' (rule
- * 15, ADR-140 decision 10), the handlers' (rule 16, ADR-142) and the generated client API's (rule
- * 22, ADR-140 decision 2), built for a root package as {@link
+ * 15, ADR-140 decision 10), the handlers' (rule 16, ADR-142), the generated client API's (rule
+ * 22, ADR-140 decision 2) and every layer's reach into another module's {@code spi} (rule 23,
+ * ADR-168), built for a root package as {@link
  * DomainPurityRules} is. {@code com.dispatchflow} checks production code; {@code
  * com.dispatchflow.archfixture.zeta} checks the fixtures that prove each rule fires.
  *
@@ -379,7 +380,9 @@ final class ApplicationRules {
      * "m :: spi"} opens the whole named interface, and rule 1 reads only the application layer, so
      * without this rule a Planning adapter could hold Orders' {@code StopProgress}, which Liveops
      * implements, and call into Liveops against DL §2.1's arrows (ADR-168). The kernel and {@code
-     * web} implement no {@code spi}, so they may use none.
+     * web} implement no {@code spi}, so they may use none. It overlaps rule 1 in the application
+     * layer and rule 13 in {@code web} on purpose: one predicate holds every layer, and a breach
+     * there fails both.
      */
     static ArchRule spisReachOnlyTheModulesTheirArrowsName(String root) {
         return spisReachOnlyTheModulesTheirArrowsName(root, SPI_IMPLEMENTERS);
@@ -403,7 +406,7 @@ final class ApplicationRules {
                                         target,
                                         topLevelPackage(root, item).orElseThrow(),
                                         implementers)))
-                .because("DL §2.3 rule 4 and ADR-168: an spi interface is open only to the module its dashed"
+                .because("DL §2.1 and ADR-168: an spi interface is open only to the module its dashed"
                         + " arrow names to implement it, from each of that module's layers");
     }
 
@@ -1655,10 +1658,6 @@ final class ApplicationRules {
     }
 
     /**
-     * Whether a package, by its segments below the root, is in, or below, a top-level package's
-     * {@code application.api} or {@code events}.
-     */
-    /**
      * Whether {@code target} sits in, or below, the {@code application.spi} of a top-level package
      * other than {@code item}'s.
      */
@@ -1670,6 +1669,10 @@ final class ApplicationRules {
                 && !topLevelPackage(root, item).equals(Optional.of(segments[0]));
     }
 
+    /**
+     * Whether a package, by its segments below the root, is in, or below, a top-level package's
+     * {@code application.api} or {@code events}.
+     */
     private static boolean isInAnApiOrEvents(String[] segments) {
         return (segments.length >= 2 && segments[1].equals(EVENTS))
                 || (segments.length >= 3 && segments[1].equals(APPLICATION) && segments[2].equals(API));

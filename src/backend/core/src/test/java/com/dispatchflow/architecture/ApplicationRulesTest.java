@@ -444,6 +444,12 @@ class ApplicationRulesTest {
     }
 
     @Test
+    void GivenTheSpisOwnerUsingItsOwnSpi_WhenRule23Evaluates_ThenNothingIsFlagged() {
+        assertThat(violators(rule23(), FixtureClasses.only(UsageImplementedAtHomeService.class)))
+                .isEmpty();
+    }
+
+    @Test
     void GivenAMapNamingTheAdaptersModuleForThatInterface_WhenRule23Evaluates_ThenItsUseIsAllowed() {
         Map<String, String> upperImplements = Map.of("lower.application.spi.PeerUsage", "upper");
 
