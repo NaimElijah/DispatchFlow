@@ -149,7 +149,7 @@ def test_given_a_level_when_a_line_is_logged_then_it_carries_the_cores_ecs_field
         ("DEBUG", logging.DEBUG, True),
     ],
 )
-def test_given_a_level_when_uvicorns_logger_writes_then_the_level_decides_if_it_is_written(
+def test_given_a_level_when_uvicorns_logger_writes_then_only_lines_at_or_above_it_are_written(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     setting: str,
@@ -831,7 +831,7 @@ def test_given_a_format_the_service_doesnt_know_when_it_starts_then_it_fails(
 def test_given_an_empty_setting_when_the_settings_load_then_it_reads_as_unset(
     monkeypatch: pytest.MonkeyPatch, setting: str
 ) -> None:
-    # Compose's ${KEY:-} passes an empty value for a key nobody set.
+    # A variable set to nothing, as KEY= in a shell or a Compose file sets it.
     monkeypatch.setenv(setting, "")
 
     settings = LogSettings()

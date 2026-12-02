@@ -17,7 +17,7 @@ class LogSettings(BaseSettings):
     No ``env_file`` is set, so a ``.env`` file is never read.
     """
 
-    # An empty value reads as unset, as Compose's ${KEY:-} passes one for a key nobody set.
+    # An empty value reads as unset, as when KEY= in a shell or a Compose file clears a setting.
     model_config = SettingsConfigDict(
         env_prefix="DISPATCHFLOW_LOG_", env_ignore_empty=True, frozen=True
     )
