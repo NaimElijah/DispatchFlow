@@ -63,7 +63,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * and where each failed (a cut pointer, a parameter, the whole request, or for a key the client typed,
  * the object holding it), the first {@link Problems#MAX_ITEMS} of them and their count; a 503 at
  * WARN; a 401, 404, 405, 406 or 415 at INFO; and a 500 at ERROR. A refusal's line never carries a
- * value, a key the client typed or the exception's message.
+ * value, a key the client typed or the exception's message. A 500's line carries the exception as
+ * a {@link ValueFreeException}, each type and frame of its chain and no message, since Spring's
+ * messages quote what they failed on; Spring's own line for a response already committed is given
+ * that stand-in too (NFR-19, ADR-170).
  *
  * <p>A changing call it refuses before its handler runs leaves one refused audit record, with the
  * answer's code and no records, written once every transaction of the call has ended (NFR-23,
@@ -96,7 +99,6 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     private static final String KEY_WITHIN = "a key within ";
     private static final String THE_BODY = "the body";
     private static final char POINTER_STEP = '/';
-    private static final String PARAMETERS_REFUSED = "Tomcat refused the request's parameters";
 
     private final AuditLog auditLog;
     private final Clock clock;
@@ -131,9 +133,9 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
      * Tomcat's own 413 answers 413, and every other code answers 400 for the whole request. One
      * thrown outside Spring MVC, as by a servlet filter, reaches {@code TraceIdFilter} instead.
      *
-     * <p>Its message quotes the parameter's name and value, so Spring is given a stand-in of the
-     * same type with a message of its own: Spring's line for a response already committed quotes
-     * the exception it is given, and the refusal's own line names only the type.
+     * <p>Its message quotes the parameter's name and value. The refusal's line names only its type,
+     * and Spring's line for a response already committed is given a stand-in, as every exception
+     * here is ({@link #handleExceptionInternal}).
      */
     @ExceptionHandler(InvalidParameterException.class)
     @Nullable
@@ -141,9 +143,7 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         HttpStatus status = unreadable.getErrorCode() == HttpStatus.CONTENT_TOO_LARGE.value()
                 ? HttpStatus.CONTENT_TOO_LARGE
                 : HttpStatus.BAD_REQUEST;
-        InvalidParameterException valueFree =
-                new InvalidParameterException(PARAMETERS_REFUSED, unreadable.getErrorCode());
-        return handleExceptionInternal(valueFree, null, new HttpHeaders(), status, request);
+        return handleExceptionInternal(unreadable, null, new HttpHeaders(), status, request);
     }
 
     /** Answers a multipart body that can't be parsed; one over its limits answers 413 instead. */
@@ -159,19 +159,25 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
      * whatever status Spring chose, and a status the contract doesn't list answers 500. A changing
      * call refused before its handler starts first leaves its refused audit record, and answers 500
      * when that write fails, as the class Javadoc says.
+     *
+     * <p>Spring is handed the exception's {@link ValueFreeException}: given a body, its base handler
+     * reads the exception only to write its line for a response already committed, which quotes it
+     * whole (ADR-170).
      */
     @Override
     protected @Nullable ResponseEntity<Object> handleExceptionInternal(
             Exception thrown, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         HttpStatusCode chosen = ContractBreaks.isBodyTooLarge(thrown) ? HttpStatus.CONTENT_TOO_LARGE : status;
         Optional<String> listed = WebCodes.forStatus(chosen.value());
+        ValueFreeException valueFree = ValueFreeException.of(thrown);
         if (listed.isEmpty()) {
             log.atError()
                     .addKeyValue(STATUS, chosen.value())
-                    .setCause(thrown)
+                    .addKeyValue(EXCEPTION, thrown.getClass().getSimpleName())
+                    .setCause(valueFree)
                     .log("Spring MVC chose a status the contract doesn't list");
             return super.handleExceptionInternal(
-                    thrown,
+                    valueFree,
                     Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR),
                     headers,
                     HttpStatus.INTERNAL_SERVER_ERROR,
@@ -190,7 +196,7 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
                     .setCause(failed)
                     .log("The refused audit record of a call that breaks the contract couldn't be written");
             return super.handleExceptionInternal(
-                    thrown,
+                    valueFree,
                     Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR),
                     new HttpHeaders(),
                     HttpStatus.INTERNAL_SERVER_ERROR,
@@ -199,8 +205,8 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         boolean invalid = chosen.value() == HttpStatus.BAD_REQUEST.value();
         List<ProblemItem> items = invalid ? itemsOf(thrown) : List.of();
         ProblemDetail problem = invalid ? Problems.invalidRequest(items) : Problems.of(chosen, code);
-        log(thrown, chosen, code, items);
-        return super.handleExceptionInternal(thrown, problem, withHeadersOf(headers, chosen), chosen, request);
+        log(thrown, valueFree, chosen, code, items);
+        return super.handleExceptionInternal(valueFree, problem, withHeadersOf(headers, chosen), chosen, request);
     }
 
     /**
@@ -264,12 +270,21 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         return answered;
     }
 
-    private static void log(Exception thrown, HttpStatusCode status, String code, List<ProblemItem> items) {
+    private static void log(
+            Exception thrown,
+            ValueFreeException valueFree,
+            HttpStatusCode status,
+            String code,
+            List<ProblemItem> items) {
         int value = status.value();
         if (value == HttpStatus.SERVICE_UNAVAILABLE.value()) {
             log.atWarn().addKeyValue(CODE, code).log("An asynchronous request timed out");
         } else if (status.is5xxServerError()) {
-            log.error("Spring MVC failed while serving a request", thrown);
+            log.atError()
+                    .addKeyValue(STATUS, value)
+                    .addKeyValue(EXCEPTION, thrown.getClass().getSimpleName())
+                    .setCause(valueFree)
+                    .log("Spring MVC failed while serving a request");
         } else if (value == HttpStatus.BAD_REQUEST.value() || value == HttpStatus.CONTENT_TOO_LARGE.value()) {
             log.atWarn()
                     .addKeyValue(STATUS, value)

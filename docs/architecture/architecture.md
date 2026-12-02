@@ -601,7 +601,11 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   a servlet filter raises, reaches `ErrorEndpoint`, which implements Spring Boot's `ErrorController`
   so that `BasicErrorController` backs off. It answers the status Tomcat dispatched, with a code
   from `WebCodes`; it logs a listed 5xx at ERROR, a listed 4xx at INFO with its status alone, and a
-  status the contract doesn't list at ERROR, answered 500 (ADR-142, decision 5). Its `instance` is
+  status the contract doesn't list at ERROR, answered 500 (ADR-142, decision 5). Its ERROR lines,
+  and `ContractErrorHandler`'s, carry the exception as a `ValueFreeException`, which keeps every
+  type and stack frame of its chain and drops every message, since Spring MVC's messages quote what
+  they failed on; Spring's own line for a response already committed is given it too
+  ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)). Its `instance` is
   the failed request's raw path, quoted by `Problems.at` where `java.net.URI` would refuse it.
   `TraceIdFilter` catches an exception that escapes every handler, on a request or async dispatch,
   and asks Tomcat for the error dispatch with `sendError(500)`, the exception in
