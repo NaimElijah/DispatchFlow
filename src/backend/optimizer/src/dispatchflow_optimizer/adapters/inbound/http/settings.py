@@ -17,7 +17,10 @@ class LogSettings(BaseSettings):
     No ``env_file`` is set, so a ``.env`` file is never read.
     """
 
-    model_config = SettingsConfigDict(env_prefix="DISPATCHFLOW_LOG_", frozen=True)
+    # An empty value reads as unset, as Compose's ${KEY:-} passes one for a key nobody set.
+    model_config = SettingsConfigDict(
+        env_prefix="DISPATCHFLOW_LOG_", env_ignore_empty=True, frozen=True
+    )
 
     format: LogFormat = LogFormat.JSON
     """The console's format."""

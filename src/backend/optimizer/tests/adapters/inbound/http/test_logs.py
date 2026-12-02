@@ -676,6 +676,20 @@ def test_given_a_format_the_service_doesnt_know_when_it_starts_then_it_fails(
         create_app()
 
 
+@pytest.mark.parametrize(
+    "setting", ["DISPATCHFLOW_LOG_FORMAT", "DISPATCHFLOW_LOG_FILE", "DISPATCHFLOW_LOG_LEVEL"]
+)
+def test_given_an_empty_setting_when_the_settings_load_then_it_reads_as_unset(
+    monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    # Compose's ${KEY:-} passes an empty value for a key nobody set.
+    monkeypatch.setenv(setting, "")
+
+    settings = LogSettings()
+
+    assert (settings.format, settings.file, settings.level) == (LogFormat.JSON, None, LogLevel.INFO)
+
+
 def test_given_a_dotenv_file_in_the_working_directory_when_the_settings_load_then_it_is_ignored(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

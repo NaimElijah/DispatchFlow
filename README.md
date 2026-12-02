@@ -295,8 +295,8 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `SPRING_DATASOURCE_USERNAME` | Database user: `app` for the core, `dispatchflow_owner` for `migrate` | none | Yes |
 | `SPRING_DATASOURCE_PASSWORD` | That user's password | none | Yes |
 
-The optimizer reads three optional variables, all about its logs; `just optimizer-run` sets the
-first two:
+The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
+and `just optimizer-run` sets the first two:
 
 | Variable | Purpose | Default | Required |
 |---|---|---|---|
