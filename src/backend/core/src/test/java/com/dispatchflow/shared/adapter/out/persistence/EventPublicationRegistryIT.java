@@ -70,6 +70,8 @@ class EventPublicationRegistryIT {
 
     /** A throwaway schema the bundled script is run in, and dropped, for the comparison. */
     private static final String REFERENCE_SCHEMA = "modulith_reference";
+    /** V13's one constraint beyond Modulith's schema, which the comparison leaves out. */
+    private static final String OUR_CHECK = "event_publication_event_type_ours";
 
     /** The logger of the interceptor that logs a failing listener's exception message. */
     private static final String COMPLETION_LOGGER =
@@ -190,10 +192,11 @@ class EventPublicationRegistryIT {
     /**
      * V13 copies the schema the pinned Modulith starter ships, so a Modulith version whose schema
      * changed fails here and needs a migration of its own. The bundled script runs in a throwaway
-     * schema, and its table's columns and indexes are compared with V13's.
+     * schema, and its table's columns with their defaults, its CHECK constraints and its indexes are
+     * compared with V13's, V13's own CHECK aside.
      */
     @Test
-    void GivenModulithsBundledSchema_WhenComparedWithV13_ThenTheirColumnsAndIndexesAgree()
+    void GivenModulithsBundledSchema_WhenComparedWithV13_ThenTheirColumnsChecksAndIndexesAgree()
             throws IOException, SQLException {
         String bundled = new ClassPathResource(BUNDLED_SCHEMA).getContentAsString(StandardCharsets.UTF_8);
         List<String> reference;
@@ -227,7 +230,7 @@ class EventPublicationRegistryIT {
                                 """).param("id", key(104)).update())
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .rootCause()
-                .hasMessageContaining("event_publication_event_type_ours");
+                .hasMessageContaining(OUR_CHECK);
     }
 
     @Test
@@ -257,7 +260,7 @@ class EventPublicationRegistryIT {
                 > 0;
     }
 
-    /** The registry table's columns and indexes in the schema V13 made. */
+    /** The registry table's columns, CHECK constraints and indexes in the schema V13 made. */
     private List<String> shapeOfTheRegistry() throws SQLException {
         try (Connection connection = ownerDataSource.getConnection()) {
             return shapeOf(connection, "events");
@@ -265,20 +268,38 @@ class EventPublicationRegistryIT {
     }
 
     /**
-     * A table's shape, schema-free: each column's name, type and nullability in order, then each
-     * index's definition with the schema's name taken out.
+     * A table's shape, schema-free: each column's name, type, nullability and default in order, each
+     * CHECK constraint but V13's own by its name and definition, then each index's definition with
+     * the schema's name taken out.
      */
     private static List<String> shapeOf(Connection connection, String schema) throws SQLException {
         List<String> shape = new ArrayList<>();
         try (PreparedStatement columns = connection.prepareStatement("""
-                SELECT column_name, data_type, is_nullable FROM information_schema.columns
+                SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
                 WHERE table_schema = ? AND table_name = 'event_publication'
                 ORDER BY ordinal_position
                 """)) {
             columns.setString(1, schema);
             try (ResultSet rows = columns.executeQuery()) {
                 while (rows.next()) {
-                    shape.add(rows.getString(1) + " " + rows.getString(2) + " " + rows.getString(3));
+                    shape.add(String.join(
+                            " ", rows.getString(1), rows.getString(2), rows.getString(3), rows.getString(4)));
+                }
+            }
+        }
+        try (PreparedStatement checks = connection.prepareStatement("""
+                SELECT c.conname, pg_get_constraintdef(c.oid) FROM pg_constraint c
+                JOIN pg_class t ON t.oid = c.conrelid
+                JOIN pg_namespace n ON n.oid = t.relnamespace
+                WHERE n.nspname = ? AND t.relname = 'event_publication' AND c.contype = 'c'
+                  AND c.conname <> ?
+                ORDER BY c.conname
+                """)) {
+            checks.setString(1, schema);
+            checks.setString(2, OUR_CHECK);
+            try (ResultSet rows = checks.executeQuery()) {
+                while (rows.next()) {
+                    shape.add(rows.getString(1) + " " + rows.getString(2));
                 }
             }
         }
