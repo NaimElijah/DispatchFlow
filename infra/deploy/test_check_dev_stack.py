@@ -593,11 +593,11 @@ NO_NUMERIC_GROUP = (
 IN_THE_ROOT_GROUP = "osrm is under a profile but runs in the root group"
 
 
-def adds_by_name(group: str) -> str:
-    """The problem named for a group a profiled service adds by name."""
+def adds_no_number(group: str) -> str:
+    """The problem named for a group a profiled service adds that isn't a number."""
     return (
-        f"osrm is under a profile but adds the group {group} by name, which may be the root group"
-        " inside its image"
+        f"osrm is under a profile but adds the group {group}, which isn't a number, so it may be"
+        " the root group inside its image"
     )
 
 
@@ -626,7 +626,8 @@ def test_given_a_profiled_service_with_no_numeric_non_root_user_when_checked_the
 
 
 def test_given_a_profiled_service_with_a_bare_numeric_user_when_checked_then_it_is_named() -> None:
-    """Docker runs a uid with no line in the image's /etc/passwd in group 0 (#311)."""
+    """Docker takes a bare uid's groups from the image's /etc/passwd and /etc/group, and gives one
+    they lack group 0 (#311)."""
     service = {"profiles": ["data"], "user": "10001", **HARDENED}
 
     assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
@@ -639,12 +640,15 @@ def test_given_a_profiled_service_with_a_named_group_when_checked_then_it_is_nam
     assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
 
 
-@pytest.mark.parametrize("user", ["10001:", "10001:\u0661\u0660", "10001:${OSRM_GID:-10001}"])
+@pytest.mark.parametrize(
+    "user", ["10001:", "10001:\u0661\u0660", "10001:${OSRM_GID:-10001}", "10001:10001:x"]
+)
 def test_given_a_profiled_service_whose_group_is_no_ascii_number_when_checked_then_it_is_named(
     user: str,
 ) -> None:
-    """An empty group, digits Docker doesn't read as a number, or a group from a variable, which a
-    developer's own infra/deploy/.env could set to 0, as the file as written shows it."""
+    """An empty group, digits Docker doesn't read as a number, a group from a variable, which a
+    developer's own infra/deploy/.env could set to 0, as the file as written shows it, or all that
+    follows the first colon when it holds another."""
     service = {"profiles": ["data"], "user": user, **HARDENED}
 
     assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
@@ -653,19 +657,28 @@ def test_given_a_profiled_service_whose_group_is_no_ascii_number_when_checked_th
 @pytest.mark.parametrize(
     ("group_add", "expected"),
     [
-        (["osrm"], [adds_by_name("osrm")]),
-        (["10002", "${OSRM_GID:-10002}"], [adds_by_name("${OSRM_GID:-10002}")]),
-        (["10002"], []),
-        ([10002], []),
+        (["osrm"], [adds_no_number("osrm")]),
+        (["١٠"], [adds_no_number("١٠")]),
+        (["10002", "${OSRM_GID:-10002}"], [adds_no_number("${OSRM_GID:-10002}")]),
     ],
 )
-def test_given_a_profiled_service_adding_a_group_by_name_when_checked_then_it_is_named(
-    group_add: list[Any], expected: list[str]
+def test_given_a_profiled_service_adding_a_group_that_is_no_number_when_checked_then_it_is_named(
+    group_add: list[str], expected: list[str]
 ) -> None:
     """An added group counts as a number only, for the same reason as the user's own group."""
     service = {"profiles": ["data"], "user": "10001:10001", "group_add": group_add, **HARDENED}
 
     assert check.profiled_service_problems(services(osrm=service)) == expected
+
+
+@pytest.mark.parametrize("group_add", [["10002"], [10002]])
+def test_given_a_profiled_service_adding_groups_by_number_when_checked_then_none_is_named(
+    group_add: list[Any],
+) -> None:
+    """Compose writes an unquoted number in group_add as a JSON number in the file as written."""
+    service = {"profiles": ["data"], "user": "10001:10001", "group_add": group_add, **HARDENED}
+
+    assert check.profiled_service_problems(services(osrm=service)) == []
 
 
 @pytest.mark.parametrize("dropped", [None, ["NET_RAW"]])
@@ -688,7 +701,10 @@ def test_given_a_profiled_service_keeping_capabilities_when_checked_then_it_is_n
         ({"user": "10001:00"}, [IN_THE_ROOT_GROUP]),
         ({"user": "10001:root"}, [NO_NUMERIC_GROUP, IN_THE_ROOT_GROUP]),
         ({"user": "10001", "group_add": ["0"]}, [NO_NUMERIC_GROUP, IN_THE_ROOT_GROUP]),
-        ({"user": "10001:10001", "group_add": ["root"]}, [adds_by_name("root"), IN_THE_ROOT_GROUP]),
+        (
+            {"user": "10001:10001", "group_add": ["root"]},
+            [adds_no_number("root"), IN_THE_ROOT_GROUP],
+        ),
     ],
 )
 def test_given_a_profiled_service_in_the_root_group_when_checked_then_it_is_named(

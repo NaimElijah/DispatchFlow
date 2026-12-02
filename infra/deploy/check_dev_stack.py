@@ -16,8 +16,8 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
 - .env.example lists every key the file reads;
 - the core waits for the migrate step to succeed, and the migrate step for PostgreSQL to be healthy;
 - every service under a profile is under `data`, the one `just dev` starts, runs as
-  `user: "<uid>:<gid>"`, both numbers and neither of them 0, adds no group but by number, and drops
-  every capability, since the live checks below never start it;
+  `user: "<uid>:<gid>"`, both numbers and neither of them 0, adds no group but by a non-zero
+  number, and drops every capability, since the live checks below never start it;
 - the database's is the only named volume the file creates, and no service mounts an anonymous
   one, since `just db-reset` runs `down --volumes`, which deletes both; only postgres mounts the
   database's volume, and no other key names it again (ADR-145);
@@ -511,14 +511,14 @@ def groups_of(service: Configuration) -> list[str]:
     return ([] if primary is None else [primary]) + added_groups_of(service)
 
 
-def is_number(user: str) -> bool:
+def is_number(identifier: str) -> bool:
     """Whether a user or group is written as a number, in ASCII digits as Docker reads one."""
-    return user.isascii() and user.isdigit()
+    return identifier.isascii() and identifier.isdigit()
 
 
-def is_root(user: str) -> bool:
+def is_root(identifier: str) -> bool:
     """Whether a user or group is root's, by name or by a number however written, such as `00`."""
-    return user == ROOT_NAME or (is_number(user) and int(user) == 0)
+    return identifier == ROOT_NAME or (is_number(identifier) and int(identifier) == 0)
 
 
 def hardening_problems(configuration: Configuration) -> list[str]:
@@ -590,11 +590,11 @@ def profiled_service_problems(configuration: Configuration) -> list[str]:
 
     The live checks start no service under a profile, so the static rules are all that hold one to
     ADR-019 and ADR-156: it runs as `user: "<uid>:<gid>"`, both numbers and neither of them 0, and
-    adds no group but by number. A user or group given by name could still be root's inside the
-    image, so only a number counts, and a bare uid isn't enough: Docker runs a uid that has no line
-    in the image's /etc/passwd in group 0 (#311). Run on the file as written too, where a user or
-    group given through a variable isn't a number, since a developer's own infra/deploy/.env could
-    set that variable to 0.
+    adds no group but by a non-zero number. A user or group given by name could still be root's
+    inside the image, so only a number counts, and a bare uid isn't enough: Docker takes its groups
+    from the image's /etc/passwd and /etc/group, and gives one they lack group 0 (#311). Run on the
+    file as written too, where a user or group given through a variable isn't a number, since a
+    developer's own infra/deploy/.env could set that variable to 0.
     """
     problems = []
     for name, service in configuration["services"].items():
@@ -610,8 +610,8 @@ def profiled_service_problems(configuration: Configuration) -> list[str]:
                 " root group"
             )
         problems += [
-            f"{name} is under a profile but adds the group {group} by name, which may be the root"
-            " group inside its image"
+            f"{name} is under a profile but adds the group {group}, which isn't a number, so it may"
+            " be the root group inside its image"
             for group in added_groups_of(service)
             if not is_number(group)
         ]
