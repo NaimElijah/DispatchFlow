@@ -1,6 +1,6 @@
 # ADR-170: Spring MVC's exceptions are logged by their types and stack traces, never by their messages
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-171
 - **Date:** 2026-12-02
 
 ## Context

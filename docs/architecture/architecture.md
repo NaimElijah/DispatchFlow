@@ -680,8 +680,13 @@ passes the grants, one that belongs to any other role or owns an object, and a s
     the original's in its text
     ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
     Spring's default resolver is held at ERROR, and `org.springframework.web` at INFO, since each
-    writes such an exception whole, and the latter bodies at DEBUG; `DispatchFlowApplicationIT`
-    reads the levels.
+    writes such an exception whole, and the latter bodies at DEBUG. Spring's handler of static
+    files is held at ERROR, since it writes a path it refuses at WARN, and Tomcat's cookie parser
+    and its request parser at WARN, since each quotes the request at INFO before any filter runs,
+    and the rest of Tomcat at INFO, since below it Tomcat writes what a request carries
+    ([ADR-171](../ADRs/ADR-171-tomcats-and-springs-lines-that-quote-a-request-are-held-off-by-tested-levels.md));
+    `DispatchFlowApplicationIT` reads every one of these levels, and `WebOverTomcatIT` shows that a
+    malformed cookie and a path naming `META-INF` are quoted by no line.
   - The optimizer writes the same fields through structlog, uvicorn's lines included, and Python's
     warnings as lines naming their category and place, never their text. `DISPATCHFLOW_LOG_LEVEL`
     sets every logger's level. A line that can't be written as JSON is replaced by one that holds

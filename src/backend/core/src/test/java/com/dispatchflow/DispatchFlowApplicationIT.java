@@ -66,8 +66,9 @@ class DispatchFlowApplicationIT {
 
     /**
      * These loggers write SQL, bind values, values read or the server's error detail, all of which
-     * hold personal data, or at DEBUG Spring MVC's exceptions and bodies whole (NFR-19, ADR-170). An
-     * explicit level keeps them quiet when the root level is raised.
+     * hold personal data, at DEBUG Spring MVC's exceptions and bodies whole (NFR-19, ADR-170), or below
+     * INFO what a request carries to Tomcat, such as every whole cookie header (ADR-171). An explicit
+     * level keeps them quiet when the root level, or Boot's {@code trace=true}, is raised.
      */
     @ParameterizedTest
     @ValueSource(
@@ -76,7 +77,10 @@ class DispatchFlowApplicationIT {
                 "org.hibernate.SQL",
                 "org.hibernate.orm.jdbc.bind",
                 "org.hibernate.orm.jdbc.extract",
-                "org.springframework.web"
+                "org.springframework.web",
+                "org.apache.tomcat",
+                "org.apache.catalina",
+                "org.apache.coyote"
             })
     void GivenALoggerThatCanQuotePersonalData_WhenItsLevelIsRead_ThenItIsSetToInfoOfItsOwn(String logger) {
         assertThat(loggingSystem.getLoggerConfiguration(logger).getConfiguredLevel())
@@ -85,18 +89,32 @@ class DispatchFlowApplicationIT {
 
     /**
      * These Spring loggers write a refused request's details at WARN: the client's method for a 405,
-     * and an exception Spring's default resolver answers whole, which it does only once the
-     * contract's handler has failed, a failure Spring logs at WARN itself (NFR-19, ADR-170).
+     * an exception Spring's default resolver answers whole, which it does only once the contract's
+     * handler has failed, a failure Spring logs at WARN itself (NFR-19, ADR-170), and a path the
+     * handler of static files refuses or can't place (ADR-171).
      */
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "org.springframework.web.servlet.PageNotFound",
-                "org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver"
+                "org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver",
+                "org.springframework.web.servlet.resource"
             })
     void GivenASpringLoggerThatQuotesARefusedRequest_WhenItsLevelIsRead_ThenItIsSetToErrorOfItsOwn(String logger) {
         assertThat(loggingSystem.getLoggerConfiguration(logger).getConfiguredLevel())
                 .isEqualTo(LogLevel.ERROR);
+    }
+
+    /**
+     * Tomcat writes these lines at INFO before any filter runs: the raw target, a malformed header line
+     * or the invalid Host of a request it can't parse, and the name and value of a cookie it can't. {@code WebOverTomcatIT} shows neither line
+     * is written; this shows the level that keeps each one off is set (NFR-19, ADR-171).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"org.apache.coyote.http11.Http11Processor", "org.apache.tomcat.util.http.parser.Cookie"})
+    void GivenATomcatLoggerThatQuotesTheRawRequest_WhenItsLevelIsRead_ThenItIsSetToWarnOfItsOwn(String logger) {
+        assertThat(loggingSystem.getLoggerConfiguration(logger).getConfiguredLevel())
+                .isEqualTo(LogLevel.WARN);
     }
 
     /**
