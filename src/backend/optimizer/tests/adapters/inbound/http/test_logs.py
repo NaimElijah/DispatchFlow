@@ -56,12 +56,18 @@ def test_given_uvicorns_own_logger_when_it_writes_then_its_line_is_json(
     logging.config.dictConfig(uvicorn.config.LOGGING_CONFIG)
     create_app()
 
-    logging.getLogger("uvicorn.error").info("Started server process [%d]", 42)
+    # uvicorn passes its coloured copy of the message as `extra`, full of terminal escape codes.
+    logging.getLogger("uvicorn.error").info(
+        "Started server process [%d]",
+        42,
+        extra={"color_message": "Started server process [[36m%d[0m]"},
+    )
 
     captured = capsys.readouterr()
     (line,) = json_lines(captured.out)
     assert line["message"] == "Started server process [42]"
     assert line["log"] == {"level": "INFO", "logger": "uvicorn.error"}
+    assert "color_message" not in line
     assert captured.err == ""
 
 
@@ -422,6 +428,20 @@ def test_given_the_local_run_when_a_request_is_logged_then_console_is_text_and_f
         if line["message"] == REQUEST_HANDLED
     ]
     assert line["traceId"] == TRACE_ID
+
+
+def test_given_the_setup_run_twice_when_a_line_is_logged_then_it_is_written_once(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    log_file = tmp_path / "optimizer.log"
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FILE", str(log_file))
+    create_app()
+    create_app()
+
+    logging.getLogger(LOGGER).info("Solving")
+
+    assert [line["message"] for line in json_lines(capsys.readouterr().out)] == ["Solving"]
+    assert [line["message"] for line in json_lines(log_file.read_text("utf-8"))] == ["Solving"]
 
 
 def test_given_a_log_file_in_a_missing_folder_when_the_service_starts_then_it_fails(
