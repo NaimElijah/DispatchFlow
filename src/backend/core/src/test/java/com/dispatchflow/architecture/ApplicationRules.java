@@ -371,6 +371,42 @@ final class ApplicationRules {
                         + " implements and the records beside them, and from Spring only @Transactional");
     }
 
+    /**
+     * Rule 23: rule 1's hold on another module's {@code spi}, for every class of a module, its
+     * adapters and its root among them. An interface there that a dashed arrow of {@link
+     * #SPI_IMPLEMENTERS} names is open only to the module that arrow names, and the rest of that
+     * {@code spi} to each module an arrow names for one of its interfaces. Spring Modulith's {@code
+     * "m :: spi"} opens the whole named interface, and rule 1 reads only the application layer, so
+     * without this rule a Planning adapter could hold Orders' {@code StopProgress}, which Liveops
+     * implements, and call into Liveops against DL §2.1's arrows (ADR-168). The kernel and {@code
+     * web} implement no {@code spi}, so they may use none.
+     */
+    static ArchRule spisReachOnlyTheModulesTheirArrowsName(String root) {
+        return spisReachOnlyTheModulesTheirArrowsName(root, SPI_IMPLEMENTERS);
+    }
+
+    /**
+     * Rule 23, with the dashed arrows given, as rule 1 takes them.
+     *
+     * @param implementers each {@code spi} interface, by its name below the root, and the module
+     *     that implements it
+     */
+    static ArchRule spisReachOnlyTheModulesTheirArrowsName(String root, Map<String, String> implementers) {
+        return classes()
+                .that()
+                .resideInAPackage(root + ".*..")
+                .should(dependOnlyOn(
+                        "another module's spi only as its dashed arrows publish it to its own",
+                        (item, target) -> !isInAnotherModulesSpi(root, item, target)
+                                || isPublishedToTheModule(
+                                        root,
+                                        target,
+                                        topLevelPackage(root, item).orElseThrow(),
+                                        implementers)))
+                .because("DL §2.3 rule 4 and ADR-168: an spi interface is open only to the module its dashed"
+                        + " arrow names to implement it, from each of that module's layers");
+    }
+
     /** Rule 2: a module depends on another module only along DL §2.1's arrows. */
     static ArchRule modulesDependAlongTheGraph(String root) {
         return modulesDependAlongTheGraph(root, MODULE_GRAPH);
@@ -1622,6 +1658,18 @@ final class ApplicationRules {
      * Whether a package, by its segments below the root, is in, or below, a top-level package's
      * {@code application.api} or {@code events}.
      */
+    /**
+     * Whether {@code target} sits in, or below, the {@code application.spi} of a top-level package
+     * other than {@code item}'s.
+     */
+    private static boolean isInAnotherModulesSpi(String root, JavaClass item, JavaClass target) {
+        String[] segments = segmentsBelow(root, target.getPackageName());
+        return segments.length >= 3
+                && segments[1].equals(APPLICATION)
+                && segments[2].equals(SPI)
+                && !topLevelPackage(root, item).equals(Optional.of(segments[0]));
+    }
+
     private static boolean isInAnApiOrEvents(String[] segments) {
         return (segments.length >= 2 && segments[1].equals(EVENTS))
                 || (segments.length >= 3 && segments[1].equals(APPLICATION) && segments[2].equals(API));
