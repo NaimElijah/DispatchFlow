@@ -15,7 +15,6 @@ import json
 import logging
 import math
 import sys
-import time
 import traceback
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
@@ -284,10 +283,12 @@ def _logged_error_type(record: logging.LogRecord, failure: BaseException | None)
 
 
 def _stamp_when_created(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
-    """Stamps a library's line with the time its record was created, as structlog stamps its own."""
-    record = event_dict.get("_record")
-    created = record.created if isinstance(record, logging.LogRecord) else time.time()
-    event_dict["timestamp"] = _iso(created)
+    """Stamps a library's line with the time its record was created, as structlog stamps its own.
+
+    The formatter runs this pre-chain only for a library's record, which it hands over as
+    ``_record``.
+    """
+    event_dict["timestamp"] = _iso(event_dict["_record"].created)
     return event_dict
 
 
