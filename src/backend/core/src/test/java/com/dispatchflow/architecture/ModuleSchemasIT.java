@@ -2,7 +2,7 @@ package com.dispatchflow.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.DatabaseRoles;
 import com.dispatchflow.IntegrationTest;
 import java.util.List;
 import java.util.Set;
@@ -19,20 +19,26 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * Each module owns one PostgreSQL schema of its name (ADR-041, NFR-77), which {@code V1} creates
  * for the eight modules of {@link ApplicationRules#MODULE_GRAPH}. Every integration test's context
  * checks each mapping against the schema, but no mapping exists for a module that has no tables
- * yet, so only this test fails when a ninth module joins the graph without its schema, or a
- * schema stays behind for a module that left it.
+ * yet, so only this test fails when a module joins the graph without its schema, or a schema stays
+ * behind for a module that left it.
  *
- * <p>It reads the schemas as the owner, who owns them all: {@code app} sees only the schemas it
- * holds a privilege on. It sits beside {@link ApplicationRules}, whose package-private graph it
- * reads.
+ * <p>It reads {@code pg_namespace}, which lists every schema whoever made it, as {@code app}, which
+ * may read the catalog: {@code information_schema.schemata} would hide a schema the reader holds no
+ * privilege on, such as one an init script makes as the superuser. It sits beside {@link
+ * ApplicationRules}, whose package-private graph it reads.
  */
 @IntegrationTest
 class ModuleSchemasIT {
 
-    /** What a new module needs besides its place in the graph, named in each failure. */
+    /** What a module that joins the graph needs, named when its schema is missing. */
     private static final String A_NEW_MODULE_NEEDS =
             "a new module needs a migration that creates its schema and grants app what its adapters run"
-                    + " (ADR-145), and a place in DatabaseRolesIT.MODULE_SCHEMAS";
+                    + " (ADR-145), and a place in DatabaseRoles.MODULE_SCHEMAS";
+
+    /** What a schema no module owns needs, named when one is found. */
+    private static final String A_SCHEMA_OF_NO_MODULE_NEEDS =
+            "a schema no module owns needs a migration that drops it, or, if it belongs to no module on"
+                    + " purpose, a place among this test's exclusions";
 
     /** The schemas every PostgreSQL database has: the default one and the SQL standard's views. */
     private static final Set<String> STANDARD_SCHEMAS = Set.of("public", "information_schema");
@@ -43,11 +49,10 @@ class ModuleSchemasIT {
     /** The schema of the test migration {@code V0_1}, which holds the fixture aggregate's tables. */
     private static final String FIXTURE_SCHEMA = "persistence_fixture";
 
-    private static final String SCHEMAS = "SELECT schema_name FROM information_schema.schemata";
+    private static final String SCHEMAS = "SELECT nspname FROM pg_catalog.pg_namespace";
 
     @Autowired
-    @DatabaseOwner
-    private JdbcClient owner;
+    private JdbcClient jdbc;
 
     @Autowired
     private Flyway flyway;
@@ -63,6 +68,11 @@ class ModuleSchemasIT {
                 .containsAll(ApplicationRules.MODULE_GRAPH.keySet());
     }
 
+    /**
+     * With the first test, the schemas beside PostgreSQL's own, the fixture's and the registry's are
+     * exactly the modules', one each: none is left over, and none is spelled another way, such as a
+     * quoted {@code "Planning"} beside {@code planning}.
+     */
     @Test
     void GivenTheModuleGraph_WhenTheSchemasAreListed_ThenEachModuleHasExactlyOneSchemaOfItsName() {
         List<String> moduleSchemas = schemas().stream()
@@ -74,9 +84,20 @@ class ModuleSchemasIT {
 
         assertThat(moduleSchemas)
                 .as(
-                        "the schemas beside PostgreSQL's own, the fixture's and the registry's are exactly the"
-                                + " modules', one each, so none is left over or spelled another way: %s",
-                        A_NEW_MODULE_NEEDS)
+                        "every schema but PostgreSQL's own, the fixture's and the registry's is a module's: %s",
+                        A_SCHEMA_OF_NO_MODULE_NEEDS)
+                .isSubsetOf(ApplicationRules.MODULE_GRAPH.keySet());
+    }
+
+    /**
+     * The role tests try {@code app}'s privileges on each module schema by name, so their list
+     * follows the graph, or a new module's schema would go untried.
+     */
+    @Test
+    void GivenTheModuleGraph_WhenTheRoleTestsListTheModuleSchemas_ThenTheyListExactlyItsModules() {
+        assertThat(DatabaseRoles.MODULE_SCHEMAS)
+                .as("DatabaseRoles.MODULE_SCHEMAS lists each module of the graph once: %s", A_NEW_MODULE_NEEDS)
+                .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrderElementsOf(ApplicationRules.MODULE_GRAPH.keySet());
     }
 
@@ -93,6 +114,6 @@ class ModuleSchemasIT {
     }
 
     private List<String> schemas() {
-        return owner.sql(SCHEMAS).query(String.class).list();
+        return jdbc.sql(SCHEMAS).query(String.class).list();
     }
 }
