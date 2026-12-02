@@ -70,10 +70,6 @@ class DatabaseRolesIT {
     /** PostgreSQL's SQL state for a login whose password is wrong. */
     private static final String INVALID_PASSWORD = "28P01";
 
-    /** The eight module schemas, which V1 creates (ADR-041). */
-    private static final List<String> MODULE_SCHEMAS =
-            List.of("access", "audit", "fleet", "liveops", "messaging", "orders", "planning", "reporting");
-
     /** The tables whose rows stay as written, which app may never update or delete (V11). */
     private static final List<String> RECORDS_KEPT_AS_WRITTEN = List.of(
             "audit.audit_record",
@@ -129,7 +125,7 @@ class DatabaseRolesIT {
     private PostgreSQLContainer postgresContainer;
 
     static List<String> moduleSchemas() {
-        return MODULE_SCHEMAS;
+        return DatabaseRoles.MODULE_SCHEMAS;
     }
 
     @ParameterizedTest
@@ -166,7 +162,7 @@ class DatabaseRolesIT {
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname IN (:schemas)
                         """)
-                .param("schemas", MODULE_SCHEMAS)
+                .param("schemas", DatabaseRoles.MODULE_SCHEMAS)
                 .query(String.class)
                 .list();
 
@@ -174,7 +170,7 @@ class DatabaseRolesIT {
         assertThat(ownedByTheOwner).contains("schema audit", "table audit.audit_record");
         assertThat(appIsAMemberOfTheOwner).isFalse();
         assertThat(ownersInTheModuleSchemas)
-                .hasSizeGreaterThan(MODULE_SCHEMAS.size())
+                .hasSizeGreaterThan(DatabaseRoles.MODULE_SCHEMAS.size())
                 .containsOnly(DatabaseRoles.OWNER);
     }
 

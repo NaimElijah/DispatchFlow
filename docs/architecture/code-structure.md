@@ -252,11 +252,13 @@ src/backend/core/
                                    the test-only entities Ledger and its child LedgerEntry, and
                                    EventPublicationRegistryIT, the event registry beside JPA;
                                    adapter/in/schedule/ holds the registry job's tests
-    architecture/                  the domain purity, shape and package rules, the application
-                                   rules, the JPA mapping rules and the transaction rules
-                                   (ArchUnit), Spring Modulith's verify() and its lists' check
-                                   (ModularityTest), and the error-code,
-                                   event-name, refusal-test and application-refusal checks
+    architecture/                  the JPA mapping rules and the transaction rules (ArchUnit),
+                                   the error-code, event-name and refusal-test checks, and the
+                                   helpers the rule tests share (ADR-125):
+      application/                 the application rules, the application-refusal check, Spring
+                                   Modulith's verify() and its lists' check (ModularityTest),
+                                   and each module's one schema (ModuleSchemasIT)
+      domain/                      the domain purity, shape and package rules
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
@@ -682,7 +684,7 @@ Four sets of rules are checked automatically today:
   with the tests that pin them: the folders' import direction, the one way to the server, the
   types-only use of the generated file and the exhaustive `switch`.
 
-The purity rules are ArchUnit tests in `src/test/java/com/dispatchflow/architecture/`, over
+The purity rules are ArchUnit tests in `src/test/java/com/dispatchflow/architecture/domain/`, over
 `shared` and every module's `domain` and `events` packages
 ([domain layer design §3.9](domain_layer/domain_layer_design.md#39-purity)). The shape rules cover
 who may construct a restricted type, including that only a root's own class calls a root's
@@ -697,7 +699,7 @@ widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a de
 separate. The rest are conventions that review enforces.
 
 The application rules are ArchUnit tests too, in `ApplicationRules`, numbered in
-[the Javadoc of its rule methods](../../src/backend/core/src/test/java/com/dispatchflow/architecture/ApplicationRules.java); rules 1 to 7 are
+[the Javadoc of its rule methods](../../src/backend/core/src/test/java/com/dispatchflow/architecture/application/ApplicationRules.java); rules 1 to 7 are
 [ADR-120](../ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)'s
 decision 10, with rule 4 extended and rule 8 added by [ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
 and rule 7 widened to every application package by [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md).

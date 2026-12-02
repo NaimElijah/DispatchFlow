@@ -37,6 +37,8 @@ named after its package. Each module then adds its tables in one migration of it
 
 Every number from `V1` to `V13` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
+`ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
+PostgreSQL's own, the fixture's and `events` belongs to no module.
 
 - **Grants.** Flyway runs as `dispatchflow_owner`, which owns every schema and table, and the core
   connects as `app`, which owns none ([ADR-041][ADR-041], [ADR-145][ADR-145]). `V11` grants `app`

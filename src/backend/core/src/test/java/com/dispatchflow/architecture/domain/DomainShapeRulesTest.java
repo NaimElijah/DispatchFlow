@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,6 +60,7 @@ import com.dispatchflow.archfixture.alpha.events.Reported;
 import com.dispatchflow.archfixture.planning.domain.Evaluation;
 import com.dispatchflow.archfixture.planning.domain.ValidatedSolution;
 import com.dispatchflow.archfixture.planning.domain.ValidationReport;
+import com.dispatchflow.architecture.FixtureClasses;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

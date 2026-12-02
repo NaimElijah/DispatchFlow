@@ -6,9 +6,9 @@ import com.tngtech.archunit.core.importer.ImportOption;
 
 /**
  * The production classes, imported once for every architecture test. Test classes, and so the
- * fixtures under {@code com.dispatchflow.archfixture}, are left out. It is public because tests
- * outside the architecture package, such as the problem factory's and {@code web}'s code checks,
- * read the same import.
+ * fixtures under {@code com.dispatchflow.archfixture}, are left out. It is public because the
+ * architecture tests' subpackages and tests outside them, such as the problem factory's and {@code
+ * web}'s code checks, read the same import.
  */
 public final class ProductionClasses {
 

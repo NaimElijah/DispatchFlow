@@ -1,7 +1,8 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.domain;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
+import com.dispatchflow.architecture.RestrictedTypes;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;

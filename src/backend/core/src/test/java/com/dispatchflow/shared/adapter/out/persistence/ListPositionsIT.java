@@ -3,6 +3,7 @@ package com.dispatchflow.shared.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.DatabaseRoles;
 import com.dispatchflow.IntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -22,16 +23,19 @@ class ListPositionsIT {
     private JdbcClient owner;
 
     /**
-     * A list's order column is named {@code position} in each of the eight module schemas (V1).
+     * A list's order column is named {@code position} in each module schema ({@link
+     * DatabaseRoles#MODULE_SCHEMAS}).
      * PostgreSQL prints the column quoted, because {@code position} is a keyword.
      */
     @Test
     void GivenTheModulesSchemas_WhenTheirListTablesAreRead_ThenEachRefusesANegativePosition() {
         List<String> lists = owner.sql("""
                         SELECT table_schema || '.' || table_name FROM information_schema.columns
-                        WHERE column_name = 'position' AND table_schema IN (
-                            'access', 'audit', 'fleet', 'liveops', 'messaging', 'orders', 'planning', 'reporting')
-                        """).query(String.class).list();
+                        WHERE column_name = 'position' AND table_schema IN (:schemas)
+                        """)
+                .param("schemas", DatabaseRoles.MODULE_SCHEMAS)
+                .query(String.class)
+                .list();
         List<String> refusingANegativePosition =
                 owner.sql("""
                         SELECT conrelid::regclass::text FROM pg_constraint
