@@ -6,6 +6,7 @@ authors = [
     { name = "Naim Elijah" },
     { name = "Shai Manor" },
     { name = "Bentzion Hadad" },
+    { name = "Moshe Klein" },
 ]
 # OR-Tools publishes wheels up to Python 3.14 (ADR-038).
 requires-python = ">=3.14,<3.15"
