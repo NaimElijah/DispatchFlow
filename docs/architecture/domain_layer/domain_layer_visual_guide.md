@@ -5,6 +5,7 @@
 were brought up to date on 23 November 2026 for [ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) and [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md), and the file and line counts
 with them. The placeholder message was brought up to date on 24 November 2026 for [ADR-132](../../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md); the body counts are still those of `6e3028f`.
 Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
+The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -781,6 +782,7 @@ classDiagram
     FileHash hash
     FileEncoding encoding
     List rows
+    List rejectedRows
     State state
     preview(...)
     confirm(...)
@@ -817,6 +819,12 @@ classDiagram
     <<value>>
     List customers
     List orders
+    List rejected
+  }
+  class RejectedRow {
+    <<value>>
+    RowNumber row
+    RowErrors errors
   }
   Customer --> Location
   Order ..> Customer : CustomerId
@@ -825,6 +833,8 @@ classDiagram
   ImportBatch ..> ImportResult : confirm returns it
   ImportResult ..> Customer : new customers
   ImportResult ..> Order : new orders
+  ImportResult ..> RejectedRow : rows left out
+  ImportBatch ..> RejectedRow : keeps each one once confirmed
   OrderStatus ..> Order : derived, never stored
 ```
 
@@ -832,14 +842,17 @@ classDiagram
   the three roots: the personal-data values (`Address`, `ContactName`, `DriverNote`, `Floor`,
   `Apartment`, `EntranceCode`, `AccessDetails`, `Recipient`), `NormalizedAddress` and `CustomerMatch` for
   matching, `OrderDefaults` and `DailyWindow`, `ServiceArea` for the area test, and the import types
-  (`ImportLine`, `ImportRow`, `PreviewRow`, `ImportContext`, `ImportResult`).
+  (`ImportLine`, `ImportRow`, `PreviewRow`, `RejectedRow`, `ImportContext`, `ImportResult`).
 - **`OrderStatus` is derived, not stored.** It comes from the order's own `State`, a `Placement`
   (Planning's answer) and a `StopState` (Live Operations' answer). DL
   [§9.6](domain_layer_design.md#96-order-status-br-33-is-derived-not-stored) draws it.
-- **`ImportBatch.confirm` creates other aggregates.** It returns an `ImportResult` holding new
-  `Customer`s and `Order`s, which the use case saves with the batch in one transaction (DL
-  [§6.1](domain_layer_design.md#61-the-rule)). ImportBatch's lifecycle is DL
-  [§9.4](domain_layer_design.md#94-importbatch).
+- **`ImportBatch.confirm` creates other aggregates.** It returns an `ImportResult` holding the new
+  `Customer`s and `Order`s of the rows that pass, and a `RejectedRow` (a `RowNumber` and its
+  `RowErrors`) for each row it leaves out, which the use case saves with the batch in one transaction
+  (DL [§6.1](domain_layer_design.md#61-the-rule)). The batch keeps those rejected rows, and no row's
+  contents, as `rejectedRows()` ([ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)).
+  A file whose every row is rejected is refused with `NothingToImport` and stays *previewed*.
+  ImportBatch's lifecycle is DL [§9.4](domain_layer_design.md#94-importbatch).
 - **Events:** `OrderCancelled`, `OrderRescheduled` and `OrderPutBack`, all raised by `Order`.
 - **Start reading:** `Order.java` (689) with `OrderStatus.java` and `DateCapacity.java`, then
   `Customer.java` (624), then `ImportBatch.java` (558). Tests: `core-test/orders/domain/` (`OrderTest`,

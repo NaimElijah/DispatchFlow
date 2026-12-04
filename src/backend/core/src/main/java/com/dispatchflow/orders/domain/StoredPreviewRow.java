@@ -129,7 +129,7 @@ class StoredPreviewRow implements PersonalData {
      * The preview row these columns store.
      *
      * @return the row with its errors
-     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored row number is below 1, or an
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored row number is below 2, or an
      *     unreadable row names no refused field
      * @throws NullPointerException when a column its kind needs is null, which the migration's
      *     checks forbid

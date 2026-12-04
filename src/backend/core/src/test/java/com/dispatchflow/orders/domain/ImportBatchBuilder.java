@@ -141,7 +141,8 @@ final class ImportBatchBuilder {
     /**
      * Previews the rows at {@link OrdersTestData#NOW}, takes the command that leads to the state
      * asked for, and saves the batch. A confirmation reads {@link #context()} again with the
-     * dispatcher's confirmation of the encoding, and needs every row to import.
+     * dispatcher's confirmation of the encoding, and needs at least one row to import; it keeps
+     * every other row as rejected.
      *
      * @return the batch, at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the one asked for
@@ -169,7 +170,7 @@ final class ImportBatchBuilder {
     }
 
     private List<ImportRow> rowsOrOne() {
-        return rows.isEmpty() ? List.of(cleanRow(1)) : List.copyOf(rows);
+        return rows.isEmpty() ? List.of(cleanRow(2)) : List.copyOf(rows);
     }
 
     static Instant inMinutes(long minutes) {

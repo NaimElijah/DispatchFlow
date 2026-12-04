@@ -603,7 +603,7 @@ class CustomerPersistenceIT {
     private Customer createdByAnImport(int n) {
         DeliveryDate date = DeliveryDate.of(LocalDate.of(2031, 4, 1));
         ImportRow row = new ImportRow.Parsed(
-                RowNumber.of(1),
+                RowNumber.of(2),
                 new ImportLine(address(n), Optional.of(name(n)), Optional.of(phone(n)), date, bareDetails()));
         ImportContext context = ImportContext.of(
                 List.of(new ImportContext.AddressMatch(

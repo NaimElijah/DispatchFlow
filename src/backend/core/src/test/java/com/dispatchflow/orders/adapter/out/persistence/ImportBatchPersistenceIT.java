@@ -21,6 +21,7 @@ import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.orders.domain.ImportBatchDescription;
 import com.dispatchflow.orders.domain.ImportContext;
 import com.dispatchflow.orders.domain.ImportLine;
+import com.dispatchflow.orders.domain.ImportResult;
 import com.dispatchflow.orders.domain.ImportRow;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.OrderDefaults;
@@ -30,6 +31,8 @@ import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
 import com.dispatchflow.orders.domain.PreviewRow;
 import com.dispatchflow.orders.domain.Recipient;
+import com.dispatchflow.orders.domain.RejectedRow;
+import com.dispatchflow.orders.domain.RowErrors;
 import com.dispatchflow.orders.domain.RowNumber;
 import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
@@ -74,9 +77,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link ImportBatchRepository} against a real PostgreSQL (ADR-126, ADR-127): what an import and
- * its rows store and load as, the rows a batch that leaves its preview deletes, the version, the
- * open previews oldest first, and the stored states the load check and the schema refuse.
+ * {@link ImportBatchRepository} against a real PostgreSQL (ADR-126, ADR-127): what an import, its
+ * rows and a confirmed import's rejected rows store and load as, the rows a batch that leaves its
+ * preview deletes, the version, the open previews oldest first, and the stored states the load check
+ * and the schema refuse.
  *
  * <p>The database is shared and never cleaned, and the sweep's lookup reads every import. So test
  * {@code n} keys its own imports ({@code batch(n)}, {@code batch(100 + n)}, …), previews them at its
@@ -94,6 +98,9 @@ class ImportBatchPersistenceIT {
     private static final ContactName NAME = ContactName.of("רות ישראלי");
     private static final PhoneNumber PHONE = PhoneNumber.ofStored("+972523456780");
     private static final Duration HALF_AN_HOUR = Duration.ofMinutes(30);
+
+    /** The first data row's number: the header is row 1 (FR-412). */
+    private static final int FIRST_DATA_ROW = 2;
 
     @Autowired
     private ImportBatchRepository repository;
@@ -115,14 +122,17 @@ class ImportBatchPersistenceIT {
     private final List<Integer> damaged = new ArrayList<>();
 
     /**
-     * Deletes each import this test damaged, and its rows, as the owner: app may never delete an
-     * import (V11). A deletion that finds no import fails the test, since the damaged one would
-     * stay for the previews other tests read.
+     * Deletes each import this test damaged, its rows and its rejected rows, as the owner: app may
+     * never delete an import (V11) or a rejected row (V14). A deletion that finds no import fails
+     * the test, since the damaged one would stay for the previews other tests read.
      */
     @AfterEach
     void removeTheDamagedImports() {
         for (int n : damaged) {
             owner.sql("DELETE FROM orders.import_row WHERE import_batch_id = ?")
+                    .param(batch(n).value())
+                    .update();
+            owner.sql("DELETE FROM orders.import_rejected_row WHERE import_batch_id = ?")
                     .param(batch(n).value())
                     .update();
             assertThat(owner.sql("DELETE FROM orders.import_batch WHERE id = ?")
@@ -191,6 +201,71 @@ class ImportBatchPersistenceIT {
                                 new DateInPast(DeliveryDate.of(today(n).minusDays(1)))),
                         List.of(new AmbiguousAddress(List.of(customer(n, 1), customer(n, 2)))),
                         unreadableErrors());
+    }
+
+    @Test
+    void GivenAStoredPreviewWithRowsInError_WhenConfirmedAndSaved_ThenItReloadsWithItsRejectedRowsAndNoRow() {
+        int n = 9;
+        transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
+
+        List<RejectedRow> confirmed = transactions.inTransaction(() -> {
+            ImportBatch batch = repository.get(batch(n)).orElseThrow();
+            ImportResult result =
+                    batch.confirm(context(n, rowsWithErrors(n)), true, ids(n, 8), today(n), confirmTime(n));
+            repository.save(batch);
+            return result.rejected();
+        });
+        ImportBatch loaded =
+                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow());
+
+        assertThat(loaded.rejectedRows())
+                .isEqualTo(confirmed)
+                .containsExactly(
+                        new RejectedRow(
+                                RowNumber.of(3),
+                                new RowErrors(List.of(
+                                        new NewCustomerNeedsNameAndPhone(),
+                                        new DateInPast(DeliveryDate.of(today(n).minusDays(1)))))),
+                        new RejectedRow(
+                                RowNumber.of(4),
+                                new RowErrors(List.of(new AmbiguousAddress(List.of(customer(n, 1), customer(n, 2)))))),
+                        new RejectedRow(RowNumber.of(5), new RowErrors(unreadableErrors())));
+        assertThat(loaded.rows()).isEmpty();
+        assertThat(loaded.state()).isEqualTo(new ImportBatch.State.Confirmed(confirmTime(n)));
+        assertThat(storedRows(n)).isZero();
+        assertThat(storedRejectedRows(n)).isEqualTo(3);
+    }
+
+    @Test
+    void GivenAConfirmedImportWithRejectedRows_WhenAddedAndLoadedInAnotherTransaction_ThenEveryPartComesBackAsAdded() {
+        int n = 13;
+        ImportBatch added = transactions.inTransaction(() -> {
+            ImportBatch batch = confirmedWithRejectedRows(n);
+            repository.add(batch);
+            return batch;
+        });
+
+        ImportBatch loaded =
+                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow());
+
+        assertThat(ImportBatchDescription.of(loaded)).isEqualTo(ImportBatchDescription.of(added));
+        assertThat(loaded.rejectedRows())
+                .extracting(RejectedRow::row)
+                .containsExactly(RowNumber.of(3), RowNumber.of(4), RowNumber.of(5));
+    }
+
+    /**
+     * A rejected row keeps its number and reasons, never the row's contents (FR-414, ADR-172), so
+     * its table holds no column a personal value could go into.
+     */
+    @Test
+    void GivenTheRejectedRowTable_WhenItsColumnsAreRead_ThenItHoldsOnlyTheBatchPositionNumberAndErrors() {
+        List<String> columns = owner.sql("""
+                        SELECT column_name FROM information_schema.columns
+                        WHERE table_schema = 'orders' AND table_name = 'import_rejected_row'
+                        """).query(String.class).list();
+
+        assertThat(columns).containsExactlyInAnyOrder("import_batch_id", "position", "row_number", "errors");
     }
 
     @Test
@@ -309,6 +384,12 @@ class ImportBatchPersistenceIT {
 
     private static final String KEEPS_A_ROW = "a confirmed, discarded or expired import keeps a row";
     private static final String NOT_ASCENDING = "the row numbers are not unique and ascending";
+    private static final String KEEPS_A_REJECTED_ROW = "only a confirmed import keeps rejected rows";
+    private static final String REJECTED_NOT_ASCENDING = "the rejected rows' numbers are not unique and ascending";
+
+    /** A stored reason a rejected row may hold, as the converter writes it. */
+    private static final String A_REASON =
+            "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NewCustomerNeedsNameAndPhone\",\"value\":{}}]";
 
     static Stream<Arguments> damagedRows() {
         return Stream.of(
@@ -344,10 +425,10 @@ class ImportBatchPersistenceIT {
                         "ImportBatch",
                         NOT_ASCENDING),
                 Arguments.of(
-                        "rows 3, then 1",
+                        "rows 3, then 2",
                         1_005,
                         Base.PREVIEWED,
-                        (Damage) rows -> rows.numbered(3, 1),
+                        (Damage) rows -> rows.numbered(3, 2),
                         "ImportBatch",
                         NOT_ASCENDING),
                 Arguments.of(
@@ -365,12 +446,12 @@ class ImportBatchPersistenceIT {
                         "ImportBatch",
                         "the import was confirmed after its hour"),
                 Arguments.of(
-                        "a row numbered 0",
+                        "a row numbered 1, the header's",
                         1_008,
                         Base.PREVIEWED,
-                        (Damage) rows -> rows.numbered(0, 2),
+                        (Damage) rows -> rows.numbered(1, 3),
                         "RowNumber",
-                        "a row number is 1 or more"),
+                        "a data row's number is 2 or more"),
                 Arguments.of(
                         "an unreadable row with no refused field",
                         1_009,
@@ -383,6 +464,48 @@ class ImportBatchPersistenceIT {
                         1_011,
                         Base.PREVIEWED,
                         (Damage) Rows::shiftRowPositions,
+                        "ImportBatch",
+                        StoredLists.GAP),
+                Arguments.of(
+                        "a previewed import with a rejected row",
+                        1_012,
+                        Base.PREVIEWED,
+                        (Damage) rows -> rows.addRejectedRow(0, 9, A_REASON),
+                        "ImportBatch",
+                        KEEPS_A_REJECTED_ROW),
+                Arguments.of(
+                        "a discarded import with a rejected row",
+                        1_013,
+                        Base.DISCARDED,
+                        (Damage) rows -> rows.addRejectedRow(0, 9, A_REASON),
+                        "ImportBatch",
+                        KEEPS_A_REJECTED_ROW),
+                Arguments.of(
+                        "rejected rows 3, then 3",
+                        1_014,
+                        Base.CONFIRMED_WITH_REJECTED_ROWS,
+                        (Damage) rows -> rows.rejectedNumbered(3, 3),
+                        "ImportBatch",
+                        REJECTED_NOT_ASCENDING),
+                Arguments.of(
+                        "rejected rows 4, then 2",
+                        1_015,
+                        Base.CONFIRMED_WITH_REJECTED_ROWS,
+                        (Damage) rows -> rows.rejectedNumbered(4, 2),
+                        "ImportBatch",
+                        REJECTED_NOT_ASCENDING),
+                Arguments.of(
+                        "a rejected row with no reason",
+                        1_016,
+                        Base.CONFIRMED_WITH_REJECTED_ROWS,
+                        (Damage) rows -> rows.updateRejectedRow(0, "errors = '[]'"),
+                        "RejectedRow",
+                        "a rejected row has a reason"),
+                Arguments.of(
+                        "rejected rows whose positions start past the first",
+                        1_017,
+                        Base.CONFIRMED_WITH_REJECTED_ROWS,
+                        (Damage) Rows::shiftRejectedRowPositions,
                         "ImportBatch",
                         StoredLists.GAP));
     }
@@ -440,7 +563,14 @@ class ImportBatchPersistenceIT {
                 Arguments.of(
                         "half a window", 1_107, Base.PREVIEWED, (Damage) rows -> rows.updateRow(0, "ends_at = NULL")),
                 Arguments.of("an unknown row kind", 1_108, Base.PREVIEWED, (Damage)
-                        rows -> rows.updateRow(0, "kind = 'BLANK'")));
+                        rows -> rows.updateRow(0, "kind = 'BLANK'")),
+                Arguments.of(
+                        "a rejected row numbered 1, the header's", 1_109, Base.CONFIRMED_WITH_REJECTED_ROWS, (Damage)
+                                rows -> rows.updateRejectedRow(0, "row_number = 1")),
+                Arguments.of("a rejected row at a negative position", 1_110, Base.CONFIRMED_WITH_REJECTED_ROWS, (Damage)
+                        rows -> rows.updateRejectedRow(0, "position = -1")),
+                Arguments.of("a rejected row with no errors column", 1_111, Base.CONFIRMED_WITH_REJECTED_ROWS, (Damage)
+                        rows -> rows.updateRejectedRow(0, "errors = NULL")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -458,6 +588,7 @@ class ImportBatchPersistenceIT {
         PREVIEWED,
         PREVIEWED_WITH_ERRORS,
         CONFIRMED,
+        CONFIRMED_WITH_REJECTED_ROWS,
         DISCARDED
     }
 
@@ -494,6 +625,33 @@ class ImportBatchPersistenceIT {
             updateRow(0, "row_number = " + first);
             updateRow(1, "row_number = " + second);
         }
+
+        void updateRejectedRow(int position, String assignments) {
+            jdbc.sql("UPDATE orders.import_rejected_row SET " + assignments
+                            + " WHERE import_batch_id = ? AND position = ?")
+                    .params(batch(n).value(), position)
+                    .update();
+        }
+
+        void addRejectedRow(int position, int rowNumber, String errors) {
+            jdbc.sql("INSERT INTO orders.import_rejected_row (import_batch_id, position, row_number, errors)"
+                            + " VALUES (?, ?, ?, ?)")
+                    .params(batch(n).value(), position, rowNumber, errors)
+                    .update();
+        }
+
+        /** Moves every rejected row one position on, so no rejected row holds the first. */
+        void shiftRejectedRowPositions() {
+            jdbc.sql("UPDATE orders.import_rejected_row SET position = position + 1 WHERE import_batch_id = ?")
+                    .param(batch(n).value())
+                    .update();
+        }
+
+        /** Gives the first two rejected rows the numbers given. */
+        void rejectedNumbered(int first, int second) {
+            updateRejectedRow(0, "row_number = " + first);
+            updateRejectedRow(1, "row_number = " + second);
+        }
     }
 
     // --- states, reached through the domain's commands
@@ -503,6 +661,7 @@ class ImportBatchPersistenceIT {
             case PREVIEWED -> previewed(n, cleanRows(n, 2), FileEncoding.UTF_8);
             case PREVIEWED_WITH_ERRORS -> previewed(n, rowsWithErrors(n), FileEncoding.UTF_8);
             case CONFIRMED -> confirmed(n);
+            case CONFIRMED_WITH_REJECTED_ROWS -> confirmedWithRejectedRows(n);
             case DISCARDED -> discarded(n);
         };
     }
@@ -526,6 +685,14 @@ class ImportBatchPersistenceIT {
         return batch;
     }
 
+    /** The rows of {@link #rowsWithErrors}, confirmed half an hour after the preview: rows 3 to 5 rejected. */
+    private ImportBatch confirmedWithRejectedRows(int n) {
+        List<ImportRow> rows = rowsWithErrors(n);
+        ImportBatch batch = previewed(n, rows, FileEncoding.UTF_8);
+        batch.confirm(context(n, rows), true, ids(n, 8), today(n), confirmTime(n));
+        return batch;
+    }
+
     private ImportBatch discarded(int n) {
         ImportBatch batch = previewed(n, cleanRows(n, 2), FileEncoding.UTF_8);
         batch.discard(previewedAt(n).plus(HALF_AN_HOUR));
@@ -539,12 +706,12 @@ class ImportBatchPersistenceIT {
     }
 
     /**
-     * {@code count} clean rows for new customers tomorrow, each at its own address; the first gives
-     * every optional part, the others none.
+     * {@code count} clean rows for new customers tomorrow, each at its own address, numbered from 2
+     * since the header is row 1 (FR-412); the first gives every optional part, the others none.
      */
     private static List<ImportRow> cleanRows(int n, int count) {
         DeliveryDate tomorrow = DeliveryDate.of(today(n).plusDays(1));
-        return IntStream.rangeClosed(1, count)
+        return IntStream.rangeClosed(FIRST_DATA_ROW, count + 1)
                 .mapToObj(r -> (ImportRow) new ImportRow.Parsed(
                         RowNumber.of(r),
                         new ImportLine(
@@ -552,13 +719,13 @@ class ImportBatchPersistenceIT {
                                 Optional.of(NAME),
                                 Optional.of(PHONE),
                                 tomorrow,
-                                r == 1 ? full(tomorrow) : bare())))
+                                r == FIRST_DATA_ROW ? full(tomorrow) : bare())))
                 .toList();
     }
 
     /**
-     * A clean row; a row for a new customer with no name and phone, dated yesterday; a row whose
-     * address two customers share; and a row the reader could not read.
+     * Rows 2 to 5: a clean row; a row for a new customer with no name and phone, dated yesterday; a
+     * row whose address two customers share; and a row the reader could not read.
      */
     private static List<ImportRow> rowsWithErrors(int n) {
         DeliveryDate tomorrow = DeliveryDate.of(today(n).plusDays(1));
@@ -566,12 +733,12 @@ class ImportBatchPersistenceIT {
         return List.of(
                 cleanRows(n, 1).get(0),
                 new ImportRow.Parsed(
-                        RowNumber.of(2),
-                        new ImportLine(address(n, 2), Optional.empty(), Optional.empty(), yesterday, bare())),
-                new ImportRow.Parsed(
                         RowNumber.of(3),
+                        new ImportLine(address(n, 3), Optional.empty(), Optional.empty(), yesterday, bare())),
+                new ImportRow.Parsed(
+                        RowNumber.of(4),
                         new ImportLine(sharedAddress(n), Optional.of(NAME), Optional.of(PHONE), tomorrow, bare())),
-                new ImportRow.Unreadable(RowNumber.of(4), unreadableErrors()));
+                new ImportRow.Unreadable(RowNumber.of(5), unreadableErrors()));
     }
 
     private static List<DomainError> unreadableErrors() {
@@ -677,6 +844,13 @@ class ImportBatchPersistenceIT {
 
     private long storedRows(int n) {
         return jdbc.sql("SELECT count(*) FROM orders.import_row WHERE import_batch_id = ?")
+                .param(batch(n).value())
+                .query(Long.class)
+                .single();
+    }
+
+    private long storedRejectedRows(int n) {
+        return jdbc.sql("SELECT count(*) FROM orders.import_rejected_row WHERE import_batch_id = ?")
                 .param(batch(n).value())
                 .query(Long.class)
                 .single();

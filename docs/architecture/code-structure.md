@@ -240,7 +240,8 @@ src/backend/core/
                                    a negative list position on every list table; V11 grants app
                                    what each adapter runs; V12 adds the audit purge and its
                                    cutoff; V13 creates the events schema and Spring Modulith's
-                                   event publication table (data-model.md, ADR-166)
+                                   event publication table (data-model.md, ADR-166); V14 adds
+                                   orders.import_rejected_row (ADR-172)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an

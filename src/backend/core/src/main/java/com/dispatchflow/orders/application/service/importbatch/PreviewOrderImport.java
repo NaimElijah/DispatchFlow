@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * that have it (FR-60, FR-205, FR-310 to FR-312, FR-398); for each distinct date, its capacity
  * under the date's lock; and the company's defaults for a customer a row creates (FR-311). It then
  * calls {@code ImportBatch.preview}, which keeps every error with its row. A preview is never
- * refused: its errors refuse the confirmation.
+ * refused: its rejected rows are left out at confirmation, and a confirmation with no valid row is
+ * refused (FR-204, FR-413).
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110). A file the reader refuses never reaches this use case, so the web
