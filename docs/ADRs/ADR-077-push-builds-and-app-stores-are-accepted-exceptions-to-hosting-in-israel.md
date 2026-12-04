@@ -1,6 +1,6 @@
 # ADR-077: Push, app builds, the app stores and map-app links are accepted exceptions to hosting in Israel, on conditions
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-173
 - **Date:** 2026-11-14
 
 ## Context

@@ -1588,7 +1588,7 @@ The most likely changes, and whether each fits by adding code or needs existing 
 | Likely change | Fits by |
 |---|---|
 | Excel and Windows-1255 imports (M7) | Adding a file reader. `ImportBatch` doesn't change |
-| A second geocoder, such as Nominatim if GovMap's terms fail | Adding a `Geocoder` adapter behind the same port. `Customer.recordGeocode` doesn't change |
+| A second geocoder, such as Nominatim as Esri's fallback ([ADR-173]) | Adding a `Geocoder` adapter behind the same port. `Customer.recordGeocode` doesn't change |
 | Photo proofs, barcode checks (FR-98) | Adding a `Proof` variant. "A driver's *delivered* needs a proof" doesn't change |
 | A new solver, or a new OR-Tools version | Adding a `Solver` adapter in Python. The validator and the objective don't change |
 | A new message type or channel (email, WhatsApp) | Adding a `MessageType` and a channel adapter. `StopMessages`' frequency rules cover it |
@@ -1795,5 +1795,6 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-126]: ../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
 [ADR-128]: ../../ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md
 [ADR-139]: ../../ADRs/ADR-139-govmap-geocoding-comes-into-the-alpha.md
+[ADR-173]: ../../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-149]: ../../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md
 [ADR-150]: ../../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md

@@ -399,9 +399,10 @@ The names follow two rules:
   There is no `in/sse`: the stream's endpoint is app-wide, in `web.stream`, and the registry of open
   streams is the kernel's `shared/adapter/out/sse` ([ADR-140][ADR-140]).
 - An outbound adapter is `adapter/out/<name>`: named for the outside system or channel it talks to
-  (`osrm`, `govmap`, `sms`, `disk`), `persistence` for the module's own database, or for the
+  (`osrm`, `geocoding`, `sms`, `disk`), `persistence` for the module's own database, or for the
   technology it wraps when it calls nothing outside the process (`crypto`, `config`, `random`,
-  `resources`, `roaddata`).
+  `resources`, `roaddata`). Several systems behind one port are one adapter, named for its job,
+  with a subpackage per system: `geocoding/esri` and `geocoding/nominatim` ([ADR-173][ADR-173]).
 
 ADR-130 decision 4 and [ADR-131][ADR-131] decision 4 list each module's packages and the ports they
 implement, [ADR-133][ADR-133] adds Access's `in/job`, ADR-140 adds the kernel's `in/web`, the code
@@ -756,5 +757,6 @@ graph and fails when they drift.
 [ADR-147]: ../ADRs/ADR-147-the-stand-in-condition-sits-in-the-root-package-and-a-refused-access-token-answers-one-code.md
 [ADR-148]: ../ADRs/ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md
 [ADR-168]: ../ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md
+[ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [NFR-10]: ../requirements/requirements.md#nfr-10
 [NFR-162]: ../requirements/requirements.md#nfr-162
