@@ -167,18 +167,20 @@ public sealed interface OrdersError extends DomainError {
     record NewCustomerNeedsNameAndPhone() implements OrdersError {}
 
     /**
-     * The summary of an import refused because rows have errors (FR-203, FR-204). Each row's error
-     * follows it as a {@link RowRefused}.
+     * The summary of a confirmation refused because no row of the import is valid, so it would
+     * import nothing (FR-203, FR-413, ADR-172). Each row's error follows it as a {@link RowRefused};
+     * an import with no row at all has none to list. An import with at least one valid row is never
+     * refused for its rejected rows: it imports the valid ones (FR-204).
      *
-     * @param rejectedRows how many rows have at least one error
+     * @param rejectedRows how many rows have at least one error, which is every row
      */
-    record ImportHasErrors(int rejectedRows) implements OrdersError {}
+    record NothingToImport(int rejectedRows) implements OrdersError {}
 
     /**
-     * One refusal of one import row, under an {@link ImportHasErrors} (FR-203). A row with several
-     * errors has one of these for each.
+     * One refusal of one import row, under a {@link NothingToImport} (FR-203, FR-413). A row with
+     * several errors has one of these for each.
      *
-     * @param row the row's number in the file
+     * @param row the row's number in the file (FR-412)
      * @param reason why the row is refused: a field's refusal as the reader found it, such as the
      *     kernel's {@code QuantityOutOfRange}, or a rule of this context
      */

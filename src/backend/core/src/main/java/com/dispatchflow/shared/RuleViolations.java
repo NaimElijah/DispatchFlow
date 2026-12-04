@@ -6,8 +6,8 @@ import java.util.Objects;
 /**
  * Thrown where the requirements say to list every refusal at once (DL §3.8): a summary error that
  * names what was refused, and each refusal under it. Publishing's summary is {@code
- * PublishingRefused(step)} with that step's refusals (BR-72); an import's is {@code
- * ImportHasErrors} with one error per row.
+ * PublishingRefused(step)} with that step's refusals (BR-72); an import whose every row is rejected
+ * has {@code NothingToImport} with one refusal per error of each row (FR-413).
  *
  * <p>It is built only through {@link #throwIfAny}, so a list with no refusals can't exist.
  */

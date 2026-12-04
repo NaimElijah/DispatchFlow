@@ -30,8 +30,9 @@ public class ImportQueries {
     }
 
     /**
-     * A preview with every row and every error (FR-203, FR-204), its encoding (FR-313) and when it
-     * expires (FR-399).
+     * A preview with every row and every error, and how many rows the preview's check rejected
+     * (FR-203, FR-204), its encoding (FR-313) and when it expires (FR-399). Confirming checks every
+     * row again (ADR-172 decision 2).
      *
      * <p>To Be Implemented.
      *

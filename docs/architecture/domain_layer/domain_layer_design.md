@@ -452,15 +452,15 @@ version check.
 |---|---|---|---|
 | `Customer` | Name, `PhoneNumber`, `Address` and its `NormalizedAddress`, notes for drivers (FR-08), `Location`, address flags (FR-63), default window and service time, creation time, state (*active*, *retired* or *anonymized*). The defaults start as the company's, which Access's `CompanyProfile` holds and the application layer passes in; the service time may be absent ([ADR-104]) | `register`, `changeAddress`, `recordGeocode`, `placeLocation`, `retire`, `anonymize` | One per address; dispatchers, imports, geocoding results |
 | `Order` | Customer, `DeliveryDate`, `TimeWindow`, `Weight`, `Volume`, `ServiceTime`, `Priority`, leave-at-door, `ExternalReference`, recipient, delivery note, floor, apartment and entrance code (FR-86), `Attempt`, the earlier attempt's date and window while a put-back is open ([ADR-121]), state (*active* or *cancelled*), whether its personal fields were removed, last change time | `place`, `change`, `reschedule`, `cancel`, `putBack`, `endPutBack`, `anonymize` | One per order; dispatchers and imports |
-| `ImportBatch` | One uploaded file: its hash and encoding, every row with its errors while previewed, state (*previewed*, *confirmed*, *discarded* or *expired*) | `preview`, `confirm`, `discard`, `expire` | One per upload; the dispatcher who uploaded it |
+| `ImportBatch` | One uploaded file: its hash and encoding, every row with its errors while previewed, the number and reasons of each rejected row once confirmed ([ADR-172]), state (*previewed*, *confirmed*, *discarded* or *expired*) | `preview`, `confirm`, `discard`, `expire` | One per upload; the dispatcher who uploaded it |
 
 | Invariant | Owner | Error |
 |---|---|---|
 | An order's date isn't in the past (BR-116) | `Order.place`, `reschedule`, `putBack` | `DateInPast` |
 | An order's window is valid and on its date (BR-35) | `TimeWindow`; `Order.place`, `change` | `InvalidTimeWindow`, `WindowNotOnDate` |
 | Weight and volume are present and positive (BR-50); priority is 1 to 5, blank meaning 3 (BR-53); service time is positive, or the customer's default, and an order with neither is refused (BR-124) | `Weight`, `Volume`, `Priority`, `ServiceTime`; `Order.place` | `NonPositiveQuantity`, `PriorityOutOfRange`, `NonPositiveServiceTime`, `NoServiceTime` |
-| A reference is unique among its date's uncancelled orders (FR-211); a reschedule or a put-back is checked as a new order on its date, and a cancelled order's reference no longer counts ([ADR-102]) | `Order.place`, `reschedule`, `putBack`, through the `DateCapacity`; `ImportBatch` within the file; a unique index (§5) | `DuplicateOrderReference` |
-| A date holds at most 200 uncancelled orders, and a put-back on its own date doesn't count again (BR-101, BR-113) | `Order.place`, `reschedule`, `putBack` and `ImportBatch.confirm`, which require a `DateCapacity` with room | `DateFull` |
+| A reference is unique among its date's uncancelled orders (FR-211); a reschedule or a put-back is checked as a new order on its date, and a cancelled order's reference no longer counts ([ADR-102]); within an import, of two rows with one reference the first imports (BR-137, [ADR-172]) | `Order.place`, `reschedule`, `putBack`, through the `DateCapacity`; `ImportBatch` within the file; a unique index (§5) | `DuplicateOrderReference` |
+| A date holds at most 200 uncancelled orders, and a put-back on its own date doesn't count again (BR-101, BR-113); within an import only a row that imports takes a place, in row order (BR-137, [ADR-172]) | `Order.place`, `reschedule`, `putBack` and `ImportBatch.confirm`, which require a `DateCapacity` with room | `DateFull` |
 | An order can't be changed, rescheduled or cancelled once its stop has a fact (BR-92) | `Order`, given the `StopState` read through `StopProgress` | `StopAlreadyHasFact` |
 | A cancelled order stays cancelled | `Order` | `OrderAlreadyCancelled` |
 | A reschedule moves an order to another date (FR-315) | `Order.reschedule` | `AlreadyOnThatDate` |
@@ -475,19 +475,24 @@ version check.
 | A retired customer's address and location don't change, and it isn't retired again (BR-43); an anonymized customer takes no command (BR-98) | `Customer` | `CustomerRetired`, `CustomerAnonymized` |
 | A customer is anonymized a year after retirement, or, if never retired, a year after the later of its creation and its last order, in Israel's calendar (BR-98, NFR-257, [ADR-075], [ADR-102]) | `Customer.anonymize(now)`, given the date of its last order | `RetentionNotOver` |
 | An order's personal fields are removed 90 days after its date (NFR-257) | `Order.anonymize(today)` | `RetentionNotOver` |
-| An import writes every row or none, and lists every error at once | `ImportBatch.preview` and `confirm`, which run every row through the `Customer` and `Order` rules | `ImportHasErrors`, with a `RowRefused` per error naming its row |
+| A confirmation creates the orders of every row that passes its checks at that moment, leaves every other row out and lists every error of it at once, by its spreadsheet row number, the header being row 1 (FR-204, FR-412, [ADR-172]) | `ImportBatch.preview` and `confirm`, which run every row through the `Customer` and `Order` rules | `RowRefused`, one per error, naming its row |
+| A confirmation in which every row is rejected is refused, and its preview stays until it is discarded or expires (FR-413, [ADR-172]) | `ImportBatch.confirm` | `NothingToImport`, with a `RowRefused` per error naming its row |
+| Within an import, only a row that imports takes a place in its date's limit or claims its reference, in row order (BR-137, [ADR-172]) | `ImportBatch.preview` and `confirm` | `DateFull`, `DuplicateOrderReference` |
 | A row matching no customer creates one from its name and phone, and is refused without them (FR-311) | `ImportBatch` | `NewCustomerNeedsNameAndPhone` |
 | A row that gives no recipient, and names another person or phone than its customer's, makes them its order's recipient; a row whose recipient columns leave the name or phone empty fills that part from the row where it differs from the customer's (FR-87, FR-348, [ADR-115]) | `ImportBatch.confirm` | — |
 | A file read as Windows-1255 is confirmed only with explicit confirmation (FR-313) | `ImportBatch.confirm` | `EncodingNotConfirmed` |
 | A preview is confirmed once, before it expires, and a discarded one never | `ImportBatch.confirm` | `ImportAlreadyConfirmed`, `ImportExpired`, `ImportDiscarded` |
 | A preview expires only once its hour has passed (FR-399) | `ImportBatch.expire` | `ImportNotYetExpired` |
-| A confirmed, discarded or expired batch keeps none of its rows (NFR-31, [ADR-086]) | `ImportBatch.confirm`, `discard`, `expire` | — |
+| A confirmed, discarded or expired batch keeps none of its rows' contents (NFR-31, [ADR-086]); a confirmed one keeps each rejected row's number and reasons, which hold no personal value: IDs, dates and codes only (FR-414, FR-417, [ADR-172]) | `ImportBatch.confirm`, `discard`, `expire`; `ImportBatch.rejectedRows()` | — |
 
 `ImportBatch.confirm` checks every row again against the current data (customers, references and date
-capacity may have changed since the preview) and returns the new customers and orders, which the use case
-saves with the batch in one transaction (§6.1). The batch then keeps no rows. Rows arrive parsed from the
-file reader, each read whole or with its fields' refusals. Rows whose addresses normalize alike, and match
-no customer, share one new customer, made from the first of them ([ADR-102]). A later row that gives no recipient and names another person or phone keeps them as its order's recipient, and one whose recipient columns leave the name or phone empty fills that part from the row where it differs from the customer's ([ADR-115]).
+capacity may have changed since the preview), in row order, and returns an `ImportResult`: the new customers
+and orders of the rows that pass and a `RejectedRow` (its `RowNumber` and its `RowErrors`) for each of the
+others, which the use case saves with the batch in one transaction (§6.1). The batch then keeps no row's
+contents, only the rejected rows' numbers and reasons (`ImportBatch.rejectedRows()`, [ADR-172]). A file
+whose every row is rejected is refused instead. Rows arrive parsed from the file reader, each read whole or
+with its fields' refusals. Rows whose addresses normalize alike, and match
+no customer, share one new customer, made from the first of them that imports ([ADR-102], [ADR-172]). A later row that gives no recipient and names another person or phone keeps them as its order's recipient, and one whose recipient columns leave the name or phone empty fills that part from the row where it differs from the customer's ([ADR-115]).
 
 **In the Alpha:** UTF-8 CSV imports. A confirmed import's new customers are geocoded after the
 commit, from the outbox row ([ADR-086], [ADR-139]). Until a match arrives, an order with no location
@@ -945,7 +950,7 @@ call, never in the same transaction.
 | Reschedule an order | `Order` | — | `OrderRescheduled` → `Plan.removeStopOf` (FR-315) |
 | Put back a failed or dropped order | `Order` → the next attempt (FR-75, FR-258) | — | On another date: `OrderPutBack` → `Plan.removePutBackOrder` on the old date's plan (FR-316, [ADR-112], [ADR-115]). On its own date: nothing |
 | Upload a file | — | `ImportBatch` (*previewed*) | — |
-| Confirm an import | `ImportBatch` → *confirmed* | Its `Customer`s and `Order`s; geocoding requests | — |
+| Confirm an import | `ImportBatch` → *confirmed*; the batch keeps its rejected rows | Its `Customer`s and `Order`s; geocoding requests | — |
 | A driver reports a stop | `Delivery`, or creates it. A report that BR-132 holds is stored as *held* and records no outcome | The `RouteRun`, on the route's first report (FR-327); a held report doesn't count until confirmed, and a report after *finished* changes no run. An `Alert` for the dispatcher when the report is held, and when a *failed* is recorded (FR-102) or a held report is overtaken (BR-134). A refused report changes nothing, so its *report refused* alert is raised in its own transaction (BR-90); a repeated one raises none ([ADR-107]) | `OutcomeRecorded` for an outcome; `RouteStarted` when the run was created. Nothing for a held report: the phone's outbox gets an acknowledgement (§8) |
 | A dispatcher records an outcome on a driver's behalf (FR-73) | `Delivery`, or creates it; held reports are overtaken (BR-134) | No `RouteRun` ([ADR-107]) | `OutcomeRecorded` → reconciliation through Planning (§8) |
 | A dispatcher confirms a held report | `Delivery` → the outcome the report states | The `RouteRun`, if this is the reporting route's first report and the reporting driver still drives the route ([ADR-114]) | `OutcomeRecorded` → reconciliation through Planning (§8) |
@@ -1262,7 +1267,8 @@ corrected outcome counts from the time the correction states, else from the orig
 ```mermaid
 stateDiagram-v2
   [*] --> previewed : upload, every row checked
-  previewed --> confirmed : confirm, no errors, encoding confirmed if asked
+  previewed --> confirmed : confirm, at least one valid row, encoding confirmed if asked
+  previewed --> previewed : confirm refused, every row rejected
   previewed --> discarded : discard
   previewed --> expired : one hour without confirming
   confirmed --> [*]
@@ -1271,7 +1277,8 @@ stateDiagram-v2
 ```
 
 The hour is decided ([ADR-086]). The rows of an expired or discarded preview are deleted, and so are a
-confirmed batch's, whose orders and customers now hold them ([ADR-102]).
+confirmed batch's, whose orders and customers now hold them ([ADR-102]). A confirmed batch keeps only
+the number and reasons of each row it left out ([ADR-172]).
 
 ### 9.5 A message to a recipient
 
@@ -1342,7 +1349,7 @@ Nothing the business keeps history about is deleted. It ends in a named state, a
 | Alert | *acknowledged* | The alert |
 | Message | *accepted* or *dropped* | The message, until retention |
 | Rating request | *rated*, or closed after 48 hours | The rating; its phone goes 90 days after its question was accepted, and each comment 90 days after its own receipt ([ADR-108]) |
-| Import | *confirmed*, *discarded* or *expired* | The batch; a discarded or expired one without its rows |
+| Import | *confirmed*, *discarded* or *expired* | The batch; a confirmed one with its rejected rows' numbers and reasons only, a discarded or expired one with none of its rows |
 
 Deletion happens only where retention requires it (NFR-31, NFR-184, NFR-257 to NFR-260, [ADR-075]).
 A row that other records refer to is anonymized in place instead.
@@ -1355,7 +1362,8 @@ A row that other records refer to is anonymized in place instead.
   or after the later of its creation and its last order if never retired; a driver 1 year after retirement; every account, whatever its
   roles, 1 year after deactivation.
 
-The rows of a discarded or expired import preview are also deleted (§9.4).
+The rows of a confirmed, discarded or expired import are also deleted (§9.4). A confirmed import keeps only its
+rejected rows' numbers and reasons, which hold no personal value, only IDs, dates and codes ([ADR-172]).
 
 ---
 
@@ -1632,7 +1640,7 @@ The most likely changes, and whether each fits by adding code or needs existing 
 | Outside calls before the transaction | No transaction waits on HTTP; a stale version costs one repeated call, never a lost write |
 | Ports owned upstream, implemented downstream | Keeps the module graph acyclic, which Spring Modulith checks in CI |
 | One schema per module, and published views for Reporting | Ownership is visible and checkable, and a module can be split out without untangling joins |
-| Customers and orders are one context | A customer exists here to give orders an address, a location, a phone and a default window; nothing about a customer lives apart from its deliveries. The two share one language, and one rule spans both: an import creates customers and orders all or nothing, after matching each address (FR-310). They are already separate aggregates that refer to each other by ID, so a later split moves packages and adds an API. Split when a customer gains a life of its own (accounts, billing, a portal), when orders arrive through a second channel that brings its own customer data, or when managing addresses grows into its own work |
+| Customers and orders are one context | A customer exists here to give orders an address, a location, a phone and a default window; nothing about a customer lives apart from its deliveries. The two share one language, and one rule spans both: an import creates the customers and orders of its valid rows, after matching each address (FR-310). They are already separate aggregates that refer to each other by ID, so a later split moves packages and adds an API. Split when a customer gains a life of its own (accounts, billing, a portal), when orders arrive through a second channel that brings its own customer data, or when managing addresses grows into its own work |
 
 ---
 
@@ -1672,7 +1680,8 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 | Reschedule | Customers & Orders | Moving an order to another date (FR-315) | שינוי תאריך | `Order.reschedule` |
 | Leave-at-door order | Customers & Orders | An order the recipient allows to be left at the door; its window is a preference (BR-119) | השארה ליד הדלת | `leaveAtDoor` |
 | Recipient | Customers & Orders, Messaging | The person who receives an order and its messages; may differ from the customer | נמען | `Recipient` |
-| Import | Customers & Orders | A file of orders, previewed and then confirmed all or nothing | ייבוא | `ImportBatch` |
+| Import | Customers & Orders | A file of orders, previewed and then confirmed: its valid rows become orders, and the others are left out and listed with their reasons | ייבוא | `ImportBatch` |
+| Rejected row | Customers & Orders | A row an import left out, listed by its row number with its reasons; a confirmed import keeps its number and reasons (FR-204, FR-412, FR-414) | שורה שנדחתה | `RejectedRow` |
 | Order status | Customers & Orders | Derived: delivered, failed, cancelled, planned, dropped or unplanned (BR-33) | סטטוס הזמנה | `OrderStatus` |
 | Plan | Planning | The intent for one delivery date: routes and dropped orders | תוכנית | `Plan` |
 | Route | Planning | One vehicle's and driver's ordered stops in a plan | מסלול | `Route` |
@@ -1798,3 +1807,4 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-173]: ../../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-149]: ../../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md
 [ADR-150]: ../../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md
+[ADR-172]: ../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md

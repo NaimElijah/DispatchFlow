@@ -84,10 +84,10 @@ class KernelErrorHandlerTest {
 
     @Test
     void GivenRuleViolations_WhenThrown_ThenEveryErrorIsListed() {
-        MvcTestResult result = get("import-has-errors");
+        MvcTestResult result = get("nothing-to-import");
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("IMPORT_HAS_ERRORS");
+        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("NOTHING_TO_IMPORT");
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.params.rejectedRows")
@@ -351,7 +351,7 @@ class KernelErrorHandlerTest {
         String fail(@PathVariable String failure) {
             throw switch (failure) {
                 case "date-in-past" -> new RuleViolation(new OrdersError.DateInPast(DATE));
-                case "import-has-errors" -> violations();
+                case "nothing-to-import" -> violations();
                 case "not-found" -> new NotFound("Plan", ID);
                 case "require-current" ->
                     thrown(() -> StaleVersion.requireCurrent("Plan", ID, Version.of(4), Version.of(3)));
@@ -394,7 +394,7 @@ class KernelErrorHandlerTest {
 
         private static RuntimeException violations() {
             return thrown(() -> RuleViolations.throwIfAny(
-                    new OrdersError.ImportHasErrors(2),
+                    new OrdersError.NothingToImport(2),
                     List.of(
                             new OrdersError.RowRefused(new RowNumber(2), new OrdersError.DateInPast(DATE)),
                             new OrdersError.RowRefused(new RowNumber(5), new OrdersError.DateInPast(DATE)))));

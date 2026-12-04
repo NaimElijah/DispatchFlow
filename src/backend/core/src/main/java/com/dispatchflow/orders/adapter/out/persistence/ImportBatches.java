@@ -21,12 +21,13 @@ interface ImportBatches extends Repository<ImportBatch, UUID> {
     ImportBatch save(ImportBatch batch);
 
     /**
-     * Loads an import with its rows.
+     * Loads an import with its rows and its rejected rows. Both are ordered lists, not bags, and
+     * only one of them is ever filled, so fetching them together multiplies nothing.
      *
      * @param id the import's UUID
      * @return the import, or empty
      */
-    @EntityGraph(attributePaths = "rows")
+    @EntityGraph(attributePaths = {"rows", "rejected"})
     Optional<ImportBatch> findById(UUID id);
 
     /**

@@ -47,8 +47,8 @@ stays the authority.
 | UC-01 | Admin | Set up DispatchFlow | Sign in with the account created at deployment; set the company's settings | Sign-in fails; a forgotten password is recovered | FR-01, FR-52, FR-125, FR-291, FR-393, FR-172, FR-183, FR-184, FR-185, FR-186, FR-292, FR-299, FR-294, FR-296, FR-386, FR-346, FR-345, FR-350, FR-375 |
 | UC-02 | Admin | Give people access | Create users with roles; they receive a set-password link and sign in | A forgotten password is recovered; a leaver is deactivated; the last two Admins cannot be demoted | FR-02, FR-03, FR-52, FR-53, FR-123, BR-19, FR-172, FR-173, FR-174, FR-175, FR-177, FR-178, FR-179, FR-180, FR-293, FR-294, FR-296, FR-386, FR-297, FR-298, FR-345, FR-389, BR-123 |
 | UC-03 | Dispatcher | Set up the fleet | Define depots; register vehicles and drivers; set a date's drivers, shifts and vehicles; retire what is no longer used | A vehicle breaks or a driver falls sick during the day | FR-04 to FR-06, FR-54, FR-56, FR-79, FR-129 to FR-132, FR-189, FR-190, FR-193, FR-195, FR-196, FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307 |
-| UC-04 | Dispatcher | Keep customers current | Create or import customers; check geocoded pins; fix a bad pin by dragging it | No match, several matches, or the geocoder is down | FR-08, FR-12 to FR-14, FR-56, FR-59, FR-63, FR-64, FR-419, FR-83, FR-134, FR-139, FR-140, FR-215, FR-193, FR-208, FR-216, FR-217, FR-218, FR-210, FR-212, FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377 |
-| UC-05 | Dispatcher | Load the day's orders | Import a CSV or enter orders by form, or copy a previous day | A file with any rejected row imports nothing and lists every reason | FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-204, FR-205, FR-209, FR-211, FR-213, FR-309, FR-319, FR-310, FR-398, FR-311, FR-312, FR-313, FR-399, FR-314, FR-364, FR-377 |
+| UC-04 | Dispatcher | Keep customers current | Create or import customers; check geocoded pins; fix a bad pin by dragging it | No match, several matches, or the geocoder is down | FR-08, FR-12 to FR-14, FR-56, FR-59, FR-63, FR-64, FR-419, FR-83, FR-134, FR-139, FR-140, FR-215, FR-193, FR-208, FR-216, FR-217, FR-218, FR-210, FR-412, FR-415, FR-416, FR-418, NFR-287, FR-212, FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377 |
+| UC-05 | Dispatcher | Load the day's orders | Import a CSV or enter orders by form, or copy a previous day | A rejected row is left out and listed with its reasons; a file with no valid row imports nothing | FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-204, FR-413, FR-414, FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398, FR-311, FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377 |
 | UC-06 | Dispatcher | Plan the day | Run the pre-flight check; solve; review routes on the map, timeline and table; edit by hand | Some orders are dropped with reasons; the solve fails and is requested again | FR-15 to FR-25, FR-65 to FR-67, FR-90, FR-91, FR-141 to FR-151, FR-222, FR-223, FR-224, FR-233, FR-234, FR-225, FR-226, FR-227, FR-228, FR-230, FR-231, FR-232, FR-235, FR-236, FR-237, FR-238, FR-239, FR-240, FR-241, FR-321, FR-322, FR-400, FR-401, FR-402, FR-403, FR-323, BR-119, BR-120, BR-121, BR-126, BR-127, BR-128, FR-385 |
 | UC-07 | Dispatcher | Publish the plan | Publish; every driver is alerted and sees their route | Publishing refuses over violations, changed vehicles or new orders | FR-26, FR-152, BR-17, BR-20 to BR-22, BR-63, BR-64, BR-65, BR-66, BR-67, BR-68, BR-69, BR-70, BR-71, BR-72, BR-73, FR-336, FR-337, FR-338 |
 | UC-08 | Driver | Drive the route | Load the vehicle from the loading list; start the route; navigate to each stop, calling the customer if needed; mark it delivered with proof, or failed with a reason; finish | No connection: reports queue and are sent later; a problem is reported to the dispatcher; a route change arrives mid-route | FR-27 to FR-32, FR-59, FR-68 to FR-72, FR-95 to FR-97, FR-153 to FR-156, FR-242, FR-243, FR-208, FR-244, FR-245, FR-246, FR-247, FR-248, FR-249, FR-250, FR-251, FR-252, FR-324, FR-325, FR-326, FR-327, FR-328, FR-329, FR-330, FR-331, FR-347, FR-365, FR-366, FR-367, FR-368, NFR-204, NFR-205 |
@@ -195,7 +195,12 @@ route included.
 | FR-09 | A dispatcher can enter an order through a form: customer, date, time window (defaulting to the customer's), weight and volume demand, service duration and priority (1 to 5). | Must |  |  |
 | FR-10 | A dispatcher can import a day's orders from a CSV file. ([ADR-086]: CSV order import) | Must |  |  |
 | FR-203 | The order import validates every row and reports every rejected row with its reason. | Must |  |  |
-| FR-204 | An order import file with any rejected row imports nothing. | Must |  |  |
+| FR-412 | A rejected import row is named by its row number as a spreadsheet shows it: the header is row 1 and the first data row is row 2. | Must |  |  |
+| FR-415 | An import row whose every cell is empty or only spaces is not a data row: it is skipped after numbering, never listed or kept, and not counted toward [NFR-287] (import row limit). | Must |  |  |
+| FR-204 | Confirming an order import creates the orders of every row that passes its checks at that moment; every other row is left out and listed with its reasons. | Must |  | `ImportBatchTest` (a file whose valid rows import and whose other rows are rejected with every reason) |
+| FR-413 | Confirming an import in which every row is rejected is refused with every row's reasons and changes nothing: the preview stays until it is discarded or expires. | Must |  | `ImportBatchTest` (a confirmation with no valid row refused with `NothingToImport`) |
+| FR-414 | A confirmed import keeps each rejected row's number and reasons for as long as the import exists. ([ADR-172]: valid rows imported, rejected rows kept) | Must |  | `ImportBatchTest`, `ImportBatchPersistenceIT` (a confirmed import keeps its rejected rows), `DatabaseRolesIT` (the core may not change or delete a kept rejected row) |
+| FR-417 | A kept rejected row holds no cell's text, and its reasons hold only codes, numbers, dates, times and matching customers' IDs, never a value that [NFR-19] (no personal data in logs) counts as personal. | Must |  | `DomainShapeRules` (an error's fields hold no text or personal value), `RowErrorsConverterTest` (the stored form of every error an import can keep) |
 | FR-205 | Rows of the order import name their customer by address. | Must |  |  |
 | FR-309 | An order file has fixed, named columns, which the template of [FR-84] (import template files) shows where it is built. | Must |  |  |
 | FR-11 | A dispatcher can add orders to a day whose plan is already published; they enter the routes through re-optimization. | Must |  |  |
@@ -220,10 +225,12 @@ route included.
 | FR-313 | A file with a UTF-8 byte order mark or valid UTF-8 is read as UTF-8; any other file is read as Windows-1255, and the dispatcher confirms a preview first. | Must |  |  |
 | FR-399 | An import preview expires once 1 hour has passed since it was made, and the next hourly sweep deletes its rows; a discarded preview's rows are deleted at once. | Must |  |  |
 | FR-314 | A file with a UTF-16 byte order mark or NUL bytes is refused with that reason. | Must |  |  |
+| FR-416 | A CSV import file with a quote mark left open, or not doubled inside a quoted cell, is refused at upload, naming the row where the quote breaks. | Must |  |  |
+| FR-418 | A CSV import file with a line break inside a cell is refused at upload, naming the row. | Must |  |  |
 | FR-364 | A dispatcher can mark an order "may be left at the door" on the order form and in a yes-or-no column (yes, no, כן, לא) of the order import ([FR-309]: fixed import columns), where a blank means no. | Must |  |  |
 | FR-62 | A dispatcher can copy a previous date's orders to a new date and change them before solving. | Should |  |  |
 | FR-83 | A dispatcher can import customers in bulk from a CSV file. | Should |  |  |
-| FR-210 | The customer import checks every row, reports every rejected row with its reason, and imports nothing from a file with any rejected row, as the order import does ([FR-203]: every import row validated, [FR-204]: all-or-nothing order import). | Should |  |  |
+| FR-210 | The customer import checks every row, reports every rejected row with its reason, and imports every valid row, as the order import does ([FR-203]: every import row validated, [FR-204]: valid rows imported, rejected rows listed). | Should |  |  |
 | FR-318 | A customer row needs a name, an address and a phone; one with the same phone or address as another customer is a duplicate and is rejected. | Should |  |  |
 | FR-84 | A dispatcher can download a template file for the order import ([FR-10]: CSV order import) and the customer import ([FR-83]: customer CSV import). | Should |  |  |
 | FR-85 | An order can carry a reference from an outside system. | Should |  |  |
@@ -242,7 +249,7 @@ route included.
 | FR-136 | An order can carry a package count. The driver sees it at the stop and on the loading list ([FR-153]: loading list). | Could |  |  |
 | FR-137 | A dispatcher can see an order's history: when it was created, imported, changed, planned, dropped, moved by a re-optimization, reported or cancelled, and by whom. It is its own record, separate from the audit of [NFR-23] (audit records). | Should |  |  |
 | FR-138 | A dispatcher can import orders from an Excel workbook (.xlsx) as well as CSV. | Must |  |  |
-| FR-213 | The Excel import is validated exactly as [FR-203] (every import row validated), [FR-204] (all-or-nothing order import), [FR-205] (import rows name customers by address) and [FR-60] (each import row matches one customer) require, within the limits of [NFR-37] (upload size limits), [NFR-96] (unpacked size limit) and [NFR-97] (no external workbook references). | Must |  |  |
+| FR-213 | The Excel import is validated exactly as [FR-203] (every import row validated), [FR-204] (valid rows imported, rejected rows listed), [FR-205] (import rows name customers by address) and [FR-60] (each import row matches one customer) require, within the limits of [NFR-37] (upload size limits), [NFR-287] (import row limit), [NFR-96] (unpacked size limit) and [NFR-97] (no external workbook references). | Must |  |  |
 | FR-319 | The Excel import reads the workbook's first sheet. | Must |  |  |
 
 ### Geocoding
@@ -730,6 +737,7 @@ Rules are grouped by subject.
 | BR-36 | **Vehicle limit.** Adding a sixteenth vehicle is refused, and the message names the limit ([NFR-04]: fleet size limit). ([ADR-060]: hard limits on fleet and plan size) |  |  |
 | BR-101 | **Order limit.** An order beyond the limit of [NFR-05] (plan size limit) for its date is refused, and the message names the limit; research instances are exempt, as [FR-390] (benchmark demands read as weights) exempts them from [BR-50] (capacity and demand values). ([ADR-060]: hard limits on fleet and plan size) |  |  |
 | BR-113 | **Order limit count.** The limit counts a date's uncancelled orders, failed ones included, and a put-back does not count again. It is checked whenever an order joins a date: import, entry, copy, put-back or date change. Priority: Must. |  |  |
+| BR-137 | **Import claims.** Within an import, only a row that imports takes a place in its date's limit ([BR-113]: what the order limit counts) or claims its reference ([FR-211]: duplicate reference refused), in row order; a row rejected for another reason takes neither. Priority: Must. |  | `ImportBatchTest` (a rejected row claims no reference and no place in its date's limit; rows checked in row order) |
 
 ## Non-functional requirements
 
@@ -774,6 +782,7 @@ Rules are grouped by subject.
 | <a id="nfr-36"></a>NFR-36 | Passwords are stored only as salted hashes from a function built for passwords, never in a form that can be read back. ([ADR-069]: sign-in and transport security) |  |  |
 | <a id="nfr-95"></a>NFR-95 | Passwords have at least 8 characters, with no composition rules, and the 3,000 most common passwords of at least 8 characters are refused. |  |  |
 | <a id="nfr-37"></a>NFR-37 | Uploads are limited, and one over a limit is refused with the reason: CSV and Excel files to 5 MB, and delivery photos and signatures, in JPEG or PNG, to 5 MB. |  |  |
+| <a id="nfr-287"></a>NFR-287 | An import file holds at most 1,000 data rows; a longer one is refused at upload with the reason, naming the limit, as [NFR-37] (upload size limits) refuses a file over its size. |  |  |
 | <a id="nfr-96"></a>NFR-96 | An uploaded compressed file over 50 MB unpacked is refused with the reason. |  |  |
 | <a id="nfr-97"></a>NFR-97 | An uploaded workbook's external references are never followed. |  |  |
 | <a id="nfr-38"></a>NFR-38 | Proof-of-delivery files are served only to signed-in users whose roles permit it (the [permission matrix](#company-users-and-roles)). |  |  |
@@ -1155,7 +1164,7 @@ DispatchFlow deliberately does not:
 | Q-07 | ~~Who starts a re-optimization, and what lateness counts as at risk.~~ **Resolved** on 2026-11-04: only a person starts one ([FR-332]: only a person starts a re-optimization), and a stop is at risk 15 minutes before its window ends ([FR-253]: when a stop is at risk). | FR-253, FR-35 |
 | Q-08 | ~~Numeric targets.~~ **Resolved** on 2026-11-04: [NFR-08] (edit-check latency), [NFR-09] (live update latency), [NFR-10] (API load test), [NFR-180] (alert delivery time) and [FR-343] (SUS score without a pass mark) carry the values. 1% downtime, the backup and a 4-hour restore stand, and a restore after losing the VM does not count against the 1% ([NFR-183]: VM loss excluded from downtime). | NFR-08, NFR-09, NFR-10, NFR-14, FR-48 and NFR-28, NFR-29, FR-207, FR-71, FR-95, FR-101, FR-102, NFR-59, NFR-125, NFR-126, NFR-128 |
 | Q-09 | ~~May a plan with flagged violations be published?~~ **Resolved** on 2026-10-09: no ([BR-17]: no publishing with violations; [ADR-053]: plan lifecycle, publishing stability and drop reasons). | FR-23 |
-| Q-10 | ~~CSV column format, encodings, the customer file and the Excel sheet.~~ **Resolved** on 2026-11-04: named template columns ([FR-309]: fixed import columns); UTF-8, or Windows-1255 with a confirmed preview ([FR-313]: encoding detection); no UTF-16 ([FR-314]: UTF-16 files refused); customer rows as [FR-318] (customer row rules) says; the first sheet ([FR-319]: first sheet only). (Whether a file with invalid rows imports its valid rows was **resolved** on 2026-10-10: it imports nothing, and rows name their customer by address; [ADR-086]: CSV order import.) | FR-10 and FR-61, FR-210, FR-84, FR-138 |
+| Q-10 | ~~CSV column format, encodings, the customer file and the Excel sheet.~~ **Resolved** on 2026-11-04: named template columns ([FR-309]: fixed import columns); UTF-8, or Windows-1255 with a confirmed preview ([FR-313]: encoding detection); no UTF-16 ([FR-314]: UTF-16 files refused); customer rows as [FR-318] (customer row rules) says; the first sheet ([FR-319]: first sheet only). (Whether a file with invalid rows imports its valid rows was **resolved** on 2026-10-10: it imports nothing, and rows name their customer by address; [ADR-086]: CSV order import.) **Changed** on 2026-12-04: a file with rejected rows imports its valid rows and lists the rest ([ADR-172]: valid rows imported, rejected rows kept). | FR-10 and FR-61, FR-210, FR-84, FR-138 |
 | Q-11 | ~~Capacity units, and an order with no volume.~~ **Resolved** on 2026-11-04: kilograms and litres, and a blank volume counts as zero ([BR-50]: capacity and demand values). The pre-flight check lists those orders ([FR-230]: pre-flight check). **Changed** on 2026-11-11: weight and volume must be positive, a blank one is refused ([BR-50]: capacity and demand values), and the pre-flight check no longer lists orders with no volume ([FR-230]: pre-flight check). | FR-05, FR-09 — [ADR-061] (capacity as weight and volume), NFR-68 |
 | Q-12 | ~~Role permission matrix: which roles may manage fleet, customers and orders, solve, edit, publish, re-optimize.~~ **Resolved** on 2026-10-11: an Admin does everything a Dispatcher does, plus the company and its users; a Dispatcher runs every operation and reads users; a Driver works their own route only (the matrix under [FR-03]: role-based access; [ADR-068]: authorize every web handler by role). | FR-03 |
 | Q-14 | Proof files: **resolved** on 2026-11-04 by [ADR-027](../ADRs/ADR-027-proof-files-on-the-vm-disk-with-hourly-backups.md) (proof files on the VM disk): on the VM's disk, backed up off it. Retention defaults are in [NFR-184] (default retention periods), [NFR-76] (log retention) and [NFR-150] (export then deletion when the company leaves). **Resolved** on 2026-11-13, until legal advice: the rest of the periods that [NFR-31] (retention periods) requires are in [NFR-257] (retention of orders and customers), [NFR-258] (retention of accounts, audit records and sessions) and [NFR-259] (retention of the cache, research instances and backups), and people are anonymized in place ([NFR-260]: anonymizing at the retention deadline). **Still open:** the legal check, which [Q-42] (legal advice on personal data) owns. The legal basis for tracking drivers moved to [Q-42] (legal advice on personal data). Suggested owner: Team, legal advice. | FR-30, FR-31, NFR-19 and NFR-31, NFR-76, FR-87, FR-160, NFR-150, NFR-184 |
@@ -1351,6 +1360,7 @@ DispatchFlow deliberately does not:
 [FR-203]: #customers-and-orders
 [FR-204]: #customers-and-orders
 [FR-205]: #customers-and-orders
+[FR-211]: #customers-and-orders
 [FR-223]: #daily-planning
 [FR-227]: #daily-planning
 [FR-228]: #daily-planning
@@ -1589,6 +1599,7 @@ DispatchFlow deliberately does not:
 [NFR-34]: #nfr-34
 [NFR-35]: #nfr-35
 [NFR-37]: #nfr-37
+[NFR-287]: #nfr-287
 [NFR-39]: #nfr-39
 [NFR-40]: #nfr-40
 [NFR-42]: #nfr-42
@@ -1790,4 +1801,5 @@ DispatchFlow deliberately does not:
 [ADR-116]: ../ADRs/ADR-116-only-an-admin-changes-their-own-email.md
 [ADR-126]: ../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
 [ADR-145]: ../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
+[ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
 [ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md

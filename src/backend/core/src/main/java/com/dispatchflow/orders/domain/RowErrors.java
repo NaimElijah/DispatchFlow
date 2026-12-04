@@ -5,9 +5,10 @@ import java.util.List;
 
 /**
  * The errors of one import row, as its stored row keeps them: the errors the preview found, or the
- * fields the reader refused (FR-203). They are the one value stored as JSON text, in one column,
- * because each error is a record of its own type from any module's errors (ADR-127 decision 7);
- * the persistence adapter's converter writes and reads that text.
+ * fields the reader refused (FR-203), and the reasons a confirmed import keeps for each row it
+ * rejected (FR-414). They are the one value stored as JSON text, in one column, because each error
+ * is a record of its own type from any module's errors (ADR-127 decision 7); the persistence
+ * adapter's converter writes and reads that text.
  *
  * @param errors the errors, in the order found
  */

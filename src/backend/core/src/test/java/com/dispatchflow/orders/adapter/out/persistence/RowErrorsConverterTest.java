@@ -1,5 +1,6 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -37,6 +38,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.example.foreign.ForeignError;
@@ -47,9 +49,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The JSON column of an import row's errors (ADR-127 decision 7): every error a preview can keep
- * comes back as it was stored, an error the reader would refuse is never stored, and a stored text
- * that names a type the allow-list refuses, or that isn't the converter's form, is damaged state.
+ * The JSON column of an import row's errors and of a rejected row's reasons (ADR-127 decision 7,
+ * ADR-172): every error a preview can keep comes back as it was stored, and from the form it was
+ * stored in, an error the reader would refuse is never stored, and a stored text that names a type
+ * the allow-list refuses, or that isn't the converter's form, is damaged state.
  */
 class RowErrorsConverterTest {
 
@@ -93,6 +96,117 @@ class RowErrorsConverterTest {
     void GivenAnErrorAPreviewKeeps_WhenStoredAndReadBack_ThenItIsTheSameError(DomainError error) {
         String stored = converter.convertToDatabaseColumn(new RowErrors(List.of(error)));
 
+        assertThat(converter.convertToEntityAttribute(stored)).isEqualTo(new RowErrors(List.of(error)));
+    }
+
+    /**
+     * The stored form of each error in {@link #previewErrors()}, as the converter writes it today.
+     * Each names its error's binary class name and components, and these texts now live for good in
+     * {@code orders.import_row.errors} and in a confirmed import's {@code
+     * orders.import_rejected_row.errors} (ADR-127 decision 7, ADR-172). Renaming or moving an error
+     * record, its enclosing interface or a component changes the form, so a stored batch would never
+     * load again while every round trip stays green: such a change needs a migration rewriting both
+     * columns (core {@code CLAUDE.md}), and then this table changes with it.
+     */
+    private static final Map<Class<? extends DomainError>, String> STORED_FORMS = Map.ofEntries(
+            entry(
+                    NewCustomerNeedsNameAndPhone.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NewCustomerNeedsNameAndPhone\",\"value\":"
+                            + "{}}]"),
+            entry(
+                    AmbiguousAddress.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$AmbiguousAddress\",\"value\":"
+                            + "{\"customers\":[{\"value\":\"0190a5e2-6f72-6465-0000-000000000001\"},"
+                            + "{\"value\":\"0190a5e2-6f72-6465-0000-000000000002\"}]}}]"),
+            entry(
+                    DateInPast.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateInPast\",\"value\":"
+                            + "{\"date\":{\"value\":\"2027-06-16\"}}}]"),
+            entry(
+                    WindowNotOnDate.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$WindowNotOnDate\",\"value\":"
+                            + "{\"window\":{\"start\":{\"localDateTime\":\"2027-06-16T10:00:00\"},"
+                            + "\"end\":{\"localDateTime\":\"2027-06-16T12:00:00\"}},\"date\":{\"value\":\"2027-06-16\"}}}]"),
+            entry(
+                    NonexistentLocalTime.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$NonexistentLocalTime\",\"value\":"
+                            + "{\"localTime\":\"2027-03-26T02:30:00\"}}]"),
+            entry(
+                    NoServiceTime.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NoServiceTime\",\"value\":{}}]"),
+            entry(
+                    DuplicateOrderReference.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DuplicateOrderReference\",\"value\":"
+                            + "{\"date\":{\"value\":\"2027-06-16\"}}}]"),
+            entry(
+                    DateFull.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateFull\",\"value\":"
+                            + "{\"date\":{\"value\":\"2027-06-16\"},\"limit\":200}}]"),
+            entry(
+                    TextTooLong.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$TextTooLong\",\"value\":"
+                            + "{\"kind\":\"ADDRESS\",\"maxLength\":200}}]"),
+            entry(
+                    TextHasForbiddenCharacters.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$TextHasForbiddenCharacters\",\"value\":"
+                            + "{\"kind\":\"NOTE\"}}]"),
+            entry(
+                    BlankAddress.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$BlankAddress\",\"value\":{}}]"),
+            entry(
+                    BlankContactName.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$BlankContactName\",\"value\":{}}]"),
+            entry(
+                    InvalidPhoneNumber.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$InvalidPhoneNumber\",\"value\":{}}]"),
+            entry(
+                    DateOutOfRange.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$DateOutOfRange\",\"value\":"
+                            + "{\"date\":\"+10000-01-01\"}}]"),
+            entry(
+                    InvalidTimeWindow.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$InvalidTimeWindow\",\"value\":"
+                            + "{\"start\":{\"localDateTime\":\"2027-06-16T12:00:00\"},"
+                            + "\"end\":{\"localDateTime\":\"2027-06-16T10:00:00\"}}}]"),
+            entry(
+                    NonPositiveQuantity.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$NonPositiveQuantity\",\"value\":"
+                            + "{\"measure\":\"WEIGHT\"}}]"),
+            entry(
+                    QuantityOutOfRange.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$QuantityOutOfRange\",\"value\":"
+                            + "{\"measure\":\"VOLUME\"}}]"),
+            entry(
+                    PriorityOutOfRange.class,
+                    "[{\"type\":\"com.dispatchflow.shared.SharedKernelError$PriorityOutOfRange\",\"value\":"
+                            + "{\"priority\":9}}]"),
+            entry(
+                    NonPositiveServiceTime.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NonPositiveServiceTime\",\"value\":"
+                            + "{\"seconds\":0}}]"));
+
+    /**
+     * Each error in {@link #previewErrors()} beside its pinned stored form.
+     *
+     * @throws AssertionError when an error there has no pinned form in {@link #STORED_FORMS}
+     */
+    static Stream<Arguments> storedForms() {
+        return previewErrors().map(arguments -> {
+            DomainError error = (DomainError) arguments.get()[0];
+            String stored = STORED_FORMS.get(error.getClass());
+            if (stored == null) {
+                throw new AssertionError(
+                        "no pinned stored form for " + error.getClass().getName());
+            }
+            return Arguments.of(error.getClass().getSimpleName(), stored, error);
+        });
+    }
+
+    /** A form written before a rename or move would no longer load, so the forms are pinned. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("storedForms")
+    void GivenTheStoredFormOfAnErrorAnImportKeeps_WhenRead_ThenItIsThatError(
+            String name, String stored, DomainError error) {
         assertThat(converter.convertToEntityAttribute(stored)).isEqualTo(new RowErrors(List.of(error)));
     }
 

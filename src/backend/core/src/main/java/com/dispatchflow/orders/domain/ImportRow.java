@@ -14,9 +14,9 @@ import java.util.Objects;
 public sealed interface ImportRow extends PersonalData {
 
     /**
-     * The row's number in the file.
+     * The row's number in the file, as a spreadsheet shows it.
      *
-     * @return the number, from 1
+     * @return the number, 2 or more: the header is row 1 (FR-412)
      */
     RowNumber number();
 
