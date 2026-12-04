@@ -1,6 +1,6 @@
 # ADR-074: Dependency licences are checked in CI against an allow-list, and GPL and AGPL services run unmodified
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-173
 - **Date:** 2026-11-13
 
 ## Context

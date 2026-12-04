@@ -398,9 +398,9 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
 1. The Dispatcher creates a customer with a name, a contact phone, an address, a default time window
    and notes that drivers see. A driver can call the contact phone from a stop. DispatchFlow checks
    the phone and stores it in international form. (FR-08, FR-59, FR-208, FR-377)
-2. While the Dispatcher types the address, DispatchFlow suggests matching addresses, from the
-   geocoding provider or the company's own records and within the daily cap, and the Dispatcher
-   picks one. A typed address kept without a pick is geocoded as usual. (FR-139, FR-220, FR-219)
+2. While the Dispatcher types the address, DispatchFlow suggests matching addresses, from an address
+   service it hosts itself or the company's own records, and the Dispatcher picks one. A typed
+   address kept without a pick is geocoded as usual. (FR-139, FR-220, FR-219)
 3. DispatchFlow converts the address to coordinates, Hebrew addresses included. Before the lookup it
    normalizes common Hebrew abbreviations and spelling variants, and it keeps and shows the address
    as the Dispatcher typed it. It caches results, within what the provider's terms allow. (FR-12,
@@ -420,13 +420,14 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
 
 ### Alternatives and failures
 
-- **3a.** No match. The dispatcher places the customer's location by hand. (FR-218)
+- **3a.** No match, from the geocoding provider and then from the fallback geocoder. The dispatcher
+  places the customer's location by hand. (FR-419, FR-218)
 - **3b.** Several matches, or a partial one. DispatchFlow raises an address flag, and the Dispatcher
   drags the location to the right place. (FR-63, FR-14)
 - **3c.** The geocoding provider cannot be reached. DispatchFlow still saves the customer, without
-  coordinates. It retries the lookup at intervals for a limited time, then the address stays flagged
-  for a hand-placed location. The Dispatcher can place the location by hand at any time. (FR-64,
-  FR-218)
+  coordinates. It retries the lookup at intervals for a limited time, then asks the fallback
+  geocoder, and if that finds nothing the address stays flagged for a hand-placed location. The
+  Dispatcher can place the location by hand at any time. (FR-64, FR-419, FR-218)
 - **5a.** The file has a rejected row. DispatchFlow checks every row, reports every rejected row
   with its reason and its row number, and imports every valid row. A row needs a name, an address
   and a phone, and a row with the same phone or address as another customer is a duplicate and is
@@ -472,9 +473,9 @@ sequenceDiagram
 
 ### Rows exercised
 
-FR-08, FR-12 to FR-14, FR-56, FR-59, FR-63, FR-64, FR-83, FR-134, FR-139, FR-140, FR-215, FR-193,
-FR-208, FR-216, FR-217, FR-218, FR-210, FR-412, FR-415, FR-416, FR-418, NFR-287, FR-212, FR-219,
-FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
+FR-08, FR-12 to FR-14, FR-56, FR-59, FR-63, FR-64, FR-419, FR-83, FR-134, FR-139, FR-140, FR-215,
+FR-193, FR-208, FR-216, FR-217, FR-218, FR-210, FR-412, FR-415, FR-416, FR-418, NFR-287, FR-212,
+FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
 
 ## UC-05: Load the day's orders
 
