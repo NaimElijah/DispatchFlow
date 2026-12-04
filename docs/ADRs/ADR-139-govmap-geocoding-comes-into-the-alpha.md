@@ -1,6 +1,6 @@
 # ADR-139: GovMap geocoding comes into the Alpha
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-173
 - **Date:** 2026-11-25
 
 ## Context

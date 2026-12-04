@@ -32,7 +32,7 @@ with its layout, rules and commands.
 - The client sets `X-App` and `X-App-Version`; a driver's calls add `X-Device-Time` ([ADR-082]).
 - Both apps meet WCAG 2.2 AA (NFR-46, [ADR-070]).
 - Maps use MapLibre with the Protomaps tiles that Caddy serves, and show the attribution
-  OpenStreetMap's licence requires ([ADR-084], [TS §9]).
+  OpenStreetMap's licence requires ([ADR-084], [TS §9]) and "Powered by Esri" (NFR-289).
 - Each app's feature folders, `src/features/<context>`, mirror the bounded contexts ([TS §10],
   [ADR-130]).
 - Add a shared package once hand-written code, not generated code, would otherwise be copied

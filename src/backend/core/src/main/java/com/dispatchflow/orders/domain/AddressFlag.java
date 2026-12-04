@@ -7,7 +7,10 @@ package com.dispatchflow.orders.domain;
 public enum AddressFlag {
     /** The geocoder found no match (FR-63). */
     NO_MATCH,
-    /** The match is below street level (FR-63). */
+    /**
+     * The geocoder placed the address only roughly: it is unsure of the house, or found only the
+     * street or the town (FR-63, ADR-173).
+     */
     PARTIAL_MATCH,
     /** The geocoder found several candidates (FR-63). */
     AMBIGUOUS_MATCH,

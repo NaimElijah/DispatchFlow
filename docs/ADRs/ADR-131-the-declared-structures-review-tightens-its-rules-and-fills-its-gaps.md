@@ -1,6 +1,6 @@
 # ADR-131: The declared structure's review tightens its rules and fills its gaps
 
-- **Status:** Accepted; extended by ADR-140 and ADR-164
+- **Status:** Accepted; extended by ADR-140 and ADR-164; amended by ADR-173
 - **Date:** 2026-11-24
 
 ## Context

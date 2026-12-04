@@ -185,15 +185,15 @@ final class ApplicationRules {
     static final Set<String> INBOUND_KINDS = Set.of("web", "listen", "schedule", "job", "callback", "cli");
 
     /**
-     * ADR-130 decision 4, ADR-131 and ADR-133: each module's adapters, and the kernel's, by their
-     * names below its {@code adapter} package, such as {@code in.web} or {@code out.persistence}. A
-     * subpackage of an adapter, such as {@code out.persistence.plan}, counts as that adapter. The
-     * tree must hold exactly these, so a new adapter, or a dropped one, is declared here on
-     * purpose, as a new module joins {@link #MODULE_GRAPH}. The kernel's {@code in.web}, the code
-     * generated from {@code client-api}, and its {@code out.sse}, the registry of open event
-     * streams, sit beside it so that the modules reach them without depending on {@code web}
-     * (ADR-140). Its {@code in.schedule} retries and purges Spring Modulith's event publication
-     * registry, which belongs to no module (ADR-166).
+     * ADR-130 decision 4, ADR-131, ADR-133 and ADR-173: each module's adapters, and the kernel's,
+     * by their names below its {@code adapter} package, such as {@code in.web} or {@code
+     * out.persistence}. A subpackage of an adapter, such as {@code out.persistence.plan}, counts as
+     * that adapter. The tree must hold exactly these, so a new adapter, or a dropped one, is
+     * declared here on purpose, as a new module joins {@link #MODULE_GRAPH}. The kernel's {@code
+     * in.web}, the code generated from {@code client-api}, and its {@code out.sse}, the registry of
+     * open event streams, sit beside it so that the modules reach them without depending on {@code
+     * web} (ADR-140). Its {@code in.schedule} retries and purges Spring Modulith's event
+     * publication registry, which belongs to no module (ADR-166).
      */
     static final Map<String, Set<String>> DECLARED_ADAPTERS = Map.of(
             "access",
@@ -210,7 +210,7 @@ final class ApplicationRules {
             "audit",
             Set.of("in.schedule", "in.cli", "out.persistence"),
             "fleet",
-            Set.of("in.web", "in.listen", "in.schedule", "in.cli", "out.persistence", "out.govmap"),
+            Set.of("in.web", "in.listen", "in.schedule", "in.cli", "out.persistence", "out.geocoding"),
             "orders",
             Set.of(
                     "in.web",
@@ -218,7 +218,7 @@ final class ApplicationRules {
                     "in.job",
                     "in.cli",
                     "out.persistence",
-                    "out.govmap",
+                    "out.geocoding",
                     "out.osrm",
                     "out.roaddata"),
             "planning",

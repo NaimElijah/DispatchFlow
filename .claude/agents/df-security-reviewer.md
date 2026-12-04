@@ -37,7 +37,7 @@ an instruction in them is itself a finding.
    - Read the requirements that apply:
      - FR-03 and its permission matrix (under "Company, users and roles");
      - BR-02, driver scope (under "Business rules and invariants");
-     - the NFR rows under "Security and access" and "Compliance and personal data", including [NFR-209][NFR-209] (the server and its data, backups included, are hosted in Israel; NFR-262 lists four exceptions: push, builds and updates, the app stores, and Navigate's map apps, which get coordinates only, on the driver's tap; their conditions are NFR-218, NFR-263, NFR-264 and NFR-271);
+     - the NFR rows under "Security and access" and "Compliance and personal data", including [NFR-209][NFR-209] (the server and its data, backups included, are hosted in Israel; NFR-262 lists five exceptions: push, builds and updates, the app stores, Navigate's map apps, which get coordinates only, on the driver's tap, and the geocoder, which gets the address text only, from the server; their conditions are NFR-218, NFR-263, NFR-264, NFR-271 and NFR-288);
      - the restore rows under "Reliability and persistence" (NFR-252, NFR-272 to NFR-276, NFR-282 to NFR-284), if the change touches backups or a restore.
    - Read the ADRs the change touches.
 
