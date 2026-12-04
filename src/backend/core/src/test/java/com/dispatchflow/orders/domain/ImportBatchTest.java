@@ -684,6 +684,17 @@ class ImportBatchTest {
         }
 
         @Test
+        void GivenRowsSharingAReferenceGivenOutOfOrder_WhenPreviewed_ThenTheyAreCheckedInRowOrder() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(rowWithReference(3, REFERENCE), ambiguousRowWithReference(2))
+                    .previewed();
+
+            assertThat(batch.rows())
+                    .extracting(PreviewRow::errors)
+                    .containsExactly(List.of(new AmbiguousAddress(List.of(customerId(2), customerId(3)))), List.of());
+        }
+
+        @Test
         void GivenADateWithRoomForOneMore_WhenTwoRowsAreConfirmedForIt_ThenTheFirstImportsAndTheSecondIsDateFull() {
             ImportBatch batch =
                     anImportBatch().withRows(cleanRow(2), cleanRow(3)).previewed();
