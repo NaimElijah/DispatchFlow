@@ -832,13 +832,14 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 
 ## 22. Open decisions
 
-Three decisions are open. Every other row of this file is decided, and its reasoning is in its ADR. Some details are deferred to M0: ADR-038's Node major; ADR-039's ESLint and Renovate pins.
+Four decisions are open. Every other row of this file is decided, and its reasoning is in its ADR. Some details are deferred to M0: ADR-038's Node major; ADR-039's ESLint and Renovate pins.
 
 | Decision | Proposed answer | Refs |
 |---|---|---|
 | SMS vendor | An Israeli provider chosen against the Q-96 checklist when M12 starts. A signed data-processing agreement comes before real recipients get messages, and the team builds against the fake gateway until then | Q-96, NFR-206 |
 | CI minutes | Decide at M5, once the end-to-end jobs exist and real run times are known ([18](#18-cicd-and-supply-chain)) | — |
 | The team's chat service | The team names one before the pilot, for alerts with no personal data ([13](#13-outside-services-and-where-data-goes)) | NFR-268 |
+| Nominatim's answers | How the fallback geocoder's answers map onto the `Geocoder` port's match qualities, and how its query stays out of logs, settled in a new ADR before the pilot's Nominatim code merges ([ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md)) | FR-419, NFR-19 |
 
 ---
 
