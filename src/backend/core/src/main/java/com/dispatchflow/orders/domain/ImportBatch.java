@@ -57,7 +57,7 @@ import org.jspecify.annotations.Nullable;
  * file read as Windows-1255 is confirmed only when the dispatcher confirms its encoding (FR-313); and
  * a preview is confirmed once, within the hour after it was made (FR-399). Once confirmed, discarded
  * or expired, a batch keeps none of its rows, which hold personal data (NFR-31, ADR-086); a
- * confirmed one keeps each rejected row's number and reasons, which hold none (FR-414).
+ * confirmed one keeps each rejected row's number and reasons, which hold none (FR-414, FR-417).
  *
  * <p>Each row's checks are an order's ({@link Order#place}'s, minus the first-refusal rule) plus the
  * rules across rows: the address names one customer or creates one (FR-310 to FR-312), a reference
@@ -296,7 +296,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * including a row that was clean at the preview and fails now (FR-204). The new customers and
      * orders are returned for the use case to save with the batch (DL §6.1). The batch then keeps
      * no rows, since the orders and customers hold what the dispatcher imported, but keeps each
-     * rejected row's number and reasons, without its contents (FR-414).
+     * rejected row's number and reasons, without its contents (FR-414, FR-417).
      *
      * <p>The new IDs are drawn in row order, over the rows that import: for each, first its new
      * customer's, when the row creates one, then its order's. Rows whose addresses normalize alike
@@ -624,7 +624,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
 
     /**
      * Each row the confirmation left out, by its number with every reason, for the dispatcher to
-     * read again later (FR-204, FR-414). It holds none of the rows' contents.
+     * read again later (FR-204, FR-414). It holds none of the rows' contents (FR-417).
      *
      * @return the rejected rows in row order, unmodifiable; empty unless confirmed
      */

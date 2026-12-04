@@ -433,6 +433,11 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
   rejected. (FR-210, FR-318, FR-412)
 - **5b.** The file holds more data rows than the limit. DispatchFlow refuses the whole file at
   upload and names the limit. (NFR-287)
+- **5c.** A quote mark in the file is left open or not doubled inside a quoted cell, or a cell
+  holds a line break. DispatchFlow refuses the whole file at upload and names the row. (FR-416,
+  FR-418)
+- **5d.** The file has an empty row. DispatchFlow skips it without listing it, and the rows below
+  keep their numbers. (FR-415, FR-412)
 - **7a.** An address lies outside the service area. DispatchFlow drops its orders as *unreachable
   location* unless the Dispatcher fixes the location. (FR-320, FR-63)
 - **9a.** An uncancelled plan for today or a later date uses the customer. DispatchFlow refuses to
@@ -468,8 +473,8 @@ sequenceDiagram
 ### Rows exercised
 
 FR-08, FR-12 to FR-14, FR-56, FR-59, FR-63, FR-64, FR-83, FR-134, FR-139, FR-140, FR-215, FR-193,
-FR-208, FR-216, FR-217, FR-218, FR-210, FR-412, NFR-287, FR-212, FR-219, FR-220, FR-221, FR-305,
-FR-306, FR-307, FR-320, FR-318, FR-377
+FR-208, FR-216, FR-217, FR-218, FR-210, FR-412, FR-415, FR-416, FR-418, NFR-287, FR-212, FR-219,
+FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
 
 ## UC-05: Load the day's orders
 
@@ -499,7 +504,7 @@ FR-306, FR-307, FR-320, FR-318, FR-377
    check. (FR-311)
 6. When the Dispatcher confirms, DispatchFlow checks every row again and imports the orders of the
    rows that pass. It leaves every other row out and lists it with its reasons, and keeps each
-   rejected row's number and reasons with the import, without the row's contents. (FR-204, FR-414)
+   rejected row's number and reasons with the import, without the cells' text. (FR-204, FR-414, FR-417)
 7. As another way to load the day, the Dispatcher copies a previous delivery date's orders to a new
    date and changes them before solving. (FR-62)
 
@@ -513,6 +518,11 @@ FR-306, FR-307, FR-320, FR-318, FR-377
   preview the Dispatcher discards is deleted at once. (FR-399)
 - **3d.** The file holds more data rows than the limit. DispatchFlow refuses the whole file at
   upload, before it checks any row, and names the limit. (NFR-287)
+- **3e.** A quote mark in the file is left open or not doubled inside a quoted cell, or a cell
+  holds a line break. DispatchFlow refuses the whole file at upload and names the row. (FR-416,
+  FR-418)
+- **3f.** The file has an empty row. DispatchFlow skips it without listing it, and the rows below
+  keep their numbers. (FR-415, FR-412)
 - **4a.** A row is rejected. DispatchFlow lists every rejected row with its reason, by its row
   number in the file with the header as row 1. The Dispatcher can still confirm: the other rows
   import, and the rejected rows can be fixed in a file of their own and imported later. The same
@@ -556,9 +566,9 @@ sequenceDiagram
 
 ### Rows exercised
 
-FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-204, FR-413, FR-414, FR-205,
-FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398, FR-311, FR-312, FR-313,
-FR-399, FR-314, FR-364, FR-377
+FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-204, FR-413, FR-414,
+FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398, FR-311,
+FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377
 
 ## UC-06: Plan the day
 

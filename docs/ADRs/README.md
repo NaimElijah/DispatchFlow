@@ -503,16 +503,17 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > over a real Tomcat. It also corrects four points of ADR-170's wording, and so amends it.
 >
 > ADR-172, on 2026-12-04, makes an order import write its valid rows instead of all or nothing, as
-> issue #339 asks. Confirming creates the orders of every row that passes its checks at that
-> moment, and leaves every other row out, listed by its row number with its reasons. A
-> confirmation in which every row is rejected is refused as `NothingToImport`, which renames
-> `ImportHasErrors`, and its preview stays. Of two rows with one reference on a date the first
-> imports, and only a row that imports takes a place in its date's limit or claims its reference
-> (BR-137). A row is named by its spreadsheet row number, the header being row 1. A confirmed import
-> keeps each rejected row's number and reasons, never its contents, in `orders.import_rejected_row`
-> (migration `V14`), so renaming an error record an import can raise now also needs a migration
-> for that table. An import file holds at most 1,000 data rows, and a longer one is refused at
-> upload (NFR-287). The customer import follows the same rules. It amends ADR-086, ADR-102 and
-> ADR-127.
+> issue #339 asks. Confirming creates the orders of every row that passes its checks at that moment,
+> and leaves every other row out, listed by its row number with its reasons. A confirmation in which
+> every row is rejected is refused as `NothingToImport`, which renames `ImportHasErrors`, and its
+> preview stays. Of two rows with one reference on a date the first imports, and only a row that
+> imports takes a place in its date's limit or claims its reference (BR-137). A row is named by its
+> spreadsheet row number, the header being row 1. A confirmed import keeps each rejected row's
+> number and reasons, never its cells' text, in `orders.import_rejected_row` (migration `V14`), so
+> renaming an error record an import can raise now also needs a migration for that table. An import
+> file holds at most 1,000 data rows, and a longer one is refused at upload (NFR-287). A row whose
+> every cell is empty is skipped and never listed (FR-415), and a file with a quote mark left open
+> or not doubled, or with a line break inside a cell, is refused whole, naming the row (FR-416,
+> FR-418). The customer import follows the same rules. It amends ADR-086, ADR-102 and ADR-127.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

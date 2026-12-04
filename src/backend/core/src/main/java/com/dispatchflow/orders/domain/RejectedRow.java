@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /**
  * A row a confirmed import left out, as the batch keeps it for the dispatcher to read again: its
- * number and every reason it was rejected, without the row's contents (FR-204, FR-414, ADR-172). It
+ * number and every reason it was rejected, without the row's contents (FR-204, FR-414, FR-417). It
  * holds no personal value, because no error holds text (ADR-106): IDs, dates and codes only, as the
  * event publication table holds. An {@link OrdersError.AmbiguousAddress} holds customer IDs, and a
  * customer ID stops pointing to anyone once the customer is anonymized (NFR-260).

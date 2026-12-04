@@ -255,7 +255,7 @@ class ImportBatchPersistenceIT {
     }
 
     /**
-     * A rejected row keeps its number and reasons, never the row's contents (FR-414, ADR-172), so
+     * A rejected row keeps its number and reasons, never the row's contents (FR-414, FR-417), so
      * its table holds no column a personal value could go into.
      */
     @Test

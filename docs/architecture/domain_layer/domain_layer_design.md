@@ -483,7 +483,7 @@ version check.
 | A file read as Windows-1255 is confirmed only with explicit confirmation (FR-313) | `ImportBatch.confirm` | `EncodingNotConfirmed` |
 | A preview is confirmed once, before it expires, and a discarded one never | `ImportBatch.confirm` | `ImportAlreadyConfirmed`, `ImportExpired`, `ImportDiscarded` |
 | A preview expires only once its hour has passed (FR-399) | `ImportBatch.expire` | `ImportNotYetExpired` |
-| A confirmed, discarded or expired batch keeps none of its rows' contents (NFR-31, [ADR-086]); a confirmed one keeps each rejected row's number and reasons, which hold no personal value: IDs, dates and codes only (FR-414, [ADR-172]) | `ImportBatch.confirm`, `discard`, `expire`; `ImportBatch.rejectedRows()` | — |
+| A confirmed, discarded or expired batch keeps none of its rows' contents (NFR-31, [ADR-086]); a confirmed one keeps each rejected row's number and reasons, which hold no personal value: IDs, dates and codes only (FR-414, FR-417, [ADR-172]) | `ImportBatch.confirm`, `discard`, `expire`; `ImportBatch.rejectedRows()` | — |
 
 `ImportBatch.confirm` checks every row again against the current data (customers, references and date
 capacity may have changed since the preview), in row order, and returns an `ImportResult`: the new customers

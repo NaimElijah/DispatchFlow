@@ -566,7 +566,7 @@ erDiagram
   `position` is 0 or more, as `V10` makes every list's. The table holds no personal value, only
   IDs, dates and codes (an `AmbiguousAddress` holds customer IDs), as the event publication table
   holds. A customer ID stops pointing to anyone once the customer is anonymized (NFR-260), so a
-  confirmed batch keeps the table while it keeps none of `import_row`'s contents (FR-414,
+  confirmed batch keeps the table while it keeps none of `import_row`'s contents (FR-414, FR-417,
   [ADR-172][ADR-172]).
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
