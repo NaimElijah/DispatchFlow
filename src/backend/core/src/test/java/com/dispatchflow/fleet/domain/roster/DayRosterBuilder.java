@@ -2,8 +2,8 @@ package com.dispatchflow.fleet.domain.roster;
 
 import static com.dispatchflow.shared.AsSaved.asSaved;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.driver.DriverBuilder;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
 import com.dispatchflow.shared.AccountId;
@@ -106,18 +106,18 @@ final class DayRosterBuilder {
         DayRoster roster = DayRoster.open(ROSTER_ID, date);
         for (RosterEntry entry : entries) {
             AccountId driver = entry.driver();
-            roster.changeShift(driver, entry.shift().hours(), Standing.ACTIVE);
+            roster.changeShift(driver, entry.shift().hours(), ActiveState.ACTIVE);
             switch (entry.vehicle()) {
                 case RosterVehicle.NotSet notSet -> {}
                 case RosterVehicle.NoVehicle noVehicle -> roster.unassign(driver);
                 case RosterVehicle.Assigned(VehicleId vehicle) ->
-                    roster.assign(driver, vehicle, Standing.ACTIVE, Standing.ACTIVE);
+                    roster.assign(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE);
             }
             if (entry.availability() == Availability.UNAVAILABLE) {
                 roster.markDriverUnavailable(driver);
             }
         }
-        unavailableVehicles.forEach(vehicle -> roster.markVehicleUnavailable(vehicle, Standing.ACTIVE));
+        unavailableVehicles.forEach(vehicle -> roster.markVehicleUnavailable(vehicle, ActiveState.ACTIVE));
         if (!RosterDescription.of(roster).equals(description())) {
             throw new AssertionError("the commands reached " + RosterDescription.of(roster) + ", not " + description());
         }

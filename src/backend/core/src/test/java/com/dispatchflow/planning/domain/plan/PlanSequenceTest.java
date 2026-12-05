@@ -327,7 +327,7 @@ class PlanSequenceTest {
                 AccountId to = pick(List.of(D1, D2, D3, AccountId.of(uuid(250 + step))), random);
                 plan.handOver(
                         pickOr(routes, random, RouteId.of(uuid(9_007))),
-                        new DriverStanding(to, true, true),
+                        new NewDriver(to, true, true),
                         Optional.empty(),
                         false,
                         DISPATCHER,

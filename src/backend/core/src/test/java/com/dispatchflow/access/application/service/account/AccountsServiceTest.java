@@ -4,7 +4,6 @@ import static com.dispatchflow.access.domain.account.AccountBuilder.anAccount;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.dispatchflow.access.application.api.AccountStanding;
 import com.dispatchflow.access.application.api.DriverAccount;
 import com.dispatchflow.access.application.port.out.InMemoryUserAccountRepository;
 import com.dispatchflow.access.domain.account.AccountBuilder;
@@ -16,6 +15,7 @@ import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.application.NotFound;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -34,85 +34,109 @@ class AccountsServiceTest {
     private final AccountsService service = new AccountsService(accounts);
 
     @Test
-    void GivenAnActiveDriverAccount_WhenStandingOf_ThenItIsAnActiveDriver() {
+    void GivenAnActiveDriverAccount_WhenIsActiveDriver_ThenTrue() {
         UserAccount driver = held(account(1).withRoles(Role.DRIVER));
 
-        assertThat(service.standingOf(driver.id())).isEqualTo(new AccountStanding(driver.id(), true));
+        assertThat(service.isActiveDriver(driver.id())).isTrue();
     }
 
     @Test
-    void GivenAnActiveAccountWithTheAdminAndDriverRoles_WhenStandingOf_ThenItIsAnActiveDriver() {
+    void GivenAnActiveAccountWithTheAdminAndDriverRoles_WhenIsActiveDriver_ThenTrue() {
         UserAccount driver = held(account(1).withRoles(Role.ADMIN, Role.DRIVER));
 
-        assertThat(service.standingOf(driver.id())).isEqualTo(new AccountStanding(driver.id(), true));
+        assertThat(service.isActiveDriver(driver.id())).isTrue();
     }
 
     @Test
-    void GivenADeactivatedDriver_WhenStandingOf_ThenItIsNotAnActiveDriver() {
+    void GivenADeactivatedDriver_WhenIsActiveDriver_ThenFalse() {
         UserAccount driver = held(deactivatedDriver(1));
 
-        assertThat(service.standingOf(driver.id())).isEqualTo(new AccountStanding(driver.id(), false));
+        assertThat(service.isActiveDriver(driver.id())).isFalse();
     }
 
     @Test
-    void GivenAnAnonymizedDriver_WhenStandingOf_ThenItIsNotAnActiveDriver() {
+    void GivenAnAnonymizedDriver_WhenIsActiveDriver_ThenFalse() {
         UserAccount driver = held(anonymizedDriver(1));
 
-        assertThat(service.standingOf(driver.id())).isEqualTo(new AccountStanding(driver.id(), false));
+        assertThat(service.isActiveDriver(driver.id())).isFalse();
     }
 
     @Test
-    void GivenADispatcherWithoutTheDriverRole_WhenStandingOf_ThenItIsNotAnActiveDriver() {
+    void GivenADispatcherWithoutTheDriverRole_WhenIsActiveDriver_ThenFalse() {
         UserAccount dispatcher = held(account(1).withRoles(Role.DISPATCHER));
 
-        assertThat(service.standingOf(dispatcher.id())).isEqualTo(new AccountStanding(dispatcher.id(), false));
+        assertThat(service.isActiveDriver(dispatcher.id())).isFalse();
     }
 
     @Test
-    void GivenAnUnknownId_WhenStandingOf_ThenNotFound() {
+    void GivenAnUnknownId_WhenIsActiveDriver_ThenNotFound() {
         held(account(1).withRoles(Role.DRIVER));
 
-        assertThatThrownBy(() -> service.standingOf(UNKNOWN)).isInstanceOfSatisfying(NotFound.class, notFound -> {
+        assertThatThrownBy(() -> service.isActiveDriver(UNKNOWN)).isInstanceOfSatisfying(NotFound.class, notFound -> {
             assertThat(notFound.kind()).isEqualTo("UserAccount");
             assertThat(notFound.id()).isEqualTo(UNKNOWN.value());
         });
     }
 
     @Test
-    void GivenThreeAccounts_WhenStandingsOf_ThenOneStandingEachInTheOrderAsked() {
+    void GivenADeactivatedDriverADriverAndADispatcher_WhenActiveDriversAmong_ThenOnlyTheDriverComesBack() {
         UserAccount driver = held(account(1).withRoles(Role.DRIVER));
         UserAccount dispatcher = held(account(2).withRoles(Role.DISPATCHER));
         UserAccount deactivated = held(deactivatedDriver(3));
 
-        List<AccountStanding> standings = service.standingsOf(List.of(deactivated.id(), driver.id(), dispatcher.id()));
+        Set<AccountId> activeDrivers =
+                service.activeDriversAmong(List.of(deactivated.id(), driver.id(), dispatcher.id()));
 
-        assertThat(standings)
-                .containsExactly(
-                        new AccountStanding(deactivated.id(), false),
-                        new AccountStanding(driver.id(), true),
-                        new AccountStanding(dispatcher.id(), false));
+        assertThat(activeDrivers).containsExactly(driver.id());
     }
 
     @Test
-    void GivenTheSameIdTwice_WhenStandingsOf_ThenItIsAnsweredEachTime() {
+    void GivenTwoActiveDrivers_WhenActiveDriversAmong_ThenBothComeBack() {
+        UserAccount first = held(account(1).withRoles(Role.DRIVER));
+        UserAccount second = held(account(2).withRoles(Role.DRIVER));
+
+        assertThat(service.activeDriversAmong(List.of(second.id(), first.id())))
+                .containsExactlyInAnyOrder(first.id(), second.id());
+    }
+
+    @Test
+    void GivenTheSameIdTwice_WhenActiveDriversAmong_ThenItComesBackOnce() {
         UserAccount driver = held(account(1).withRoles(Role.DRIVER));
 
-        assertThat(service.standingsOf(List.of(driver.id(), driver.id())))
-                .containsExactly(new AccountStanding(driver.id(), true), new AccountStanding(driver.id(), true));
+        assertThat(service.activeDriversAmong(List.of(driver.id(), driver.id())))
+                .containsExactly(driver.id());
     }
 
     @Test
-    void GivenNoIds_WhenStandingsOf_ThenNoStandings() {
+    void GivenADriverAskedBeforeAndAfterAnother_WhenActiveDriversAmong_ThenEachComesBackOnce() {
+        UserAccount repeated = held(account(1).withRoles(Role.DRIVER));
+        UserAccount other = held(account(2).withRoles(Role.DRIVER));
+
+        assertThat(service.activeDriversAmong(List.of(repeated.id(), other.id(), repeated.id())))
+                .containsExactlyInAnyOrder(repeated.id(), other.id());
+    }
+
+    @Test
+    void GivenNoActiveDriverAmongTheIds_WhenActiveDriversAmong_ThenTheSetIsEmpty() {
+        UserAccount dispatcher = held(account(1).withRoles(Role.DISPATCHER));
+        UserAccount anonymized = held(anonymizedDriver(2));
+
+        assertThat(service.activeDriversAmong(List.of(dispatcher.id(), anonymized.id())))
+                .isEmpty();
+    }
+
+    @Test
+    void GivenNoIds_WhenActiveDriversAmong_ThenTheSetIsEmpty() {
         held(account(1).withRoles(Role.DRIVER));
 
-        assertThat(service.standingsOf(List.of())).isEmpty();
+        assertThat(service.activeDriversAmong(List.of())).isEmpty();
     }
 
     @Test
-    void GivenAnUnknownId_WhenStandingsOf_ThenNotFound() {
+    void GivenAnUnknownId_WhenActiveDriversAmong_ThenNotFound() {
         UserAccount driver = held(account(1).withRoles(Role.DRIVER));
 
-        assertThatThrownBy(() -> service.standingsOf(List.of(driver.id(), UNKNOWN)))
+        assertThatThrownBy(() -> service.activeDriversAmong(List.of(driver.id(), UNKNOWN)))
                 .isInstanceOfSatisfying(NotFound.class, notFound -> {
                     assertThat(notFound.kind()).isEqualTo("UserAccount");
                     assertThat(notFound.id()).isEqualTo(UNKNOWN.value());
@@ -120,11 +144,11 @@ class AccountsServiceTest {
     }
 
     @Test
-    void GivenTwoUnknownIds_WhenStandingsOf_ThenNotFoundNamesTheFirstAsked() {
+    void GivenTwoUnknownIds_WhenActiveDriversAmong_ThenNotFoundNamesTheFirstAsked() {
         UserAccount driver = held(account(1).withRoles(Role.DRIVER));
         AccountId firstUnknown = id(98);
 
-        assertThatThrownBy(() -> service.standingsOf(List.of(firstUnknown, driver.id(), UNKNOWN)))
+        assertThatThrownBy(() -> service.activeDriversAmong(List.of(firstUnknown, driver.id(), UNKNOWN)))
                 .isInstanceOfSatisfying(
                         NotFound.class, notFound -> assertThat(notFound.id()).isEqualTo(firstUnknown.value()));
     }

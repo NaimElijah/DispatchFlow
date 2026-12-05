@@ -1,12 +1,12 @@
 package com.dispatchflow.fleet.domain.driver;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.FleetError.DriverInUse;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.RetentionNotOver;
 import com.dispatchflow.fleet.domain.PlanUses;
 import com.dispatchflow.fleet.domain.RosterDefault;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.events.DriverRetired;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AggregateRoot;
@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A person who drives routes (DL §4.2, §17), keyed by their account's ID. Fleet never models the
  * account or its roles: Access owns them, and the use case passes Access's answer in as a {@link
- * Standing}.
+ * ActiveState}.
  *
  * <p>A driver holds their name and phone, their default shift and vehicle (FR-06, FR-189), and a
  * weekly shift template (FR-79). They end retired, then anonymized a year later (BR-98, NFR-184,
@@ -123,19 +123,23 @@ public class Driver extends AggregateRoot implements PersonalData {
      * @param contact their name and phone
      * @param defaultShift the shift hours a date gets by default
      * @param defaultVehicle the vehicle a date gets by default
-     * @param account Access's answer: {@link Standing#ACTIVE} when the account is active and holds
-     *     the Driver role
+     * @param accountActiveState Access's answer: {@link ActiveState#ACTIVE} when the account is
+     *     active and holds the Driver role
      * @return the new driver, active, never saved
      * @throws RuleViolation with {@link NotAnActiveDriver} when the account is not an active driver
      */
     public static Driver register(
-            AccountId id, DriverContact contact, ShiftHours defaultShift, VehicleId defaultVehicle, Standing account) {
+            AccountId id,
+            DriverContact contact,
+            ShiftHours defaultShift,
+            VehicleId defaultVehicle,
+            ActiveState accountActiveState) {
         Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(account, "account");
+        Objects.requireNonNull(accountActiveState, "accountActiveState");
         Objects.requireNonNull(contact, "contact");
         Objects.requireNonNull(defaultShift, "defaultShift");
         Objects.requireNonNull(defaultVehicle, "defaultVehicle");
-        if (account != Standing.ACTIVE) {
+        if (accountActiveState != ActiveState.ACTIVE) {
             throw new RuleViolation(new NotAnActiveDriver(id));
         }
         return new Driver(id, contact, defaultShift, defaultVehicle);
@@ -347,19 +351,20 @@ public class Driver extends AggregateRoot implements PersonalData {
      * dispatcher made by hand.
      *
      * @param date the delivery date
-     * @param account Access's answer on whether the account is active and holds the Driver role
-     *     (ADR-062); the default carries it, so a fill skips a driver whose account is not
+     * @param accountActiveState Access's answer on whether the account is active and holds the
+     *     Driver role (ADR-062); the default carries it, so a fill skips a driver whose account is
+     *     not an active driver
      * @return the default, or empty for a driver record that is retired or anonymized
      */
-    public Optional<RosterDefault> rosterDefaultOn(DeliveryDate date, Standing account) {
-        Objects.requireNonNull(account, "account");
+    public Optional<RosterDefault> rosterDefaultOn(DeliveryDate date, ActiveState accountActiveState) {
+        Objects.requireNonNull(accountActiveState, "accountActiveState");
         if (status != StatusKind.ACTIVE) {
             return Optional.empty();
         }
         Optional<ShiftHours> hours = weeklyShifts.isEmpty()
                 ? Optional.of(defaultShift)
                 : Optional.ofNullable(weeklyShifts.get(date.value().getDayOfWeek()));
-        return Optional.of(new RosterDefault(id(), hours, defaultVehicle, account));
+        return Optional.of(new RosterDefault(id(), hours, defaultVehicle, accountActiveState));
     }
 
     /** Sets the status's kind and the times it holds, in place. */

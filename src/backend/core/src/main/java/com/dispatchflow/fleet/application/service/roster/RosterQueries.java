@@ -9,9 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The roster screen's query (FR-54, FR-79): one date's shifts, vehicles, availability and each
- * driver's standing, so the dispatcher sees why a rostered driver won't be planned (ADR-062,
+ * driver's status, so the dispatcher sees why a rostered driver won't be planned (ADR-062,
  * FR-193). It reads the roster from {@link FleetViews}, with each driver record's state, and asks
- * Access's {@link Accounts#standingsOf} once for the date's drivers.
+ * Access's {@link Accounts#activeDriversAmong} once for the date's drivers.
  *
  * <p>To Be Implemented.
  */

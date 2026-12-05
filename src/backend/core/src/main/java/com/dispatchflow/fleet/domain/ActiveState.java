@@ -6,7 +6,7 @@ package com.dispatchflow.fleet.domain;
  * that the account is active and holds the Driver role, together with the driver record's own
  * state.
  */
-public enum Standing {
+public enum ActiveState {
     /** An active vehicle, or an active driver whose account is active and holds the Driver role. */
     ACTIVE,
     /** Anything else: retired, deactivated, never registered, or without the Driver role. */

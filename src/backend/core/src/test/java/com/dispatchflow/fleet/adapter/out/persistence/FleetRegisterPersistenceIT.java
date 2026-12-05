@@ -8,8 +8,8 @@ import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.fleet.application.port.out.FleetRegisterRepository;
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.PlanUses;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.register.Capacity;
 import com.dispatchflow.fleet.domain.register.Depot;
 import com.dispatchflow.fleet.domain.register.DepotDescription;
@@ -441,7 +441,7 @@ class FleetRegisterPersistenceIT {
             }
             register.addVehicle(vehicle(n), details(n, NORTH, n % 2 == 0 ? SOUTH : NORTH));
         }
-        assertThat(register.standingOf(vehicle(count))).isEqualTo(Standing.ACTIVE);
+        assertThat(register.activeStateOf(vehicle(count))).isEqualTo(ActiveState.ACTIVE);
         return register;
     }
 

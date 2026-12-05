@@ -141,7 +141,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
-     * @param conditions the settings, company and phone standing now
+     * @param conditions the settings, the company and the phone's opt-out status now
      * @param progress how far the stop has come
      * @param arrival the stop's projected arrival, carried forward or, for a stop the route's first
      *     report skipped, planned (ADR-114)
@@ -164,7 +164,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
-     * @param conditions the settings, company and phone standing now
+     * @param conditions the settings, the company and the phone's opt-out status now
      * @param progress how far the stop has come
      * @param arrival the stop's projected arrival on its new route
      * @param now when the trigger is recorded
@@ -199,7 +199,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      *
      * @param ids new message IDs, one drawn per message added, "arriving soon" first
      * @param to the stop's phone, chosen by FR-348
-     * @param conditions the settings, company and phone standing now
+     * @param conditions the settings, the company and the phone's opt-out status now
      * @param facts the stop, its route, the stop before it and the projection
      * @param now when the projection was made
      */
@@ -256,7 +256,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
-     * @param conditions the settings, company and phone standing now
+     * @param conditions the settings, the company and the phone's opt-out status now
      * @param route how far the route that held the stop has come
      * @param progress how far the stop has come
      * @param now when the trigger is recorded
@@ -293,7 +293,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
-     * @param conditions the settings, company and phone standing now
+     * @param conditions the settings, the company and the phone's opt-out status now
      * @param outcome the first outcome
      * @param now when the trigger is recorded
      */
@@ -345,8 +345,8 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      *
      * @param id the message
      * @param cap the day's claimed messages that count toward the cap
-     * @param consent the standing now of the message's own phone, the one it was triggered for
-     *     (ADR-117)
+     * @param consent the opt-out status now of the message's own phone, the one it was triggered
+     *     for (ADR-117)
      * @param now when the sender claims it
      * @return what the claim did
      * @throws RuleViolation with {@link UnknownMessage} for a message the stop doesn't have, or

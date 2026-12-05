@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>{@link ReportingViews} gives every fact of another module, from the views Planning, Live
- *       Operations and Customers &amp; Orders publish (ADR-041): a plan's standing, planned
+ *       Operations and Customers &amp; Orders publish (ADR-041): a plan's status, planned
  *       figures, routes with their planned arrivals, stop results, actual figures, and the orders
  *       cancelled now (BR-30). The class calls no other module's Java API for them;
  *   <li>{@link BaselineRepository} gives the plan's baseline;
@@ -67,7 +67,7 @@ public class SummaryQueries {
 
     /**
      * A plan set against its baseline (FR-39, FR-266, FR-269, FR-270): {@code Baseline.compareWith}
-     * with the plan's standing, its current figures and the orders cancelled now.
+     * with the plan's status, its current figures and the orders cancelled now.
      *
      * <p>To Be Implemented.
      *

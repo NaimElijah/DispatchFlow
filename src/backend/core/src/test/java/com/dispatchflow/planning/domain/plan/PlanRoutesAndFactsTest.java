@@ -238,7 +238,7 @@ class PlanRoutesAndFactsTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                noChanges(V1, V2).standing());
+                noChanges(V1, V2).vehiclesAsSolved());
 
         plan.accept(
                 proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O2), solved(V2, D2, O3)), BOTH_DROPS),
@@ -548,7 +548,7 @@ class PlanRoutesAndFactsTest {
         Plan plan = confirmedHandOver();
         RouteId v1 = routeId(plan, V1);
 
-        plan.handOver(v1, new DriverStanding(D1, true, true), Optional.empty(), false, DISPATCHER, TODAY, LATER);
+        plan.handOver(v1, new NewDriver(D1, true, true), Optional.empty(), false, DISPATCHER, TODAY, LATER);
 
         assertThat(routeOf(plan, V1).confirmedReturn()).isEmpty();
     }
@@ -646,7 +646,7 @@ class PlanRoutesAndFactsTest {
                 .withViolation(violation("BR-06", v1))
                 .returningAt(70_000)
                 .build();
-        published.handOver(v1, new DriverStanding(D3, true, true), Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
+        published.handOver(v1, new NewDriver(D3, true, true), Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
         return asSaved(published);
     }
 

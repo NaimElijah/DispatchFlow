@@ -110,7 +110,7 @@ public class MessagingSettings extends AggregateRoot {
      *
      * @param company the company's name, from Access
      * @param language the company's default language, from Access
-     * @param consent the phone's standing by its opt-out history
+     * @param consent the phone's opt-out status by its history
      * @return the conditions
      */
     public SendingConditions conditions(CompanyName company, MessageLanguage language, PhoneConsent consent) {

@@ -8,7 +8,7 @@ package com.dispatchflow.fleet.application.api;
  *
  * <p>To Be Implemented.
  */
-public enum DriverStandingFact {
+public enum DriverStatusFact {
     /** The account is active and holds the Driver role, and the driver record is active. */
     ACTIVE,
     /**

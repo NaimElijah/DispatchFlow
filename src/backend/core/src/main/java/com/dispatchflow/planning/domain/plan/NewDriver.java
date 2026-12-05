@@ -12,10 +12,10 @@ import java.util.Objects;
  * @param activeDriver whether the account is active and holds the Driver role
  * @param available whether the driver is available on the plan's date
  */
-public record DriverStanding(AccountId driver, boolean activeDriver, boolean available) {
+public record NewDriver(AccountId driver, boolean activeDriver, boolean available) {
 
     /** Checks the driver is present. */
-    public DriverStanding {
+    public NewDriver {
         Objects.requireNonNull(driver, "driver");
     }
 }
