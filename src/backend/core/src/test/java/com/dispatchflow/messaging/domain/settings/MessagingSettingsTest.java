@@ -44,7 +44,7 @@ class MessagingSettingsTest {
     }
 
     @Test
-    void GivenMessagesOn_WhenConditionsAreTakenForEachPhoneStanding_ThenOnlyAPhoneNotOptedOutMayBeMessaged() {
+    void GivenMessagesOn_WhenConditionsAreTakenForEachPhoneOptOutStatus_ThenOnlyAPhoneNotOptedOutMayBeMessaged() {
         MessagingSettings settings = MessagingSettings.create(DISPATCH);
         settings.changeMessages(Switch.ON);
 

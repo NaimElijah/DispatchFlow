@@ -33,6 +33,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-119](ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md) | The application layer is declared ahead of its milestones, as signatures whose bodies throw | Accepted; extended by ADR-130; amended by ADR-121, ADR-129 and ADR-132 |
 | [ADR-120](ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md) | The application layer takes an Actor and a CallContext, keeps its shared ports in shared.application, and reads through query ports | Accepted; extended by ADR-125, ADR-130, ADR-131, ADR-140 and ADR-166; amended by ADR-121 |
 | [ADR-121](ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md) | The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs | Accepted; extended by ADR-131, ADR-136 and ADR-140; amended by ADR-126, ADR-132 and ADR-139 |
+| [ADR-174](ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md) | The types once named standing are named for what they answer | Accepted |
 | [ADR-041](ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md) | Each module owns a PostgreSQL schema, read and written through jOOQ by a role that owns no table | Accepted; extended by ADR-166; amended by ADR-126, ADR-127 and ADR-145 |
 | [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; amended by ADR-127 and ADR-128 |
 | [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145 and ADR-162; amended by ADR-172 |
@@ -524,5 +525,14 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > NFR-288) and is shown with "Powered by Esri" (NFR-289). Esri's answer types map onto the three
 > match qualities, and the cache keeps Esri's own type and score. It amends ADR-085, ADR-139,
 > ADR-042, ADR-130, ADR-131, ADR-077, ADR-074 and ADR-078.
+>
+> ADR-174, on 2026-12-05, names the types once called a standing for what they answer. Access's
+> `AccountStanding` is deleted, and `Accounts` answers with `isActiveDriver` and
+> `activeDriversAmong`. Fleet's `Standing` becomes `ActiveState` and its `DriverStandingFact`
+> `DriverStatusFact`; Planning's `DriverStanding` and `VehicleStanding` become `NewDriver` and
+> `VehicleAsSolved`; Live Operations' `TrackingStanding` becomes `PositionSender`; Messaging's
+> `OptOutStandingView` becomes `OptOutStatusView`; and the three `PlanStanding` enums become
+> `PlanStatus`. The accepted ADRs keep the old names, and the ADR maps them. The domain document's
+> §17 stops using "standing" for what a type answers.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

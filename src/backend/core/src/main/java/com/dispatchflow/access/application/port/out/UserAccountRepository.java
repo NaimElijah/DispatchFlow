@@ -31,7 +31,7 @@ public interface UserAccountRepository {
 
     /**
      * The accounts with any of several IDs, each whole, read at once, for an answer about many
-     * accounts, such as their standings ({@code Accounts.standingsOf}).
+     * accounts, such as which of them are active drivers ({@code Accounts.activeDriversAmong}).
      *
      * @param ids the IDs; an empty collection reads nothing
      * @return the accounts found, each once, in any order; an ID no account has is left out

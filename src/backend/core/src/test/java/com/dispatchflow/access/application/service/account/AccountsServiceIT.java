@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
-import com.dispatchflow.access.application.api.AccountStanding;
 import com.dispatchflow.access.application.api.Accounts;
 import com.dispatchflow.access.application.api.DriverAccount;
 import com.dispatchflow.shared.AccountId;
@@ -36,31 +35,26 @@ class AccountsServiceIT {
     private Accounts accounts;
 
     @Test
-    void GivenTheSeededDriver_WhenItsStandingIsRead_ThenItIsAnActiveDriver() {
-        AccountId driver = SEEDED_DRIVERS.getFirst();
-
-        assertThat(accounts.standingOf(driver)).isEqualTo(new AccountStanding(driver, true));
+    void GivenTheSeededDriver_WhenAskedWhetherItIsAnActiveDriver_ThenTrue() {
+        assertThat(accounts.isActiveDriver(SEEDED_DRIVERS.getFirst())).isTrue();
     }
 
     @Test
-    void GivenTheSeededDispatcher_WhenItsStandingIsRead_ThenItIsNotAnActiveDriver() {
-        assertThat(accounts.standingOf(DISPATCHER)).isEqualTo(new AccountStanding(DISPATCHER, false));
+    void GivenTheSeededDispatcher_WhenAskedWhetherItIsAnActiveDriver_ThenFalse() {
+        assertThat(accounts.isActiveDriver(DISPATCHER)).isFalse();
     }
 
     @Test
-    void GivenThreeSeededAccounts_WhenTheirStandingsAreRead_ThenOneEachInTheOrderAsked() {
+    void GivenTheSeededDispatcherADriverAndTheAdmin_WhenTheActiveDriversAmongThemAreRead_ThenOnlyTheDriverComesBack() {
         AccountId driver = SEEDED_DRIVERS.get(1);
 
-        assertThat(accounts.standingsOf(List.of(DISPATCHER, driver, ADMIN)))
-                .containsExactly(
-                        new AccountStanding(DISPATCHER, false),
-                        new AccountStanding(driver, true),
-                        new AccountStanding(ADMIN, false));
+        assertThat(accounts.activeDriversAmong(List.of(DISPATCHER, driver, ADMIN)))
+                .containsExactly(driver);
     }
 
     @Test
-    void GivenAnUnknownId_WhenTheStandingsAreRead_ThenNotFound() {
-        assertThatThrownBy(() -> accounts.standingsOf(List.of(DISPATCHER, UNKNOWN)))
+    void GivenTheSeededDispatcherAndAnUnknownId_WhenTheActiveDriversAmongThemAreRead_ThenNotFound() {
+        assertThatThrownBy(() -> accounts.activeDriversAmong(List.of(DISPATCHER, UNKNOWN)))
                 .isInstanceOfSatisfying(
                         NotFound.class, notFound -> assertThat(notFound.id()).isEqualTo(UNKNOWN.value()));
     }

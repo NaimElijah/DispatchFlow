@@ -16,7 +16,7 @@ import java.util.Optional;
  *
  * <ul>
  *   <li>its {@code PlannedLegs}, from the planned departure and the stops' legs;
- *   <li>{@code TrackingStanding}'s current driver, and its shift end from the confirmed return when
+ *   <li>{@code PositionSender}'s current driver, and its shift end from the confirmed return when
  *       there is one (FR-328, FR-394);
  *   <li>{@code RouteRun.isConfirmationOverdue}'s revision and time (FR-97, FR-157);
  *   <li>{@code RouteRun.finish}'s pending stops, from the stops in order (FR-329);

@@ -16,21 +16,21 @@ import java.util.Optional;
  * @param consent whether messages may go to the phone
  * @param latest the latest entry of its history, which decides; empty when it has none
  */
-public record OptOutStandingView(PhoneConsent consent, Optional<OptOutRecord> latest) implements PersonalData {
+public record OptOutStatusView(PhoneConsent consent, Optional<OptOutRecord> latest) implements PersonalData {
 
     /** Checks both parts are present, possibly empty. */
-    public OptOutStandingView {
+    public OptOutStatusView {
         Objects.requireNonNull(consent, "consent");
         Objects.requireNonNull(latest, "latest");
     }
 
     /**
-     * A form that names the standing and hides the entry.
+     * A form that names the opt-out status and hides the entry.
      *
      * @return the consent, redacted
      */
     @Override
     public String toString() {
-        return "OptOutStandingView[consent=" + consent + ", redacted]";
+        return "OptOutStatusView[consent=" + consent + ", redacted]";
     }
 }

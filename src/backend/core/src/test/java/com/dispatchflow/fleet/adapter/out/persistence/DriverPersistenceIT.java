@@ -10,9 +10,9 @@ import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.fleet.application.port.out.DriverRepository;
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.PlanUses;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.driver.Driver;
 import com.dispatchflow.fleet.domain.driver.DriverContact;
 import com.dispatchflow.fleet.domain.driver.DriverDescription;
@@ -127,8 +127,8 @@ class DriverPersistenceIT {
         assertThat(DriverDescription.of(loaded)).isEqualTo(DriverDescription.of(added));
         assertThat(loaded.id()).isEqualTo(account(n));
         assertThat(loaded.version()).isEqualTo(Version.of(0));
-        assertThat(loaded.rosterDefaultOn(A_SUNDAY, Standing.ACTIVE))
-                .isEqualTo(added.rosterDefaultOn(A_SUNDAY, Standing.ACTIVE));
+        assertThat(loaded.rosterDefaultOn(A_SUNDAY, ActiveState.ACTIVE))
+                .isEqualTo(added.rosterDefaultOn(A_SUNDAY, ActiveState.ACTIVE));
         assertThat(loaded.pendingEvents()).isEmpty();
     }
 
@@ -221,7 +221,7 @@ class DriverPersistenceIT {
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     Driver mine = active(n);
                     transactions.inANewTransaction(() -> repository.add(
-                            Driver.register(account(n), contact(100 + n), MORNING, vehicle(n), Standing.ACTIVE)));
+                            Driver.register(account(n), contact(100 + n), MORNING, vehicle(n), ActiveState.ACTIVE)));
                     repository.add(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
@@ -413,7 +413,7 @@ class DriverPersistenceIT {
     // --- states, reached through the domain's commands
 
     private static Driver active(int n) {
-        return Driver.register(account(n), contact(n), DAY, vehicle(n), Standing.ACTIVE);
+        return Driver.register(account(n), contact(n), DAY, vehicle(n), ActiveState.ACTIVE);
     }
 
     private static Driver withWeeklyShifts(int n) {

@@ -3,7 +3,7 @@ package com.dispatchflow.messaging.application.service.optout;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.messaging.application.port.out.MessagingViews;
 import com.dispatchflow.messaging.application.port.out.OptOutList;
-import com.dispatchflow.messaging.application.port.out.OptOutStandingView;
+import com.dispatchflow.messaging.application.port.out.OptOutStatusView;
 import com.dispatchflow.messaging.application.port.out.PhoneHasher;
 import com.dispatchflow.messaging.application.port.out.WhyNoMessagesView;
 import com.dispatchflow.orders.application.api.RecipientContacts;
@@ -15,10 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * What a dispatcher sees about a phone's messages: whether it opted out, with who made the latest
- * change and when (FR-380), and why a stop's recipient gets none (FR-378). The standing comes from
- * the phone's keyed hash and its history ({@code OptOutStatus}); the reason also reads the messaging
- * settings and the stop's phone, chosen from Customers &amp; Orders' {@link RecipientContacts} as
- * {@code RecipientPhone.choose} does (FR-348).
+ * change and when (FR-380), and why a stop's recipient gets none (FR-378). The opt-out status comes
+ * from the phone's keyed hash and its history ({@code OptOutStatus}); the reason also reads the
+ * messaging settings and the stop's phone, chosen from Customers &amp; Orders' {@link
+ * RecipientContacts} as {@code RecipientPhone.choose} does (FR-348).
  *
  * <p>{@link #whyNoMessages} finds the stop's order through {@code PublishedRoutes.routeOf}.
  *
@@ -56,7 +56,7 @@ public class OptOutQueries {
     }
 
     /**
-     * A phone's opt-out standing.
+     * A phone's opt-out status.
      *
      * <p>To Be Implemented.
      *
@@ -64,7 +64,7 @@ public class OptOutQueries {
      * @param phone the phone, as shown on the customer or the order
      * @return whether it may be messaged, and the latest entry of its history
      */
-    public OptOutStandingView standing(Actor actor, PhoneNumber phone) {
+    public OptOutStatusView statusOf(Actor actor, PhoneNumber phone) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

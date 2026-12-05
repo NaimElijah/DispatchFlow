@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Planning's implementation of Customers &amp; Orders' {@link OrderPlacement} (DL §2.1's dashed arrow,
  * DL §9.6, BR-33): it reads where the plans of a date hold its orders through {@link PlanningViews}.
  * An abandoned or cancelled plan's orders count as unplanned (BR-131, FR-337), which the answer's
- * standing tells.
+ * plan status tells.
  *
  * <p>{@link #placementOf} reads only the plans of the date the caller names, so an order's old date
  * never answers for it after a reschedule.

@@ -21,12 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
  * Fleet's implementation of {@code FleetFacts}: the register and the rosters as Planning and Live
  * Operations read them, translated from Fleet's own values (DL §2.2, §2.3 rule 1, ADR-056).
  *
- * <p>Each driver's standing combines Access's {@link Accounts} answer, asked at each read, with the
- * driver record's {@code DriverStatus}, read through {@code Driver.status} (ADR-062, ADR-103):
- * {@link #rosterOn} asks {@code standingsOf} once for the date's drivers and keeps the active ones
- * (DL §4.2); {@link #driverOn} and {@link #assignability} ask {@code standingOf} for one. The
- * combined standing becomes the domain's {@code Standing} for {@code DayRoster.checkAssignable},
- * and its refusal becomes an {@link AssignabilityFact.Reason}.
+ * <p>Whether each driver is active combines Access's {@link Accounts} answer, asked at each read,
+ * with the driver record's {@code DriverStatus}, read through {@code Driver.status} (ADR-062,
+ * ADR-103): {@link #rosterOn} asks {@code activeDriversAmong} once for the date's drivers and keeps
+ * the active ones (DL §4.2); {@link #driverOn} and {@link #assignability} ask {@code
+ * isActiveDriver} for one. The combined answer becomes the domain's {@code ActiveState} for {@code
+ * DayRoster.checkAssignable}, and its refusal becomes an {@link AssignabilityFact.Reason}.
  *
  * <p>Neither {@code FleetRegister} nor {@code DayRoster} records when an entry changed, which
  * {@link #changesSince} needs; that record is not added yet.

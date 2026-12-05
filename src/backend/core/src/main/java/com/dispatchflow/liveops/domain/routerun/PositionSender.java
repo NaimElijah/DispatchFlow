@@ -14,10 +14,10 @@ import java.util.Objects;
  * @param shiftEnd the current driver's shift end that day, or the confirmed return time of FR-394
  *     (Fleet, Planning)
  */
-public record TrackingStanding(boolean currentDriver, boolean available, IsraelDateTime shiftEnd) {
+public record PositionSender(boolean currentDriver, boolean available, IsraelDateTime shiftEnd) {
 
     /** Checks the shift end is present. */
-    public TrackingStanding {
+    public PositionSender {
         Objects.requireNonNull(shiftEnd, "shiftEnd");
     }
 }
