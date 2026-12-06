@@ -20,17 +20,23 @@ reached the OSV database between those runs. So `audit` is red on every branch.
   - glob composes an absolute `ignore` pattern by pasting the root or cwd path into a pattern. A
     path that holds a brace is brace-expanded, so the pattern stops matching and the file it should
     exclude is returned.
-  - It affects every glob up to 14.0.5. The phone app's lockfile holds 7.2.3, 10.5.0 and 13.0.7,
-    all dev-only. They come through Jest 30.5.2 (`@jest/reporters`, `jest-config` and
-    `jest-runtime`, which declare `^13.0.6`) and the test-exclude copies under Jest: 6.0.0, which
-    declares `^7.1.4`, and 7.0.2, which declares `^10.4.1`.
-  - The only fix is glob 14.0.6, which none of them accepts.
-- **Where the glob flaw could be reached.**
-  - Jest's own three glob calls pass no `ignore` option, as [ADR-163] found.
-  - test-exclude passes its exclude list as `ignore`. That list is the repository's own relative
-    patterns (`**/node_modules/**` and the like), and CI checks out to a path with no brace.
-  - So the flaw needs an absolute exclude pattern and a brace in the checkout path, and at worst it
-    leaves a file in a coverage listing. Nothing reaches an app bundle.
+  - The advisory's range starts at 0, so OSV-Scanner flags every glob up to 14.0.5, but it says
+    versions before 14.0.4 were not checked. The code it describes, `slashRoot` in
+    `dist/commonjs/ignore.js`, is in the published 14.0.0 and 14.0.5 and not in 13.0.7, and the
+    installed 10.5.0 and 7.2.3 don't have it either: they match an ignore pattern without pasting
+    the root into it.
+  - The phone app's lockfile holds 7.2.3, 10.5.0 and 13.0.7, all dev-only:
+    - 13.0.7 through Jest 30.5.2 (`@jest/reporters`, `jest-config` and `jest-runtime` declare
+      `^13.0.6`);
+    - 10.5.0 through the test-exclude 7.0.2 copies under Jest 30 (`^10.4.1`);
+    - 7.2.3 through test-exclude 6.0.0 (`^7.1.4`), under babel-plugin-istanbul 6.1.1 and
+      babel-jest 29.7.0, which `@react-native/jest-preset` 0.88.1 declares under jest-expo.
+  - None of these copies holds the flawed code, and none is called with an outside path. Every
+    test-exclude copy is used only by babel-plugin-istanbul, which calls `shouldInstrument`, never
+    test-exclude's glob methods (`babel-plugin-istanbul/lib/index.js:108`). Jest's own three glob
+    calls pass no `ignore` option, as [ADR-163] found.
+  - The only release outside the advisory's range is glob 14.0.6, which none of their parents
+    accepts.
 
 ## Decision
 
@@ -50,20 +56,22 @@ now holds six entries: zod, two for minimatch and three for glob.
 
 - **Easy:** `audit` passes again, so a red job means a new problem.
 - **Easy:** no tooling runs on a major outside its declared range.
-- **Hard:** glob 7.2.3, 10.5.0 and 13.0.7 stay in the phone app's lockfile until Jest and
-  test-exclude accept glob 14.
+- **Hard:** glob 7.2.3, 10.5.0 and 13.0.7 stay in the phone app's lockfile until Jest,
+  babel-plugin-istanbul (which pins test-exclude to `^7.0.1`) and `@react-native/jest-preset` move
+  to releases that take glob 14.0.6 or later.
 - **Hard:** the audit fails again from 2027-01-31, unless each entry is fixed, justified again or
   removed.
 - **Cost:** one more entry for the team to keep current.
-- **Risk:** `IgnoredVulns` filters by advisory ID for the whole lockfile. A new dependency that
-  passes glob an absolute `ignore` pattern built from a path it doesn't control would pass the audit
-  unseen. Only the reviewer of that change can catch it.
+- **Risk:** `IgnoredVulns` filters by advisory ID for the whole lockfile. Today the entry hides no
+  flawed code; its only effect would be to hide a glob 14.0.0 to 14.0.5 that entered the phone
+  app's lockfile, which would pass the audit unseen. Only the reviewer of that lockfile change can
+  catch it.
 
 ## Alternatives considered
 
 - **npm `overrides` in the phone app** (`glob: 14.0.6`). Rejected for the reasons [ADR-023] and
-  [ADR-163] give: Jest and test-exclude would run on a major they don't declare, and the flaw gives
-  an attacker nothing here.
+  [ADR-163] give: Jest and test-exclude would run on a major they don't declare, to remove code
+  that isn't in the copies they use.
 - **Leave `audit` red until upstream moves.** Rejected for the reason [ADR-023] gives: a job that
   is always red stops being read, and it would fail every teammate's pull request.
 - **Accept the minimatch advisory too.** Rejected: an in-range fix exists, and [ADR-016] accepts
@@ -71,10 +79,10 @@ now holds six entries: zod, two for minimatch and three for glob.
 
 ## Revisit when
 
-- **Jest and test-exclude accept glob 14.0.6 or later.** Refresh the lockfile and remove the
-  entry.
-- **Any package in the phone app passes glob an absolute `ignore` pattern, or one built from
-  outside the repository.** Read the caller again, and fix at once if its input comes from outside.
+- **glob 14.0.0 to 14.0.5 enters the phone app's lockfile.** Take 14.0.6 or later at once: this
+  entry would hide it.
+- **Jest, babel-plugin-istanbul and `@react-native/jest-preset` move to releases that take glob
+  14.0.6 or later.** Refresh the lockfile and remove the entry.
 - **glob reaches a shipped bundle.** Fix at once.
 - **The entry reaches its `ignoreUntil` date.** Fix it, justify it again with a new date, or remove
   it.

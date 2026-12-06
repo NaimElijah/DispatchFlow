@@ -538,7 +538,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-176, on 2026-12-06, clears the audit that two advisories of 2026-12-04 turned red. The web
 > workspace takes minimatch 11.0.10, inside eslint's range, and the phone app accepts glob's
-> GHSA-c6wh-w8c3-cv3g until 2027-01-31: its glob copies are dev-only under Jest, which accepts no
-> fixed release. It extends ADR-163.
+> GHSA-c6wh-w8c3-cv3g until 2027-01-31: its glob copies are dev-only, none holds the flawed code,
+> and their parents accept no fixed release. It extends ADR-163.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
