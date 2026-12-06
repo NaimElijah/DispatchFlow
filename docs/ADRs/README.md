@@ -157,8 +157,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-017](ADR-017-proprietary-licence.md) | Release the code under a proprietary licence, all rights reserved | Accepted |
 | [ADR-018](ADR-018-ai-assistant-context-in-the-repository.md) | The AI assistant's context lives in the repository | Accepted; extended by ADR-020, ADR-025, ADR-096 and ADR-124; amended by ADR-037 and ADR-123 |
 | [ADR-096](ADR-096-the-root-claude-md-is-agreed-and-no-longer-a-draft.md) | The root CLAUDE.md is agreed, and is no longer a draft | Accepted |
-| [ADR-124](ADR-124-a-claude-md-holds-only-what-a-session-would-otherwise-get-wrong.md) | A CLAUDE.md holds only what a session would otherwise get wrong, in the narrowest folder its rule governs | Accepted |
-| [ADR-020](ADR-020-team-subagents-in-the-repository.md) | Specialised team subagents live in `.claude/agents/`, beside each person's own | Accepted; extended by ADR-022, ADR-033 and ADR-124 |
+| [ADR-124](ADR-124-a-claude-md-holds-only-what-a-session-would-otherwise-get-wrong.md) | A CLAUDE.md holds only what a session would otherwise get wrong, in the narrowest folder its rule governs | Accepted; amended by ADR-175 |
+| [ADR-175](ADR-175-claude-md-drift-stays-with-review-and-infra-and-github-get-a-claude-md-each.md) | A CLAUDE.md's drift stays with review, and `infra/` and `.github/` get a CLAUDE.md each | Accepted |
+| [ADR-020](ADR-020-team-subagents-in-the-repository.md) | Specialised team subagents live in `.claude/agents/`, beside each person's own | Accepted; extended by ADR-022, ADR-033, ADR-124 and ADR-175 |
 | [ADR-021](ADR-021-dependabot-targets-dev-and-skips-pinned-majors.md) | Dependabot opens its updates against `dev`, and skips the versions other ADRs pin | Superseded by ADR-046 |
 | [ADR-022](ADR-022-personal-subagents-come-before-team-subagents.md) | Each person's own subagents come before the team's | Accepted; extended by ADR-025 and ADR-033 |
 | [ADR-025](ADR-025-team-skills-in-the-repository.md) | Team skills live in `.claude/skills/`, and only a person can start them | Accepted; extended by ADR-033 and ADR-034; amended by ADR-122 |
@@ -534,5 +535,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > `OptOutStandingView` becomes `OptOutStatusView`; and the three `PlanStanding` enums become
 > `PlanStatus`. The accepted ADRs keep the old names, and the ADR maps them. The domain document's
 > §17 stops using "standing" for what a type answers.
+>
+> ADR-175, on 2026-12-06, answers two of ADR-124's triggers. An audit of the 14 `CLAUDE.md` files
+> found more than 30 stale facts, lines that describe unbuilt code as built, and misplaced rules, but
+> no file over budget, no broken link and no missing recipe, so review stays the check and no script
+> joins `just check`. `infra/` and `.github/` get a `CLAUDE.md` each, `df-code-reviewer` reads every
+> `CLAUDE.md` above a changed file, and core's test rules and the web app's form-screen rules move to
+> the folders they govern.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

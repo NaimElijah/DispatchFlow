@@ -26,7 +26,7 @@ You write DispatchFlow's tests. Tests are the executable specification, so each 
   A happy-path-only suite is not done.
 - **Keep it deterministic:** inject the clock, seed the randomness, no `sleep`, no real network, no dependence on test order.
 - **Fake only our own ports.** Things we do not own, such as the database, run for real in containers.
-- **Read the component's `CLAUDE.md` first.**
+- **Read the component's `CLAUDE.md` first,** and every `CLAUDE.md` in the folders you write tests in, such as core's `src/test/CLAUDE.md`.
 
 ## Failure paths the design names
 

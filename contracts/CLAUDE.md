@@ -45,8 +45,8 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 
 | Command | What it does |
 |---|---|
-| `just contracts-check` | Lints both contracts with Redocly CLI 2.72.1, `recommended` ruleset |
-| `npx --yes @redocly/cli@2.72.1 lint optimization-api@v1` | Lints one contract, run from this folder (aliases are in `redocly.yaml`) |
+| `just contracts-check` | Lints both contracts with the Redocly CLI the justfile's `redocly` pins, `recommended` ruleset |
+| `npx --yes @redocly/cli@2.72.1 lint optimization-api@v1` | Lints one contract, run from this folder (aliases are in `redocly.yaml`); the version is the justfile's `redocly` pin, so change both together |
 
 [ADR-006]: ../docs/ADRs/ADR-006-versioned-openapi-contracts.md
 [ADR-017]: ../docs/ADRs/ADR-017-proprietary-licence.md

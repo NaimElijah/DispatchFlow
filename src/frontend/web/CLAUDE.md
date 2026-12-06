@@ -5,12 +5,9 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
 
 ## Layout
 
-- `src/main.tsx` builds the language setting, i18next, the query cache and the router, and mounts
-  `src/App.tsx` over `AppProviders.tsx`. `src/routeTree.ts` gathers every area's routes.
-- `src/routes/` is the shell: root route, `shellRoute`, its layout, `/`, not-found and error pages.
-- `src/features/<context>/` holds an area's pages and its `routes.ts`. `src/components/` holds the
-  UI no area owns, the forms' in `form/`, the map's in `map/`; `src/lib/` the code no layer owns.
-- `src/styles/theme.css` holds what Mantine would otherwise inject as `<style>` elements.
+- `src/routes/` is the shell; `src/features/<context>/` holds an area's pages and its `routes.ts`;
+  `src/components/` holds the UI no area owns, the forms' in `form/` and the map's in `map/`; and
+  `src/lib/` holds the code no layer owns.
 
 ## Rules
 
@@ -27,12 +24,14 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   feature imports another; only tests import `src/test/` (`eslint.config.js`, pinned by
   `src/test/importDirection.test.ts`; `import()` is not checked). What two features need goes in
   `lib/`, `components/` or a package ([ADR-144]).
-- **Sign-in** stands outside the shell: its route is parented on `rootRoute` and listed beside
-  `shellRoute` in `routeTree.ts`, the session sits in `lib/` and reaches routes through the router
-  context, and `shellRoute`'s `beforeLoad` guards every page ([ADR-144]).
+- **Sign-in** stands outside the shell: parent its route on `rootRoute` and list it beside
+  `shellRoute` in `routeTree.ts`, keep the session in `lib/`, reaching routes through the router
+  context, and guard every page in `shellRoute`'s `beforeLoad` ([ADR-144]).
 - The app calls the core on its own origin, through `vite.config.ts`'s `/api/` proxy. Never turn on
   `changeOrigin`, rewrite `Host` or `Sec-Fetch-Site`, or turn `server.cors` back on: the stand-in
   signs in only what the browser sent (ADR-148). `just infra-check` proves all three (ADR-151, ADR-152).
+- The map loads its tiles, fonts and sprites from `/map/` on the app's own origin, which the same
+  proxy sends to the tiles service; `just data` builds them.
 - Writing HTML into the page fails ESLint, `dangerouslySetInnerHTML` and `innerHTML` included:
   translations are not HTML-escaped. Render text as text, or markup through `Trans`.
 - **No `<style>` element** (`setup.ts` fails the test that adds one; ADR-069's policy refuses it):
@@ -40,28 +39,27 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   is a CSS variable in `src/styles/theme.css`: `createTheme` reaches no CSS ([ADR-143]).
 - A page title, path or search parameter carries IDs and dates only, never personal data: the
   browser keeps them in its history, which sign-out cannot clear ([ADR-076]).
-- **Text on screen** comes from `@dispatchflow/i18n` through `useTranslation('<namespace>')`, never
-  as a literal, and a page names its browser tab with `usePageTitle`.
+- **Text on screen** comes through `useTranslation('<namespace>')`, never as a literal, and a page
+  names its browser tab with `usePageTitle`.
 - **Language.** The app opens in English, and only the Settings page changes it. The choice is kept
   under `dispatchflow.language`, the one key the app writes to browser storage, until FR-124 keeps
   it on the account ([ADR-143]).
 - Mixed-direction text sits in `<bdi>` (NFR-136), and fonts come through Fontsource ([TS §10]).
 - Lay it out for a desktop screen, except the driver screens, which must also work in a phone's
   browser (NFR-15, NFR-219).
-- While a route is in progress and the page is open and visible, the app reports the driver's
-  location every 30 seconds. A hidden page reports nothing (FR-243, [TS §10]), and reporting stops at a hand-over, when the driver is
-  marked unavailable, and 1 hour after shift end on a route nobody finished (NFR-30, FR-328). It learns of route
-  changes from its event stream (FR-347, [ADR-026]), and takes proof photos with the camera, never
-  from files (NFR-204).
-- A call goes through `lib/coreClient.ts`'s `coreClient` and reads its answer with `answerOf`
-  (ADR-154, ADR-161). ESLint refuses every other way to the server, `fetchFromCore` included
-  (`src/test/fetchGlobal.test.ts`). The event stream reads with plain `fetch` and
-  eventsource-parser: `EventSource` cannot send an `Authorization` header ([TS §10]).
-- Build forms on `@dispatchflow/schemas`, refusals and row lists from `src/components/` ([ADR-153]).
-  ESLint keeps Day.js in `DatesLanguage.tsx` and takes Zod from `@dispatchflow/schemas` only.
-- Server data lives only in TanStack Query's in-memory cache, never persisted, and a refused refresh
-  or an ended session drops it (NFR-269). Sign-out's answer sends `Clear-Site-Data` and deletes the
-  refresh cookie, which is HttpOnly, so the app never reads it (NFR-233, [ADR-076]).
+- While a route is in progress and the page is open and visible, report the driver's location every
+  30 seconds; a hidden page reports nothing (FR-243, [TS §10]). Learn of route changes from the
+  event stream (FR-347, [ADR-026]), and take proof photos from the camera stream inside the page,
+  never through a file picker (NFR-222).
+- A call goes through `lib/coreClient.ts`'s `coreClient`, with its path written as the contract's
+  literal, and reads its answer with `answerOf` (ADR-154, ADR-161, ADR-162). ESLint refuses every
+  other way to the server, `fetchFromCore` included (`src/test/fetchGlobal.test.ts`). The event
+  stream needs plain `fetch` and eventsource-parser, since `EventSource` cannot send an
+  `Authorization` header ([TS §10]); only `lib/coreCalls.ts` may call `fetch`.
+- ESLint keeps Day.js in `DatesLanguage.tsx` and takes Zod from `@dispatchflow/schemas` only.
+- Server data lives only in TanStack Query's in-memory cache, never persisted; drop it on a refused
+  refresh or an ended session (NFR-269). Sign-out's answer will send `Clear-Site-Data` and delete
+  the refresh cookie, which is HttpOnly, so the app never reads it (NFR-233, [ADR-076]).
 
 ## Tests
 
@@ -73,6 +71,8 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   test that sent it fails, one sent on unmount included (`endTest` in `server.ts`, called by
   `setup.ts`). Happy paths go in `handlers.ts`; a test overrides an answer with `server.use()`,
   and nothing else calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
+- jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
+  accessibility tree in tests: query its options and days by their text or label.
 - A lint test at a path no file has lints through `src/test/lintAs.ts`: typed ESLint can't read it.
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
@@ -88,13 +88,11 @@ Run `just` recipes from the repository root, and `pnpm` from this folder.
 | `pnpm run build && pnpm run preview`    | The production build, served under ADR-069's policy, on `:4173`                    |
 | `pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
 
-`web-check` and `web-format` run each script in this app and in every shared package that has it,
-and fail on a package without the two `src/frontend/CLAUDE.md` requires of every package.
+`web-check` and `web-format` run each script in this app and in every shared package that has it.
 
 [ADR-026]: ../../../docs/ADRs/ADR-026-server-sent-events-and-push-for-live-updates.md
 [ADR-035]: ../../../docs/ADRs/ADR-035-both-apps-serve-every-role.md
 [ADR-076]: ../../../docs/ADRs/ADR-076-admin-and-dispatcher-data-stays-in-memory-on-devices.md
 [ADR-143]: ../../../docs/ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md
 [ADR-144]: ../../../docs/ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md
-[ADR-153]: ../../../docs/ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md
 [TS §10]: ../../../docs/architecture/tech_stack.md#10-web-app

@@ -1,6 +1,6 @@
 # ADR-124: A CLAUDE.md holds only what a session would otherwise get wrong, in the narrowest folder its rule governs
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-175
 - **Date:** 2026-11-22
 
 ## Context
