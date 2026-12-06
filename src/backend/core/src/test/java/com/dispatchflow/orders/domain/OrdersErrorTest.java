@@ -33,6 +33,9 @@ class OrdersErrorTest {
                         "DATE_IN_PAST",
                         "DUPLICATE_ORDER_REFERENCE",
                         "ENCODING_NOT_CONFIRMED",
+                        "FIELD_MISSING",
+                        "FIELD_REFUSED",
+                        "FIELD_UNREADABLE",
                         "IMPORT_ALREADY_CONFIRMED",
                         "IMPORT_DISCARDED",
                         "IMPORT_EXPIRED",
@@ -48,6 +51,7 @@ class OrdersErrorTest {
                         "OUTSIDE_SERVICE_AREA",
                         "RETENTION_NOT_OVER",
                         "ROW_REFUSED",
+                        "ROW_WIDTH_MISMATCH",
                         "STOP_ALREADY_HAS_FACT",
                         "WINDOW_NOT_ON_DATE");
     }

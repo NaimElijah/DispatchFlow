@@ -194,7 +194,7 @@ route included.
 | FR-08 | A dispatcher can create customers, each with an address, coordinates, a default time window, and notes that drivers see. | Must |  |  |
 | FR-09 | A dispatcher can enter an order through a form: customer, date, time window (defaulting to the customer's), weight and volume demand, service duration and priority (1 to 5). | Must |  |  |
 | FR-10 | A dispatcher can import a day's orders from a CSV file. ([ADR-086]: CSV order import) | Must |  |  |
-| FR-203 | The order import validates every row and reports every rejected row with its reason. | Must |  |  |
+| FR-203 | The order import validates every row and reports every rejected row with its reason. | Must |  | `ImportRowParserTest`, `PreviewOrderImportTest`, `ImportBatchTest` (each field refuses on its own, and the preview keeps every row's reasons; the upload response is #213) |
 | FR-412 | A rejected import row is named by its row number as a spreadsheet shows it: the header is row 1 and the first data row is row 2. | Must |  | `OrderFileReaderTest` (the reader numbers data rows from 2 and an empty row keeps the next row's number; the rejected-row listing is #183 and #213) |
 | FR-415 | An import row whose every cell is empty or only spaces is not a data row: it is skipped after numbering, never listed or kept, and not counted toward [NFR-287] (import row limit). | Must |  | `OrderFileReaderTest` (an empty, spaces-only or commas-only row is skipped and keeps its place, and is not counted toward the limit) |
 | FR-204 | Confirming an order import creates the orders of every row that passes its checks at that moment; every other row is left out and listed with its reasons. | Must |  | `ImportBatchTest` (a file whose valid rows import and whose other rows are rejected with every reason) |
@@ -216,10 +216,10 @@ route included.
 | FR-59 | A customer has a name and a contact phone. | Must |  |  |
 | FR-208 | A driver can call a customer's contact phone from a stop. | Must |  |  |
 | FR-60 | An import resolves each row to exactly one customer. | Must |  |  |
-| FR-310 | A row matches a customer on normalized address text ([FR-398]: normalized address text for matching). | Must |  |  |
+| FR-310 | A row matches a customer on normalized address text ([FR-398]: normalized address text for matching). | Must |  | `PreviewOrderImportTest` (a row's normalized address finds its candidates through `CustomerMatch`) |
 | FR-398 | Normalized address text is Unicode NFC, with whitespace trimmed and collapsed, a single geresh and a single gershayim character, abbreviations expanded from a fixed table, punctuation other than letters, digits, geresh and gershayim replaced by a space, and Latin letters in lower case; matching also ignores invisible format characters and non-spacing combining marks such as niqqud ([ADR-102]: order references and the abbreviation table). | Must |  |  |
-| FR-311 | A row matching no customer creates one from the row's name and phone, flagged for a pin check; a row without them is rejected. | Must |  |  |
-| FR-312 | A row matching several customers is rejected and lists them. | Must |  |  |
+| FR-311 | A row matching no customer creates one from the row's name and phone, flagged for a pin check; a row without them is rejected. | Must |  | `PreviewOrderImportTest` (a no-match row without a phone carries `NewCustomerNeedsNameAndPhone`; the customer it creates is #213's confirm) |
+| FR-312 | A row matching several customers is rejected and lists them. | Must |  | `PreviewOrderImportTest` (a row matching two customers carries `AmbiguousAddress` listing them) |
 | FR-61 | The import reads Hebrew text in UTF-8, with or without a byte order mark, and in Windows-1255. | Must |  |  |
 | FR-209 | An import file whose bytes are not valid in its encoding is rejected with that reason. | Must |  | `OrderFileReaderTest` (the reader rejects bytes that are not strict UTF-8; Windows-1255 and its confirmation arrive in M7) |
 | FR-313 | A file with a UTF-8 byte order mark or valid UTF-8 is read as UTF-8; any other file is read as Windows-1255, and the dispatcher confirms a preview first. | Must |  |  |

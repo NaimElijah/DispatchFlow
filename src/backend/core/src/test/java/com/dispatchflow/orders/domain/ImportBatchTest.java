@@ -37,6 +37,9 @@ import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.EncodingNotConfirmed;
+import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
+import com.dispatchflow.orders.domain.OrdersError.FieldRefused;
+import com.dispatchflow.orders.domain.OrdersError.FieldUnreadable;
 import com.dispatchflow.orders.domain.OrdersError.ImportAlreadyConfirmed;
 import com.dispatchflow.orders.domain.OrdersError.ImportDiscarded;
 import com.dispatchflow.orders.domain.OrdersError.ImportExpired;
@@ -45,6 +48,7 @@ import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
 import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.NothingToImport;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
+import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
@@ -555,6 +559,61 @@ class ImportBatchTest {
                     () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
                     new NothingToImport(1),
                     List.of(new RowRefused(RowNumber.of(4), new TextHasForbiddenCharacters(TextKind.ADDRESS))));
+        }
+
+        @Test
+        void GivenARowWithAMissingField_WhenConfirmedAsTheOnlyRow_ThenFieldMissing() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(
+                            new ImportRow.Unreadable(RowNumber.of(2), List.of(new FieldMissing(ImportColumn.ADDRESS))))
+                    .previewed();
+
+            assertAllRefusedUnchanged(
+                    batch,
+                    () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
+                    new NothingToImport(1),
+                    List.of(new RowRefused(RowNumber.of(2), new FieldMissing(ImportColumn.ADDRESS))));
+        }
+
+        @Test
+        void GivenARowWithAnUnreadableField_WhenConfirmedAsTheOnlyRow_ThenFieldUnreadable() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(
+                            new ImportRow.Unreadable(RowNumber.of(2), List.of(new FieldUnreadable(ImportColumn.DATE))))
+                    .previewed();
+
+            assertAllRefusedUnchanged(
+                    batch,
+                    () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
+                    new NothingToImport(1),
+                    List.of(new RowRefused(RowNumber.of(2), new FieldUnreadable(ImportColumn.DATE))));
+        }
+
+        @Test
+        void GivenARowWithARefusedField_WhenConfirmedAsTheOnlyRow_ThenFieldRefused() {
+            FieldRefused refused = new FieldRefused(ImportColumn.WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE);
+            ImportBatch batch = anImportBatch()
+                    .withRows(new ImportRow.Unreadable(RowNumber.of(2), List.of(refused)))
+                    .previewed();
+
+            assertAllRefusedUnchanged(
+                    batch,
+                    () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
+                    new NothingToImport(1),
+                    List.of(new RowRefused(RowNumber.of(2), refused)));
+        }
+
+        @Test
+        void GivenARowWhoseWidthDoesNotMatchTheHeader_WhenConfirmedAsTheOnlyRow_ThenRowWidthMismatch() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(new ImportRow.Unreadable(RowNumber.of(2), List.of(new RowWidthMismatch(3, 12))))
+                    .previewed();
+
+            assertAllRefusedUnchanged(
+                    batch,
+                    () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
+                    new NothingToImport(1),
+                    List.of(new RowRefused(RowNumber.of(2), new RowWidthMismatch(3, 12))));
         }
 
         @Test
