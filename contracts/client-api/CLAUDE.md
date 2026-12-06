@@ -46,10 +46,9 @@ Every operation follows these; [ADR-140], [ADR-155] and [ADR-157] hold the reaso
   ([ADR-157]);
 - every answer carries `Cache-Control: no-store, no-transform` ([ADR-157]), and a response header
   the core always sends is `required: true`;
-- an operation with no success body declares only `application/problem+json`, as generated, which
-  the apps' `Accept` always holds `application/problem+json`; the first such operation adds an
-  integration test that calls it
-  with `Accept: application/json, application/problem+json` ([ADR-160], [ADR-162]);
+- an operation with no success body declares only `application/problem+json`, as generated; the
+  apps' `Accept` always holds it, and the first such operation adds an integration test that calls
+  it with `Accept: application/json, application/problem+json` ([ADR-160], [ADR-162]);
 - in a body, a moment, or a time a solve works out from the date's midnight in Israel, is an
   RFC 3339 `date-time` in UTC. A time a person enters for a date is that date and a local
   `HH:mm`, both ways, which the core resolves ([BR-111]), and a time of day that holds on every

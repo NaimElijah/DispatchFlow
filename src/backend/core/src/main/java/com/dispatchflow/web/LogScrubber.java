@@ -37,7 +37,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
     static final String MASK = "[redacted]";
 
     // The kinds of value NFR-19 names, the core's PersonalData types hold and the contracts' fields
-    // carry. A new personal field adds its name here (src/backend/CLAUDE.md), even where a stem
+    // carry. A new personal field adds its name here (core's CLAUDE.md), even where a stem
     // already catches it, so #251 can check the list against the data inventory name by name.
     // Bare reason, detail and subject stay off it: the error handlers log them as value-free codes.
     // So do the generic words the code also gives a personal value, such as at, from, to, text,

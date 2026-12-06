@@ -8,33 +8,24 @@ and it hosts every solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvi
 | Package under `src/dispatchflow_optimizer/` | Holds |
 |---|---|
 | `domain/` | `Problem` (`validate`, `cost`, `explain_drop`), `ProblemFactory`, `Solution`, `TravelTimeModel`, `PenaltyScale`, `RuleId`; `problem_parts` the parts of a problem, `problem_view` the `ProblemView` protocol the rules read it through ([ADR-113]) |
-| `application/` | The `Solver` protocol, `SolverRegistry`, `Budget`, `Stopwatch`, the errors, the requests and outcomes, and the use cases `Solve`, `Reoptimize`, `Evaluate`, `Baseline` and `ListSolvers` |
-| `adapters/outbound/solvers/<name>/` | One adapter per solver: OR-Tools, ours and `nearest_neighbour` ([ADR-040], [TS §4]). Ours runs the `alns` package (MIT) as its outer loop; the rest is ours ([ADR-092]) |
+| `application/` | The `Solver` protocol and `SolverRegistry` (in `ports.py`), `Budget`, `Stopwatch`, the errors, the requests and outcomes, and the use cases |
+| `adapters/outbound/solvers/<name>/` | One adapter per solver: `ortools`, `alns` for ours and `nearest_neighbour` ([ADR-040], [TS §4]). Ours runs the `alns` package (MIT) as its outer loop; the rest is ours ([ADR-092]) |
 | `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `settings.py`, the logging's settings; `trace.py`, the request's trace ID and its line ([ADR-164]) |
 | `adapters/inbound/logs.py` | The logging setup and `bind_trace_id`, which import only the standard library and structlog, so the worker can call both ([ADR-164], [ADR-165]) |
-| `adapters/inbound/worker/` | The solver worker per lane ([ADR-051]), apart from `http` so `spawn` never loads FastAPI in a solver process; import-linter enforces it |
-| `adapters/outbound/clock/` | The `Stopwatch` adapter, over the monotonic clock |
+| `adapters/inbound/worker/` | The solver worker per lane and the process model ([ADR-051]), kept apart from `http` so `spawn` never loads FastAPI in a solver process; import-linter enforces it |
 
-An unbuilt `application/` body raises `NotImplementedError("To Be Implemented.")`, and
-`grep -rF "To Be Implemented."` lists the work left ([ADR-132]). To fill one, write the failing
-test, replace the `raise`, then build the adapter. Building a body may change a declared signature,
-with every caller in the same pull request, and drops the docstring's "To Be Implemented."
-([ADR-119]).
-`tests/` mirrors the package path.
+An unbuilt `application/` body raises `NotImplementedError("To Be Implemented.")`, and building it
+drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
 
 ## Rules
 
 - `domain` imports no framework, transport, solver library, settings or telemetry package, and
   nothing that reads a clock, draws randomness or does I/O. NumPy is allowed ([TS §2.1]) but not its
-  random, datetime or file APIs, nor `importlib.import_module`, `open()`, `print()`, `exec()` or
-  `eval()` (ruff `TID251`, `PTH123`, `T20`, `S102`, `S307`; [ADR-113]). `application` imports no web
-  framework, Pydantic, solver library or process model. `feasibility`, `objective` and `drops` read
-  a problem through `ProblemView`, never `problem` ([ADR-113]). OR-Tools types live only in its
-  solver adapter ([ADR-001]), the process model in `adapters/inbound/worker` ([ADR-051]), and the
-  `Solver` port and registry in `application/ports.py` ([ADR-004]). The full lists are
-  `pyproject.toml`'s import-linter contracts and ruff `banned-api`, run by `just optimizer-check`.
-  They also keep an outbound adapter from importing an inbound one, and each solver from importing
-  another.
+  random, datetime or file APIs ([ADR-113]). `application` imports no web framework, Pydantic,
+  solver library or process model. `feasibility`, `objective` and `drops` read a problem through
+  `ProblemView`, never `problem` ([ADR-113]). OR-Tools types stay in its solver adapter ([ADR-001]).
+  The full lists are `pyproject.toml`'s import-linter contracts and ruff bans, run by
+  `just optimizer-check`.
 - Only the HTTP adapter uses the Pydantic models generated from the contract.
 - `Problem` owns `validate`, `cost` and `explain_drop` ([TS §7.1]). `validate` is the one definition
   of feasibility, and `cost` is the one objective. It charges route stability through two terms, and
@@ -72,14 +63,19 @@ with every caller in the same pull request, and drops the docstring's "To Be Imp
   ([ADR-005]).
 - One HTTP process, and one solver worker process per lane, started with `spawn`. A solve that
   overruns its limit by 30 seconds is killed, and validation runs inside the limit ([TS §7.2],
-  [ADR-051], NFR-119).
-- Settings come from environment variables only, through pydantic-settings (NFR-03). Never set
-  `env_file`; `test_logs.py` checks that a `.env` is ignored. The logging's are
+  [ADR-051], NFR-119). The 30 seconds come from configuration, so a test sets them in milliseconds.
+- Settings come from environment variables only, through pydantic-settings (NFR-03, [TS §7]). Never
+  set `env_file`; `test_logs.py` checks that a `.env` is ignored. The logging's are
   `DISPATCHFLOW_LOG_FORMAT` (`json` or `console`), `DISPATCHFLOW_LOG_FILE` and
   `DISPATCHFLOW_LOG_LEVEL` (`INFO` by default).
+- No log holds request data, so the service has no scrubber. A validation error is logged by each
+  error's location and type, because pydantic's text quotes the input. No model keys a dict by
+  request text, or takes typed extra keys or `**kwargs` from a request, since such a key can stand
+  in a location ([ADR-165]). A field named after one of the line's own members (`log`, `message`,
+  `error`, and so on) is moved under `labels`.
 - PyVRP never enters the product (FR-286): only `src/research` installs it.
-  `tests/test_dependency_boundary.py` fails if it is installed or locked here. import-linter checks
-  imports only, so that test keeps its environment and lockfile checks.
+  `tests/test_dependency_boundary.py` fails if it is installed or locked here, which import-linter
+  can't see.
 - Docstrings are Google-style; ruff enforces it, and tests are exempt.
 - The dev group's ruff, mypy and pytest also check `infra/deploy`'s stack checker in
   `just infra-check` (ADR-152): a change to them, or a new pytest plugin, reaches it too.
@@ -91,10 +87,14 @@ with every caller in the same pull request, and drops the docstring's "To Be Imp
   `pyproject.toml`, run `uv lock` in `src/research` too, or `just research-check` fails on the
   stale lockfile.
 - The HTTP tests use `httpx2`, not `httpx`, for Starlette's test client.
+- The Dockerfile's `uv` image moves with `UV_VERSION` in `.github/workflows/ci.yml` and the
+  `uv-build` ignore in `.github/dependabot.yml`: Dependabot sees neither pin.
 
 ## Tests
 
-- HTTP tests go through `TestClient(create_app())`, never by calling handlers directly.
+- HTTP tests go through `TestClient(create_app())`, never by calling handlers directly. A log test
+  calls `create_app()`, which sets up logging, and reads `capsys`; one about a request's line goes
+  through `TestClient`.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
   NFR-175). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
   search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
@@ -104,10 +104,10 @@ with every caller in the same pull request, and drops the docstring's "To Be Imp
   test fails.
 - Hypothesis property tests run from a recorded seed with `deadline=None` and no example database
   (NFR-82, `tests/domain/properties.py`).
-- `tests/domain/data/solomon/` holds six Solomon instances and their published best-known solutions.
-  `validate` accepts each, and its travel total matches the published one (NFR-167).
-- Once the DispatchFlow solver exists, a property test checks that the same input, seed and
-  iteration budget give the same solution in separate processes (NFR-174).
+- `tests/domain/test_solomon_acceptance.py` holds `validate` to six Solomon instances and their
+  published travel totals (NFR-167).
+- The DispatchFlow solver comes with a property test that the same input, seed and iteration budget
+  give the same solution in separate processes (NFR-174).
 
 ## Commands
 
@@ -133,9 +133,7 @@ Run `just` recipes from the repository root, and `uv` from this folder.
 [ADR-099]: ../../../docs/ADRs/ADR-099-a-route-may-carry-the-starts-its-solver-claims.md
 [ADR-105]: ../../../docs/ADRs/ADR-105-a-re-optimizations-problem-carries-its-conventions-and-only-a-vehicle-that-is-out-has-no-driver.md
 [ADR-113]: ../../../docs/ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md
-[ADR-119]: ../../../docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md
 [ADR-120]: ../../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
-[ADR-132]: ../../../docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md
 [ADR-164]: ../../../docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md
 [ADR-165]: ../../../docs/ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md
 [TS §2.1]: ../../../docs/architecture/tech_stack.md#21-the-dependency-rule
@@ -144,3 +142,4 @@ Run `just` recipes from the repository root, and `uv` from this folder.
 [TS §7.2]: ../../../docs/architecture/tech_stack.md#72-process-model
 [DL §10.2]: ../../../docs/architecture/domain_layer/domain_layer_design.md#102-one-travel-time-model-in-python
 [PL-8]: https://github.com/NaimElijah/DispatchFlow/blob/f54b13bc3e29e72d37ebc2a32bfd5aed2543bdee/docs/init_impl_ref/technical_implementation_plan.md#8-or-tools-model
+[TS §7]: ../../../docs/architecture/tech_stack.md#7-optimization-service-python
