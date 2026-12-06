@@ -47,3 +47,13 @@ patterns that embed literal text, through minimatch.escape() or escaped by hand.
 tree calls escape(), and every pattern comes from the repository itself. 3.1.5 is outside the
 advisory's range. The only fix is minimatch 11.0.8 or later, which those packages do not accept
 (ADR-163)."""
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-31
+reason = """glob 7.2.3, 10.5.0 and 13.0.7 are dev-only and reach us only through Jest 30.5.2 and
+the test-exclude copies under it (6.0.0 and 7.0.2), never an app bundle. The flaw drops an absolute
+ignore pattern when the root or cwd path holds a brace. Jest's own glob calls pass no ignore option,
+test-exclude's ignore list is the repository's own relative patterns, and CI's checkout path holds
+no brace; the worst outcome is a file left in a coverage listing. The only fix is glob 14.0.6 or
+later, which none of them accepts: they declare ^7.1.4, ^10.4.1 and ^13.0.6 (ADR-176)."""
