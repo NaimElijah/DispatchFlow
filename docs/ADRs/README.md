@@ -134,7 +134,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-016](ADR-016-dependency-audit-with-osv-scanner.md) | One OSV-Scanner pass audits every lockfile, and an accepted vulnerability expires | Accepted; extended by ADR-023 and ADR-072; amended by ADR-095 and ADR-134 |
 | [ADR-023](ADR-023-accept-minimatch-and-glob-advisories.md) | Accept the minimatch and glob advisories in the frontends' tooling until 2027-01-31 | Accepted; extended by ADR-095; amended by ADR-163 |
 | [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 |
-| [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted |
+| [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 |
+| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted |
 | [ADR-134](ADR-134-the-audit-resolves-the-cores-pom-from-a-mirror-of-maven-central.md) | The audit resolves the core's pom from Google's mirror of Maven Central | Accepted; extended by ADR-151 |
 | [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138 and ADR-151 |
 | [ADR-138](ADR-138-the-admin-bypass-returns-to-always-because-a-pull-request-bypass-refuses-the-promotion.md) | The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main` | Accepted |
@@ -534,5 +535,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > `OptOutStandingView` becomes `OptOutStatusView`; and the three `PlanStanding` enums become
 > `PlanStatus`. The accepted ADRs keep the old names, and the ADR maps them. The domain document's
 > §17 stops using "standing" for what a type answers.
+>
+> ADR-176, on 2026-12-06, clears the audit that two advisories of 2026-12-04 turned red. The web
+> workspace takes minimatch 11.0.10, inside eslint's range, and the phone app accepts glob's
+> GHSA-c6wh-w8c3-cv3g until 2027-01-31: its glob copies are dev-only, none holds the flawed code,
+> and their parents accept no fixed release. It extends ADR-163.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
