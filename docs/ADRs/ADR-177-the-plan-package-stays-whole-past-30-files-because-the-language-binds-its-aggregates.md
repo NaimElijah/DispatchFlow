@@ -23,7 +23,8 @@ What binds the package:
     creating both "removes a hop that could fail by itself and strand the plan").
   - Only `SolveJob` calls `ReoptimizationProposal.create`. So a proposal exists only for a job that
     succeeded, which [DL §4.4][DL-44] enforces by type for BR-15.
-- **Lane capacity.** Only `SolveJob` calls `LaneCapacity.isFull` and `holdsAJobOf`.
+- **Lane capacity.** Only `SolveJob` calls `LaneCapacity.isFull` and `holdsAJobOf`, so a split
+  would move `LaneCapacity` with `SolveJob` and widen neither.
 - **Shared stored forms ([ADR-127] decision 3).**
   - `StoredDroppedOrder` serves `Plan`, `SolveJob` and `ReoptimizationProposal`, and
     `StoredDropReason` serves it and `StoredEdit`.
@@ -82,8 +83,8 @@ Decided on 2026-12-07.
    - the stored forms they share;
    - the values only they use.
 
-   ADR-118 rules 4 and 8, and ADR-125 decision 1, stand as written: the 20-file threshold splits
-   what can move, and nothing here can.
+   ADR-118 rules 1, 4 and 8, and ADR-125 decision 1, stand as written: their 30- and 20-file
+   thresholds split only what can move (ADR-118 rule 8), and nothing here can.
 2. **This replaces two triggers, for this package only.**
    - ADR-118's "An aggregate package passes 30 files with no DL §17 family to move out".
    - ADR-125's "A folder this ADR leaves over 20, such as `planning.domain.plan`, passes 30 with no
