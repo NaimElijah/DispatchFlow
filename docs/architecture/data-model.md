@@ -130,11 +130,12 @@ Every table is one of four kinds, and its kind decides its key.
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
   waited only under READ COMMITTED, so every connection pins that level in its login options,
-  which no role's or database's setting overrides. A view's read-only transaction asks for
-  REPEATABLE READ instead, and Spring, or Hikari where Spring could not, sets the level back after
-  it ([ADR-178][ADR-178]). A transaction takes its advisory lock before
-  any row lock of the records it guards, so it never deadlocks over an advisory lock. One that
-  takes two keys takes them in one fixed order, by key text; none does yet ([ADR-162][ADR-162]).
+  which no role's or database's setting overrides. A read-only transaction, which takes no row or
+  advisory lock, may ask for REPEATABLE READ instead, and a view's does; Spring, or Hikari where
+  Spring could not, sets the level back after it ([ADR-178][ADR-178], [ADR-179][ADR-179]). A
+  transaction takes its advisory lock before any row lock of the records it guards, so it never
+  deadlocks over an advisory lock. One that takes two keys takes them in one fixed order, by key
+  text; none does yet ([ADR-162][ADR-162]).
 
 ### Choices worth knowing
 
@@ -856,3 +857,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-166]: ../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
 [ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
 [ADR-178]: ../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md
+[ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md

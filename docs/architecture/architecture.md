@@ -195,8 +195,9 @@ MDC to each, and the scheduled jobs unless `dispatchflow.scheduling.enabled` is 
 integration tests set it. Each
 service carries a class-level `@Transactional`, read-only where it changes nothing. A service that
 reads a `*Views` port asks for REPEATABLE READ in its read-only transactions, so a view's queries
-read one copy; every other transaction keeps the login's READ COMMITTED
-([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)). A use case with
+read one copy. Every other transaction keeps the login's READ COMMITTED; a read-only one may ask
+for REPEATABLE READ where its reads must agree ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md),
+[ADR-179](../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md)). A use case with
 outside calls, one transaction per item, or a transaction that can refuse, carries none and holds a
 transactional `<UseCase>Change` ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). Why they are declared now is in [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md). The caller
 is an `Actor` and a `CallContext`, the shared ports are in `shared/application`, and screens read
@@ -510,7 +511,7 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   production class, so a module mapped later is covered without editing a rule, and they fire on
   deliberately wrong fixtures. `TransactionRules` has twelve on where a transaction starts, how a
   listener names itself to the event registry, where an audit record is written, and the level a
-  view reads at
+  transaction reads at
   ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md),
   [ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md),
   [ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)):
@@ -520,8 +521,10 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - no outside-call port in a transactional class;
   - no read-only service that writes an audit record;
   - every read-only transaction, a class's or a method's, in a service that holds a `*Views` port
-    asking for REPEATABLE READ
-    ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md));
+    asking for REPEATABLE READ, any other read-only one for it or for nothing, and every
+    read-write one for no level
+    ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md),
+    [ADR-179](../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md));
   - `OpenTransaction.require` before every transaction-scoped lock;
   - no data reached by a service with no transaction, which may hold only its `Change`, outside-call
     and storeless ports, other services, and `api` or `spi` interfaces, `AuditLog` included;

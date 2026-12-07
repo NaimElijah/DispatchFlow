@@ -5,8 +5,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Rule 12: a read-only service that holds a port but no query port asks for REPEATABLE READ, which
- * ADR-178 gives only a view's transaction; every other one keeps the login's level.
+ * Clean: a read-only service that holds a port but no query port asks for REPEATABLE READ, as a use
+ * case whose reads must agree would. It takes no lock, so ADR-179 lets it.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ReadsWithoutAViewAtRepeatableRead {
