@@ -20,6 +20,7 @@ from dispatchflow_optimizer.domain.factory import VehicleState
 from dispatchflow_optimizer.domain.problem import Pin, Problem
 from dispatchflow_optimizer.domain.rules import RuleId
 from dispatchflow_optimizer.domain.solution import InvalidSolutionError, Route, Solution
+from dispatchflow_optimizer.domain.travel_time import TravelBucket, TravelTimeModel
 from tests.domain.builders import DAY, DEPOT_LOCATION, DayBuilder, LiveDay, delivered
 
 SHIFT = (0.0, 1_000.0)
@@ -346,8 +347,139 @@ def stop_added_to_a_withdrawn_route() -> tuple[Problem, Solution]:
     return live.build(), solution_of(remaining_route(live, 1), withdrawn)
 
 
+# The Alpha's travel model (ADR-048): 07:00-09:30 and 15:30-18:30 at 1.3 (FR-321), off-peak at 1,
+# and a 10% buffer (FR-227). Each case below is accepted on the static model, factor 1 and no
+# buffer, and breaks its rule only on this one, which
+# test_given_a_travel_model_case_on_the_static_model_when_validated_then_accepted checks. Each leg
+# is base x factor x 1.1, rounded up past CEILING_SLACK (ADR-098): 1,000 s off-peak is 1,100, and
+# at the peak's 1.3 is 1,430. A route leaves the depot at its shift start.
+PRODUCT_TRAVEL = TravelTimeModel(
+    buckets=(TravelBucket(25_200, 34_200, 1.3), TravelBucket(55_800, 66_600, 1.3)),
+    off_peak_factor=1.0,
+    buffer=0.1,
+)
+TEN_AM = 36_000.0
+EIGHT_AM = 28_800.0
+PEAK_ENDS = 34_200.0
+LEG = 1_000.0
+
+
+def one_order_day(
+    travel: TravelTimeModel,
+    *,
+    shift: tuple[float, float],
+    window: tuple[float, float] = (0.0, DAY),
+    service: float = 0.0,
+    breaks_reserved: bool = False,
+) -> DayBuilder:
+    day = DayBuilder(travel=travel, breaks_reserved=breaks_reserved)
+    day.vehicle(weight=10, volume=10, shift=shift)
+    day.order(LEG, window=window, service=service)
+    return day
+
+
+def window_missed_by_the_buffer(
+    travel: TravelTimeModel = PRODUCT_TRAVEL,
+) -> tuple[Problem, Solution]:
+    # Leaves at 10:00, off-peak: buffered, 36,000 + 1,100 = 37,100, past the window's 37,050;
+    # static, 37,000.
+    day = one_order_day(travel, shift=(TEN_AM, TEN_AM + 20_000), window=(0, 37_050))
+    return day.build(), served_in_order(0)
+
+
+def window_missed_in_the_peak(travel: TravelTimeModel = PRODUCT_TRAVEL) -> tuple[Problem, Solution]:
+    # Leaves at 08:00, in the morning peak: 28,800 + 1,430 = 30,230, past the window's 30,000.
+    # The buffer alone would arrive at 29,900 and the static model at 29,800, both in time.
+    day = one_order_day(travel, shift=(EIGHT_AM, EIGHT_AM + 20_000), window=(0, 30_000))
+    return day.build(), served_in_order(0)
+
+
+def back_after_shift_on_the_buffered_return(
+    travel: TravelTimeModel = PRODUCT_TRAVEL,
+) -> tuple[Problem, Solution]:
+    # Out 36,000 + 1,100 = 37,100, back 37,100 + 1,100 = 38,200, past the shift's 38,100;
+    # static, back at 38,000.
+    day = one_order_day(travel, shift=(TEN_AM, 38_100))
+    return day.build(), served_in_order(0)
+
+
+def break_reserve_missed_on_the_buffered_return(
+    travel: TravelTimeModel = PRODUCT_TRAVEL,
+) -> tuple[Problem, Solution]:
+    # A 6-hour shift, 36,000 to 57,600, must be back by 57,600 - 2,700 = 54,900. With 16,800 s of
+    # service: 37,100 + 16,800 = 53,900, departing off-peak, back at 55,000, past the reserve but
+    # inside the shift; static, back at 37,000 + 16,800 + 1,000 = 54,800.
+    day = one_order_day(
+        travel, shift=(TEN_AM, TEN_AM + 21_600), service=16_800, breaks_reserved=True
+    )
+    return day.build(), served_in_order(0)
+
+
+def back_after_depot_closes_on_the_buffered_return(
+    travel: TravelTimeModel = PRODUCT_TRAVEL,
+) -> tuple[Problem, Solution]:
+    # Back at 38,200 as above, past the depot's closing at 38,100; static, back at 38,000.
+    day = one_order_day(travel, shift=(TEN_AM, TEN_AM + 20_000))
+    day.depot_hours(closes=38_100)
+    return day.build(), served_in_order(0)
+
+
+def claimed_start_on_unbuffered_times(
+    travel: TravelTimeModel = PRODUCT_TRAVEL,
+) -> tuple[Problem, Solution]:
+    # The claim, 37,000, leaves out the buffer; the validator starts service at 37,100.
+    day = one_order_day(travel, shift=(TEN_AM, TEN_AM + 20_000))
+    return day.build(), served_in_order(0, planned=(37_000,))
+
+
+def claimed_start_at_the_off_peak_factor(
+    travel: TravelTimeModel = PRODUCT_TRAVEL,
+) -> tuple[Problem, Solution]:
+    # The claim, 28,800 + 1,100 = 29,900, buffers the leg but takes the off-peak factor for an
+    # 08:00 departure; the validator starts service at 30,230.
+    day = one_order_day(travel, shift=(EIGHT_AM, EIGHT_AM + 20_000))
+    return day.build(), served_in_order(0, planned=(29_900,))
+
+
+TRAVEL_MODEL_CASES: dict[str, Callable[[TravelTimeModel], tuple[Problem, Solution]]] = {
+    "BR-03 window missed by the buffer": window_missed_by_the_buffer,
+    "BR-03 window missed in the peak": window_missed_in_the_peak,
+    "BR-06 back after shift on the buffered return": back_after_shift_on_the_buffered_return,
+    "BR-105 break reserve missed on the buffered return": (
+        break_reserve_missed_on_the_buffered_return
+    ),
+    "BR-46 back after depot closes on the buffered return": (
+        back_after_depot_closes_on_the_buffered_return
+    ),
+    "BR-04 claimed start on unbuffered times": claimed_start_on_unbuffered_times,
+    "BR-04 claimed start at the off-peak factor": claimed_start_at_the_off_peak_factor,
+}
+
+
 R = RuleId
 CATALOGUE: dict[str, tuple[Case, frozenset[RuleId]]] = {
+    "BR-03 window missed by the buffer": (window_missed_by_the_buffer, frozenset({R.BR_03})),
+    "BR-03 window missed in the peak": (window_missed_in_the_peak, frozenset({R.BR_03})),
+    "BR-06 back after shift on the buffered return": (
+        back_after_shift_on_the_buffered_return,
+        frozenset({R.BR_06}),
+    ),
+    "BR-105 break reserve missed on the buffered return": (
+        break_reserve_missed_on_the_buffered_return,
+        frozenset({R.BR_105}),
+    ),
+    "BR-46 back after depot closes on the buffered return": (
+        back_after_depot_closes_on_the_buffered_return,
+        frozenset({R.BR_46}),
+    ),
+    "BR-04 claimed start on unbuffered times": (
+        claimed_start_on_unbuffered_times,
+        frozenset({R.BR_04}),
+    ),
+    "BR-04 claimed start at the off-peak factor": (
+        claimed_start_at_the_off_peak_factor,
+        frozenset({R.BR_04}),
+    ),
     "BR-03 window missed": (window_missed, frozenset({R.BR_03})),
     "BR-03 claimed start before the window": (
         claimed_start_before_window_opens,
@@ -456,6 +588,45 @@ def test_given_the_catalogue_when_listed_then_every_daily_rule_has_a_case() -> N
     covered = frozenset().union(*(expected for _, expected in CATALOGUE.values()))
 
     assert covered == frozenset(RuleId)
+
+
+@pytest.mark.parametrize("name", sorted(TRAVEL_MODEL_CASES))
+def test_given_a_travel_model_case_on_the_static_model_when_validated_then_accepted(
+    name: str,
+) -> None:
+    problem, solution = TRAVEL_MODEL_CASES[name](TravelTimeModel.static())
+
+    report = problem.validate(solution)
+
+    assert report.violations == ()
+
+
+def a_leg_departing_at(departure: float) -> tuple[Problem, Solution]:
+    # The window closes at 09:30 + 1,100, when a leg leaving at 09:30, off-peak, arrives.
+    day = one_order_day(
+        PRODUCT_TRAVEL, shift=(departure, departure + 20_000), window=(0, PEAK_ENDS + 1_100)
+    )
+    return day.build(), served_in_order(0)
+
+
+def test_given_a_leg_departing_at_the_peaks_end_when_validated_then_off_peak_and_accepted() -> None:
+    # A bucket excludes its end (FR-408): 09:30 is off-peak, 1,000 x 1.1 = 1,100, in at 35,300.
+    problem, solution = a_leg_departing_at(PEAK_ENDS)
+
+    report = problem.validate(solution)
+
+    assert report.violations == ()
+    assert report.timings[0].arrival[0] == PEAK_ENDS + 1_100
+
+
+def test_given_a_leg_departing_a_second_before_the_peaks_end_when_validated_then_br03() -> None:
+    # 09:29:59 is in the peak: 1,000 x 1.3 x 1.1 = 1,430, in at 35,629, past the window's 35,300.
+    problem, solution = a_leg_departing_at(PEAK_ENDS - 1)
+
+    report = problem.validate(solution)
+
+    assert report.rules() == frozenset({RuleId.BR_03})
+    assert report.timings[0].arrival[0] == PEAK_ENDS - 1 + 1_430
 
 
 def test_given_two_broken_rules_when_validated_then_both_reported() -> None:
