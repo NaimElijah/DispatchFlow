@@ -680,7 +680,7 @@ Four sets of rules are checked automatically today:
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,
   Starlette, Uvicorn, Pydantic, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing` or
-  `subprocess`; the layers
+  `subprocess`; only the OR-Tools solver adapter imports OR-Tools; the layers
   point one way; and the product never imports PyVRP. In the
   domain, ruff's `TID251` also bans `numpy.random`, `datetime64`, `timedelta64`, `numpy.load`,
   `fromfile`, `loadtxt` and `importlib.import_module`, and `PTH123`, `T20`, `S102` and `S307` ban

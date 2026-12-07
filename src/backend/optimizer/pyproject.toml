@@ -13,6 +13,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.162.0",
     "numpy>=2.5.4",
+    "ortools==9.15.6755",
     "pydantic-settings>=2.16.3",
     "structlog>=26.1.0",
     "uvicorn>=0.54.0",
@@ -80,6 +81,12 @@ mypy_path = ["src"]
 # vrplib ships no type information (no py.typed), and only the tests read instances with it.
 [[tool.mypy.overrides]]
 module = ["vrplib", "vrplib.*"]
+ignore_missing_imports = true
+
+# OR-Tools 9.15 ships SWIG bindings without a py.typed marker, so mypy can't read their types.
+# Only the ortools solver adapter imports it (import-linter).
+[[tool.mypy.overrides]]
+module = ["ortools", "ortools.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -225,6 +232,16 @@ name = "The product imports no PyVRP"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer"]
 forbidden_modules = ["pyvrp"]
+
+# ADR-001: OR-Tools types live only in its solver adapter. The contract covers the whole service,
+# so a package added later is covered too, and ignores the one import the adapter makes. With that
+# import ignored, the HTTP adapter's path to OR-Tools through the adapter is not a violation.
+[[tool.importlinter.contracts]]
+name = "Only the OR-Tools solver adapter imports OR-Tools"
+type = "forbidden"
+source_modules = ["dispatchflow_optimizer"]
+forbidden_modules = ["ortools"]
+ignore_imports = ["dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver -> ortools"]
 
 [[tool.importlinter.contracts]]
 name = "The adapters sit on the application, which sits on the domain"

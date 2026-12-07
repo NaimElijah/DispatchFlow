@@ -1,0 +1,253 @@
+"""The OR-Tools solver routes a daily problem within each vehicle's capacity (BR-05, FR-17).
+
+Every search here ends on a solution limit, never a wall clock, so a slow machine gives the same
+answer (NFR-82).
+"""
+
+import importlib.metadata
+
+import pytest
+from hypothesis import given, seed
+from hypothesis import strategies as st
+
+from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import (
+    GRAMS_PER_KILOGRAM,
+    MILLILITRES_PER_LITRE,
+    OrToolsSolver,
+)
+from dispatchflow_optimizer.application.ports import (
+    IterationLimit,
+    SearchFailedError,
+    SearchFailure,
+    SearchResult,
+    SolutionLimit,
+    UnsupportedBudgetError,
+)
+from dispatchflow_optimizer.domain.problem import Problem
+from dispatchflow_optimizer.domain.solution import Route, Solution
+from tests.domain.builders import DayBuilder
+from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, travel_models
+
+BUDGET = SolutionLimit(100)
+SEED = 7
+
+
+def solve(problem: Problem) -> SearchResult:
+    return OrToolsSolver().solve(problem, None, BUDGET, SEED)
+
+
+def served(solution: Solution) -> set[int]:
+    return {stop for route in solution.routes for stop in route.stops}
+
+
+def assert_accepted(problem: Problem, solution: Solution) -> None:
+    report = problem.validate(solution)
+    assert report.accepted, report.violations
+
+
+def test_given_the_solver_when_asked_its_name_and_version_then_ortools_and_the_installed_one() -> (
+    None
+):
+    solver = OrToolsSolver()
+
+    assert solver.name == "ortools"
+    assert solver.version == importlib.metadata.version("ortools")
+
+
+def test_given_orders_that_fit_one_vehicle_when_solved_then_one_route_the_validator_accepts() -> (
+    None
+):
+    day = DayBuilder()
+    day.vehicle(weight=100, volume=100)
+    orders = {day.order(at, weight=10, volume=10) for at in (100, 200, 300)}
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert len(result.solution.routes) == 1
+    assert served(result.solution) == orders
+    assert_accepted(problem, result.solution)
+
+
+def test_given_more_weight_than_one_vehicle_carries_when_solved_then_two_routes_accepted() -> None:
+    day = DayBuilder()
+    day.vehicle(weight=100, volume=1_000)
+    day.vehicle(weight=100, volume=1_000)
+    orders = {day.order(at, weight=60, volume=1) for at in (100, 200)}
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert len(result.solution.routes) == 2
+    assert served(result.solution) == orders
+    assert_accepted(problem, result.solution)
+
+
+def test_given_more_volume_than_one_vehicle_holds_when_solved_then_two_routes_accepted() -> None:
+    day = DayBuilder()
+    day.vehicle(weight=1_000, volume=100)
+    day.vehicle(weight=1_000, volume=100)
+    orders = {day.order(at, weight=1, volume=60) for at in (100, 200)}
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert len(result.solution.routes) == 2
+    assert served(result.solution) == orders
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_load_exactly_on_capacity_when_solved_then_served() -> None:
+    # 0.1 + 0.2 is 0.30000000000000004 in binary, a hair over 0.3, which the validator accepts
+    # within its tolerance (NFR-168, ADR-098); a plain ceiling in grams, 300.00000000000006, would
+    # make it 301 and refuse it.
+    day = DayBuilder()
+    day.vehicle(weight=0.3, volume=0.3)
+    order = day.order(100, weight=0.1 + 0.2, volume=0.1 + 0.2)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert served(result.solution) == {order}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_no_volume_limit_when_solved_then_volume_never_splits_a_route() -> None:
+    day = DayBuilder()
+    day.vehicle(weight=100, volume=None)
+    orders = {day.order(at, weight=1, volume=1_000_000) for at in (100, 200)}
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert len(result.solution.routes) == 1
+    assert served(result.solution) == orders
+    assert_accepted(problem, result.solution)
+
+
+def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -> None:
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100)
+    problem = day.build()
+
+    with pytest.raises(UnsupportedBudgetError, match="ortools"):
+        OrToolsSolver().solve(problem, None, IterationLimit(10), SEED)
+
+
+def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
+    day = DayBuilder()
+    vehicle = day.vehicle()
+    order = day.order(100)
+    problem = day.build()
+    start = Solution(
+        routes=(Route(vehicle=vehicle, driver=0, start=0, end=0, stops=(order,)),),
+        dropped=frozenset(),
+    )
+
+    with pytest.raises(NotImplementedError, match="warm start"):
+        OrToolsSolver().solve(problem, start, BUDGET, SEED)
+
+
+def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_within_budget() -> (
+    None
+):
+    day = DayBuilder()
+    day.vehicle(weight=100, volume=1_000)
+    day.order(100, weight=60)
+    day.order(200, weight=60)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert "ortools" in str(failure.value)
+
+
+def test_given_a_vehicle_whose_depot_has_no_location_when_solved_then_it_drives_no_route() -> None:
+    day = DayBuilder()
+    nowhere = day.depot(None)
+    excluded = day.vehicle(start_depot=nowhere, end_depot=nowhere)
+    day.vehicle()
+    orders = {day.order(at) for at in (100, 200)}
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert excluded not in {route.vehicle for route in result.solution.routes}
+    assert served(result.solution) == orders
+    assert_accepted(problem, result.solution)
+
+
+def test_given_no_usable_vehicle_when_solved_then_every_order_dropped_and_no_crash() -> None:
+    # OR-Tools aborts the whole process on a model with no vehicle, so the solver never builds one.
+    day = DayBuilder()
+    nowhere = day.depot(None)
+    day.vehicle(start_depot=nowhere, end_depot=nowhere)
+    order = day.order(100)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert result.solution.routes == ()
+    assert result.solution.dropped == {order}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_an_order_without_a_location_when_solved_then_the_rest_are_served() -> None:
+    day = DayBuilder()
+    day.vehicle()
+    day.order(None)
+    routable = day.order(100)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert served(result.solution) == {routable}
+    assert_accepted(problem, result.solution)
+
+
+@st.composite
+def days_that_fit(draw: st.DrawFn) -> Problem:
+    """A day whose orders are packed into its vehicles before each capacity is drawn.
+
+    Each order is put on a drawn vehicle, and each capacity is that vehicle's load plus the
+    largest order and a drawn slack, so a packing that serves every order exists and an insertion
+    heuristic finds one. Weights and volumes are whole grams and millilitres, which the integer
+    model holds exactly.
+    """
+    day = DayBuilder(travel=draw(travel_models()))
+    vehicle_count = draw(st.integers(min_value=1, max_value=4))
+    loads = [[0.0, 0.0] for _ in range(vehicle_count)]
+    largest = [0.0, 0.0]
+    for _ in range(draw(st.integers(min_value=1, max_value=12))):
+        weight = draw(st.integers(min_value=10, max_value=50_000)) / GRAMS_PER_KILOGRAM
+        volume = draw(st.integers(min_value=0, max_value=50_000)) / MILLILITRES_PER_LITRE
+        packed = loads[draw(st.integers(min_value=0, max_value=vehicle_count - 1))]
+        packed[0] += weight
+        packed[1] += volume
+        largest = [max(largest[0], weight), max(largest[1], volume)]
+        day.order(draw(points), weight=weight, volume=volume)
+    for weight_load, volume_load in loads:
+        slack = draw(st.floats(min_value=0, max_value=20, allow_nan=False))
+        no_volume_limit = draw(st.booleans())
+        day.vehicle(
+            weight=weight_load + largest[0] + slack,
+            volume=None if no_volume_limit else volume_load + largest[1] + slack + 0.001,
+        )
+    return day.build()
+
+
+@PROPERTY_SETTINGS
+@seed(PROPERTY_SEED)
+@given(problem=days_that_fit())
+def test_given_any_day_that_fits_when_solved_then_every_order_served_and_accepted(
+    problem: Problem,
+) -> None:
+    # The first solution: guided local search does not stop on its own, and a hard day may never
+    # reach a larger count without a clock (NFR-82).
+    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+
+    assert served(result.solution) == set(range(len(problem.orders.exclusion)))
+    assert_accepted(problem, result.solution)

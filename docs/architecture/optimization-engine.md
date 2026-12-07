@@ -28,12 +28,27 @@ and outcomes, and five use cases, `Solve`, `Reoptimize`, `Evaluate`, `Baseline` 
 A request the service can't run raises `UnknownSolverError` or `UnsupportedBudgetError`, and a search
 that returns no solution raises `SearchFailedError` with its `SearchFailure`, which the use case
 answers as `Failed`.
-Every body that would do work raises `NotImplementedError("To Be Implemented.")`. No solver implements
-the port, and the three solver packages under `adapters/outbound/solvers/`, `ortools`, `alns` and
-`nearest_neighbour`, are declared, empty
-([ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)).
+Every body that would do work raises `NotImplementedError("To Be Implemented.")`.
 [ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes the
 validator's numbers.
+
+One solver implements the port: `OrToolsSolver`, in `adapters/outbound/solvers/ortools/`, on
+OR-Tools 9.15 ([ADR-005](../ADRs/ADR-005-or-tools-first-research-solver-for-re-optimization.md)).
+It routes a daily problem's routable orders within each usable vehicle's weight and volume capacity
+(BR-05), and models no time and no pin yet:
+
+- its arc cost is the search's upper bound on travel, in whole seconds rounded up, and a pair with
+  no road costs more than the longest date;
+- its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
+  down within the validator's tolerance, so a load within a gram or a millilitre per order of a
+  capacity may be refused;
+- it serves every routable order or raises `SearchFailedError`, and a day with no usable vehicle
+  drops every order without building a model, since OR-Tools aborts the process on one;
+- its search is guided local search on one thread, which reads no seed, and it refuses an
+  iteration budget and a warm start. A solution limit on a hard day may never be reached.
+
+An import-linter contract keeps OR-Tools in that adapter. `alns` and `nearest_neighbour` are
+declared, empty ([ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)).
 
 The decided design is in
 [domain layer design §4.9](domain_layer/domain_layer_design.md#49-optimization-python) (`Problem`,
@@ -64,7 +79,7 @@ the hexagon and the process model). The ADRs cover:
   [ADR-092](../ADRs/ADR-092-the-alns-package-runs-our-solvers-outer-loop.md)) and the comparison
   study ([ADR-091](../ADRs/ADR-091-study-design-for-the-solver-comparison.md)).
 
-Only the domain is described as built. The application's bodies, the solvers and the contract's
-operations arrive with their milestones.
+Only the domain and the OR-Tools solver are described as built. The application's bodies, the other
+solvers and the contract's operations arrive with their milestones.
 [The domain layer visual guide](domain_layer/domain_layer_visual_guide.md#8-the-python-optimization-domain)
 draws the domain's modules and which imports which.
