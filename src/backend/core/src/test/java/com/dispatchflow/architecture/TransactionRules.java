@@ -38,11 +38,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * The rules on where a transaction starts (ADR-129), on how a listener names itself to the event
- * registry (ADR-166), and on the level a view reads at (ADR-178), built for a root package. {@code
- * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the fixtures
- * under {@code archfixture.theta} that prove each rule fires. A module's services are the classes
- * of its {@code application.service} packages, so a module added later is covered without editing a
- * rule.
+ * registry (ADR-166), and on the level a transaction reads at (ADR-178, ADR-179), built for a root
+ * package. {@code com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture}
+ * checks the fixtures under {@code archfixture.theta} that prove each rule fires. A module's services
+ * are the classes of its {@code application.service} packages, so a module added later is covered
+ * without editing a rule.
  */
 final class TransactionRules {
 
@@ -575,22 +575,25 @@ final class TransactionRules {
     }
 
     /**
-     * Rule 12: a view reads one copy of the data, and every other transaction reads at the login's
-     * level. In a service that holds a query port, each read-only {@code @Transactional}, on the class
-     * or on a method, asks for REPEATABLE READ, so every query of one view sees the same snapshot,
-     * whatever commits in between. Every other {@code @Transactional} of a service names no isolation
-     * level, so it keeps the login's READ COMMITTED, which "lock, then read" needs: at REPEATABLE READ
-     * a write would read the copy from before its lock. A method's annotation replaces the class's
-     * whole rather than merging with it, so each is checked (ADR-178 decision 5, ADR-162 decision 6).
+     * Rule 12: a view reads one copy of the data, and a write reads at the login's level. In a service
+     * that holds a query port, each read-only {@code @Transactional}, on the class or on a method, asks
+     * for REPEATABLE READ, so every query of one view sees the same snapshot, whatever commits in
+     * between. Any other read-only one asks for REPEATABLE READ, where its reads must agree, or for
+     * nothing: it takes no row or advisory lock, so either is safe. SERIALIZABLE buys nothing while the
+     * writes run at READ COMMITTED, and a named READ COMMITTED only costs round trips. A read-write one
+     * names no level, so it keeps the login's READ COMMITTED, which "lock, then read" needs: at
+     * REPEATABLE READ a write would read the copy from before its lock. A method's annotation replaces the class's whole
+     * rather than merging with it, so each is checked (ADR-178 decision 5, ADR-179, ADR-162 decision
+     * 6).
      */
-    static ArchRule aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(String root) {
+    static ArchRule aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(String root) {
         return classes()
                 .that()
                 .resideInAPackage(root + "..")
                 .should(
                         new ArchCondition<JavaClass>(
-                                "ask for REPEATABLE READ in a view's read-only transaction and no level in any other,"
-                                        + " if it is a service") {
+                                "ask for REPEATABLE READ in a view's read-only transaction, for it or nothing in any"
+                                        + " other read-only one and for no level in a write, if it is a service") {
                             @Override
                             public void check(JavaClass item, ConditionEvents events) {
                                 if (!isService(root, item)) {
@@ -610,8 +613,8 @@ final class TransactionRules {
                                                         events)));
                             }
                         })
-                .because("ADR-178 decision 5: a view's queries read one copy of the data, and every other"
-                        + " transaction keeps ADR-162's pin");
+                .because("ADR-178 decision 5 and ADR-179: a view's queries read one copy of the data, and a"
+                        + " write keeps ADR-162's pin");
     }
 
     private static void flagAnIsolationLevelOtherThanItsReadsNeed(
@@ -622,9 +625,16 @@ final class TransactionRules {
                 events.add(SimpleConditionEvent.violated(
                         annotated, name + " reads a view at " + level + ", not " + Isolation.REPEATABLE_READ));
             }
+        } else if (transactional.readOnly()) {
+            if (level != Isolation.DEFAULT && level != Isolation.REPEATABLE_READ) {
+                events.add(SimpleConditionEvent.violated(
+                        annotated,
+                        name + " reads at " + level + ", not " + Isolation.REPEATABLE_READ + " or the login's level ("
+                                + Isolation.DEFAULT + ")"));
+            }
         } else if (level != Isolation.DEFAULT) {
             events.add(SimpleConditionEvent.violated(
-                    annotated, name + " asks for " + level + ", not the login's level (" + Isolation.DEFAULT + ")"));
+                    annotated, name + " writes at " + level + ", not the login's level (" + Isolation.DEFAULT + ")"));
         }
     }
 

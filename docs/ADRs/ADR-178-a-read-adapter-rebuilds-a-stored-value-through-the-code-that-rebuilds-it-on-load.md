@@ -1,6 +1,6 @@
 # ADR-178: A read adapter rebuilds a stored value through the code that rebuilds it on load
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-179
 - **Date:** 2026-12-07
 
 ## Context

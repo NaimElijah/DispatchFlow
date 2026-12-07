@@ -20,10 +20,10 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 /**
- * The transaction rules of ADR-129, ADR-166 and ADR-178, checked against the production classes, and
- * Spring's own view of every service: the proxy it would build, and the transaction it would open,
- * at the level it would ask for. The guards below fail if the services stop being picked, which
- * would let the rules pass on nothing.
+ * The transaction rules of ADR-129, ADR-166, ADR-178 and ADR-179, checked against the production
+ * classes, and Spring's own view of every service: the proxy it would build, and the transaction it
+ * would open, at the level it would ask for. The guards below fail if the services stop being picked,
+ * which would let the rules pass on nothing.
  */
 class TransactionTest {
 
@@ -205,19 +205,20 @@ class TransactionTest {
     }
 
     @Test
-    void GivenTheProductionClasses_WhenIsolationLevelsAreChecked_ThenOnlyAViewsReadOnlyTransactionsAskForOne() {
-        TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(ROOT)
+    void
+            GivenTheProductionClasses_WhenIsolationLevelsAreChecked_ThenAViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel() {
+        TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(ROOT)
                 .check(ProductionClasses.ALL);
     }
 
     /**
      * What rule 12 can't see: the level Spring resolves for each public method of a service, through
      * an annotation that carries {@code @Transactional} too. A view's read-only transaction resolves
-     * to REPEATABLE READ, and every other transaction to the default, the login's READ COMMITTED
-     * (ADR-178 decision 5).
+     * to REPEATABLE READ, any other read-only one to REPEATABLE READ or the default, and a write to
+     * the default, the login's READ COMMITTED (ADR-178 decision 5, ADR-179).
      */
     @Test
-    void GivenEveryService_WhenSpringResolvesItsTransactions_ThenAViewsReadOnlyOnesAreRepeatableReadAndTheRestDefault()
+    void GivenEveryService_WhenSpringResolvesItsTransactions_ThenAViewReadsAtRepeatableReadAndAWriteAtTheDefault()
             throws ClassNotFoundException {
         TransactionAttributeSource attributes = new AnnotationTransactionAttributeSource();
         Set<String> resolvedToRepeatableRead = new HashSet<>();
@@ -229,13 +230,17 @@ class TransactionTest {
                 if (attribute == null) {
                     continue;
                 }
-                int expected = attribute.isReadOnly() && readsViews
-                        ? TransactionDefinition.ISOLATION_REPEATABLE_READ
-                        : TransactionDefinition.ISOLATION_DEFAULT;
+                Set<Integer> allowed = !attribute.isReadOnly()
+                        ? Set.of(TransactionDefinition.ISOLATION_DEFAULT)
+                        : readsViews
+                                ? Set.of(TransactionDefinition.ISOLATION_REPEATABLE_READ)
+                                : Set.of(
+                                        TransactionDefinition.ISOLATION_DEFAULT,
+                                        TransactionDefinition.ISOLATION_REPEATABLE_READ);
                 assertThat(attribute.getIsolationLevel())
                         .as("%s.%s's isolation level", type.getName(), method.getName())
-                        .isEqualTo(expected);
-                if (expected == TransactionDefinition.ISOLATION_REPEATABLE_READ) {
+                        .isIn(allowed);
+                if (readsViews && attribute.isReadOnly()) {
                     resolvedToRepeatableRead.add(type.getSimpleName());
                 }
             }
