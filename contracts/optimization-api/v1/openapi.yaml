@@ -52,36 +52,36 @@ paths:
                       durations: AAAAAKQBAACaAQAAAAAAAA==
                       distances: AAAAAKwNAABIDQAAAAAAAA==
                     depots:
-                      - { location: 0, opens: 25200, closes: 72000 }
+                      - { locationIndex: 0, opens: 25200, closes: 72000 }
                     drivers:
                       - { shiftStart: 28800, shiftEnd: 57600 }
                     vehicles:
-                      - startDepot: 0
-                        endDepot: 0
-                        weightCapacityKg: 800
-                        volumeCapacityL: 6000
-                        driver: 0
+                      - startDepotIndex: 0
+                        endDepotIndex: 0
+                        weightCapacityKilograms: 800
+                        volumeCapacityLitres: 6000
+                        driverIndex: 0
                     orders:
-                      - location: 1
-                        weightKg: 12.5
-                        volumeL: 40
-                        serviceS: 300
+                      - locationIndex: 1
+                        weightKilograms: 12.5
+                        volumeLitres: 40
+                        serviceSeconds: 300
                         windowStart: 36000
                         windowEnd: 43200
                         priority: 3
                         leaveAtDoor: false
                         outsideServiceArea: false
-                    removedByDispatcher: []
+                    orderIndexesRemovedByDispatcher: []
                     travel:
                       offPeakFactor: 1.0
-                      buffer: 0.1
+                      bufferFraction: 0.1
                       buckets:
                         - { start: 25200, end: 32400, factor: 1.4 }
-                    dayLength: 86400
-                    fixedVehicleCost: 0
+                    dayLengthSeconds: 86400
+                    fixedVehicleCostSeconds: 0
                     doorWindowRate: 1.0
                     breaksReserved: false
-                    departureAllowance: 600
+                    departureAllowanceSeconds: 600
       responses:
         '200':
           description: The search ran. Its outcome is solved, rejected or failed.
@@ -180,13 +180,13 @@ components:
         - depots
         - vehicles
         - drivers
-        - removedByDispatcher
+        - orderIndexesRemovedByDispatcher
         - travel
-        - dayLength
-        - fixedVehicleCost
+        - dayLengthSeconds
+        - fixedVehicleCostSeconds
         - doorWindowRate
         - breaksReserved
-        - departureAllowance
+        - departureAllowanceSeconds
       properties:
         matrix:
           $ref: '#/components/schemas/TravelMatrix'
@@ -202,17 +202,17 @@ components:
         drivers:
           type: array
           items: { $ref: '#/components/schemas/DriverSpec' }
-        removedByDispatcher:
+        orderIndexesRemovedByDispatcher:
           type: array
           description: Indices of the orders a dispatcher took off the routes (FR-146).
           uniqueItems: true
           items: { type: integer, minimum: 0 }
         travel:
           $ref: '#/components/schemas/TravelTimeModel'
-        dayLength:
+        dayLengthSeconds:
           type: number
           description: The date's length in seconds, 23, 24 or 25 hours (ADR-088).
-        fixedVehicleCost:
+        fixedVehicleCostSeconds:
           type: number
           minimum: 0
           description: Seconds charged per vehicle used; 0 when disabled (FR-21).
@@ -223,7 +223,7 @@ components:
         breaksReserved:
           type: boolean
           description: Whether routes reserve time for breaks (FR-81, BR-105).
-        departureAllowance:
+        departureAllowanceSeconds:
           type: number
           minimum: 0
           description: Seconds a route may leave after its shift starts (FR-67). Sent as it is.
@@ -245,13 +245,13 @@ components:
       description: The time-of-day factors and the buffer (ADR-048). Only the optimizer applies them.
       type: object
       additionalProperties: false
-      required: [buckets, offPeakFactor, buffer]
+      required: [buckets, offPeakFactor, bufferFraction]
       properties:
         buckets:
           type: array
           items: { $ref: '#/components/schemas/TravelBucket' }
         offPeakFactor: { type: number, exclusiveMinimum: 0 }
-        buffer: { type: number, minimum: 0 }
+        bufferFraction: { type: number, minimum: 0 }
     TravelBucket:
       type: object
       additionalProperties: false
@@ -266,23 +266,23 @@ components:
       type: object
       additionalProperties: false
       required:
-        - location
-        - weightKg
-        - volumeL
-        - serviceS
+        - locationIndex
+        - weightKilograms
+        - volumeLitres
+        - serviceSeconds
         - windowStart
         - windowEnd
         - priority
         - leaveAtDoor
         - outsideServiceArea
       properties:
-        location:
+        locationIndex:
           type: [integer, 'null']
           minimum: 0
           description: Its row in the matrix; null when its customer has no coordinates.
-        weightKg: { type: number, exclusiveMinimum: 0 }
-        volumeL: { type: number, exclusiveMinimum: 0 }
-        serviceS: { type: number, exclusiveMinimum: 0 }
+        weightKilograms: { type: number, exclusiveMinimum: 0 }
+        volumeLitres: { type: number, exclusiveMinimum: 0 }
+        serviceSeconds: { type: number, exclusiveMinimum: 0 }
         windowStart: { type: number, minimum: 0 }
         windowEnd: { type: number, minimum: 0 }
         priority: { type: integer, minimum: 1, maximum: 5, description: 1 is the highest. }
@@ -300,21 +300,21 @@ components:
       oneOf:
         - type: object
           additionalProperties: false
-          required: [vehicle]
+          required: [vehicleIndex]
           properties:
-            vehicle: { type: integer, minimum: 0 }
+            vehicleIndex: { type: integer, minimum: 0 }
         - type: object
           additionalProperties: false
-          required: [driver]
+          required: [driverIndex]
           properties:
-            driver: { type: integer, minimum: 0 }
+            driverIndex: { type: integer, minimum: 0 }
 
     DepotSpec:
       type: object
       additionalProperties: false
-      required: [location]
+      required: [locationIndex]
       properties:
-        location:
+        locationIndex:
           type: [integer, 'null']
           minimum: 0
           description: Its row in the matrix; null when it has no coordinates (FR-197).
@@ -324,16 +324,16 @@ components:
     VehicleSpec:
       type: object
       additionalProperties: false
-      required: [startDepot, endDepot, weightCapacityKg, volumeCapacityL, driver]
+      required: [startDepotIndex, endDepotIndex, weightCapacityKilograms, volumeCapacityLitres, driverIndex]
       properties:
-        startDepot: { type: integer, minimum: 0, description: Index in depots. }
-        endDepot: { type: integer, minimum: 0, description: Index in depots. }
-        weightCapacityKg: { type: number, exclusiveMinimum: 0 }
-        volumeCapacityL:
+        startDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
+        endDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
+        weightCapacityKilograms: { type: number, exclusiveMinimum: 0 }
+        volumeCapacityLitres:
           type: [number, 'null']
           exclusiveMinimum: 0
           description: Null for no volume limit (FR-390).
-        driver: { type: integer, minimum: 0, description: "Index in drivers, from the roster." }
+        driverIndex: { type: integer, minimum: 0, description: "Index in drivers, from the roster." }
 
     DriverSpec:
       type: object
@@ -402,10 +402,10 @@ components:
 
     Route:
       type: object
-      required: [vehicle, driver, stops, timing]
+      required: [vehicleIndex, driverIndex, stops, timing]
       properties:
-        vehicle: { type: integer, description: Index in the request's vehicles. }
-        driver: { type: integer, description: Index in the request's drivers. }
+        vehicleIndex: { type: integer, description: Index in the request's vehicles. }
+        driverIndex: { type: integer, description: Index in the request's drivers. }
         stops:
           type: array
           description: Indices of the orders served, in order.
@@ -444,7 +444,7 @@ components:
           missingLocation: '#/components/schemas/PlainDrop'
           noVehicleAvailable: '#/components/schemas/PlainDrop'
           unreachableLocation: '#/components/schemas/PlainDrop'
-          removedByDispatcher: '#/components/schemas/PlainDrop'
+          orderIndexesRemovedByDispatcher: '#/components/schemas/PlainDrop'
           displaced: '#/components/schemas/PlainDrop'
           pinNotHonoured: '#/components/schemas/PinNotHonouredDrop'
           capacity: '#/components/schemas/CapacityDrop'
@@ -454,51 +454,51 @@ components:
     PlainDrop:
       description: A reason that carries no fact of its own.
       type: object
-      required: [order, reason]
+      required: [orderIndex, reason]
       properties:
-        order: { type: integer }
+        orderIndex: { type: integer }
         reason:
           type: string
           enum: [missingLocation, noVehicleAvailable, unreachableLocation, removedByDispatcher, displaced]
     PinNotHonouredDrop:
       type: object
-      required: [order, reason, pin, targetOut]
+      required: [orderIndex, reason, pin, targetOut]
       properties:
-        order: { type: integer }
+        orderIndex: { type: integer }
         reason: { type: string, const: pinNotHonoured }
         pin: { $ref: '#/components/schemas/Pin' }
         targetOut: { type: boolean }
     CapacityDrop:
       type: object
-      required: [order, reason, weightKg, volumeL, largestWeightCapacityKg, largestVolumeCapacityL]
+      required: [orderIndex, reason, weightKilograms, volumeLitres, largestWeightCapacityKilograms, largestVolumeCapacityLitres]
       properties:
-        order: { type: integer }
+        orderIndex: { type: integer }
         reason: { type: string, const: capacity }
-        weightKg: { type: number }
-        volumeL: { type: number }
-        largestWeightCapacityKg: { type: number }
-        largestVolumeCapacityL: { type: number }
+        weightKilograms: { type: number }
+        volumeLitres: { type: number }
+        largestWeightCapacityKilograms: { type: number }
+        largestVolumeCapacityLitres: { type: number }
     TimeWindowDrop:
       type: object
-      required: [order, reason, windowEnd, earliestArrival]
+      required: [orderIndex, reason, windowEnd, earliestArrival]
       properties:
-        order: { type: integer }
+        orderIndex: { type: integer }
         reason: { type: string, const: timeWindow }
         windowEnd: { type: number }
         earliestArrival: { type: number }
     ShiftDrop:
       type: object
-      required: [order, reason, latestReturn, earliestReturn]
+      required: [orderIndex, reason, latestReturn, earliestReturn]
       properties:
-        order: { type: integer }
+        orderIndex: { type: integer }
         reason: { type: string, const: shift }
         latestReturn: { type: number }
         earliestReturn: { type: number }
     DepotHoursDrop:
       type: object
-      required: [order, reason, depotCloses, earliestReturn]
+      required: [orderIndex, reason, depotCloses, earliestReturn]
       properties:
-        order: { type: integer }
+        orderIndex: { type: integer }
         reason: { type: string, const: depotHours }
         depotCloses: { type: number }
         earliestReturn: { type: number }
@@ -506,9 +506,9 @@ components:
     ExcludedVehicle:
       description: A vehicle that can drive no route in this solve (FR-197).
       type: object
-      required: [vehicle, cause]
+      required: [vehicleIndex, cause]
       properties:
-        vehicle: { type: integer }
+        vehicleIndex: { type: integer }
         cause: { type: string, enum: [depotWithoutLocation, noRoadBetweenDepots] }
 
     Violation:
@@ -518,9 +518,9 @@ components:
       properties:
         rule: { type: string, description: "The requirement's row ID, such as BR-05." }
         route: { type: integer }
-        order: { type: integer }
-        vehicle: { type: integer }
-        driver: { type: integer }
+        orderIndex: { type: integer }
+        vehicleIndex: { type: integer }
+        driverIndex: { type: integer }
         seconds: { type: number }
         kilograms: { type: number }
         litres: { type: number }
