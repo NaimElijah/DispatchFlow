@@ -23,6 +23,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Probe'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
 
   /v1/solve:
     post:
@@ -89,22 +91,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SolveOutcome'
+        '400':
+          description: >
+            INVALID_REQUEST: the body breaks this contract. `errors` names each failing field by
+            its location and a code, never its value. The core turns it into
+            OptimizerRefusedRequest (ADR-121, P16).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           description: >
-            The request is refused: an unknown solver, an unsupported budget, or an invalid
-            problem. The core turns it into OptimizerRefusedRequest (ADR-121, P16).
+            The body is well formed but refused: UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or
+            INVALID_PROBLEM. The core turns it into OptimizerRefusedRequest (ADR-121, P16).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: >
+            LANE_NOT_READY: the lane is still running a job, restarting its worker, or starting.
+            The core's timeout starts when it sends and the optimizer's at its search start (BR-75),
+            so after an overrun the core may send the next job early. The core reads it as the
+            optimizer being unavailable.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '504':
-          description: The solve passed its limit by 30 seconds and was stopped (ADR-051).
+          description: >
+            SOLVE_TIMEOUT: under a time limit, the search passed its limit by 30 seconds and was
+            stopped (ADR-051). A solution or iteration budget, which only tests send, has no such
+            backstop. The core reads it as an overrun.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
 
 components:
+  responses:
+    UnexpectedProblem:
+      description: UNEXPECTED_ERROR on a 500, or any other problem.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
   schemas:
     Probe:
       type: object
@@ -774,15 +808,59 @@ components:
     # ---------------------------------------------------------------- errors
 
     Problem:
-      description: An RFC 9457 problem with a stable code (ADR-043).
+      description: >
+        An error in RFC 9457's shape, as the client API gives it (ADR-043, ADR-073). `type` is
+        always about:blank, so `title` is the status's own phrase, and `code` names the problem.
+        `code` is a string, never an enum, so a new code is not a breaking change. Each status
+        lists its codes.
       type: object
-      required: [type, title, status, code]
+      required: [type, title, status, code, params, traceId]
       properties:
-        type: { type: string, default: about:blank }
+        type: { type: string, format: uri-reference, const: about:blank }
         title: { type: string }
-        status: { type: integer }
+        status: { type: integer, minimum: 400, maximum: 599 }
         code:
           type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
           description: >
-            UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or INVALID_PROBLEM on a 422; SOLVE_TIMEOUT on a 504.
-            Proposed names, to agree with Naim.
+            The values the code needs, such as an unknown solver's name; never the problem's
+            contents or personal data. Empty when the code needs none.
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: The request's W3C trace-id, from its traceparent. Give it when reporting the error.
+        errors:
+          type: array
+          minItems: 1
+          description: On a 400, the failing items, at most 100.
+          items:
+            $ref: '#/components/schemas/ProblemItem'
+      if:
+        properties:
+          status: { const: 400 }
+      then:
+        required: [errors]
+        properties:
+          errors: { maxItems: 100 }
+
+    ProblemItem:
+      description: One failing item of a 400. It says where it failed and never the value.
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        pointer:
+          type: string
+          maxLength: 128
+          description: >
+            An RFC 6901 JSON Pointer into the request body, cut to its deepest ancestor within 128
+            characters; empty for the whole body.
+        params:
+          type: object
+          additionalProperties: true
+          description: The values the item's code needs, such as a constraint's bounds; never the value.
