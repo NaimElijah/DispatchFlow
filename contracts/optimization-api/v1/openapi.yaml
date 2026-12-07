@@ -118,6 +118,14 @@ components:
 
     # ---------------------------------------------------------------- the request
 
+    DaySeconds:
+      description: >
+        A time of day: whole seconds since the date's local midnight in Asia/Jerusalem (ADR-088).
+        The date is 23, 24 or 25 hours long, so a time is not limited to 86,400.
+      type: integer
+      format: int64
+      minimum: 0
+
     DailyRequest:
       description: A daily solve, and the solver, budget and seed to solve it with.
       type: object
@@ -129,8 +137,11 @@ components:
           description: The solver's name. There is no default (ADR-004).
         seed:
           type: integer
-          format: int64
-          description: The seed, so the solve can be replayed (ADR-005).
+          format: int32
+          minimum: 0
+          description: >
+            The seed, so the solve can be replayed (ADR-005). 0 to 2,147,483,647: numpy refuses a
+            negative seed, and OR-Tools' random_seed is int32.
         budget:
           $ref: '#/components/schemas/Budget'
         inputs:
@@ -154,7 +165,7 @@ components:
       required: [kind, seconds]
       properties:
         kind: { type: string, const: TIME_LIMIT }
-        seconds: { type: number, exclusiveMinimum: 0 }
+        seconds: { type: integer, format: int64, minimum: 1 }
     IterationLimit:
       type: object
       additionalProperties: false
@@ -210,10 +221,13 @@ components:
         travel:
           $ref: '#/components/schemas/TravelTimeModel'
         dayLengthSeconds:
-          type: number
+          type: integer
+          format: int64
+          enum: [82800, 86400, 90000]
           description: The date's length in seconds, 23, 24 or 25 hours (ADR-088).
         fixedVehicleCostSeconds:
-          type: number
+          type: integer
+          format: int64
           minimum: 0
           description: Seconds charged per vehicle used; 0 when disabled (FR-21).
         doorWindowRate:
@@ -224,7 +238,8 @@ components:
           type: boolean
           description: Whether routes reserve time for breaks (FR-81, BR-105).
         departureAllowanceSeconds:
-          type: number
+          type: integer
+          format: int64
           minimum: 0
           description: Seconds a route may leave after its shift starts (FR-67). Sent as it is.
 
@@ -257,8 +272,8 @@ components:
       additionalProperties: false
       required: [start, end, factor]
       properties:
-        start: { type: number, minimum: 0 }
-        end: { type: number, minimum: 0 }
+        start: { $ref: '#/components/schemas/DaySeconds' }
+        end: { $ref: '#/components/schemas/DaySeconds' }
         factor: { type: number, exclusiveMinimum: 0 }
 
     OrderSpec:
@@ -282,9 +297,9 @@ components:
           description: Its row in the matrix; null when its customer has no coordinates.
         weightKilograms: { type: number, exclusiveMinimum: 0 }
         volumeLitres: { type: number, exclusiveMinimum: 0 }
-        serviceSeconds: { type: number, exclusiveMinimum: 0 }
-        windowStart: { type: number, minimum: 0 }
-        windowEnd: { type: number, minimum: 0 }
+        serviceSeconds: { type: integer, format: int64, minimum: 1 }
+        windowStart: { $ref: '#/components/schemas/DaySeconds' }
+        windowEnd: { $ref: '#/components/schemas/DaySeconds' }
         priority: { type: integer, minimum: 1, maximum: 5, description: 1 is the highest. }
         leaveAtDoor: { type: boolean, description: Whether it may be left at the door (FR-364). }
         outsideServiceArea:
@@ -341,8 +356,10 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: Its row in the matrix; null when it has no coordinates (FR-197).
-        opens: { type: [number, 'null'], minimum: 0 }
-        closes: { type: [number, 'null'], minimum: 0 }
+        opens:
+          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
+        closes:
+          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
 
     VehicleSpec:
       type: object
@@ -363,8 +380,8 @@ components:
       additionalProperties: false
       required: [shiftStart, shiftEnd]
       properties:
-        shiftStart: { type: number, minimum: 0 }
-        shiftEnd: { type: number, minimum: 0 }
+        shiftStart: { $ref: '#/components/schemas/DaySeconds' }
+        shiftEnd: { $ref: '#/components/schemas/DaySeconds' }
 
     # ---------------------------------------------------------------- the answer
 
@@ -447,15 +464,15 @@ components:
       type: object
       required: [leavesAt, returnsAt, arrival, start, departure, legSeconds, legMetres]
       properties:
-        leavesAt: { type: number }
-        returnsAt: { type: number }
-        arrival: { type: array, items: { type: number } }
-        start: { type: array, items: { type: number } }
-        departure: { type: array, items: { type: number } }
+        leavesAt: { $ref: '#/components/schemas/DaySeconds' }
+        returnsAt: { $ref: '#/components/schemas/DaySeconds' }
+        arrival: { type: array, items: { $ref: '#/components/schemas/DaySeconds' } }
+        start: { type: array, items: { $ref: '#/components/schemas/DaySeconds' } }
+        departure: { type: array, items: { $ref: '#/components/schemas/DaySeconds' } }
         legSeconds:
           type: array
           description: The leg into each stop, then the leg back to the end depot.
-          items: { type: number }
+          items: { type: integer, format: int64 }
         legMetres: { type: array, items: { type: number } }
 
     Drop:
@@ -550,24 +567,24 @@ components:
       required: [kind, windowEnd, earliestArrival]
       properties:
         kind: { type: string, const: TIME_WINDOW }
-        windowEnd: { type: number }
-        earliestArrival: { type: number }
+        windowEnd: { $ref: '#/components/schemas/DaySeconds' }
+        earliestArrival: { $ref: '#/components/schemas/DaySeconds' }
     DropShift:
       description: Depot to order to depot fits no vehicle's rostered driver's shift (BR-06, BR-105, BR-119).
       type: object
       required: [kind, latestReturn, earliestReturn]
       properties:
         kind: { type: string, const: SHIFT }
-        latestReturn: { type: number }
-        earliestReturn: { type: number }
+        latestReturn: { $ref: '#/components/schemas/DaySeconds' }
+        earliestReturn: { $ref: '#/components/schemas/DaySeconds' }
     DropDepotHours:
       description: Depot to order to depot does not fit before the end depot closes (FR-195, BR-46).
       type: object
       required: [kind, depotCloses, earliestReturn]
       properties:
         kind: { type: string, const: DEPOT_HOURS }
-        depotCloses: { type: number }
-        earliestReturn: { type: number }
+        depotCloses: { $ref: '#/components/schemas/DaySeconds' }
+        earliestReturn: { $ref: '#/components/schemas/DaySeconds' }
     DropVehicleLimit:
       description: A vehicle limit prevents serving the order (FR-133, FR-201). The optimizer does not produce it yet.
       type: object
@@ -606,7 +623,7 @@ components:
         orderIndex: { type: integer }
         vehicleIndex: { type: integer }
         driverIndex: { type: integer }
-        seconds: { type: number }
+        seconds: { type: integer, format: int64 }
         kilograms: { type: number }
         litres: { type: number }
 
@@ -628,7 +645,7 @@ components:
       properties:
         solver: { type: string }
         version: { type: string }
-        seed: { type: integer, format: int64 }
+        seed: { type: integer, format: int32, minimum: 0 }
         budget: { $ref: '#/components/schemas/Budget' }
         searchSeconds: { type: number }
         reached:
