@@ -458,33 +458,57 @@ components:
           $ref: '#/components/schemas/SolveStats'
 
     Route:
+      description: >
+        One vehicle's route, timed by the validator (ADR-113). A route with no stops is sent too,
+        with leavesAt, returnsAt and legToEnd null: it is not driven (ADR-112, point 6).
       type: object
-      required: [vehicleIndex, driverIndex, stops, timing]
+      required: [vehicleIndex, driverIndex, stops, leavesAt, returnsAt, legToEnd]
       properties:
         vehicleIndex: { type: integer, description: Index in the request's vehicles. }
         driverIndex: { type: integer, description: Index in the request's drivers. }
         stops:
           type: array
-          description: Indices of the orders served, in order.
-          items: { type: integer }
-        timing:
-          $ref: '#/components/schemas/RouteTiming'
+          description: The stops in the order they are served.
+          items: { $ref: '#/components/schemas/Stop' }
+        leavesAt:
+          description: When the route leaves its start depot; null for a route with no stops.
+          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
+        returnsAt:
+          description: When the route reaches its end depot; null for a route with no stops.
+          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
+        legToEnd:
+          description: The leg from the last stop to the end depot; null for a route with no stops.
+          anyOf: [{ $ref: '#/components/schemas/Leg' }, { type: 'null' }]
 
-    RouteTiming:
-      description: The validator's own times along the route; one entry per stop.
+    Stop:
+      description: One order served on a route, with the validator's times for it.
       type: object
-      required: [leavesAt, returnsAt, arrival, start, departure, legSeconds, legMetres]
+      required: [orderIndex, arrival, start, departure, legIn]
       properties:
-        leavesAt: { $ref: '#/components/schemas/DaySeconds' }
-        returnsAt: { $ref: '#/components/schemas/DaySeconds' }
-        arrival: { type: array, items: { $ref: '#/components/schemas/DaySeconds' } }
-        start: { type: array, items: { $ref: '#/components/schemas/DaySeconds' } }
-        departure: { type: array, items: { $ref: '#/components/schemas/DaySeconds' } }
-        legSeconds:
-          type: array
-          description: The leg into each stop, then the leg back to the end depot.
-          items: { type: integer, format: int64 }
-        legMetres: { type: array, items: { type: number } }
+        orderIndex: { type: integer, description: Index in the request's orders. }
+        arrival:
+          description: When the vehicle reaches the stop.
+          $ref: '#/components/schemas/DaySeconds'
+        start:
+          description: When service starts; later than arrival when the vehicle waits for the window.
+          $ref: '#/components/schemas/DaySeconds'
+        departure:
+          description: When the vehicle leaves the stop.
+          $ref: '#/components/schemas/DaySeconds'
+        legIn:
+          description: The leg into the stop, from the depot or the stop before it.
+          $ref: '#/components/schemas/Leg'
+
+    Leg:
+      description: One drive between two places on a route.
+      type: object
+      required: [seconds, metres]
+      properties:
+        seconds:
+          type: integer
+          format: int64
+          description: Buffered travel seconds (ADR-048).
+        metres: { type: integer, format: int64 }
 
     Drop:
       description: An order no route serves, with its reason and the fact behind it (FR-144, FR-223).
@@ -556,12 +580,44 @@ components:
       properties:
         kind: { type: string, const: PIN_NOT_HONOURED }
         pin:
-          $ref: '#/components/schemas/Pin'
+          $ref: '#/components/schemas/DroppedPin'
         targetOut:
           type: boolean
           description: >
             True when the pinned vehicle or driver drives no route in the solve, false when it
             cannot serve the order even alone.
+    DroppedPin:
+      description: >
+        The pin an order was dropped under, as the request sent it. TARGET_NOT_SENT means the
+        target was not in the request; the core fills it in from its own pins. The list is closed
+        for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/DroppedPinToVehicle'
+        - $ref: '#/components/schemas/DroppedPinToDriver'
+        - $ref: '#/components/schemas/DroppedPinTargetNotSent'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TO_VEHICLE: '#/components/schemas/DroppedPinToVehicle'
+          TO_DRIVER: '#/components/schemas/DroppedPinToDriver'
+          TARGET_NOT_SENT: '#/components/schemas/DroppedPinTargetNotSent'
+    DroppedPinToVehicle:
+      type: object
+      required: [kind, vehicleIndex]
+      properties:
+        kind: { type: string, const: TO_VEHICLE }
+        vehicleIndex: { type: integer, description: Index in the request's vehicles. }
+    DroppedPinToDriver:
+      type: object
+      required: [kind, driverIndex]
+      properties:
+        kind: { type: string, const: TO_DRIVER }
+        driverIndex: { type: integer, description: Index in the request's drivers. }
+    DroppedPinTargetNotSent:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: TARGET_NOT_SENT }
     DropCapacity:
       description: "No vehicle that can reach the order can carry it, even alone (FR-223)."
       type: object
@@ -625,28 +681,40 @@ components:
             two.
 
     Violation:
-      description: One broken rule, what it concerns and by how much (BR-16, BR-57).
+      description: >
+        One broken rule, what it concerns and by how much (BR-16, BR-57). A route-level rule names
+        its vehicle, or its driver for BR-39.
       type: object
       required: [rule]
       properties:
-        rule: { type: string, description: "The requirement's row ID, such as BR-05." }
-        route: { type: integer }
-        orderIndex: { type: integer }
-        vehicleIndex: { type: integer }
-        driverIndex: { type: integer }
-        seconds: { type: integer, format: int64 }
-        kilograms: { type: number }
-        litres: { type: number }
+        rule:
+          type: string
+          pattern: '^[A-Z]{2,3}-[0-9]{1,4}$'
+          description: "The requirement's row ID, such as BR-05."
+        orderIndex: { type: integer, description: "The order concerned, if one is." }
+        vehicleIndex: { type: integer, description: "The vehicle concerned, if one is." }
+        driverIndex: { type: integer, description: "The driver concerned, if one is." }
+        seconds:
+          type: integer
+          format: int64
+          description: By how many seconds a time limit is passed, for a time rule.
+        kilograms: { type: number, description: By how many kilograms the weight capacity is passed (BR-05). }
+        litres: { type: number, description: By how many litres the volume capacity is passed (BR-05). }
 
     Cost:
-      description: The objective's terms in seconds, and their total.
+      description: >
+        The objective's terms, each in seconds and 0 or more, and their total, which is their sum
+        (ADR-113). lateness, orphanedStops and movedStops are 0 in a daily solve.
       type: object
-      required: [travel, drops, doorWindow, fixedVehicles, total]
+      required: [travel, drops, doorWindow, fixedVehicles, lateness, orphanedStops, movedStops, total]
       properties:
-        travel: { type: number }
-        drops: { type: number }
-        doorWindow: { type: number }
-        fixedVehicles: { type: number }
+        travel: { type: number, description: Unbuffered travel of every leg (FR-402). }
+        drops: { type: number, description: "The drop penalty of every unserved order (BR-54, BR-126)." }
+        doorWindow: { type: number, description: The door-window rate times the seconds door stops spend outside their windows (BR-120). }
+        fixedVehicles: { type: number, description: The fixed vehicle cost times the vehicles used (FR-21). }
+        lateness: { type: number, description: "Seconds hard-window stops are served late, times the lateness rate (BR-107, BR-115)." }
+        orphanedStops: { type: number, description: "The moved-stop cost times the stops whose vehicle is out (BR-106, BR-115)." }
+        movedStops: { type: number, description: "The moved-stop cost times the stops dropped from the vehicle they stay on (BR-115, FR-256)." }
         total: { type: number }
 
     SolveStats:
@@ -657,13 +725,51 @@ components:
         solver: { type: string }
         version: { type: string }
         seed: { type: integer, format: int32, minimum: 0 }
-        budget: { $ref: '#/components/schemas/Budget' }
+        budget: { $ref: '#/components/schemas/BudgetUsed' }
         searchSeconds: { type: number }
         reached:
-          description: The iteration or solution count that replays the search, when the solver counts one.
+          description: >
+            The iteration or solution count that replays the search. Present on solved and rejected
+            answers when the solver counts one, absent on a failed answer.
           oneOf:
-            - $ref: '#/components/schemas/IterationLimit'
-            - $ref: '#/components/schemas/SolutionLimit'
+            - $ref: '#/components/schemas/IterationLimitUsed'
+            - $ref: '#/components/schemas/SolutionLimitUsed'
+          discriminator:
+            propertyName: kind
+            mapping:
+              ITERATION_LIMIT: '#/components/schemas/IterationLimitUsed'
+              SOLUTION_LIMIT: '#/components/schemas/SolutionLimitUsed'
+
+    BudgetUsed:
+      description: The budget the search ran with, as the request sent it. The list is closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/TimeLimitUsed'
+        - $ref: '#/components/schemas/IterationLimitUsed'
+        - $ref: '#/components/schemas/SolutionLimitUsed'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TIME_LIMIT: '#/components/schemas/TimeLimitUsed'
+          ITERATION_LIMIT: '#/components/schemas/IterationLimitUsed'
+          SOLUTION_LIMIT: '#/components/schemas/SolutionLimitUsed'
+    TimeLimitUsed:
+      type: object
+      required: [kind, seconds]
+      properties:
+        kind: { type: string, const: TIME_LIMIT }
+        seconds: { type: integer, format: int64 }
+    IterationLimitUsed:
+      type: object
+      required: [kind, iterations]
+      properties:
+        kind: { type: string, const: ITERATION_LIMIT }
+        iterations: { type: integer }
+    SolutionLimitUsed:
+      type: object
+      required: [kind, solutions]
+      properties:
+        kind: { type: string, const: SOLUTION_LIMIT }
+        solutions: { type: integer }
 
     # ---------------------------------------------------------------- errors
 
