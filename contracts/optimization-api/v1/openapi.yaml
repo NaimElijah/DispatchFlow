@@ -9,6 +9,9 @@ info:
 servers:
   - url: /
     description: Relative to wherever the optimizer is deployed.
+tags:
+  - name: Solve
+    description: Solving a date's routes.
 paths:
   /health/liveness:
     get:
@@ -29,6 +32,7 @@ paths:
   /v1/solve:
     post:
       operationId: solve
+      tags: [Solve]
       summary: Solve one date's routes
       description: >
         Solves one date with the named solver, within the budget, and judges the result with the
@@ -91,6 +95,94 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SolveOutcome'
+              examples:
+                solved:
+                  summary: The order is served. Illustrative times, not computed from the request example.
+                  value:
+                    kind: SOLVED
+                    routes:
+                      - vehicleIndex: 0
+                        driverIndex: 0
+                        stops:
+                          - orderIndex: 0
+                            arrival: 36420
+                            start: 36420
+                            departure: 36720
+                            legIn: { seconds: 420, metres: 3500 }
+                        leavesAt: 36000
+                        returnsAt: 37130
+                        legToEnd: { seconds: 410, metres: 3400 }
+                    drops: []
+                    excludedVehicles: []
+                    cost:
+                      travel: 830
+                      drops: 0
+                      doorWindow: 0
+                      fixedVehicles: 0
+                      lateness: 0
+                      orphanedStops: 0
+                      movedStops: 0
+                      total: 830
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+                solvedWithADrop:
+                  summary: The order is dropped, and the van's route has no stops. Illustrative values.
+                  value:
+                    kind: SOLVED
+                    routes:
+                      - vehicleIndex: 0
+                        driverIndex: 0
+                        stops: []
+                        leavesAt: null
+                        returnsAt: null
+                        legToEnd: null
+                    drops:
+                      - orderIndex: 0
+                        reason: { kind: TIME_WINDOW, windowEnd: 43200, earliestArrival: 43500 }
+                    excludedVehicles: []
+                    cost:
+                      travel: 0
+                      drops: 3000
+                      doorWindow: 0
+                      fixedVehicles: 0
+                      lateness: 0
+                      orphanedStops: 0
+                      movedStops: 0
+                      total: 3000
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+                rejected:
+                  summary: The solver overloaded the van. Illustrative values.
+                  value:
+                    kind: REJECTED
+                    violations:
+                      - { rule: BR-05, vehicleIndex: 0, kilograms: 12.5 }
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+                failed:
+                  summary: The search found nothing within its budget.
+                  value:
+                    kind: FAILED
+                    failureReason: NO_SOLUTION_WITHIN_BUDGET
+                    message: ortools found no solution within its budget.
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
         '400':
           description: >
             INVALID_REQUEST: the body breaks this contract. `errors` names each failing field by
@@ -99,7 +191,16 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/InvalidRequestProblem'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+                params: {}
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - { code: TOO_SMALL, pointer: /budget/seconds, params: { minimum: 1 } }
         '422':
           description: >
             The body is well formed but refused: UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or
@@ -108,6 +209,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unprocessable Content
+                status: 422
+                code: UNKNOWN_SOLVER
+                params: { solver: gurobi }
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
         '503':
           description: >
             LANE_NOT_READY: the lane is still running a job, restarting its worker, or starting.
@@ -249,7 +357,9 @@ components:
           items: { $ref: '#/components/schemas/DriverSpec' }
         orderIndexesRemovedByDispatcher:
           type: array
-          description: Indices of the orders a dispatcher took off the routes (FR-146).
+          description: >
+            Indices of the orders a dispatcher took off the routes (FR-146). This solve drops them
+            as REMOVED_BY_DISPATCHER; a later solve may serve them again (BR-95).
           uniqueItems: true
           items: { type: integer, minimum: 0 }
         travel:
@@ -267,7 +377,7 @@ components:
         doorWindowRate:
           type: number
           minimum: 0
-          description: The door-window rate (BR-120).
+          description: Seconds of objective per second a door stop is served outside its window (BR-120).
         breaksReserved:
           type: boolean
           description: Whether routes reserve time for breaks (FR-81, BR-105).
@@ -309,6 +419,9 @@ components:
         offPeakFactor: { type: number, exclusiveMinimum: 0 }
         bufferFraction: { type: number, minimum: 0 }
     TravelBucket:
+      description: >
+        A time-of-day factor. A bucket includes its start and excludes its end (FR-408); a leg takes
+        the factor of the bucket it departs in (FR-400).
       type: object
       additionalProperties: false
       required: [start, end, factor]
@@ -454,6 +567,7 @@ components:
           items: { $ref: '#/components/schemas/Route' }
         drops:
           type: array
+          description: Every order no route serves, each once.
           items: { $ref: '#/components/schemas/Drop' }
         excludedVehicles:
           type: array
@@ -742,7 +856,7 @@ components:
       type: object
       required: [travel, drops, doorWindow, fixedVehicles, lateness, orphanedStops, movedStops, total]
       properties:
-        travel: { type: number, description: Unbuffered travel of every leg (FR-402). }
+        travel: { type: number, description: "Travel of every leg, per bucket and without the buffer (FR-402)." }
         drops: { type: number, description: "The drop penalty of every unserved order (BR-54, BR-126)." }
         doorWindow: { type: number, description: The door-window rate times the seconds door stops spend outside their windows (BR-120). }
         fixedVehicles: { type: number, description: The fixed vehicle cost times the vehicles used (FR-21). }
@@ -835,16 +949,16 @@ components:
         errors:
           type: array
           minItems: 1
-          description: On a 400, the failing items, at most 100.
+          maxItems: 100
+          description: On a 400, the failing items, at most 100; absent otherwise.
           items:
             $ref: '#/components/schemas/ProblemItem'
-      if:
-        properties:
-          status: { const: 400 }
-      then:
-        required: [errors]
-        properties:
-          errors: { maxItems: 100 }
+
+    InvalidRequestProblem:
+      description: A 400's problem, which always names its failing items.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - required: [errors]
 
     ProblemItem:
       description: One failing item of a 400. It says where it failed and never the value.
