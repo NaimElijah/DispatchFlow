@@ -575,44 +575,56 @@ final class TransactionRules {
     }
 
     /**
-     * Rule 12: a service that holds a query port reads one copy of the data. Each read-only {@code
-     * @Transactional} it carries, on the class or on a method, asks for REPEATABLE READ, so every query
-     * of one view sees the same snapshot, whatever commits in between. A method's annotation replaces
-     * the class's whole rather than merging with it, so each is checked. A read-write transaction keeps
-     * the login's READ COMMITTED, which "lock, then read" needs (ADR-178 decision 5, ADR-162 decision
-     * 6).
+     * Rule 12: a view reads one copy of the data, and every other transaction reads at the login's
+     * level. In a service that holds a query port, each read-only {@code @Transactional}, on the class
+     * or on a method, asks for REPEATABLE READ, so every query of one view sees the same snapshot,
+     * whatever commits in between. Every other {@code @Transactional} of a service names no isolation
+     * level, so it keeps the login's READ COMMITTED, which "lock, then read" needs: at REPEATABLE READ
+     * a write would read the copy from before its lock. A method's annotation replaces the class's
+     * whole rather than merging with it, so each is checked (ADR-178 decision 5, ADR-162 decision 6).
      */
-    static ArchRule aViewReadsOneCopyOfTheData(String root) {
+    static ArchRule aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(String root) {
         return classes()
                 .that()
                 .resideInAPackage(root + "..")
                 .should(
                         new ArchCondition<JavaClass>(
-                                "ask for REPEATABLE READ in each read-only transaction, if it is a service holding a"
-                                        + " query port") {
+                                "ask for REPEATABLE READ in a view's read-only transaction and no level in any other,"
+                                        + " if it is a service") {
                             @Override
                             public void check(JavaClass item, ConditionEvents events) {
-                                if (!isService(root, item) || !holdsAViewsPort(item)) {
+                                if (!isService(root, item)) {
                                     return;
                                 }
+                                boolean readsViews = holdsAViewsPort(item);
                                 item.tryGetAnnotationOfType(Transactional.class)
-                                        .ifPresent(transactional -> flagAViewReadBelowRepeatableRead(
-                                                item, item.getName(), transactional, events));
+                                        .ifPresent(transactional -> flagAnIsolationLevelOtherThanItsReadsNeed(
+                                                item, item.getName(), transactional, readsViews, events));
                                 item.getMethods()
                                         .forEach(method -> method.tryGetAnnotationOfType(Transactional.class)
-                                                .ifPresent(transactional -> flagAViewReadBelowRepeatableRead(
-                                                        method, method.getFullName(), transactional, events)));
+                                                .ifPresent(transactional -> flagAnIsolationLevelOtherThanItsReadsNeed(
+                                                        method,
+                                                        method.getFullName(),
+                                                        transactional,
+                                                        readsViews,
+                                                        events)));
                             }
                         })
-                .because("ADR-178 decision 5: a view's queries read one copy of the data");
+                .because("ADR-178 decision 5: a view's queries read one copy of the data, and every other"
+                        + " transaction keeps ADR-162's pin");
     }
 
-    private static void flagAViewReadBelowRepeatableRead(
-            Object annotated, String name, Transactional transactional, ConditionEvents events) {
+    private static void flagAnIsolationLevelOtherThanItsReadsNeed(
+            Object annotated, String name, Transactional transactional, boolean readsViews, ConditionEvents events) {
         Isolation level = transactional.isolation();
-        if (transactional.readOnly() && level != Isolation.REPEATABLE_READ) {
+        if (transactional.readOnly() && readsViews) {
+            if (level != Isolation.REPEATABLE_READ) {
+                events.add(SimpleConditionEvent.violated(
+                        annotated, name + " reads a view at " + level + ", not " + Isolation.REPEATABLE_READ));
+            }
+        } else if (level != Isolation.DEFAULT) {
             events.add(SimpleConditionEvent.violated(
-                    annotated, name + " reads a view at " + level + ", not " + Isolation.REPEATABLE_READ));
+                    annotated, name + " asks for " + level + ", not the login's level (" + Isolation.DEFAULT + ")"));
         }
     }
 

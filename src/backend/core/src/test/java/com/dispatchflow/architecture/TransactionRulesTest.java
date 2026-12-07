@@ -72,12 +72,15 @@ import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRe
 import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRefusalInsideItsTransaction;
 import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRefusalThroughTheHelperInsideItsTransaction;
 import com.dispatchflow.archfixture.theta.application.service.audit.ReferencesTheRefusalHelperInsideItsTransaction;
+import com.dispatchflow.archfixture.theta.application.service.view.ChangesAtRepeatableRead;
 import com.dispatchflow.archfixture.theta.application.service.view.ChangesBesideAView;
 import com.dispatchflow.archfixture.theta.application.service.view.HoldsAViewsNamedTypeOutsideThePorts;
 import com.dispatchflow.archfixture.theta.application.service.view.LedgerViews;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtReadCommitted;
 import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtRepeatableRead;
 import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtTheDefaultLevel;
 import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewInAMethodBelowRepeatableRead;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsWithoutAViewAtRepeatableRead;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -495,7 +498,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyServiceReadingItsModulesViewsAtTheDefaultLevel_WhenChecked_ThenItIsFlaggedWithItsLevel() {
-        assertThat(TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT)
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT)
                         .evaluate(FixtureClasses.only(ReadsAViewAtTheDefaultLevel.class, ThetaViews.class))
                         .getFailureReport()
                         .getDetails())
@@ -507,7 +510,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyMethodReadingItsModulesViewsAtTheDefaultLevel_WhenChecked_ThenThatMethodIsFlagged() {
-        assertThat(TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT)
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT)
                         .evaluate(FixtureClasses.only(ReadsAViewInAMethodBelowRepeatableRead.class, ThetaViews.class))
                         .getFailureReport()
                         .getDetails())
@@ -518,9 +521,45 @@ class TransactionRulesTest {
     }
 
     @Test
+    void GivenAReadOnlyServiceReadingItsModulesViewsAtReadCommitted_WhenChecked_ThenItIsFlaggedWithItsLevel() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsAViewAtReadCommitted.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsAViewAtReadCommitted.class.getName())
+                .contains("reads a view at READ_COMMITTED, not REPEATABLE_READ");
+    }
+
+    @Test
+    void GivenAReadWriteServiceAtRepeatableRead_WhenChecked_ThenItIsFlaggedForLeavingTheLoginsLevel() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ChangesAtRepeatableRead.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ChangesAtRepeatableRead.class.getName())
+                .contains("asks for REPEATABLE_READ, not the login's level (DEFAULT)");
+    }
+
+    @Test
+    void GivenAReadOnlyServiceWithoutAViewsPortAtRepeatableRead_WhenChecked_ThenItIsFlaggedForLeavingTheLoginsLevel() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsWithoutAViewAtRepeatableRead.class, Ledgers.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsWithoutAViewAtRepeatableRead.class.getName())
+                .contains("asks for REPEATABLE_READ, not the login's level (DEFAULT)");
+    }
+
+    @Test
     void GivenAReadOnlyServiceReadingItsModulesViewsAtRepeatableRead_WhenChecked_ThenNothingIsFlagged() {
         assertThat(flags(
-                        TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT),
+                        TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT),
                         ReadsAViewAtRepeatableRead.class,
                         ThetaViews.class))
                 .isFalse();
@@ -529,7 +568,7 @@ class TransactionRulesTest {
     @Test
     void GivenAReadWriteServiceWithARepeatableReadMethodReadingItsModulesViews_WhenChecked_ThenNothingIsFlagged() {
         assertThat(flags(
-                        TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT),
+                        TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT),
                         ChangesBesideAView.class,
                         ThetaViews.class))
                 .isFalse();
@@ -538,7 +577,7 @@ class TransactionRulesTest {
     @Test
     void GivenAReadOnlyServiceHoldingAViewsNamedTypeOutsideThePorts_WhenChecked_ThenNothingIsFlagged() {
         assertThat(flags(
-                        TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT),
+                        TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(FIXTURE_ROOT),
                         HoldsAViewsNamedTypeOutsideThePorts.class,
                         LedgerViews.class))
                 .isFalse();

@@ -193,7 +193,10 @@ answers 500 at ERROR, never the refusal's own status.
 always, on Spring Boot's executor capped at 4 threads, with `MdcTaskDecorator` copying the caller's
 MDC to each, and the scheduled jobs unless `dispatchflow.scheduling.enabled` is off, as the
 integration tests set it. Each
-service carries a class-level `@Transactional`, read-only where it changes nothing. A use case with
+service carries a class-level `@Transactional`, read-only where it changes nothing. A service that
+reads a `*Views` port asks for REPEATABLE READ in its read-only transactions, so a view's queries
+read one copy; every other transaction keeps the login's READ COMMITTED
+([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)). A use case with
 outside calls, one transaction per item, or a transaction that can refuse, carries none and holds a
 transactional `<UseCase>Change` ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). Why they are declared now is in [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md). The caller
 is an `Actor` and a `CallContext`, the shared ports are in `shared/application`, and screens read

@@ -5,6 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import com.dispatchflow.shared.AggregateRoot;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
@@ -49,10 +50,10 @@ import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.ListCrudRepository;
 
 /**
- * The rules on how the domain is mapped for JPA (ADR-126), built for a root package. {@code
- * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the fixtures
- * that prove each rule fires. Each looks at every class under the root, so a module added later is
- * covered without editing a rule.
+ * The rules on how the domain is mapped for JPA (ADR-126) and how its stored forms stay closed
+ * (ADR-178), built for a root package. {@code com.dispatchflow} checks production code; {@code
+ * com.dispatchflow.archfixture} checks the fixtures that prove each rule fires. Each looks at every
+ * class under the root, so a module added later is covered without editing a rule.
  */
 final class PersistenceRules {
 
@@ -355,9 +356,10 @@ final class PersistenceRules {
 
     /**
      * A stored form opens no way to build or change one: no public constructor, no protected one but
-     * Hibernate's without parameters, no field that isn't private, and no public method that takes a
-     * value, static ones included, so only its aggregate makes and changes one, even once a view may
-     * read it (ADR-178). {@code equals(Object)} is no writer, so it may stay public.
+     * Hibernate's without parameters, no field that isn't private, no public static method, and no
+     * public instance method that takes a value or writes one of its fields, so only its aggregate
+     * makes and changes one, even once a view may read it (ADR-178). {@code equals(Object)} is no
+     * writer, so it may stay public.
      */
     static ArchRule storedFormsOpenNoWayToBuildOrChangeThem(String root) {
         return classes()
@@ -385,7 +387,8 @@ final class PersistenceRules {
                         item.getMethods().stream()
                                 .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
                                 .filter(method -> method.getModifiers().contains(JavaModifier.STATIC)
-                                        || (!method.getRawParameterTypes().isEmpty() && !isEquals(method)))
+                                        || (!method.getRawParameterTypes().isEmpty() && !isEquals(method))
+                                        || writesAFieldOf(item, method))
                                 .forEach(method -> events.add(SimpleConditionEvent.violated(
                                         method,
                                         method.getFullName()
@@ -395,6 +398,13 @@ final class PersistenceRules {
                     }
                 })
                 .because("ADR-178: only its aggregate and Hibernate make or change a stored form");
+    }
+
+    /** Whether a method sets a field of the given class, as a writer that takes no value does. */
+    private static boolean writesAFieldOf(JavaClass owner, JavaMethod method) {
+        return method.getFieldAccesses().stream()
+                .anyMatch(access -> access.getAccessType() == JavaFieldAccess.AccessType.SET
+                        && access.getTargetOwner().equals(owner));
     }
 
     /** Whether a method is {@code equals(Object)}, which compares and changes nothing. */

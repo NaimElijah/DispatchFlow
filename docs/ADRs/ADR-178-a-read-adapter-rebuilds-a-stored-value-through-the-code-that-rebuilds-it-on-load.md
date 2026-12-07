@@ -80,16 +80,18 @@ connection reported, which the login's pin makes READ COMMITTED.
 
 Decided on 2026-12-07.
 
-1. **Scope.** This binds each module's own read adapter over its own tables. Another module's data
-   is not this ADR's: it comes through that module's `api` or `spi`, and only Reporting reads the
-   SQL views another module publishes ([ADR-041], [DL §2.3][DL-23] rule 3).
+1. **Scope.** Decisions 2 to 4 and 8 bind each module's own read adapter over its own tables.
+   Another module's data is not theirs: it comes through that module's `api` or `spi`, and only
+   Reporting reads the SQL views another module publishes ([ADR-041], [DL §2.3][DL-23] rule 3).
+   Decision 5 binds every service that holds a `*Views` port, Reporting's over those published
+   views included.
 2. **A value stored in an embeddable is read by selecting the embeddable in JPQL, alone or beside
    other columns, and calling its getter.**
    - The embeddable's type and that getter become public.
    - Its constructors stay package-private, beside the protected one Hibernate needs, and its fields
      stay private, so only its aggregate and Hibernate make one.
-   - A stored form that holds a personal value implements `PersonalData`, as `StoredPreviewRow`
-     does.
+   - A stored form a view opens that holds a personal value implements `PersonalData`, as
+     `StoredPreviewRow` does. Review checks it, since a personal value can sit in a plain `String`.
    - A view takes one query per list across the whole aggregate, never one per parent row.
    - For #214: `StoredDroppedOrder`, `StoredRoutePlan`, `StoredStopPlan`, `StoredPin` and
      `StoredViolation`.
@@ -121,19 +123,25 @@ Decided on 2026-12-07.
 5. **A view reads one copy of the data.** An application service that reads a `*Views` port runs
    all of one view's queries in one read-only transaction at REPEATABLE READ:
    `@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)`.
-   - The pin of ADR-162 decision 6 stays every other transaction's level. A view takes no advisory
-     lock, and `OpenTransaction.require` refuses a read-only transaction, so ADR-162's reason for
-     READ COMMITTED doesn't reach it.
-   - Called inside another module's transaction, such a service joins it and keeps that
-     transaction's level.
-   - PostgreSQL never refuses a read-only transaction at this level for a serialization failure, so
-     a view needs no retry for one. [ADR-136]'s retry of a lock wait stays.
-   - `TransactionRules` rule 12 checks it: in a service that holds a `*Views` port, each read-only
-     `@Transactional`, on the class or on a method, asks for REPEATABLE READ. A method's annotation
-     replaces the class's whole, so each is checked. The 28 read-only services that exist do, as
-     declared skeletons whose bodies are still to be built, and so do the read-only methods of the
-     3 read-write services that hold one; their writes keep READ COMMITTED.
-   - This extends ADR-162.
+   - The pin of ADR-162 decision 6 stays every other transaction's level, read-write or read-only:
+     each leaves the isolation at its default. A view takes no advisory lock, and
+     `OpenTransaction.require` refuses a read-only transaction, so ADR-162's reason for READ
+     COMMITTED doesn't reach it.
+   - Called inside another transaction, such a service joins it and keeps that transaction's level,
+     so its queries can mix copies there. That holds while the transaction manager's
+     `validateExistingTransaction` stays off, as it is: on, it would refuse the join.
+   - PostgreSQL never refuses a read-only transaction at this level on the primary for a
+     serialization failure, so a view needs no retry for one. [ADR-136]'s retry of a lock wait
+     stays.
+   - `TransactionRules` rule 12 checks both halves on every service's `@Transactional`, on the class
+     or on a method: in a service that holds a `*Views` port, a read-only one asks for REPEATABLE
+     READ, and every other one names no isolation level. A method's annotation replaces the class's
+     whole, so each is checked. The 28 read-only services that hold a port ask for it, as declared
+     skeletons whose bodies are still to be built, and so do the read-only `requestFor` methods of
+     the two baseline changes. `ReconcileLateOutcomeServiceChange`, the third read-write service
+     that holds one, has none. `TransactionTest` also checks the levels Spring resolves on the
+     production services, so an annotation that carries `@Transactional` is held to the same.
+   - This extends ADR-162, and ADR-129 decisions 4 and 8.
 6. **No public way to rebuild** is given to `SolveResult`, `ValidatedSolution`, `ValidationReport` or
    `Evaluation`. They stay where [DL §13][DL-13] puts them.
 7. **Two ArchUnit rules in `PersistenceRules` guard the stored forms.**
@@ -142,8 +150,8 @@ Decided on 2026-12-07.
      in a `domain` package), and no class extends one, because a subclass could reach the protected
      constructor.
    - `storedFormsOpenNoWayToBuildOrChangeThem`: a stored form has no public constructor, no
-     protected one with parameters, no field that isn't private, and no public method that takes a
-     value, static ones included, `equals(Object)` aside.
+     protected one with parameters, no field that isn't private, no public static method, and no
+     public instance method that takes a value or writes one of its fields, `equals(Object)` aside.
    - Both read Java references in production code. JPQL text, reflection and test code stay review's,
      as ADR-126 leaves them.
 8. **Each view method has a `*PersistenceIT`.** It writes through the aggregate's commands and its
@@ -154,13 +162,17 @@ Decided on 2026-12-07.
    - a distinct value in each column that shares a type with another, such as a job's times.
 
    One more test, with the first view, shows that a pooled connection reads at READ COMMITTED
-   again after a view's transaction. pgjdbc 42.7.14 sets a level as the session's default, so
-   after a view `default_transaction_isolation` reports its source as `session`, not `client`. So
-   that test checks the level, and `DispatchFlowApplicationIT`'s check that the login pins it takes
-   a connection no view has used. A value damaged through `@DatabaseOwner` SQL gives
+   again after a view's transaction, both one that commits and one that throws. It compares
+   `pg_backend_pid()` across the two transactions, since the pool need not hand back the same
+   connection. pgjdbc 42.7.14 sets a level as the session's default, so after a view
+   `default_transaction_isolation` reports its source as `session`, not `client`. So that test
+   checks the level, and `DispatchFlowApplicationIT`'s check that the login pins it takes a
+   connection no view has used. A value damaged through `@DatabaseOwner` SQL gives
    `StoredStateInvalid`, as its load does. Where a migration's CHECK forbids the damage, the test
-   expects the database to refuse the write ([ADR-127] decision 1). For a root's own state the one
-   case a test can reach is a job's times out of order.
+   expects the database to refuse the write ([ADR-127] decision 1). For a root's own state the
+   cases a test can reach are those `PlanPersistenceIT` and `SolveJobPersistenceIT` already damage:
+   a plan's revision below 1, a job's times out of order, and violations that don't match the
+   job's failure.
 
 ## Consequences
 
@@ -172,7 +184,12 @@ Decided on 2026-12-07.
     it makes, which joins its transaction.
 - **Hard:**
   - a stored form a view reads is visible to every class, and two tests, not the compiler, hold it
-    inside its module and closed to builders and writers; a third holds each view to one copy;
+    inside its module and closed to builders and writers; a third holds each view to one copy, and
+    every other transaction to the login's level;
+  - a read-only transaction that reads several lists without a `*Views` port, or a view service
+    joined into another transaction, still reads at READ COMMITTED. `SolveRequestAssemblerChange`
+    reads a solve request's orders and fleet through other modules' answers so, and
+    `ArrivalProjectionsService` reads Planning's published routes so;
   - two sealed states gain a public `ofStored`, whose parameters mirror their columns;
   - a view runs no root load check. So it doesn't check the rules that span rows or several columns
     and that only the load holds, such as a gap in a list, an order and attempt both served and
@@ -180,16 +197,19 @@ Decided on 2026-12-07.
     the plan's next load, as an incident.
 - **Cost:**
   - now: this ADR, the three rules and their fixtures, and the isolation attribute on 28 declared
-    services;
+    services and 2 methods;
   - in #214: five types and five getters made public, two `ofStored` factories, and the per-view
-    ITs.
+    ITs;
+  - at run time: three more round trips per view's transaction, the driver asking the level, then
+    setting REPEATABLE READ and setting it back.
 - **Risk:**
   - a Hibernate upgrade could change how an embeddable, or an all-empty one, is selected. The
     per-view ITs run on every pull request, Dependabot's included, so they catch it before it
     merges;
   - if a connection kept REPEATABLE READ after a view, the next lock-then-read transaction on it
-    would read stale counts (BR-112). Spring and Hikari both reset it, and decision 8's reset
-    test guards it.
+    would read stale counts (BR-112). Spring resets it, Hikari does where Spring could not, and
+    decision 8's reset test guards it;
+  - a write that copies a view's attribute would lock, then read a stale copy. Rule 12 refuses it.
 
 ## Alternatives considered
 
@@ -222,9 +242,14 @@ Decided on 2026-12-07.
   compute.
 - A view must show damage that only a load check finds, such as a gap in a list.
 - A query service needs an advisory lock: lock, then read, needs READ COMMITTED (ADR-162).
-- A read-write use case must see one copy across several reads, such as a solve request's orders
-  and fleet. It reads at READ COMMITTED, and REPEATABLE READ would add
-  serialization failures that nothing retries, so it needs a decision of its own.
+- A read-only use case outside decision 5 must see one copy across several reads, such as a solve
+  request's orders and fleet. A read-only transaction takes REPEATABLE READ with no serialization
+  failures, so decision 5 can widen to it.
+- A read-write use case must see one copy across several reads. It reads at READ COMMITTED, and
+  REPEATABLE READ would add serialization failures that nothing retries, so it needs a decision of
+  its own.
+- A view reads from a replica, where a recovery conflict can cancel a REPEATABLE READ query.
+- The load test (NFR-239) shows the three round trips of a view's transaction.
 - The per-view ITs make the core's checks too slow for a pull request.
 
 [ADR-041]: ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md

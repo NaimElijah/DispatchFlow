@@ -12,6 +12,8 @@ import com.dispatchflow.archfixture.alpha.adapter.out.persistence.ReadsAnotherMo
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.ReadsItsModulesStoredForm;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.SpecifiesItsWayAround;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.WideRepository;
+import com.dispatchflow.archfixture.alpha.adapter.out.persistence.view.ReadsItsModulesStoredFormBelowTheAdapter;
+import com.dispatchflow.archfixture.alpha.application.ListsStoredFormsInASignature;
 import com.dispatchflow.archfixture.alpha.application.ReadsARecordEmbeddable;
 import com.dispatchflow.archfixture.alpha.application.ReadsAStoredFormOutsidePersistence;
 import com.dispatchflow.archfixture.alpha.domain.entity.CollectsWithoutASchema;
@@ -42,6 +44,7 @@ import com.dispatchflow.archfixture.alpha.domain.mapping.StoredAlphaLine;
 import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAProtectedConstructorTakingAValue;
 import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicConstructor;
 import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicFactory;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicReset;
 import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicWriter;
 import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAnOpenConstant;
 import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAnOpenField;
@@ -235,6 +238,7 @@ class PersistenceRulesTest {
     @ValueSource(
             classes = {
                 ReadsAStoredFormOutsidePersistence.class,
+                ListsStoredFormsInASignature.class,
                 ReadsAStoredFormFromTheWeb.class,
                 ReadsAStoredFormFromAnotherAdapter.class
             })
@@ -245,7 +249,8 @@ class PersistenceRulesTest {
                         .getFailureReport()
                         .getDetails())
                 .isNotEmpty()
-                .allSatisfy(detail -> assertThat(detail).contains(fixture.getName()));
+                .allSatisfy(detail ->
+                        assertThat(detail).contains(fixture.getName()).contains(StoredAlphaLine.class.getName()));
     }
 
     @ParameterizedTest
@@ -262,7 +267,8 @@ class PersistenceRulesTest {
                         .getFailureReport()
                         .getDetails())
                 .isNotEmpty()
-                .allSatisfy(detail -> assertThat(detail).contains(fixture.getName()));
+                .allSatisfy(detail ->
+                        assertThat(detail).contains(fixture.getName()).contains(StoredAlphaLine.class.getName()));
     }
 
     @Test
@@ -285,12 +291,14 @@ class PersistenceRulesTest {
                 .isFalse();
     }
 
-    @Test
-    void GivenItsModulesPersistenceAdapterReadingAStoredForm_WhenChecked_ThenNothingIsFlagged() {
+    @ParameterizedTest
+    @ValueSource(classes = {ReadsItsModulesStoredForm.class, ReadsItsModulesStoredFormBelowTheAdapter.class})
+    void GivenItsModulesPersistenceAdapterOrAPackageBelowItReadingAStoredForm_WhenChecked_ThenNothingIsFlagged(
+            Class<?> fixture) {
         assertThat(flags(
                         PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
                         StoredAlphaLine.class,
-                        ReadsItsModulesStoredForm.class))
+                        fixture))
                 .isFalse();
     }
 
@@ -323,7 +331,8 @@ class PersistenceRulesTest {
                 Arguments.of(StoredFormWithAnOpenConstant.class, ".DEFAULT_CODE is not private"),
                 Arguments.of(
                         StoredFormWithAPublicWriter.class, ".changeCode(java.lang.String) opens a way to change it"),
-                Arguments.of(StoredFormWithAPublicFactory.class, ".none() opens a way to build it"));
+                Arguments.of(StoredFormWithAPublicFactory.class, ".none() opens a way to build it"),
+                Arguments.of(StoredFormWithAPublicReset.class, ".clear() opens a way to change it"));
     }
 
     @ParameterizedTest

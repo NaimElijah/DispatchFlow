@@ -40,7 +40,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145 and ADR-162; extended and amended by ADR-178; amended by ADR-172 |
 | [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted |
 | [ADR-178](ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md) | A read adapter rebuilds a stored value through the code that rebuilds it on load | Accepted |
-| [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended and amended by ADR-149 |
+| [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178; extended and amended by ADR-149 |
 | [ADR-136](ADR-136-the-core-waits-two-seconds-for-a-lock-and-a-lock-it-cannot-get-is-retried.md) | The core waits at most 2 seconds for a lock, and a call that can't get one is retried | Accepted; extended by ADR-145; amended by ADR-140 |
 | [ADR-145](ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md) | The migrate command runs Flyway as the owner, and the core connects as app with only what its adapters run | Accepted; extended by ADR-151; amended by ADR-146 |
 | [ADR-146](ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md) | The jar takes only options but for its command, and the roles' guards cover every object and log | Accepted; extended by ADR-151; amended by ADR-162 |
@@ -563,8 +563,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > columns gets a public `ofStored`. Each view reads one copy of the data, in one read-only
 > REPEATABLE READ transaction. Two throwaway tests on Hibernate 7.4.13 measured the selections and
 > the isolation level. Two ArchUnit rules keep each stored form inside its module and closed to
-> builders and writers, and a third holds each read-only transaction that reads a view at
-> REPEATABLE READ. Another module's data still comes through its `api` or `spi`. It extends and
-> amends ADR-126 and ADR-127, and extends ADR-162.
+> builders and writers. A third holds each read-only transaction of a service that holds a
+> `*Views` port at REPEATABLE READ, and every other transaction at the login's READ COMMITTED.
+> Another module's data still comes through its `api` or `spi`. It extends and amends ADR-126
+> and ADR-127, and extends ADR-129 and ADR-162.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

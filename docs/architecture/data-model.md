@@ -130,7 +130,9 @@ Every table is one of four kinds, and its kind decides its key.
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
   waited only under READ COMMITTED, so every connection pins that level in its login options,
-  which no role's or database's setting overrides. A transaction takes its advisory lock before
+  which no role's or database's setting overrides. A view's read-only transaction asks for
+  REPEATABLE READ instead, and Spring, or Hikari where Spring could not, sets the level back after
+  it ([ADR-178][ADR-178]). A transaction takes its advisory lock before
   any row lock of the records it guards, so it never deadlocks over an advisory lock. One that
   takes two keys takes them in one fixed order, by key text; none does yet ([ADR-162][ADR-162]).
 
@@ -853,3 +855,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-162]: ../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md
 [ADR-166]: ../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
 [ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
+[ADR-178]: ../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md
