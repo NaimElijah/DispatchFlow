@@ -17,7 +17,7 @@ import java.util.List;
  * while the route is in progress (FR-31, FR-243). Each fix's time is corrected for the device's
  * clock (BR-114), and {@code RouteRun.acceptsPositionAt} keeps only those inside the run's tracking
  * window from the route's current driver while available (FR-328, NFR-30). The {@code
- * TrackingStanding} it is judged by comes from Planning's {@link PublishedRoutes} (the current
+ * PositionSender} it is judged by comes from Planning's {@link PublishedRoutes} (the current
  * driver, and a confirmed return, FR-394) and Fleet's {@link FleetFacts#driverOn} (the availability
  * and the shift end). {@link RecordPositionsChange} holds the one transaction, which appends the
  * kept positions with the receipt and the audit record, so a retried batch is stored once

@@ -8,7 +8,7 @@ import com.dispatchflow.planning.domain.RuleCode;
 import com.dispatchflow.planning.domain.SolveLimit;
 import com.dispatchflow.planning.domain.SolveTime;
 import com.dispatchflow.planning.domain.basis.ChangesSinceBasis;
-import com.dispatchflow.planning.domain.basis.VehicleStanding;
+import com.dispatchflow.planning.domain.basis.VehicleAsSolved;
 import com.dispatchflow.planning.domain.drop.DropReason;
 import com.dispatchflow.planning.domain.drop.DroppedOrder;
 import com.dispatchflow.planning.domain.reconciliation.LateFact;
@@ -405,8 +405,7 @@ public final class PlanningFixtures {
                         .withViolation(violation("BR-06", v2))
                         .returningAt(70_000)
                         .build();
-                plan.handOver(
-                        v2, new DriverStanding(D3, true, true), Optional.of(breaks), true, DISPATCHER, today(), LATER);
+                plan.handOver(v2, new NewDriver(D3, true, true), Optional.of(breaks), true, DISPATCHER, today(), LATER);
             });
         }
 
@@ -600,7 +599,7 @@ public final class PlanningFixtures {
                 List.of(),
                 List.of(),
                 List.of(meetingBr20).stream()
-                        .map(vehicle -> new VehicleStanding(vehicle, true))
+                        .map(vehicle -> new VehicleAsSolved(vehicle, true))
                         .toList());
     }
 

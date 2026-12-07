@@ -247,7 +247,7 @@ class BaselineTest {
                         BASELINE_WITH_ADDED_ORDER,
                         new BaselineCause.Recomputed(List.of(), List.of(ORDER_D)),
                         NOW));
-        assertThat(baseline.compareWith(PlanStanding.PUBLISHED, PLAN_WITH_ADDED_ORDER, CancelledOrders.none()))
+        assertThat(baseline.compareWith(PlanStatus.PUBLISHED, PLAN_WITH_ADDED_ORDER, CancelledOrders.none()))
                 .isEqualTo(new BaselineComparison.AllMeasures(
                         Distance.of(88_000),
                         Distance.of(99_500),
@@ -263,7 +263,7 @@ class BaselineTest {
         baseline.recompute(List.of(), List.of(ORDER_D), BASELINE_WITH_ADDED_ORDER, NOW);
 
         assertThat(baseline.compareWith(
-                        PlanStanding.PUBLISHED, PLAN_WITH_ADDED_ORDER, CancelledOrders.of(List.of(ORDER_C))))
+                        PlanStatus.PUBLISHED, PLAN_WITH_ADDED_ORDER, CancelledOrders.of(List.of(ORDER_C))))
                 .isEqualTo(new BaselineComparison.AllMeasures(
                         Distance.of(88_000),
                         Distance.of(99_500),
@@ -278,43 +278,43 @@ class BaselineTest {
                 Arguments.of(
                         "published baseline, published plan",
                         (Supplier<BaselineBuilder>) BaselineTest::published,
-                        PlanStanding.PUBLISHED,
+                        PlanStatus.PUBLISHED,
                         PUBLISHED_COMPARISON),
                 Arguments.of(
                         "published baseline, completed plan",
                         (Supplier<BaselineBuilder>) BaselineTest::published,
-                        PlanStanding.COMPLETED,
+                        PlanStatus.COMPLETED,
                         PUBLISHED_COMPARISON),
                 Arguments.of(
                         "published baseline, cancelled plan",
                         (Supplier<BaselineBuilder>) BaselineTest::published,
-                        PlanStanding.CANCELLED,
+                        PlanStatus.CANCELLED,
                         new BaselineComparison.NotCompared()),
                 Arguments.of(
                         "withdrawn baseline, published plan",
                         (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
-                        PlanStanding.PUBLISHED,
+                        PlanStatus.PUBLISHED,
                         WITHDRAWN_COMPARISON),
                 Arguments.of(
                         "withdrawn baseline, completed plan",
                         (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
-                        PlanStanding.COMPLETED,
+                        PlanStatus.COMPLETED,
                         WITHDRAWN_COMPARISON),
                 Arguments.of(
                         "withdrawn baseline, cancelled plan",
                         (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
-                        PlanStanding.CANCELLED,
+                        PlanStatus.CANCELLED,
                         new BaselineComparison.NotCompared()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("comparisonCells")
-    void GivenEachBaselineStateAndPlanStanding_WhenCompared_ThenTheComparisonIsTheExpectedOneAndNothingChanges(
-            String cell, Supplier<BaselineBuilder> state, PlanStanding standing, BaselineComparison expected) {
+    void GivenEachBaselineStateAndPlanStatus_WhenCompared_ThenTheComparisonIsTheExpectedOneAndNothingChanges(
+            String cell, Supplier<BaselineBuilder> state, PlanStatus planStatus, BaselineComparison expected) {
         Baseline baseline = state.get().build();
         BaselineDescription before = BaselineDescription.of(baseline);
 
-        assertThat(baseline.compareWith(standing, PLAN_FIGURES, CancelledOrders.none()))
+        assertThat(baseline.compareWith(planStatus, PLAN_FIGURES, CancelledOrders.none()))
                 .isEqualTo(expected);
         assertThat(BaselineDescription.of(baseline)).isEqualTo(before);
         assertThat(baseline.pendingEvents()).isEmpty();
@@ -327,7 +327,7 @@ class BaselineTest {
         Baseline baseline = published().build();
 
         BaselineComparison comparison =
-                baseline.compareWith(PlanStanding.PUBLISHED, PLAN_FIGURES, CancelledOrders.of(List.of(ORDER_C)));
+                baseline.compareWith(PlanStatus.PUBLISHED, PLAN_FIGURES, CancelledOrders.of(List.of(ORDER_C)));
 
         assertThat(comparison)
                 .isEqualTo(new BaselineComparison.AllMeasures(

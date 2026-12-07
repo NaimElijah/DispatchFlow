@@ -70,14 +70,11 @@ class DatabaseRolesIT {
     /** PostgreSQL's SQL state for a login whose password is wrong. */
     private static final String INVALID_PASSWORD = "28P01";
 
-    /** The eight module schemas, which V1 creates (ADR-041). */
-    private static final List<String> MODULE_SCHEMAS =
-            List.of("access", "audit", "fleet", "liveops", "messaging", "orders", "planning", "reporting");
-
-    /** The tables whose rows stay as written, which app may never update or delete (V11). */
+    /** The tables whose rows stay as written, which app may never update or delete (V11, V14). */
     private static final List<String> RECORDS_KEPT_AS_WRITTEN = List.of(
             "audit.audit_record",
             "audit.audit_record_named_record",
+            "orders.import_rejected_row",
             "planning.plan_revision",
             "planning.plan_revision_route",
             "planning.plan_revision_stop");
@@ -129,7 +126,7 @@ class DatabaseRolesIT {
     private PostgreSQLContainer postgresContainer;
 
     static List<String> moduleSchemas() {
-        return MODULE_SCHEMAS;
+        return DatabaseRoles.MODULE_SCHEMAS;
     }
 
     @ParameterizedTest
@@ -166,7 +163,7 @@ class DatabaseRolesIT {
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname IN (:schemas)
                         """)
-                .param("schemas", MODULE_SCHEMAS)
+                .param("schemas", DatabaseRoles.MODULE_SCHEMAS)
                 .query(String.class)
                 .list();
 
@@ -174,7 +171,7 @@ class DatabaseRolesIT {
         assertThat(ownedByTheOwner).contains("schema audit", "table audit.audit_record");
         assertThat(appIsAMemberOfTheOwner).isFalse();
         assertThat(ownersInTheModuleSchemas)
-                .hasSizeGreaterThan(MODULE_SCHEMAS.size())
+                .hasSizeGreaterThan(DatabaseRoles.MODULE_SCHEMAS.size())
                 .containsOnly(DatabaseRoles.OWNER);
     }
 
@@ -326,13 +323,13 @@ class DatabaseRolesIT {
     }
 
     /**
-     * The audit trail is append-only (ADR-041) and a published plan's revisions are appended once and
-     * never changed (V8, DL §4.4), so the database, not the code, keeps them as written. The guard
-     * above allows any of the four row privileges; these tables must hold neither of the two that
-     * change a row, not even an {@code UPDATE} on one column, which could still rewrite a record, on
-     * the table or on a partition of it, which a statement may name directly. Audit's behaviour tests,
-     * a refused {@code UPDATE} and {@code DELETE} and the purge function, are {@code
-     * AuditTrailGuaranteesIT}'s.
+     * The audit trail is append-only (ADR-041), a published plan's revisions are appended once and
+     * never changed (V8, DL §4.4), and so are a confirmed import's rejected rows (V14, ADR-172), so
+     * the database, not the code, keeps them as written. The guard above allows any of the four row
+     * privileges; these tables must hold neither of the two that change a row, not even an {@code
+     * UPDATE} on one column, which could still rewrite a record, on the table or on a partition of
+     * it, which a statement may name directly. Audit's behaviour tests, a refused {@code UPDATE} and
+     * {@code DELETE} and the purge function, are {@code AuditTrailGuaranteesIT}'s.
      */
     @ParameterizedTest
     @MethodSource("recordsKeptAsWritten")
@@ -486,6 +483,10 @@ class DatabaseRolesIT {
                                     .query(String.class)
                                     .single())
                             .isEqualTo("2s");
+                    assertThat(asFlyway.sql("SHOW default_transaction_isolation")
+                                    .query(String.class)
+                                    .single())
+                            .isEqualTo("read committed");
                 });
     }
 

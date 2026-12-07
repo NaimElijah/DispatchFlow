@@ -1,13 +1,21 @@
 package com.dispatchflow.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import jakarta.servlet.RequestDispatcher;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.SimpleTypeConverter;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,6 +37,9 @@ class ErrorEndpointTest {
     private static final String FAILED_PATH = "/api/v1/plans/0190a5e2-7c3b-7def-8a12-3456789abcde";
     private static final String SECRET = "connection to db-host:5432 refused";
     private static final String STATUS = "status";
+    private static final String EXCEPTION = "exception";
+    // A value that occurs in no other line.
+    private static final String VALUE = "zq7ErrorEndpointSentinel";
 
     @RegisterExtension
     final CapturedLogs logs = CapturedLogs.of(ErrorEndpoint.class);
@@ -36,7 +47,7 @@ class ErrorEndpointTest {
     private final MockMvcTester mvc =
             MockMvcTester.create(MockMvcBuilders.standaloneSetup(new ErrorEndpoint(), new EscapingController())
                     .setControllerAdvice(
-                            new ContractErrorHandler(new NeverWrittenAuditLog(), new CallRetryTest.FixedClock()),
+                            new ContractErrorHandler(new NeverWrittenAuditLog(), CallRetryTest.fixedClock()),
                             new BodySizeLimit(),
                             new KernelErrorHandler(),
                             new UnexpectedErrorHandler())
@@ -71,6 +82,13 @@ class ErrorEndpointTest {
         assertThat(result).headers().hasValue(HttpHeaders.CONTENT_DISPOSITION, "inline;filename=f.txt");
     }
 
+    /** The classes of a logged exception's frames, top first. */
+    private static List<String> framesOf(IThrowableProxy thrown) {
+        return Stream.of(thrown.getStackTraceElementProxyArray())
+                .map(frame -> frame.getStackTraceElement().getClassName())
+                .toList();
+    }
+
     /** The endpoint's one line, at a level, with the status it carries. */
     private void loggedOnceAt(Level level, int status) {
         assertThat(logs.events()).singleElement().satisfies(event -> {
@@ -87,8 +105,44 @@ class ErrorEndpointTest {
         isAProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
         assertThat(result.getResponse().getContentAsString()).doesNotContain(SECRET);
         loggedOnceAt(Level.ERROR, 500);
-        assertThat(logs.events().getFirst().getThrowableProxy().getClassName())
+        assertThat(CapturedLogs.keyValues(logs.events().getFirst()))
+                .containsEntry(EXCEPTION, IllegalStateException.class.getSimpleName());
+        assertThat(logs.events().getFirst().getThrowableProxy().getMessage())
                 .isEqualTo(IllegalStateException.class.getName());
+        assertThat(CapturedLogs.textsOf(logs.events().getFirst())).noneMatch(text -> text.contains(SECRET));
+    }
+
+    /**
+     * Spring's messages quote what they failed on, so the line names each exception of the chain by
+     * its type and keeps its frames, and quotes none of its messages (NFR-19, ADR-170).
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {500, 410})
+    void GivenAnEscapedSpringExceptionQuotingAValue_WhenLogged_ThenTheLineKeepsItsTypesAndFramesButNoValue(int status) {
+        Throwable mismatch = catchThrowable(() -> new SimpleTypeConverter().convertIfNecessary(VALUE, Integer.class));
+        assertThat(mismatch).isInstanceOf(TypeMismatchException.class).hasMessageContaining(VALUE);
+        EscapingController.Escaped escaped = new EscapingController.Escaped(mismatch);
+
+        errorDispatch(status, escaped);
+
+        loggedOnceAt(Level.ERROR, status);
+        assertThat(logs.events().getFirst()).satisfies(event -> {
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsEntry(EXCEPTION, EscapingController.Escaped.class.getSimpleName());
+            IThrowableProxy thrown = event.getThrowableProxy();
+            assertThat(thrown).isNotNull();
+            assertThat(thrown.getMessage()).isEqualTo(EscapingController.Escaped.class.getName());
+            IThrowableProxy cause = thrown.getCause();
+            assertThat(cause).isNotNull();
+            assertThat(cause.getMessage()).isEqualTo(TypeMismatchException.class.getName());
+            assertThat(framesOf(cause))
+                    .containsExactlyElementsOf(Stream.of(mismatch.getStackTrace())
+                            .map(StackTraceElement::getClassName)
+                            .toList());
+            assertThat(cause.getCause()).isNotNull();
+            assertThat(cause.getCause().getMessage()).isEqualTo(NumberFormatException.class.getName());
+            assertThat(CapturedLogs.textsOf(event)).noneMatch(text -> text.contains(VALUE));
+        });
     }
 
     @Test

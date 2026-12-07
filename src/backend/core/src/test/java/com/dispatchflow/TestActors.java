@@ -71,7 +71,8 @@ public final class TestActors {
     }
 
     /**
-     * The actor of any entry on the list, such as one of the demo day's Drivers that #181 adds.
+     * The actor of any entry on the list, such as one of the demo day's Drivers, {@code driver-2} to
+     * {@code driver-5}.
      *
      * @param entry the entry's name, as {@code seeded-accounts.properties} spells it
      * @return the actor

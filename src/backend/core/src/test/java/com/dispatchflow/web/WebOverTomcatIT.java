@@ -212,6 +212,21 @@ class WebOverTomcatIT {
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
     }
 
+    /**
+     * A path under {@code /api} that Spring can't parse reaches no handler, and the trace filter
+     * answers it 400; the cache filter runs before it, and marks that answer never stored too
+     * (ADR-160).
+     */
+    @Test
+    void GivenAnApiPathWithAMalformedEscape_WhenItArrives_Then400NoStoreNoTransform() throws Exception {
+        RawResponse response = sendRaw("/api/v1/plans;a=%zz");
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(response.head())
+                .containsIgnoringCase(HttpHeaders.CACHE_CONTROL + ": " + NoStoreFilter.NO_STORE_NO_TRANSFORM);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo(Problems.INVALID_REQUEST);
+    }
+
     private HttpRequest.Builder to(String pathAndQuery) {
         return HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery))
                 .header("traceparent", TRACEPARENT)
@@ -243,15 +258,52 @@ class WebOverTomcatIT {
                 .toList();
     }
 
-    /** Exactly one line tells of the escaped exception: at ERROR, as one JSON line with the trace ID. */
+    /**
+     * Exactly one line tells of the escaped exception: the error endpoint's, at ERROR, as one JSON
+     * line with the trace ID.
+     */
     private void theOneErrorLine() {
         assertThat(linesMentioning(EscapedEveryAdvice.class.getName()))
                 .singleElement()
                 .satisfies(line -> {
+                    assertThat(line.path("log").path("logger").asString()).isEqualTo(ErrorEndpoint.class.getName());
                     assertThat(line.path(Problems.TRACE_ID).asString()).isEqualTo(TRACE_ID);
                     assertThat(levelOf(line)).isEqualTo("ERROR");
                 });
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
+    }
+
+    /**
+     * Spring's handler of static files refuses a path that names {@code META-INF} or {@code WEB-INF}
+     * and writes it whole at WARN. No handler serves one, so it answers 404, and no line quotes what
+     * the client chose (NFR-19, ADR-171).
+     */
+    @Test
+    void GivenAPathNamingMetaInf_WhenNoHandlerServesIt_Then404AndNoLineQuotesThePath() throws Exception {
+        HttpResponse<String> response =
+                send(to("/web-over-tomcat-it/META-INF/" + SENTINEL).GET());
+
+        problemOf(response, 404, WebCodes.NO_SUCH_OPERATION);
+        assertThat(linesMentioning(TRACE_ID)).singleElement().satisfies(line -> {
+            assertThat(levelOf(line)).isEqualTo("INFO");
+            assertThat(line.path("status").asInt()).isEqualTo(404);
+        });
+        assertThat(newOutput()).doesNotContain(SENTINEL);
+    }
+
+    /**
+     * Tomcat parses a request's cookies before any filter runs, and its line for a cookie it can't
+     * parse quotes the cookie's name and value. The tests run Tomcat's daily throttle in its
+     * every-time mode, so this fails whenever that line is written (NFR-19, ADR-171).
+     */
+    @Test
+    void GivenACookieTomcatCannotParse_WhenARequestCarriesIt_ThenNoLineQuotesIt() throws Exception {
+        HttpResponse<String> response = send(to("/actuator/health")
+                .header(HttpHeaders.COOKIE, "probe=" + SENTINEL + " x")
+                .GET());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(newOutput()).doesNotContain(SENTINEL);
     }
 
     @Test
@@ -301,6 +353,42 @@ class WebOverTomcatIT {
     }
 
     /**
+     * Another spelling of {@code /api/v1}, one Spring's API versioning would have read as {@code v1},
+     * one percent-encoded, one with a path parameter, an empty or a dot segment, or a trailing
+     * slash, reaches no operation unchecked: the access check guards all of {@code /api} on the
+     * decoded path, so a caller with no principal gets the one 401, never a 500 from a handler that
+     * found no caller (ADR-160).
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/api/V1/plans",
+                "/api/1/plans",
+                "/api/v1.0/plans",
+                "/api/v01/plans",
+                "/%61pi/v1/plans",
+                "/api;x=1/v1/plans",
+                "/api/v1;x=1/plans",
+                "/api/v1/plans;x=1",
+                "/api//v1/plans",
+                "/api/./v1/plans",
+                "/api/v1/./plans",
+                "/api/v1/plans/",
+                "/api/v1/%70lans"
+            })
+    void GivenNoPrincipalAndAnotherSpellingOfTheApiPath_WhenOpenPlanIsCalled_ThenItIsRefusedAndNever500(String path)
+            throws Exception {
+        HttpResponse<String> response = send(to(path).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .POST(BodyPublishers.ofString("{\"date\":\"9001-01-01\"}")));
+
+        JsonNode problem = problemOf(response, 401, Problems.ACCESS_TOKEN_REFUSED);
+        // The client sends the spelling as it is, a dot segment included, so the server meets it.
+        assertThat(problem.path("instance").asString()).isEqualTo(path);
+        assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).contains("no-store, no-transform");
+    }
+
+    /**
      * Failsafe exports {@code SERVER_ADDRESS=0.0.0.0} to every integration test, as a developer might
      * for a phone; the annotation's own setting outranks it, so this server still listens on the
      * loopback interface alone (ADR-148 decision 3).
@@ -322,6 +410,8 @@ class WebOverTomcatIT {
         HttpResponse<String> response = send(to(path).GET());
 
         problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
+        // Set before the chain ran, the header survives Tomcat's dispatch to the error page (ADR-157).
+        assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).contains("no-store, no-transform");
         theOneErrorLine();
         assertThat(linesMentioning(EscapedEveryAdvice.class.getName()))
                 .singleElement()
@@ -410,6 +500,21 @@ class WebOverTomcatIT {
                         assertThat(line.path(Problems.TRACE_ID).asString()).isEqualTo(TRACE_ID));
     }
 
+    /**
+     * Rendered as the JSON line the console writes, an escaped exception's messages, its cause's
+     * included, quote nothing the request sent (NFR-19, ADR-170).
+     */
+    @Test
+    void GivenAnExceptionQuotingAValueThatEscapesEveryAdvice_WhenTomcatDispatchesIt_ThenTheJsonErrorLineQuotesNoValue()
+            throws Exception {
+        HttpResponse<String> response =
+                send(to(EscapingController.ESCAPING_QUOTING).GET());
+
+        problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
+        theOneErrorLine();
+        assertThat(newOutput()).doesNotContain(SENTINEL);
+    }
+
     /** Handlers that only a real Tomcat serves as a client would see them. */
     @RestController
     static class EscapingController {
@@ -417,6 +522,7 @@ class WebOverTomcatIT {
         static final String ESCAPING = "/web-over-tomcat-it/escaping";
         static final String ESCAPING_LATER = "/web-over-tomcat-it/escaping-later";
         static final String ESCAPING_AFTER_COMMIT = "/web-over-tomcat-it/escaping-after-commit";
+        static final String ESCAPING_QUOTING = "/web-over-tomcat-it/escaping-quoting";
         static final String API_ESCAPING = "/api/v1/web-over-tomcat-it/escaping";
         static final String API_ESCAPING_LATER = "/api/v1/web-over-tomcat-it/escaping-later";
         static final String FORM = "/web-over-tomcat-it/form";
@@ -433,6 +539,13 @@ class WebOverTomcatIT {
             return () -> {
                 throw escaped();
             };
+        }
+
+        /** An escaped exception whose Spring MVC cause quotes a value the request sent. */
+        @GetMapping(ESCAPING_QUOTING)
+        String escapeQuoting() {
+            throw new EscapedEveryAdvice(new HttpMessageNotReadableException(
+                    "JSON parse error: Unrecognized token '" + SENTINEL + "'", new MockHttpInputMessage(new byte[0])));
         }
 
         @GetMapping(ESCAPING_AFTER_COMMIT)

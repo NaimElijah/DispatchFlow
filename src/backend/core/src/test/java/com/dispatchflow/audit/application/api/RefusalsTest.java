@@ -175,7 +175,7 @@ class RefusalsTest {
 
     private static RuleViolations violations() {
         try {
-            RuleViolations.throwIfAny(new OrdersError.ImportHasErrors(1), List.of(new OrdersError.DateInPast(DATE)));
+            RuleViolations.throwIfAny(new OrdersError.NothingToImport(1), List.of(new OrdersError.DateInPast(DATE)));
         } catch (RuleViolations thrown) {
             return thrown;
         }

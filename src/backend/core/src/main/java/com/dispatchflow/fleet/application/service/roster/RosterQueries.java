@@ -5,17 +5,18 @@ import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.fleet.application.port.out.FleetViews;
 import com.dispatchflow.fleet.application.port.out.RosterView;
 import com.dispatchflow.shared.DeliveryDate;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The roster screen's query (FR-54, FR-79): one date's shifts, vehicles, availability and each
- * driver's standing, so the dispatcher sees why a rostered driver won't be planned (ADR-062,
+ * driver's status, so the dispatcher sees why a rostered driver won't be planned (ADR-062,
  * FR-193). It reads the roster from {@link FleetViews}, with each driver record's state, and asks
- * Access's {@link Accounts#standingsOf} once for the date's drivers.
+ * Access's {@link Accounts#activeDriversAmong} once for the date's drivers.
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class RosterQueries {
 
     private final FleetViews views;

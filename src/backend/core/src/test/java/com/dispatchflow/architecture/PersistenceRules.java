@@ -5,6 +5,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import com.dispatchflow.shared.AggregateRoot;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaFieldAccess;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
@@ -48,10 +50,10 @@ import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.ListCrudRepository;
 
 /**
- * The rules on how the domain is mapped for JPA (ADR-126), built for a root package. {@code
- * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the fixtures
- * that prove each rule fires. Each looks at every class under the root, so a module added later is
- * covered without editing a rule.
+ * The rules on how the domain is mapped for JPA (ADR-126) and how its stored forms stay closed
+ * (ADR-178), built for a root package. {@code com.dispatchflow} checks production code; {@code
+ * com.dispatchflow.archfixture} checks the fixtures that prove each rule fires. Each looks at every
+ * class under the root, so a module added later is covered without editing a rule.
  */
 final class PersistenceRules {
 
@@ -61,6 +63,8 @@ final class PersistenceRules {
             List.of(Entity.class, MappedSuperclass.class, Embeddable.class);
     private static final List<Class<?>> WIDE_REPOSITORIES = List.of(
             CrudRepository.class, ListCrudRepository.class, JpaRepository.class, JpaSpecificationExecutor.class);
+    private static final String DOMAIN = "domain";
+    private static final String PERSISTENCE_ADAPTER = "adapter.out.persistence";
 
     private PersistenceRules() {}
 
@@ -305,6 +309,138 @@ final class PersistenceRules {
                     }
                 })
                 .because("ADR-041: a module's adapter reads and writes only its own schema");
+    }
+
+    /**
+     * A stored form stays inside its module: only the module's own {@code domain} and {@code
+     * adapter.out.persistence} packages depend on one, so a read adapter can select it while no
+     * other layer or module learns its columns. No class extends one, because a subclass could reach
+     * the protected constructor Hibernate needs and make a stored form its aggregate never made
+     * (ADR-178).
+     */
+    static ArchRule storedFormsStayInsideTheirModule(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(
+                        new ArchCondition<JavaClass>(
+                                "depend only on its own module's stored forms, from its domain or persistence adapter,"
+                                        + " and extend none") {
+                            @Override
+                            public void check(JavaClass item, ConditionEvents events) {
+                                String module = moduleOf(root, item.getPackageName());
+                                boolean mayReadStoredForms = isInLayer(root, module, DOMAIN, item.getPackageName())
+                                        || isInLayer(root, module, PERSISTENCE_ADAPTER, item.getPackageName());
+                                item.getDirectDependenciesFromSelf().stream()
+                                        .filter(dependency -> isStoredForm(root, dependency.getTargetClass()))
+                                        .filter(dependency -> {
+                                            String targetModule = moduleOf(
+                                                    root,
+                                                    dependency.getTargetClass().getPackageName());
+                                            boolean ownModulesReader =
+                                                    mayReadStoredForms && targetModule.equals(module);
+                                            return !ownModulesReader;
+                                        })
+                                        .forEach(dependency -> events.add(SimpleConditionEvent.violated(
+                                                dependency, dependency.getDescription())));
+                                item.getRawSuperclass()
+                                        .filter(superclass -> isStoredForm(root, superclass))
+                                        .ifPresent(superclass -> events.add(SimpleConditionEvent.violated(
+                                                item,
+                                                item.getName() + " extends the stored form " + superclass.getName())));
+                            }
+                        })
+                .because("ADR-178: a stored form is read only through its own module's domain and persistence"
+                        + " adapter");
+    }
+
+    /**
+     * A stored form opens no way to build or change one: no public constructor, no protected one but
+     * Hibernate's without parameters, no field that isn't private, no public static method, and no
+     * public instance method that takes a value or writes one of its fields, so only its aggregate
+     * makes and changes one, even once a view may read it (ADR-178). {@code equals(Object)} is no
+     * writer, so it may stay public.
+     */
+    static ArchRule storedFormsOpenNoWayToBuildOrChangeThem(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(new ArchCondition<JavaClass>("open no way to build or change it, if it is a stored form") {
+                    @Override
+                    public void check(JavaClass item, ConditionEvents events) {
+                        if (!isStoredForm(root, item)) {
+                            return;
+                        }
+                        item.getConstructors().stream()
+                                .filter(constructor ->
+                                        constructor.getModifiers().contains(JavaModifier.PUBLIC)
+                                                || (constructor.getModifiers().contains(JavaModifier.PROTECTED)
+                                                        && !constructor
+                                                                .getRawParameterTypes()
+                                                                .isEmpty()))
+                                .forEach(constructor -> events.add(SimpleConditionEvent.violated(
+                                        constructor, constructor.getFullName() + " opens a way to build it")));
+                        item.getFields().stream()
+                                .filter(field -> !field.getModifiers().contains(JavaModifier.PRIVATE))
+                                .forEach(field -> events.add(
+                                        SimpleConditionEvent.violated(field, field.getFullName() + " is not private")));
+                        item.getMethods().stream()
+                                .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
+                                .filter(method -> method.getModifiers().contains(JavaModifier.STATIC)
+                                        || (!method.getRawParameterTypes().isEmpty() && !isEquals(method))
+                                        || writesAFieldOf(item, method))
+                                .forEach(method -> events.add(SimpleConditionEvent.violated(
+                                        method,
+                                        method.getFullName()
+                                                + (method.getModifiers().contains(JavaModifier.STATIC)
+                                                        ? " opens a way to build it"
+                                                        : " opens a way to change it"))));
+                    }
+                })
+                .because("ADR-178: only its aggregate and Hibernate make or change a stored form");
+    }
+
+    /** Whether a method sets a field of the given class, as a writer that takes no value does. */
+    private static boolean writesAFieldOf(JavaClass owner, JavaMethod method) {
+        return method.getFieldAccesses().stream()
+                .anyMatch(access -> access.getAccessType() == JavaFieldAccess.AccessType.SET
+                        && access.getTargetOwner().equals(owner));
+    }
+
+    /** Whether a method is {@code equals(Object)}, which compares and changes nothing. */
+    private static boolean isEquals(JavaMethod method) {
+        return method.getName().equals("equals")
+                && method.getRawParameterTypes().size() == 1
+                && method.getRawParameterTypes().getFirst().isEquivalentTo(Object.class);
+    }
+
+    /**
+     * Whether a type is a stored form: a class, not a record, annotated {@code @Embeddable} and
+     * declared in a module's {@code domain} package or below it, nested classes included (ADR-127
+     * decision 3, ADR-178). A record embeddable is a public value anyone may build, so it is not one,
+     * and neither is an embeddable declared outside a module's domain, such as one a persistence
+     * adapter keeps for itself.
+     *
+     * @param root the root package the rules are built for
+     * @param type the type to judge
+     * @return whether it is a stored form
+     */
+    static boolean isStoredForm(String root, JavaClass type) {
+        String packageName = type.getPackageName();
+        // A dependency can point anywhere, the JDK included, and moduleOf reads only a package under the root.
+        return type.isAnnotatedWith(Embeddable.class)
+                && !type.isRecord()
+                && packageName.startsWith(root + ".")
+                && isInLayer(root, moduleOf(root, packageName), DOMAIN, packageName);
+    }
+
+    /** Whether a package is a module's given layer, such as {@code domain}, or lies below it. */
+    private static boolean isInLayer(String root, String module, String layer, String packageName) {
+        if (module.isEmpty()) {
+            return false;
+        }
+        String layerPackage = root + "." + module + "." + layer;
+        return packageName.equals(layerPackage) || packageName.startsWith(layerPackage + ".");
     }
 
     /**

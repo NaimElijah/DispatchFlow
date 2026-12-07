@@ -40,10 +40,10 @@ import com.dispatchflow.orders.domain.OrdersError.EncodingNotConfirmed;
 import com.dispatchflow.orders.domain.OrdersError.ImportAlreadyConfirmed;
 import com.dispatchflow.orders.domain.OrdersError.ImportDiscarded;
 import com.dispatchflow.orders.domain.OrdersError.ImportExpired;
-import com.dispatchflow.orders.domain.OrdersError.ImportHasErrors;
 import com.dispatchflow.orders.domain.OrdersError.ImportNotYetExpired;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
 import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
+import com.dispatchflow.orders.domain.OrdersError.NothingToImport;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
@@ -108,16 +108,28 @@ class ImportBatchTest {
         assertThat(batch.pendingEvents()).isEmpty();
     }
 
+    private static RejectedRow rejected(int row, DomainError... errors) {
+        return new RejectedRow(RowNumber.of(row), new RowErrors(List.of(errors)));
+    }
+
+    /** A row for tomorrow with {@code REFERENCE}, at the address two customers share. */
+    private static ImportRow ambiguousRowWithReference(int number) {
+        OrderDetails withReference =
+                ((ImportRow.Parsed) rowWithReference(number, REFERENCE)).line().order();
+        return row(number, SHARED_ADDRESS, TOMORROW, withReference);
+    }
+
     @Nested
     class Previewing {
 
         @Test
         void GivenCleanRows_WhenPreviewed_ThenTheBatchIsPreviewedAndNoRowHasAnError() {
             ImportBatch batch =
-                    anImportBatch().withRows(cleanRow(1), cleanRow(2)).previewed();
+                    anImportBatch().withRows(cleanRow(2), cleanRow(3)).previewed();
 
             assertThat(batch.state()).isEqualTo(new ImportBatch.State.Previewed());
             assertThat(batch.rows()).extracting(PreviewRow::errors).containsExactly(List.of(), List.of());
+            assertThat(batch.rejectedRows()).isEmpty();
             assertThat(batch.savedVersion()).isEmpty();
             assertThat(batch.pendingEvents()).isEmpty();
         }
@@ -125,11 +137,11 @@ class ImportBatchTest {
         @Test
         void GivenRowsOutOfOrder_WhenPreviewed_ThenTheyAreKeptInRowOrder() {
             ImportBatch batch =
-                    anImportBatch().withRows(cleanRow(3), cleanRow(1)).previewed();
+                    anImportBatch().withRows(cleanRow(4), cleanRow(2)).previewed();
 
             assertThat(batch.rows())
                     .extracting(previewRow -> previewRow.row().number())
-                    .containsExactly(RowNumber.of(1), RowNumber.of(3));
+                    .containsExactly(RowNumber.of(2), RowNumber.of(4));
         }
 
         @Test
@@ -147,8 +159,8 @@ class ImportBatchTest {
             DomainError threeDecimals = new QuantityOutOfRange(Measure.WEIGHT);
             ImportBatch batch = anImportBatch()
                     .withRows(
-                            new ImportRow.Unreadable(RowNumber.of(1), List.of(threeDecimals)),
-                            row(2, SHARED_ADDRESS, TOMORROW, bareDetails()))
+                            new ImportRow.Unreadable(RowNumber.of(2), List.of(threeDecimals)),
+                            row(3, SHARED_ADDRESS, TOMORROW, bareDetails()))
                     .previewed();
 
             assertThat(batch.rows())
@@ -165,7 +177,7 @@ class ImportBatchTest {
         @Test
         void GivenRowsForAKnownAndANewAddress_WhenConfirmed_ThenTheNewCustomerAndEveryOrderAreCreated() {
             ImportBatch batch = anImportBatch()
-                    .withRows(cleanRow(1), rowWithReference(2, REFERENCE))
+                    .withRows(cleanRow(2), rowWithReference(3, REFERENCE))
                     .previewed();
 
             ImportResult result = batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
@@ -189,12 +201,14 @@ class ImportBatchTest {
                     .allSatisfy(order -> assertThat(order.lastChangedAt()).isEqualTo(HALF_AN_HOUR_LATER));
             assertThat(batch.state()).isEqualTo(new ImportBatch.State.Confirmed(HALF_AN_HOUR_LATER));
             assertThat(batch.rows()).isEmpty();
+            assertThat(batch.rejectedRows()).isEmpty();
+            assertThat(result.rejected()).isEmpty();
         }
 
         @Test
         void GivenOneReferenceOnTwoDates_WhenConfirmed_ThenBothRowsImport() {
             ImportBatch batch = anImportBatch()
-                    .withRows(rowWithReference(1, REFERENCE), rowWithReferenceOn(2, REFERENCE, NEXT_WEEK))
+                    .withRows(rowWithReference(2, REFERENCE), rowWithReferenceOn(3, REFERENCE, NEXT_WEEK))
                     .previewedWith(context(emptyDate(TOMORROW), emptyDate(NEXT_WEEK)));
 
             ImportResult result = batch.confirm(
@@ -217,7 +231,7 @@ class ImportBatchTest {
                     List.of(emptyDate(TOMORROW)),
                     DEFAULTS);
             ImportBatch batch = anImportBatch()
-                    .withRows(row(1, KNOWN_ADDRESS, TOMORROW, bareDetails()))
+                    .withRows(row(2, KNOWN_ADDRESS, TOMORROW, bareDetails()))
                     .previewedWith(context);
 
             ImportResult result = batch.confirm(context, false, ids(1), TODAY, HALF_AN_HOUR_LATER);
@@ -240,7 +254,7 @@ class ImportBatchTest {
                     BATCH,
                     HASH,
                     FileEncoding.UTF_8,
-                    List.of(row(1, NEW_ADDRESS, springForward, bareDetails())),
+                    List.of(row(2, NEW_ADDRESS, springForward, bareDetails())),
                     context,
                     LocalDate.of(2027, 3, 1),
                     NOW);
@@ -252,9 +266,9 @@ class ImportBatchTest {
 
         @Test
         void GivenTwoRowsForOneNewAddress_WhenConfirmed_ThenOneCustomerReceivesBothOrders() {
-            ImportRow sameAddressTypedOtherwise = row(2, Address.of("  הנביאים 10 ירושלים "), TOMORROW, bareDetails());
+            ImportRow sameAddressTypedOtherwise = row(3, Address.of("  הנביאים 10 ירושלים "), TOMORROW, bareDetails());
             ImportBatch batch = anImportBatch()
-                    .withRows(cleanRow(1), sameAddressTypedOtherwise)
+                    .withRows(cleanRow(2), sameAddressTypedOtherwise)
                     .previewed();
 
             ImportResult result = batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
@@ -268,7 +282,7 @@ class ImportBatchTest {
         @Test
         void GivenTwoRowsForOneNewAddressNamingDifferentPeople_WhenConfirmed_ThenTheSecondOrderKeepsItsPhone() {
             ImportRow neighbour = new ImportRow.Parsed(
-                    RowNumber.of(2),
+                    RowNumber.of(3),
                     new ImportLine(
                             NEW_ADDRESS,
                             Optional.of(ContactName.of("Avi Cohen")),
@@ -277,7 +291,7 @@ class ImportBatchTest {
                             bareDetails()));
 
             ImportResult result = anImportBatch()
-                    .withRows(cleanRow(1), neighbour)
+                    .withRows(cleanRow(2), neighbour)
                     .previewed()
                     .confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
 
@@ -292,7 +306,7 @@ class ImportBatchTest {
         @Test
         void GivenARowForAKnownCustomerUnderAnotherName_WhenConfirmed_ThenTheRowsNameAndPhoneAreTheRecipient() {
             ImportRow otherName = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ContactName.of("אבי כהן")),
@@ -315,7 +329,7 @@ class ImportBatchTest {
         @Test
         void GivenARowForAKnownCustomerWithOnlyAnotherPhone_WhenConfirmed_ThenTheRowsNameAndPhoneAreTheRecipient() {
             ImportRow otherPhone = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ImportBatchBuilder.NAME),
@@ -336,7 +350,7 @@ class ImportBatchTest {
         @Test
         void GivenARowForAKnownCustomerUnderAnotherNameAndNoPhone_WhenConfirmed_ThenOnlyTheNameIsTheRecipient() {
             ImportRow nameOnly = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ContactName.of("אבי כהן")),
@@ -356,7 +370,7 @@ class ImportBatchTest {
         @Test
         void GivenARowNamingAnotherPersonWithItsRecipientColumnsFilled_WhenConfirmed_ThenItsRecipientIsKeptAsGiven() {
             ImportRow ownRecipient = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ContactName.of("אבי כהן")),
@@ -378,7 +392,7 @@ class ImportBatchTest {
         void
                 GivenARecipientNameButNoRecipientPhone_WhenTheRowsPhoneDiffersFromTheCustomers_ThenItFillsTheRecipientPhone() {
             ImportRow namedOnly = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ContactName.of("אבי כהן")),
@@ -402,7 +416,7 @@ class ImportBatchTest {
         void
                 GivenARecipientPhoneButNoRecipientName_WhenTheRowsNameDiffersFromTheCustomers_ThenItFillsTheRecipientName() {
             ImportRow phoneOnly = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ContactName.of("אבי כהן")),
@@ -426,7 +440,7 @@ class ImportBatchTest {
         void GivenARecipientNameButNoRecipientPhone_WhenTheRowsPhoneIsTheCustomers_ThenTheRecipientStaysAsGiven() {
             Recipient namedOnly = new Recipient(Optional.of(ContactName.of("אבי כהן")), Optional.empty());
             ImportRow customersPhone = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             Optional.of(ContactName.of("אבי כהן")),
@@ -460,7 +474,7 @@ class ImportBatchTest {
         void GivenARowForAKnownCustomerNamingNoOneElse_WhenConfirmed_ThenTheOrderHasNoRecipientOfItsOwn(
                 String given, Optional<ContactName> name, Optional<PhoneNumber> phone) {
             ImportRow sameContact = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             KNOWN_ADDRESS,
                             name,
@@ -477,37 +491,59 @@ class ImportBatchTest {
         }
 
         @Test
-        void GivenAWeightWithThreeDecimals_WhenConfirmed_ThenImportHasErrors() {
+        void GivenAWeightWithThreeDecimals_WhenConfirmed_ThenTheOtherRowsImportAndItsRowIsRejected() {
             DomainError threeDecimals = refusalOf(() -> Weight.kilograms(new BigDecimal("0.125")));
             ImportBatch batch = anImportBatch()
                     .withRows(
-                            cleanRow(1), cleanRow(2), new ImportRow.Unreadable(RowNumber.of(3), List.of(threeDecimals)))
+                            cleanRow(2), cleanRow(3), new ImportRow.Unreadable(RowNumber.of(4), List.of(threeDecimals)))
                     .previewed();
 
-            assertAllRefusedUnchanged(
-                    batch,
-                    () -> batch.confirm(context(), false, ids(4), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
-                    List.of(new RowRefused(RowNumber.of(3), new QuantityOutOfRange(Measure.WEIGHT))));
+            ImportResult result = batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).hasSize(2);
+            assertThat(result.rejected()).containsExactly(rejected(4, new QuantityOutOfRange(Measure.WEIGHT)));
+            assertThat(batch.rejectedRows()).isEqualTo(result.rejected());
         }
 
         @Test
-        void GivenARowWhoseNameIsPastTheCap_WhenConfirmed_ThenItsRowRefusedCarriesTextTooLong() {
+        void GivenOneUnreadableRowAmongThree_WhenConfirmed_ThenTwoImportAndThatRowIsRejected() {
+            DomainError tooLong = new TextTooLong(TextKind.NAME, TextKind.NAME.maxLength());
+            ImportBatch batch = anImportBatch()
+                    .withRows(
+                            cleanRow(2),
+                            new ImportRow.Unreadable(RowNumber.of(3), List.of(tooLong)),
+                            row(4, KNOWN_ADDRESS, TOMORROW, details(TOMORROW)))
+                    .previewed();
+
+            ImportResult result = batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.customers()).extracting(Customer::id).containsExactly(CustomerId.of(fresh(1)));
+            assertThat(result.orders())
+                    .extracting(Order::id, Order::customer)
+                    .containsExactly(
+                            tuple(OrderId.of(fresh(2)), CustomerId.of(fresh(1))),
+                            tuple(OrderId.of(fresh(3)), KNOWN_CUSTOMER.id()));
+            assertThat(result.rejected()).containsExactly(rejected(3, tooLong));
+            assertThat(batch.state()).isEqualTo(new ImportBatch.State.Confirmed(HALF_AN_HOUR_LATER));
+            assertThat(batch.rows()).isEmpty();
+            assertThat(batch.rejectedRows()).containsExactly(rejected(3, tooLong));
+        }
+
+        @Test
+        void GivenARowWhoseNameIsPastTheCap_WhenConfirmed_ThenItIsRejectedWithTextTooLong() {
             DomainError tooLong = refusalOf(() -> ContactName.of("א".repeat(TextKind.NAME.maxLength() + 1)));
             ImportBatch batch = anImportBatch()
-                    .withRows(cleanRow(1), new ImportRow.Unreadable(RowNumber.of(2), List.of(tooLong)))
+                    .withRows(cleanRow(2), new ImportRow.Unreadable(RowNumber.of(3), List.of(tooLong)))
                     .previewed();
 
-            assertAllRefusedUnchanged(
-                    batch,
-                    () -> batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
-                    List.of(new RowRefused(RowNumber.of(2), new TextTooLong(TextKind.NAME, 100))));
+            ImportResult result = batch.confirm(context(), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).hasSize(1);
+            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new TextTooLong(TextKind.NAME, 100)));
         }
 
         @Test
-        void
-                GivenARowWhoseAddressHoldsABidiOverride_WhenConfirmed_ThenItsRowRefusedCarriesTextHasForbiddenCharacters() {
+        void GivenARowWhoseAddressHoldsABidiOverride_WhenConfirmedAsTheOnlyRow_ThenRowRefused() {
             String overridden = "הרצל" + (char) 0x202E + "5";
             DomainError forbidden = refusalOf(() -> Address.of(overridden));
             ImportBatch batch = anImportBatch()
@@ -517,82 +553,312 @@ class ImportBatchTest {
             assertAllRefusedUnchanged(
                     batch,
                     () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
+                    new NothingToImport(1),
                     List.of(new RowRefused(RowNumber.of(4), new TextHasForbiddenCharacters(TextKind.ADDRESS))));
         }
 
         @Test
-        void GivenSeveralBadRowsInOneFile_WhenConfirmed_ThenRowRefused() {
+        void GivenSeveralBadRowsInOneFile_WhenConfirmed_ThenTheValidRowImportsAndEachBadRowIsRejectedWithEveryReason() {
             ImportRow nameless = new ImportRow.Parsed(
-                    RowNumber.of(3),
+                    RowNumber.of(4),
                     new ImportLine(NEW_ADDRESS, Optional.empty(), Optional.empty(), YESTERDAY, bareDetails()));
             ImportBatch batch = anImportBatch()
                     .withRows(
-                            rowWithReference(1, REFERENCE),
-                            row(2, SHARED_ADDRESS, TOMORROW, bareDetails()),
+                            rowWithReference(2, REFERENCE),
+                            row(3, SHARED_ADDRESS, TOMORROW, bareDetails()),
                             nameless,
-                            rowWithReference(4, REFERENCE),
-                            row(5, KNOWN_ADDRESS, TOMORROW, bareDetails()))
+                            rowWithReference(5, REFERENCE),
+                            row(6, KNOWN_ADDRESS, TOMORROW, bareDetails()))
+                    .previewed();
+
+            ImportResult result = batch.confirm(
+                    context(emptyDate(TOMORROW), emptyDate(YESTERDAY)), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).extracting(Order::id).containsExactly(OrderId.of(fresh(1)));
+            assertThat(result.customers()).isEmpty();
+            assertThat(batch.rejectedRows())
+                    .containsExactly(
+                            rejected(3, new AmbiguousAddress(List.of(customerId(2), customerId(3)))),
+                            rejected(4, new NewCustomerNeedsNameAndPhone(), new DateInPast(YESTERDAY)),
+                            rejected(5, new DuplicateOrderReference(TOMORROW)),
+                            rejected(6, new NoServiceTime()));
+        }
+
+        @Test
+        void GivenEveryRowBad_WhenConfirmed_ThenNothingToImport() {
+            ImportRow nameless = new ImportRow.Parsed(
+                    RowNumber.of(4),
+                    new ImportLine(NEW_ADDRESS, Optional.empty(), Optional.empty(), YESTERDAY, bareDetails()));
+            DomainError threeDecimals = new QuantityOutOfRange(Measure.WEIGHT);
+            ImportBatch batch = anImportBatch()
+                    .withRows(
+                            rowWithReference(2, REFERENCE),
+                            row(3, SHARED_ADDRESS, TOMORROW, bareDetails()),
+                            nameless,
+                            row(5, KNOWN_ADDRESS, TOMORROW, bareDetails()),
+                            new ImportRow.Unreadable(RowNumber.of(6), List.of(threeDecimals)))
                     .previewed();
 
             assertAllRefusedUnchanged(
                     batch,
                     () -> batch.confirm(
-                            context(emptyDate(TOMORROW), emptyDate(YESTERDAY)),
+                            context(dateWithReference(TOMORROW, REFERENCE), emptyDate(YESTERDAY)),
                             false,
                             ids(9),
                             TODAY,
                             HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(4),
+                    new NothingToImport(5),
                     List.of(
+                            new RowRefused(RowNumber.of(2), new DuplicateOrderReference(TOMORROW)),
                             new RowRefused(
-                                    RowNumber.of(2), new AmbiguousAddress(List.of(customerId(2), customerId(3)))),
-                            new RowRefused(RowNumber.of(3), new NewCustomerNeedsNameAndPhone()),
-                            new RowRefused(RowNumber.of(3), new DateInPast(YESTERDAY)),
-                            new RowRefused(RowNumber.of(4), new DuplicateOrderReference(TOMORROW)),
-                            new RowRefused(RowNumber.of(5), new NoServiceTime())));
+                                    RowNumber.of(3), new AmbiguousAddress(List.of(customerId(2), customerId(3)))),
+                            new RowRefused(RowNumber.of(4), new NewCustomerNeedsNameAndPhone()),
+                            new RowRefused(RowNumber.of(4), new DateInPast(YESTERDAY)),
+                            new RowRefused(RowNumber.of(5), new NoServiceTime()),
+                            new RowRefused(RowNumber.of(6), threeDecimals)));
+            assertThat(batch.state()).isEqualTo(new ImportBatch.State.Previewed());
+            assertThat(batch.rows()).hasSize(5);
+            assertThat(batch.rejectedRows()).isEmpty();
         }
 
         @Test
-        void GivenAReferenceAnExistingOrderCarriesOnTheDate_WhenConfirmed_ThenItsRowIsRefused() {
-            ImportBatch batch =
-                    anImportBatch().withRows(rowWithReference(1, REFERENCE)).previewed();
+        void GivenAPreviewWithNoRow_WhenConfirmed_ThenNothingToImport() {
+            ImportBatch batch = ImportBatch.preview(BATCH, HASH, FileEncoding.UTF_8, List.of(), context(), TODAY, NOW);
 
-            assertAllRefusedUnchanged(
+            assertRefusedUnchanged(
                     batch,
-                    () -> batch.confirm(
-                            context(dateWithReference(TOMORROW, REFERENCE)), false, ids(2), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
-                    List.of(new RowRefused(RowNumber.of(1), new DuplicateOrderReference(TOMORROW))));
+                    () -> batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER),
+                    new NothingToImport(0));
+            assertThat(batch.state()).isEqualTo(new ImportBatch.State.Previewed());
         }
 
         @Test
-        void GivenADateWithRoomForOneMore_WhenTwoRowsAreConfirmedForIt_ThenTheSecondIsDateFull() {
+        void GivenAReferenceAnExistingOrderCarriesOnTheDate_WhenConfirmed_ThenItsRowIsRejected() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(rowWithReference(2, REFERENCE), cleanRow(3))
+                    .previewed();
+
+            ImportResult result = batch.confirm(
+                    context(dateWithReference(TOMORROW, REFERENCE)), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(CustomerId.of(fresh(1)));
+            assertThat(batch.rejectedRows()).containsExactly(rejected(2, new DuplicateOrderReference(TOMORROW)));
+        }
+
+        @Test
+        void GivenTwoValidRowsSharingAReference_WhenConfirmed_ThenTheFirstImportsAndTheSecondIsRejected() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(rowWithReference(2, REFERENCE), rowWithReference(3, REFERENCE))
+                    .previewed();
+
+            ImportResult result = batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).extracting(Order::id).containsExactly(OrderId.of(fresh(1)));
+            assertThat(result.orders().get(0).reference()).contains(REFERENCE);
+            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new DuplicateOrderReference(TOMORROW)));
+        }
+
+        @Test
+        void GivenABadFirstRowWithAReference_WhenALaterValidRowSharesIt_ThenTheLaterRowImports() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(ambiguousRowWithReference(2), rowWithReference(3, REFERENCE))
+                    .previewed();
+
+            ImportResult result = batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(KNOWN_CUSTOMER.id());
+            assertThat(result.orders().get(0).reference()).contains(REFERENCE);
+            assertThat(batch.rejectedRows())
+                    .containsExactly(rejected(2, new AmbiguousAddress(List.of(customerId(2), customerId(3)))));
+        }
+
+        @Test
+        void GivenABadFirstRowWithAReference_WhenPreviewed_ThenTheLaterValidRowSharingItShowsNoError() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(ambiguousRowWithReference(2), rowWithReference(3, REFERENCE))
+                    .previewed();
+
+            assertThat(batch.rows())
+                    .extracting(PreviewRow::errors)
+                    .containsExactly(List.of(new AmbiguousAddress(List.of(customerId(2), customerId(3)))), List.of());
+        }
+
+        @Test
+        void GivenRowsSharingAReferenceGivenOutOfOrder_WhenPreviewed_ThenTheyAreCheckedInRowOrder() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(rowWithReference(3, REFERENCE), ambiguousRowWithReference(2))
+                    .previewed();
+
+            assertThat(batch.rows())
+                    .extracting(PreviewRow::errors)
+                    .containsExactly(List.of(new AmbiguousAddress(List.of(customerId(2), customerId(3)))), List.of());
+        }
+
+        @Test
+        void GivenADateWithRoomForOneMore_WhenTwoRowsAreConfirmedForIt_ThenTheFirstImportsAndTheSecondIsDateFull() {
             ImportBatch batch =
-                    anImportBatch().withRows(cleanRow(1), cleanRow(2)).previewed();
+                    anImportBatch().withRows(cleanRow(2), cleanRow(3)).previewed();
 
-            assertAllRefusedUnchanged(
-                    batch,
-                    () -> batch.confirm(context(dateWith(TOMORROW, 199)), false, ids(3), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
-                    List.of(new RowRefused(RowNumber.of(2), new DateFull(TOMORROW, 200))));
+            ImportResult result =
+                    batch.confirm(context(dateWith(TOMORROW, 199)), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).hasSize(1);
+            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new DateFull(TOMORROW, 200)));
+        }
+
+        /** An address no customer has, given by a row with no phone, which needs a new customer. */
+        private static final Address NO_PHONE_ADDRESS = Address.of("יפו 1, ירושלים");
+
+        /** A row for tomorrow at {@link #NO_PHONE_ADDRESS} with a name and no phone. */
+        private static ImportRow noPhoneRow(int number) {
+            return new ImportRow.Parsed(
+                    RowNumber.of(number),
+                    new ImportLine(
+                            NO_PHONE_ADDRESS,
+                            Optional.of(ImportBatchBuilder.NAME),
+                            Optional.empty(),
+                            TOMORROW,
+                            bareDetails()));
+        }
+
+        /** Tomorrow has room for one more order; no customer has {@link #NO_PHONE_ADDRESS}. */
+        private static ImportContext roomForOne() {
+            return ImportContext.of(
+                    List.of(
+                            new ImportContext.AddressMatch(
+                                    NormalizedAddress.of(NO_PHONE_ADDRESS), new CustomerMatch.NoCustomer()),
+                            new ImportContext.AddressMatch(
+                                    NormalizedAddress.of(KNOWN_ADDRESS),
+                                    new CustomerMatch.OneCustomer(KNOWN_CUSTOMER))),
+                    List.of(dateWith(TOMORROW, 199)),
+                    DEFAULTS);
         }
 
         @Test
-        void GivenACleanPreviewWhoseDateFilledSince_WhenConfirmed_ThenTheRowsAreCheckedAgain() {
-            ImportBatch batch = anImportBatch().withRows(cleanRow(1)).previewed();
+        void
+                GivenARowRejectedForAnotherReason_WhenALaterValidRowJoinsADateWithRoomForOne_ThenTheLaterRowTakesTheSlot() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(noPhoneRow(2), row(3, KNOWN_ADDRESS, TOMORROW, details(TOMORROW)))
+                    .previewedWith(roomForOne());
+
+            ImportResult result = batch.confirm(roomForOne(), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(KNOWN_CUSTOMER.id());
+            assertThat(batch.rejectedRows()).containsExactly(rejected(2, new NewCustomerNeedsNameAndPhone()));
+        }
+
+        @Test
+        void GivenARowRejectedForAnotherReason_WhenPreviewedOnADateWithRoomForOne_ThenTheLaterValidRowShowsNoError() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(noPhoneRow(2), row(3, KNOWN_ADDRESS, TOMORROW, details(TOMORROW)))
+                    .previewedWith(roomForOne());
+
+            assertThat(batch.rows())
+                    .extracting(PreviewRow::errors)
+                    .containsExactly(List.of(new NewCustomerNeedsNameAndPhone()), List.of());
+        }
+
+        @Test
+        void GivenACleanPreviewWhoseDateFilledSince_WhenConfirmed_ThenTheRowsThatFitImportAndTheRestAreRejected() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(cleanRow(2), cleanRow(3), cleanRow(4))
+                    .previewed();
+
+            ImportResult result =
+                    batch.confirm(context(dateWith(TOMORROW, 198)), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.orders())
+                    .extracting(Order::id)
+                    .containsExactly(OrderId.of(fresh(2)), OrderId.of(fresh(3)));
+            assertThat(batch.rejectedRows()).containsExactly(rejected(4, new DateFull(TOMORROW, 200)));
+        }
+
+        /** A rejected row's reasons are the confirmation's check, not the preview's (ADR-172 decision 2). */
+        @Test
+        void
+                GivenARowWhosePreviewErrorWasFixedButWhoseDateFilledSince_WhenConfirmedBesideAValidRow_ThenItIsRejectedWithDateFullOnly() {
+            ImportBatch batch = anImportBatch()
+                    .withRows(cleanRow(2), row(3, SHARED_ADDRESS, TOMORROW, details(TOMORROW)))
+                    .previewed();
+            List<DomainError> previewed = batch.rows().get(1).errors();
+            ImportContext fixedButFull = ImportContext.of(
+                    List.of(
+                            new ImportContext.AddressMatch(
+                                    NormalizedAddress.of(NEW_ADDRESS), new CustomerMatch.NoCustomer()),
+                            new ImportContext.AddressMatch(
+                                    NormalizedAddress.of(SHARED_ADDRESS),
+                                    new CustomerMatch.OneCustomer(KNOWN_CUSTOMER))),
+                    List.of(dateWith(TOMORROW, 199)),
+                    DEFAULTS);
+
+            ImportResult result = batch.confirm(fixedButFull, false, ids(2), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(previewed).containsExactly(new AmbiguousAddress(List.of(customerId(2), customerId(3))));
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(CustomerId.of(fresh(1)));
+            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new DateFull(TOMORROW, 200)));
+        }
+
+        @Test
+        void GivenACleanPreviewWhoseDateFilledSince_WhenItsOnlyRowIsConfirmed_ThenNothingToImport() {
+            ImportBatch batch = anImportBatch().withRows(cleanRow(2)).previewed();
 
             assertAllRefusedUnchanged(
                     batch,
                     () -> batch.confirm(context(dateWith(TOMORROW, 200)), false, ids(2), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
-                    List.of(new RowRefused(RowNumber.of(1), new DateFull(TOMORROW, 200))));
+                    new NothingToImport(1),
+                    List.of(new RowRefused(RowNumber.of(2), new DateFull(TOMORROW, 200))));
+        }
+
+        @Test
+        void GivenARejectedRowForANewAddress_WhenALaterRowForItImports_ThenTheNewCustomerIsMadeFromTheLaterRow() {
+            ImportRow pastDate = new ImportRow.Parsed(
+                    RowNumber.of(2),
+                    new ImportLine(
+                            NEW_ADDRESS,
+                            Optional.of(ContactName.of("אבי כהן")),
+                            Optional.of(PhoneNumber.parse("054-2222222")),
+                            YESTERDAY,
+                            bareDetails()));
+
+            ImportResult result = anImportBatch()
+                    .withRows(pastDate, cleanRow(3))
+                    .previewed()
+                    .confirm(context(), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
+
+            assertThat(result.customers()).hasSize(1);
+            Customer created = result.customers().get(0);
+            assertThat(created.id()).isEqualTo(CustomerId.of(fresh(1)));
+            assertThat(created.name()).contains(ImportBatchBuilder.NAME);
+            assertThat(created.phone()).contains(ImportBatchBuilder.PHONE);
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(created.id());
+            assertThat(result.orders().get(0).recipient()).isEqualTo(Recipient.NONE);
+            assertThat(result.rejected()).containsExactly(rejected(2, new DateInPast(YESTERDAY)));
+        }
+
+        @Test
+        void GivenAConfirmedImportWithRejectedRows_WhenRead_ThenItKeepsEachRejectedRowsNumberAndReasonsButNoContents() {
+            ImportRow nameless = new ImportRow.Parsed(
+                    RowNumber.of(5),
+                    new ImportLine(NEW_ADDRESS, Optional.empty(), Optional.empty(), YESTERDAY, bareDetails()));
+            ImportBatch batch = anImportBatch()
+                    .withRows(
+                            cleanRow(2),
+                            new ImportRow.Unreadable(RowNumber.of(3), List.of(new QuantityOutOfRange(Measure.WEIGHT))),
+                            nameless)
+                    .inState(new ImportBatch.State.Confirmed(HALF_AN_HOUR_LATER))
+                    .build();
+
+            assertThat(batch.rows()).isEmpty();
+            assertThat(batch.rejectedRows())
+                    .containsExactly(
+                            rejected(3, new QuantityOutOfRange(Measure.WEIGHT)),
+                            rejected(5, new NewCustomerNeedsNameAndPhone(), new DateInPast(YESTERDAY)));
         }
 
         @Test
         void GivenAPreviewWithAnErrorFixedSince_WhenConfirmed_ThenItIsConfirmedAndKeepsNoRow() {
             ImportBatch batch = anImportBatch()
-                    .withRows(row(1, SHARED_ADDRESS, TOMORROW, details(TOMORROW)))
+                    .withRows(row(2, SHARED_ADDRESS, TOMORROW, details(TOMORROW)))
                     .previewed();
             ImportContext fixed = ImportContext.of(
                     List.of(new ImportContext.AddressMatch(
@@ -663,7 +929,7 @@ class ImportBatchTest {
         @Test
         void GivenARowForANewAddressWithoutAPhone_WhenConfirmed_ThenNewCustomerNeedsNameAndPhone() {
             ImportRow noPhone = new ImportRow.Parsed(
-                    RowNumber.of(1),
+                    RowNumber.of(2),
                     new ImportLine(
                             NEW_ADDRESS,
                             Optional.of(ImportBatchBuilder.NAME),
@@ -675,8 +941,8 @@ class ImportBatchTest {
             assertAllRefusedUnchanged(
                     batch,
                     () -> batch.confirm(context(), false, ids(2), TODAY, HALF_AN_HOUR_LATER),
-                    new ImportHasErrors(1),
-                    List.of(new RowRefused(RowNumber.of(1), new NewCustomerNeedsNameAndPhone())));
+                    new NothingToImport(1),
+                    List.of(new RowRefused(RowNumber.of(2), new NewCustomerNeedsNameAndPhone())));
             assertThat(batch.rows().get(0).errors()).containsExactly(new NewCustomerNeedsNameAndPhone());
         }
 
@@ -812,6 +1078,7 @@ class ImportBatchTest {
                 command.call.accept(batch);
                 assertThat(batch.state()).isEqualTo(command.result);
                 assertThat(batch.rows()).isEmpty();
+                assertThat(batch.rejectedRows()).isEmpty();
                 assertThat(batch.pendingEvents()).isEmpty();
             } else {
                 assertRefusedUnchanged(batch, () -> command.call.accept(batch), expected);
@@ -825,13 +1092,30 @@ class ImportBatchTest {
 
         @Test
         void GivenAStoredUnreadableRowWithNoError_WhenRebuilt_ThenStoredStateInvalid() {
-            assertThatThrownBy(() -> new ImportRow.Unreadable(RowNumber.of(1), List.of()))
+            assertThatThrownBy(() -> new ImportRow.Unreadable(RowNumber.of(2), List.of()))
                     .isInstanceOf(StoredStateInvalid.class);
         }
 
         @Test
         void GivenAStoredRowNumberOfZero_WhenRebuilt_ThenStoredStateInvalid() {
             assertThatThrownBy(() -> RowNumber.of(0)).isInstanceOf(StoredStateInvalid.class);
+        }
+
+        /** Row 1 is the header, which every import file has (FR-309, FR-412), so no data row is row 1. */
+        @Test
+        void GivenAStoredRowNumberOfOne_WhenRebuilt_ThenStoredStateInvalid() {
+            assertThatThrownBy(() -> RowNumber.of(1))
+                    .isInstanceOfSatisfying(
+                            StoredStateInvalid.class,
+                            invalid -> assertThat(invalid.detail()).isEqualTo("a data row's number is 2 or more"));
+        }
+
+        @Test
+        void GivenAStoredRejectedRowWithNoReason_WhenRebuilt_ThenStoredStateInvalid() {
+            assertThatThrownBy(() -> new RejectedRow(RowNumber.of(2), RowErrors.NONE))
+                    .isInstanceOfSatisfying(
+                            StoredStateInvalid.class,
+                            invalid -> assertThat(invalid.detail()).isEqualTo("a rejected row has a reason"));
         }
     }
 

@@ -7,6 +7,8 @@
  * A record that holds a position is personal data and prints redacted (NFR-19, ADR-106).
  */
 @NullMarked
+@NamedInterface("spi")
 package com.dispatchflow.planning.application.spi;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

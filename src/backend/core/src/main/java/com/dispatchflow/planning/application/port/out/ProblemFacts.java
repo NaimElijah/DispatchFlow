@@ -48,7 +48,7 @@ import java.util.Optional;
  *     to that route's vehicle, whatever their availability, because the optimizer requires a driver
  *     for every vehicle (ADR-105, ADR-112). An evaluation never refuses a problem for BR-20: the
  *     calling use case checks the roster itself, through the domain's {@code RouteStaffing} or
- *     {@code DriverStanding}
+ *     {@code NewDriver}
  * @param travel the travel model's settings, and the configured values every solve takes (FR-321,
  *     FR-322, FR-227, FR-21, FR-67, BR-120, FR-81, ADR-121)
  * @param matrix the base travel matrix over every distinct location of the orders and depots

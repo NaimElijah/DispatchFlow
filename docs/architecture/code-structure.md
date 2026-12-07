@@ -39,17 +39,17 @@ and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015 are amended.
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for the web app and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
-| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters` and `schemas` are workspace packages, and two placeholder folders have no `package.json` yet |
+| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas` and `api-client` are workspace packages, and one placeholder folder, `map-style`, has no `package.json` yet |
 | `src/research/` | Benchmarks, simulation and the order generator: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
-| `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
+| `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut (`just data`), #168's clip and #209's service area: changing it means re-running `just data` and committing the new `israel_tiles_sha256`; `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
-| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`) and `presentations/`; the placeholders are `guides/he/`, `guides/en/`, `research/usability/` and `architecture/generated/` |
+| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/`, `research/usability/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
 | `.github/` | The CI workflow, Dependabot configuration, and issue and pull request templates |
-| `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop |
+| `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
 | `.java-version`, `.python-version`, `.nvmrc` | Toolchain pins: Java 25, Python 3.14, Node 24 |
 | `LICENSE` | Proprietary, all rights reserved ([ADR-017](../ADRs/ADR-017-proprietary-licence.md)) |
@@ -58,8 +58,9 @@ Each component has its own manifest, and each except `core` (Maven) has a lockfi
 lockfile is the workspace's, `src/frontend/pnpm-lock.yaml`, which it shares with the packages. The
 one link at build time is `research`'s path dependency on `optimizer`, below.
 
-`src/backend`, `src/frontend`, each component, `contracts/` and `docs/` also hold a `CLAUDE.md` with
-the rules for that folder.
+`src/backend`, `src/frontend`, each component, `contracts/`, `contracts/client-api/`, `docs/`,
+`infra/` and `.github/` also hold a `CLAUDE.md` with the rules for that folder, and a few narrower
+folders hold one of their own.
 
 ## How the components depend on each other
 
@@ -79,9 +80,10 @@ build dependency that exists today.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares no operation yet, and
-  `contracts/optimization-api/v1` declares two: `GET /health/liveness` and `POST /v1/solve`.
-  `optimizer` serves only the first, and `core` has no client for the optimization API yet.
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares Planning's two operations,
+  `openPlan` and `requestSolve`, which `core` serves, and `contracts/optimization-api/v1` declares
+  two: `GET /health/liveness` and `POST /v1/solve`. `optimizer` serves only the first, and `core`
+  has no client for the optimization API yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -96,13 +98,18 @@ build dependency that exists today.
 src/backend/core/
   pom.xml, mvnw, mvnw.cmd, .mvn/   Maven and its wrapper
   CLAUDE.md                        the rules for this folder
-  Dockerfile, .dockerignore
+  Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so the build
+                                   sees contracts/client-api/v1 (ADR-160); the ignore file binds
+                                   this image only
   .env.example                     the database connection keys, app's, with no values
   src/main/java/com/dispatchflow/
-    DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` to the
-                                   next and refuses any other argument that isn't an option (ADR-146)
+    DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` or
+                                   `schema-draft` to its command and refuses any other argument
+                                   that isn't an option (ADR-146, ADR-162)
     MigrateCommand.java            the migrate step: the data source and Flyway alone, run as
                                    dispatchflow_owner before the core starts (ADR-145)
+    SchemaDraftCommand.java        `just core-schema-draft`: the data source and JPA alone, which
+                                   write the DDL draft and exit (ADR-126, ADR-162)
     DatabaseSessionGuard.java      refuses to start as a superuser, an owner, a member of any
                                    role, a login that switched role, or on a server whose
                                    lc_messages isn't C or POSIX (ADR-151, ADR-152)
@@ -126,25 +133,35 @@ src/backend/core/
       adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
                                    which Planning's and Reporting's optimizer adapters wrap
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
-                                   TraceIds, which makes a fresh trace ID, HandlerOrder, and
-                                   FilterOrder, the core's own filters' order; later
-                                   the code generated from client-api, at every build and never
-                                   committed, and @RequiresCapability; every module's controllers
-                                   and handlers use it (ADR-140)
+                                   TraceIds, which makes a fresh trace ID, HandlerOrder,
+                                   FilterOrder, the core's own filters' order, and ClientApi, the
+                                   base path /api/v1 and the generated package; api/ and model/
+                                   hold the code generated from client-api, which every build
+                                   writes into target/generated-sources/openapi and never commits
+                                   (ADR-160), beside a hand-written package-info each that names
+                                   it a Spring Modulith interface (ADR-166); @RequiresCapability
+                                   will join them; every module's controllers and handlers use it
+                                   (ADR-140)
+      adapter/in/schedule/         EventPublicationRetries, which resubmits each failed event
+                                   publication every minute, at most 5 times, and purges the
+                                   completed ones after 7 days (ADR-064, ADR-166)
       adapter/out/sse/             declared, empty: the registry of open event streams, which
                                    Planning's and Live Operations' sse adapters send through
                                    (ADR-140)
     access/                        a bounded context's module: domain/ (account, session,
-                                   companyprofile), events/, application/ (declared) and
-                                   adapter/ (below); at its root only package-info.java and
-                                   AccessConfiguration, the @Import list of its built use cases;
+                                   companyprofile), events/, application/ (declared, but for
+                                   AccountsService and SeedAccounts) and adapter/ (below); at
+                                   its root only package-info.java and AccessConfiguration, the
+                                   @Import list of its built use cases;
                                    every module's root holds the same, as <Module>Configuration
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
     orders/                        domain/ (flat), events/, application/ and adapter/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
-                                   adapter/, with plan/ under out/persistence/ for Plan
+                                   adapter/, with plan/ under out/persistence/ for Plan, and
+                                   PlanController in in/web/, the core's one controller of the
+                                   client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
                                    event
@@ -158,12 +175,17 @@ src/backend/core/
                                    or made fresh, in the MDC; hands an escaped exception to
                                    Tomcat's error dispatch; refuses with 400 a path Spring
                                    can't parse
+      LogScrubber.java             masks every JSON log member whose name is on its list or ends
+                                   in a personal stem, registered in META-INF/spring.factories
+                                   (ADR-164)
       CallWrapper.java             the handler adapter that runs every handler through CallRetry,
                                    and binds CurrentCall and CurrentActor around a call under
-                                   /api/v1
+                                   /api
+      AggregateRecords.java        the record a race's audit record names for each aggregate:
+                                   a closed table, which its test holds to every root (ADR-162)
       CallRetry.java               re-runs a call that lost a race, and audits the race it answers,
-                                   naming its caller; after a commit it audits nothing and answers
-                                   500
+                                   naming its caller and the record whose version moved; after a
+                                   commit it audits nothing and answers 500
       CommitWatch.java             marks a try committed, so it isn't re-run
       Race.java                    what a lost race answers: 412, 409 or a retry, then 503
       ContractErrorHandler.java    400, 404, 405, 406, 413 and 415, Spring MVC's other errors and
@@ -176,17 +198,26 @@ src/backend/core/
       UnexpectedErrorHandler.java  answers an unhandled exception with a 500 problem body
       ErrorEndpoint.java           the last resort: answers as a problem an error no handler
                                    answered, or that a servlet filter raised
+      ValueFreeException.java      stands in for an exception on a log line: every type and
+                                   stack frame of its chain, no message (ADR-170)
       WebCodes.java                the codes web answers of its own, 401 ACCESS_TOKEN_REFUSED
                                    among them
-      ServedJson.java              the served JSON converter refuses unknown and duplicate keys
+      ClientApiPaths.java          serves a class that implements a generated interface under
+                                   the literal prefix /api/v1, with no Spring API versioning
+                                   (ADR-160)
+      NoStoreFilter.java           Cache-Control: no-store, no-transform on every /api/ answer
+                                   (ADR-157, ADR-160)
+      ServedJson.java              the served JSON converter refuses unknown and duplicate keys,
+                                   and leaves absent values out
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
                                    test alone; StandInGuard, which refuses to boot with it
-                                   anywhere else; AccessInterceptor, which builds each /api/v1
-                                   call's Caller or answers 401, by throwing NotSignedIn, which
+                                   anywhere else; AccessInterceptor, which builds the Caller
+                                   of each call under /api/ or answers 401, by throwing
+                                   NotSignedIn, which
                                    NotSignedInHandler answers; AccessInterceptorRegistration puts
-                                   it in front of /api/v1; Caller, who makes a call: its
+                                   it in front of /api/**; Caller, who makes a call: its
                                    CallContext and, when signed in, its Actor; SignedInCaller, the
                                    request's principal; SeededAccounts, the shared list as the
                                    stand-in reads it
@@ -197,17 +228,21 @@ src/backend/core/
       package-info.java
   src/main/resources/
     application.properties         Flyway off: the core never migrates
-    application-schema-draft.properties  the profile `just core-schema-draft` runs
+    application-schema-draft.properties  the profile the schema-draft command runs under
     application-dev.properties     the dev profile: the seeded list's import and the loopback
                                    address; never Flyway, and no stand-in account (ADR-147)
     seeded-accounts.properties     the one shared list of seeded accounts, which dev and test
                                    import (ADR-133, ADR-147)
+    META-INF/spring.factories      registers LogScrubber, so no customizer setting can remove it
+                                   (ADR-164, ADR-165)
     db/migration/                  Flyway migrations: V1 creates the eight schemas, then one per
                                    module, V2 access, V3 audit, V4 fleet, V5 liveops, V6
                                    messaging, V7 orders, V8 planning and V9 reporting; V10 refuses
                                    a negative list position on every list table; V11 grants app
                                    what each adapter runs; V12 adds the audit purge and its
-                                   cutoff (data-model.md)
+                                   cutoff; V13 creates the events schema and Spring Modulith's
+                                   event publication table (data-model.md, ADR-166); V14 adds
+                                   orders.import_rejected_row (ADR-172)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -215,26 +250,38 @@ src/backend/core/
                                    the events and moves the version), so that a domain test
                                    reaches a saved state through commands; SaveEvents, the
                                    helper that in-memory fakes use to publish events as a save
-                                   does;
+                                   does; application/ holds FixedClock and SequentialIds, which the
+                                   use case tests share;
                                    adapter/out/persistence/ holds the shared adapter's tests and
-                                   the test-only entities Ledger and its child LedgerEntry
-    architecture/                  the domain purity, shape and package rules, the application
-                                   rules, the JPA mapping rules and the transaction rules
-                                   (ArchUnit), and the error-code,
-                                   event-name, refusal-test and application-refusal checks
+                                   the test-only entities Ledger and its child LedgerEntry, and
+                                   EventPublicationRegistryIT, the event registry beside JPA;
+                                   adapter/in/schedule/ holds the registry job's tests
+    architecture/                  the JPA mapping rules and the transaction rules (ArchUnit),
+                                   the error-code, event-name and refusal-test checks, and the
+                                   helpers the rule tests share (ADR-125):
+      application/                 the application rules, the application-refusal check, Spring
+                                   Modulith's verify() and its lists' check (ModularityTest),
+                                   and each module's one schema (ModuleSchemasIT)
+      domain/                      the domain purity, shape and package rules
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
                                    application rules, entity/ and mapping/ under alpha/domain/
-                                   and adapter/out/persistence/ for the mapping rules, and theta/
-                                   for the transaction rules
+                                   and adapter/out/persistence/ for the mapping rules (the
+                                   stored-form rules add a reader in each layer that may or may
+                                   not hold one), and theta/ for the transaction rules
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
-                                   for each aggregate or record, and the converters' tests
+                                   for each aggregate or record, and the converters' tests; and,
+                                   its own beyond those, application/ holds its use cases' tests
+                                   and the in-memory accounts they use, and adapter/in/job/ its
+                                   seed trigger's tests
     fleet/                         the same as access/
     orders/                        the same as access/
     planning/                      the same as access/; the Plan's is in
-                                   adapter/out/persistence/plan/
+                                   adapter/out/persistence/plan/; adapter/in/web/ holds
+                                   PlanControllerIT, and application/port/out/ the in-memory fakes
+                                   that OpenPlanTest and RequestSolveTest use
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
@@ -263,7 +310,8 @@ src/backend/core/
     DatabaseSessionGuardIT.java          each session the core refuses to start on, against PostgreSQL;
                                          DatabaseSessionGuardTest, the messages settings
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
-                                         Israel's zone set by its own main
+                                         Israel's zone set by its own main, a text console with
+                                         the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's
@@ -274,10 +322,15 @@ src/backend/core/
                                          test's own damage SQL runs on
     Transactions.java                    the ITs' shared transaction helper: it runs work in a
                                          transaction of its own, as a use case would, so a test
-                                         can hold two copies of an aggregate and prove a conflict
+                                         can hold two copies of an aggregate and prove a conflict,
+                                         or in one it rolls back, so a test can change a seeded
+                                         account and leave it as it was
     TestPersistenceConfiguration.java    what the persistence tests add: the test-only Flyway
                                          location, no archfixture in Hibernate's scan, the
-                                         Transactions bean, and a recorder of published events
+                                         Transactions bean, a recorder of published events,
+                                         which is a registry listener too, and the event
+                                         registry's test probe, its listener and a reader of its
+                                         rows (ADR-166)
   src/test/resources/
     application-test.properties    the test profile: the seeded list's import, the stand-in's
                                    account, the loopback address, Flyway in the JVM and the
@@ -287,6 +340,9 @@ src/backend/core/
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, and V0_2, app's grants on them (migration
                                    versions V0_* are reserved for tests)
+    postgres-test-initdb/          isolation-default.sql, which makes the test database default
+                                   to REPEATABLE READ, so the login's READ COMMITTED is what
+                                   holds (ADR-162)
 ```
 
 The shared kernel exists
@@ -308,16 +364,17 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals` and Planning's `OpenPlan` and `RequestSolve`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
-Audit's `AuditLogService`, the one wired use case, which appends through `AuditRecords`, and the
-`Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
+`RequestSolve`, each with its `Change`, and Access's `AccountsService` and `SeedAccounts`, with its
+`Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]); every list but
-`AuditConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
+`AuditConfiguration`'s, `PlanningConfiguration`'s and `AccessConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
 can refuse, holds its transactional `Change`, and it carries no transaction itself; nor does a
@@ -330,10 +387,12 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. There are 53 of them,
-51 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence adapters
-are the kernel's: `in/web`'s problem factory, `out/clock`'s `SystemClock` and `out/uuid`'s
-`UuidV7Generator`.
+in the package and which ports it implements, and it carries `@NullMarked`. 49 of them are still
+empty, 47 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence
+adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
+`out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, and Access's: `in/job`'s
+`SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -343,13 +402,15 @@ The names follow two rules:
   There is no `in/sse`: the stream's endpoint is app-wide, in `web.stream`, and the registry of open
   streams is the kernel's `shared/adapter/out/sse` ([ADR-140][ADR-140]).
 - An outbound adapter is `adapter/out/<name>`: named for the outside system or channel it talks to
-  (`osrm`, `govmap`, `sms`, `disk`), `persistence` for the module's own database, or for the
+  (`osrm`, `geocoding`, `sms`, `disk`), `persistence` for the module's own database, or for the
   technology it wraps when it calls nothing outside the process (`crypto`, `config`, `random`,
-  `resources`, `roaddata`).
+  `resources`, `roaddata`). Several systems behind one port are one adapter, named for its job,
+  with a subpackage per system: `geocoding/esri` and `geocoding/nominatim` ([ADR-173][ADR-173]).
 
 ADR-130 decision 4 and [ADR-131][ADR-131] decision 4 list each module's packages and the ports they
-implement, [ADR-133][ADR-133] adds Access's `in/job`, and ADR-140 adds the kernel's `in/web`, the code
-generated from `client-api`, and `out/sse`. Every module also has an `in/cli` for its
+implement, [ADR-133][ADR-133] adds Access's `in/job`, ADR-140 adds the kernel's `in/web`, the code
+generated from `client-api`, and `out/sse`, and [ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) the kernel's `in/schedule`,
+the event registry's job. Every module also has an `in/cli` for its
 part of the server steps that span the modules (ADR-131 decision 5). Adapters meet only through
 ports: no adapter uses another adapter of its module or an adapter of another module, no shared
 adapter uses anything outside the kernel, and only Planning's and Reporting's optimizer adapters use
@@ -387,7 +448,7 @@ are written to tech stack §4.
 [ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md)
 (Accepted, amended by [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) and [ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)) gives each module its own schema, accessed through JPA with the
 mapping on the domain classes. ADR-040's module packages and adapter layout are in the tree
-(ADR-130 declared them); Spring Modulith, which it also adopts, is not. ADR-041 and ADR-126 are, for every
+(ADR-130 declared them), and so is Spring Modulith, which it also adopts ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)). ADR-041 and ADR-126 are, for every
 module: their schemas, tables, mapped aggregates and persistence adapters exist, and so do the two
 database roles and the `migrate` step.
 [ADR-001](../ADRs/ADR-001-domain-driven-design-with-hexagonal-architecture.md)'s layout (one package
@@ -409,7 +470,12 @@ src/backend/optimizer/
                                    objective and the drop reasons read a problem through)
     application/                   declared, bodies not built (ADR-119): the Solver port, the
                                    registry, the requests and outcomes, and five use cases
-    adapters/inbound/http/app.py   create_app(): the FastAPI app, with GET /health/liveness
+    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
+                                   settings.py, the logging's settings; trace.py, each request's
+                                   trace ID and its one line (ADR-164)
+    adapters/inbound/logs.py       the JSON logs in the core's fields and the trace ID's binding,
+                                   importing no FastAPI or Pydantic code, so the worker can use
+                                   them too (ADR-165)
     adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
     adapters/outbound/solvers/     one package per solver, each declared, empty
       ortools/                     the OR-Tools adapter
@@ -418,7 +484,8 @@ src/backend/optimizer/
     adapters/outbound/clock/       declared, empty: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/test_app.py
+    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
+                                   lines.py and uvicorn_call.py
     test_dependency_boundary.py
 ```
 
@@ -477,7 +544,8 @@ A Vite project in the pnpm workspace ([ADR-143](../ADRs/ADR-143-the-web-app-shel
 ```text
 src/frontend/web/
   index.html             <html lang="en" dir="ltr">, until DocumentLanguage sets the chosen language
-  vite.config.ts         Vite and Vitest; ADR-069's policy on `vite preview`; the /api/ proxy
+  vite.config.ts         Vite and Vitest; ADR-069's policy on `vite preview`; the /api/ proxy;
+                         __APP_VERSION__, from package.json
   Dockerfile.dev         the dev server's image for compose.dev.yaml, built from src/frontend
   src/
     main.tsx             reads the language setting, then builds i18next, the query cache and the router
@@ -490,6 +558,7 @@ src/frontend/web/
     routeTree.ts         gathers every area's routes under the shell's layout route
     i18n.ts              createI18n, over @dispatchflow/i18n
     i18next.d.ts         types t() keys against the strings
+    appVersion.d.ts      types __APP_VERSION__, the release every call names
     DocumentLanguage.tsx keeps <html lang> and the direction in step with the language
     styles/theme.css     what Mantine would inject as <style>: the font and the hiddenFrom rules
     routes/              the shell: the root route, shellRoute and its layout, /, the not-found
@@ -502,10 +571,12 @@ src/frontend/web/
                          map/, the map's (#174, empty until then)
     lib/                 the code no layer owns: the language setting, the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
-                         answer reader of every call (coreCalls.ts), the one query cache
+                         answer reader of every call (coreCalls.ts), the one client of the core
+                         (coreClient.ts), the one query cache
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
-                         check, the tests of the lint rules, and the example form
+                         check, the tests of the lint rules and the linter they share (lintAs.ts),
+                         and the example form
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
@@ -529,28 +600,34 @@ root: the two `tsconfig` files extend `@dispatchflow/tsconfig`, and `eslint.conf
 An Expo project. `src/index.ts` registers `src/App.tsx`, which renders a heading. `app.json`
 and `assets/` hold the Expo configuration and icons. `osv-scanner.toml` lists the vulnerabilities
 the audit ignores, each with a reason and an expiry date. The minimatch and glob entries were
-accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md), and the zod and
-deepmerge entries in
+accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
+[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
+and [ADR-176](../ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
+and the zod entry in
 [ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).
 
-The two apps share no code. `src/frontend/packages/` holds seven folders. Five are workspace
+The two apps share no code. `src/frontend/packages/` holds seven folders. Six are workspace
 packages that only the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
 ESLint 10 flat configs), `tsconfig` (`@dispatchflow/tsconfig`, the `base`, `app` and `node`
 presets), `i18n` (`@dispatchflow/i18n`, the English and Hebrew strings as TypeScript, one
 namespace per area in `src/en/` and `src/he/`, with `common` for the shared components and
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
-building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)). Each ships its source, which the app
-compiles, and its `build` script is its type check. The other two, `api-client` and `map-style`, are
-placeholders: a folder is not a package until the ticket that first puts code in it adds its
+building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)) and `api-client`
+(`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
+patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
+[ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
+`api-client` generates its types before lint and test. The other one, `map-style`, is a
+placeholder: a folder is not a package until the ticket that first puts code in it adds its
 `package.json` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md),
-[ADR-130][ADR-130]). `contracts/client-api/v1` declares no operation yet, so neither app has an
-API client.
+[ADR-130][ADR-130]). `contracts/client-api/v1` declares two operations: `core` generates its
+interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
-(Accepted, not in the tree yet) generates code from the contracts on both sides.
+(Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
+from the tree, never committed, and the optimizer's is not yet.
 
 ## Where the tests live
 
@@ -575,7 +652,9 @@ yet.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
-See the [`justfile`](../../justfile).
+`just gen` generates the code built from the contracts, which is never committed: the core's
+interfaces and models, which every core build writes too, and the apps' client types, which
+`just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
 
 ## Dependency rules
 
@@ -590,12 +669,14 @@ These follow from
 - **In `optimizer`, every solver implements the one `Solver` port** and is chosen by name. The
   registry has no default, and a name it does not hold is rejected.
 - **PyVRP is never a dependency of `optimizer`.** Only `src/research` installs it.
-- **The frontends talk only to `core`.** The API client is generated and never edited.
+- **The frontends talk only to `core`,** through `@dispatchflow/api-client`. Its types in
+  `src/generated/` are generated and never edited or committed.
 
-Three sets of rules are checked automatically today:
+Four sets of rules are checked automatically today:
 - the PyVRP rule;
 - in `core`, the domain's purity rules, the shape rules, the package rules, the application
-  rules, the JPA mapping rules and the transaction rules;
+  rules, the JPA mapping rules, the transaction rules and Spring Modulith's module check
+  (`ModularityTest`);
 - in `optimizer`, the import-linter contracts in `pyproject.toml`: the domain imports no framework,
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,
@@ -605,9 +686,12 @@ Three sets of rules are checked automatically today:
   domain, ruff's `TID251` also bans `numpy.random`, `datetime64`, `timedelta64`, `numpy.load`,
   `fromfile`, `loadtxt` and `importlib.import_module`, and `PTH123`, `T20`, `S102` and `S307` ban
   `open()`, `print()`, `exec()` and `eval()`
-  ([ADR-113](../ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md)).
+  ([ADR-113](../ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md));
+- in the web app and its packages, the ESLint rules that [architecture.md](architecture.md) lists
+  with the tests that pin them: the folders' import direction, the one way to the server, the
+  types-only use of the generated file and the exhaustive `switch`.
 
-The purity rules are ArchUnit tests in `src/test/java/com/dispatchflow/architecture/`, over
+The purity rules are ArchUnit tests in `src/test/java/com/dispatchflow/architecture/domain/`, over
 `shared` and every module's `domain` and `events` packages
 ([domain layer design §3.9](domain_layer/domain_layer_design.md#39-purity)). The shape rules cover
 who may construct a restricted type, including that only a root's own class calls a root's
@@ -617,12 +701,12 @@ subpackages, `@NullMarked` on the kernel and on every domain and events package
 ([ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md)), and no package
 below a module's `api`, `spi` or `events` or below the kernel, except `shared.adapter.in.<x>` and `shared.adapter.out.<x>`
 ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md),
-widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a dependency on `shared.adapter`. The nine JPA mapping rules
+widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a dependency on `shared.adapter`. The eleven JPA mapping rules
 (`PersistenceRules`, [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md)) are
 separate. The rest are conventions that review enforces.
 
 The application rules are ArchUnit tests too, in `ApplicationRules`, numbered in
-[the Javadoc of its rule methods](../../src/backend/core/src/test/java/com/dispatchflow/architecture/ApplicationRules.java); rules 1 to 7 are
+[the Javadoc of its rule methods](../../src/backend/core/src/test/java/com/dispatchflow/architecture/application/ApplicationRules.java); rules 1 to 7 are
 [ADR-120](../ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)'s
 decision 10, with rule 4 extended and rule 8 added by [ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
 and rule 7 widened to every application package by [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md).
@@ -648,16 +732,26 @@ stand-in adapters may use its `StandInProfiles` and `@StandInOnly` without a cyc
 `web.security` uses no class
 directly in `web`. Rule 21, also ADR-147's, lets no handler take an `Actor` or a `CallContext`,
 alone, as a type argument or in an array, which Spring would build from the request's parameters.
+Rule 22, [ADR-140][ADR-140]'s decision 2, is the twin of rule 12 for the code generated from
+`client-api`: only `web` and the modules' `adapter.in.web` use its types, a class that implements a
+generated `<Tag>Api` lies in the `adapter.in.web` of the module its tag starts with, and every
+generated interface has exactly one implementation there, so an operation with no controller fails
+the build. Rule 23, [ADR-168][ADR-168]'s, applies rule 1's `spi` check to every class of a module,
+its adapters and root included: Spring Modulith's `"orders :: spi"` opens the whole package, so
+without it a Planning adapter could hold `StopProgress`, which only Liveops implements.
 
 Rule 16 is [ADR-142][ADR-142]'s: no request handler, a method of a `@Controller` or one annotated
 `@RequestMapping` or a variant, declares a streaming parameter (`InputStream`, `Reader`,
 `OutputStream`, `Writer`, or a servlet request or response), because the call wrapper re-invokes a
 handler with the arguments it already read.
 
-[Tech stack §2.2](tech_stack.md#22-enforcement) also plans Spring Modulith's `verify()` for the
-Alpha
-([ADR-040](../ADRs/ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md),
-Accepted).
+Spring Modulith's `verify()` runs in `ModularityTest`, as [tech stack §2.2](tech_stack.md#22-enforcement)
+and [ADR-040](../ADRs/ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) have
+it ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)): no cycle between the modules, the kernel and `web`, and no module using
+another's internals, from an adapter as much as from its application layer. Each module's
+`application.api`, `application.spi` and `events` are named interfaces, and each module's root
+lists the ones it may use; the same test derives those lists and names from `ApplicationRules`'
+graph and fails when they drift.
 
 [ADR-130]: ../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md
 [ADR-131]: ../ADRs/ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md
@@ -666,5 +760,7 @@ Accepted).
 [ADR-142]: ../ADRs/ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md
 [ADR-147]: ../ADRs/ADR-147-the-stand-in-condition-sits-in-the-root-package-and-a-refused-access-token-answers-one-code.md
 [ADR-148]: ../ADRs/ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md
+[ADR-168]: ../ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md
+[ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [NFR-10]: ../requirements/requirements.md#nfr-10
 [NFR-162]: ../requirements/requirements.md#nfr-162

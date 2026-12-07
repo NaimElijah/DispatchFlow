@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { reactVite } from '@dispatchflow/eslint-config'
+import { htmlSinks, reactVite, typeChecked } from '@dispatchflow/eslint-config'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 /** The modules directly under `src/` that assemble the app: nothing below them imports them. */
@@ -50,6 +50,51 @@ const toZod = {
     "Take z from @dispatchflow/schemas, which turns off Zod's run-time compiling before any schema is built (ADR-154).",
 }
 
+/**
+ * `fetchFromCore`, the fetch the one client sends through: a call made with it alone names no app
+ * and is checked against no type (ADR-082, ADR-161).
+ */
+const toFetchFromCore = {
+  regex: '(^|/)coreCalls(\\.[cm]?[jt]s)?$',
+  importNames: ['fetchFromCore'],
+  message:
+    "Call the core through lib/coreClient.ts's coreClient: fetchFromCore alone names no app and checks no type (ADR-161).",
+}
+
+/** The one client of the core, the one file that sends through `fetchFromCore`. */
+const CORE_CLIENT_FILE = 'src/lib/coreClient.ts'
+
+const SERVER_MESSAGE =
+  "Call the core through lib/coreClient.ts's coreClient, which @dispatchflow/api-client builds (ADR-161)."
+
+/**
+ * What the browser sends a request with, or loads a script from that can send one, but for
+ * `navigator.sendBeacon`, a method. What a lint can't see, such as `Reflect.get(window, 'fetch')`,
+ * a computed property or `import()`, is the Content Security Policy's to refuse (ADR-162).
+ */
+const SENDERS = [
+  'fetch',
+  'fetchLater',
+  'XMLHttpRequest',
+  'EventSource',
+  'WebSocket',
+  'WebTransport',
+  'RTCPeerConnection',
+  'Worker',
+  'SharedWorker',
+]
+
+/**
+ * A call of the one client whose path isn't the contract's, written out: one built from input,
+ * or cast from another string, can reach another operation under `/api/v1`, such as
+ * `/plans/../orders/1/cancel`, which the client's URL check can't tell from its own (ADR-162).
+ */
+const literalCorePath = {
+  selector: "CallExpression[callee.object.name='coreClient'][arguments.0.type!='Literal']",
+  message:
+    "Write a coreClient call's path as the contract's own string literal: a path built from input can reach another operation (ADR-162).",
+}
+
 const toTestCode = {
   regex: '(^|/)test(/|$)',
   message: 'Test code stays out of the app: only a test file imports src/test/ (ADR-144).',
@@ -86,6 +131,37 @@ function restrict(files, patterns, ignores = []) {
 export default defineConfig([
   globalIgnores(['dist']),
   reactVite,
+  typeChecked(import.meta.dirname),
+  // Only @dispatchflow/api-client talks to the server (TS §10, ADR-161): the app's one client sends
+  // through coreCalls.ts's fetchFromCore, and the tests call fetch to try MSW itself.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/coreCalls.ts', 'src/test/**', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...SENDERS.map((name) => ({ name, message: SERVER_MESSAGE })),
+      ],
+      // On any object, so window.fetch, globalThis.navigator.sendBeacon and a destructured fetch
+      // are refused too.
+      'no-restricted-properties': [
+        'error',
+        ...[...SENDERS, 'sendBeacon'].map((property) => ({ property, message: SERVER_MESSAGE })),
+      ],
+    },
+  },
+  // Every other file of the app, such as one in a folder that doesn't exist yet. Each block below
+  // replaces it for the files it names.
+  restrict(
+    ['src/**/*.{ts,tsx}'],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore],
+    ['src/test/**', CORE_CLIENT_FILE],
+  ),
+  // reactVite's HTML sinks stay: no-restricted-syntax takes one list, and this one replaces it.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...htmlSinks, literalCorePath] },
+  },
   ...FEATURES.map((feature) =>
     restrict(
       [`src/features/${feature}/**`],
@@ -94,22 +170,39 @@ export default defineConfig([
         toTestCode,
         toDayjs,
         toZod,
+        toFetchFromCore,
         toFolders(FEATURES.filter((other) => other !== feature)),
       ],
     ),
   ),
-  restrict(['src/routes/**'], [toAppModules, toTestCode, toDayjs, toZod, toFolders(['features'])]),
+  restrict(
+    ['src/routes/**'],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, toFolders(['features'])],
+  ),
   restrict(
     ['src/components/**'],
-    [toAppModules, toTestCode, toDayjs, toZod, toFolders(['features', 'routes'])],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, toFolders(['features', 'routes'])],
   ),
   restrict(
     ['src/lib/**'],
+    [
+      toAppModules,
+      toTestCode,
+      toDayjs,
+      toZod,
+      toFetchFromCore,
+      toFolders(['features', 'routes', 'components']),
+    ],
+    [CORE_CLIENT_FILE],
+  ),
+  // The one client sends through fetchFromCore.
+  restrict(
+    [CORE_CLIENT_FILE],
     [toAppModules, toTestCode, toDayjs, toZod, toFolders(['features', 'routes', 'components'])],
   ),
-  restrict(['src/*.{ts,tsx}'], [toDayjs, toZod], [DAYJS_LOCALE_FILE]),
+  restrict(['src/*.{ts,tsx}'], [toTestCode, toDayjs, toZod, toFetchFromCore], [DAYJS_LOCALE_FILE]),
   // The one file that may load Day.js still takes Zod only from @dispatchflow/schemas.
-  restrict([DAYJS_LOCALE_FILE], [toZod]),
+  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toFetchFromCore]),
   // The tests' own helpers, which no other block covers; the test files themselves stay free.
   restrict(['src/test/**'], [toDayjs, toZod]),
 ])

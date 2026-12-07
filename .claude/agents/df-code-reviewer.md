@@ -32,17 +32,15 @@ report findings.
    If the scope is unclear, ask instead of guessing.
 2. **Rules.** Read the rules that apply:
    - `.claude/CLAUDE.md`;
-   - the `CLAUDE.md` of every side or component the change touches;
-   - `contracts/CLAUDE.md`, if a contract changed;
-   - `docs/CLAUDE.md`, if anything under `docs/` changed.
+   - every `CLAUDE.md` in a folder that holds a changed file, or above it: a side's, a component's, and the nested ones such as `infra/`, `.github/`, `contracts/client-api/` and `src/frontend/web/src/features/`.
 3. **Context.** Read the ADRs the change relates to (`docs/ADRs/README.md` is the index), and the requirement IDs it cites (`docs/requirements/requirements.md`). Read the sections of the decided design it touches: [DL], [TS] and the ADRs. `docs/roadmap.md` has the milestones. Check new code against their rules, under the precedence rule in `.claude/CLAUDE.md` (Documentation). Flag a pull request that merges code governed by a Proposed ADR without saying which one, as a question for the author.
 
 ## What to check
 
 - **Correctness:** off-by-one, null and empty handling, wrong conditions, races, resource leaks, broken invariants.
 - **Error handling:** errors fail fast and loudly. Every catch handles, enriches or rethrows. Nothing is swallowed and nothing is caught broadly to silence it. Proper exception types are used, not sentinels.
-- **Layering in `core`** (ADR-001; the hexagon is [DL §13][DL-13]): each bounded context is one module. The package shape is in [TS §4][TS-4], [ADR-040], [ADR-118] and [ADR-125]: a package of more than 20 files splits wherever a group of 4 can move, a domain by aggregate, and each new package carries `@NullMarked`. The ArchUnit purity rules run in `just core-check` and must pass. Once adopted ([TS §2.2][TS-22]), Spring Modulith's `verify()` ([ADR-040], Accepted) must pass too.
-  - A module is reached only through its `api`, `spi` and `events` named interfaces ([DL §2.3][DL-23]).
+- **Layering in `core`** (ADR-001; the hexagon is [DL §13][DL-13]): each bounded context is one module. The package shape is in [TS §4][TS-4], [ADR-040], [ADR-118] and [ADR-125]: a package of more than 20 files splits wherever a group of 4 can move, a domain by aggregate, and each new package carries `@NullMarked`. The ArchUnit purity rules and Spring Modulith's `verify()` (`ModularityTest`, [ADR-166]) run in `just core-check` and must pass; a new contract package, or a kernel package a module needs, takes its `@NamedInterface`.
+  - A module is reached only through its `api`, `spi` and `events` named interfaces ([DL §2.3][DL-23]), and an `spi` interface only by the module its dashed arrow names, from any layer (`ApplicationRules` rule 23, [ADR-168]).
   - An upstream module never imports a downstream type: it owns a port that the downstream module implements ([DL §2.3][DL-23], rule 2).
   - `domain` obeys the six purity rules of [DL §3.9][DL-39].
   - Use cases are `service` classes. An interface in `api` exists only when another module calls the use case ([DL §13][DL-13]).
@@ -55,11 +53,11 @@ report findings.
     - a use case runs its own checks and its own `Change` through `Refusals.recordedBy`, never another use case or a step after the commit, and records itself, with `STALE_VERSION`, a conflict it answers without letting it leave; a new coded refusal of the application layer implements `ApplicationRefusal` (`ApplicationRefusalsTest` lists the rest); a `Change` joins rule 10's list only when no refusal leaves it once recorded (ADR-150);
     - every handler that answers a refusal takes the exception thrown and answers 500 when the refusal is only its cause, a module's own handler included (ADR-150 decision 6);
     - a new port that calls out of the process is added to `TransactionRules.OUTSIDE_CALL_PORTS`, and one that stores nothing to `STORELESS_PORTS`.
-  - Listeners have no transaction of their own (`@Async @TransactionalEventListener`, never `@ApplicationModuleListener`), and are idempotent ([ADR-064], [ADR-129]).
+  - Listeners have no transaction of their own (`@Async @TransactionalEventListener`, never `@ApplicationModuleListener`), and are idempotent ([ADR-064], [ADR-129]). Renaming an event class or changing a listener's `id` ships a migration that rewrites its incomplete rows in `events.event_publication`, and so does changing an event's serialized fields or constructor checks while rows may be waiting ([ADR-166], [ADR-168] decision 8).
   - An error that crosses `api` is an `api` type, since no domain object crosses a boundary ([DL §2.3][DL-23], rule 1). Inside a module, every refusal is a named error of the module's sealed type, with a stable code that the web adapter puts in the problem response ([DL §3.8][DL-38]).
   - Outbound adapters implement ports the inside declares, and an adapter reaches another only through a port ([TS §2.1][TS-21]).
   - No Lombok ([TS §6][TS-6]).
-- **Layering in the optimizer:** `domain` imports no `fastapi`, `pydantic`, `ortools`, `pyvrp` or `numba`, and `application` nothing from FastAPI, Starlette, Uvicorn, Pydantic, `pydantic_settings`, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing` or `subprocess`. Nothing in the product imports `pyvrp` (FR-286). Every solver implements the one `Solver` port (ADR-004; [ADR-044], Accepted, fixes it as `solve(problem, start, budget, seed)`, with `Problem` alone judging; `Problem` with `validate`, `cost` and `explain_drop` is in the tree, and the `Solver` port is declared, with no implementation; [ADR-120] makes `solve` return a `SearchResult`, which amends ADR-044).
+- **Layering in the optimizer:** `domain` imports no `fastapi`, `pydantic`, `ortools`, `pyvrp`, `numba`, `structlog` or `logging`, and `application` nothing from FastAPI, Starlette, Uvicorn, Pydantic, `pydantic_settings`, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing`, `subprocess`, `logging` or `structlog`. The solver worker and `adapters/inbound/logs.py` import no `adapters.inbound.http`, FastAPI, Starlette, Uvicorn, Pydantic or `pydantic_settings` (ADR-164). Nothing in the product imports `pyvrp` (FR-286). Every solver implements the one `Solver` port (ADR-004; [ADR-044], Accepted, fixes it as `solve(problem, start, budget, seed)`, with `Problem` alone judging; `Problem` with `validate`, `cost` and `explain_drop` is in the tree, and the `Solver` port is declared, with no implementation; [ADR-120] makes `solve` return a `SearchResult`, which amends ADR-044).
 - **Contracts (ADR-006):**
   - An API change updates `contracts/` in the same change.
   - The client API is served under `/api/v1`.
@@ -120,9 +118,10 @@ No praise, and no restating what the code does. End with:
 [ADR-118]: ../../docs/ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md
 [ADR-120]: ../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-125]: ../../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
+[ADR-166]: ../../docs/ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
+[ADR-168]: ../../docs/ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md
 [TS]: ../../docs/architecture/tech_stack.md
 [TS-21]: ../../docs/architecture/tech_stack.md#21-the-dependency-rule
-[TS-22]: ../../docs/architecture/tech_stack.md#22-enforcement
 [TS-4]: ../../docs/architecture/tech_stack.md#4-repository-layout
 [TS-6]: ../../docs/architecture/tech_stack.md#6-core-service-java
 [TS-62]: ../../docs/architecture/tech_stack.md#62-application-layer

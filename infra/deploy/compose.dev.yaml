@@ -1,5 +1,6 @@
 # The development stack on one laptop (ADR-042, as ADR-151 amends it): PostgreSQL, the one-shot
-# migrate step, the core, the optimizer and the web app's dev server, each with a health check.
+# migrate step, the core, the optimizer, the map's tiles and the web app's dev server, each with a
+# health check.
 #
 #   cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 #   just dev        # up --build --wait, print the addresses, then watch
@@ -8,11 +9,12 @@
 #
 # The watch is Compose Watch: an edit under the web app, the shared web packages or the optimizer's
 # src/ is copied into its container, where Vite and uvicorn reload it, and a changed lockfile or
-# manifest rebuilds that image. A change to the core, or to any Dockerfile, needs Ctrl+C and
-# `just dev` again, which builds. The web app is on http://localhost:5173, and proxies /api/ to the
-# core on its own origin (ADR-148). No sync sets initial_sync, which in this Compose can copy what
-# its ignore rules leave out, such as the host's node_modules: `just dev` builds first instead
-# (ADR-152).
+# manifest rebuilds that image. A change to the core, to the client API's contract in
+# contracts/client-api/v1/, or to any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
+# The web app is on http://localhost:5173, and proxies /api/ to the core on its own origin
+# (ADR-148), and /map/ to the tiles service, which serves what `just data` builds. No sync sets
+# initial_sync, which in this Compose can copy what its ignore rules leave out, such as the host's
+# node_modules: `just dev` builds first instead (ADR-152).
 #
 # Rules for every service here, those still to come included:
 # - Every published port binds 127.0.0.1, written as 127.0.0.1:<host port>:<container port>: the
@@ -32,12 +34,30 @@
 #   check_dev_stack.py with the services that may hold it. A key only the dev profile reads, such as
 #   DISPATCHFLOW_STANDIN_ACCOUNT, goes in infra/deploy/.env.example alone: any other profile refuses
 #   to start with it (ADR-147, ADR-152).
-# - A service built from our own images takes <<: *hardening. One whose data git ignores, such as
+# - Every service takes <<: *hardening and logging: *logging. One whose data git ignores, such as
 #   osrm's data/osrm/ or tiles' data/tiles/, joins under the `data` profile, which `just dev`
 #   starts and `just infra-check` doesn't, since CI has no such data (ADR-152). Since no live check
-#   starts it, it drops every capability, as *hardening does, and sets a numeric non-root `user:`
-#   outside the root group. `just infra-check` fails on a service none of whose profiles is
-#   `data`, and on a profiled service that misses any of these.
+#   starts it, it drops every capability, as *hardening does, and is written `user: "<uid>:<gid>"`,
+#   both numbers and neither of them 0, with any group_add a non-zero number too: Docker takes a
+#   bare uid's groups from the image's /etc/passwd and /etc/group, and gives one they lack the
+#   root group (#311). `just infra-check` fails on a service none of whose profiles is `data`, and
+#   on a profiled service that misses any of these.
+# - A step that prepares data, such as osrm's extract, runs in `just data` as tiles' does, through
+#   the justfile's data_container (#168). One the stack itself needs before a service starts is a
+#   service that service waits on with `service_completed_successfully`, as migrate is, written
+#   `user: "<uid>:<gid>"`, since no live check reads a step that has exited. Neither is a
+#   top-level `jobs:` entry or a `pre_start` init container, which no rule reads. A lifecycle hook
+#   or a Compose Watch exec names a numeric non-root `"<uid>:<gid>"` user, since one that names
+#   none runs as its container's, which a service may leave to its image, and never runs
+#   privileged.
+# - `just infra-check` fails on a key of the file, a service, a build or a volume that no rule
+#   reads, top-level `x-` extension fields aside, on a network beside Compose's default, on one
+#   named past the project or set by a service, on a network_mode but none, on a service that names
+#   no log driver or one past Docker's own files, on any line but a comment that names include or
+#   extends, on a bind mount, a build context or a watch path outside the repository, on a writable
+#   bind, on initial_sync, and on a user, group, power, image, log driver, namespace or mount set
+#   through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists with the rule
+#   that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image
@@ -46,8 +66,8 @@
 # - A service that publishes a port adds the line that prints its address to `just dev`, in the
 #   root justfile.
 #
-# Still to join: osrm (#168, 5000), tiles (#152, 8090) and wiremock (#165, 8089), from ADR-042's
-# table, and Mailpit with the first ticket that sends an email.
+# Still to join: osrm (#168, 5000) and wiremock (#165, 8089), from ADR-042's table, and Mailpit
+# with the first ticket that sends an email.
 
 name: dispatchflow
 
@@ -58,31 +78,38 @@ x-logging: &logging
     max-size: 10m
     max-file: "3"
 
-# The services built from our own images hold no Linux capability and can't gain one: each runs as
-# the non-root dispatchflow (ADR-019). postgres keeps the image's own capabilities, which its
-# entrypoint needs to hand its data folder to the postgres user, but gains none either.
+# Every service holds no Linux capability and can't gain one: those built from our own images run
+# as the non-root dispatchflow (ADR-019), tiles as nobody, and postgres as its image's postgres user
+# from the start (ADR-169).
 x-hardening: &hardening
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
 
-# The core's image, which both the migrate step and the core run. #161 moves the context to the
-# repository's root, so the build sees contracts/ (ADR-140 decision 2). That changes the context,
-# adds `dockerfile: src/backend/core/Dockerfile`, and moves the core's .dockerignore with it, as
-# Dockerfile.dockerignore beside the Dockerfile: the root has none, and without one the context would
-# carry infra/deploy/.env, every password in it.
+# The core's image, which both the migrate step and the core run. Its context is the repository's
+# root, so the build sees contracts/ (ADR-140 decision 2). Its ignore file is Dockerfile.dockerignore
+# beside the Dockerfile, which binds this image only: the root has none, and without one the context
+# would carry infra/deploy/.env, every password in it. `just infra-check` fails unless that file
+# starts with *, lets back in nothing that holds infra/deploy/.env, and has **/.env* after its last
+# ! pattern.
 x-core-image: &core-image
   build:
-    context: ../../src/backend/core
+    context: ../..
+    dockerfile: src/backend/core/Dockerfile
   image: dispatchflow-core:dev
   logging: *logging
   <<: *hardening
 
 services:
   postgres:
+    <<: *hardening
     # TestcontainersConfiguration's tag, so the tests and the stack run the same server.
     image: postgres:18.7
+    # The image's postgres user, 999 in group 999, from the start: started as root, its entrypoint
+    # drops only the server to that user, so its health check, and any exec, would still run as
+    # root (ADR-169). Its data folder is that user's, so it needs no root to hand it over.
+    user: "999:999"
     environment:
       POSTGRES_DB: dispatchflow
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in infra/deploy/.env}
@@ -108,8 +135,6 @@ services:
     ports:
       # A laptop that runs a PostgreSQL of its own on 5432 sets another host port in .env.
       - 127.0.0.1:${DISPATCHFLOW_POSTGRES_HOST_PORT:-5432}:5432
-    security_opt:
-      - no-new-privileges:true
     healthcheck:
       # Over TCP: while the init script runs, the image's temporary server listens on its socket
       # alone, so a socket check could pass before both roles exist and fail the migrate step.
@@ -127,9 +152,13 @@ services:
     logging: *logging
 
   # Applies the pending migrations as the owner, then exits; the core starts only after it succeeds
-  # (ADR-041, ADR-145). `migrate` must be the first argument (ADR-146 decision 1).
+  # (ADR-041, ADR-145). `migrate` must be the first argument (ADR-146 decision 1). It has exited
+  # before the live check reads any process, so its user and group are written out: uid 10001, the
+  # image's dispatchflow user, in gid 10001, which the image names no group for; nothing it reads
+  # is open to a group alone (ADR-167).
   migrate:
     <<: *core-image
+    user: "10001:10001"
     command: ["migrate"]
     restart: "no"
     environment:
@@ -152,7 +181,7 @@ services:
       SPRING_DATASOURCE_USERNAME: app
       SPRING_DATASOURCE_PASSWORD: ${DISPATCHFLOW_APP_PASSWORD:?set it in infra/deploy/.env}
       # The seeded account the stand-in session acts as, which the dev profile leaves unnamed
-      # (ADR-147): dispatcher, driver or admin.
+      # (ADR-147): dispatcher by default, or any other entry of seeded-accounts.properties.
       DISPATCHFLOW_STANDIN_ACCOUNT: ${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}
     ports:
       - 127.0.0.1:8080:8080
@@ -224,6 +253,39 @@ services:
           path: ../../src/backend/optimizer/pyproject.toml
     logging: *logging
 
+  tiles:
+    # The map's files from data/tiles/, which `just data` builds (#152): Caddy's file server answers
+    # the Range requests the PMTiles reader sends with 206. The web app's dev server proxies /map/
+    # here, so the browser loads them from the app's own origin (ADR-069). The image is the
+    # justfile's caddy_image, on its tag until January (ADR-047), whose shell the `just data` steps
+    # use; `just infra-check` fails until both copies match. Its data is git-ignored, so it starts
+    # only under the data profile, which `just infra-check` leaves out (ADR-152).
+    profiles:
+      - data
+    image: caddy:2.11.9-alpine
+    <<: *hardening
+    # nobody: the image runs as root otherwise, and port 8090 needs no privilege.
+    user: "65534:65534"
+    volumes:
+      - ./tiles/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../data/tiles:/srv:ro
+    ports:
+      - 127.0.0.1:8090:8090
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8090/healthz
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    logging: *logging
+
   web:
     <<: *hardening
     build:
@@ -232,6 +294,8 @@ services:
     environment:
       # vite.config.ts proxies /api/ here, keeping the browser's Host and Sec-Fetch-Site (ADR-148).
       DISPATCHFLOW_CORE_URL: http://core:8080
+      # vite.config.ts proxies /map/ here.
+      DISPATCHFLOW_TILES_URL: http://tiles:8090
     init: true
     ports:
       - 127.0.0.1:5173:5173

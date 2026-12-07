@@ -3,35 +3,45 @@ package com.dispatchflow.access.application.api;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.application.NotFound;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Access's answer on whether accounts may drive (DL §2.2): Fleet asks before it registers,
- * rosters or assigns a driver, and Planning before it hands a route over or publishes (FR-06,
- * FR-54, FR-302, BR-20).
- *
- * <p>To Be Implemented.
+ * rosters or assigns a driver, and turns the answer into its {@code ActiveState}; Planning asks
+ * before it publishes a plan or accepts a proposal, for BR-20's Driver role in its {@code
+ * RouteStaffing} and {@code VehicleAsSolved} (FR-06, FR-54, BR-20, BR-64). A hand-over reads it
+ * through Fleet's {@code AssignabilityFact} instead (FR-302, ADR-062). It also lists the accounts
+ * that may drive, which Fleet's driver form picks from (FR-06).
  */
 public interface Accounts {
 
     /**
-     * One account's standing now.
-     *
-     * <p>To Be Implemented.
+     * Whether one account is an active driver now: the account is active and holds the Driver
+     * role.
      *
      * @param account the account
-     * @return its standing
+     * @return {@code true} when the account is active and holds the Driver role
      * @throws NotFound when no account has the ID
      */
-    AccountStanding standingOf(AccountId account);
+    boolean isActiveDriver(AccountId account);
 
     /**
-     * Several accounts' standings now, in one read.
+     * Which of several accounts are active drivers now, in one read.
      *
-     * <p>To Be Implemented.
-     *
-     * @param accounts the accounts, each once
-     * @return one standing per account, in the order asked
-     * @throws NotFound when any of the IDs names no account
+     * @param accounts the accounts asked about; an ID asked twice is answered once
+     * @return the asked accounts that are active and hold the Driver role, unmodifiable and in no
+     *     particular order; empty when none is asked or none is an active driver
+     * @throws NotFound naming the first ID asked that no account has
      */
-    List<AccountStanding> standingsOf(List<AccountId> accounts);
+    Set<AccountId> activeDriversAmong(List<AccountId> accounts);
+
+    /**
+     * Every account that is active and holds the Driver role now, which Fleet's driver form picks
+     * the account of a new driver from (FR-06). Access doesn't know Fleet's driver records, so the
+     * accounts already keying one are among them, and Fleet leaves those out.
+     *
+     * @return the accounts, in the order of their addresses' characters ({@link
+     *     String#compareTo}), so the order is the same in every database; empty when none
+     */
+    List<DriverAccount> activeDriverAccounts();
 }

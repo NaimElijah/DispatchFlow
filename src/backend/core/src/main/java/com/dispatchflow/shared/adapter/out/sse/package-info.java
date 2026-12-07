@@ -9,6 +9,8 @@
  * recipients of an event, through Access's {@code api}, before it sends (ADR-140).
  */
 @NullMarked
+@NamedInterface("adapter.out.sse")
 package com.dispatchflow.shared.adapter.out.sse;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

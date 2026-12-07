@@ -9,9 +9,12 @@ import jakarta.persistence.MappedSuperclass;
 import org.junit.jupiter.api.Test;
 
 /**
- * The JPA mapping rules of ADR-126, checked against the production classes. The guard below fails if
- * the kernel's {@code AggregateRoot} and embeddable values, or a module's entity root, stop being
- * picked, which would let the rules pass on nothing mapped.
+ * The JPA mapping rules of ADR-126, and ADR-178's two rules that keep each stored form inside its
+ * module and closed to every builder and writer but its aggregate, checked against the production
+ * classes. Two guards keep the rules from passing on nothing. One fails if the kernel's {@code
+ * AggregateRoot} and embeddable values, or a module's entity root, stop being picked as mapped
+ * types. The other fails if a module's stored forms stop being picked as stored forms, or a record
+ * or an adapter's own embeddable starts to be.
  */
 class PersistenceTest {
 
@@ -75,5 +78,35 @@ class PersistenceTest {
     @Test
     void GivenTheProductionClasses_WhenEntitiesAreChecked_ThenEachLivesInItsModulesSchema() {
         PersistenceRules.everyEntityLivesInItsModulesSchema(ROOT).check(ProductionClasses.ALL);
+    }
+
+    @Test
+    void
+            GivenTheProductionClasses_WhenStoredFormsArePicked_ThenEachModulesStoredFormIsAndNoRecordOrAdapterEmbeddableIs() {
+        assertThat(ProductionClasses.ALL.stream()
+                        .filter(type -> PersistenceRules.isStoredForm(ROOT, type))
+                        .map(JavaClass::getName))
+                .contains(
+                        "com.dispatchflow.planning.domain.plan.StoredDroppedOrder",
+                        "com.dispatchflow.planning.domain.plan.ReoptimizationProposal$StoredChangedOrder",
+                        "com.dispatchflow.fleet.domain.roster.StoredRosterEntry",
+                        "com.dispatchflow.liveops.domain.delivery.StoredOutcome",
+                        "com.dispatchflow.orders.domain.StoredPreviewRow",
+                        "com.dispatchflow.reporting.domain.baseline.Baseline$StoredPlannedOrder")
+                .doesNotContain(
+                        "com.dispatchflow.planning.domain.drop.ExcludedVehicle",
+                        "com.dispatchflow.shared.DaySeconds",
+                        "com.dispatchflow.planning.adapter.out.persistence.plan.StoredRevisionRoute",
+                        "com.dispatchflow.planning.adapter.out.persistence.plan.StoredRevisionStop");
+    }
+
+    @Test
+    void GivenTheProductionClasses_WhenStoredFormsAreChecked_ThenEachStaysInsideItsModule() {
+        PersistenceRules.storedFormsStayInsideTheirModule(ROOT).check(ProductionClasses.ALL);
+    }
+
+    @Test
+    void GivenTheProductionClasses_WhenStoredFormsMembersAreChecked_ThenNoneOpensAWayToBuildOrChangeOne() {
+        PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(ROOT).check(ProductionClasses.ALL);
     }
 }

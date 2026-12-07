@@ -9,7 +9,8 @@ versioned, loaded and saved, and how the stored state is tested is in [ADR-126][
 file does not restate them. Where this file and a migration differ, the migration wins.
 
 Every module has tables: `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning`
-and `reporting`, 72 in all.
+and `reporting`, 73 in all. A ninth schema, `events`, holds the one table that belongs to no module,
+Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 ## Conventions
 
@@ -17,7 +18,7 @@ and `reporting`, 72 in all.
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9):
+([ADR-127][ADR-127], decision 9), and `V14` later adds one more to `orders`:
 
 | Version | File | Module |
 |---|---|---|
@@ -32,9 +33,13 @@ named after its package. Each module then adds its tables in one migration of it
 | `V10` | `V10__list_positions_start_at_0.sql` | every module's list tables |
 | `V11` | `V11__app_role_grants.sql` | what `app` may do on every module's tables |
 | `V12` | `V12__audit_purge.sql` | `audit`: the purge function and its cutoff |
+| `V13` | `V13__event_publication.sql` | `events`: the schema and Spring Modulith's event publication table |
+| `V14` | `V14__import_rejected_rows.sql` | `orders`: a confirmed import's rejected rows |
 
-Every number from `V1` to `V12` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V14` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
+`ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
+PostgreSQL's own, the fixture's and `events` belongs to no module.
 
 - **Grants.** Flyway runs as `dispatchflow_owner`, which owns every schema and table, and the core
   connects as `app`, which owns none ([ADR-041][ADR-041], [ADR-145][ADR-145]). `V11` grants `app`
@@ -42,8 +47,9 @@ is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which
   `INSERT`, `UPDATE` and `DELETE` where rows change and go, no `DELETE` where none is ever deleted,
   no `UPDATE` where rows are only added and removed, `SELECT` and `INSERT` where they are appended
   once, `SELECT` and `INSERT` on the audit trail's two tables, and `INSERT` alone on a published
-  plan's revisions. Each later migration grants on the tables it creates ([ADR-127][ADR-127],
-  decision 8), and `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its
+  plan's revisions. Each later migration grants on the schemas and tables it creates
+  ([ADR-127][ADR-127], decision 8), as `V13` does on `events` and `V14` does on `orders.import_rejected_row`
+  (`SELECT` and `INSERT`), and `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its
   rows, on a function open to every role, on a function `app` may execute other than the audit
   purge, and on a schema `app` may create in ([ADR-146][ADR-146], [ADR-149][ADR-149]).
 - **`ddl-auto=validate`.** At startup Hibernate checks every mapping against the migrated schema and
@@ -122,14 +128,27 @@ Every table is one of four kinds, and its kind decides its key.
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
-  `FOR UPDATE SKIP LOCKED`.
+  `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
+  waited only under READ COMMITTED, so every connection pins that level in its login options,
+  which no role's or database's setting overrides. A read-only transaction, which takes no row or
+  advisory lock, may ask for REPEATABLE READ instead, and a view's does; Spring, or Hikari where
+  Spring could not, sets the level back after it ([ADR-178][ADR-178], [ADR-179][ADR-179]). A
+  transaction takes its advisory lock before any row lock of the records it guards, so it never
+  deadlocks over an advisory lock. One that takes two keys takes them in one fixed order, by key
+  text; none does yet ([ADR-162][ADR-162]).
 
 ### Choices worth knowing
 
 - **An import row's errors are JSON text.** `orders.import_row.errors` holds a list of `DomainError`
   records through `RowErrorsConverter`, which admits only records under `com.dispatchflow`
   ([ADR-127][ADR-127], decision 7). It is the only JSON in the schemas, and an unreadable row's
-  `field_errors` column uses the same converter. Every other value is relational.
+  `field_errors` column and a confirmed import's `import_rejected_row.errors` use the same
+  converter. Every other value is relational. Because `import_rejected_row` is never deleted,
+  renaming or moving an error record an import can raise, its enclosing interface or one of its
+  components, kernel records included, needs a migration that rewrites `import_rejected_row.errors`
+  too, for as long as the table exists ([ADR-172][ADR-172]).
+  `RowErrorsConverterTest.GivenTheStoredFormOfAnErrorAnImportKeeps_WhenRead_ThenItIsThatError`
+  pins the stored form of every such error and fails the build until the migration is written.
 - **A session's contact times are a set.** `access.session_contact` is keyed by the session and the
   instant, with no position, so a contact is one inserted row and a drop deletes only the old ones
   ([ADR-127][ADR-127], decision 10).
@@ -482,7 +501,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7)
+### `orders` (V7, V14)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -493,6 +512,7 @@ names its customer by ID only.
 erDiagram
     customer ||--o{ customer_address_flag : "is flagged"
     import_batch ||--o{ import_row : "previews"
+    import_batch ||--o{ import_rejected_row : "keeps once confirmed"
     customer {
         uuid id PK
         text normalized_address "stored beside address"
@@ -509,6 +529,11 @@ erDiagram
         text kind
         text errors "JSON text"
     }
+    import_rejected_row {
+        integer position
+        integer row_number
+        text errors "JSON text"
+    }
 ```
 
 | Table | Holds | Key |
@@ -518,6 +543,7 @@ erDiagram
 | `customer_order` | An order: customer, date, window, weight, volume, service time, priority, recipient and access details, attempt, state. `order` is reserved in PostgreSQL | `id` |
 | `import_batch` | An uploaded file: its hash, encoding (`UTF_8` or `WINDOWS_1255`), preview time, state | `id` |
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
+| `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
   the others have one. `customer_location_point_whole` has latitude and longitude both null or both
@@ -538,6 +564,13 @@ erDiagram
   volume, priority and leave-at-door flag. `import_row_unreadable_has_no_line`: an `UNREADABLE` row
   has none of the line's 18 columns, and it has `field_errors`
   (`import_row_unreadable_has_field_errors`).
+- **A rejected row's number.** `import_rejected_row_number_after_header`: `row_number >= 2`, the
+  header being row 1 and a data row 2 or more (FR-412). `import_rejected_row_not_negative`:
+  `position` is 0 or more, as `V10` makes every list's. The table holds no personal value, only
+  IDs, dates and codes (an `AmbiguousAddress` holds customer IDs), as the event publication table
+  holds. A customer ID stops pointing to anyone once the customer is anonymized (NFR-260), so a
+  confirmed batch keeps the table while it keeps none of `import_row`'s contents (FR-414, FR-417,
+  [ADR-172][ADR-172]).
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
   (`customer_order_uncancelled_by_date`), the hourly sweep of open previews
@@ -749,6 +782,33 @@ it store the baseline. A refusal has a cause, and only a refusal does
   `SHIFT_RAN_OUT`, and `baseline_outcome_refusal_cause_known` lists `SOLVER_FAILED`,
   `NO_SOLUTION_WITHIN_BUDGET` and `VALIDATOR_REJECTED`.
 
+### `events` (V13)
+
+Spring Modulith's JDBC event publication registry ([ADR-064][ADR-064], [ADR-166][ADR-166]). Each
+event a change publishes is stored here in the change's own transaction, once for every listener
+bound to the commit, and stays incomplete until that listener returns. It belongs to no module, so
+it has a schema of its own, which `spring.modulith.events.jdbc.schema` names.
+
+| Table | Holds | Key |
+|---|---|---|
+| `event_publication` | One publication: the listener's ID, the event's type and its JSON, when it was published and completed, its state (`PUBLISHED`, `PROCESSING`, `COMPLETED`, `FAILED` or `RESUBMITTED`), its attempts, and when it was last resubmitted | An `id` Spring Modulith draws |
+
+- **Modulith's schema, not ours.** The columns and indexes copy Modulith 2.1.3's V2 PostgreSQL
+  schema, so they follow its conventions: `status` and `completion_attempts` may be null, nothing
+  checks `status`'s values, and there is no `version`. Modulith's own schema initialization is off,
+  so `V13` is the table's only source.
+- `event_publication_event_type_ours`, the one constraint beyond Modulith's schema: `event_type`
+  names one of the core's classes, since the registry deserializes a stored event into it.
+- A hash index on `serialized_event` serves completing a publication by its event, and one on
+  `completion_date` the purge.
+- `app` may read, insert, update and delete it (`V13`): the registry writes each state change, and
+  the kernel's `EventPublicationRetries` deletes the completed publications older than 7 days. It
+  resubmits each failed one every minute, at most 5 times; at startup Modulith delivers every
+  incomplete one again but one left mid-resubmission.
+- Every event the core publishes today is a `DomainEvent`, whose fields `DomainShapeRules` holds to
+  IDs, kernel values that aren't personal, enums, instants and numbers ([ADR-064][ADR-064]), so the
+  table holds no personal data.
+
 ## Where the stored state is tested
 
 Each module has integration tests against the PostgreSQL container, in its `adapter/out/persistence`
@@ -771,12 +831,14 @@ load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decisio
 | `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`) |
 | `reporting` | `BaselinePersistenceIT` |
 | `shared` (the kernel's adapter) | `VersionedSaveIT` (the save helper, the kernel's values and instantiators), `ListPositionsIT` (every list table refuses a negative position, [ADR-128][ADR-128], decision 4) |
+| `events` | `EventPublicationRegistryIT` (a publication commits and rolls back with a JPA change, the table comes from `V13` and matches Modulith's bundled schema, and an event type outside the core is refused), `EventPublicationRetriesIT` (the kernel job's resubmissions, their limit, a full batch of capped publications starving none, and the purge, in `shared/adapter/in/schedule`) |
 
 The test helpers they share are in [code-structure.md](code-structure.md#srcbackendcore).
 
 [ADR-041]: ../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md
 [ADR-057]: ../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
 [ADR-061]: ../ADRs/ADR-061-capacity-is-weight-and-volume.md
+[ADR-064]: ../ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
 [ADR-075]: ../ADRs/ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md
 [ADR-088]: ../ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-108]: ../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
@@ -791,3 +853,8 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-145]: ../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
 [ADR-146]: ../ADRs/ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md
 [ADR-149]: ../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md
+[ADR-162]: ../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md
+[ADR-166]: ../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
+[ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
+[ADR-178]: ../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md
+[ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md

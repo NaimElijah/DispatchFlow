@@ -17,17 +17,18 @@ import java.util.Optional;
  *     driver's weekly shifts give no shift, so a fill adds no entry for them but still gives the
  *     default vehicle to an entry a dispatcher made
  * @param vehicle the driver's default vehicle
- * @param standing Access's answer on the account combined with the driver record's state (ADR-062):
- *     a fill skips a driver who is not {@link Standing#ACTIVE}
+ * @param driverActiveState Access's answer on the account combined with the driver record's state
+ *     (ADR-062): a fill skips a driver who is not {@link ActiveState#ACTIVE}
  */
-public record RosterDefault(AccountId driver, Optional<ShiftHours> hours, VehicleId vehicle, Standing standing) {
+public record RosterDefault(
+        AccountId driver, Optional<ShiftHours> hours, VehicleId vehicle, ActiveState driverActiveState) {
 
     /** Checks every field is present. */
     public RosterDefault {
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(hours, "hours");
         Objects.requireNonNull(vehicle, "vehicle");
-        Objects.requireNonNull(standing, "standing");
+        Objects.requireNonNull(driverActiveState, "driverActiveState");
     }
 
     /**
@@ -36,11 +37,12 @@ public record RosterDefault(AccountId driver, Optional<ShiftHours> hours, Vehicl
      * @param driver the driver
      * @param hours the shift hours the date gets
      * @param vehicle the driver's default vehicle
-     * @param standing whether the driver may be rostered
+     * @param driverActiveState whether the driver may be rostered
      * @return the default
      */
-    public static RosterDefault working(AccountId driver, ShiftHours hours, VehicleId vehicle, Standing standing) {
-        return new RosterDefault(driver, Optional.of(hours), vehicle, standing);
+    public static RosterDefault working(
+            AccountId driver, ShiftHours hours, VehicleId vehicle, ActiveState driverActiveState) {
+        return new RosterDefault(driver, Optional.of(hours), vehicle, driverActiveState);
     }
 
     /**
@@ -48,10 +50,10 @@ public record RosterDefault(AccountId driver, Optional<ShiftHours> hours, Vehicl
      *
      * @param driver the driver
      * @param vehicle the driver's default vehicle
-     * @param standing whether the driver may be rostered
+     * @param driverActiveState whether the driver may be rostered
      * @return the default
      */
-    public static RosterDefault dayOff(AccountId driver, VehicleId vehicle, Standing standing) {
-        return new RosterDefault(driver, Optional.empty(), vehicle, standing);
+    public static RosterDefault dayOff(AccountId driver, VehicleId vehicle, ActiveState driverActiveState) {
+        return new RosterDefault(driver, Optional.empty(), vehicle, driverActiveState);
     }
 }

@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
@@ -128,7 +127,8 @@ public final class CapturedLogs implements BeforeEachCallback, AfterEachCallback
 
     /**
      * Every text an event carries: its message, its key-value pairs, its MDC, and its throwable's
-     * class names and messages with their causes', for a test that a value reaches none of them.
+     * class names and messages with their causes' and their suppressed exceptions', for a test that
+     * a value reaches none of them.
      *
      * @param event the event
      * @return the texts
@@ -138,14 +138,19 @@ public final class CapturedLogs implements BeforeEachCallback, AfterEachCallback
         texts.add(event.getFormattedMessage());
         keyValues(event).forEach((key, value) -> texts.add(key + "=" + value));
         event.getMDCPropertyMap().forEach((key, value) -> texts.add(key + "=" + value));
-        for (IThrowableProxy thrown = event.getThrowableProxy(); thrown != null; thrown = thrown.getCause()) {
-            texts.add(thrown.getClassName());
-            texts.add(Objects.toString(thrown.getMessage()));
-            Stream.of(thrown.getSuppressed())
-                    .map(suppressed -> Objects.toString(suppressed.getMessage()))
-                    .forEach(texts::add);
-        }
+        addTextsOf(event.getThrowableProxy(), texts);
         return texts;
+    }
+
+    /** A throwable's class names and messages, down its causes and into its suppressed ones. */
+    private static void addTextsOf(@Nullable IThrowableProxy thrown, List<String> texts) {
+        for (IThrowableProxy level = thrown; level != null; level = level.getCause()) {
+            texts.add(level.getClassName());
+            texts.add(Objects.toString(level.getMessage()));
+            for (IThrowableProxy suppressed : level.getSuppressed()) {
+                addTextsOf(suppressed, texts);
+            }
+        }
     }
 
     /**

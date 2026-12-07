@@ -61,8 +61,8 @@ import java.time.Instant;
  *
  * <p>A daily request's vehicles are those rostered to an available driver, active and not marked
  * unavailable, because the optimizer requires a driver for every daily vehicle (ADR-105). It relies
- * on Fleet's {@code FleetFacts.rosterOn} keeping only drivers whose standing is active (ADR-062),
- * so it checks no standing itself. An evaluation's vehicles are every vehicle its layout routes,
+ * on Fleet's {@code FleetFacts.rosterOn} keeping only drivers who are active (ADR-062), so it
+ * doesn't check that itself. An evaluation's vehicles are every vehicle its layout routes,
  * each rostered to the layout's driver for that route, whatever the vehicle's state and the
  * driver's availability, because the optimizer requires a driver for every vehicle. So an
  * evaluation never refuses a problem for BR-20: the calling use case checks the roster itself (see
@@ -161,8 +161,8 @@ public final class SolveRequestAssembler {
      * roster has none to send. A solve or a hand-over never leaves one, but a later roster change
      * can, and so can a driver who retired or lost the Driver role since, whom {@code
      * FleetFacts.rosterOn} leaves out. The evaluation reads the driver's shift through {@code
-     * FleetFacts.driverOn}, which reports the standing; solve jobs decide what it sends for a
-     * driver with no shift.
+     * FleetFacts.driverOn}, which reports the driver's status; solve jobs decide what it sends for
+     * a driver with no shift.
      *
      * <p>To Be Implemented.
      *

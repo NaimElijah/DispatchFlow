@@ -6,6 +6,8 @@
  * <p>Its types use only kernel types, JDK types and their own records (DL §2.3 rule 1).
  */
 @NullMarked
+@NamedInterface("spi")
 package com.dispatchflow.fleet.application.spi;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

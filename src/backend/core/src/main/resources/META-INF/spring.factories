@@ -1,0 +1,4 @@
+# Registered here, not as logging.structured.json.customizer, so that no customizer setting can
+# remove it: a variable or an option naming that property replaces its value, and would drop the
+# scrubber (ADR-164, ADR-165, NFR-19).
+org.springframework.boot.logging.structured.StructuredLoggingJsonMembersCustomizer=com.dispatchflow.web.LogScrubber

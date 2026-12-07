@@ -1,5 +1,6 @@
 package com.dispatchflow;
 
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -21,6 +22,14 @@ public final class DatabaseRoles {
 
     /** The role the core connects as, which owns nothing. */
     public static final String APP = "app";
+
+    /**
+     * The eight module schemas, which {@code V1} creates and the owner owns (ADR-041), and on which
+     * the role tests try {@value #APP}'s privileges one by one. {@code ModuleSchemasIT} holds this
+     * list to the module graph, so a new module can't join the graph without joining it too.
+     */
+    public static final List<String> MODULE_SCHEMAS =
+            List.of("access", "audit", "fleet", "liveops", "messaging", "orders", "planning", "reporting");
 
     private static final String INIT_FOLDER = "postgres-initdb";
     private static final String CONTAINER_INIT_FOLDER = "/docker-entrypoint-initdb.d";

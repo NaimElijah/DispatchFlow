@@ -13,14 +13,15 @@ import java.util.Objects;
 public sealed interface PlacementFact {
 
     /**
-     * Whether the plan holding the order still counts for its status (DL §9.6), and whether its
-     * routes are the drivers' yet. Customers &amp; Orders maps both {@link #UNPUBLISHED} and {@link
-     * #PUBLISHED} to its domain's in-force standing, and tells a dispatcher who changes an order on
-     * a {@link #PUBLISHED} plan so at once (FR-396).
+     * Whether the plan holding the order still counts for the order's status (DL §9.6), and whether
+     * its routes are the drivers' yet. Customers &amp; Orders maps both {@link #UNPUBLISHED} and
+     * {@link #PUBLISHED} to its domain's {@code Placement.PlanStatus.IN_FORCE}, and tells a
+     * dispatcher who changes an order on a {@link #PUBLISHED} plan so at once (FR-396). It is not
+     * Planning's {@code Plan.Status}: {@link #PUBLISHED} also covers a completed plan.
      *
      * <p>To Be Implemented.
      */
-    enum PlanStanding {
+    enum PlanStatus {
         /** A plan in force that is draft, solving or ready. */
         UNPUBLISHED,
         /** A plan in force that is published or completed: its routes are the drivers'. */
@@ -44,14 +45,14 @@ public sealed interface PlacementFact {
      * <p>To Be Implemented.
      *
      * @param attempt the attempt the route serves
-     * @param standing the plan's standing
+     * @param planStatus the plan's status
      */
-    record Planned(Attempt attempt, PlanStanding standing) implements PlacementFact {
+    record Planned(Attempt attempt, PlanStatus planStatus) implements PlacementFact {
 
         /** Checks both parts are present. */
         public Planned {
             Objects.requireNonNull(attempt, "attempt");
-            Objects.requireNonNull(standing, "standing");
+            Objects.requireNonNull(planStatus, "planStatus");
         }
     }
 
@@ -61,14 +62,14 @@ public sealed interface PlacementFact {
      * <p>To Be Implemented.
      *
      * @param attempt the attempt dropped
-     * @param standing the plan's standing
+     * @param planStatus the plan's status
      */
-    record Dropped(Attempt attempt, PlanStanding standing) implements PlacementFact {
+    record Dropped(Attempt attempt, PlanStatus planStatus) implements PlacementFact {
 
         /** Checks both parts are present. */
         public Dropped {
             Objects.requireNonNull(attempt, "attempt");
-            Objects.requireNonNull(standing, "standing");
+            Objects.requireNonNull(planStatus, "planStatus");
         }
     }
 }

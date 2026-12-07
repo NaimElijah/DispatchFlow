@@ -11,6 +11,7 @@ import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -55,7 +56,7 @@ public class ComputeBaselineChange {
      * @throws NotFound when Planning's view has no published plan with the event's ID, which only a
      *     bug causes
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BaselineRequest requestFor(PlanPublished event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }

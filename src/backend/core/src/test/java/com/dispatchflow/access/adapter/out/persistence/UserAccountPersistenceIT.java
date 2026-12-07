@@ -8,6 +8,7 @@ import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
 import com.dispatchflow.Transactions;
+import com.dispatchflow.access.application.port.out.AccountAddress;
 import com.dispatchflow.access.application.port.out.AdminNotice;
 import com.dispatchflow.access.application.port.out.UserAccountRepository;
 import com.dispatchflow.access.domain.AccessError.EmailInUse;
@@ -15,6 +16,7 @@ import com.dispatchflow.access.domain.AccountGeneration;
 import com.dispatchflow.access.domain.Language;
 import com.dispatchflow.access.domain.TokenHash;
 import com.dispatchflow.access.domain.account.AccountDescription;
+import com.dispatchflow.access.domain.account.AccountState;
 import com.dispatchflow.access.domain.account.ActiveAdmins;
 import com.dispatchflow.access.domain.account.CredentialLinkId;
 import com.dispatchflow.access.domain.account.EmailAddress;
@@ -57,7 +59,9 @@ import org.springframework.transaction.IllegalTransactionStateException;
  *
  * <p>The database is shared and never cleaned, and some lookups read every account. So test {@code
  * n} keys its own accounts ({@code account(n)}, {@code account(100 + n)}, …), each with its own
- * address, and the tests that read every account keep to their own. Link {@code m} of account
+ * address, and the tests that read every account keep to their own. A test that damages a row puts
+ * it back or removes its account once it has asserted, so no damaged row meets another test's read
+ * of every holder of a role. Link {@code m} of account
  * {@code n} is {@code link(n, m)}. Each getter is read outside the transaction that loaded the
  * account, which shows the account was loaded whole.
  */
@@ -492,6 +496,108 @@ class UserAccountPersistenceIT {
                         new AdminNotice.Recipient(email(300 + n), Language.HEBREW));
     }
 
+    /** Each account is read outside the transaction that loaded it, so its links and roles came whole. */
+    @Test
+    void GivenThreeStoredAccounts_WhenLoadedByTheirIds_ThenAllThreeComeBack() {
+        int n = 28;
+        transactions.inTransaction(() -> {
+            repository.add(linksInEveryStatus(n));
+            repository.add(opened(100 + n, Role.ADMIN, Role.DRIVER));
+            repository.add(deactivated(200 + n));
+        });
+
+        List<UserAccount> loaded = transactions.inTransaction(() -> repository.getAll(
+                List.of(account(200 + n), account(n), account(300 + n), account(100 + n), account(n))));
+
+        assertThat(loaded)
+                .extracting(UserAccount::id)
+                .containsExactlyInAnyOrder(account(n), account(100 + n), account(200 + n));
+        assertThat(loaded)
+                .filteredOn(account -> account.id().equals(account(n)))
+                .singleElement()
+                .satisfies(account -> {
+                    assertThat(account.links()).hasSize(4);
+                    assertThat(account.roles()).isEqualTo(RoleSet.of(Role.DISPATCHER));
+                });
+        assertThat(loaded)
+                .filteredOn(account -> account.id().equals(account(100 + n)))
+                .singleElement()
+                .satisfies(account -> assertThat(account.roles()).isEqualTo(RoleSet.of(Role.ADMIN, Role.DRIVER)));
+        assertThat(loaded)
+                .filteredOn(account -> account.id().equals(account(200 + n)))
+                .singleElement()
+                .satisfies(account -> assertThat(account.state()).isEqualTo(new AccountState.Deactivated(at(10))));
+    }
+
+    @Test
+    void GivenNoIds_WhenLoadedByTheirIds_ThenNoneComeBack() {
+        assertThat(repository.getAll(List.of())).isEmpty();
+    }
+
+    @Test
+    void
+            GivenAnActiveDriverAnAdminAndADeactivatedDriver_WhenTheActiveAccountsHoldingTheDriverRoleAreRead_ThenOnlyTheActiveDriverComesBack() {
+        int n = 29;
+        transactions.inTransaction(() -> {
+            repository.add(opened(n, Role.DRIVER));
+            repository.add(opened(100 + n, Role.ADMIN));
+            UserAccount gone = opened(200 + n, Role.DRIVER);
+            gone.deactivate(NO_ADMINS, at(1));
+            repository.add(gone);
+            UserAccount anonymized = opened(300 + n, Role.DRIVER);
+            anonymized.deactivate(NO_ADMINS, at(1));
+            anonymized.anonymize(at(1).plus(A_YEAR_AND_A_DAY));
+            repository.add(anonymized);
+        });
+
+        List<AccountAddress> holders = transactions.inTransaction(() -> repository.activeHoldersOf(Role.DRIVER));
+
+        Set<AccountId> ours = Set.of(account(n), account(100 + n), account(200 + n), account(300 + n));
+        assertThat(holders)
+                .filteredOn(holder -> ours.contains(holder.account()))
+                .singleElement()
+                .satisfies(holder -> {
+                    assertThat(holder.account()).isEqualTo(account(n));
+                    assertThat(holder.address()).isEqualTo(email(n));
+                });
+    }
+
+    /** The read joins each account's roles, so an account holding two of them must still come once. */
+    @Test
+    void GivenAnActiveAccountWithTheAdminAndDriverRoles_WhenTheActiveDriverHoldersAreRead_ThenItComesBackOnce() {
+        int n = 30;
+        transactions.inTransaction(() -> repository.add(opened(n, Role.ADMIN, Role.DRIVER)));
+
+        List<AccountAddress> holders = transactions.inTransaction(() -> repository.activeHoldersOf(Role.DRIVER));
+
+        assertThat(holders)
+                .filteredOn(holder -> holder.account().equals(account(n)))
+                .containsExactly(new AccountAddress(account(n), email(n)));
+    }
+
+    /**
+     * The read builds no aggregate, so it checks the one invariant its columns can break, as the load
+     * check would: an active account holds an email. The damage is put back afterwards, because other
+     * tests read every holder of a role in the shared database.
+     */
+    @Test
+    void GivenAnActiveHolderWithNoEmailAtRest_WhenTheActiveHoldersAreRead_ThenStoredStateInvalid() {
+        int n = 31;
+        transactions.inTransaction(() -> repository.add(opened(n, Role.DISPATCHER)));
+        Rows rows = new Rows(owner, n);
+        rows.setOnAccount("email = NULL");
+        try {
+            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.activeHoldersOf(Role.DISPATCHER)))
+                    .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
+                        assertThat(invalid.subject()).isEqualTo("UserAccount");
+                        assertThat(invalid.detail())
+                                .isEqualTo("an anonymized account holds no email, and every other account holds one");
+                    });
+        } finally {
+            rows.setOnAccount("email = ?", email(n).value());
+        }
+    }
+
     // --- the load check (ADR-127 decision 1)
 
     static Stream<Arguments> damagedRows() {
@@ -555,13 +661,17 @@ class UserAccountPersistenceIT {
             String broken, int n, Base base, Damage damage, String detail) {
         transactions.inTransaction(() -> repository.add(base.build(n)));
 
-        damage.apply(new Rows(owner, n));
-
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(account(n))))
-                .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
-                    assertThat(invalid.subject()).isEqualTo("UserAccount");
-                    assertThat(invalid.detail()).isEqualTo(detail);
-                });
+        Rows rows = new Rows(owner, n);
+        damage.apply(rows);
+        try {
+            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(account(n))))
+                    .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
+                        assertThat(invalid.subject()).isEqualTo("UserAccount");
+                        assertThat(invalid.detail()).isEqualTo(detail);
+                    });
+        } finally {
+            rows.removeTheAccount();
+        }
     }
 
     static Stream<Arguments> damageTheSchemaForbids() {
@@ -678,6 +788,18 @@ class UserAccountPersistenceIT {
                             at(1).atOffset(ZoneOffset.UTC),
                             at(61).atOffset(ZoneOffset.UTC))
                     .update();
+        }
+
+        /** Deletes the account with its links and roles, so no damaged row outlives its test. */
+        void removeTheAccount() {
+            UUID key = account(n).value();
+            jdbc.sql("DELETE FROM access.credential_link WHERE user_account_id = ?")
+                    .param(key)
+                    .update();
+            jdbc.sql("DELETE FROM access.user_account_role WHERE user_account_id = ?")
+                    .param(key)
+                    .update();
+            jdbc.sql("DELETE FROM access.user_account WHERE id = ?").param(key).update();
         }
 
         private void update(String sql, Object[] values, UUID key) {

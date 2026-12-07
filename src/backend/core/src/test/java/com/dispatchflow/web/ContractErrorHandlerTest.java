@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.orders.domain.OrdersError;
 import com.dispatchflow.shared.DeliveryDate;
@@ -17,6 +18,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
+import java.beans.PropertyEditorSupport;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,14 +29,19 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.ConversionNotSupportedException;
+import org.springframework.beans.SimpleTypeConverter;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.format.support.FormattingConversionService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConversionException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.web.DelegatingServletInputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -42,8 +49,10 @@ import org.springframework.mock.web.MockPart;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -53,6 +62,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import org.springframework.web.method.annotation.AbstractNamedValueMethodArgumentResolver;
+import org.springframework.web.method.annotation.MethodArgumentConversionNotSupportedException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MultipartFile;
@@ -72,6 +83,17 @@ class ContractErrorHandlerTest {
     private static final String FORM_TOO_LARGE = "/contract-error-handler-test/form-too-large";
     private static final String LINES_BY_KEY = "/contract-error-handler-test/lines-by-key";
     private static final String COMMITTED_THEN_UNDECODABLE = "/contract-error-handler-test/committed-then-undecodable";
+    private static final String UNCONVERTIBLE = "/contract-error-handler-test/unconvertible/{value}";
+    private static final String UNWRITABLE = "/contract-error-handler-test/unwritable";
+    private static final String COMMITTED_THEN_UNCONVERTIBLE =
+            "/contract-error-handler-test/committed-then-unconvertible";
+    private static final String GONE_QUOTING = "/contract-error-handler-test/gone-quoting";
+    private static final String COMMITTED_THEN_GONE_QUOTING =
+            "/contract-error-handler-test/committed-then-gone-quoting";
+    private static final String UNDEFINED_ANSWER = "/contract-error-handler-test/undefined-answer";
+    private static final String WRAPPED_CONVERSION_FAILURE = "/contract-error-handler-test/wrapped-conversion-failure";
+    // The start of the line Spring's base handler writes for a response already committed.
+    private static final String SPRINGS_COMMITTED_LINE = "Response already committed. Ignoring: ";
     // A value that occurs in no other line.
     private static final String SENTINEL = "zq7ContractSentinel";
     private static final String REFUSAL_LINE = "Refused a request that breaks the contract";
@@ -87,7 +109,7 @@ class ContractErrorHandlerTest {
                     ServedJson.strict(JsonMapper.builder().build())))
             .setConversionService(refusingDays())
             .setControllerAdvice(
-                    new ContractErrorHandler(new NeverWrittenAuditLog(), new CallRetryTest.FixedClock()),
+                    new ContractErrorHandler(new NeverWrittenAuditLog(), CallRetryTest.fixedClock()),
                     new BodySizeLimit(),
                     new KernelErrorHandler(),
                     new UnexpectedErrorHandler())
@@ -122,6 +144,13 @@ class ContractErrorHandlerTest {
         assertThat(everyLine.events())
                 .isNotEmpty()
                 .allSatisfy(event -> assertThat(CapturedLogs.textsOf(event)).noneMatch(text -> text.contains(value)));
+    }
+
+    /** The classes of a logged exception's frames, top first. */
+    private static List<String> framesOf(IThrowableProxy thrown) {
+        return Stream.of(thrown.getStackTraceElementProxyArray())
+                .map(frame -> frame.getStackTraceElement().getClassName())
+                .toList();
     }
 
     private MvcTestResult postOrder(String body) {
@@ -420,6 +449,140 @@ class ContractErrorHandlerTest {
     }
 
     @Test
+    void
+            GivenAStatusTheContractDoesNotListWithAReasonQuotingAValue_WhenSpringAnswersIt_ThenTheErrorLineQuotesNoValue() {
+        MvcTestResult result = mvc.get().uri(GONE_QUOTING).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(logs.events()).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsEntry("exception", ResponseStatusException.class.getSimpleName());
+            IThrowableProxy thrown = event.getThrowableProxy();
+            assertThat(thrown).isNotNull();
+            assertThat(thrown.getMessage()).isEqualTo(ResponseStatusException.class.getName());
+            assertThat(framesOf(thrown)).first().isEqualTo(ContractController.class.getName());
+        });
+        noLineCarries(SENTINEL);
+    }
+
+    @Test
+    void GivenAConversionThatSpringCantPerform_WhenItAnswers500_ThenNoLineQuotesTheValue() {
+        MvcTestResult result = mvc.get().uri(UNCONVERTIBLE, SENTINEL).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(WebCodes.UNEXPECTED_ERROR);
+        assertThat(logs.at(Level.ERROR)).hasSize(1);
+        noLineCarries(SENTINEL);
+    }
+
+    @Test
+    void GivenSpringsOwnServerError_WhenLogged_ThenTheLineKeepsItsStackTraceAndExceptionTypes() {
+        mvc.get().uri(UNCONVERTIBLE, SENTINEL).exchange();
+
+        assertThat(logs.at(Level.ERROR)).singleElement().satisfies(event -> {
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsEntry("exception", MethodArgumentConversionNotSupportedException.class.getSimpleName());
+            IThrowableProxy thrown = event.getThrowableProxy();
+            assertThat(thrown).isNotNull();
+            assertThat(thrown.getMessage()).isEqualTo(MethodArgumentConversionNotSupportedException.class.getName());
+            assertThat(framesOf(thrown)).contains(AbstractNamedValueMethodArgumentResolver.class.getName());
+            IThrowableProxy cause = thrown.getCause();
+            assertThat(cause).isNotNull();
+            assertThat(cause.getMessage()).isEqualTo(IllegalStateException.class.getName());
+            // The frame that threw is the bug's place, so the cause keeps its own trace.
+            assertThat(framesOf(cause).getFirst()).isEqualTo(UnreadableEditor.class.getName());
+            assertThat(cause.getCause()).isNull();
+        });
+    }
+
+    @Test
+    void GivenAnAnswerThatCannotBeWritten_WhenItFails_ThenNoLineQuotesTheValue() {
+        MvcTestResult result =
+                mvc.get().uri(UNWRITABLE).accept(MediaType.APPLICATION_JSON).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(event -> assertThat(CapturedLogs.keyValues(event))
+                        .containsEntry("exception", HttpMessageNotWritableException.class.getSimpleName()));
+        noLineCarries(SENTINEL);
+    }
+
+    /**
+     * Jackson's type definition error reaches Spring as neither an unreadable body nor an unwritable
+     * answer, and its message names the answer's reference chain, a map's keys included.
+     */
+    @Test
+    void GivenAnAnswerWhoseTypeJacksonCannotWrite_WhenItFails_ThenItAnswers500AndNoLineQuotesTheMapKey() {
+        MvcTestResult result = mvc.get()
+                .uri(UNDEFINED_ANSWER)
+                .accept(MediaType.APPLICATION_JSON)
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(event -> assertThat(CapturedLogs.keyValues(event))
+                        .containsEntry("exception", HttpMessageConversionException.class.getSimpleName()));
+        noLineCarries(SENTINEL);
+    }
+
+    /**
+     * Spring matches a handler by the exception's causes too, and binds the exception thrown, so a
+     * wrapper of a converter's own failure, one Spring's handler leaves out, is answered 500 here and
+     * named by its own type.
+     */
+    @Test
+    void
+            GivenAnExceptionWrappingAConvertersOwnFailure_WhenItEscapesTheHandler_ThenItAnswers500AndTheLineNamesTheWrapper() {
+        MvcTestResult result = mvc.get().uri(WRAPPED_CONVERSION_FAILURE).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(WebCodes.UNEXPECTED_ERROR);
+        assertThat(logs.at(Level.ERROR)).singleElement().satisfies(event -> {
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsEntry("exception", ConversionWrapper.class.getSimpleName());
+            IThrowableProxy thrown = event.getThrowableProxy();
+            assertThat(thrown).isNotNull();
+            assertThat(thrown.getMessage()).isEqualTo(ConversionWrapper.class.getName());
+            assertThat(framesOf(thrown)).first().isEqualTo(ContractController.class.getName());
+            assertThat(thrown.getCause()).isNotNull();
+            assertThat(thrown.getCause().getMessage()).isEqualTo(HttpMessageConversionException.class.getName());
+        });
+        noLineCarries(SENTINEL);
+    }
+
+    @Test
+    void GivenAnAnswerAlreadyCommitted_WhenSpringCannotConvertAValue_ThenSpringsWarningNamesTheTypeAndQuotesNoValue() {
+        mvc.get().uri(COMMITTED_THEN_UNCONVERTIBLE).exchange();
+
+        assertThat(logs.at(Level.WARN)).anySatisfy(event -> {
+            assertThat(event.getFormattedMessage())
+                    .startsWith(SPRINGS_COMMITTED_LINE)
+                    .contains(ValueFreeException.class.getName())
+                    .contains(ConversionNotSupportedException.class.getName());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+        noLineCarries(SENTINEL);
+    }
+
+    @Test
+    void
+            GivenAnAnswerAlreadyCommitted_WhenSpringChoosesAStatusTheContractDoesNotList_ThenSpringsWarningNamesTheTypeAndQuotesNoValue() {
+        mvc.get().uri(COMMITTED_THEN_GONE_QUOTING).exchange();
+
+        assertThat(logs.at(Level.WARN)).anySatisfy(event -> {
+            assertThat(event.getFormattedMessage())
+                    .startsWith(SPRINGS_COMMITTED_LINE)
+                    .contains(ValueFreeException.class.getName())
+                    .contains(ResponseStatusException.class.getName());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+        noLineCarries(SENTINEL);
+    }
+
+    @Test
     void GivenAQueryParameterBelowItsMinimum_WhenValidated_Then400NamingItInQuery() {
         MvcTestResult result = mvc.get()
                 .uri("/contract-error-handler-test/stops")
@@ -497,6 +660,32 @@ class ContractErrorHandlerTest {
         isAnInvalidRequest(result);
         assertThat(CapturedLogs.keyValues(theRefusalLine())).containsEntry("items", List.of("WRONG_SIZE at /name"));
         noLineCarries(PERSONAL_NAME);
+    }
+
+    @Test
+    void GivenAnUnknownPropertyTheClientNamed_WhenItIsRefused_ThenTheLogLineNamesItsObjectAndNotTheKey() {
+        MvcTestResult result =
+                postOrder("{\"name\":\"Dana\",\"items\":[\"box\"],\"address\":{\"" + PERSONAL_NAME + "\":1}}");
+
+        isAnInvalidRequest(result);
+        assertThat(CapturedLogs.keyValues(theRefusalLine()))
+                .containsEntry("items", List.of("UNKNOWN_PROPERTY at a key within /address"));
+        noLineCarries(PERSONAL_NAME);
+        // The answer goes back to the sender, so it keeps the whole pointer.
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.errors[0].pointer")
+                .asString()
+                .isEqualTo("/address/" + PERSONAL_NAME);
+    }
+
+    @Test
+    void GivenADuplicateKey_WhenItIsRefused_ThenTheLogLineNamesItsObjectAndNotTheKey() {
+        MvcTestResult result = postOrder("{\"name\":\"Dana\",\"name\":\"Noa\",\"items\":[\"box\"]}");
+
+        isAnInvalidRequest(result);
+        assertThat(CapturedLogs.keyValues(theRefusalLine()))
+                .containsEntry("items", List.of("DUPLICATE_PROPERTY at a key within the body"));
     }
 
     @Test
@@ -777,6 +966,11 @@ class ContractErrorHandlerTest {
     @RestController
     static class ContractController {
 
+        @InitBinder
+        void readUnconvertibles(WebDataBinder binder) {
+            binder.registerCustomEditor(Unconvertible.class, new UnreadableEditor());
+        }
+
         @PostMapping(ORDERS)
         String create(@Valid @RequestBody NewOrder order) {
             return order.name();
@@ -884,6 +1078,91 @@ class ContractErrorHandlerTest {
         @GetMapping("/contract-error-handler-test/timed-out")
         String timedOut() {
             throw new AsyncRequestTimeoutException();
+        }
+
+        @GetMapping(UNCONVERTIBLE)
+        String unconvertible(@PathVariable("value") Unconvertible value) {
+            return value.text();
+        }
+
+        @GetMapping(value = UNWRITABLE, produces = MediaType.APPLICATION_JSON_VALUE)
+        Unwritable unwritable() {
+            return new Unwritable();
+        }
+
+        /** An answer keyed by a value, holding a type Jackson refuses to write. */
+        @GetMapping(value = UNDEFINED_ANSWER, produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, Undefined> undefinedAnswer() {
+            return Map.of(SENTINEL, new Undefined());
+        }
+
+        /** A converter's own failure that quotes a value, wrapped in an exception of no handler's own type. */
+        @GetMapping(WRAPPED_CONVERSION_FAILURE)
+        String wrappedConversionFailure() {
+            throw new ConversionWrapper(new HttpMessageConversionException("Type definition error: " + SENTINEL));
+        }
+
+        /** A conversion Spring can't perform, once the response is committed. */
+        @GetMapping(COMMITTED_THEN_UNCONVERTIBLE)
+        void committedThenUnconvertible(HttpServletResponse response) throws IOException {
+            response.getWriter().write("begun");
+            response.flushBuffer();
+            SimpleTypeConverter converter = new SimpleTypeConverter();
+            converter.registerCustomEditor(Unconvertible.class, new UnreadableEditor());
+            converter.convertIfNecessary(SENTINEL, Unconvertible.class);
+        }
+
+        /** A status the contract doesn't list, whose reason quotes a value. */
+        @GetMapping(GONE_QUOTING)
+        String goneQuoting() {
+            throw new ResponseStatusException(HttpStatus.GONE, "No plan is named " + SENTINEL);
+        }
+
+        /** The same status, once the response is committed. */
+        @GetMapping(COMMITTED_THEN_GONE_QUOTING)
+        void committedThenGoneQuoting(HttpServletResponse response) throws IOException {
+            response.getWriter().write("begun");
+            response.flushBuffer();
+            throw new ResponseStatusException(HttpStatus.GONE, "No plan is named " + SENTINEL);
+        }
+    }
+
+    /** A path value only an editor reads. */
+    record Unconvertible(String text) {}
+
+    /**
+     * Refuses every text, and quotes it, as an editor or a converter may: Spring copies the message
+     * into its own exception's, which it answers with 500.
+     */
+    static final class UnreadableEditor extends PropertyEditorSupport {
+
+        @Override
+        public void setAsText(String text) {
+            throw new IllegalStateException("Cannot read [" + text + "]");
+        }
+    }
+
+    /** An exception no handler maps by its own type, which wraps a converter's own failure. */
+    static final class ConversionWrapper extends RuntimeException {
+
+        ConversionWrapper(Throwable cause) {
+            super("The answer couldn't be converted", cause);
+        }
+    }
+
+    /** A type that refers to itself, which Jackson refuses to write as a bad type definition. */
+    static final class Undefined {
+
+        public Undefined getSelf() {
+            return this;
+        }
+    }
+
+    /** An answer that fails while it is written, with a message that quotes what it held. */
+    static final class Unwritable {
+
+        public String getName() {
+            throw new IllegalStateException("Cannot write the name " + SENTINEL);
         }
     }
 

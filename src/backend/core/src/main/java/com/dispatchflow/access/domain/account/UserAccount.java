@@ -843,8 +843,8 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * A form that names the account and its standing, and leaves out its address, its password
-     * hash and its links, which hold token hashes and perhaps a new address (NFR-19).
+     * A form that names the account, its roles and its state, and leaves out its address, its
+     * password hash and its links, which hold token hashes and perhaps a new address (NFR-19).
      *
      * @return the account without personal data or credentials
      */

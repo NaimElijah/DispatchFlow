@@ -6,6 +6,8 @@
  * address, a name, a phone or a note.
  */
 @NullMarked
+@NamedInterface("events")
 package com.dispatchflow.orders.events;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

@@ -6,7 +6,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -42,17 +41,13 @@ import org.springframework.stereotype.Component;
  * DatabaseSessionGuardTest} proves each refusal, and {@code DatabaseSessionGuardIT} that the
  * session is read right and the guard runs at startup.
  *
- * <p>Every context the core's component scan builds has it, but the {@value #SCHEMA_DRAFT}
- * profile's, which opens no connection. The migrate command's context is never scanned: it
- * connects as the owner by design.
+ * <p>Every context the core's component scan builds has it, whatever its profiles. Neither
+ * command's context is scanned: the migrate command connects as the owner by design, and the
+ * schema draft opens no connection ({@code MigrateCommand}, {@code SchemaDraftCommand}).
  */
 @Component
 @Lazy(false)
-@Profile("!" + DatabaseSessionGuard.SCHEMA_DRAFT)
 class DatabaseSessionGuard {
-
-    /** The profile of {@code just core-schema-draft}, which writes DDL and opens no connection. */
-    static final String SCHEMA_DRAFT = "schema-draft";
 
     /** The {@code lc_messages} values no environment translates, as the server reports them. */
     private static final Set<String> UNTRANSLATED_MESSAGES = Set.of("C", "POSIX");

@@ -14,9 +14,9 @@ import org.springframework.core.env.Environment;
  * The shared list of seeded accounts, as the stand-in session reads it (ADR-133, ADR-147): {@code
  * seeded-accounts.properties}, which the {@code dev} and {@code test} profiles both import, so
  * neither owns a copy. Each entry is a fixed account ID with its roles, under {@value #PREFIX}
- * {@code .<entry>}. The entry's address and language are #181's, which stores one account per
- * entry and binds them in Access's own adapter, since no module may use {@code web}; they are left
- * unread here.
+ * {@code .<entry>}. The entry's address and language are the seed's, which stores one account per
+ * entry and binds them in Access's own adapter, {@code SeedAccountsAtStartup}, since no module may
+ * use {@code web}; they are left unread here.
  *
  * @param entries the entries, by name, such as {@code dispatcher}
  */
@@ -47,7 +47,7 @@ record SeededAccounts(Map<String, Entry> entries) {
     /**
      * One seeded account.
      *
-     * @param id the account's fixed ID, under which #181 stores it
+     * @param id the account's fixed ID, under which Access's seed stores it
      * @param roles the account's roles, at least one
      */
     record Entry(UUID id, Set<ActorRole> roles) {

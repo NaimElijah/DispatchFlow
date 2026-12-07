@@ -4,6 +4,23 @@
  * sits in the packages below ({@code ApplicationRules} rule 15, ADR-140 decision 10).
  */
 @NullMarked
+@ApplicationModule(
+        allowedDependencies = {
+            "shared",
+            "shared :: *",
+            "planning :: api",
+            "planning :: spi",
+            "planning :: events",
+            "orders :: api",
+            "orders :: spi",
+            "orders :: events",
+            "fleet :: api",
+            "fleet :: events",
+            "access :: api",
+            "access :: events",
+            "audit :: api"
+        })
 package com.dispatchflow.liveops;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.ApplicationModule;

@@ -14,9 +14,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * AcceptProposalChange#apply} reads what was recorded since the proposal's basis, as {@code
  * ChangesSinceBasis}: the reported stops from Live Operations' {@code ExecutionFacts.changesSince},
  * asked with the plan's own stops, the cancelled and changed orders, the changed vehicles and
- * drivers, and each vehicle's BR-20 standing from Fleet's roster and Access's Driver role. These are
- * in-process calls, not outside ones (DL §6.3). It changes the plan, not the proposal, and raises
- * {@code PlanRevised}.
+ * drivers, and whether each vehicle is still as solved (BR-20) from Fleet's roster and Access's
+ * Driver role. These are in-process calls, not outside ones (DL §6.3). It changes the plan, not the
+ * proposal, and raises {@code PlanRevised}.
  *
  * <p>The request's target is the proposal, but the call changes the plan, so the plan's version
  * travels in the request body, not in {@code If-Match}: the preview gives it as {@code

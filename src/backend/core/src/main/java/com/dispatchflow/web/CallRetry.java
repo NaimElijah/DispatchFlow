@@ -1,9 +1,11 @@
 package com.dispatchflow.web;
 
 import com.dispatchflow.audit.application.api.AuditLog;
+import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.shared.adapter.in.web.TraceIds;
 import com.dispatchflow.shared.application.Clock;
+import com.dispatchflow.shared.application.StaleVersion;
 import com.dispatchflow.web.security.Caller;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -29,8 +31,11 @@ import org.springframework.stereotype.Component;
  *
  * <p>A use case never audits a race: this writes the one record, after the answer is chosen and
  * before it is thrown. The record names the call's caller, as {@code web.security} built it for a
- * call under {@code /api/v1} (NFR-93); any other handler is a server step's, with no user, session
- * or client.
+ * call under {@code /api} (NFR-93); any other handler is a server step's, with no user, session
+ * or client. A {@code StaleVersion}'s record names the record whose version moved, as {@link
+ * AggregateRecords} maps its aggregate, or nothing for an aggregate keyed by no record the audit
+ * trail names, or one the table misses, which it logs at ERROR; a failed lock wait carries no
+ * record, so its record names none (ADR-162).
  */
 @Component
 class CallRetry {
@@ -41,6 +46,7 @@ class CallRetry {
     private static final Logger log = LoggerFactory.getLogger(CallRetry.class);
     private static final String OPERATION = "operation";
     private static final String NEXT_TRY = "nextTry";
+    private static final String AGGREGATE = "aggregate";
 
     private final AuditLog auditLog;
     private final Clock clock;
@@ -60,9 +66,9 @@ class CallRetry {
      * Runs a call, again while it loses a race it may retry.
      *
      * @param request the request, which says whether the call sent a precondition header, and
-     *     holds its caller under {@code /api/v1}
+     *     holds its caller under {@code /api}
      * @param operation the call's operation, for the log, and for the audit record of a handler
-     *     outside {@code /api/v1}
+     *     outside {@code /api}
      * @param call the handler, invoked with the arguments already read
      * @return what the call returned
      * @throws Exception the last try's exception, checked ones included; an {@link Error} passes
@@ -103,11 +109,28 @@ class CallRetry {
             CallContext call = Caller.of(request)
                     .map(Caller::call)
                     .orElseGet(() -> CallContext.serverStep(operation, TraceIds.ofTheRunningRequest()));
-            auditLog.refused(call, clock.now(), List.of(), race.code());
+            auditLog.refused(call, clock.now(), recordsOf(answered), race.code());
         } catch (RuntimeException failed) {
             failed.addSuppressed(answered);
             throw failed;
         }
+    }
+
+    /**
+     * The record a race names: a {@code StaleVersion}'s, if the table maps its aggregate. An
+     * aggregate the table doesn't list is a bug, logged at ERROR, but the race keeps its answer and
+     * its record, which then names nothing (NFR-93, ADR-162): an aggregate's name is no personal data.
+     */
+    private static List<AuditedRecord> recordsOf(Exception answered) {
+        if (!(answered instanceof StaleVersion stale)) {
+            return List.of();
+        }
+        if (!AggregateRecords.lists(stale.kind())) {
+            log.atError()
+                    .addKeyValue(AGGREGATE, stale.kind())
+                    .log("A race's aggregate is missing from the table of audited records, so its record names none");
+        }
+        return AggregateRecords.of(stale.kind(), stale.id()).stream().toList();
     }
 
     /**
