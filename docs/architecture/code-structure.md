@@ -266,8 +266,9 @@ src/backend/core/
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
                                    application rules, entity/ and mapping/ under alpha/domain/
-                                   and adapter/out/persistence/ for the mapping rules, and theta/
-                                   for the transaction rules
+                                   and adapter/out/persistence/ for the mapping rules (the
+                                   stored-form rules add a reader in each layer that may or may
+                                   not hold one), and theta/ for the transaction rules
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
                                    for each aggregate or record, and the converters' tests; and,
@@ -699,7 +700,7 @@ subpackages, `@NullMarked` on the kernel and on every domain and events package
 ([ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md)), and no package
 below a module's `api`, `spi` or `events` or below the kernel, except `shared.adapter.in.<x>` and `shared.adapter.out.<x>`
 ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md),
-widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a dependency on `shared.adapter`. The nine JPA mapping rules
+widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a dependency on `shared.adapter`. The eleven JPA mapping rules
 (`PersistenceRules`, [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md)) are
 separate. The rest are conventions that review enforces.
 

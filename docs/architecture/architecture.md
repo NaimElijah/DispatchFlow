@@ -496,11 +496,14 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   included, to rule 1's `spi` check: another module's `spi` interface only if a dashed arrow names
   its module to implement it.
   The purity rules also allow the persistence annotations that [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) lists in the domain and the
-  kernel, and `PersistenceRules` has nine rules on how the domain is mapped: every aggregate root an
+  kernel, and `PersistenceRules` has eleven rules on how the domain is mapped: every aggregate root an
   `@Entity`, relationships only inside
   one aggregate, `@Version` only on `AggregateRoot`, every enum stored by name, a `@PostLoad` check on
   every entity root, no `@GeneratedValue`, no Spring Data interface wider than its port needs, every mapped
-  table in its module's schema, and no adapter that uses another module's entity. They check every
+  table in its module's schema, no adapter that uses another module's entity, each stored form
+  used only by its own module's domain and persistence adapter and extended by no class, and no
+  stored form that opens a way to build or change it
+  ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)). They check every
   production class, so a module mapped later is covered without editing a rule, and they fire on
   deliberately wrong fixtures. `TransactionRules` has eleven on where a transaction starts, how a
   listener names itself to the event registry, and where an audit record is written

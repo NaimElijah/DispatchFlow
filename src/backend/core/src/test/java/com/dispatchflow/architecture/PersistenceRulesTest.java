@@ -2,11 +2,18 @@ package com.dispatchflow.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.archfixture.ReadsAStoredFormFromTheRoot;
+import com.dispatchflow.archfixture.alpha.adapter.in.web.ReadsAStoredFormFromTheWeb;
+import com.dispatchflow.archfixture.alpha.adapter.out.geocoding.ReadsAStoredFormFromAnotherAdapter;
+import com.dispatchflow.archfixture.alpha.adapter.out.persistence.ExtendsAStoredForm;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.ListCrudRepositoryOfRoots;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.NarrowRepository;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.ReadsAnotherModulesEntity;
+import com.dispatchflow.archfixture.alpha.adapter.out.persistence.ReadsItsModulesStoredForm;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.SpecifiesItsWayAround;
 import com.dispatchflow.archfixture.alpha.adapter.out.persistence.WideRepository;
+import com.dispatchflow.archfixture.alpha.application.ReadsARecordEmbeddable;
+import com.dispatchflow.archfixture.alpha.application.ReadsAStoredFormOutsidePersistence;
 import com.dispatchflow.archfixture.alpha.domain.entity.CollectsWithoutASchema;
 import com.dispatchflow.archfixture.alpha.domain.entity.EmbedsAnEnumByPosition;
 import com.dispatchflow.archfixture.alpha.domain.entity.GeneratesItsKey;
@@ -28,10 +35,27 @@ import com.dispatchflow.archfixture.alpha.domain.entity.StoresEnumsByPositionInA
 import com.dispatchflow.archfixture.alpha.domain.entity.UnmappedRoot;
 import com.dispatchflow.archfixture.alpha.domain.entity.VersionedChild;
 import com.dispatchflow.archfixture.alpha.domain.entity.VersionsThroughAGetter;
+import com.dispatchflow.archfixture.alpha.domain.mapping.AlphaPoint;
+import com.dispatchflow.archfixture.alpha.domain.mapping.HoldsItsModulesStoredForm;
 import com.dispatchflow.archfixture.alpha.domain.mapping.MappedWithJakartaPersistence;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredAlphaLine;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAProtectedConstructorTakingAValue;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicConstructor;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicFactory;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAPublicWriter;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAnOpenConstant;
+import com.dispatchflow.archfixture.alpha.domain.mapping.StoredFormWithAnOpenField;
+import com.dispatchflow.archfixture.beta.adapter.out.persistence.ReadsAnotherModulesStoredFormInPersistence;
+import com.dispatchflow.archfixture.beta.application.ReadsAnEmbeddableOutsideADomain;
+import com.dispatchflow.archfixture.beta.domain.ReadsAnotherModulesStoredForm;
+import com.dispatchflow.archfixture.beta.domainsibling.SiblingLine;
+import com.dispatchflow.archfixture.shared.adapter.out.persistence.ReadsAModulesStoredForm;
 import com.tngtech.archunit.lang.ArchRule;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Each rule of {@link PersistenceRules} flags its deliberately wrong fixture and passes the clean ones. */
@@ -204,6 +228,127 @@ class PersistenceRulesTest {
                         MappedRoot.class,
                         MappedChild.class,
                         MappedWithJakartaPersistence.class))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            classes = {
+                ReadsAStoredFormOutsidePersistence.class,
+                ReadsAStoredFormFromTheWeb.class,
+                ReadsAStoredFormFromAnotherAdapter.class
+            })
+    void GivenItsModulesLayerOtherThanDomainOrPersistenceReadingAStoredForm_WhenChecked_ThenItIsFlagged(
+            Class<?> fixture) {
+        assertThat(PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(StoredAlphaLine.class, fixture))
+                        .getFailureReport()
+                        .getDetails())
+                .isNotEmpty()
+                .allSatisfy(detail -> assertThat(detail).contains(fixture.getName()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            classes = {
+                ReadsAnotherModulesStoredForm.class,
+                ReadsAnotherModulesStoredFormInPersistence.class,
+                ReadsAModulesStoredForm.class,
+                ReadsAStoredFormFromTheRoot.class
+            })
+    void GivenAnotherModuleTheKernelOrTheRootReadingAStoredForm_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
+        assertThat(PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(StoredAlphaLine.class, fixture))
+                        .getFailureReport()
+                        .getDetails())
+                .isNotEmpty()
+                .allSatisfy(detail -> assertThat(detail).contains(fixture.getName()));
+    }
+
+    @Test
+    void GivenAClassThatExtendsAStoredForm_WhenChecked_ThenItIsFlaggedForExtendingIt() {
+        assertThat(PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(StoredAlphaLine.class, ExtendsAStoredForm.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains("extends the stored form");
+    }
+
+    @Test
+    void GivenItsModulesDomainHoldingAStoredForm_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
+                        StoredAlphaLine.class,
+                        HoldsItsModulesStoredForm.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenItsModulesPersistenceAdapterReadingAStoredForm_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
+                        StoredAlphaLine.class,
+                        ReadsItsModulesStoredForm.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenARecordEmbeddableReadByTheApplicationLayer_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
+                        AlphaPoint.class,
+                        ReadsARecordEmbeddable.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAnEmbeddableClassDeclaredOutsideAModulesDomain_WhenReadByTheApplicationLayer_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
+                        SiblingLine.class,
+                        ReadsAnEmbeddableOutsideADomain.class))
+                .isFalse();
+    }
+
+    static Stream<Arguments> storedFormsThatOpenAWayToBuildOrChangeThem() {
+        return Stream.of(
+                Arguments.of(
+                        StoredFormWithAPublicConstructor.class, ".<init>(java.lang.String) opens a way to build it"),
+                Arguments.of(
+                        StoredFormWithAProtectedConstructorTakingAValue.class,
+                        ".<init>(java.lang.String) opens a way to build it"),
+                Arguments.of(StoredFormWithAnOpenField.class, ".code is not private"),
+                Arguments.of(StoredFormWithAnOpenConstant.class, ".DEFAULT_CODE is not private"),
+                Arguments.of(
+                        StoredFormWithAPublicWriter.class, ".changeCode(java.lang.String) opens a way to change it"),
+                Arguments.of(StoredFormWithAPublicFactory.class, ".none() opens a way to build it"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedFormsThatOpenAWayToBuildOrChangeThem")
+    void GivenAStoredFormThatOpensAWayToBuildOrChangeIt_WhenChecked_ThenThatMemberIsFlagged(
+            Class<?> fixture, String flaggedMember) {
+        assertThat(PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(fixture))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(fixture.getName())
+                .contains(flaggedMember);
+    }
+
+    @Test
+    void GivenAStoredFormWithHibernatesConstructorAGetterAndEqualsOpen_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT), StoredAlphaLine.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenARecordEmbeddableWithItsPublicConstructor_WhenItsMembersAreChecked_ThenNothingIsFlagged() {
+        assertThat(flags(PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT), AlphaPoint.class))
                 .isFalse();
     }
 }
