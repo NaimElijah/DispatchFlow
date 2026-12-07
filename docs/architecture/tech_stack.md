@@ -326,8 +326,10 @@ sets `create` or `update`. `just core-schema-draft` writes the DDL Hibernate wou
 
 - **Adapters:** each one implements its port with a package-private Spring Data
   `Repository<Root, UUID>` interface, never `JpaRepository`, `CrudRepository`, `ListCrudRepository` or
-  `JpaSpecificationExecutor`. Query ports read into view records with JPQL constructor expressions or
-  native queries, and PostgreSQL-specific SQL is a native query with an adapter test against the
+  `JpaSpecificationExecutor`. Query ports read into view records with JPQL constructor expressions,
+  native queries, or by selecting a stored form and calling its getter
+  ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)),
+  and PostgreSQL-specific SQL is a native query with an adapter test against the
   Testcontainers PostgreSQL. No JDBC write batching for now; Hibernate batch-fetches the collections
   a load reads, 200 roots at a time ([ADR-128](../ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md)).
 - **How aggregates are mapped, versioned, loaded and saved** (optimistic locking by `@Version`, the shared

@@ -1,6 +1,6 @@
 # ADR-162: The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-178
 - **Date:** 2026-11-28
 
 ## Context
