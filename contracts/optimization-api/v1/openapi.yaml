@@ -52,7 +52,7 @@ paths:
                       durations: AAAAAKQBAACaAQAAAAAAAA==
                       distances: AAAAAKwNAABIDQAAAAAAAA==
                     depots:
-                      - { locationIndex: 0, opens: 25200, closes: 72000 }
+                      - { locationIndex: 0, hours: { opens: 25200, closes: 72000 } }
                     drivers:
                       - { shiftStart: 28800, shiftEnd: 57600 }
                     vehicles:
@@ -241,18 +241,25 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Seconds a route may leave after its shift starts (FR-67). Sent as it is.
+          description: >
+            Seconds from a driver's shift start to the earliest departure from the depot, for
+            loading (FR-67). The core converts its minutes and never folds the allowance into the
+            shift (ADR-121, decision 2).
 
     TravelMatrix:
       description: >
         Base travel times and distances between every pair of distinct locations (ADR-052): base64
-        of little-endian int32, row-major, locationCount by locationCount. Row i, column j is the
-        trip from i to j. -1 means no road.
+        of little-endian int32, row-major, locationCount by locationCount, diagonal included. Row
+        i, column j is the trip from i to j. Each string decodes to exactly 4 x locationCount²
+        bytes. The diagonal is 0, and -1 means no road: it appears only for that, and at the same
+        pairs in both strings. Anything else is refused with 422 INVALID_PROBLEM. A count of 0
+        means no depot and no order has coordinates, and every order is dropped as
+        MISSING_LOCATION.
       type: object
       additionalProperties: false
       required: [locationCount, durations, distances]
       properties:
-        locationCount: { type: integer, minimum: 1 }
+        locationCount: { type: integer, minimum: 0 }
         durations: { type: string, contentEncoding: base64, description: Seconds. }
         distances: { type: string, contentEncoding: base64, description: Metres. }
 
@@ -356,10 +363,17 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: Its row in the matrix; null when it has no coordinates (FR-197).
-        opens:
-          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
-        closes:
-          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+
+    DepotHours:
+      description: When the depot opens and closes. A depot sent without hours has none.
+      type: object
+      additionalProperties: false
+      required: [opens, closes]
+      properties:
+        opens: { $ref: '#/components/schemas/DaySeconds' }
+        closes: { $ref: '#/components/schemas/DaySeconds' }
 
     VehicleSpec:
       type: object
@@ -369,10 +383,7 @@ components:
         startDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
         endDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
         weightCapacityKilograms: { type: number, exclusiveMinimum: 0 }
-        volumeCapacityLitres:
-          type: [number, 'null']
-          exclusiveMinimum: 0
-          description: Null for no volume limit (FR-390).
+        volumeCapacityLitres: { type: number, exclusiveMinimum: 0, description: Every vehicle has one (BR-50). }
         driverIndex: { type: integer, minimum: 0, description: "Index in drivers, from the roster." }
 
     DriverSpec:
