@@ -5,6 +5,7 @@ import com.dispatchflow.planning.application.port.out.PlanningViews;
 import com.dispatchflow.planning.application.port.out.ProposalPreviewView;
 import com.dispatchflow.shared.ProposalId;
 import com.dispatchflow.shared.application.NotFound;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ProposalQueries {
 
     private final PlanningViews views;

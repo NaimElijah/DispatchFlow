@@ -138,7 +138,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   list gap first. A flushing call (an `add`, native SQL, a query of a changed table) writes every
   changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed
   stored error or field needs a migration. For an error an import can raise, change the stored form
-  `RowErrorsConverterTest` pins only together with that migration (ADR-172).
+  `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
 - Build the optimizer adapter over plain synchronous HTTP, its client timeout the solve limit plus
   30 seconds, from configuration so a test sets it in milliseconds ([TS §6.5], ADR-051).
 - Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance

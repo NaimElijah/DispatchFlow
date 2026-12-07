@@ -6,20 +6,24 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAttribute;
 import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 /**
- * The transaction rules of ADR-129, checked against the production classes, and Spring's own view
- * of every service: the proxy it would build, and the transaction it would open. The guard below
- * fails if the services stop being picked, which would let the rules pass on nothing.
+ * The transaction rules of ADR-129, ADR-166 and ADR-178, checked against the production classes, and
+ * Spring's own view of every service: the proxy it would build, and the transaction it would open,
+ * at the level it would ask for. The guards below fail if the services stop being picked, which
+ * would let the rules pass on nothing.
  */
 class TransactionTest {
 
@@ -177,10 +181,7 @@ class TransactionTest {
         TransactionAttributeSource attributes = new AnnotationTransactionAttributeSource();
         for (JavaClass service : services()) {
             Class<?> type = Class.forName(service.getName());
-            List<Method> methods = Arrays.stream(type.getDeclaredMethods())
-                    .filter(method -> Modifier.isPublic(method.getModifiers()))
-                    .filter(method -> !Modifier.isStatic(method.getModifiers()))
-                    .toList();
+            List<Method> methods = publicInstanceMethods(type);
             if (!type.isAnnotationPresent(Transactional.class)) {
                 assertThat(methods)
                         .as("%s opens no transaction of its own", type.getName())
@@ -201,5 +202,70 @@ class TransactionTest {
                     .allSatisfy(method -> assertThat(attributes.getTransactionAttribute(method, type))
                             .isNotNull());
         }
+    }
+
+    @Test
+    void GivenTheProductionClasses_WhenIsolationLevelsAreChecked_ThenOnlyAViewsReadOnlyTransactionsAskForOne() {
+        TransactionRules.aViewReadsAtRepeatableReadAndOthersAtTheLoginsLevel(ROOT)
+                .check(ProductionClasses.ALL);
+    }
+
+    /**
+     * What rule 12 can't see: the level Spring resolves for each public method of a service, through
+     * an annotation that carries {@code @Transactional} too. A view's read-only transaction resolves
+     * to REPEATABLE READ, and every other transaction to the default, the login's READ COMMITTED
+     * (ADR-178 decision 5).
+     */
+    @Test
+    void GivenEveryService_WhenSpringResolvesItsTransactions_ThenAViewsReadOnlyOnesAreRepeatableReadAndTheRestDefault()
+            throws ClassNotFoundException {
+        TransactionAttributeSource attributes = new AnnotationTransactionAttributeSource();
+        Set<String> resolvedToRepeatableRead = new HashSet<>();
+        for (JavaClass service : services()) {
+            Class<?> type = Class.forName(service.getName());
+            boolean readsViews = TransactionRules.holdsAViewsPort(service);
+            for (Method method : publicInstanceMethods(type)) {
+                TransactionAttribute attribute = attributes.getTransactionAttribute(method, type);
+                if (attribute == null) {
+                    continue;
+                }
+                int expected = attribute.isReadOnly() && readsViews
+                        ? TransactionDefinition.ISOLATION_REPEATABLE_READ
+                        : TransactionDefinition.ISOLATION_DEFAULT;
+                assertThat(attribute.getIsolationLevel())
+                        .as("%s.%s's isolation level", type.getName(), method.getName())
+                        .isEqualTo(expected);
+                if (expected == TransactionDefinition.ISOLATION_REPEATABLE_READ) {
+                    resolvedToRepeatableRead.add(type.getSimpleName());
+                }
+            }
+        }
+        assertThat(resolvedToRepeatableRead).contains("PlanQueries", "RouteQueriesChange", "ComputeBaselineChange");
+    }
+
+    @Test
+    void
+            GivenTheProductionClasses_WhenServicesHoldingAViewsPortArePicked_ThenAReaderInEachModuleAndTheMixedOnesAreAmongThem() {
+        assertThat(services().stream().filter(TransactionRules::holdsAViewsPort).map(JavaClass::getSimpleName))
+                .contains(
+                        "AccountQueries",
+                        "RosterQueries",
+                        "LiveQueries",
+                        "RatingQueries",
+                        "ImportQueries",
+                        "PlanQueries",
+                        "SummaryQueries",
+                        "RouteQueriesChange",
+                        "ComputeBaselineChange",
+                        "RecomputeBaselineChange",
+                        "ReconcileLateOutcomeServiceChange");
+    }
+
+    /** A class's own public, non-static methods: the ones a caller reaches through its proxy. */
+    private static List<Method> publicInstanceMethods(Class<?> type) {
+        return Arrays.stream(type.getDeclaredMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .toList();
     }
 }

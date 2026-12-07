@@ -193,7 +193,10 @@ answers 500 at ERROR, never the refusal's own status.
 always, on Spring Boot's executor capped at 4 threads, with `MdcTaskDecorator` copying the caller's
 MDC to each, and the scheduled jobs unless `dispatchflow.scheduling.enabled` is off, as the
 integration tests set it. Each
-service carries a class-level `@Transactional`, read-only where it changes nothing. A use case with
+service carries a class-level `@Transactional`, read-only where it changes nothing. A service that
+reads a `*Views` port asks for REPEATABLE READ in its read-only transactions, so a view's queries
+read one copy; every other transaction keeps the login's READ COMMITTED
+([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)). A use case with
 outside calls, one transaction per item, or a transaction that can refuse, carries none and holds a
 transactional `<UseCase>Change` ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). Why they are declared now is in [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md). The caller
 is an `Actor` and a `CallContext`, the shared ports are in `shared/application`, and screens read
@@ -203,6 +206,8 @@ A package of more than 20 files splits wherever a group of 4 can move: a module'
 package per aggregate, then into concept packages, and an application package the same way
 ([ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
 [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
+Package-private factories bind Planning's `plan`, so it stays one package past 30 files
+([ADR-177](../ADRs/ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md)).
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
@@ -494,14 +499,18 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   included, to rule 1's `spi` check: another module's `spi` interface only if a dashed arrow names
   its module to implement it.
   The purity rules also allow the persistence annotations that [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) lists in the domain and the
-  kernel, and `PersistenceRules` has nine rules on how the domain is mapped: every aggregate root an
+  kernel, and `PersistenceRules` has eleven rules on how the domain is mapped: every aggregate root an
   `@Entity`, relationships only inside
   one aggregate, `@Version` only on `AggregateRoot`, every enum stored by name, a `@PostLoad` check on
   every entity root, no `@GeneratedValue`, no Spring Data interface wider than its port needs, every mapped
-  table in its module's schema, and no adapter that uses another module's entity. They check every
+  table in its module's schema, no adapter that uses another module's entity, each stored form
+  used only by its own module's domain and persistence adapter and extended by no class, and no
+  stored form that opens a way to build or change it
+  ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)). They check every
   production class, so a module mapped later is covered without editing a rule, and they fire on
-  deliberately wrong fixtures. `TransactionRules` has eleven on where a transaction starts, how a
-  listener names itself to the event registry, and where an audit record is written
+  deliberately wrong fixtures. `TransactionRules` has twelve on where a transaction starts, how a
+  listener names itself to the event registry, where an audit record is written, and the level a
+  view reads at
   ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md),
   [ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md),
   [ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)):
@@ -510,6 +519,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - no transactional class or method that Spring can't subclass;
   - no outside-call port in a transactional class;
   - no read-only service that writes an audit record;
+  - every read-only transaction, a class's or a method's, in a service that holds a `*Views` port
+    asking for REPEATABLE READ
+    ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md));
   - `OpenTransaction.require` before every transaction-scoped lock;
   - no data reached by a service with no transaction, which may hold only its `Change`, outside-call
     and storeless ports, other services, and `api` or `spi` interfaces, `AuditLog` included;

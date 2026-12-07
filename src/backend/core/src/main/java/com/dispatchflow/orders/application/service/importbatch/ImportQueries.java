@@ -6,6 +6,7 @@ import com.dispatchflow.orders.application.port.out.ImportTemplateView;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.application.NotFound;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ImportQueries {
 
     private final OrdersViews views;
