@@ -10,6 +10,7 @@ import com.dispatchflow.reporting.application.port.out.ReportingViews;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.application.NotFound;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class SummaryQueries {
 
     private final ReportingViews views;

@@ -16,6 +16,7 @@ import com.dispatchflow.shared.application.ProcessedEvents;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -73,7 +74,7 @@ public class RecomputeBaselineChange {
      *     has neither a baseline nor a recorded refusal yet, so the delivery fails and is
      *     resubmitted until the publication's listener has run
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Solve> requestFor(PlanRevised event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }

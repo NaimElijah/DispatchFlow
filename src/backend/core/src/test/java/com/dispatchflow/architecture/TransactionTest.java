@@ -17,7 +17,8 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 /**
- * The transaction rules of ADR-129, checked against the production classes, and Spring's own view
+ * The transaction rules of ADR-129, ADR-166 and ADR-178, checked against the production classes, and
+ * Spring's own view
  * of every service: the proxy it would build, and the transaction it would open. The guard below
  * fails if the services stop being picked, which would let the rules pass on nothing.
  */
@@ -201,5 +202,23 @@ class TransactionTest {
                     .allSatisfy(method -> assertThat(attributes.getTransactionAttribute(method, type))
                             .isNotNull());
         }
+    }
+
+    @Test
+    void GivenTheProductionClasses_WhenViewReadersAreChecked_ThenEachReadOnlyOneReadsAtRepeatableRead() {
+        TransactionRules.aViewReadsOneCopyOfTheData(ROOT).check(ProductionClasses.ALL);
+    }
+
+    @Test
+    void GivenTheProductionClasses_WhenServicesHoldingAViewsPortArePicked_ThenEveryModulesAreAmongThem() {
+        assertThat(services().stream().filter(TransactionRules::holdsAViewsPort).map(JavaClass::getSimpleName))
+                .contains(
+                        "AccountQueries",
+                        "RosterQueries",
+                        "LiveQueries",
+                        "RatingQueries",
+                        "ImportQueries",
+                        "PlanQueries",
+                        "SummaryQueries");
     }
 }

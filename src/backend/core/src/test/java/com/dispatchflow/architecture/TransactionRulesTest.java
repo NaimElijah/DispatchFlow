@@ -34,6 +34,7 @@ import com.dispatchflow.archfixture.theta.application.api.Refusals;
 import com.dispatchflow.archfixture.theta.application.api.Solve;
 import com.dispatchflow.archfixture.theta.application.port.out.Ledgers;
 import com.dispatchflow.archfixture.theta.application.port.out.RouteOptimizer;
+import com.dispatchflow.archfixture.theta.application.port.out.ThetaViews;
 import com.dispatchflow.archfixture.theta.application.service.CallsASplitApi;
 import com.dispatchflow.archfixture.theta.application.service.CallsASplitUseCase;
 import com.dispatchflow.archfixture.theta.application.service.CountsLedgers;
@@ -71,6 +72,12 @@ import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRe
 import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRefusalInsideItsTransaction;
 import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRefusalThroughTheHelperInsideItsTransaction;
 import com.dispatchflow.archfixture.theta.application.service.audit.ReferencesTheRefusalHelperInsideItsTransaction;
+import com.dispatchflow.archfixture.theta.application.service.view.ChangesBesideAView;
+import com.dispatchflow.archfixture.theta.application.service.view.HoldsAViewsNamedTypeOutsideThePorts;
+import com.dispatchflow.archfixture.theta.application.service.view.LedgerViews;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtRepeatableRead;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtTheDefaultLevel;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewInAMethodBelowRepeatableRead;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -483,6 +490,57 @@ class TransactionRulesTest {
     @Test
     void GivenReadOnlyServicesThatDoNotAudit_WhenChecked_ThenNothingIsFlagged() {
         assertThat(flags(TransactionRules.anAuditingServiceIsNeverReadOnly(FIXTURE_ROOT), CLEAN))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadOnlyServiceReadingItsModulesViewsAtTheDefaultLevel_WhenChecked_ThenItIsFlaggedWithItsLevel() {
+        assertThat(TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsAViewAtTheDefaultLevel.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsAViewAtTheDefaultLevel.class.getName())
+                .contains("reads a view at DEFAULT, not REPEATABLE_READ");
+    }
+
+    @Test
+    void GivenAReadOnlyMethodReadingItsModulesViewsAtTheDefaultLevel_WhenChecked_ThenThatMethodIsFlagged() {
+        assertThat(TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsAViewInAMethodBelowRepeatableRead.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsAViewInAMethodBelowRepeatableRead.class.getName() + ".count()")
+                .contains("reads a view at DEFAULT, not REPEATABLE_READ");
+    }
+
+    @Test
+    void GivenAReadOnlyServiceReadingItsModulesViewsAtRepeatableRead_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT),
+                        ReadsAViewAtRepeatableRead.class,
+                        ThetaViews.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadWriteServiceWithARepeatableReadMethodReadingItsModulesViews_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT),
+                        ChangesBesideAView.class,
+                        ThetaViews.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadOnlyServiceHoldingAViewsNamedTypeOutsideThePorts_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsOneCopyOfTheData(FIXTURE_ROOT),
+                        HoldsAViewsNamedTypeOutsideThePorts.class,
+                        LedgerViews.class))
                 .isFalse();
     }
 }

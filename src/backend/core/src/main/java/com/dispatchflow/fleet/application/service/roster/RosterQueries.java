@@ -5,6 +5,7 @@ import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.fleet.application.port.out.FleetViews;
 import com.dispatchflow.fleet.application.port.out.RosterView;
 import com.dispatchflow.shared.DeliveryDate;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class RosterQueries {
 
     private final FleetViews views;

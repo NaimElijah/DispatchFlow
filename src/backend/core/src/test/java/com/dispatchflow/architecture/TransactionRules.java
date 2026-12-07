@@ -31,13 +31,14 @@ import java.util.stream.Stream;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The rules on where a transaction starts (ADR-129), and on how a listener names itself to the event
- * registry (ADR-166), built for a root package. {@code
+ * The rules on where a transaction starts (ADR-129), on how a listener names itself to the event
+ * registry (ADR-166), and on the level a view reads at (ADR-178), built for a root package. {@code
  * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the fixtures
  * under {@code archfixture.theta} that prove each rule fires. A module's services are the classes
  * of its {@code application.service} packages, so a module added later is covered without editing a
@@ -80,6 +81,12 @@ final class TransactionRules {
 
     /** The suffix of the class that holds a two-class use case's transaction (ADR-129 decision 3). */
     static final String CHANGE_SUFFIX = "Change";
+
+    /** The suffix of a query port, the port a module's views are read through (ADR-120). */
+    static final String VIEWS_PORT_SUFFIX = "Views";
+
+    /** The package that ends every module's outgoing ports. */
+    private static final String OUTGOING_PORTS = ".application.port.out";
 
     private TransactionRules() {}
 
@@ -565,6 +572,59 @@ final class TransactionRules {
                     }
                 })
                 .because("ADR-129 decision 4: a changing service is never read-only");
+    }
+
+    /**
+     * Rule 12: a service that holds a query port reads one copy of the data. Each read-only {@code
+     * @Transactional} it carries, on the class or on a method, asks for REPEATABLE READ, so every query
+     * of one view sees the same snapshot, whatever commits in between. A method's annotation replaces
+     * the class's whole rather than merging with it, so each is checked. A read-write transaction keeps
+     * the login's READ COMMITTED, which "lock, then read" needs (ADR-178 decision 5, ADR-162 decision
+     * 6).
+     */
+    static ArchRule aViewReadsOneCopyOfTheData(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(
+                        new ArchCondition<JavaClass>(
+                                "ask for REPEATABLE READ in each read-only transaction, if it is a service holding a"
+                                        + " query port") {
+                            @Override
+                            public void check(JavaClass item, ConditionEvents events) {
+                                if (!isService(root, item) || !holdsAViewsPort(item)) {
+                                    return;
+                                }
+                                item.tryGetAnnotationOfType(Transactional.class)
+                                        .ifPresent(transactional -> flagAViewReadBelowRepeatableRead(
+                                                item, item.getName(), transactional, events));
+                                item.getMethods()
+                                        .forEach(method -> method.tryGetAnnotationOfType(Transactional.class)
+                                                .ifPresent(transactional -> flagAViewReadBelowRepeatableRead(
+                                                        method, method.getFullName(), transactional, events)));
+                            }
+                        })
+                .because("ADR-178 decision 5: a view's queries read one copy of the data");
+    }
+
+    private static void flagAViewReadBelowRepeatableRead(
+            Object annotated, String name, Transactional transactional, ConditionEvents events) {
+        Isolation level = transactional.isolation();
+        if (transactional.readOnly() && level != Isolation.REPEATABLE_READ) {
+            events.add(SimpleConditionEvent.violated(
+                    annotated, name + " reads a view at " + level + ", not " + Isolation.REPEATABLE_READ));
+        }
+    }
+
+    /**
+     * Whether a class holds a query port: a type named {@code *Views} in an {@code
+     * application.port.out} package (ADR-120).
+     */
+    static boolean holdsAViewsPort(JavaClass item) {
+        return instanceFields(item)
+                .map(JavaField::getRawType)
+                .anyMatch(type -> type.getSimpleName().endsWith(VIEWS_PORT_SUFFIX)
+                        && type.getPackageName().endsWith(OUTGOING_PORTS));
     }
 
     /**

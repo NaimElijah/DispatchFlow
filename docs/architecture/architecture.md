@@ -505,8 +505,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   stored form that opens a way to build or change it
   ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)). They check every
   production class, so a module mapped later is covered without editing a rule, and they fire on
-  deliberately wrong fixtures. `TransactionRules` has eleven on where a transaction starts, how a
-  listener names itself to the event registry, and where an audit record is written
+  deliberately wrong fixtures. `TransactionRules` has twelve on where a transaction starts, how a
+  listener names itself to the event registry, where an audit record is written, and the level a
+  view reads at
   ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md),
   [ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md),
   [ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)):
@@ -515,6 +516,9 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   - no transactional class or method that Spring can't subclass;
   - no outside-call port in a transactional class;
   - no read-only service that writes an audit record;
+  - every read-only transaction, a class's or a method's, in a service that holds a `*Views` port
+    asking for REPEATABLE READ
+    ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md));
   - `OpenTransaction.require` before every transaction-scoped lock;
   - no data reached by a service with no transaction, which may hold only its `Change`, outside-call
     and storeless ports, other services, and `api` or `spi` interfaces, `AuditLog` included;

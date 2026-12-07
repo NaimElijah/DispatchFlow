@@ -5,6 +5,7 @@ import com.dispatchflow.access.application.api.GrantLimitExceeded;
 import com.dispatchflow.messaging.application.port.out.DispatchPhoneView;
 import com.dispatchflow.messaging.application.port.out.MessagingSettingsView;
 import com.dispatchflow.messaging.application.port.out.MessagingViews;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented. Rows: FR-199, FR-350, FR-375.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class MessagingSettingsQueries {
 
     private final MessagingViews views;
