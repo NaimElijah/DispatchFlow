@@ -45,7 +45,7 @@ paths:
                 value:
                   solver: ortools
                   seed: 42
-                  budget: { kind: timeLimit, seconds: 45 }
+                  budget: { kind: TIME_LIMIT, seconds: 45 }
                   inputs:
                     matrix:
                       locationCount: 2
@@ -145,29 +145,29 @@ components:
       discriminator:
         propertyName: kind
         mapping:
-          timeLimit: '#/components/schemas/TimeLimit'
-          iterationLimit: '#/components/schemas/IterationLimit'
-          solutionLimit: '#/components/schemas/SolutionLimit'
+          TIME_LIMIT: '#/components/schemas/TimeLimit'
+          ITERATION_LIMIT: '#/components/schemas/IterationLimit'
+          SOLUTION_LIMIT: '#/components/schemas/SolutionLimit'
     TimeLimit:
       type: object
       additionalProperties: false
       required: [kind, seconds]
       properties:
-        kind: { type: string, const: timeLimit }
+        kind: { type: string, const: TIME_LIMIT }
         seconds: { type: number, exclusiveMinimum: 0 }
     IterationLimit:
       type: object
       additionalProperties: false
       required: [kind, iterations]
       properties:
-        kind: { type: string, const: iterationLimit }
+        kind: { type: string, const: ITERATION_LIMIT }
         iterations: { type: integer, minimum: 1 }
     SolutionLimit:
       type: object
       additionalProperties: false
       required: [kind, solutions]
       properties:
-        kind: { type: string, const: solutionLimit }
+        kind: { type: string, const: SOLUTION_LIMIT }
         solutions: { type: integer, minimum: 1 }
 
     DailyInputs:
@@ -296,18 +296,41 @@ components:
           $ref: '#/components/schemas/Pin'
 
     Pin:
-      description: The order is fixed to one vehicle or one driver (FR-91).
+      description: >
+        The order is fixed to one vehicle or one driver (FR-91). TARGET_NOT_SENT pins it to a
+        vehicle or driver the request leaves out, such as a driver who is off that day (ADR-121,
+        P18); the order is then dropped as PIN_NOT_HONOURED (FR-228). The list is closed for v1
+        (ADR-155).
       oneOf:
-        - type: object
-          additionalProperties: false
-          required: [vehicleIndex]
-          properties:
-            vehicleIndex: { type: integer, minimum: 0 }
-        - type: object
-          additionalProperties: false
-          required: [driverIndex]
-          properties:
-            driverIndex: { type: integer, minimum: 0 }
+        - $ref: '#/components/schemas/PinToVehicle'
+        - $ref: '#/components/schemas/PinToDriver'
+        - $ref: '#/components/schemas/PinTargetNotSent'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TO_VEHICLE: '#/components/schemas/PinToVehicle'
+          TO_DRIVER: '#/components/schemas/PinToDriver'
+          TARGET_NOT_SENT: '#/components/schemas/PinTargetNotSent'
+    PinToVehicle:
+      type: object
+      additionalProperties: false
+      required: [kind, vehicleIndex]
+      properties:
+        kind: { type: string, const: TO_VEHICLE }
+        vehicleIndex: { type: integer, minimum: 0, description: Index in vehicles. }
+    PinToDriver:
+      type: object
+      additionalProperties: false
+      required: [kind, driverIndex]
+      properties:
+        kind: { type: string, const: TO_DRIVER }
+        driverIndex: { type: integer, minimum: 0, description: Index in drivers. }
+    PinTargetNotSent:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, const: TARGET_NOT_SENT }
 
     DepotSpec:
       type: object
@@ -346,23 +369,24 @@ components:
     # ---------------------------------------------------------------- the answer
 
     SolveOutcome:
+      description: The search's outcome. `kind` names it; the list is closed for v1 (ADR-155).
       oneOf:
         - $ref: '#/components/schemas/Solved'
         - $ref: '#/components/schemas/Rejected'
         - $ref: '#/components/schemas/Failed'
       discriminator:
-        propertyName: outcome
+        propertyName: kind
         mapping:
-          solved: '#/components/schemas/Solved'
-          rejected: '#/components/schemas/Rejected'
-          failed: '#/components/schemas/Failed'
+          SOLVED: '#/components/schemas/Solved'
+          REJECTED: '#/components/schemas/Rejected'
+          FAILED: '#/components/schemas/Failed'
 
     Solved:
       description: Routes the validator accepted (BR-15).
       type: object
-      required: [outcome, routes, drops, excludedVehicles, cost, stats]
+      required: [kind, routes, drops, excludedVehicles, cost, stats]
       properties:
-        outcome: { type: string, const: solved }
+        kind: { type: string, const: SOLVED }
         routes:
           type: array
           items: { $ref: '#/components/schemas/Route' }
@@ -380,9 +404,9 @@ components:
     Rejected:
       description: The solver's routes broke rules; nothing may be shown (BR-57).
       type: object
-      required: [outcome, violations, stats]
+      required: [kind, violations, stats]
       properties:
-        outcome: { type: string, const: rejected }
+        kind: { type: string, const: REJECTED }
         violations:
           type: array
           items: { $ref: '#/components/schemas/Violation' }
@@ -392,10 +416,15 @@ components:
     Failed:
       description: The search returned no solution.
       type: object
-      required: [outcome, kind, message, stats]
+      required: [kind, failureReason, message, stats]
       properties:
-        outcome: { type: string, const: failed }
-        kind: { type: string, enum: [SOLVER_FAILED, NO_SOLUTION_WITHIN_BUDGET] }
+        kind: { type: string, const: FAILED }
+        failureReason:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+          description: >
+            Why the search returned nothing. Today SOLVER_FAILED or NO_SOLUTION_WITHIN_BUDGET; the
+            list is open, so a client handles a value it does not know (ADR-155).
         message: { type: string, description: "Names the solver, never the problem's contents." }
         stats:
           $ref: '#/components/schemas/SolveStats'
@@ -431,85 +460,141 @@ components:
 
     Drop:
       description: An order no route serves, with its reason and the fact behind it (FR-144, FR-223).
-      oneOf:
-        - $ref: '#/components/schemas/PlainDrop'
-        - $ref: '#/components/schemas/PinNotHonouredDrop'
-        - $ref: '#/components/schemas/CapacityDrop'
-        - $ref: '#/components/schemas/TimeWindowDrop'
-        - $ref: '#/components/schemas/ShiftDrop'
-        - $ref: '#/components/schemas/DepotHoursDrop'
-      discriminator:
-        propertyName: reason
-        mapping:
-          missingLocation: '#/components/schemas/PlainDrop'
-          noVehicleAvailable: '#/components/schemas/PlainDrop'
-          unreachableLocation: '#/components/schemas/PlainDrop'
-          orderIndexesRemovedByDispatcher: '#/components/schemas/PlainDrop'
-          displaced: '#/components/schemas/PlainDrop'
-          pinNotHonoured: '#/components/schemas/PinNotHonouredDrop'
-          capacity: '#/components/schemas/CapacityDrop'
-          timeWindow: '#/components/schemas/TimeWindowDrop'
-          shift: '#/components/schemas/ShiftDrop'
-          depotHours: '#/components/schemas/DepotHoursDrop'
-    PlainDrop:
-      description: A reason that carries no fact of its own.
       type: object
       required: [orderIndex, reason]
       properties:
-        orderIndex: { type: integer }
+        orderIndex: { type: integer, description: Index in the request's orders. }
         reason:
-          type: string
-          enum: [missingLocation, noVehicleAvailable, unreachableLocation, removedByDispatcher, displaced]
-    PinNotHonouredDrop:
+          $ref: '#/components/schemas/DropReason'
+
+    DropReason:
+      description: >
+        Why the order is dropped, named as in the client API. `kind` names it; the list is closed
+        for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/DropMissingLocation'
+        - $ref: '#/components/schemas/DropNoVehicleAvailable'
+        - $ref: '#/components/schemas/DropUnreachableLocation'
+        - $ref: '#/components/schemas/DropRemovedByDispatcher'
+        - $ref: '#/components/schemas/DropPinNotHonoured'
+        - $ref: '#/components/schemas/DropCapacity'
+        - $ref: '#/components/schemas/DropTimeWindow'
+        - $ref: '#/components/schemas/DropShift'
+        - $ref: '#/components/schemas/DropDepotHours'
+        - $ref: '#/components/schemas/DropVehicleLimit'
+        - $ref: '#/components/schemas/DropDisplaced'
+      discriminator:
+        propertyName: kind
+        mapping:
+          MISSING_LOCATION: '#/components/schemas/DropMissingLocation'
+          NO_VEHICLE_AVAILABLE: '#/components/schemas/DropNoVehicleAvailable'
+          UNREACHABLE_LOCATION: '#/components/schemas/DropUnreachableLocation'
+          REMOVED_BY_DISPATCHER: '#/components/schemas/DropRemovedByDispatcher'
+          PIN_NOT_HONOURED: '#/components/schemas/DropPinNotHonoured'
+          CAPACITY: '#/components/schemas/DropCapacity'
+          TIME_WINDOW: '#/components/schemas/DropTimeWindow'
+          SHIFT: '#/components/schemas/DropShift'
+          DEPOT_HOURS: '#/components/schemas/DropDepotHours'
+          VEHICLE_LIMIT: '#/components/schemas/DropVehicleLimit'
+          DISPLACED: '#/components/schemas/DropDisplaced'
+    DropMissingLocation:
+      description: The order's customer has no coordinates (BR-14).
       type: object
-      required: [orderIndex, reason, pin, targetOut]
+      required: [kind]
       properties:
-        orderIndex: { type: integer }
-        reason: { type: string, const: pinNotHonoured }
-        pin: { $ref: '#/components/schemas/Pin' }
-        targetOut: { type: boolean }
-    CapacityDrop:
+        kind: { type: string, const: MISSING_LOCATION }
+    DropNoVehicleAvailable:
+      description: "No vehicle can drive a route on the date; its fact is the excluded vehicles (FR-197, FR-223)."
       type: object
-      required: [orderIndex, reason, weightKilograms, volumeLitres, largestWeightCapacityKilograms, largestVolumeCapacityLitres]
+      required: [kind]
       properties:
-        orderIndex: { type: integer }
-        reason: { type: string, const: capacity }
+        kind: { type: string, const: NO_VEHICLE_AVAILABLE }
+    DropUnreachableLocation:
+      description: No usable vehicle can reach the order by road and return to its end depot (FR-66).
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: UNREACHABLE_LOCATION }
+    DropRemovedByDispatcher:
+      description: A dispatcher took the order's stop off its route (FR-146).
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: REMOVED_BY_DISPATCHER }
+    DropPinNotHonoured:
+      description: The order's pin cannot be honoured (FR-228).
+      type: object
+      required: [kind, pin, targetOut]
+      properties:
+        kind: { type: string, const: PIN_NOT_HONOURED }
+        pin:
+          $ref: '#/components/schemas/Pin'
+        targetOut:
+          type: boolean
+          description: >
+            True when the pinned vehicle or driver drives no route in the solve, false when it
+            cannot serve the order even alone.
+    DropCapacity:
+      description: "No vehicle that can reach the order can carry it, even alone (FR-223)."
+      type: object
+      required: [kind, weightKilograms, volumeLitres, largestWeightCapacityKilograms, largestVolumeCapacityLitres]
+      properties:
+        kind: { type: string, const: CAPACITY }
         weightKilograms: { type: number }
         volumeLitres: { type: number }
         largestWeightCapacityKilograms: { type: number }
         largestVolumeCapacityLitres: { type: number }
-    TimeWindowDrop:
+    DropTimeWindow:
+      description: "The earliest arrival any vehicle that can carry the order can make is after its window; never for a leave-at-door order (BR-121)."
       type: object
-      required: [orderIndex, reason, windowEnd, earliestArrival]
+      required: [kind, windowEnd, earliestArrival]
       properties:
-        orderIndex: { type: integer }
-        reason: { type: string, const: timeWindow }
+        kind: { type: string, const: TIME_WINDOW }
         windowEnd: { type: number }
         earliestArrival: { type: number }
-    ShiftDrop:
+    DropShift:
+      description: Depot to order to depot fits no vehicle's rostered driver's shift (BR-06, BR-105, BR-119).
       type: object
-      required: [orderIndex, reason, latestReturn, earliestReturn]
+      required: [kind, latestReturn, earliestReturn]
       properties:
-        orderIndex: { type: integer }
-        reason: { type: string, const: shift }
+        kind: { type: string, const: SHIFT }
         latestReturn: { type: number }
         earliestReturn: { type: number }
-    DepotHoursDrop:
+    DropDepotHours:
+      description: Depot to order to depot does not fit before the end depot closes (FR-195, BR-46).
       type: object
-      required: [orderIndex, reason, depotCloses, earliestReturn]
+      required: [kind, depotCloses, earliestReturn]
       properties:
-        orderIndex: { type: integer }
-        reason: { type: string, const: depotHours }
+        kind: { type: string, const: DEPOT_HOURS }
         depotCloses: { type: number }
         earliestReturn: { type: number }
+    DropVehicleLimit:
+      description: A vehicle limit prevents serving the order (FR-133, FR-201). The optimizer does not produce it yet.
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: VEHICLE_LIMIT }
+    DropDisplaced:
+      description: "The order would fit alone, and other orders took its place (Q-51: no single cause)."
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: DISPLACED }
 
     ExcludedVehicle:
       description: A vehicle that can drive no route in this solve (FR-197).
       type: object
       required: [vehicleIndex, cause]
       properties:
-        vehicleIndex: { type: integer }
-        cause: { type: string, enum: [depotWithoutLocation, noRoadBetweenDepots] }
+        vehicleIndex: { type: integer, description: Index in the request's vehicles. }
+        cause:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+          description: >
+            Why it is out. The list is open, so a client handles a value it does not know
+            (ADR-155). Today DEPOT_WITHOUT_LOCATION, NO_ROAD_BETWEEN_DEPOTS, VEHICLE_UNAVAILABLE,
+            NO_DRIVER, SHIFT_RAN_OUT, ROUTE_FINISHED or WITHDRAWN; a daily solve gives the first
+            two.
 
     Violation:
       description: One broken rule, what it concerns and by how much (BR-16, BR-57).
