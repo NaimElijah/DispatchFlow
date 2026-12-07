@@ -1,6 +1,6 @@
 # ADR-118: A domain package above 30 files splits into one package per aggregate, over a root that holds the module's error
 
-- **Status:** Accepted; extended by ADR-166; amended by ADR-120 and ADR-125
+- **Status:** Accepted; extended by ADR-166; amended by ADR-120, ADR-125 and ADR-177
 - **Date:** 2026-11-15
 
 ## Context

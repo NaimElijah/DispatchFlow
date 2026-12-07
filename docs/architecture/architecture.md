@@ -203,6 +203,8 @@ A package of more than 20 files splits wherever a group of 4 can move: a module'
 package per aggregate, then into concept packages, and an application package the same way
 ([ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
 [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
+Package-private factories bind Planning's `plan`, so it stays one package past 30 files
+([ADR-177](../ADRs/ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md)).
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)

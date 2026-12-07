@@ -180,7 +180,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 | `fleet` | root, `driver`, `register`, `roster` | 30 | 1 |
 | `liveops` | root, `delivery`, `outcome`, `proof`, `alert`, `routerun` | 52 | 3 |
 | `messaging` | root, `message`, `rating`, `settings` | 39 | 1 |
-| `orders` | flat | 40 | 3 |
+| `orders` | flat | 42 | 3 |
 | `planning` | root, `plan`, `solution`, `drop`, `basis`, `revision`, `reconciliation`, `settings` | 85 | 6 |
 | `reporting` | root, `baseline` | 20 | none |
 
@@ -188,7 +188,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 A package above 20 files splits by aggregate, then by concept, wherever a group of 4 files can move
 ([ADR-118](../../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md), [ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)):
 the root `domain/` keeps the module's error type and what several packages use, and imports none of its
-subpackages. `orders` has 40 files and stays flat, because its types form a cycle (`OrderStatus`,
+subpackages. `orders` has 42 files and stays flat, because its types form a cycle (`OrderStatus`,
 `OrdersError` and `Order` name each other) and `ImportBatch` calls package-private methods of `Customer`
 and `Order`; ADR-118 records it. The kernel and every `api/`, `spi/` and `events/` package stay flat
 (ADR-118, ADR-125).
@@ -838,7 +838,7 @@ classDiagram
   OrderStatus ..> Order : derived, never stored
 ```
 
-- **Package:** one flat package, `core/orders/domain/` (40 files, the largest of the flat ones). Beyond
+- **Package:** one flat package, `core/orders/domain/` (42 files, the largest of the flat ones). Beyond
   the three roots: the personal-data values (`Address`, `ContactName`, `DriverNote`, `Floor`,
   `Apartment`, `EntranceCode`, `AccessDetails`, `Recipient`), `NormalizedAddress` and `CustomerMatch` for
   matching, `OrderDefaults` and `DailyWindow`, `ServiceArea` for the area test, and the import types
@@ -898,7 +898,8 @@ access, not because of size. `SolveJob.queue` is a package-private static factor
 `Plan.requestReoptimization` call, so a job exists only with a plan that can hold it. And
 `ReoptimizationProposal.create` is a package-private static factory that only `SolveJob.succeed` calls,
 so a proposal exists only for a job that succeeded. Java's package-private access needs the three in one
-package, and ADR-118 forbids widening visibility to move a file. The package Javadoc says the same
+package, and ADR-118 forbids widening visibility to move a file. So the package stays whole past 30
+files, and is revisited once it passes 40 (ADR-177). The package Javadoc says the same
 (`core/planning/domain/plan/package-info.java`).
 
 ```mermaid
