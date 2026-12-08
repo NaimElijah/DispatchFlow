@@ -1,4 +1,4 @@
-package com.dispatchflow.archfixture.alpha.domain.entity;
+package com.dispatchflow.archfixture.alpha.domain.schema;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

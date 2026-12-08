@@ -104,6 +104,7 @@ class DomainPackageRulesTest {
                         ALPHA_DOMAIN + ".clock",
                         ALPHA_DOMAIN + ".dependency",
                         ALPHA_DOMAIN + ".entity",
+                        ALPHA_DOMAIN + ".enumstorage",
                         ALPHA_DOMAIN + ".error",
                         ALPHA_DOMAIN + ".error.personalvalue",
                         ALPHA_DOMAIN + ".error.text",
@@ -118,6 +119,8 @@ class DomainPackageRulesTest {
                         ALPHA_DOMAIN + ".mapping",
                         ALPHA_DOMAIN + ".personal",
                         ALPHA_DOMAIN + ".randomness",
+                        ALPHA_DOMAIN + ".relationship",
+                        ALPHA_DOMAIN + ".schema",
                         ALPHA_DOMAIN + ".shape");
     }
 
