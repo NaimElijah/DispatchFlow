@@ -1,5 +1,6 @@
-package com.dispatchflow.archfixture.alpha.domain.entity;
+package com.dispatchflow.archfixture.alpha.domain.enumstorage;
 
+import com.dispatchflow.archfixture.alpha.domain.entity.EntityKind;
 import jakarta.persistence.Embeddable;
 
 /**

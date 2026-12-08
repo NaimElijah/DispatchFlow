@@ -1,4 +1,4 @@
-package com.dispatchflow.archfixture.alpha.domain.entity;
+package com.dispatchflow.archfixture.alpha.domain.relationship;
 
 import com.dispatchflow.archfixture.beta.domain.BetaLine;
 import jakarta.persistence.Entity;

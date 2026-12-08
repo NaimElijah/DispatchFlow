@@ -265,8 +265,9 @@ src/backend/core/
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
-                                   application rules, entity/ and mapping/ under alpha/domain/
-                                   and adapter/out/persistence/ for the mapping rules (the
+                                   application rules, entity/, mapping/, schema/, enumstorage/
+                                   and relationship/ under alpha/domain/ and
+                                   adapter/out/persistence/ for the mapping rules (the
                                    stored-form rules add a reader in each layer that may or may
                                    not hold one), and theta/ for the transaction rules
     access/                        that module's domain tests, in the package of the type each

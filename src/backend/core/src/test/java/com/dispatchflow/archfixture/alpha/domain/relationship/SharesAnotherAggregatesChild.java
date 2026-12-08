@@ -1,5 +1,6 @@
-package com.dispatchflow.archfixture.alpha.domain.entity;
+package com.dispatchflow.archfixture.alpha.domain.relationship;
 
+import com.dispatchflow.archfixture.alpha.domain.entity.MappedChild;
 import com.dispatchflow.shared.AggregateRoot;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
