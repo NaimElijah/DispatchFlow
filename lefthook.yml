@@ -31,15 +31,17 @@ pre-commit:
     # Spotless formats the staged files alone, so a Java file with no staged change is never
     # rewritten, and one that doesn't parse yet refuses no commit (ADR-183). It takes them as
     # patterns matched against each file's absolute path, which Windows writes with `\` and the
-    # others with `/`: each separator becomes `.`, and every other character a pattern reads
-    # specially is put in brackets, so a pattern needs no backslash. Maven's wrapper picks the Java
-    # mise exec puts first; `sh` runs it on every system.
+    # others with `/`. lefthook names a file from the job's root as `./src/…`: the `./` goes, each
+    # separator becomes `.`, and every other character a pattern reads specially is put in
+    # brackets, so a pattern needs no backslash. Maven's wrapper picks the Java mise exec puts
+    # first; `sh` runs it on every system.
     - name: core format
       env: *justfile-environment
       root: src/backend/core/
       glob: "src/backend/core/**/*.java"
       run: |
-        patterns=$(printf '%s\n' {staged_files} | sed -e 's/[.$+(){}|*?]/[&]/g' -e 's#/#.#g' -e 's#^#.*.#' | tr '\n' ',')
+        patterns=$(printf '%s\n' {staged_files} \
+          | sed -e 's#^[.]/##' -e 's/[.$+(){}|*?]/[&]/g' -e 's#/#.#g' -e 's#^#.*.#' | tr '\n' ',')
         mise exec -- sh ./mvnw -q -B -ntp spotless:apply "-DspotlessFiles=${patterns%,}"
       stage_fixed: true
 
