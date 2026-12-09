@@ -8,10 +8,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The text values a CHECK compares some of its columns with, read back from PostgreSQL's own print
- * of it. A {@code *_known} CHECK lists an enum column's every value, and {@link KnownCheck} reads it;
- * a CHECK on the shape of a row names a few, such as {@code (reason = 'PIN_NOT_HONOURED') =
- * (pin_target IS NOT NULL)}, and a renamed constant leaves the old name behind in it (ADR-183).
+ * The text values an expression compares some of its columns with, read back from PostgreSQL's own
+ * print of it: a CHECK, a partial index's condition, or a default written as {@code column = default}.
+ * A {@code *_known} CHECK lists an enum column's every value, and {@link KnownCheck} reads it; a CHECK
+ * on the shape of a row names a few, such as {@code (reason = 'PIN_NOT_HONOURED') = (pin_target IS NOT
+ * NULL)}, and a renamed constant leaves the old name behind in it (ADR-183).
  *
  * <p>PostgreSQL prints {@code IN} as {@code = ANY (ARRAY[…])}, {@code NOT IN} as {@code <> ALL
  * (ARRAY[…])}, and {@code IS NOT DISTINCT FROM} as {@code NOT (… IS DISTINCT FROM …)}. Each place a
@@ -49,14 +50,15 @@ final class CheckedValues {
     private CheckedValues() {}
 
     /**
-     * Reads the values a CHECK compares each of the given columns with.
+     * Reads the values an expression compares each of the given columns with.
      *
-     * @param name the constraint's name
+     * @param name what the expression is, named in a refusal, such as {@code CHECK plan_drop_pin_has_one_target}
      * @param table the schema-qualified table it is on
-     * @param definition what {@code pg_get_constraintdef} prints for it
+     * @param definition what PostgreSQL prints for it, through {@code pg_get_constraintdef} or {@code
+     *     pg_get_expr}
      * @param columns the columns to read, by their unquoted lower-case names
-     * @return each given column the CHECK names, with the values it compares it with, which may be
-     *     none when it only tests the column for null; a column the CHECK doesn't name is left out
+     * @return each given column the expression names, with the values it compares it with, which may be
+     *     none when it only tests the column for null; a column it doesn't name is left out
      * @throws IllegalArgumentException when a given column appears other than in a comparison with
      *     text values or a test for null
      */

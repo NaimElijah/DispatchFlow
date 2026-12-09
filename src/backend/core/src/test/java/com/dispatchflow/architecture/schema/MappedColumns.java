@@ -30,12 +30,20 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
  * <p>It walks only the model's public interfaces, never an {@code internal} class, and throws on a
  * part it doesn't know, such as a to-one association, which no aggregate maps (ADR-127): a column
  * it skipped without saying so would let a test that reads it pass without looking. For the same
- * reason it throws on a column no attribute maps, which no aggregate has either: an inheritance's
- * discriminator, a soft-delete flag, or a collection's own identifier (ADR-183). It skips two things
- * on purpose. A collection's entity elements are listed with their own entity, though a join
+ * reason it throws on a column no attribute maps, which no aggregate has either: an entity's or an
+ * embeddable's discriminator, a soft-delete flag, a temporal table's row times, an audit's columns,
+ * or a collection's own identifier (ADR-183). It skips two things on purpose. A collection's entity elements are listed with their own entity, though a join
  * table's column that points at them is not listed. A formula maps no column.
  */
 final class MappedColumns {
+
+    /** The columns an entity can map with no attribute, named when it maps one. */
+    private static final String UNLISTED_ENTITY_COLUMNS =
+            "a discriminator, a soft delete, a temporal table's row times or an audit's columns";
+
+    /** The columns a collection can map with no attribute, named when it maps one. */
+    private static final String UNLISTED_COLLECTION_COLUMNS =
+            "an identifier, a soft delete, a temporal table's row times or an audit's columns";
 
     /** Ends the path of the column that ties a collection's row to its owner's. */
     private static final String OWNER_COLUMN_SUFFIX = "[owner]";
@@ -127,9 +135,11 @@ final class MappedColumns {
         List<MappedColumn> columns = new ArrayList<>();
         factory.unwrap(SessionFactoryImplementor.class).getMappingMetamodel().forEachEntityDescriptor(entity -> {
             Class<?> entityClass = entity.getMappedJavaType().getJavaTypeClass();
-            if (entity.getDiscriminatorMapping() != null || entity.getSoftDeleteMapping() != null) {
-                throw unlistedColumnError(
-                        entityClass.getSimpleName(), "an inheritance's discriminator or a soft delete");
+            if (entity.getDiscriminatorMapping() != null
+                    || entity.getSoftDeleteMapping() != null
+                    || entity.getTemporalMapping() != null
+                    || entity.getAuditMapping() != null) {
+                throw unlistedColumnError(entityClass.getSimpleName(), UNLISTED_ENTITY_COLUMNS);
             }
             Place root = new Place(entityClass.getSimpleName(), List.of(), Role.VALUE, false);
             EntityIdentifierMapping identifier = entity.getIdentifierMapping();
@@ -173,6 +183,9 @@ final class MappedColumns {
             EmbeddableValuedModelPart embedded, Place place, List<MappedColumn> columns) {
         EmbeddableMappingType type = embedded.getEmbeddableTypeDescriptor();
         Class<?> javaType = type.getMappedJavaType().getJavaTypeClass();
+        if (type.getDiscriminatorMapping() != null) {
+            throw unlistedColumnError(place.path(), "an embeddable's discriminator");
+        }
         Place inside = isOnePersonalValueOverColumns(type) ? place.markedInsideAPersonalValue() : place;
         type.forEachAttributeMapping(
                 attribute -> addColumnsOf(attribute, inside.into(javaType, attribute.getAttributeName()), columns));
@@ -211,8 +224,11 @@ final class MappedColumns {
      */
     private static void addColumnsOfCollection(
             PluralAttributeMapping collection, Place place, List<MappedColumn> columns) {
-        if (collection.getIdentifierDescriptor() != null || collection.getSoftDeleteMapping() != null) {
-            throw unlistedColumnError(place.path(), "a collection identifier or a soft delete");
+        if (collection.getIdentifierDescriptor() != null
+                || collection.getSoftDeleteMapping() != null
+                || collection.getTemporalMapping() != null
+                || collection.getAuditMapping() != null) {
+            throw unlistedColumnError(place.path(), UNLISTED_COLLECTION_COLUMNS);
         }
         Place owner = place.asCollectionsOwnColumn(Role.OWNER, OWNER_COLUMN_SUFFIX);
         collection.getKeyDescriptor().visitKeySelectables((index, key) -> addColumn(key, owner, columns));

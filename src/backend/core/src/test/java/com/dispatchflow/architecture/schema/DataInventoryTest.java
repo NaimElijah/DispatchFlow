@@ -65,21 +65,25 @@ class DataInventoryTest {
     }
 
     /**
-     * A table put inside a list item is indented, and one written by hand may pad its cells. Either
-     * header would be skipped, and its rows with it, if only the exact header were looked for.
+     * A table put inside a list item is indented, one in a quote starts with {@code >}, and one written
+     * by hand may pad its cells or change their case. Each header would be skipped, and its rows with
+     * it, if only the exact header were looked for.
      */
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "  | Column | Field | Kind of data | Why kept | Kept until | Who can read |",
                 "|Column|Field|Kind of data|Why kept|Kept until|Who can read|",
-                "| Column  | Field | Kind of data | Why kept | Kept until | Who can read |"
+                "| Column  | Field | Kind of data | Why kept | Kept until | Who can read |",
+                "> | Column | Field | Kind of data | Why kept | Kept until | Who can read |",
+                "| column | field | kind of data | why kept | kept until | who can read |"
             })
     void GivenAHeaderWrittenOtherwise_WhenParsed_ThenItIsRefusedNamingTheLine(String header) {
         assertThatIllegalStateException()
                 .isThrownBy(() -> DataInventory.parse(
                         List.of(DataInventory.HEADER, SEPARATOR, PHONE_ROW, "", header, SEPARATOR, NAME_ROW)))
-                .withMessageContaining("line 5");
+                .withMessageContaining("line 5")
+                .withMessageContaining("under another header");
     }
 
     /** A row indented inside a table would end the table early, and the rows after it be skipped. */
@@ -88,7 +92,19 @@ class DataInventoryTest {
         assertThatIllegalStateException()
                 .isThrownBy(
                         () -> DataInventory.parse(List.of(DataInventory.HEADER, SEPARATOR, PHONE_ROW, "  " + NAME_ROW)))
-                .withMessageContaining("line 4");
+                .withMessageContaining("line 4")
+                .withMessageContaining("indented inside a table");
+    }
+
+    /** A blank line or a sentence ends a table, so a row after it belongs to none and would go unread. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "A sentence between the rows."})
+    void GivenAColumnsRowCutOffFromItsTable_WhenParsed_ThenItIsRefusedNamingTheLine(String between) {
+        assertThatIllegalStateException()
+                .isThrownBy(() ->
+                        DataInventory.parse(List.of(DataInventory.HEADER, SEPARATOR, PHONE_ROW, between, NAME_ROW)))
+                .withMessageContaining("line 5")
+                .withMessageContaining("outside a table of personal columns");
     }
 
     @Test

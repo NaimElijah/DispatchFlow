@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,13 +25,16 @@ public final class DataInventory {
     public static final String HEADER = "| Column | Field | Kind of data | Why kept | Kept until | Who can read |";
 
     /**
-     * How a table of personal columns starts, its spaces left out, so one under a changed, padded or
-     * indented header is refused, not skipped.
+     * How a table of personal columns starts, in lower case with its spaces and quote marks left
+     * out, so one under a changed, padded, indented or quoted header is refused, not skipped.
      */
-    private static final String HEADER_START = "|Column|Field|";
+    private static final String HEADER_START = "|column|field|";
 
-    /** Every run of white space, left out of a line to find {@link #HEADER_START} in it. */
-    private static final Pattern WHITE_SPACE = Pattern.compile("\\s+");
+    /** How a personal column's row starts, read the same way, so one outside a table is refused. */
+    private static final String ROW_START = "|`";
+
+    /** White space, and the {@code >} that quotes a line, left out of a line to read how it starts. */
+    private static final Pattern WHITE_SPACE_AND_QUOTE_MARKS = Pattern.compile("[\\s>]+");
 
     private static final Path INVENTORY = Path.of("docs", "operations", "data-inventory.md");
 
@@ -87,21 +91,23 @@ public final class DataInventory {
      * @param lines the file's lines
      * @return each listed column, in the order the lines list them
      * @throws IllegalStateException when the lines hold no table of personal columns; a table under
-     *     a header other than {@link #HEADER}, padded or indented, or without its separator; a row
-     *     indented inside a table; a row with another number of cells, whose first two don't read as
-     *     a column and its field, or with an empty cell; or a column twice
+     *     a header other than {@link #HEADER}, padded, indented or quoted, or without its separator; a
+     *     row indented inside a table, or a column's row outside one; a row with another number of
+     *     cells, whose first two don't read as a column and its field, or with an empty cell; or a
+     *     column twice
      */
     static List<PersonalColumnEntry> parse(List<String> lines) {
         for (int line = 0; line < lines.size(); line++) {
-            String spacesLeftOut = WHITE_SPACE.matcher(lines.get(line)).replaceAll("");
-            if (spacesLeftOut.startsWith(HEADER_START) && !lines.get(line).equals(HEADER)) {
+            if (startOf(lines.get(line)).startsWith(HEADER_START)
+                    && !lines.get(line).equals(HEADER)) {
                 throw new IllegalStateException("data-inventory.md line " + (line + 1)
                         + " starts a table of personal columns under another header than " + HEADER
-                        + ", or indents it");
+                        + ", or indents or quotes it");
             }
         }
         List<PersonalColumnEntry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        Set<Integer> rowsRead = new HashSet<>();
         for (int header = lines.indexOf(HEADER); header >= 0; header = indexOf(lines, header + 1)) {
             requireSeparator(lines, header);
             int row = header + 2;
@@ -112,6 +118,7 @@ public final class DataInventory {
                             + " twice, the second time on line " + (row + 1));
                 }
                 entries.add(entry);
+                rowsRead.add(row);
             }
             // The first line that doesn't start with a bar ends the table; an indented row would end
             // it early, and every row after it would go unread.
@@ -119,10 +126,21 @@ public final class DataInventory {
                 throw unreadableRow(lines.get(row), row + 1, "it is indented inside a table");
             }
         }
+        // A column's row cut off from its table, by a blank line or text, would go unread too.
+        for (int line = 0; line < lines.size(); line++) {
+            if (startOf(lines.get(line)).startsWith(ROW_START) && !rowsRead.contains(line)) {
+                throw unreadableRow(lines.get(line), line + 1, "it lists a column outside a table of personal columns");
+            }
+        }
         if (entries.isEmpty()) {
             throw new IllegalStateException("data-inventory.md has no table of personal columns under " + HEADER);
         }
         return List.copyOf(entries);
+    }
+
+    /** How a line starts, read in lower case with its white space and quote marks left out. */
+    private static String startOf(String line) {
+        return WHITE_SPACE_AND_QUOTE_MARKS.matcher(line).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
     /** A table's first row follows its |---| separator; a row read in its place would be lost. */

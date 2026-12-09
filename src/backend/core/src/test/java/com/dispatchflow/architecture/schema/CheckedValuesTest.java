@@ -61,10 +61,26 @@ class CheckedValuesTest {
                 .isEqualTo(Map.of("reason", Set.of("CAPACITY", "SHIFT")));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"CHECK (((reason IS NULL) = (pin_target IS NULL)))", "CHECK ((reason IS NOT NULL))"})
+    void GivenTheColumnOnlyTestedForNull_WhenRead_ThenItNamesNoValue(String definition) {
+        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of()));
+    }
+
+    /**
+     * A partial index's condition and a default, written as the column compared with it, are read as
+     * a CHECK is, with no {@code CHECK} around them.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"((reason = 'CAPACITY'::text) AND (weight IS NULL))", "reason = 'CAPACITY'::text"})
+    void GivenAnIndexConditionOrADefault_WhenRead_ThenItsValueIsReturned(String expression) {
+        assertThat(read(expression, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
+    }
+
+    /** A default that isn't a plain value, such as a function's result, names nothing this can check. */
     @Test
-    void GivenTheColumnOnlyTestedForNull_WhenRead_ThenItNamesNoValue() {
-        assertThat(read("CHECK (((reason IS NULL) = (pin_target IS NULL)))", REASON))
-                .isEqualTo(Map.of("reason", Set.of()));
+    void GivenADefaultThatIsNoValue_WhenRead_ThenItIsRefused() {
+        assertThatIllegalArgumentException().isThrownBy(() -> read("reason = upper('capacity'::text)", REASON));
     }
 
     /** An anonymization's CHECK counts the nulls among the columns it clears. */
@@ -89,10 +105,14 @@ class CheckedValuesTest {
         assertThat(read("CHECK ((weight > 0))", REASON)).isEmpty();
     }
 
-    @Test
-    void GivenAColumnWhoseNameStartsWithTheColumnsName_WhenRead_ThenOnlyTheColumnItselfIsRead() {
-        assertThat(read("CHECK (((reason_note = 'A'::text) OR (reason = 'B'::text)))", REASON))
-                .isEqualTo(Map.of("reason", Set.of("B")));
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "CHECK (((reason_note = 'A'::text) OR (reason = 'B'::text)))",
+                "CHECK (((old_reason = 'A'::text) OR (reason = 'B'::text)))"
+            })
+    void GivenAColumnWhoseNameHoldsTheColumnsName_WhenRead_ThenOnlyTheColumnItselfIsRead(String definition) {
+        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of("B")));
     }
 
     @Test
@@ -131,6 +151,8 @@ class CheckedValuesTest {
                 "CHECK ((reason = other_reason))",
                 "CHECK ((reason ~~ 'CAP%'::text))",
                 "CHECK ((reason = ALL (ARRAY['A'::text])))",
+                "CHECK ((reason <> ANY (ARRAY['A'::text])))",
+                "CHECK ((reason > 'A'::text))",
                 "CHECK ((reason IS DISTINCT FROM other_reason))",
                 "CHECK ((num_nonnulls((reason)::text, phone) = 0))",
                 "CHECK ((coalesce(reason, 'NONE'::text) <> 'GONE'::text))"
