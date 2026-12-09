@@ -4,8 +4,8 @@
 # as `just` runs them there, under PowerShell on Windows (ADR-182). Then it commits as a laptop
 # does, through the installed hooks: each component's badly formatted file is committed formatted,
 # a Java file left unstaged is left as it was, and a staged secret and a message that isn't a
-# Conventional Commit are refused (ADR-183). A pin with no Windows or macOS build fails here before a
-# laptop meets it. It is no required check, so it may filter by path.
+# Conventional Commit are refused (ADR-183). A pin with no Windows or macOS build fails here before
+# a laptop meets it. It is no required check, so it may filter by path.
 name: Toolchain
 
 on:
@@ -63,8 +63,8 @@ jobs:
       - run: lefthook validate
       - run: just setup
       - run: just optimizer-check research-check web-check mobile-check contracts-check
-      # The commits stay on the runner: the checkout holds no credentials to push them. The secret is
-      # random, made here, and only ever staged.
+      # The commits stay on the runner: the checkout holds no credentials to push them. The secret
+      # is random, made here, and only ever staged.
       - shell: bash
         run: |
           set -eu

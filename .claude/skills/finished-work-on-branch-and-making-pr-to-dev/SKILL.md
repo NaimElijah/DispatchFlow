@@ -171,8 +171,9 @@ If you stop here or at the push, and the developer says the cause is fixed, carr
 5. Open it, or update the one that exists:
    - **No pull request:** run
      `gh pr create --base dev --head <branch> --title '<title>' --body-file <file> --reviewer <login>`.
-     The pull request is squash-merged, so write the title as a Conventional Commit. Keep `'`, `$` and
-     backticks out of it.
+     The pull request is squash-merged, so write the title as a Conventional Commit of about 64
+     characters at most: GitHub adds ` (#N)`, and `pr-title.yml` checks the whole is under 72.
+     Keep `'`, `$` and backticks out of it.
    - **One already open:** read `gh pr view <n> --json body` and keep anything a person added to the
      description. Then run `gh pr edit <n> --body-file <file>`, with `--add-reviewer <login>` if you
      chose a reviewer. Never open a second one.
