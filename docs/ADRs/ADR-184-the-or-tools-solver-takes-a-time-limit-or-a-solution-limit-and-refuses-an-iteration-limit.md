@@ -1,6 +1,6 @@
 # ADR-184: The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit
 
-- **Status:** Proposed; would extend ADR-044 and ADR-005
+- **Status:** Accepted
 - **Date:** 2026-12-09
 
 ## Context
@@ -68,7 +68,7 @@ Decided on 2026-12-09, from #357's review, item 5.
 - **Cost:** one branch per budget kind in the adapter, and this ADR.
 - **Risk:**
   - an in-process caller that draws a hard day hangs until it is stopped. In CI that is the job's
-    `timeout-minutes`, 10 to 20 in `ci.yml`, which fails the run rather than naming a test.
+    `timeout-minutes`, 10 for the optimizer in `ci.yml`, which fails the run rather than naming a test.
   - a call through the service under a solution limit can run up to 60 seconds plus the grace and
     then fail with 504 `SOLVE_TIMEOUT`, where a time limit would have returned its best solution.
 
