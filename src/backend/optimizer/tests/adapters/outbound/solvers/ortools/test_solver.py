@@ -166,6 +166,50 @@ def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_wit
     assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
 
 
+def test_given_a_load_a_gram_over_capacity_when_solved_then_no_solution_within_budget() -> None:
+    # Catches a capacity rounded up, or off by 1 or 10 g.
+    day = DayBuilder()
+    day.vehicle(weight=1.0, volume=10)
+    day.order(100, weight=1.001)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
+def test_given_fractional_grams_over_capacity_when_solved_then_no_solution_within_budget() -> None:
+    # 3 x 0.4 g is 1.2 g on a 1 g vehicle. Each demand rounds up to 1 g; rounded down or to the
+    # nearest gram, each would be 0 g and all three would fit.
+    day = DayBuilder()
+    day.vehicle(weight=0.001, volume=10)
+    for at in (100, 200, 300):
+        day.order(at, weight=0.000_4, volume=0.1)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
+def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equal_load_served() -> (
+    None
+):
+    # 1.001 x 1,000 is 1000.9999999999999 in float64: floored without the slack, the capacity
+    # would be 1,000 g and the 1,001 g order would not fit.
+    day = DayBuilder()
+    day.vehicle(weight=1.001, volume=10)
+    order = day.order(100, weight=1.001)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert served(result.solution) == {order}
+    assert_accepted(problem, result.solution)
+
+
 def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_within_budget() -> (
     None
 ):
@@ -180,6 +224,80 @@ def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_wit
 
     assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
     assert "ortools" in str(failure.value)
+
+
+def a_line_to_an_end_depot() -> DayBuilder:
+    """A vehicle from the depot at 0 to an end depot at 1,000, which makes one direction best."""
+    day = DayBuilder()
+    end = day.depot(1_000)
+    day.vehicle(end_depot=end)
+    return day
+
+
+def test_given_orders_on_a_line_to_the_end_depot_when_solved_then_the_stops_follow_the_line() -> (
+    None
+):
+    # Catches a zero arc cost and swapped start and end nodes: added out of order, the orders are
+    # served 100, 200, 300 on the way to 1,000.
+    day = a_line_to_an_end_depot()
+    third = day.order(300)
+    first = day.order(100)
+    second = day.order(200)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert [route.stops for route in result.solution.routes] == [(first, second, third)]
+    assert_accepted(problem, result.solution)
+
+
+def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that_pair() -> None:
+    # With no road from 100 to 200, the best route goes 0, 200, 100, 1,000. Catches a no-road pair
+    # priced at 0 and a transposed matrix, either of which would go 100 then 200.
+    day = a_line_to_an_end_depot()
+    near = day.order(100)
+    far = day.order(200)
+    day.no_road(day.location_of(near), day.location_of(far))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert [route.stops for route in result.solution.routes] == [(far, near)]
+    assert_accepted(problem, result.solution)
+
+
+def test_given_the_reached_budget_when_solved_again_then_the_same_solution_and_reached() -> None:
+    day = DayBuilder()
+    day.vehicle(weight=3, volume=10)
+    day.vehicle(weight=3, volume=10)
+    for at in (100, 200, 300, 400):
+        day.order(at)
+    problem = day.build()
+
+    first = solve(problem)
+    replayed = OrToolsSolver().solve(problem, None, first.reached, SEED)
+
+    assert replayed == first
+
+
+def test_given_two_depots_and_another_drivers_roster_when_solved_then_the_route_carries_them() -> (
+    None
+):
+    day = DayBuilder()
+    day.driver()
+    rostered = day.driver()
+    start = day.depot(-100)
+    end = day.depot(300)
+    vehicle = day.vehicle(start_depot=start, end_depot=end, driver=rostered)
+    day.order(100)
+    problem = day.build()
+
+    result = solve(problem)
+
+    [route] = result.solution.routes
+    assert (route.vehicle, route.driver) == (vehicle, rostered)
+    assert (route.start, route.end) == (day.depots[start].location, day.depots[end].location)
+    assert_accepted(problem, result.solution)
 
 
 def test_given_a_vehicle_whose_depot_has_no_location_when_solved_then_it_drives_no_route() -> None:
@@ -209,19 +327,22 @@ def test_given_no_usable_vehicle_when_solved_then_every_order_dropped_and_no_cra
 
     assert result.solution.routes == ()
     assert result.solution.dropped == {order}
+    assert result.reached == SolutionLimit(1)
     assert_accepted(problem, result.solution)
 
 
 def test_given_an_order_without_a_location_when_solved_then_the_rest_are_served() -> None:
     day = DayBuilder()
     day.vehicle()
-    day.order(None)
+    unlocated = day.order(None)
     routable = day.order(100)
     problem = day.build()
 
     result = solve(problem)
 
     assert served(result.solution) == {routable}
+    # validate counts an excluded order as dropped either way, so only this catches it missing.
+    assert result.solution.dropped == {unlocated}
     assert_accepted(problem, result.solution)
 
 
