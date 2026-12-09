@@ -37,8 +37,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-174](ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md) | The types once named standing are named for what they answer | Accepted |
 | [ADR-041](ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md) | Each module owns a PostgreSQL schema, read and written through jOOQ by a role that owns no table | Accepted; extended by ADR-166; amended by ADR-126, ADR-127 and ADR-145 |
 | [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127 and ADR-128 |
-| [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145 and ADR-162; extended and amended by ADR-178; amended by ADR-172 |
+| [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162 and ADR-180; extended and amended by ADR-178; amended by ADR-172 |
 | [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted |
+| [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted |
 | [ADR-178](ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md) | A read adapter rebuilds a stored value through the code that rebuilds it on load | Accepted; amended by ADR-179 |
 | [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178 and ADR-179; extended and amended by ADR-149 |
 | [ADR-179](ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md) | A read-only transaction may ask for REPEATABLE READ where its reads must agree | Accepted |
@@ -577,5 +578,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > write still names no level, and the test that a connection reads at READ COMMITTED again
 > after a REPEATABLE READ transaction lands now. It amends ADR-178, and extends ADR-129 and
 > ADR-162.
+>
+> ADR-180, on 2026-12-09, ties each stored enum to the `*_known` CHECK that lists its names
+> (#246). `EnumChecksIT` reads each column's enum from Hibernate's mapping and each CHECK from the
+> catalog, and fails when they differ, when a CHECK guards no enum column, or when an enum column
+> has none, naming every copy a new constant must reach. A `DOMAIN` per shared list was rejected:
+> `validate` refuses a domain column unless 15 to 35 fields name their column type, and the test
+> already keeps the copies equal. It extends ADR-127.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
