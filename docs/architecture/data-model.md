@@ -99,8 +99,9 @@ Every table is one of four kinds, and its kind decides its key.
   `route_lock_known`), though `delivery_outcome_outcome_known` keeps it, and a CHECK on two columns
   is named for both (`plan_redo_locks_known`). `EnumChecksIT` holds each `_known` CHECK to the
   constants of the enum its column stores, each column that stores an enum to having one, and every
-  other CHECK to naming only those constants, as `plan_drop_pin_has_one_target` names
-  `'PIN_NOT_HONOURED'` ([ADR-180][ADR-180], [ADR-183][ADR-183]).
+  other CHECK, partial index and default to naming only those constants, as
+  `plan_drop_pin_has_one_target` names `'PIN_NOT_HONOURED'` ([ADR-180][ADR-180],
+  [ADR-183][ADR-183]).
 - **A state with data** is a `state` or `kind` column beside nullable columns, and a `CHECK` per
   state says which columns each state fills (for example `user_account_state_times`). The migration
   is the second line of defence: the `@PostLoad` check on the root is the first.

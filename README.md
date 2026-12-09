@@ -44,7 +44,7 @@ This README is ordered for contributors, so Quick start comes before Architectur
 
 | Tool | Version | Used for |
 |---|---|---|
-| Git | any recent; on Windows, Git for Windows, whose `sh` runs the git hooks | |
+| Git | 2.36 or later, whose `--diff-merges=remerge` `just secrets` reads merges with; on Windows, Git for Windows, whose `sh` runs the git hooks | |
 | mise | 2026.12.0 or later | installs every other tool the repository needs, at the version `mise.toml` pins |
 | Docker | Docker Desktop on Windows and macOS; on Linux, Engine 28.3.3 or later, whose fix keeps a port published on `127.0.0.1` off the network after a firewalld reload (CVE-2025-54388) | core's integration tests, `just core-run`, `just audit`, `just infra-check`, the whole stack |
 | unzip | any, on Linux and macOS | the Maven wrapper, which checks Maven's zip against its pinned SHA-256 and, without unzip, fetches a .tar.gz that fails the check |
@@ -82,7 +82,9 @@ message check uses `src/frontend`'s packages, so in a new clone or worktree run 
 `just web-setup`) before the first commit. The hooks run the checked-out branch's own settings: to
 commit on a branch you don't trust, such as a fork's pull request, turn them off for that commit,
 with `LEFTHOOK=0 git commit …` in bash or zsh, or in PowerShell with `$env:LEFTHOOK = '0'` before
-`git commit` and `Remove-Item Env:LEFTHOOK` after it.
+`git commit` and `Remove-Item Env:LEFTHOOK` after it. A shell where mise is activated runs the
+checked-out branch's `mise.toml` too, in any folder mise has run in before, so review such a branch
+in a separate clone where no mise command has run.
 
 Start a component:
 
@@ -382,7 +384,8 @@ comments. The rules apply to people and to coding assistants alike.
 
 Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
 request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
-the checks that need no Docker on Windows and macOS, whenever a toolchain file changes. Browser end-to-end tests (`tests/e2e`)
+the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
+whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
 
 ## Project structure

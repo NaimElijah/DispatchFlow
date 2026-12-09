@@ -110,10 +110,11 @@ pre-commit:
 
 commit-msg:
   jobs:
-    # The justfile's recipe, which CI runs on each pull request's title. It skips pnpm's check that
-    # src/frontend's packages are current, so a merge that changes them still gets its message. A
-    # script, not a `run`: git names the message file in a worktree by its absolute path, and a
-    # `run` gets it as text that the shell splits at a space (ADR-183).
+    # commitlint, with the flags of the justfile's commit-message-check, which CI runs on each pull
+    # request's title. It skips pnpm's check that src/frontend's packages are current, so a merge
+    # that changes them still gets its message. A script, not a `run`: git names the message file in
+    # a worktree by its absolute path, and a `run` gets it as text that the shell splits at a space
+    # (ADR-183).
     - name: commitlint
       env: *justfile-environment
       script: commitlint.sh

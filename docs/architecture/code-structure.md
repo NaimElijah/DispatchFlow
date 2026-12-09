@@ -264,12 +264,14 @@ src/backend/core/
                                    Modulith's verify() and its lists' check (ModularityTest),
                                    and each module's one schema (ModuleSchemasIT)
       domain/                      the domain purity, shape and package rules
-      schema/                      the database's schema against the mapping: each enum
-                                   column's CHECKs against its enum (EnumChecksIT, with
-                                   KnownCheck and CheckedValues, ADR-180, ADR-183), and the
-                                   personal columns against the data inventory
-                                   (PersonalColumnsIT, with DataInventory, ADR-181), both read
-                                   through MappedColumns
+      schema/                      the database's schema against the mapping: each value its
+                                   CHECKs, partial indexes and defaults name in an enum column
+                                   against the enum (EnumChecksIT, with KnownCheck and
+                                   CheckedValues, ADR-180, ADR-183), and the personal columns
+                                   against the data inventory (PersonalColumnsIT, with
+                                   DataInventory, ADR-181), both read through MappedColumns,
+                                   which MappedColumnsTest holds to refuse a column no
+                                   attribute maps
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
@@ -277,7 +279,9 @@ src/backend/core/
                                    and relationship/ under alpha/domain/ and
                                    adapter/out/persistence/ for the mapping rules (the
                                    stored-form rules add a reader in each layer that may or may
-                                   not hold one), and theta/ for the transaction rules
+                                   not hold one), theta/ for the transaction rules, and
+                                   mappedcolumns/, one entity for each kind of column
+                                   MappedColumns refuses, and a plain one
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
                                    for each aggregate or record, and the converters' tests; and,
@@ -346,7 +350,9 @@ src/backend/core/
     core-run.properties            `just core-run`'s stand-in account, below the environment
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
-                                   LedgerEntry, and V0_2, app's grants on them (migration
+                                   LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
+                                   status named in a CHECK, a partial index and an unmapped
+                                   copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
     import/                        table-a1.csv, the ARD's Table A.1 as a file, which
                                    OrderFileReaderTest reads (#141)

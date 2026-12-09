@@ -40,7 +40,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162 and ADR-180; extended and amended by ADR-178; amended by ADR-172 |
 | [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted; extended by ADR-181 |
 | [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted; extended by ADR-181 and ADR-183 |
-| [ADR-181](ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md) | Each personal column is marked, and the data inventory lists it | Accepted |
+| [ADR-181](ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md) | Each personal column is marked, and the data inventory lists it | Accepted; extended by ADR-183 |
 | [ADR-178](ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md) | A read adapter rebuilds a stored value through the code that rebuilds it on load | Accepted; amended by ADR-179 |
 | [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178 and ADR-179; extended and amended by ADR-149 |
 | [ADR-179](ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md) | A read-only transaction may ask for REPEATABLE READ where its reads must agree | Accepted |
@@ -609,8 +609,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > `activate_aggressive`, so a `mise exec` typed by hand gets the pinned tools on Windows too. The
 > commit hook formats only the staged Java files, and its message check gets git's file whole from
 > a script. The title check counts the ` (#N)` GitHub adds, `just secrets` reads what each merge
-> adds, and the Windows and macOS job commits real files through the hooks. `EnumChecksIT` holds
-> the 154 enum values 106 other CHECKs name to their enums, and the schema tests move into
-> `architecture/schema/`. It amends ADR-182, and extends ADR-180.
+> adds, and the Windows and macOS job tests each of these on real commits. `EnumChecksIT` holds the
+> 180 enum values the schema names outside its `*_known` CHECKs, in CHECKs, partial indexes and a
+> default, to their enums, and the schema tests move into `architecture/schema/`. It amends
+> ADR-182, and extends ADR-180 and ADR-181.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
