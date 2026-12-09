@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link RecordPositions} (FR-31, FR-243, FR-328): it corrects each fix's time
- * (BR-114), builds the {@code TrackingStanding} from Planning's {@link PublishedRoutes} and Fleet's
+ * (BR-114), builds the {@code PositionSender} from Planning's {@link PublishedRoutes} and Fleet's
  * {@link FleetFacts#driverOn}, keeps the fixes {@code RouteRun.acceptsPositionAt} accepts, and
  * appends them with the receipt and the audit record (NFR-285, NFR-23).
  *

@@ -180,7 +180,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 | `fleet` | root, `driver`, `register`, `roster` | 30 | 1 |
 | `liveops` | root, `delivery`, `outcome`, `proof`, `alert`, `routerun` | 52 | 3 |
 | `messaging` | root, `message`, `rating`, `settings` | 39 | 1 |
-| `orders` | flat | 40 | 3 |
+| `orders` | flat | 42 | 3 |
 | `planning` | root, `plan`, `solution`, `drop`, `basis`, `revision`, `reconciliation`, `settings` | 85 | 6 |
 | `reporting` | root, `baseline` | 20 | none |
 
@@ -188,7 +188,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 A package above 20 files splits by aggregate, then by concept, wherever a group of 4 files can move
 ([ADR-118](../../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md), [ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)):
 the root `domain/` keeps the module's error type and what several packages use, and imports none of its
-subpackages. `orders` has 40 files and stays flat, because its types form a cycle (`OrderStatus`,
+subpackages. `orders` has 42 files and stays flat, because its types form a cycle (`OrderStatus`,
 `OrdersError` and `Order` name each other) and `ImportBatch` calls package-private methods of `Customer`
 and `Order`; ADR-118 records it. The kernel and every `api/`, `spi/` and `events/` package stay flat
 (ADR-118, ADR-125).
@@ -465,7 +465,7 @@ The pattern, with where `Driver` shows each part:
 2. **A creation factory checks every invariant of a new aggregate** and returns it with no version yet. Its
    name says what the business does: `register` here, `place`, `open`, `start`, `raise`, `compute` in the
    table of roots in §2. The new ID and `now` are parameters, never made inside (DL
-   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `Standing`,
+   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `ActiveState`,
    a fact the driver can't see itself.
 3. **Only Hibernate rebuilds a stored aggregate, and a `@PostLoad` check refuses a damaged one.**
    `checkStored` runs the invariants at rest and throws `StoredStateInvalid` for a damaged row (it checks
@@ -486,7 +486,7 @@ The pattern, with where `Driver` shows each part:
    as `Driver.anonymize` does (DL [§3.4](domain_layer_design.md#34-states-and-transitions)).
 7. **Events are recorded by the root**, never by a use case: `raise(DriverRetired.class, id.value(), …)`.
    The record is in the module's `events/` package, `core/fleet/events/DriverRetired.java`.
-8. **Facts the aggregate can't see arrive as parameters**: `PlanUses`, `today`, `now`, `Standing`. That is
+8. **Facts the aggregate can't see arrive as parameters**: `PlanUses`, `today`, `now`, `ActiveState`. That is
    why no domain test needs a mock or a clock.
 
 A call to `Driver.retire`, from a use case that is declared but not built (`RetireDriver`,
@@ -640,7 +640,7 @@ classDiagram
     changeVehicle(...)
     retireVehicle(...)
     reactivateVehicle(...)
-    standingOf(vehicle) Standing
+    activeStateOf(vehicle) ActiveState
     activeVehicles() List
   }
   class Depot {
@@ -710,14 +710,14 @@ classDiagram
 ```
 
 - **Packages** (`core/fleet/domain/`): the root holds `FleetError`, `PlanUse`, `PlanUses`, `RosterDefault`,
-  `ShiftHours` and `Standing`; `register/` (10 files) holds `FleetRegister`, `Depot`, `Vehicle`, `Plate`,
+  `ShiftHours` and `ActiveState`; `register/` (10 files) holds `FleetRegister`, `Depot`, `Vehicle`, `Plate`,
   `Capacity`, `DepotHours`, `DepotName`, `VehicleName`; `driver/` (5) holds `Driver`, `DriverStatus`,
   `DriverName`, `WeeklyShifts`; `roster/` (9) holds `DayRoster`, `RosterEntry`, `Shift`, `RosterFill`, `Assignability`.
   The three aggregate packages import only the root.
 - **`Depot` and `Vehicle` are package-private classes.** Nothing outside `register/` can change one; the
   only way is through `FleetRegister`. ADR-118 names this as an example of package-private access that
   binds a root to its parts.
-- **Two kinds of fact come in.** `Standing` (active or not active) is what Access and the register say
+- **Two kinds of fact come in.** `ActiveState` (active or not active) is what Access and the register say
   about a driver or vehicle; `PlanUses` is what Planning says about plans that use a record. Both arrive as
   parameters.
 - **Events:** `DriverRetired`, raised by `Driver.retire`. `Driver.anonymize` and
@@ -838,7 +838,7 @@ classDiagram
   OrderStatus ..> Order : derived, never stored
 ```
 
-- **Package:** one flat package, `core/orders/domain/` (40 files, the largest of the flat ones). Beyond
+- **Package:** one flat package, `core/orders/domain/` (42 files, the largest of the flat ones). Beyond
   the three roots: the personal-data values (`Address`, `ContactName`, `DriverNote`, `Floor`,
   `Apartment`, `EntranceCode`, `AccessDetails`, `Recipient`), `NormalizedAddress` and `CustomerMatch` for
   matching, `OrderDefaults` and `DailyWindow`, `ServiceArea` for the area test, and the import types
@@ -898,7 +898,8 @@ access, not because of size. `SolveJob.queue` is a package-private static factor
 `Plan.requestReoptimization` call, so a job exists only with a plan that can hold it. And
 `ReoptimizationProposal.create` is a package-private static factory that only `SolveJob.succeed` calls,
 so a proposal exists only for a job that succeeded. Java's package-private access needs the three in one
-package, and ADR-118 forbids widening visibility to move a file. The package Javadoc says the same
+package, and ADR-118 forbids widening visibility to move a file. So the package stays whole past 30
+files, and is revisited once it passes 40 (ADR-177). The package Javadoc says the same
 (`core/planning/domain/plan/package-info.java`).
 
 ```mermaid
@@ -1366,7 +1367,7 @@ classDiagram
 
 - **Packages** (`core/reporting/domain/`, 20 files): the root (10) holds `ReportingError`, the two rate
   types and the input facts `StopResult` and `StopOutcome`; `baseline/` (10) holds `Baseline`, `Distance`, `DriverHours`, `WithdrawnFleet`, `Withdrawal`, `WithdrawalCause` and
-  `PlanStanding`, and uses the root one way
+  `PlanStatus`, and uses the root one way
   ([ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
 - **The rates are exact shares of two counts.** `PlannedOnTimeRate` (in the diagram) and `OnTimeRate`
   (the actual rate, from `StopResult`s) are each `Measured` with two integers, or `Unavailable`; only a
@@ -1890,7 +1891,7 @@ domain and `events/` packages finds.
 | `WithdrawalCause` | `planning/events/` and `reporting/domain/baseline/`: Reporting maps Planning's into its own |
 | `Withdrawal` | `planning/domain/solution/` and `reporting/domain/baseline/` |
 | `AccountAnonymized` | an event in `access/events/`, and an error record in `AccessError` |
-| `PlanStanding` | `orders/domain/Placement.java` (a nested enum) and `reporting/domain/baseline/PlanStanding.java` |
+| `PlanStatus` | `orders/domain/Placement.java` (a nested enum) and `reporting/domain/baseline/PlanStatus.java` |
 | `Published` | `Plan.Status.Published` and `BaselineCause.Published` |
 | `Capacity`, `Shift`, `TimeWindow`, `DepotHours` | the Fleet and kernel values, and records of the same name nested in Planning's `DropReason` |
 | `Delivered`, `Failed`, `Dropped` | variants of `Outcome`, `DispatcherOutcome`, `StopState`, `StopOutcome`, `ReportedOutcome`, `Placement`, `StopWhereabouts`, `MessageState` and `PlannedService` |

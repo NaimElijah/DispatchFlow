@@ -248,17 +248,17 @@ public class Baseline extends AggregateRoot {
      * orders alone keep every measure. Both planned on-time rates leave out the orders cancelled now,
      * including those cancelled after the baseline was computed (BR-30). Nothing changes.
      *
-     * @param standing where the plan is now
+     * @param planStatus where the plan is now
      * @param planFigures the plan's current figures
      * @param cancelled the orders of the date cancelled now
      * @return the comparison
      */
     public BaselineComparison compareWith(
-            PlanStanding standing, PlannedFigures planFigures, CancelledOrders cancelled) {
-        Objects.requireNonNull(standing, "standing");
+            PlanStatus planStatus, PlannedFigures planFigures, CancelledOrders cancelled) {
+        Objects.requireNonNull(planStatus, "planStatus");
         Objects.requireNonNull(planFigures, "planFigures");
         Objects.requireNonNull(cancelled, "cancelled");
-        if (standing == PlanStanding.CANCELLED) {
+        if (planStatus == PlanStatus.CANCELLED) {
             return new BaselineComparison.NotCompared();
         }
         PlannedFigures result = result();

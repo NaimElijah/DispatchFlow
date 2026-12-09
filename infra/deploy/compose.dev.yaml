@@ -181,7 +181,7 @@ services:
       SPRING_DATASOURCE_USERNAME: app
       SPRING_DATASOURCE_PASSWORD: ${DISPATCHFLOW_APP_PASSWORD:?set it in infra/deploy/.env}
       # The seeded account the stand-in session acts as, which the dev profile leaves unnamed
-      # (ADR-147): dispatcher, driver or admin.
+      # (ADR-147): dispatcher by default, or any other entry of seeded-accounts.properties.
       DISPATCHFLOW_STANDIN_ACCOUNT: ${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}
     ports:
       - 127.0.0.1:8080:8080

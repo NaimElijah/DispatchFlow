@@ -34,6 +34,7 @@ import com.dispatchflow.archfixture.theta.application.api.Refusals;
 import com.dispatchflow.archfixture.theta.application.api.Solve;
 import com.dispatchflow.archfixture.theta.application.port.out.Ledgers;
 import com.dispatchflow.archfixture.theta.application.port.out.RouteOptimizer;
+import com.dispatchflow.archfixture.theta.application.port.out.ThetaViews;
 import com.dispatchflow.archfixture.theta.application.service.CallsASplitApi;
 import com.dispatchflow.archfixture.theta.application.service.CallsASplitUseCase;
 import com.dispatchflow.archfixture.theta.application.service.CountsLedgers;
@@ -71,10 +72,28 @@ import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRe
 import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRefusalInsideItsTransaction;
 import com.dispatchflow.archfixture.theta.application.service.audit.RecordsItsRefusalThroughTheHelperInsideItsTransaction;
 import com.dispatchflow.archfixture.theta.application.service.audit.ReferencesTheRefusalHelperInsideItsTransaction;
+import com.dispatchflow.archfixture.theta.application.service.view.ChangesAtRepeatableRead;
+import com.dispatchflow.archfixture.theta.application.service.view.ChangesAtSerializable;
+import com.dispatchflow.archfixture.theta.application.service.view.ChangesBesideAView;
+import com.dispatchflow.archfixture.theta.application.service.view.HoldsAViewsNamedTypeOutsideThePorts;
+import com.dispatchflow.archfixture.theta.application.service.view.LedgerViews;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtReadCommitted;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtRepeatableRead;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtSerializable;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewAtTheDefaultLevel;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsAViewInAMethodBelowRepeatableRead;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsLedgersInAMethodAtSerializable;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsWithoutAViewAtReadCommitted;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsWithoutAViewAtReadUncommitted;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsWithoutAViewAtRepeatableRead;
+import com.dispatchflow.archfixture.theta.application.service.view.ReadsWithoutAViewAtSerializable;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.AopConfigException;
 import org.springframework.aop.framework.ProxyFactory;
@@ -483,6 +502,124 @@ class TransactionRulesTest {
     @Test
     void GivenReadOnlyServicesThatDoNotAudit_WhenChecked_ThenNothingIsFlagged() {
         assertThat(flags(TransactionRules.anAuditingServiceIsNeverReadOnly(FIXTURE_ROOT), CLEAN))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadOnlyServiceReadingItsModulesViewsAtTheDefaultLevel_WhenChecked_ThenItIsFlaggedWithItsLevel() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsAViewAtTheDefaultLevel.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsAViewAtTheDefaultLevel.class.getName())
+                .contains("reads a view at DEFAULT, not REPEATABLE_READ");
+    }
+
+    @Test
+    void GivenAReadOnlyMethodReadingItsModulesViewsAtTheDefaultLevel_WhenChecked_ThenThatMethodIsFlagged() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsAViewInAMethodBelowRepeatableRead.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsAViewInAMethodBelowRepeatableRead.class.getName() + ".count()")
+                .contains("reads a view at DEFAULT, not REPEATABLE_READ");
+    }
+
+    @Test
+    void GivenAReadOnlyServiceReadingItsModulesViewsAtReadCommitted_WhenChecked_ThenItIsFlaggedWithItsLevel() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ReadsAViewAtReadCommitted.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ReadsAViewAtReadCommitted.class.getName())
+                .contains("reads a view at READ_COMMITTED, not REPEATABLE_READ");
+    }
+
+    @Test
+    void GivenAReadWriteServiceAtRepeatableRead_WhenChecked_ThenItIsFlaggedForLeavingTheLoginsLevel() {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(ChangesAtRepeatableRead.class, ThetaViews.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(ChangesAtRepeatableRead.class.getName())
+                .contains("writes at REPEATABLE_READ, not the login's level (DEFAULT)");
+    }
+
+    @Test
+    void GivenAReadOnlyServiceWithoutAViewsPortAtRepeatableRead_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
+                        ReadsWithoutAViewAtRepeatableRead.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadOnlyServiceWithoutAViewsPortAtTheDefaultLevel_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
+                        ReadsLedgers.class))
+                .isFalse();
+    }
+
+    static Stream<Arguments> transactionsAtALevelTheirReadsDoNotNeed() {
+        String notForAView = ", not REPEATABLE_READ or the login's level (DEFAULT)";
+        return Stream.of(
+                Arguments.of(ReadsWithoutAViewAtReadCommitted.class, "", "reads at READ_COMMITTED" + notForAView),
+                Arguments.of(ReadsWithoutAViewAtReadUncommitted.class, "", "reads at READ_UNCOMMITTED" + notForAView),
+                Arguments.of(ReadsWithoutAViewAtSerializable.class, "", "reads at SERIALIZABLE" + notForAView),
+                Arguments.of(
+                        ReadsLedgersInAMethodAtSerializable.class, ".count()", "reads at SERIALIZABLE" + notForAView),
+                Arguments.of(ReadsAViewAtSerializable.class, "", "reads a view at SERIALIZABLE, not REPEATABLE_READ"),
+                Arguments.of(
+                        ChangesAtSerializable.class, "", "writes at SERIALIZABLE, not the login's level (DEFAULT)"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("transactionsAtALevelTheirReadsDoNotNeed")
+    void GivenATransactionAtALevelItsReadsDoNotNeed_WhenChecked_ThenThatClassOrMethodIsFlaggedWithItsLevel(
+            Class<?> fixture, String flaggedMethod, String message) {
+        assertThat(TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT)
+                        .evaluate(FixtureClasses.only(fixture, ThetaViews.class, Ledgers.class))
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(fixture.getName() + flaggedMethod + " ")
+                .contains(message);
+    }
+
+    @Test
+    void GivenAReadOnlyServiceReadingItsModulesViewsAtRepeatableRead_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
+                        ReadsAViewAtRepeatableRead.class,
+                        ThetaViews.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadWriteServiceWithARepeatableReadMethodReadingItsModulesViews_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
+                        ChangesBesideAView.class,
+                        ThetaViews.class))
+                .isFalse();
+    }
+
+    @Test
+    void GivenAReadOnlyServiceHoldingAViewsNamedTypeOutsideThePorts_WhenChecked_ThenNothingIsFlagged() {
+        assertThat(flags(
+                        TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
+                        HoldsAViewsNamedTypeOutsideThePorts.class,
+                        LedgerViews.class))
                 .isFalse();
     }
 }

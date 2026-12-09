@@ -26,7 +26,7 @@ You write DispatchFlow's tests. Tests are the executable specification, so each 
   A happy-path-only suite is not done.
 - **Keep it deterministic:** inject the clock, seed the randomness, no `sleep`, no real network, no dependence on test order.
 - **Fake only our own ports.** Things we do not own, such as the database, run for real in containers.
-- **Read the component's `CLAUDE.md` first.**
+- **Read the component's `CLAUDE.md` first,** and every `CLAUDE.md` in the folders you write tests in, such as core's `src/test/CLAUDE.md`.
 
 ## Failure paths the design names
 
@@ -81,7 +81,7 @@ Format only the test files you wrote, never the whole component, because a compo
 - `pnpm exec prettier --write <file>` (TypeScript in the web app and the shared packages), `npx prettier --write <file>` (the phone app);
 - `./mvnw spotless:apply -DspotlessFiles=<path regex>` (Java).
 
-Run each from the component's folder: `src/backend/core` for `./mvnw` (`.\mvnw.cmd` in PowerShell), and the app or project folder for `uv`, `pnpm` and `npx`.
+Run each from the component's folder: `src/backend/core` for `./mvnw` (`.\mvnw.cmd` in PowerShell), and the app or project folder for `uv`, `pnpm` and `npx`. Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first.
 
 Then run the component's checks (`just <component>-check`, or the commands in its `CLAUDE.md`).
 

@@ -44,36 +44,47 @@ This README is ordered for contributors, so Quick start comes before Architectur
 
 | Tool | Version | Used for |
 |---|---|---|
-| Git | any recent | |
-| JDK | 25 (`.java-version`) | `src/backend/core` |
-| Node.js | 24 LTS (`.nvmrc`) | both frontends, contract lint |
-| pnpm | 12.23.0 (`packageManager` in `src/frontend/package.json`) | the web app and the shared packages |
-| uv | 0.12+ | both Python projects; installs Python 3.14 (`.python-version`) by itself |
+| Git | 2.36 or later, whose `--diff-merges=remerge` `just secrets` reads merges with; on Windows, Git for Windows, whose `sh` runs the git hooks | |
+| mise | 2026.12.0 or later | installs every other tool the repository needs, at the version `mise.toml` pins |
 | Docker | Docker Desktop on Windows and macOS; on Linux, Engine 28.3.3 or later, whose fix keeps a port published on `127.0.0.1` off the network after a firewalld reload (CVE-2025-54388) | core's integration tests, `just core-run`, `just audit`, `just infra-check`, the whole stack |
-| just | 1.59 | every command below |
 | unzip | any, on Linux and macOS | the Maven wrapper, which checks Maven's zip against its pinned SHA-256 and, without unzip, fetches a .tar.gz that fails the check |
 
-Point `JAVA_HOME`, and your IDE's Java SDK, at that JDK 25: the core does not build on an older one.
+`mise.toml` pins the rest, and `mise.lock` holds each download's checksum: Temurin JDK 25.0.5.1,
+Node.js 26.14.0, Python 3.14.10, uv 0.12.7, just 1.59.0, pnpm 12.23.0, lefthook 2.3.1 and Gitleaks
+8.30.1 ([ADR-038](docs/ADRs/ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md),
+[ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
 
-Install `just` through uv, which you already have:
+Install mise:
 
-```bash
-uv tool install rust-just==1.59.0
-```
-
-Install pnpm with npm, which comes with Node:
-
-```bash
-npm install --global pnpm@12.23.0
-```
+- **Windows:** `winget install jdx.mise`, then add `%LOCALAPPDATA%\mise\shims` to your user `Path`
+  and open a new terminal. Windows puts the system `Path` before yours, so a JDK or Node.js
+  installed for every user still comes first in a plain shell. `just` and the git hooks run each
+  tool through `mise exec`, so they always get the pinned one. For your own shell, put
+  `mise activate pwsh | Out-String | Invoke-Expression` in PowerShell 7's profile, or type
+  `mise exec -- java -version`. Windows PowerShell 5.1 can't follow a `cd` with activation, so
+  keep to the shims there.
+- **macOS:** `brew install mise`, then add `eval "$(mise activate zsh)"` to `~/.zshrc`.
+- **Your IDE:** point its JDK at the folder `mise where java` prints, and its Node.js at
+  `mise where node`.
 
 Then, from a clean clone:
 
 ```bash
 git clone https://github.com/NaimElijah/DispatchFlow.git && cd DispatchFlow
-just setup    # install every component's dependencies
+mise install  # every tool, at the pinned versions
+just setup    # the git hooks and every component's dependencies
 just check    # everything CI checks
 ```
+
+Before each commit, the hooks scan the staged files for secrets, format them (and stage the fix)
+and lint them, and they refuse a message that isn't a Conventional Commit (`lefthook.yml`). The
+message check uses `src/frontend`'s packages, so in a new clone or worktree run `just setup` (or
+`just web-setup`) before the first commit. The hooks run the checked-out branch's own settings: to
+commit on a branch you don't trust, such as a fork's pull request, turn them off for that commit,
+with `LEFTHOOK=0 git commit …` in bash or zsh, or in PowerShell with `$env:LEFTHOOK = '0'` before
+`git commit` and `Remove-Item Env:LEFTHOOK` after it. A shell where mise is activated runs the
+checked-out branch's `mise.toml` too, in any folder mise has run in before or a git worktree of
+one, so review such a branch in a separate clone where no mise command has run.
 
 Start a component:
 
@@ -239,15 +250,16 @@ progress to the web app over server-sent events
 | Phone app | React Native, Expo | 0.88, SDK 58 | One codebase for iOS and Android, for every role |
 | Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps) | 3.1, 2.72; 7.27, 7.13 | Each side is built against the contract, not against the other side |
 | Tests | JUnit + Testcontainers, ArchUnit, Spring Modulith's test support, pytest + Hypothesis, vrplib, import-linter, Vitest, MSW, user-event, Jest | ArchUnit 1.5.1, Hypothesis 6.170, vrplib 2.2.0, import-linter 2.16, MSW 3.0, user-event 14.6 | Real PostgreSQL in tests, never an in-memory stand-in; ArchUnit, import-linter and ruff keep each domain pure, and Spring Modulith's `verify()` keeps the core's modules apart; vrplib reads the Solomon instances the validator is checked against |
-| Tooling | just, uv, pnpm (web app), npm (phone app), OSV-Scanner | 1.59, 0.12, 12.23, 11, 2.7 | One command set locally and in CI; one audit across every ecosystem |
+| Tooling | mise, just, uv, pnpm (web app), npm (phone app), lefthook, commitlint, Gitleaks, OSV-Scanner | 2026.12, 1.59, 0.12, 12.23, 11, 2.3, 21.3, 8.30, 2.7 | One file of tool versions for every laptop and CI; one command set locally and in CI; each commit checked before it is made; one audit across every ecosystem |
 
 TypeScript is held at 6.0 because typescript-eslint does not support 7 yet
 ([ADR-039](docs/ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)).
 
 This table is what the code uses today. [tech_stack.md](docs/architecture/tech_stack.md) decides
 the stack for the Alpha and after, and ADR-038 to ADR-047 (Accepted, in the
-[ADR index](docs/ADRs/README.md)) record where it departs from today's: mise and the phone app's
-move to pnpm. mise is not in the tree yet; it lands with the milestone that needs it. ADR-040's
+[ADR index](docs/ADRs/README.md)) record where it departs from today's: the phone app's move to
+pnpm. ADR-038's mise pins every toolchain
+([ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)). ADR-040's
 Spring Modulith is in the tree
 ([ADR-166](docs/ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)). ADR-039's pnpm workspace in `src/frontend` already holds the
 web app and the shared packages, and the phone app joins it at M10. ADR-038's Java 25 is already in the tree, and
@@ -313,7 +325,8 @@ and `just optimizer-run` sets the first two:
 **Branches and pull requests.** `main` is production and `dev` is development. Branch off `dev`
 as `type/short-kebab-description` (for example `feat/order-csv-import`) and open the pull request
 back into `dev`. Pull requests are squash-merged, so the title is the commit: write it as a
-[Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`.
+[Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`, of
+about 64 characters at most, since GitHub adds ` (#N)` to it.
 Fill in the template and link the issue with `Closes #N`. `dev` reaches `main` through a merge
 commit, never a squash.
 
@@ -365,10 +378,14 @@ comments. The rules apply to people and to coding assistants alike.
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
+| Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |
+| Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
 Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
-request into `dev` and `main`; any red job fails the run. Browser end-to-end tests (`tests/e2e`)
+request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
+the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
+whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
 
 ## Project structure
@@ -388,6 +405,10 @@ data/                  built map, routing and benchmark data; git ignores its co
 logs/                  local runs' JSON logs; git ignores its contents
 docs/                  requirements, architecture and design, ADRs, the roadmap, presentations
 justfile               every command, the same locally and in CI
+mise.toml, mise.lock   every toolchain's exact version, and each download's checksum
+lefthook.yml           the git hooks: secrets, format and lint before a commit, then its message
+.lefthook/             the script that hands a commit's message to its check
+.gitleaks.toml         the secret scan's rules and accepted findings
 ```
 
 [ADR-123](docs/ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md) (Accepted) decides this tree and its component names.
@@ -414,13 +435,15 @@ compared on equal terms. Cost: the shared problem model must fit both solvers.
 ([ADR-005](docs/ADRs/ADR-005-or-tools-first-research-solver-for-re-optimization.md)): the product
 never waits on research. Cost: the research solver must earn its place in measured benchmarks.
 
-**One command runner, one workflow** ([ADR-009](docs/ADRs/ADR-009-just-as-the-single-entry-point.md),
+**One command runner, the same recipes in CI** ([ADR-009](docs/ADRs/ADR-009-just-as-the-single-entry-point.md),
 [ADR-015](docs/ADRs/ADR-015-ci-one-workflow-one-job-per-component.md)): CI calls the same `just`
 recipes developers run, and jobs are never skipped by path filters, so a required check never
-hangs. All eight jobs are required checks on `dev` and `main`
+hangs. All nine jobs, the secret scan among them, and the pull request title's check are required
+checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
-[ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md)).
-Cost: every contributor installs `just`, and CI builds every component on every push.
+[ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
+[ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
+Cost: every contributor installs mise, and CI builds every component on every push.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
 the [ADR index](docs/ADRs/README.md). It also lists ADR-037 to ADR-047, accepted in this round, on
@@ -453,20 +476,21 @@ definition and demo script of the Alpha (M0 to M5).
 Known limitations:
 
 - Nothing is deployed; there is no staging or production environment yet.
-- Five vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
-  until 2027-01-31. All five were accepted: one minimatch and one glob advisory in ADR-023, zod
-  in ADR-095, and a second glob and a second minimatch advisory in ADR-163. The reasons are in
-  `src/frontend/mobile/osv-scanner.toml`
+- Six vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
+  until 2027-01-31. All six were accepted: one minimatch and one glob advisory in ADR-023, zod
+  in ADR-095, a second glob and a second minimatch advisory in ADR-163, and a third glob advisory
+  in ADR-176. The reasons are in `src/frontend/mobile/osv-scanner.toml`
   ([ADR-016](docs/ADRs/ADR-016-dependency-audit-with-osv-scanner.md),
   [ADR-023](docs/ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
   [ADR-095](docs/ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md),
-  [ADR-163](docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)).
+  [ADR-163](docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
+  [ADR-176](docs/ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md)).
 
 ## Contributing
 
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
 issue templates (feature, bug, spike) and the pull request template. Run `just check` before you
-push. A pull request into `dev` or `main` merges once all eight CI checks pass and one other person
+push. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).

@@ -31,17 +31,18 @@ import java.util.stream.Stream;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The rules on where a transaction starts (ADR-129), and on how a listener names itself to the event
- * registry (ADR-166), built for a root package. {@code
- * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the fixtures
- * under {@code archfixture.theta} that prove each rule fires. A module's services are the classes
- * of its {@code application.service} packages, so a module added later is covered without editing a
- * rule.
+ * The rules on where a transaction starts (ADR-129), on how a listener names itself to the event
+ * registry (ADR-166), and on the level a transaction reads at (ADR-178, ADR-179), built for a root
+ * package. {@code com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture}
+ * checks the fixtures under {@code archfixture.theta} that prove each rule fires. A module's services
+ * are the classes of its {@code application.service} packages, so a module added later is covered
+ * without editing a rule.
  */
 final class TransactionRules {
 
@@ -80,6 +81,12 @@ final class TransactionRules {
 
     /** The suffix of the class that holds a two-class use case's transaction (ADR-129 decision 3). */
     static final String CHANGE_SUFFIX = "Change";
+
+    /** The suffix of a query port, the port a module's views are read through (ADR-120). */
+    static final String VIEWS_PORT_SUFFIX = "Views";
+
+    /** The package that ends every module's outgoing ports. */
+    private static final String OUTGOING_PORTS = ".application.port.out";
 
     private TransactionRules() {}
 
@@ -565,6 +572,81 @@ final class TransactionRules {
                     }
                 })
                 .because("ADR-129 decision 4: a changing service is never read-only");
+    }
+
+    /**
+     * Rule 12: a view reads one copy of the data, and a write reads at the login's level. In a service
+     * that holds a query port, each read-only {@code @Transactional}, on the class or on a method, asks
+     * for REPEATABLE READ, so every query of one view sees the same snapshot, whatever commits in
+     * between. Any other read-only one asks for REPEATABLE READ, where its reads must agree, or for
+     * nothing: it takes no row or advisory lock, so either is safe. SERIALIZABLE buys nothing while the
+     * writes run at READ COMMITTED, and a named READ COMMITTED only costs round trips. A read-write one
+     * names no level, so it keeps the login's READ COMMITTED, which "lock, then read" needs: at
+     * REPEATABLE READ a write would read the copy from before its lock. A method's annotation replaces the class's whole
+     * rather than merging with it, so each is checked (ADR-178 decision 5, ADR-179, ADR-162 decision
+     * 6).
+     */
+    static ArchRule aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(
+                        new ArchCondition<JavaClass>(
+                                "ask for REPEATABLE READ in a view's read-only transaction, for it or nothing in any"
+                                        + " other read-only one and for no level in a write, if it is a service") {
+                            @Override
+                            public void check(JavaClass item, ConditionEvents events) {
+                                if (!isService(root, item)) {
+                                    return;
+                                }
+                                boolean readsViews = holdsAViewsPort(item);
+                                item.tryGetAnnotationOfType(Transactional.class)
+                                        .ifPresent(transactional -> flagAnIsolationLevelOtherThanItsReadsNeed(
+                                                item, item.getName(), transactional, readsViews, events));
+                                item.getMethods()
+                                        .forEach(method -> method.tryGetAnnotationOfType(Transactional.class)
+                                                .ifPresent(transactional -> flagAnIsolationLevelOtherThanItsReadsNeed(
+                                                        method,
+                                                        method.getFullName(),
+                                                        transactional,
+                                                        readsViews,
+                                                        events)));
+                            }
+                        })
+                .because("ADR-178 decision 5 and ADR-179: a view's queries read one copy of the data, and a"
+                        + " write keeps ADR-162's pin");
+    }
+
+    private static void flagAnIsolationLevelOtherThanItsReadsNeed(
+            Object annotated, String name, Transactional transactional, boolean readsViews, ConditionEvents events) {
+        Isolation level = transactional.isolation();
+        if (transactional.readOnly() && readsViews) {
+            if (level != Isolation.REPEATABLE_READ) {
+                events.add(SimpleConditionEvent.violated(
+                        annotated, name + " reads a view at " + level + ", not " + Isolation.REPEATABLE_READ));
+            }
+        } else if (transactional.readOnly()) {
+            if (level != Isolation.DEFAULT && level != Isolation.REPEATABLE_READ) {
+                events.add(SimpleConditionEvent.violated(
+                        annotated,
+                        name + " reads at " + level + ", not " + Isolation.REPEATABLE_READ + " or the login's level ("
+                                + Isolation.DEFAULT + ")"));
+            }
+        } else if (level != Isolation.DEFAULT) {
+            events.add(SimpleConditionEvent.violated(
+                    annotated, name + " writes at " + level + ", not the login's level (" + Isolation.DEFAULT + ")"));
+        }
+    }
+
+    /**
+     * Whether a class holds a query port: a type named {@code *Views} in an {@code
+     * application.port.out} package (ADR-120).
+     */
+    static boolean holdsAViewsPort(JavaClass item) {
+        return instanceFields(item)
+                .map(JavaField::getRawType)
+                .anyMatch(type -> type.getSimpleName().endsWith(VIEWS_PORT_SUFFIX)
+                        && type.getPackageName().endsWith(OUTGOING_PORTS));
     }
 
     /**

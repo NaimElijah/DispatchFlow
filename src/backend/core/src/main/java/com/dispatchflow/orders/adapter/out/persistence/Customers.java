@@ -27,7 +27,7 @@ interface Customers extends Repository<Customer, UUID> {
      * @param id the customer's UUID
      * @return the customer, or empty
      */
-    @EntityGraph(attributePaths = "flags")
+    @EntityGraph(attributePaths = "addressFlags")
     Optional<Customer> findById(UUID id);
 
     /**
@@ -36,7 +36,7 @@ interface Customers extends Repository<Customer, UUID> {
      * @param normalizedAddress the normalized address's text
      * @return the customers, in no order
      */
-    @EntityGraph(attributePaths = "flags")
+    @EntityGraph(attributePaths = "addressFlags")
     @Query("select c from Customer c where c.normalizedAddress = :normalizedAddress and c.state = ACTIVE")
     List<Customer> activeAt(String normalizedAddress);
 

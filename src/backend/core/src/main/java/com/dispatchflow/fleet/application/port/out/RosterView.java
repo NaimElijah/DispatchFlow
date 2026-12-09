@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.application.port.out;
 
-import com.dispatchflow.fleet.application.api.DriverStandingFact;
+import com.dispatchflow.fleet.application.api.DriverStatusFact;
 import com.dispatchflow.fleet.domain.roster.RosterEntry;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.VehicleId;
@@ -11,16 +11,16 @@ import java.util.Optional;
 
 /**
  * One date's roster as its screen shows it (FR-54, FR-79): each driver's shift, vehicle,
- * availability and standing, and the vehicles marked unavailable. Each entry's vehicle tells a
- * value a fill may still set from one a dispatcher chose; its standing tells the dispatcher why a
- * driver on the roster won't be planned (ADR-062, FR-193). The version is the one every roster
- * change that takes a version sends back as {@code If-Match} (BR-76); {@code FillDayRoster} sends
- * none.
+ * availability and status, and the vehicles marked unavailable. Each entry's vehicle tells a
+ * value a fill may still set from one a dispatcher chose; its driver's status tells the dispatcher
+ * why a driver on the roster won't be planned (ADR-062, FR-193). The version is the one every
+ * roster change that takes a version sends back as {@code If-Match} (BR-76); {@code FillDayRoster}
+ * sends none.
  *
  * <p>To Be Implemented.
  *
  * @param date the roster's date
- * @param entries every rostered driver, each once, whatever their standing
+ * @param entries every rostered driver, each once, whatever their status
  * @param unavailableVehicles the vehicles marked unavailable that date (FR-07, FR-301)
  * @param version the version the roster was read at, for {@code If-Match} on every roster change
  *     but {@code FillDayRoster}, which takes none (BR-76); empty for a date nobody
@@ -38,19 +38,19 @@ public record RosterView(
     }
 
     /**
-     * One rostered driver and their standing.
+     * One rostered driver and their status.
      *
      * <p>To Be Implemented.
      *
      * @param entry the driver's shift, vehicle and availability
-     * @param standing whether they may be planned now, and why not (ADR-062)
+     * @param status whether they may be planned now, and why not (ADR-062)
      */
-    public record Line(RosterEntry entry, DriverStandingFact standing) {
+    public record Line(RosterEntry entry, DriverStatusFact status) {
 
         /** Checks both parts are present. */
         public Line {
             Objects.requireNonNull(entry, "entry");
-            Objects.requireNonNull(standing, "standing");
+            Objects.requireNonNull(status, "status");
         }
     }
 }

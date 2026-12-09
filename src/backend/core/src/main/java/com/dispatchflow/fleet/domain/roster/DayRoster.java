@@ -1,5 +1,6 @@
 package com.dispatchflow.fleet.domain.roster;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.FleetError.DriverAlreadyHasVehicle;
 import com.dispatchflow.fleet.domain.FleetError.DriverMarkedUnavailable;
 import com.dispatchflow.fleet.domain.FleetError.DriverNotRostered;
@@ -8,7 +9,6 @@ import com.dispatchflow.fleet.domain.FleetError.VehicleAlreadyAssigned;
 import com.dispatchflow.fleet.domain.FleetError.VehicleNotActive;
 import com.dispatchflow.fleet.domain.RosterDefault;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AggregateRoot;
 import com.dispatchflow.shared.DeliveryDate;
@@ -232,7 +232,7 @@ public class DayRoster extends AggregateRoot {
     /** Why a default can't fill its driver's unset values, or empty when it can. */
     private Optional<DomainError> refusalOf(
             RosterDefault fallback, @Nullable RosterEntry current, Set<VehicleId> activeVehicles) {
-        if (fallback.standing() != Standing.ACTIVE) {
+        if (fallback.driverActiveState() != ActiveState.ACTIVE) {
             return Optional.of(new NotAnActiveDriver(fallback.driver()));
         }
         if (current == null) {
@@ -256,16 +256,16 @@ public class DayRoster extends AggregateRoot {
      *
      * @param driver the driver
      * @param hours the shift's wall-clock hours, placed on this date
-     * @param standing whether the driver is active and their account holds the Driver role
+     * @param activeState whether the driver is active and their account holds the Driver role
      * @throws RuleViolation with {@link NotAnActiveDriver} when the driver is not active, or {@link
      *     NonexistentLocalTime} when the shift starts or ends in the hour the clock skips on this
      *     date (BR-111)
      */
-    public void changeShift(AccountId driver, ShiftHours hours, Standing standing) {
+    public void changeShift(AccountId driver, ShiftHours hours, ActiveState activeState) {
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(hours, "hours");
-        Objects.requireNonNull(standing, "standing");
-        requireActiveDriver(driver, standing);
+        Objects.requireNonNull(activeState, "activeState");
+        requireActiveDriver(driver, activeState);
         Shift shift = Shift.on(date, hours);
         put(find(driver)
                 .map(current -> current.withShift(shift))
@@ -279,21 +279,22 @@ public class DayRoster extends AggregateRoot {
      *
      * @param driver the driver
      * @param vehicle the vehicle
-     * @param driverStanding whether the driver is active and their account holds the Driver role
-     * @param vehicleStanding whether the vehicle is active, from {@link
-     *     com.dispatchflow.fleet.domain.register.FleetRegister#standingOf}
+     * @param driverActiveState whether the driver is active and their account holds the Driver role
+     * @param vehicleActiveState whether the vehicle is active, from {@link
+     *     com.dispatchflow.fleet.domain.register.FleetRegister#activeStateOf}
      * @throws RuleViolation with {@link NotAnActiveDriver}, {@link VehicleNotActive}, {@link
      *     DriverNotRostered} when the driver has no shift this date, {@link VehicleAlreadyAssigned}
      *     when another driver drives the vehicle, or {@link DriverAlreadyHasVehicle} when the driver
      *     drives another vehicle
      */
-    public void assign(AccountId driver, VehicleId vehicle, Standing driverStanding, Standing vehicleStanding) {
+    public void assign(
+            AccountId driver, VehicleId vehicle, ActiveState driverActiveState, ActiveState vehicleActiveState) {
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(vehicle, "vehicle");
-        Objects.requireNonNull(driverStanding, "driverStanding");
-        Objects.requireNonNull(vehicleStanding, "vehicleStanding");
-        requireActiveDriver(driver, driverStanding);
-        requireActiveVehicle(vehicle, vehicleStanding);
+        Objects.requireNonNull(driverActiveState, "driverActiveState");
+        Objects.requireNonNull(vehicleActiveState, "vehicleActiveState");
+        requireActiveDriver(driver, driverActiveState);
+        requireActiveVehicle(vehicle, vehicleActiveState);
         RosterEntry entry = rostered(driver);
         if (entry.drives(vehicle)) {
             return;
@@ -351,15 +352,15 @@ public class DayRoster extends AggregateRoot {
      * (FR-07), or before it starts (FR-301). It keeps its driver, and BR-20 refuses publishing it.
      *
      * @param vehicle the vehicle
-     * @param standing whether the vehicle is active, from {@link
-     *     com.dispatchflow.fleet.domain.register.FleetRegister#standingOf}
+     * @param activeState whether the vehicle is active, from {@link
+     *     com.dispatchflow.fleet.domain.register.FleetRegister#activeStateOf}
      * @throws RuleViolation with {@link VehicleNotActive} when the vehicle is retired or the
      *     register doesn't hold it
      */
-    public void markVehicleUnavailable(VehicleId vehicle, Standing standing) {
+    public void markVehicleUnavailable(VehicleId vehicle, ActiveState activeState) {
         Objects.requireNonNull(vehicle, "vehicle");
-        Objects.requireNonNull(standing, "standing");
-        requireActiveVehicle(vehicle, standing);
+        Objects.requireNonNull(activeState, "activeState");
+        requireActiveVehicle(vehicle, activeState);
         if (!unavailableVehicles.contains(vehicle)) {
             unavailableVehicles.add(vehicle);
         }
@@ -391,7 +392,7 @@ public class DayRoster extends AggregateRoot {
     /**
      * Moves a vehicle to the driver a route was handed to, so the roster follows the plan (FR-191).
      * Planning's listener on {@code RouteHandedOver} calls it after the hand-over was checked with
-     * {@link #checkAssignable}; so the new driver's standing and availability are not checked
+     * {@link #checkAssignable}; so whether the new driver is active and available is not checked
      * again, and a repeated delivery that finds the vehicle already moved changes nothing. The
      * driver it leaves has no vehicle, as a set value, so a fill doesn't give them their default.
      *
@@ -429,17 +430,17 @@ public class DayRoster extends AggregateRoot {
      *
      * @param vehicle the vehicle the route is driven with
      * @param driver the driver it would go to
-     * @param standing Access's answer on the account combined with the driver record's state
+     * @param activeState Access's answer on the account combined with the driver record's state
      *     (ADR-062)
      * @return {@link Assignability.Assignable} with the driver's shift, or {@link
      *     Assignability.NotAssignable} with {@link NotAnActiveDriver}, {@link DriverNotRostered},
      *     {@link DriverMarkedUnavailable} or {@link DriverAlreadyHasVehicle}
      */
-    public Assignability checkAssignable(VehicleId vehicle, AccountId driver, Standing standing) {
+    public Assignability checkAssignable(VehicleId vehicle, AccountId driver, ActiveState activeState) {
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(driver, "driver");
-        Objects.requireNonNull(standing, "standing");
-        if (standing != Standing.ACTIVE) {
+        Objects.requireNonNull(activeState, "activeState");
+        if (activeState != ActiveState.ACTIVE) {
             return new Assignability.NotAssignable(new NotAnActiveDriver(driver));
         }
         Optional<RosterEntry> found = find(driver);
@@ -496,14 +497,14 @@ public class DayRoster extends AggregateRoot {
                 .orElseThrow(() -> new RuleViolation(new DriverNotRostered(driver)));
     }
 
-    private static void requireActiveDriver(AccountId driver, Standing standing) {
-        if (standing != Standing.ACTIVE) {
+    private static void requireActiveDriver(AccountId driver, ActiveState activeState) {
+        if (activeState != ActiveState.ACTIVE) {
             throw new RuleViolation(new NotAnActiveDriver(driver));
         }
     }
 
-    private static void requireActiveVehicle(VehicleId vehicle, Standing standing) {
-        if (standing != Standing.ACTIVE) {
+    private static void requireActiveVehicle(VehicleId vehicle, ActiveState activeState) {
+        if (activeState != ActiveState.ACTIVE) {
             throw new RuleViolation(new VehicleNotActive(vehicle));
         }
     }

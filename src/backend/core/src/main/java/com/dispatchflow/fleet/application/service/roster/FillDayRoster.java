@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  * only values nobody set, so it overwrites no one's change. The save's own version check still
  * catches a change made between the fill's read and its save.
  *
- * <p>The driver's standing combines Access's answer on the account with the driver record's own
- * state, read now (ADR-062). Like every changing call it writes its audit record, a refused
+ * <p>Whether the driver is active combines Access's answer on the account with the driver record's
+ * own state, read now (ADR-062). Like every changing call it writes its audit record, a refused
  * attempt's in its own transaction (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.

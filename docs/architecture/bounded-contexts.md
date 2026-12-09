@@ -17,6 +17,8 @@ A module's domain splits into one package per aggregate over a root that holds i
 several packages use, then into concept packages, once a package passes 20 files and a group of 4
 can move ([ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
 [ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
+Planning's `plan` holds 35 files and stays one package, because package-private factories bind its
+three aggregates ([ADR-177](../ADRs/ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md)).
 Planning has the root and `plan`, `solution`, `drop`, `basis`, `revision`, `reconciliation` and
 `settings`; Live Operations `delivery`, `outcome`, `proof`, `alert` and `routerun`; Recipient
 Messaging `message`, `rating` and `settings`; Access `account`, `session` and `companyprofile`;

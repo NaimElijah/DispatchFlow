@@ -45,9 +45,9 @@ Check these first. If one fails, say which one and stop, changing nothing.
 - `gh auth status` passes.
 - `docker info` passes, because `just check` needs Docker. If it fails, ask the developer to start
   Docker.
-- `just default` lists the recipes. If `just` is missing, use the `JUST` command from
-  `.github/workflows/ci.yml` wherever this skill says `just`. If it reports that it cannot find
-  `powershell.exe`, point the developer at the `PATH` note in `README.md`.
+- `just default` lists the recipes. If `just` or `mise` is missing, point the developer at
+  `README.md`'s Quick start (`mise install`, with mise's shims on `PATH`), and stop. If it reports
+  that it cannot find `powershell.exe`, point the developer at the `PATH` note in `README.md`.
 
 ## Find the issue
 
@@ -85,7 +85,9 @@ Do this before committing, so the commit can cite it.
    rules in `.claude/CLAUDE.md`, and use the developer's description where they gave one. Never put raw
    command output, environment values, tokens or personal data in a message.
 8. Write the message with the Write tool, to a temp file outside the repository, and run
-   `git commit -F <file>`. Never use `--amend` or `--no-verify`.
+   `git commit -F <file>`. Never use `--amend` or `--no-verify`. The git hooks may reformat and
+   re-stage files, which the commit then holds, or refuse it: a secret, a lint error or a message
+   commitlint rejects. Report what they named, fix it, and commit again (`lefthook.yml`).
 
 ## B to E. Bring in the latest dev
 
@@ -97,6 +99,10 @@ the pull request.
 
 This skill runs no agent review ([ADR-122]). A developer who wants one runs it before typing this
 command.
+
+First run `just secrets`. Gitleaks scans the whole history with `.gitleaks.toml`'s rules, and a
+finding stops the skill before the push ([ADR-182]). It finds only what its rules match, so then read
+the commits too.
 
 Check every commit of `origin/dev..HEAD`, messages included. The diff from `origin/dev` cannot show a
 secret that a later commit removed, or one in a commit message, so read the commits one at a time:
@@ -165,8 +171,9 @@ If you stop here or at the push, and the developer says the cause is fixed, carr
 5. Open it, or update the one that exists:
    - **No pull request:** run
      `gh pr create --base dev --head <branch> --title '<title>' --body-file <file> --reviewer <login>`.
-     The pull request is squash-merged, so write the title as a Conventional Commit. Keep `'`, `$` and
-     backticks out of it.
+     The pull request is squash-merged, so write the title as a Conventional Commit of about 64
+     characters at most: GitHub adds ` (#N)`, and `pr-title.yml` checks the whole is under 72.
+     Keep `'`, `$` and backticks out of it.
    - **One already open:** read `gh pr view <n> --json body` and keep anything a person added to the
      description. Then run `gh pr edit <n> --body-file <file>`, with `--add-reviewer <login>` if you
      chose a reviewer. Never open a second one.
@@ -221,3 +228,4 @@ Tell the developer:
 - anything not verified.
 
 [ADR-122]: ../../../docs/ADRs/ADR-122-the-finish-skill-runs-no-agent-review.md
+[ADR-182]: ../../../docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md

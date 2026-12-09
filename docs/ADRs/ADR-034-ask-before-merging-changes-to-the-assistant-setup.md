@@ -1,6 +1,6 @@
 # ADR-034: Both team skills ask before merging a `dev` change to the assistant's setup
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-182
 - **Date:** 2026-11-11
 
 ## Context

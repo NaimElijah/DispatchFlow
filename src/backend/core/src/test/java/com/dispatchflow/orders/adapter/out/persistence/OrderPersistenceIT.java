@@ -551,7 +551,7 @@ class OrderPersistenceIT {
         Order order = placed(n, 1);
         DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
         order.putBack(
-                new Placement.Dropped(Attempt.FIRST, Placement.PlanStanding.IN_FORCE),
+                new Placement.Dropped(Attempt.FIRST, Placement.PlanStatus.IN_FORCE),
                 NO_FACT,
                 tenToNoon(next),
                 repository.capacityUnderLock(next),

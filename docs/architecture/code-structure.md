@@ -14,14 +14,13 @@ ADR-123 (Accepted) keeps this tree and gives three components the names they hav
 `src/backend/optimizer`, `src/frontend/web` and `src/frontend/mobile`.
 
 Also Accepted and not in the tree yet:
-[ADR-038](../ADRs/ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md) (`mise` pins every
-toolchain; the core already runs its Java 25) and
 [ADR-046](../ADRs/ADR-046-renovate-replaces-dependabot-and-targets-dev.md) (Renovate replaces
 Dependabot).
 [ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md) (one pnpm
 workspace for both apps) is in the tree for the web app and the shared packages; the phone app
-joins it at M10. These three, with ADR-042, supersede or amend some of ADR-009 to ADR-016 above: ADR-010, ADR-012
-and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015 are amended.
+joins it at M10. These two, with ADR-038 (in the tree since
+[ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) and ADR-042, supersede or amend some of ADR-009 to ADR-016
+above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015 are amended.
 
 > [!NOTE]
 > Most folders below are still empty. A folder listed as a placeholder holds only a `.gitkeep`
@@ -36,7 +35,7 @@ and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015 are amended.
 |---|---|
 | `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.2, Maven |
 | `src/backend/optimizer/` | The optimization service: Python 3.14, FastAPI, NumPy, uv |
-| `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for the web app and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); and `.dockerignore`, for the web app's dev image |
+| `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
 | `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas` and `api-client` are workspace packages, and one placeholder folder, `map-style`, has no `package.json` yet |
@@ -48,19 +47,22 @@ and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015 are amended.
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
 | `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/`, `research/usability/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
-| `.github/` | The CI workflow, Dependabot configuration, and issue and pull request templates |
+| `.github/` | The CI workflow, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
 | `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
-| `.java-version`, `.python-version`, `.nvmrc` | Toolchain pins: Java 25, Python 3.14, Node 24 |
+| `mise.toml`, `mise.lock` | Every toolchain's exact version, which `mise install` installs, and each download's checksum ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
+| `lefthook.yml` | The git hooks: a secret scan, and the format and lint of the staged files, before each commit; commitlint on its message |
+| `.lefthook/commit-msg/commitlint.sh` | The commit-msg job's script, which passes git's message file to `just commit-message-check` whole, a path with a space included ([ADR-183](../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md)) |
+| `.gitleaks.toml` | Gitleaks' rules, and each finding accepted as no secret, with its reason |
 | `LICENSE` | Proprietary, all rights reserved ([ADR-017](../ADRs/ADR-017-proprietary-licence.md)) |
 
 Each component has its own manifest, and each except `core` (Maven) has a lockfile. The web app's
 lockfile is the workspace's, `src/frontend/pnpm-lock.yaml`, which it shares with the packages. The
 one link at build time is `research`'s path dependency on `optimizer`, below.
 
-`src/backend`, `src/frontend`, each component, `contracts/`, `contracts/client-api/` and `docs/` also
-hold a `CLAUDE.md` with the rules for that folder, and a few narrower folders hold one of their
-own.
+`src/backend`, `src/frontend`, each component, `contracts/`, `contracts/client-api/`, `docs/`,
+`infra/` and `.github/` also hold a `CLAUDE.md` with the rules for that folder, and a few narrower
+folders hold one of their own.
 
 ## How the components depend on each other
 
@@ -262,12 +264,24 @@ src/backend/core/
                                    Modulith's verify() and its lists' check (ModularityTest),
                                    and each module's one schema (ModuleSchemasIT)
       domain/                      the domain purity, shape and package rules
+      schema/                      the database's schema against the mapping: each value its
+                                   CHECKs, partial indexes and defaults name in an enum column
+                                   against the enum (EnumChecksIT, with KnownCheck and
+                                   CheckedValues, ADR-180, ADR-183), and the personal columns
+                                   against the data inventory (PersonalColumnsIT, with
+                                   DataInventory, ADR-181), both read through MappedColumns,
+                                   which MappedColumnsTest holds to refuse a column no
+                                   attribute maps
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
-                                   application rules, entity/ and mapping/ under alpha/domain/
-                                   and adapter/out/persistence/ for the mapping rules, and theta/
-                                   for the transaction rules
+                                   application rules, entity/, mapping/, schema/, enumstorage/
+                                   and relationship/ under alpha/domain/ and
+                                   adapter/out/persistence/ for the mapping rules (the
+                                   stored-form rules add a reader in each layer that may or may
+                                   not hold one), theta/ for the transaction rules, and
+                                   mappedcolumns/, one entity for each kind of column
+                                   MappedColumns refuses, and a plain one
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
                                    for each aggregate or record, and the converters' tests; and,
@@ -336,8 +350,12 @@ src/backend/core/
     core-run.properties            `just core-run`'s stand-in account, below the environment
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
-                                   LedgerEntry, and V0_2, app's grants on them (migration
+                                   LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
+                                   status named in a CHECK, a partial index and an unmapped
+                                   copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
+    import/                        table-a1.csv, the ARD's Table A.1 as a file, which
+                                   OrderFileReaderTest reads (#141)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -385,12 +403,16 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 49 of them are still
-empty, 47 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence
+in the package and which ports it implements, and it carries `@NullMarked`. 53 of them are still
+empty, 51 in the eight modules and 2 beside the kernel — every package under a module's or the
+kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
+generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
-`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, and Access's: `in/job`'s
-`SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`.
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, Access's: `in/job`'s
+`SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
+and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
+file reader (the operations' controllers wait for #213).
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -598,8 +620,9 @@ root: the two `tsconfig` files extend `@dispatchflow/tsconfig`, and `eslint.conf
 An Expo project. `src/index.ts` registers `src/App.tsx`, which renders a heading. `app.json`
 and `assets/` hold the Expo configuration and icons. `osv-scanner.toml` lists the vulnerabilities
 the audit ignores, each with a reason and an expiry date. The minimatch and glob entries were
-accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md) and
-[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
+accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
+[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
+and [ADR-176](../ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
 and the zod entry in
 [ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
@@ -698,7 +721,7 @@ subpackages, `@NullMarked` on the kernel and on every domain and events package
 ([ADR-118](../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md)), and no package
 below a module's `api`, `spi` or `events` or below the kernel, except `shared.adapter.in.<x>` and `shared.adapter.out.<x>`
 ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md),
-widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a dependency on `shared.adapter`. The nine JPA mapping rules
+widened by [ADR-130][ADR-130]). The purity rules also forbid any pure class a dependency on `shared.adapter`. The eleven JPA mapping rules
 (`PersistenceRules`, [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md)) are
 separate. The rest are conventions that review enforces.
 

@@ -1,6 +1,6 @@
 # ADR-046: Renovate replaces Dependabot and keeps opening updates against `dev`
 
-- **Status:** Accepted; extended by ADR-152
+- **Status:** Accepted; extended by ADR-152 and ADR-182
 - **Date:** 2026-11-13
 
 ## Context

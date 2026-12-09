@@ -195,14 +195,14 @@ route included.
 | FR-09 | A dispatcher can enter an order through a form: customer, date, time window (defaulting to the customer's), weight and volume demand, service duration and priority (1 to 5). | Must |  |  |
 | FR-10 | A dispatcher can import a day's orders from a CSV file. ([ADR-086]: CSV order import) | Must |  |  |
 | FR-203 | The order import validates every row and reports every rejected row with its reason. | Must |  |  |
-| FR-412 | A rejected import row is named by its row number as a spreadsheet shows it: the header is row 1 and the first data row is row 2. | Must |  |  |
-| FR-415 | An import row whose every cell is empty or only spaces is not a data row: it is skipped after numbering, never listed or kept, and not counted toward [NFR-287] (import row limit). | Must |  |  |
+| FR-412 | A rejected import row is named by its row number as a spreadsheet shows it: the header is row 1 and the first data row is row 2. | Must |  | `OrderFileReaderTest` (the reader numbers data rows from 2 and an empty row keeps the next row's number; the rejected-row listing is #183 and #213) |
+| FR-415 | An import row whose every cell is empty or only spaces is not a data row: it is skipped after numbering, never listed or kept, and not counted toward [NFR-287] (import row limit). | Must |  | `OrderFileReaderTest` (an empty, spaces-only or commas-only row is skipped and keeps its place, and is not counted toward the limit) |
 | FR-204 | Confirming an order import creates the orders of every row that passes its checks at that moment; every other row is left out and listed with its reasons. | Must |  | `ImportBatchTest` (a file whose valid rows import and whose other rows are rejected with every reason) |
 | FR-413 | Confirming an import in which every row is rejected is refused with every row's reasons and changes nothing: the preview stays until it is discarded or expires. | Must |  | `ImportBatchTest` (a confirmation with no valid row refused with `NothingToImport`) |
 | FR-414 | A confirmed import keeps each rejected row's number and reasons for as long as the import exists. ([ADR-172]: valid rows imported, rejected rows kept) | Must |  | `ImportBatchTest`, `ImportBatchPersistenceIT` (a confirmed import keeps its rejected rows), `DatabaseRolesIT` (the core may not change or delete a kept rejected row) |
 | FR-417 | A kept rejected row holds no cell's text, and its reasons hold only codes, numbers, dates, times and matching customers' IDs, never a value that [NFR-19] (no personal data in logs) counts as personal. | Must |  | `DomainShapeRules` (an error's fields hold no text or personal value), `RowErrorsConverterTest` (the stored form of every error an import can keep) |
 | FR-205 | Rows of the order import name their customer by address. | Must |  |  |
-| FR-309 | An order file has fixed, named columns, which the template of [FR-84] (import template files) shows where it is built. | Must |  |  |
+| FR-309 | An order file has fixed, named columns, which the template of [FR-84] (import template files) shows where it is built. | Must |  | `OrderFileReaderTest` (the reader refuses an unknown, repeated or missing column and a file with no header line; the template is FR-84) |
 | FR-11 | A dispatcher can add orders to a day whose plan is already published; they enter the routes through re-optimization. | Must |  |  |
 | FR-57 | A dispatcher can change an order's time window, leave-at-door mark ([FR-364]: mark an order to leave at the door), demand, service duration, priority or date until its current stop is marked *arrived* or has an outcome ([BR-92]: no order change after arrival). | Must |  |  |
 | FR-206 | On a published plan, a change to an order reaches routes through re-optimization, except a date change ([FR-315]: date change on a published plan). | Must |  |  |
@@ -221,12 +221,12 @@ route included.
 | FR-311 | A row matching no customer creates one from the row's name and phone, flagged for a pin check; a row without them is rejected. | Must |  |  |
 | FR-312 | A row matching several customers is rejected and lists them. | Must |  |  |
 | FR-61 | The import reads Hebrew text in UTF-8, with or without a byte order mark, and in Windows-1255. | Must |  |  |
-| FR-209 | An import file whose bytes are not valid in its encoding is rejected with that reason. | Must |  |  |
+| FR-209 | An import file whose bytes are not valid in its encoding is rejected with that reason. | Must |  | `OrderFileReaderTest` (the reader rejects bytes that are not strict UTF-8; Windows-1255 and its confirmation arrive in M7) |
 | FR-313 | A file with a UTF-8 byte order mark or valid UTF-8 is read as UTF-8; any other file is read as Windows-1255, and the dispatcher confirms a preview first. | Must |  |  |
 | FR-399 | An import preview expires once 1 hour has passed since it was made, and the next hourly sweep deletes its rows; a discarded preview's rows are deleted at once. | Must |  |  |
-| FR-314 | A file with a UTF-16 byte order mark or NUL bytes is refused with that reason. | Must |  |  |
-| FR-416 | A CSV import file with a quote mark left open, or not doubled inside a quoted cell, is refused at upload, naming the row where the quote breaks. | Must |  |  |
-| FR-418 | A CSV import file with a line break inside a cell is refused at upload, naming the row. | Must |  |  |
+| FR-314 | A file with a UTF-16 byte order mark or NUL bytes is refused with that reason. | Must |  | `OrderFileReaderTest` (a UTF-16 byte order mark, big- or little-endian, or a NUL byte is refused) |
+| FR-416 | A CSV import file with a quote mark left open, or not doubled inside a quoted cell, is refused at upload, naming the row where the quote breaks. | Must |  | `OrderFileReaderTest` (the reader refuses it, naming the row; the upload response is #213) |
+| FR-418 | A CSV import file with a line break inside a cell is refused at upload, naming the row. | Must |  | `OrderFileReaderTest` (the reader refuses it, naming the row; the upload response is #213) |
 | FR-364 | A dispatcher can mark an order "may be left at the door" on the order form and in a yes-or-no column (yes, no, כן, לא) of the order import ([FR-309]: fixed import columns), where a blank means no. | Must |  |  |
 | FR-62 | A dispatcher can copy a previous date's orders to a new date and change them before solving. | Should |  |  |
 | FR-83 | A dispatcher can import customers in bulk from a CSV file. | Should |  |  |
@@ -295,7 +295,7 @@ route included.
 | FR-90 | A planned travel time comes from the road network and varies by time of day. | Must |  |  |
 | FR-227 | Planned ETAs include a buffer, starting at 10% of travel time and calibrated from pilot arrivals. [Q-20] (travel-time buckets and factors) | Must |  |  |
 | FR-321 | A day has three travel-time buckets: morning peak 07:00–09:30, evening peak 15:30–18:30 and off-peak otherwise. Their factors start at 1.3, 1.3 and 1.0; the hours and factors are estimates, not measurements, calibrated from pilot arrivals. [Q-20] (travel-time buckets and factors) | Must |  |  |
-| FR-408 | A bucket includes its start and excludes its end, so 07:00–09:30 means [07:00, 09:30). | Must |  |  |
+| FR-408 | A bucket includes its start and excludes its end, so 07:00–09:30 means [07:00, 09:30). | Must |  | `test_violation_catalogue.test_given_a_leg_departing_at_the_peaks_end_when_validated_then_off_peak_and_accepted` and `…_a_second_before_the_peaks_end_when_validated_then_br03` |
 | FR-322 | Solvers plan with the highest factor and the buffer, the upper bound that [ADR-048] (travel times without live traffic) computes, so a plan stays feasible all day; ETAs and the validator use each bucket's factor. [Q-20] (travel-time buckets and factors) | Must |  |  |
 | FR-400 | An arc takes the travel-time factor of the bucket in which it departs, read from the departure's local wall-clock time and cut at the boundaries of [FR-408] (bucket boundaries). | Must |  |  |
 | FR-401 | The validator and the planned ETAs use buffered travel times ([FR-227]: ETA buffer). | Must |  |  |
@@ -782,7 +782,7 @@ Rules are grouped by subject.
 | <a id="nfr-36"></a>NFR-36 | Passwords are stored only as salted hashes from a function built for passwords, never in a form that can be read back. ([ADR-069]: sign-in and transport security) |  |  |
 | <a id="nfr-95"></a>NFR-95 | Passwords have at least 8 characters, with no composition rules, and the 3,000 most common passwords of at least 8 characters are refused. |  |  |
 | <a id="nfr-37"></a>NFR-37 | Uploads are limited, and one over a limit is refused with the reason: CSV and Excel files to 5 MB, and delivery photos and signatures, in JPEG or PNG, to 5 MB. |  |  |
-| <a id="nfr-287"></a>NFR-287 | An import file holds at most 1,000 data rows; a longer one is refused at upload with the reason, naming the limit, as [NFR-37] (upload size limits) refuses a file over its size. |  |  |
+| <a id="nfr-287"></a>NFR-287 | An import file holds at most 1,000 data rows; a longer one is refused at upload with the reason, naming the limit, as [NFR-37] (upload size limits) refuses a file over its size. |  | `OrderFileReaderTest` (the reader refuses a file over 1,000 data rows, naming the limit; the upload response is #213) |
 | <a id="nfr-96"></a>NFR-96 | An uploaded compressed file over 50 MB unpacked is refused with the reason. |  |  |
 | <a id="nfr-97"></a>NFR-97 | An uploaded workbook's external references are never followed. |  |  |
 | <a id="nfr-38"></a>NFR-38 | Proof-of-delivery files are served only to signed-in users whose roles permit it (the [permission matrix](#company-users-and-roles)). |  |  |
@@ -811,9 +811,9 @@ Rules are grouped by subject.
 | <a id="nfr-206"></a>NFR-206 | Only the production deployment holds the SMS provider's credential; every other environment sends through a fake that reaches no phone. Priority: Must. |  |  |
 | <a id="nfr-207"></a>NFR-207 | Generated and pseudonymized phones come from one stated range of Israeli mobile numbers, used only with the fake provider of [NFR-206] (SMS credential only in production). Priority: Must. |  |  |
 | <a id="nfr-54"></a>NFR-54 | CI scans dependencies and container images for known vulnerabilities; [ADR-016](../ADRs/ADR-016-dependency-audit-with-osv-scanner.md) (dependency audit with OSV-Scanner) covers dependencies only. ([ADR-072]: image and secret scanning) Priority: Must. |  |  |
-| <a id="nfr-103"></a>NFR-103 | CI scans the repository, with its full history, for committed secrets ([NFR-03]: secrets kept out of the repository and logs). ([ADR-072]: image and secret scanning) Priority: Must. |  |  |
+| <a id="nfr-103"></a>NFR-103 | CI scans the repository, with its full history, for committed secrets ([NFR-03]: secrets kept out of the repository and logs). ([ADR-072]: image and secret scanning) Priority: Must. |  | CI's `secrets` job: `just secrets` runs Gitleaks over each pushed branch's whole history with `.gitleaks.toml` ([ADR-182]: mise, git hooks and the secret scan) |
 | <a id="nfr-104"></a>NFR-104 | A known vulnerability fails the build unless it is recorded as accepted, with its reason and an expiry date. Priority: Must. |  |  |
-| <a id="nfr-105"></a>NFR-105 | A detected secret always fails the build and is rotated, not only removed. Priority: Must. |  |  |
+| <a id="nfr-105"></a>NFR-105 | A detected secret always fails the build and is rotated, not only removed. Priority: Must. |  | CI's `secrets` job, a required check, fails on a finding ([ADR-182]: mise, git hooks and the secret scan) |
 | <a id="nfr-55"></a>NFR-55 | Web responses set a Content Security Policy, HSTS ([NFR-26]: encryption in transit) and a frame-ancestors rule. Priority: Must. |  |  |
 | <a id="nfr-106"></a>NFR-106 | Any cookie that carries a session is Secure, HttpOnly and SameSite=Lax or Strict. Priority: Must. |  |  |
 | <a id="nfr-107"></a>NFR-107 | A change made with a session cookie needs anti-forgery protection. Priority: Must. |  |  |
@@ -1025,9 +1025,9 @@ protocol).
 | <a id="nfr-51"></a>NFR-51 | The licence of every dependency is compatible with the project's own licence ([ADR-017](../ADRs/ADR-017-proprietary-licence.md): proprietary licence). ([ADR-074]: dependency licence check) |  |  |
 | <a id="nfr-154"></a>NFR-154 | The notices that dependency licences require ship with the apps. |  |  |
 | <a id="nfr-72"></a>NFR-72 | A data inventory lists every kind of personal data DispatchFlow keeps: where it is stored, why, for how long ([NFR-31]: retention periods) and who can read it. [Q-42] (legal advice on personal data) Priority: Must. |  |  |
-| <a id="nfr-261"></a>NFR-261 | Every column that the schema marks as personal is listed in the data inventory ([NFR-72]: data inventory). Priority: Must. |  |  |
+| <a id="nfr-261"></a>NFR-261 | Every column that the schema marks as personal is listed in the data inventory ([NFR-72]: data inventory). Priority: Must. |  | `PersonalColumnsIT` (each column whose attribute carries `@PersonalColumn` is listed in `data-inventory.md`, and each listed column is marked) |
 | <a id="nfr-155"></a>NFR-155 | The data inventory is kept current with each release. Priority: Must. |  |  |
-| <a id="nfr-156"></a>NFR-156 | Everything the data inventory lists counts as personal data under [NFR-19] (no personal data in logs). Priority: Must. |  |  |
+| <a id="nfr-156"></a>NFR-156 | Everything the data inventory lists counts as personal data under [NFR-19] (no personal data in logs). Priority: Must. |  | `LogScrubberInventoryTest` (the name of each field the data inventory lists is on the log scrubber's list) |
 | <a id="nfr-73"></a>NFR-73 | The phone app asks only for the phone permissions it uses: location ([FR-31]: location reporting during a route) and camera ([FR-30]: proof of delivery) for an account holding the Driver role, and notifications ([FR-71]: route-change alerts). Priority: Should. |  |  |
 | <a id="nfr-157"></a>NFR-157 | The phone app asks for phone permissions after sign-in and, for a driver, before the route starts, never during a route in progress. Priority: Should. |  |  |
 | <a id="nfr-158"></a>NFR-158 | Both apps keep working, with that feature degraded, when a permission is refused, limited or revoked. Priority: Should. |  |  |
@@ -1803,3 +1803,4 @@ DispatchFlow deliberately does not:
 [ADR-145]: ../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
 [ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
 [ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
+[ADR-182]: ../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md

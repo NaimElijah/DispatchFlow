@@ -55,7 +55,7 @@ class RouteRunTest {
     /** 18:00 local, the shift end of the driver a route is handed to: cut-off 19:00 local, 17:00Z. */
     private static final IsraelDateTime SHIFT_END_B = IsraelDateTime.of(LocalDateTime.of(2027, 3, 1, 18, 0));
 
-    private static final TrackingStanding TRACKED = new TrackingStanding(true, true, SHIFT_END_A);
+    private static final PositionSender TRACKED = new PositionSender(true, true, SHIFT_END_A);
     private static final CorrectedTime FINISH_1300 = CorrectedTime.of(
             Instant.parse("2027-03-01T13:00:00Z"),
             Instant.parse("2027-03-01T13:00:00Z"),
@@ -367,7 +367,7 @@ class RouteRunTest {
     void GivenARouteHandedToBWithALaterShift_WhenBsPositionArrives_ThenItIsKeptUntilBsShiftEndPlusAnHour(
             String at, boolean kept) {
         RouteRun run = started();
-        TrackingStanding b = new TrackingStanding(true, true, SHIFT_END_B);
+        PositionSender b = new PositionSender(true, true, SHIFT_END_B);
 
         assertThat(run.acceptsPositionAt(Instant.parse(at), b)).isEqualTo(kept);
     }
@@ -396,14 +396,14 @@ class RouteRunTest {
 
         assertRefusedUnchanged(
                 run,
-                () -> run.checkPositionAt(NOW, new TrackingStanding(false, false, SHIFT_END_A)),
+                () -> run.checkPositionAt(NOW, new PositionSender(false, false, SHIFT_END_A)),
                 new TrackingClosed(ROUTE_A, TrackingRefusal.NOT_THE_CURRENT_DRIVER));
     }
 
     @Test
     void GivenAnUnavailableDriverOutsideTheWindow_WhenTheirPositionIsChecked_ThenUnavailableComesFirst() {
         RouteRun run = started();
-        TrackingStanding unavailable = new TrackingStanding(true, false, SHIFT_END_A);
+        PositionSender unavailable = new PositionSender(true, false, SHIFT_END_A);
 
         assertRefusedUnchanged(
                 run,
@@ -483,7 +483,7 @@ class RouteRunTest {
         assertThatThrownBy(() -> run.acknowledge(DRIVER_A, null, REV_1, REV_1))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> run.checkPositionAt(NOW, null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new TrackingStanding(true, true, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new PositionSender(true, true, null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_A, DRIVER_A, null, NOW))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_A, null, RunStartCause.FIRST_REPORT, NOW))

@@ -1,27 +1,23 @@
 # Research
 
-The benchmark harness, the disruption simulation and the order generator. Never deployed. It is
-the only project that installs PyVRP. Python 3.14, uv.
+The benchmark harness, the disruption simulation and the order generator. Never deployed.
+Python 3.14, uv.
 
 It is a primary adapter over the optimizer's application layer ([TS §8]): it calls the
 optimizer's code directly, with no HTTP and no `core`.
 
 ## Layout
 
-`src/dispatchflow_research/` holds `benchmark/`, `simulation/`, `generator/` and `solvers/`, the
-harness's own solver adapters. This folder also holds `results/`, `studies/` (the YAML study files,
-NFR-122) and `tests/` (pytest; `test_environment.py` checks that both the optimizer and PyVRP
-import). Benchmark instances go in the root `data/`, which git ignores, never here
-([ADR-123]).
+Study files are YAML, in `studies/` (NFR-122). Benchmark instances go in the root `data/`, which git
+ignores, never here ([ADR-123]).
 
 ## How it uses the optimizer
 
 - It depends on `src/backend/optimizer`, package `dispatchflow_optimizer`, as an editable path
   dependency, so it always runs the optimizer's current code.
-- It uses the optimizer's `domain`, `application` and solver adapter packages, the last to build its
-  own registry. It never imports the optimizer's HTTP adapter, `adapters/inbound/http`.
-- The harness builds its own solver registry, which adds the PyVRP adapter in `solvers/pyvrp/`.
-  PyVRP and its adapter stay in this project ([ADR-004]).
+- It uses the optimizer's `domain`, `application` and solver adapter packages, never
+  `adapters/inbound/http`, and builds its own solver registry, which adds the PyVRP adapter in
+  `solvers/pyvrp/`. PyVRP and its adapter stay in this project ([ADR-004]).
 - After any change to the optimizer's `pyproject.toml`, run `uv lock` here.
 
 ## Benchmark rules ([ADR-005])
@@ -54,19 +50,19 @@ import). Benchmark instances go in the root `data/`, which git ignores, never he
 - Every run writes its manifest first, so a crashed run still leaves its provenance. It holds the
   commit, the configuration hash, the seeds, the CPU model, the instance type, the `uv` lock hash and
   the package versions ([TS §8], Provenance; [TS §7], Packaging). For the re-optimization study it
-  also holds the hash of the 30 solved plans ([ADR-091]). "First" comes from the
-  [retired plan's §22][PL-22].
+  also holds the hash of the 30 solved plans ([ADR-091]).
 - Final figures come from scripts, never from a notebook.
 
 ## Commands
 
-Run `just` recipes from the repository root, and `uv` from this folder.
+Run `just` recipes from the repository root, and `uv` from this folder through `mise exec --`, so
+the pinned Python and uv run.
 
 | Command | What it does |
 |---|---|
 | `just research-check` | ruff format check, ruff lint, mypy strict, pytest |
 | `just research-format` | ruff format and `ruff check --fix` |
-| `uv run --locked pytest tests/test_x.py::test_name` | One test |
+| `mise exec -- uv run --locked pytest tests/test_x.py::test_name` | One test |
 
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.
@@ -78,4 +74,3 @@ Google-style docstring, which ruff enforces; tests are exempt.
 [NFR-115]: ../../docs/requirements/requirements.md#nfr-115
 [TS §7]: ../../docs/architecture/tech_stack.md#7-optimization-service-python
 [TS §8]: ../../docs/architecture/tech_stack.md#8-research-harness
-[PL-22]: https://github.com/NaimElijah/DispatchFlow/blob/f54b13bc3e29e72d37ebc2a32bfd5aed2543bdee/docs/init_impl_ref/technical_implementation_plan.md#22-research-harness-and-disruption-simulation

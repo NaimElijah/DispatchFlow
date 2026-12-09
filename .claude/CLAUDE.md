@@ -18,14 +18,13 @@ relevant parts before proposing work. Documentation says which document wins.
 | `contracts/` | Versioned OpenAPI contracts between the components |
 | `docs/` | Requirements, the decided design, the ADRs and the roadmap |
 | `tests/` | Tests that span components: `e2e/`, `load/` |
-| `infra/` | Deployment, OSRM configuration and, later, Terraform |
-| `logs/` | Local log output; git ignores its contents |
+| `infra/` | The dev stack and its checker, the map region's boundary, Terraform |
+| `logs/`, `data/` | Local logs, and the data `just data` builds and the benchmarks read; git ignores both |
 
 ## Where rules live
 
-A folder's `CLAUDE.md` loads once you read or edit a file in it or below ([ADR-018], [ADR-124]). The
-two side files (`src/backend`, `src/frontend`) hold what each side's components share; each
-component has one for its rules, gotchas and commands.
+A folder's `CLAUDE.md` loads once you read, write or edit a file in it or below ([ADR-018],
+[ADR-124]).
 
 - A rule goes in the narrowest `CLAUDE.md` whose folder holds every file it governs, and nowhere
   else.
@@ -60,14 +59,14 @@ Only a person starts one, by typing its command.
 | `/fix-pr-feedback` | Act on the review comments on your pull request, push, and reply to them |
 
 The finish skill runs no agent review: if you want one, run it before you type the command
-([ADR-122]). Each skill's own file says what else it does.
+([ADR-122]).
 
 ## Commands
 
 The root `justfile` is the only entry point; CI runs the same recipes. `just` lists them.
 
-- `just setup`: install every component's dependencies.
-- `just check`: everything CI checks. Run it before every push.
+- `mise install`, then `just setup`: the pinned tools, the git hooks and each component's packages.
+- `just check`: everything CI checks but a pull request's title. Run it before every push.
 - `just format`: reformat every component.
 - `just <component>-check`: one component's checks (`core`, `optimizer`, `research`, `web`,
   `mobile`, `contracts`, `infra`).
@@ -123,7 +122,7 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
   milestone at which [TS] adopts it. Nothing is adopted earlier ([TS §1][TS-1], rule 3).
 - Use the words of [DL §17][DL-17] in code, screens and new text, and avoid its "words not used".
   The existing text of `requirements.md` keeps its other wording until it is aligned with the
-  domain document, and a new link copies the row's existing gloss.
+  domain document.
 
 ## Security
 
@@ -144,10 +143,11 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - `main` is production. `dev` is development: branch off it for new work, and open every pull
   request back into it. `dev` reaches `main` through a merge commit, never a squash.
 - Branch names: `type/short-kebab-description`, for example `feat/order-csv-import`.
-- Conventional Commits: `type(scope): imperative subject`, under 72 characters. The body
-  explains why and references the issue or ADR.
-- A pull request is squash-merged, so its title is the commit: write it as a Conventional
-  Commit. Fill in the template, and link the issue with `Closes #N`.
+- Conventional Commits: `type(scope): imperative subject`, under 72 characters (commitlint).
+  The body explains why and references the issue or ADR.
+- A pull request is squash-merged, so its title is the commit, and GitHub adds ` (#N)` to it:
+  write it as a Conventional Commit of about 64 characters at most (`pr-title.yml`). Fill in the
+  template, and link the issue with `Closes #N`.
 - One logical change per commit. Never mix a refactor with a behaviour change, or formatting
   with logic.
 - Never commit a broken build: `just check` passes first. The one exception: the team skills that

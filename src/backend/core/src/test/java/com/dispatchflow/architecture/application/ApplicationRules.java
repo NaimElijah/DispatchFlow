@@ -96,7 +96,8 @@ final class ApplicationRules {
     // TS §2.2: the one Spring annotation the application may carry, so a use case can mark its
     // transaction. ArchUnit counts an annotation's members, defaults included, as dependencies, so
     // even a bare @Transactional names Propagation and Isolation; no service names another
-    // propagation (ADR-129 decision 5).
+    // propagation (ADR-129 decision 5), and a read-only service may name REPEATABLE READ, a view's
+    // always (ADR-178 decision 5, ADR-179).
     private static final Set<String> TRANSACTIONAL = Set.of(
             "org.springframework.transaction.annotation.Transactional",
             "org.springframework.transaction.annotation.Propagation",

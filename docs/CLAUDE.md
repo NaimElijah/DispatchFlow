@@ -1,7 +1,6 @@
 # Docs
 
-What the system must do, how it is built, and why. Each kind of document points to the others
-and never restates them.
+What the system must do, how it is built, and why.
 
 | Path | States | Rule |
 |---|---|---|
@@ -18,11 +17,11 @@ and never restates them.
 | `operations/` | What running the system needs: the data inventory, the runbook and the ASVS self-check (`tech_stack.md`) | `data-inventory.md` is NFR-72's and NFR-217's inventory; the other files are written by the work that needs them |
 | `requirements/ARD/` | The Application Requirements Document (ARD), as a PDF | Built outside the repository; the PDF is the only file here |
 | `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck with its study guide (`meeting_1Dec/`) | Dated snapshots, never kept current |
-| `brand/` | The DispatchFlow logo: the lockups for light and dark backgrounds, the app icon, the colour and type sheet, and two alternative marks | The sheet's fonts are the logo's only; the apps use Heebo ([ADR-143](ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)) |
+| `brand/` | The DispatchFlow logo, its variants and its colour and type sheet | The sheet's fonts are the logo's only; the apps use Heebo ([ADR-143](ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)) |
 
-`bounded-contexts.md` and `optimization-engine.md` describe the domain layers that are built and
-point to the design sections that define their topics. `data-model.md` describes the tables the
-migrations build. `code-structure.md` describes the repository layout.
+`architecture.md` is the overview. `bounded-contexts.md` and `optimization-engine.md` describe the
+domain layers that are built and point to the design sections that define their topics.
+`data-model.md` describes the tables the migrations build, and `code-structure.md` the layout.
 `architecture/domain_layer/domain_layer_visual_guide.md` is the one file in its folder that decides
 nothing: a visual map of the domain layer as built, for reading the code. The domain document wins
 wherever the two differ.
@@ -74,9 +73,10 @@ wherever the two differ.
     status above), the `ADR pending` markers the new ADR settles, and the `ADRs/README.md` rows;
   - Context, Decision, Consequences (**Easy:**, **Hard:**, **Cost:**, **Risk:**), Alternatives
     considered, and Revisit when.
-- Record a decision *not* to adopt something too, with the trigger that would reopen it.
-- Never rewrite an accepted ADR. To change course, write a new one and mark the old one
-  `Superseded by ADR-NNN`, or `Accepted; amended by ADR-NNN` when only part of it changes.
+- Never rewrite an accepted ADR. A wrong fact or a renamed type in one is corrected by a later ADR
+  that says so or maps the names, as ADR-168, ADR-171 and ADR-174 do; only its Status line and the
+  root's pointer and wording fixes change it in place. To change course, write a new one and mark
+  the old one `Superseded by ADR-NNN`, or `Accepted; amended by ADR-NNN` when only part changes.
 - Add a row to `ADRs/README.md` in the same change.
 - Links to other ADRs and to requirements go at the bottom, reference-style. Requirement links
   copy the row's definition at the bottom of `requirements.md`. An NFR has its own anchor
