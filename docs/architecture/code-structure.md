@@ -256,8 +256,10 @@ src/backend/core/
                                    EventPublicationRegistryIT, the event registry beside JPA;
                                    adapter/in/schedule/ holds the registry job's tests
     architecture/                  the JPA mapping rules and the transaction rules (ArchUnit),
-                                   the error-code, event-name and refusal-test checks, and the
-                                   helpers the rule tests share (ADR-125):
+                                   the error-code, event-name and refusal-test checks, each
+                                   enum column's CHECK against its enum (EnumChecksIT, with
+                                   MappedColumns and KnownCheck, ADR-180), and the helpers the
+                                   rule tests share (ADR-125):
       application/                 the application rules, the application-refusal check, Spring
                                    Modulith's verify() and its lists' check (ModularityTest),
                                    and each module's one schema (ModuleSchemasIT)

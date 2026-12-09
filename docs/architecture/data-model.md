@@ -93,8 +93,13 @@ Every table is one of four kinds, and its kind decides its key.
 
 ### Types and constraints
 
-- **Enums** are `text` with a `CHECK … IN (…)` constraint named `<table>_<column>_known`, stored by
-  name ([ADR-126][ADR-126]).
+- **Enums** are `text`, stored by name ([ADR-126][ADR-126]), with a `CHECK … IN (…)` constraint
+  whose name starts with its table and ends in `_known`. Most are `<table>_<column>_known`
+  (`plan_drop_reason_known`). Some drop a word the table and column share (`baseline_outcome_known`,
+  `route_lock_known`), though `delivery_outcome_outcome_known` keeps it, and a CHECK on two columns
+  is named for both (`plan_redo_locks_known`). `EnumChecksIT` holds each `_known` CHECK to the
+  constants of the enum its column stores, and each column that stores an enum to having one
+  ([ADR-180][ADR-180]).
 - **A state with data** is a `state` or `kind` column beside nullable columns, and a `CHECK` per
   state says which columns each state fills (for example `user_account_state_times`). The migration
   is the second line of defence: the `@PostLoad` check on the root is the first.
@@ -858,3 +863,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
 [ADR-178]: ../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md
 [ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md
+[ADR-180]: ../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md

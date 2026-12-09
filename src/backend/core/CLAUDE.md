@@ -109,10 +109,10 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   [ADR-140]). `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; a hand-written
   one maps it.
 - The schema changes only through a new migration, `src/main/resources/db/migration/V<n>__<x>.sql`:
-  never edit an applied one, and `ddl-auto` stays `validate`. `MigrateCommand` runs Flyway as the
-  owner; the core, as `app`, gets only what the adapters run, so a new table, or a mapping that
-  starts to update or delete, needs a grant (`DatabaseRolesIT` keeps them exact); test damage goes
-  through `@DatabaseOwner` ([ADR-145]).
+  never edit an applied one; `ddl-auto` stays `validate`; an enum column takes a `*_known` CHECK
+  (`EnumChecksIT`). `MigrateCommand` runs Flyway as the owner; the core, as `app`, gets only what
+  the adapters run, so a new table, or a mapping that starts to update or delete, needs a grant
+  (`DatabaseRolesIT` keeps them exact); test damage goes through `@DatabaseOwner` ([ADR-145]).
 - A solve's seconds of the day convert with `ZonedDateTime`. The database keeps instants as
   `timestamptz`, a local date and time as `timestamp(6)`, a date and a time of day as `date` and
   `time`, and a solve's seconds as `bigint` beside a `date`, in a UTC session (ADR-088, [TS §6.3]).
