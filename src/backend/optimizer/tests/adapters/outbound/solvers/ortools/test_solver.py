@@ -5,6 +5,7 @@ answer (NFR-82).
 """
 
 import importlib.metadata
+import math
 
 import pytest
 from hypothesis import given, seed
@@ -16,11 +17,13 @@ from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import (
     OrToolsSolver,
 )
 from dispatchflow_optimizer.application.ports import (
+    Budget,
     IterationLimit,
     SearchFailedError,
     SearchFailure,
     SearchResult,
     SolutionLimit,
+    TimeLimit,
     UnsupportedBudgetError,
 )
 from dispatchflow_optimizer.domain.problem import Problem
@@ -133,6 +136,44 @@ def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -
 
     with pytest.raises(UnsupportedBudgetError, match="ortools"):
         OrToolsSolver().solve(problem, None, IterationLimit(10), SEED)
+
+
+@pytest.mark.parametrize(
+    "budget",
+    [
+        TimeLimit(math.inf),
+        TimeLimit(math.nan),
+        TimeLimit(0),
+        TimeLimit(-1),
+        TimeLimit(1e300),
+        SolutionLimit(0),
+        SolutionLimit(-1),
+        SolutionLimit(2**63),
+    ],
+    ids=repr,
+)
+def test_given_a_budget_not_finite_and_positive_in_int64_when_solved_then_unsupported_budget(
+    budget: Budget,
+) -> None:
+    # Only research inputs reach these (FR-390): the contract bounds what the core sends.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100)
+
+    with pytest.raises(UnsupportedBudgetError, match="ortools"):
+        OrToolsSolver().solve(day.build(), None, budget, SEED)
+
+
+def test_given_a_capacity_too_large_for_int64_when_solved_then_solver_failed() -> None:
+    # A travel time can't get this far: the domain refuses one above int32 when it is built.
+    day = DayBuilder()
+    day.vehicle(weight=1e300)
+    day.order(100)
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(day.build())
+
+    assert failure.value.kind is SearchFailure.SOLVER_FAILED
 
 
 def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:

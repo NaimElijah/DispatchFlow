@@ -50,6 +50,9 @@ would then pack a load the validator refuses as BR-05.
 
 MILLISECONDS_PER_SECOND: Final = 1_000
 
+INT64_MAX: Final = 2**63 - 1
+"""The largest value OR-Tools holds: its parameters and dimensions are 64-bit integers."""
+
 
 class OrToolsSolver:
     """Routes the orders with OR-Tools' routing library, within each vehicle's capacity.
@@ -104,9 +107,11 @@ class OrToolsSolver:
             NotImplementedError: "To Be Implemented." (ADR-132) for a warm start or a
                 re-optimization's problem.
             UnsupportedBudgetError: If the budget is an iteration limit, which OR-Tools cannot
-                count.
+                count, or a limit that isn't finite, positive and within `INT64_MAX`.
             SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if no solution serves every order,
-                `SOLVER_FAILED` if OR-Tools fails.
+                `SOLVER_FAILED` if OR-Tools fails or a value of the problem doesn't fit in its
+                integers. Only research inputs reach the last (FR-390): the contract bounds what
+                the core sends.
         """
         if start is not None or problem.reoptimization is not None:
             raise NotImplementedError("To Be Implemented.")
@@ -114,6 +119,7 @@ class OrToolsSolver:
             raise UnsupportedBudgetError(
                 f"{NAME} cannot count iterations; give a time limit or a solution limit"
             )
+        _require_within_int64(budget)
         every_order = range(len(problem.orders.exclusion))
         orders = tuple(o for o in every_order if problem.orders.is_routable(o))
         excluded = frozenset(every_order) - frozenset(orders)
@@ -125,7 +131,31 @@ class OrToolsSolver:
             return SearchResult(
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
-        return _Model(problem, orders, vehicles).search(budget, excluded)
+        try:
+            model = _Model(problem, orders, vehicles)
+        except OverflowError as error:
+            raise SearchFailedError(
+                SearchFailure.SOLVER_FAILED, f"{NAME} cannot hold a value of the problem in int64"
+            ) from error
+        return model.search(budget, excluded)
+
+
+def _require_within_int64(budget: TimeLimit | SolutionLimit) -> None:
+    """Refuses a limit OR-Tools would reject, misread as no solution, or fail to convert."""
+    if isinstance(budget, TimeLimit):
+        seconds = budget.seconds
+        fits = (
+            math.isfinite(seconds)
+            and seconds > 0
+            and math.ceil(seconds * MILLISECONDS_PER_SECOND) <= INT64_MAX
+        )
+    else:
+        fits = 1 <= budget.solutions <= INT64_MAX
+    if not fits:
+        raise UnsupportedBudgetError(
+            f"{NAME} takes a {type(budget).__name__} only if it is finite, positive and fits in "
+            "int64"
+        )
 
 
 class _Model:
