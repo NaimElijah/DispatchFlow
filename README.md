@@ -80,8 +80,9 @@ Before each commit, the hooks scan the staged files for secrets, format them (an
 and lint them, and they refuse a message that isn't a Conventional Commit (`lefthook.yml`). The
 message check uses `src/frontend`'s packages, so in a new clone or worktree run `just setup` (or
 `just web-setup`) before the first commit. The hooks run the checked-out branch's own settings: to
-commit on a branch you don't trust, such as a fork's pull request, prefix the commit with
-`LEFTHOOK=0`.
+commit on a branch you don't trust, such as a fork's pull request, turn them off for that commit,
+with `LEFTHOOK=0 git commit …` in bash or zsh, or in PowerShell with `$env:LEFTHOOK = '0'` before
+`git commit` and `Remove-Item Env:LEFTHOOK` after it.
 
 Start a component:
 
@@ -402,6 +403,7 @@ docs/                  requirements, architecture and design, ADRs, the roadmap,
 justfile               every command, the same locally and in CI
 mise.toml, mise.lock   every toolchain's exact version, and each download's checksum
 lefthook.yml           the git hooks: secrets, format and lint before a commit, then its message
+.lefthook/             the script that hands a commit's message to its check
 .gitleaks.toml         the secret scan's rules and accepted findings
 ```
 

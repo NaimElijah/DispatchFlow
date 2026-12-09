@@ -1,8 +1,8 @@
 # Every toolchain's exact version, for each laptop and for CI: `mise install` installs them all
 # (ADR-038, ADR-182). Dependabot can't read this file, so a version here moves by hand until
 # Renovate takes over in January; the ones that repeat elsewhere move together, which `just
-# infra-check` holds for Node, pnpm and uv. The settings this file may hold are tools only, so mise
-# never asks a teammate to trust it.
+# infra-check` holds for Node, pnpm and uv. It holds tools and one setting, never `[env]` or
+# tasks, so mise never asks a teammate to trust it.
 min_version = "2026.12.0"
 
 [tools]
@@ -14,3 +14,10 @@ just = "1.59.0"
 pnpm = "12.23.0"
 lefthook = "2.3.1"
 gitleaks = "8.30.1"
+
+# Every command mise runs in this folder puts the pinned tools ahead of the whole PATH, so a program
+# a tool starts finds them too: `just`, the git hooks, and a `mise exec --` typed by hand. Without
+# it, the PATH entries ahead of mise's shims stay ahead, and Windows puts the system Path first: a
+# test that pnpm started ran on the system's Node 24 (ADR-183).
+[settings]
+activate_aggressive = true

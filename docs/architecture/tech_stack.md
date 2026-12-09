@@ -142,6 +142,7 @@ screens and documents use the same words.
 
 ```text
 .editorconfig  .gitattributes  mise.toml  mise.lock  justfile  lefthook.yml  .gitleaks.toml
+.lefthook/                        the commit-msg hook's script
 renovate.json
 .github/
   workflows/                      CI pipelines: ci.yml, pr-title.yml, toolchain.yml

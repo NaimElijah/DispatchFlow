@@ -7,10 +7,7 @@
 set shell := ["mise", "exec", "--", "sh", "-cu"]
 set windows-shell := ["mise", "exec", "--", "powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
-# Without this, `mise exec` leaves every PATH entry ahead of mise's shims folder ahead of its tools
-# too. Windows puts the system Path before a user's, so a Node, Python or Java installed for every
-# user ran instead of the pinned one.
-export MISE_ACTIVATE_AGGRESSIVE := "1"
+# mise.toml's `activate_aggressive` puts those tools ahead of the whole PATH (ADR-183).
 # A tool version that mise.lock doesn't list fails, rather than being downloaded with no checksum.
 export MISE_LOCKED := "1"
 
@@ -72,9 +69,11 @@ hooks-setup:
 
 # Scan the checked-out branch's whole history for secrets, as CI does on every push, with
 # .gitleaks.toml's rules and accepted findings. An inline `gitleaks:allow` counts for nothing. A
-# finding is rotated, never only deleted (NFR-105), and .gitleaksignore then lists its fingerprint.
+# merge commit is read for what its author changed beyond the automatic merge, such as a conflict's
+# resolution, which git log shows of no merge by default (ADR-183). A finding is rotated, never
+# only deleted (NFR-105), and .gitleaksignore then lists its fingerprint.
 secrets:
-    gitleaks git --redact --no-banner --verbose --ignore-gitleaks-allow --log-opts="--full-history HEAD"
+    gitleaks git --redact --no-banner --verbose --ignore-gitleaks-allow --log-opts="--full-history --diff-merges=remerge HEAD"
 
 # Check a commit message, or a pull request title, written to a file: a Conventional Commit whose
 # first line is under 72 characters. CI checks each pull request's title with it. It skips pnpm's

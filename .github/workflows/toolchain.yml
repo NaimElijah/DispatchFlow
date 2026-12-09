@@ -1,10 +1,11 @@
 # The team's laptops run Windows and macOS, and CI's jobs run on Linux. This runs a laptop's setup
 # on both whenever a file that sets it changes: mise.toml's tools from mise.lock, `just setup`,
 # which installs the git hooks and every component's packages, and each check that needs no Docker,
-# as `just` runs them there, under PowerShell on Windows (ADR-182). Then it checks that the
-# installed commit-msg hook passes a Conventional Commit and refuses another message. A pin with no
-# Windows or macOS build fails here before a laptop meets it. It is no required check, so it may
-# filter by path.
+# as `just` runs them there, under PowerShell on Windows (ADR-182). Then it commits as a laptop
+# does, through the installed hooks: each component's badly formatted file is committed formatted,
+# a Java file left unstaged is left as it was, and a staged secret and a message that isn't a
+# Conventional Commit are refused (ADR-183). A pin with no Windows or macOS build fails here before a
+# laptop meets it. It is no required check, so it may filter by path.
 name: Toolchain
 
 on:
@@ -14,7 +15,11 @@ on:
       - mise.toml
       - mise.lock
       - lefthook.yml
+      - .lefthook/**
+      - .gitleaks.toml
       - justfile
+      - src/frontend/package.json
+      - src/frontend/commitlint.config.mjs
       - .github/workflows/toolchain.yml
   pull_request:
     branches: [dev, main]
@@ -22,7 +27,11 @@ on:
       - mise.toml
       - mise.lock
       - lefthook.yml
+      - .lefthook/**
+      - .gitleaks.toml
       - justfile
+      - src/frontend/package.json
+      - src/frontend/commitlint.config.mjs
       - .github/workflows/toolchain.yml
   workflow_dispatch:
 
@@ -54,12 +63,43 @@ jobs:
       - run: lefthook validate
       - run: just setup
       - run: just optimizer-check research-check web-check mobile-check contracts-check
-      # A good message must pass first, so the refusal after it is the hook's and nothing else's.
-      # The commit stays on the runner: the checkout holds no credentials to push it.
+      # The commits stay on the runner: the checkout holds no credentials to push them. The secret is
+      # random, made here, and only ever staged.
       - shell: bash
         run: |
-          git -c user.name=ci -c user.email=ci@example.invalid commit --allow-empty -m "chore: try the hooks"
-          if git -c user.name=ci -c user.email=ci@example.invalid commit --allow-empty -m "not conventional"; then
-            echo "the commit-msg hook let a message that isn't a Conventional Commit through" >&2
-            exit 1
+          set -eu
+          commit() { git -c user.name=ci -c user.email=ci@example.invalid commit "$@"; }
+          let_through() { echo "the hooks let $1 through" >&2; exit 1; }
+
+          core=src/backend/core/src/main/java/com/dispatchflow/shared
+          printf 'package com.dispatchflow.shared;\n\nfinal class HookTrial {   private HookTrial(){}\n}\n' \
+            > "$core/HookTrial.java"
+          printf 'package com.dispatchflow.shared;\n\nclass HookTrialUnstaged {   void half( {\n' \
+            > "$core/HookTrialUnstaged.java"
+          cp "$core/HookTrialUnstaged.java" "$RUNNER_TEMP/unstaged.java"
+          printf '"""Trial of the hooks."""\n\n\ndef add( a:int,b:int )->int:\n    """Add two numbers."""\n    return a+b\n' \
+            > src/backend/optimizer/hook_trial.py
+          printf 'export const hookTrial = "x";\n' > src/frontend/web/src/hookTrial.ts
+          printf 'export const hookTrial = "x";\n' > src/frontend/mobile/src/hookTrial.ts
+          git add "$core/HookTrial.java" src/backend/optimizer/hook_trial.py \
+            src/frontend/web/src/hookTrial.ts src/frontend/mobile/src/hookTrial.ts
+          commit -m "chore: try the hooks"
+          git show "HEAD:$core/HookTrial.java" | grep -q 'private HookTrial() {}' \
+            || let_through "unformatted Java"
+          git show HEAD:src/backend/optimizer/hook_trial.py | grep -q 'def add(a: int, b: int) -> int:' \
+            || let_through "unformatted Python"
+          git show HEAD:src/frontend/web/src/hookTrial.ts | grep -qx "export const hookTrial = 'x'" \
+            || let_through "unformatted TypeScript"
+          git show HEAD:src/frontend/mobile/src/hookTrial.ts | grep -qx "export const hookTrial = 'x'" \
+            || let_through "the phone app's unformatted TypeScript"
+          cmp -s "$core/HookTrialUnstaged.java" "$RUNNER_TEMP/unstaged.java" \
+            || let_through "a rewrite of a Java file that wasn't staged"
+
+          printf 'token = "ghp_%s"\n' "$(openssl rand -hex 18)" > hook-trial-secret.txt
+          git add hook-trial-secret.txt
+          if commit -m "chore: stage a secret"; then let_through "a staged secret"; fi
+          git rm -q --cached hook-trial-secret.txt
+
+          if commit --allow-empty -m "not conventional"; then
+            let_through "a message that isn't a Conventional Commit"
           fi
