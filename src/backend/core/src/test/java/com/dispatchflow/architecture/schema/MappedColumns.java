@@ -29,8 +29,10 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
  *
  * <p>It walks only the model's public interfaces, never an {@code internal} class, and throws on a
  * part it doesn't know, such as a to-one association, which no aggregate maps (ADR-127): a column
- * it skipped without saying so would let a test that reads it pass without looking. It skips two
- * things on purpose. A collection's entity elements are listed with their own entity, though a join
+ * it skipped without saying so would let a test that reads it pass without looking. For the same
+ * reason it throws on a column no attribute maps, which no aggregate has either: an inheritance's
+ * discriminator, a soft-delete flag, or a collection's own identifier (ADR-183). It skips two things
+ * on purpose. A collection's entity elements are listed with their own entity, though a join
  * table's column that points at them is not listed. A formula maps no column.
  */
 final class MappedColumns {
@@ -118,12 +120,17 @@ final class MappedColumns {
      *
      * @param factory the persistence unit's factory, which Hibernate implements
      * @return the columns, in the order the model lists its entities and their attributes
-     * @throws IllegalStateException when the mapping holds a part this walker doesn't know
+     * @throws IllegalStateException when the mapping holds a part this walker doesn't know, or a
+     *     column no attribute maps
      */
     static List<MappedColumn> of(EntityManagerFactory factory) {
         List<MappedColumn> columns = new ArrayList<>();
         factory.unwrap(SessionFactoryImplementor.class).getMappingMetamodel().forEachEntityDescriptor(entity -> {
             Class<?> entityClass = entity.getMappedJavaType().getJavaTypeClass();
+            if (entity.getDiscriminatorMapping() != null || entity.getSoftDeleteMapping() != null) {
+                throw unlistedColumnError(
+                        entityClass.getSimpleName(), "an inheritance's discriminator or a soft delete");
+            }
             Place root = new Place(entityClass.getSimpleName(), List.of(), Role.VALUE, false);
             EntityIdentifierMapping identifier = entity.getIdentifierMapping();
             // A composite key of several @Id fields has no one attribute, only its part's name.
@@ -204,6 +211,9 @@ final class MappedColumns {
      */
     private static void addColumnsOfCollection(
             PluralAttributeMapping collection, Place place, List<MappedColumn> columns) {
+        if (collection.getIdentifierDescriptor() != null || collection.getSoftDeleteMapping() != null) {
+            throw unlistedColumnError(place.path(), "a collection identifier or a soft delete");
+        }
         Place owner = place.asCollectionsOwnColumn(Role.OWNER, OWNER_COLUMN_SUFFIX);
         collection.getKeyDescriptor().visitKeySelectables((index, key) -> addColumn(key, owner, columns));
         CollectionPart index = collection.getIndexDescriptor();
@@ -263,5 +273,10 @@ final class MappedColumns {
     private static IllegalStateException unknownPartError(ModelPart part, String path) {
         return new IllegalStateException("MappedColumns can't list the columns of " + path + ", a "
                 + part.getClass().getName() + ": teach it this kind of part before mapping one");
+    }
+
+    private static IllegalStateException unlistedColumnError(String path, String whatMapsIt) {
+        return new IllegalStateException(path + " maps a column no attribute holds, " + whatMapsIt
+                + ", which MappedColumns doesn't list: teach it that column before mapping one");
     }
 }
