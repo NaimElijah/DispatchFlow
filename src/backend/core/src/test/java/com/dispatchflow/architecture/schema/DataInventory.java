@@ -23,8 +23,14 @@ public final class DataInventory {
     /** The header of each table of personal columns, one table per module. */
     public static final String HEADER = "| Column | Field | Kind of data | Why kept | Kept until | Who can read |";
 
-    /** How a table of personal columns starts, so one under a changed header is refused, not skipped. */
-    private static final String HEADER_START = "| Column | Field |";
+    /**
+     * How a table of personal columns starts, its spaces left out, so one under a changed, padded or
+     * indented header is refused, not skipped.
+     */
+    private static final String HEADER_START = "|Column|Field|";
+
+    /** Every run of white space, left out of a line to find {@link #HEADER_START} in it. */
+    private static final Pattern WHITE_SPACE = Pattern.compile("\\s+");
 
     private static final Path INVENTORY = Path.of("docs", "operations", "data-inventory.md");
 
@@ -63,8 +69,9 @@ public final class DataInventory {
      * Reads the inventory's personal columns from the repository's copy of the file.
      *
      * @return each listed column, in the file's order
-     * @throws IllegalStateException when no folder above the working one holds the file, or the file
-     *     has a row this can't read or a column twice
+     * @throws IllegalStateException when no folder above the working one holds the file, or {@link
+     *     #parse} refuses its lines
+     * @throws UncheckedIOException when the file is found but can't be read
      */
     public static List<PersonalColumnEntry> readPersonalColumns() {
         try {
@@ -79,27 +86,37 @@ public final class DataInventory {
      *
      * @param lines the file's lines
      * @return each listed column, in the order the lines list them
-     * @throws IllegalStateException when the lines hold no table of personal columns, a row whose
-     *     cells don't read as a column and its field, or a column twice
+     * @throws IllegalStateException when the lines hold no table of personal columns; a table under
+     *     a header other than {@link #HEADER}, padded or indented, or without its separator; a row
+     *     indented inside a table; a row with another number of cells, whose first two don't read as
+     *     a column and its field, or with an empty cell; or a column twice
      */
     static List<PersonalColumnEntry> parse(List<String> lines) {
         for (int line = 0; line < lines.size(); line++) {
-            if (lines.get(line).startsWith(HEADER_START) && !lines.get(line).equals(HEADER)) {
+            String spacesLeftOut = WHITE_SPACE.matcher(lines.get(line)).replaceAll("");
+            if (spacesLeftOut.startsWith(HEADER_START) && !lines.get(line).equals(HEADER)) {
                 throw new IllegalStateException("data-inventory.md line " + (line + 1)
-                        + " starts a table of personal columns under another header than " + HEADER);
+                        + " starts a table of personal columns under another header than " + HEADER
+                        + ", or indents it");
             }
         }
         List<PersonalColumnEntry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (int header = lines.indexOf(HEADER); header >= 0; header = indexOf(lines, header + 1)) {
             requireSeparator(lines, header);
-            for (int row = header + 2; row < lines.size() && lines.get(row).startsWith("|"); row++) {
+            int row = header + 2;
+            for (; row < lines.size() && lines.get(row).startsWith("|"); row++) {
                 PersonalColumnEntry entry = parseRow(lines.get(row), row + 1);
                 if (!seen.add(entry.column())) {
                     throw new IllegalStateException("data-inventory.md lists " + entry.column()
                             + " twice, the second time on line " + (row + 1));
                 }
                 entries.add(entry);
+            }
+            // The first line that doesn't start with a bar ends the table; an indented row would end
+            // it early, and every row after it would go unread.
+            if (row < lines.size() && lines.get(row).strip().startsWith("|")) {
+                throw unreadableRow(lines.get(row), row + 1, "it is indented inside a table");
             }
         }
         if (entries.isEmpty()) {

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import com.dispatchflow.architecture.schema.DataInventory.PersonalColumnEntry;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** {@link DataInventory} reads each table of personal columns, and refuses a row it can't read. */
 class DataInventoryTest {
@@ -60,6 +62,33 @@ class DataInventoryTest {
                         "",
                         "| Column | Field | Kind of data | Why kept | Kept until | Who can read | Legal basis |")))
                 .withMessageContaining("line 5");
+    }
+
+    /**
+     * A table put inside a list item is indented, and one written by hand may pad its cells. Either
+     * header would be skipped, and its rows with it, if only the exact header were looked for.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "  | Column | Field | Kind of data | Why kept | Kept until | Who can read |",
+                "|Column|Field|Kind of data|Why kept|Kept until|Who can read|",
+                "| Column  | Field | Kind of data | Why kept | Kept until | Who can read |"
+            })
+    void GivenAHeaderWrittenOtherwise_WhenParsed_ThenItIsRefusedNamingTheLine(String header) {
+        assertThatIllegalStateException()
+                .isThrownBy(() -> DataInventory.parse(
+                        List.of(DataInventory.HEADER, SEPARATOR, PHONE_ROW, "", header, SEPARATOR, NAME_ROW)))
+                .withMessageContaining("line 5");
+    }
+
+    /** A row indented inside a table would end the table early, and the rows after it be skipped. */
+    @Test
+    void GivenAnIndentedRowInsideATable_WhenParsed_ThenItIsRefusedNamingTheLine() {
+        assertThatIllegalStateException()
+                .isThrownBy(
+                        () -> DataInventory.parse(List.of(DataInventory.HEADER, SEPARATOR, PHONE_ROW, "  " + NAME_ROW)))
+                .withMessageContaining("line 4");
     }
 
     @Test

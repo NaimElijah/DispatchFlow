@@ -592,11 +592,14 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   migration pending or failed
   ([ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md)). `validate` reads no CHECK, so
   `EnumChecksIT` fails when a `*_known` CHECK and the enum its column stores list different values,
-  when such a CHECK guards no enum column, or when an enum column has none
-  ([ADR-180](../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md)).
-  `PersonalColumnsIT` fails when a personal column isn't marked `@PersonalColumn` and listed in the
-  data inventory, or when a column no entity maps isn't known
-  ([ADR-181](../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md)). `V11` grants `app` what each
+  when such a CHECK guards no enum column or isn't named for its table, when an enum column has
+  none, or when any other CHECK names a value the enum lacks
+  ([ADR-180](../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md),
+  [ADR-183](../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md)).
+  `PersonalColumnsIT` fails when a column marked `@PersonalColumn` isn't listed in the data
+  inventory or a listed one isn't marked, when an attribute of a personal value type isn't marked,
+  or when a column no entity maps isn't known; a personal plain `String` left unmarked is review's
+  to catch ([ADR-181](../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md)). `V11` grants `app` what each
   adapter runs, and every later migration grants on the tables it creates
   ([ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md),
   decision 8). `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its rows,
