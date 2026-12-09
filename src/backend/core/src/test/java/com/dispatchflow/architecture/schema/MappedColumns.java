@@ -32,8 +32,9 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
  * it skipped without saying so would let a test that reads it pass without looking. For the same
  * reason it throws on a column no attribute maps, which no aggregate has either: an entity's or an
  * embeddable's discriminator, a soft-delete flag, a temporal table's row times, an audit's columns,
- * or a collection's own identifier (ADR-183). It skips two things on purpose. A collection's entity elements are listed with their own entity, though a join
- * table's column that points at them is not listed. A formula maps no column.
+ * or a collection's own identifier (ADR-183). It skips two things on purpose. A collection's entity
+ * elements are listed with their own entity, though a join table's column that points at them is not
+ * listed. A formula maps no column.
  */
 final class MappedColumns {
 

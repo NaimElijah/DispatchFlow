@@ -111,13 +111,13 @@ class EnumChecksIT {
     /** The fixture aggregate's status, an enum column with its CHECK in {@code V0_1}. */
     private static final String FIXTURE_ENUM_COLUMN = "persistence_fixture.ledger.status";
 
-    /** The fixture's copy of a ledger's status, an unmapped column a foreign key ties to it, from {@code V0_3}. */
+    /** The fixture's unmapped copy of a ledger's status, which a foreign key ties to it, from {@code V0_3}. */
     private static final String FIXTURE_COPIED_COLUMN = "persistence_fixture.ledger_status_copy.status";
 
     /** How to bring a CHECK, an index or a default in line with its enum, named in each failure. */
     private static final String HOW_TO_FIX = "a new migration replaces each CHECK, index or default named with one"
-            + " that names the enum's constants, as ADR-180 decision 6 says; an applied migration is never edited"
-            + " (ADR-041)";
+            + " that names the enum's constants, as ADR-180 decision 6 and ADR-183 decision 9 say; an applied"
+            + " migration is never edited (ADR-041)";
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;

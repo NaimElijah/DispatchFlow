@@ -83,8 +83,8 @@ message check uses `src/frontend`'s packages, so in a new clone or worktree run 
 commit on a branch you don't trust, such as a fork's pull request, turn them off for that commit,
 with `LEFTHOOK=0 git commit …` in bash or zsh, or in PowerShell with `$env:LEFTHOOK = '0'` before
 `git commit` and `Remove-Item Env:LEFTHOOK` after it. A shell where mise is activated runs the
-checked-out branch's `mise.toml` too, in any folder mise has run in before, so review such a branch
-in a separate clone where no mise command has run.
+checked-out branch's `mise.toml` too, in any folder mise has run in before or a git worktree of
+one, so review such a branch in a separate clone where no mise command has run.
 
 Start a component:
 

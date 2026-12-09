@@ -30,11 +30,11 @@ public final class DataInventory {
      */
     private static final String HEADER_START = "|column|field|";
 
-    /** How a personal column's row starts, read the same way, so one outside a table is refused. */
-    private static final String ROW_START = "|`";
-
     /** White space, and the {@code >} that quotes a line, left out of a line to read how it starts. */
     private static final Pattern WHITE_SPACE_AND_QUOTE_MARKS = Pattern.compile("[\\s>]+");
+
+    /** What may come before a table's first bar: indentation, and the {@code >} of a quote. */
+    private static final Pattern BEFORE_A_TABLE = Pattern.compile("^[\\s>]*");
 
     private static final Path INVENTORY = Path.of("docs", "operations", "data-inventory.md");
 
@@ -128,7 +128,7 @@ public final class DataInventory {
         }
         // A column's row cut off from its table, by a blank line or text, would go unread too.
         for (int line = 0; line < lines.size(); line++) {
-            if (startOf(lines.get(line)).startsWith(ROW_START) && !rowsRead.contains(line)) {
+            if (listsAColumn(lines.get(line)) && !rowsRead.contains(line)) {
                 throw unreadableRow(lines.get(line), line + 1, "it lists a column outside a table of personal columns");
             }
         }
@@ -141,6 +141,15 @@ public final class DataInventory {
     /** How a line starts, read in lower case with its white space and quote marks left out. */
     private static String startOf(String line) {
         return WHITE_SPACE_AND_QUOTE_MARKS.matcher(line).replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    /** Whether a line is a table row whose first cell is a schema-qualified column, indented or not. */
+    private static boolean listsAColumn(String line) {
+        String row = BEFORE_A_TABLE.matcher(line).replaceFirst("");
+        String[] cells = row.split("\\|", -1);
+        return row.startsWith("|")
+                && cells.length > 1
+                && COLUMN.matcher(cells[1].strip()).matches();
     }
 
     /** A table's first row follows its |---| separator; a row read in its place would be lost. */

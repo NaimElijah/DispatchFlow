@@ -96,7 +96,7 @@ class DataInventoryTest {
                 .withMessageContaining("indented inside a table");
     }
 
-    /** A blank line or a sentence ends a table, so a row after it belongs to none and would go unread. */
+    /** A blank line or a sentence ends a table, so a row after it belongs to none and goes unread. */
     @ParameterizedTest
     @ValueSource(strings = {"", "A sentence between the rows."})
     void GivenAColumnsRowCutOffFromItsTable_WhenParsed_ThenItIsRefusedNamingTheLine(String between) {

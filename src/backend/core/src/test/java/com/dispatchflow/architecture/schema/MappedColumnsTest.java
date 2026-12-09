@@ -2,7 +2,9 @@ package com.dispatchflow.architecture.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.tuple;
 
+import com.dispatchflow.archfixture.mappedcolumns.AuditedLabelsRecord;
 import com.dispatchflow.archfixture.mappedcolumns.AuditedRecord;
 import com.dispatchflow.archfixture.mappedcolumns.IdentifiedLabelsRecord;
 import com.dispatchflow.archfixture.mappedcolumns.InheritedRecord;
@@ -10,6 +12,7 @@ import com.dispatchflow.archfixture.mappedcolumns.InheritedRecordChild;
 import com.dispatchflow.archfixture.mappedcolumns.PlainRecord;
 import com.dispatchflow.archfixture.mappedcolumns.SoftDeletedLabelsRecord;
 import com.dispatchflow.archfixture.mappedcolumns.SoftDeletedRecord;
+import com.dispatchflow.archfixture.mappedcolumns.TemporalLabelsRecord;
 import com.dispatchflow.archfixture.mappedcolumns.TemporalRecord;
 import com.dispatchflow.architecture.schema.MappedColumns.MappedColumn;
 import java.util.List;
@@ -39,8 +42,8 @@ class MappedColumnsTest {
         assertThat(columnsOf(PlainRecord.class))
                 .extracting(MappedColumn::tableAndColumn, MappedColumn::path)
                 .containsExactlyInAnyOrder(
-                        org.assertj.core.groups.Tuple.tuple("mapped_columns.plainrecord.id", "PlainRecord.id"),
-                        org.assertj.core.groups.Tuple.tuple("mapped_columns.plainrecord.label", "PlainRecord.label"));
+                        tuple("mapped_columns.plainrecord.id", "PlainRecord.id"),
+                        tuple("mapped_columns.plainrecord.label", "PlainRecord.label"));
     }
 
     static Stream<Arguments> mappingsWithAColumnNoAttributeHolds() {
@@ -50,7 +53,9 @@ class MappedColumnsTest {
                 Arguments.of("a temporal entity", List.of(TemporalRecord.class)),
                 Arguments.of("an audited entity", List.of(AuditedRecord.class)),
                 Arguments.of("a collection with its own identifier", List.of(IdentifiedLabelsRecord.class)),
-                Arguments.of("a soft-deleted collection", List.of(SoftDeletedLabelsRecord.class)));
+                Arguments.of("a soft-deleted collection", List.of(SoftDeletedLabelsRecord.class)),
+                Arguments.of("a temporal collection", List.of(TemporalLabelsRecord.class)),
+                Arguments.of("an audited collection", List.of(AuditedLabelsRecord.class)));
     }
 
     @ParameterizedTest(name = "{0}")

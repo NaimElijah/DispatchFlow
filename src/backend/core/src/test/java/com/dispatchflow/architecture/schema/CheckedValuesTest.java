@@ -77,7 +77,7 @@ class CheckedValuesTest {
         assertThat(read(expression, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
     }
 
-    /** A default that isn't a plain value, such as a function's result, names nothing this can check. */
+    /** A default that isn't a plain value, such as a function's result, names nothing to check. */
     @Test
     void GivenADefaultThatIsNoValue_WhenRead_ThenItIsRefused() {
         assertThatIllegalArgumentException().isThrownBy(() -> read("reason = upper('capacity'::text)", REASON));

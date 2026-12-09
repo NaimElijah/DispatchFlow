@@ -34,7 +34,10 @@ on:
       - src/frontend/pnpm-lock.yaml
       - src/frontend/.prettierrc.json
       - src/frontend/commitlint.config.mjs
+      - src/frontend/web/eslint.config.js
+      - src/frontend/packages/eslint-config/**
       - src/frontend/mobile/package-lock.json
+      - src/frontend/mobile/eslint.config.js
       - .github/workflows/toolchain.yml
   pull_request:
     branches: [dev, main]
@@ -55,7 +58,10 @@ on:
       - src/frontend/pnpm-lock.yaml
       - src/frontend/.prettierrc.json
       - src/frontend/commitlint.config.mjs
+      - src/frontend/web/eslint.config.js
+      - src/frontend/packages/eslint-config/**
       - src/frontend/mobile/package-lock.json
+      - src/frontend/mobile/eslint.config.js
       - .github/workflows/toolchain.yml
   workflow_dispatch:
 
@@ -191,46 +197,47 @@ jobs:
         run: |
           set -eu
           temp="$(cd "$RUNNER_TEMP" && pwd)"
-          commit() { git -c user.name=ci -c user.email=ci@example.invalid "$@"; }
+          as_ci() { git -c user.name=ci -c user.email=ci@example.invalid "$@"; }
           token() { printf 'token = "ghp_%s"\n' "$(openssl rand -hex 18)"; }
           start=$(git rev-parse HEAD)
 
           printf 'value = 1\n' > hook-trial-conflict.txt
           git add hook-trial-conflict.txt
-          commit commit -q --no-verify -m "chore: start a conflict"
+          as_ci commit -q --no-verify -m "chore: start a conflict"
           git checkout -q -b hook-trial-left
           printf 'value = 2\n' > hook-trial-conflict.txt
-          commit commit -q --no-verify -am "chore: take the left"
+          as_ci commit -q --no-verify -am "chore: take the left"
           git checkout -q -
           printf 'value = 3\n' > hook-trial-conflict.txt
-          commit commit -q --no-verify -am "chore: take the right"
-          if commit merge --no-verify hook-trial-left > /dev/null 2>&1; then
+          as_ci commit -q --no-verify -am "chore: take the right"
+          if as_ci merge --no-verify hook-trial-left > /dev/null 2>&1; then
             echo "the trial's branches merged without a conflict" >&2
             exit 1
           fi
           token > hook-trial-conflict.txt
           git add hook-trial-conflict.txt
-          commit commit -q --no-verify --no-edit
+          as_ci commit -q --no-verify --no-edit
           if just secrets > "$temp/out.txt" 2>&1; then
             echo "just secrets let a token in a merge's resolved conflict through" >&2
             exit 1
           fi
-          grep -q "leaks found" "$temp/out.txt" || { cat "$temp/out.txt" >&2; exit 1; }
+          # The scan must name the trial's own file, which gitleaks calls b/<path> in a resolved conflict.
+          grep -q "File: *b/hook-trial-conflict.txt" "$temp/out.txt" || { cat "$temp/out.txt" >&2; exit 1; }
 
           git reset -q --hard "$start"
           git branch hook-trial-first
           git branch hook-trial-second
           for branch in hook-trial-first hook-trial-second; do
             git checkout -q "$branch"
-            commit commit -q --no-verify --allow-empty -m "chore: take $branch"
+            as_ci commit -q --no-verify --allow-empty -m "chore: take $branch"
           done
           git checkout -q -B hook-trial-octopus "$start"
-          commit merge -q --no-verify --no-ff --no-commit hook-trial-first hook-trial-second
+          as_ci merge -q --no-verify --no-ff --no-commit hook-trial-first hook-trial-second
           token > hook-trial-octopus.txt
           git add hook-trial-octopus.txt
-          commit commit -q --no-verify -m "chore: merge three branches"
+          as_ci commit -q --no-verify -m "chore: merge three branches"
           if just secrets > "$temp/out.txt" 2>&1; then
             echo "just secrets let a token added in a merge of three branches through" >&2
             exit 1
           fi
-          grep -q "leaks found" "$temp/out.txt" || { cat "$temp/out.txt" >&2; exit 1; }
+          grep -q "File: *hook-trial-octopus.txt" "$temp/out.txt" || { cat "$temp/out.txt" >&2; exit 1; }

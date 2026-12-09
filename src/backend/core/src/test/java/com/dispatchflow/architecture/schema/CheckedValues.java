@@ -52,7 +52,8 @@ final class CheckedValues {
     /**
      * Reads the values an expression compares each of the given columns with.
      *
-     * @param name what the expression is, named in a refusal, such as {@code CHECK plan_drop_pin_has_one_target}
+     * @param name what the expression is, named in a refusal, such as {@code CHECK
+     *     plan_drop_pin_has_one_target}
      * @param table the schema-qualified table it is on
      * @param definition what PostgreSQL prints for it, through {@code pg_get_constraintdef} or {@code
      *     pg_get_expr}

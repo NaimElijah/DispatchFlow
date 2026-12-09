@@ -97,7 +97,8 @@ decisions 2 to 4 and [ADR-181] decision 4.
 
    It also runs when a hook's tool or settings change: the core's `pom.xml` and Maven wrapper, both
    Python projects' manifests and locks, `src/frontend`'s manifest, lock, Prettier and commitlint
-   files, the phone app's lock, and `.gitleaks.toml`.
+   files, both apps' ESLint configurations and the shared one, the phone app's lock, and
+   `.gitleaks.toml`.
 8. **`lefthook.yml` names `min_version: 2.3.1`**, so an older lefthook first on `PATH` refuses the
    file, and its jobs take the justfile's two uv settings, so uv runs on mise's Python there too.
 9. **`EnumChecksIT` holds every value the schema names in an enum column to the enum.** A fifth test
@@ -111,8 +112,8 @@ decisions 2 to 4 and [ADR-181] decision 4.
 10. **`EnumChecksIT` checks [ADR-180] decision 4's names** against the longest table name a CHECK's
     name starts with, so one named for a longer table is caught. `MappedColumns` throws on a
     discriminator, a soft delete, a temporal table, an audit or a collection identifier rather than
-    leaving its column out, and `MappedColumnsTest` proves each throw on a metamodel of fixture
-    entities, built with no database. An embeddable's discriminator is refused the same way, but no
+    leaving its column out, on an entity or a collection, and `MappedColumnsTest` proves each throw
+    on a metamodel of fixture entities, built with no database. An embeddable's discriminator is refused the same way, but no
     test builds one: Hibernate 7.4 built no embeddable subtype from annotated classes alone.
 11. **The schema tests and their helpers, ten files, live in `architecture/schema/`,** so the new
     ones keep `architecture/` under [ADR-125]'s 20 files. `MappedColumns` stays package-private to the tests
@@ -144,8 +145,9 @@ decisions 2 to 4 and [ADR-181] decision 4.
     fingerprint for one names that path.
   - A personal plain `String` left unmarked still passes `PersonalColumnsIT` ([ADR-181]'s risk); the
     audit's own read of every migration found none.
-  - An activated shell that enters a branch's checkout runs its `mise.toml`; the README says to
-    review an untrusted branch in a separate clone where mise has never run.
+  - An activated shell that enters a branch's checkout, or a worktree of a trusted one, runs its
+    `mise.toml`; the README says to review an untrusted branch in a separate clone where mise has
+    never run.
 
 ## Alternatives considered
 
