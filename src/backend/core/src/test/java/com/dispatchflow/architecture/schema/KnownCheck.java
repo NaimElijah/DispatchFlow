@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

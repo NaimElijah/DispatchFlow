@@ -1,12 +1,13 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import static java.util.stream.Collectors.groupingBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseRoles;
 import com.dispatchflow.IntegrationTest;
-import com.dispatchflow.architecture.DataInventory.PersonalColumnEntry;
-import com.dispatchflow.architecture.MappedColumns.MappedColumn;
+import com.dispatchflow.architecture.ProductionClasses;
+import com.dispatchflow.architecture.schema.DataInventory.PersonalColumnEntry;
+import com.dispatchflow.architecture.schema.MappedColumns.MappedColumn;
 import com.dispatchflow.shared.PersonalColumn;
 import com.tngtech.archunit.core.domain.JavaField;
 import jakarta.persistence.EntityManagerFactory;

@@ -295,7 +295,7 @@ route included.
 | FR-90 | A planned travel time comes from the road network and varies by time of day. | Must |  |  |
 | FR-227 | Planned ETAs include a buffer, starting at 10% of travel time and calibrated from pilot arrivals. [Q-20] (travel-time buckets and factors) | Must |  |  |
 | FR-321 | A day has three travel-time buckets: morning peak 07:00–09:30, evening peak 15:30–18:30 and off-peak otherwise. Their factors start at 1.3, 1.3 and 1.0; the hours and factors are estimates, not measurements, calibrated from pilot arrivals. [Q-20] (travel-time buckets and factors) | Must |  |  |
-| FR-408 | A bucket includes its start and excludes its end, so 07:00–09:30 means [07:00, 09:30). | Must |  |  |
+| FR-408 | A bucket includes its start and excludes its end, so 07:00–09:30 means [07:00, 09:30). | Must |  | `test_violation_catalogue.test_given_a_leg_departing_at_the_peaks_end_when_validated_then_off_peak_and_accepted` and `…_a_second_before_the_peaks_end_when_validated_then_br03` |
 | FR-322 | Solvers plan with the highest factor and the buffer, the upper bound that [ADR-048] (travel times without live traffic) computes, so a plan stays feasible all day; ETAs and the validator use each bucket's factor. [Q-20] (travel-time buckets and factors) | Must |  |  |
 | FR-400 | An arc takes the travel-time factor of the bucket in which it departs, read from the departure's local wall-clock time and cut at the boundaries of [FR-408] (bucket boundaries). | Must |  |  |
 | FR-401 | The validator and the planned ETAs use buffered travel times ([FR-227]: ETA buffer). | Must |  |  |

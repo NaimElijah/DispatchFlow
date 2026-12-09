@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
@@ -29,11 +29,22 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
  *
  * <p>It walks only the model's public interfaces, never an {@code internal} class, and throws on a
  * part it doesn't know, such as a to-one association, which no aggregate maps (ADR-127): a column
- * it skipped without saying so would let a test that reads it pass without looking. It skips two
- * things on purpose. A collection's entity elements are listed with their own entity, though a join
- * table's column that points at them is not listed. A formula maps no column.
+ * it skipped without saying so would let a test that reads it pass without looking. For the same
+ * reason it throws on a column no attribute maps, which no aggregate has either: an entity's or an
+ * embeddable's discriminator, a soft-delete flag, a temporal table's row times, an audit's columns,
+ * or a collection's own identifier (ADR-183). It skips two things on purpose. A collection's entity
+ * elements are listed with their own entity, though a join table's column that points at them is not
+ * listed. A formula maps no column.
  */
 final class MappedColumns {
+
+    /** The columns an entity can map with no attribute, named when it maps one. */
+    private static final String UNLISTED_ENTITY_COLUMNS =
+            "a discriminator, a soft delete, a temporal table's row times or an audit's columns";
+
+    /** The columns a collection can map with no attribute, named when it maps one. */
+    private static final String UNLISTED_COLLECTION_COLUMNS =
+            "an identifier, a soft delete, a temporal table's row times or an audit's columns";
 
     /** Ends the path of the column that ties a collection's row to its owner's. */
     private static final String OWNER_COLUMN_SUFFIX = "[owner]";
@@ -118,12 +129,19 @@ final class MappedColumns {
      *
      * @param factory the persistence unit's factory, which Hibernate implements
      * @return the columns, in the order the model lists its entities and their attributes
-     * @throws IllegalStateException when the mapping holds a part this walker doesn't know
+     * @throws IllegalStateException when the mapping holds a part this walker doesn't know, or a
+     *     column no attribute maps
      */
     static List<MappedColumn> of(EntityManagerFactory factory) {
         List<MappedColumn> columns = new ArrayList<>();
         factory.unwrap(SessionFactoryImplementor.class).getMappingMetamodel().forEachEntityDescriptor(entity -> {
             Class<?> entityClass = entity.getMappedJavaType().getJavaTypeClass();
+            if (entity.getDiscriminatorMapping() != null
+                    || entity.getSoftDeleteMapping() != null
+                    || entity.getTemporalMapping() != null
+                    || entity.getAuditMapping() != null) {
+                throw unlistedColumnError(entityClass.getSimpleName(), UNLISTED_ENTITY_COLUMNS);
+            }
             Place root = new Place(entityClass.getSimpleName(), List.of(), Role.VALUE, false);
             EntityIdentifierMapping identifier = entity.getIdentifierMapping();
             // A composite key of several @Id fields has no one attribute, only its part's name.
@@ -166,6 +184,9 @@ final class MappedColumns {
             EmbeddableValuedModelPart embedded, Place place, List<MappedColumn> columns) {
         EmbeddableMappingType type = embedded.getEmbeddableTypeDescriptor();
         Class<?> javaType = type.getMappedJavaType().getJavaTypeClass();
+        if (type.getDiscriminatorMapping() != null) {
+            throw unlistedColumnError(place.path(), "an embeddable's discriminator");
+        }
         Place inside = isOnePersonalValueOverColumns(type) ? place.markedInsideAPersonalValue() : place;
         type.forEachAttributeMapping(
                 attribute -> addColumnsOf(attribute, inside.into(javaType, attribute.getAttributeName()), columns));
@@ -204,6 +225,12 @@ final class MappedColumns {
      */
     private static void addColumnsOfCollection(
             PluralAttributeMapping collection, Place place, List<MappedColumn> columns) {
+        if (collection.getIdentifierDescriptor() != null
+                || collection.getSoftDeleteMapping() != null
+                || collection.getTemporalMapping() != null
+                || collection.getAuditMapping() != null) {
+            throw unlistedColumnError(place.path(), UNLISTED_COLLECTION_COLUMNS);
+        }
         Place owner = place.asCollectionsOwnColumn(Role.OWNER, OWNER_COLUMN_SUFFIX);
         collection.getKeyDescriptor().visitKeySelectables((index, key) -> addColumn(key, owner, columns));
         CollectionPart index = collection.getIndexDescriptor();
@@ -263,5 +290,10 @@ final class MappedColumns {
     private static IllegalStateException unknownPartError(ModelPart part, String path) {
         return new IllegalStateException("MappedColumns can't list the columns of " + path + ", a "
                 + part.getClass().getName() + ": teach it this kind of part before mapping one");
+    }
+
+    private static IllegalStateException unlistedColumnError(String path, String whatMapsIt) {
+        return new IllegalStateException(path + " maps a column no attribute holds, " + whatMapsIt
+                + ", which MappedColumns doesn't list: teach it that column before mapping one");
     }
 }
