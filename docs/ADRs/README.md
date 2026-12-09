@@ -28,7 +28,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-118](ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md) | A domain package above 30 files splits into one package per aggregate, over a root that holds the module's error | Accepted; extended by ADR-166; amended by ADR-120, ADR-125 and ADR-177 |
 | [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129 and ADR-130; amended by ADR-166 and ADR-177 |
 | [ADR-177](ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md) | `planning.domain.plan` stays one package past 30 files, because the language binds its three aggregates | Accepted |
-| [ADR-097](ADR-097-the-shared-kernel-holds-the-domains-building-blocks.md) | The shared kernel also holds the building blocks every module's domain uses | Accepted; extended by ADR-106, ADR-111 and ADR-128; amended by ADR-126 |
+| [ADR-097](ADR-097-the-shared-kernel-holds-the-domains-building-blocks.md) | The shared kernel also holds the building blocks every module's domain uses | Accepted; extended by ADR-106, ADR-111, ADR-128 and ADR-181; amended by ADR-126 |
 | [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111 |
 | [ADR-111](ADR-111-attempt-is-a-shared-kernel-value-and-names-and-addresses-drop-invisible-fillers.md) | Attempt is a shared-kernel value, and names and addresses drop invisible fillers | Accepted |
 | [ADR-119](ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md) | The application layer is declared ahead of its milestones, as signatures whose bodies throw | Accepted; extended by ADR-130; amended by ADR-121, ADR-129 and ADR-132 |
@@ -36,10 +36,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-121](ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md) | The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs | Accepted; extended by ADR-131, ADR-136 and ADR-140; amended by ADR-126, ADR-132 and ADR-139 |
 | [ADR-174](ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md) | The types once named standing are named for what they answer | Accepted |
 | [ADR-041](ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md) | Each module owns a PostgreSQL schema, read and written through jOOQ by a role that owns no table | Accepted; extended by ADR-166; amended by ADR-126, ADR-127 and ADR-145 |
-| [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127 and ADR-128 |
+| [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127, ADR-128 and ADR-181 |
 | [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162 and ADR-180; extended and amended by ADR-178; amended by ADR-172 |
-| [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted |
-| [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted |
+| [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted; extended by ADR-181 |
+| [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted; extended by ADR-181 |
+| [ADR-181](ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md) | Each personal column is marked, and the data inventory lists it | Accepted |
 | [ADR-178](ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md) | A read adapter rebuilds a stored value through the code that rebuilds it on load | Accepted; amended by ADR-179 |
 | [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178 and ADR-179; extended and amended by ADR-149 |
 | [ADR-179](ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md) | A read-only transaction may ask for REPEATABLE READ where its reads must agree | Accepted |
@@ -57,7 +58,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-149](ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md) | The use case records its refusal after the rollback, and the audit purge counts its year back from now | Accepted; extended and amended by ADR-150 |
 | [ADR-150](ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md) | One Audit helper records the refusals a use case sees, and the contract's handler records a changing call it refuses | Accepted |
 | [ADR-164](ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md) | Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text | Accepted; amended by ADR-165 and ADR-170 |
-| [ADR-165](ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md) | Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names | Accepted |
+| [ADR-165](ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md) | Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names | Accepted; extended by ADR-181 |
 | [ADR-166](ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) | Spring Modulith verifies the modules through named interfaces, and a kernel job retries the event registry | Accepted; amended by ADR-168 |
 | [ADR-168](ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md) | Every layer of a module keeps to the `spi` its arrows name, and the registry's job is tested as scheduled | Accepted |
 | [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted; amended by ADR-171 |
@@ -187,7 +188,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143 |
 | [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted |
 | [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 |
-| [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102 and ADR-131 |
+| [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102, ADR-131 and ADR-181 |
 | [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120 and ADR-121; amended by ADR-149 |
 | [ADR-076](ADR-076-admin-and-dispatcher-data-stays-in-memory-on-devices.md) | Admin and Dispatcher data stays in memory on devices, and sign-out wipes it | Accepted |
 | [ADR-077](ADR-077-push-builds-and-app-stores-are-accepted-exceptions-to-hosting-in-israel.md) | Push, app builds, the app stores and map-app links are accepted exceptions to hosting in Israel, on conditions | Accepted; amended by ADR-173 |
@@ -585,5 +586,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > has none, naming every copy a new constant must reach. A `DOMAIN` per shared list was rejected:
 > `validate` refuses a domain column unless 15 to 35 fields name their column type, and the test
 > already keeps the copies equal. It extends ADR-127.
+>
+> ADR-181, on 2026-12-09, builds ADR-075's check of the data inventory (#251). Each attribute that
+> maps a personal column carries `@PersonalColumn`, and `data-inventory.md` lists each such column
+> with its field, kind, reason, period and readers. `PersonalColumnsIT` fails when the two differ,
+> when an attribute of a personal value type is unmarked, or when a column no entity maps isn't
+> known; `LogScrubberInventoryTest` holds the scrubber's list to the inventory. Eight fields named
+> with generic words are renamed for what they hold. It amends ADR-075 and ADR-126, and extends
+> ADR-097, ADR-128, ADR-165 and ADR-180.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

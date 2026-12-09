@@ -12,6 +12,7 @@ import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AggregateRoot;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.IsraelDateTime;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.StoredStateInvalid;
@@ -87,6 +88,7 @@ public class Driver extends AggregateRoot implements PersonalData {
     private @Nullable Instant anonymizedAt;
 
     @Embedded
+    @PersonalColumn
     private @Nullable DriverContact contact;
 
     @Embedded

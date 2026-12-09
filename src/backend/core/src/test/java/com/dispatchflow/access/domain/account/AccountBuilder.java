@@ -192,8 +192,11 @@ public final class AccountBuilder {
         EmailSetByAnother setBy = emailSetByAnother;
         if (setBy != null) {
             account.issueLink(
-                    new LinkPurpose.EmailChange(email, setBy.by()), EMAIL_SET_LINK, EMAIL_SET_HASH, setBy.at());
-            account.confirmEmailByLink(EMAIL_SET_HASH, EmailHolder.nobody(email), setBy.at());
+                    new LinkPurpose.EmailChange(email, setBy.emailSetBy()),
+                    EMAIL_SET_LINK,
+                    EMAIL_SET_HASH,
+                    setBy.emailSetAt());
+            account.confirmEmailByLink(EMAIL_SET_HASH, EmailHolder.nobody(email), setBy.emailSetAt());
         }
         Instant accepted = termsAcceptedAt;
         if (accepted != null) {

@@ -8,6 +8,7 @@ import com.dispatchflow.messaging.domain.ReplyMessage;
 import com.dispatchflow.messaging.domain.SendingConditions;
 import com.dispatchflow.messaging.events.RatingReceived;
 import com.dispatchflow.shared.AggregateRoot;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.RatingRequestId;
@@ -116,6 +117,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
 
     private Instant acceptedAt;
 
+    @PersonalColumn
     private @Nullable PhoneNumber phone;
 
     @Embedded

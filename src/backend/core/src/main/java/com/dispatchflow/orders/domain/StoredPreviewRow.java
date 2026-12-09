@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.domain;
 
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
@@ -43,10 +44,13 @@ class StoredPreviewRow implements PersonalData {
 
     private @Nullable RowErrors fieldErrors;
 
+    @PersonalColumn
     private @Nullable Address address;
 
+    @PersonalColumn
     private @Nullable ContactName name;
 
+    @PersonalColumn
     private @Nullable PhoneNumber phone;
 
     private @Nullable DeliveryDate date;
@@ -67,18 +71,26 @@ class StoredPreviewRow implements PersonalData {
 
     private @Nullable Boolean leaveAtDoor;
 
-    private @Nullable ExternalReference reference;
+    @Column(name = "reference")
+    @PersonalColumn
+    private @Nullable ExternalReference externalReference;
 
+    @PersonalColumn
     private @Nullable ContactName recipientName;
 
+    @PersonalColumn
     private @Nullable PhoneNumber recipientPhone;
 
+    @PersonalColumn
     private @Nullable DriverNote note;
 
+    @PersonalColumn
     private @Nullable Floor floor;
 
+    @PersonalColumn
     private @Nullable Apartment apartment;
 
+    @PersonalColumn
     private @Nullable EntranceCode entranceCode;
 
     /** For Hibernate, which sets the fields from the stored row. */
@@ -116,7 +128,7 @@ class StoredPreviewRow implements PersonalData {
         this.serviceTime = order.serviceTime().orElse(null);
         this.priority = order.priority();
         this.leaveAtDoor = order.leaveAtDoor();
-        this.reference = order.reference().orElse(null);
+        this.externalReference = order.reference().orElse(null);
         this.recipientName = order.recipient().name().orElse(null);
         this.recipientPhone = order.recipient().phone().orElse(null);
         this.note = order.note().orElse(null);
@@ -155,7 +167,7 @@ class StoredPreviewRow implements PersonalData {
                 Optional.ofNullable(serviceTime),
                 Objects.requireNonNull(priority, "a parsed row has a priority"),
                 Objects.requireNonNull(leaveAtDoor, "a parsed row says whether to leave at the door"),
-                Optional.ofNullable(reference),
+                Optional.ofNullable(externalReference),
                 new Recipient(Optional.ofNullable(recipientName), Optional.ofNullable(recipientPhone)),
                 Optional.ofNullable(note),
                 new AccessDetails(

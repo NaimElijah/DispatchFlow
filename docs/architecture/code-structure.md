@@ -258,8 +258,10 @@ src/backend/core/
     architecture/                  the JPA mapping rules and the transaction rules (ArchUnit),
                                    the error-code, event-name and refusal-test checks, each
                                    enum column's CHECK against its enum (EnumChecksIT, with
-                                   MappedColumns and KnownCheck, ADR-180), and the helpers the
-                                   rule tests share (ADR-125):
+                                   MappedColumns and KnownCheck, ADR-180), the personal columns
+                                   against the data inventory (PersonalColumnsIT, with
+                                   DataInventory, ADR-181), and the helpers the rule tests share
+                                   (ADR-125):
       application/                 the application rules, the application-refusal check, Spring
                                    Modulith's verify() and its lists' check (ModularityTest),
                                    and each module's one schema (ModuleSchemasIT)
