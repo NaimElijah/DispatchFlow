@@ -38,7 +38,8 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
 
     // The kinds of value NFR-19 names, the core's PersonalData types hold and the contracts' fields
     // carry. A new personal field adds its name here (core's CLAUDE.md), even where a stem
-    // already catches it, so #251 can check the list against the data inventory name by name.
+    // already catches it: LogScrubberInventoryTest checks the list against the data inventory name
+    // by name (ADR-181).
     // Bare reason, detail and subject stay off it: the error handlers log them as value-free codes.
     // So do the generic words the code also gives a personal value, such as at, from, to, text,
     // point, number and next: masking them would hide every key so named, so the rule that no
@@ -69,6 +70,10 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "email",
                     "emailAddress",
                     "newEmail",
+                    "emailSetBy",
+                    "emailSetAt",
+                    "emailSetByAnother",
+                    "requestedBy",
                     "driverContact",
                     "customerContact",
                     "orderRecipient",
@@ -79,6 +84,9 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "address",
                     "addressLine",
                     "normalizedAddress",
+                    "matchQuality",
+                    "locationKind",
+                    "addressFlags",
                     "newAddress",
                     "street",
                     "houseNumber",
@@ -101,6 +109,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "positionFix",
                     "lastPositions",
                     "fixes",
+                    "contactTimes",
                     "locationPoint",
                     "newLocation",
                     "waypoints",
@@ -124,11 +133,14 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "note",
                     "driverNote",
                     "proofNote",
+                    "proofFile",
                     "comment",
                     "comments",
                     "commentDue",
                     "failureReason",
                     "correctionReason",
+                    "failureText",
+                    "replyText",
                     "messageText",
                     "reply",
                     "externalReference",
@@ -192,6 +204,17 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
         }
         // A flat format such as Logstash writes a dotted key as one member, named phone.number.
         return Arrays.stream(KEY_PARTS.split(name)).map(LogScrubber::normalized).anyMatch(LogScrubber::isPersonal);
+    }
+
+    /**
+     * Whether a field's name is on the list itself, not only caught by a stem. The data inventory's
+     * test holds every personal field to this (ADR-181).
+     *
+     * @param fieldName a field's name, in any case and with or without {@code _} and {@code -}
+     * @return true when the list holds the name
+     */
+    static boolean isListed(String fieldName) {
+        return NAMES.contains(normalized(fieldName));
     }
 
     private static boolean isPersonal(String name) {

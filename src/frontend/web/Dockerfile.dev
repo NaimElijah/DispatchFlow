@@ -3,15 +3,16 @@
 # Its context is src/frontend, the pnpm workspace's root, so it sees the lockfile and the shared
 # packages. Compose Watch syncs edits into /workspace and rebuilds the image when the lockfile
 # changes, so the dependencies installed here never go stale.
-FROM node:24-slim
+FROM node:26-slim
 
 # The images run as dispatchflow, uid 10001 (ADR-019).
 RUN useradd --system --uid 10001 --create-home dispatchflow
 WORKDIR /workspace
 RUN chown dispatchflow /workspace
 
-# pnpm at the version the workspace's package.json names in packageManager (ADR-141), the one place
-# it is pinned, so the image installs as `just web-setup` does.
+# pnpm at the version the workspace's package.json names in packageManager (ADR-141), the copy of
+# mise.toml's pin that `just infra-check` holds equal, so the image installs as `just web-setup`
+# does.
 COPY package.json ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 USER dispatchflow

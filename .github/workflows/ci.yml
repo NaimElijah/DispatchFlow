@@ -1,6 +1,12 @@
 # Every job runs the same `just` recipe we run locally, so CI checks exactly what `just check`
 # checks. Actions are pinned to full commit SHAs; Dependabot keeps them current. Checkouts keep no
 # credentials, because no step pushes, and every job has a timeout, so a hung run stops early.
+#
+# Each job installs its tools from mise.toml, at the versions every laptop runs, through mise's
+# action, which checks the mise it downloads against the release's signed checksums and installs the
+# tools from mise.lock's checksums (ADR-182). A job installs only the tools it names, so a job names
+# every tool its recipe calls: one it doesn't install, the runner's own copy, if it has one, stands
+# in for without a word.
 name: CI
 
 on:
@@ -17,8 +23,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  JUST: uvx --from rust-just==1.59.0 just
-  UV_VERSION: 0.12.7
+  # The release of mise that installs the tools, at least 3 days old when it was pinned (ADR-046).
+  MISE_VERSION: 2026.12.3
+  # A tool a job didn't install isn't installed on first use.
+  MISE_EXEC_AUTO_INSTALL: "false"
 
 jobs:
   core:
@@ -28,16 +36,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          distribution: temurin
-          java-version-file: .java-version
-          cache: maven
-          cache-dependency-path: src/backend/core/pom.xml
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+          version: ${{ env.MISE_VERSION }}
+          install_args: java just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          version: ${{ env.UV_VERSION }}
-      - run: $JUST core-check
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('src/backend/core/pom.xml') }}
+          restore-keys: maven-
+      - run: just core-check
 
   optimizer:
     runs-on: ubuntu-24.04
@@ -46,12 +54,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: src/backend/optimizer/uv.lock
-      - run: $JUST optimizer-check
+          version: ${{ env.MISE_VERSION }}
+          install_args: python uv just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-optimizer-${{ hashFiles('src/backend/optimizer/uv.lock') }}
+          restore-keys: uv-optimizer-
+      - run: just optimizer-check
 
   research:
     runs-on: ubuntu-24.04
@@ -60,12 +72,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: src/research/uv.lock
-      - run: $JUST research-check
+          version: ${{ env.MISE_VERSION }}
+          install_args: python uv just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-research-${{ hashFiles('src/research/uv.lock') }}
+          restore-keys: uv-research-
+      - run: just research-check
 
   web:
     runs-on: ubuntu-24.04
@@ -74,20 +90,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # pnpm comes first: setup-node's pnpm cache asks pnpm where its store is.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          package_json_file: src/frontend/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          version: ${{ env.MISE_VERSION }}
+          install_args: node pnpm just
+      - id: pnpm-store
+        working-directory: src/frontend
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: src/frontend/pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: ${{ env.UV_VERSION }}
-      - run: $JUST web-setup
-      - run: $JUST web-check
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ hashFiles('src/frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+      - run: just web-setup
+      - run: just web-check
 
   mobile:
     runs-on: ubuntu-24.04
@@ -96,16 +112,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: src/frontend/mobile/package-lock.json
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+          version: ${{ env.MISE_VERSION }}
+          install_args: node just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          version: ${{ env.UV_VERSION }}
-      - run: $JUST mobile-setup
-      - run: $JUST mobile-check
+          path: ~/.npm
+          key: npm-mobile-${{ hashFiles('src/frontend/mobile/package-lock.json') }}
+          restore-keys: npm-mobile-
+      - run: just mobile-setup
+      - run: just mobile-check
 
   contracts:
     runs-on: ubuntu-24.04
@@ -114,13 +131,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          node-version-file: .nvmrc
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: ${{ env.UV_VERSION }}
-      - run: $JUST contracts-check
+          version: ${{ env.MISE_VERSION }}
+          install_args: node just
+      - run: just contracts-check
 
   audit:
     runs-on: ubuntu-24.04
@@ -129,10 +144,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: ${{ env.UV_VERSION }}
-      - run: $JUST audit
+          version: ${{ env.MISE_VERSION }}
+          install_args: just
+      - run: just audit
 
   infra:
     runs-on: ubuntu-24.04
@@ -141,7 +157,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: ${{ env.UV_VERSION }}
-      - run: $JUST infra-check
+          version: ${{ env.MISE_VERSION }}
+          install_args: python uv just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-infra-${{ hashFiles('src/backend/optimizer/uv.lock') }}
+          restore-keys: uv-infra-
+      - run: just infra-check
+
+  # The pushed branch's whole history, so a secret pushed and removed since is still found: it was
+  # exposed when it was pushed, and is rotated (NFR-103, NFR-105, ADR-072). Each branch is scanned
+  # on its own pushes, so one branch's finding never fails another's check.
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Downloaded and checked against mise.lock on every run, never restored from a cache that an
+      # earlier run could have written, since this job is what finds a leaked secret.
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          install_args: gitleaks just
+          cache: false
+      - run: just secrets

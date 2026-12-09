@@ -1,6 +1,7 @@
 package com.dispatchflow.access.domain.session;
 
 import com.dispatchflow.access.domain.TokenHash;
+import com.dispatchflow.shared.PersonalColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -34,6 +35,7 @@ public class RefreshToken {
     @Id
     private UUID id;
 
+    @PersonalColumn
     private TokenHash tokenHash;
 
     private Instant issuedAt;

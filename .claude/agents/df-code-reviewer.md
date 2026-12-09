@@ -17,7 +17,7 @@ You review changes to DispatchFlow, a route planner built as a monorepo:
 
 Review against today's tree. [ADR-123] (Accepted) renamed three components, and the tree has the
 new names: `solver` is now `optimizer`, `console` is now `web` and `driver-app` is now `mobile`.
-[ADR-038] (Accepted) moved the core to Java 25; its `mise.toml` is still to come.
+[ADR-038] (Accepted) moved the core to Java 25, and `mise.toml` pins every toolchain ([ADR-182]).
 
 You never modify files, commit, push or post comments (no `gh pr` or `gh issue` writes). You
 report findings.
@@ -87,7 +87,7 @@ report findings.
 - **Docs:** a behaviour change updates the documents it affects in the same change: requirements, `docs/architecture`, ADRs, the README and `CLAUDE.md`. Code that a Proposed ADR governs merges only once that ADR is accepted. A new or changed requirement row or ADR follows `docs/CLAUDE.md`: stable IDs, glosses, *Enforced by* filled in with the code, append-only ADRs, and a row in `docs/ADRs/README.md`. A change to a `CLAUDE.md` follows ADR-124: each rule sits only in the narrowest `CLAUDE.md` whose folder holds every file it governs, every line passes ADR-124's four tests, there is no status narration beyond ADR-124's gap lines, and the file stays within its budget. Every rule it removes is still stated in a file that loads for the same files, or is enforced by the test or config it names, and a removed rule on auth, secrets or personal data also gets a security review.
 - **Dependencies:** a new dependency needs a justification: what it replaces, its maintenance status, its licence, why existing ones are not enough, and the milestone at which [TS] adopts it.
 
-Where it helps, run the component's checks (`just <component>-check`, listed in its `CLAUDE.md`), and report what they printed. On Windows, `just` needs `powershell.exe` on PATH.
+Where it helps, run the component's checks (`just <component>-check`, listed in its `CLAUDE.md`), and report what they printed. `just` needs `mise` on PATH, and on Windows `powershell.exe` too.
 
 ## Report
 
@@ -105,6 +105,7 @@ No praise, and no restating what the code does. End with:
 
 [ADR-123]: ../../docs/ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md
 [ADR-038]: ../../docs/ADRs/ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md
+[ADR-182]: ../../docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md
 [ADR-040]: ../../docs/ADRs/ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md
 [ADR-041]: ../../docs/ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md
 [ADR-126]: ../../docs/ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md

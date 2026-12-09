@@ -8,6 +8,7 @@ import com.dispatchflow.liveops.domain.proof.ProofId;
 import com.dispatchflow.liveops.domain.proof.ProofKind;
 import com.dispatchflow.liveops.domain.proof.ProofNote;
 import com.dispatchflow.liveops.events.OutcomeKind;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.StoredStateInvalid;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
@@ -33,13 +34,16 @@ class StoredOutcome {
     @Enumerated(EnumType.STRING)
     private @Nullable ProofKind proofKind;
 
+    @PersonalColumn
     private @Nullable ProofId proofFile;
 
+    @PersonalColumn
     private @Nullable ProofNote proofNote;
 
     @Enumerated(EnumType.STRING)
     private @Nullable FailureReasonKind failureReason;
 
+    @PersonalColumn
     private @Nullable String failureText;
 
     /** For Hibernate, which sets the fields from the stored row. */

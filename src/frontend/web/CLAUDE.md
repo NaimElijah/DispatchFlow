@@ -78,15 +78,16 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
 
 ## Commands
 
-Run `just` recipes from the repository root, and `pnpm` from this folder.
+Run `just` recipes from the repository root, and `pnpm` from this folder through `mise exec --`,
+so the pinned Node and pnpm run.
 
-| Command                                 | What it does                                                                       |
-| --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `just web-check`                        | The client's types, then ESLint, Prettier check, Vitest, `tsc -b` and `vite build` |
-| `just web-format`                       | Prettier                                                                           |
-| `just web-run`                          | Vite dev server, which sends no Content Security Policy                            |
-| `pnpm run build && pnpm run preview`    | The production build, served under ADR-069's policy, on `:4173`                    |
-| `pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
+| Command                                              | What it does                                                                       |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `just web-check`                                     | The client's types, then ESLint, Prettier check, Vitest, `tsc -b` and `vite build` |
+| `just web-format`                                    | Prettier                                                                           |
+| `just web-run`                                       | Vite dev server, which sends no Content Security Policy                            |
+| `pnpm run build && pnpm run preview`                 | The production build, served under ADR-069's policy, on `:4173`                    |
+| `mise exec -- pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
 
 `web-check` and `web-format` run each script in this app and in every shared package that has it.
 

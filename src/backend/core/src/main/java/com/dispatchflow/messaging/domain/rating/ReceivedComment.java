@@ -1,5 +1,6 @@
 package com.dispatchflow.messaging.domain.rating;
 
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import jakarta.persistence.Embeddable;
 import java.time.Instant;
@@ -14,7 +15,7 @@ import java.util.Objects;
  * @param receivedAt when the reply was received
  */
 @Embeddable
-public record ReceivedComment(Comment comment, Instant receivedAt) implements PersonalData {
+public record ReceivedComment(@PersonalColumn Comment comment, Instant receivedAt) implements PersonalData {
 
     /** Checks every part is present. */
     public ReceivedComment {

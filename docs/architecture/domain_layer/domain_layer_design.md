@@ -134,8 +134,9 @@ Fleet and Customers & Orders have no relationship. Neither does any pair not in 
    `PhoneNumber` and `Attempt` ([ADR-111]), plus the free-text rule `PlainText` ([ADR-106]). It also holds the building blocks
    every module's domain uses: `DomainError`, `RuleViolation(s)`, `StoredStateInvalid`, `Version`,
    `AggregateRoot`, `DomainEvent`, `EventId` and `FreshIds` ([ADR-097]), `StoredLists` ([ADR-128]), and
-   the `PersonalData` marker ([ADR-106]). Nothing with behaviour specific to one context goes there,
-   and a change to it needs the agreement of every module's owner.
+   the `PersonalData` marker ([ADR-106]) with the `@PersonalColumn` mark ([ADR-181]). Nothing with
+   behaviour specific to one context goes there, and a change to it needs the agreement of every
+   module's owner.
 
 **Splitting a module into a service later** changes adapters only: its API calls become HTTP clients
 generated from a new contract, its events go through a message broker (Spring Modulith can externalize
@@ -181,7 +182,9 @@ A value object is an immutable Java record, a final class with a private constru
 caller may build it, or a frozen dataclass in Python. It checks itself in its constructor or factory,
 so an invalid one can't exist. Equality is by value. No signature in the domain takes a raw
 `String`, `int`, `UUID` or `Instant` for a business concept. Every personal value implements the
-kernel's `PersonalData` marker ([ADR-106]).
+kernel's `PersonalData` marker ([ADR-106]), and an entity attribute that stores one carries
+`@PersonalColumn`, so the data inventory can be checked against the mapping, unless it holds the
+company's own data, as a depot's location does ([ADR-181]).
 
 | Value | Context | What it holds and checks | Error |
 |---|---|---|---|
@@ -1788,6 +1791,7 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-104]: ../../ADRs/ADR-104-the-company-profile-holds-customer-defaults-and-capabilities-follow-the-role-matrix.md
 [ADR-105]: ../../ADRs/ADR-105-a-re-optimizations-problem-carries-its-conventions-and-only-a-vehicle-that-is-out-has-no-driver.md
 [ADR-106]: ../../ADRs/ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md
+[ADR-181]: ../../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-107]: ../../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-108]: ../../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
 [ADR-109]: ../../ADRs/ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md
