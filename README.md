@@ -44,7 +44,7 @@ This README is ordered for contributors, so Quick start comes before Architectur
 
 | Tool | Version | Used for |
 |---|---|---|
-| Git | any recent; on Windows, Git for Windows, whose `sh` runs the git hooks | |
+| Git | 2.36 or later, whose `--diff-merges=remerge` `just secrets` reads merges with; on Windows, Git for Windows, whose `sh` runs the git hooks | |
 | mise | 2026.12.0 or later | installs every other tool the repository needs, at the version `mise.toml` pins |
 | Docker | Docker Desktop on Windows and macOS; on Linux, Engine 28.3.3 or later, whose fix keeps a port published on `127.0.0.1` off the network after a firewalld reload (CVE-2025-54388) | core's integration tests, `just core-run`, `just audit`, `just infra-check`, the whole stack |
 | unzip | any, on Linux and macOS | the Maven wrapper, which checks Maven's zip against its pinned SHA-256 and, without unzip, fetches a .tar.gz that fails the check |
@@ -80,8 +80,11 @@ Before each commit, the hooks scan the staged files for secrets, format them (an
 and lint them, and they refuse a message that isn't a Conventional Commit (`lefthook.yml`). The
 message check uses `src/frontend`'s packages, so in a new clone or worktree run `just setup` (or
 `just web-setup`) before the first commit. The hooks run the checked-out branch's own settings: to
-commit on a branch you don't trust, such as a fork's pull request, prefix the commit with
-`LEFTHOOK=0`.
+commit on a branch you don't trust, such as a fork's pull request, turn them off for that commit,
+with `LEFTHOOK=0 git commit …` in bash or zsh, or in PowerShell with `$env:LEFTHOOK = '0'` before
+`git commit` and `Remove-Item Env:LEFTHOOK` after it. A shell where mise is activated runs the
+checked-out branch's `mise.toml` too, in any folder mise has run in before or a git worktree of
+one, so review such a branch in a separate clone where no mise command has run.
 
 Start a component:
 
@@ -322,7 +325,8 @@ and `just optimizer-run` sets the first two:
 **Branches and pull requests.** `main` is production and `dev` is development. Branch off `dev`
 as `type/short-kebab-description` (for example `feat/order-csv-import`) and open the pull request
 back into `dev`. Pull requests are squash-merged, so the title is the commit: write it as a
-[Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`.
+[Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`, of
+about 64 characters at most, since GitHub adds ` (#N)` to it.
 Fill in the template and link the issue with `Closes #N`. `dev` reaches `main` through a merge
 commit, never a squash.
 
@@ -375,12 +379,13 @@ comments. The rules apply to people and to coding assistants alike.
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
 | Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |
-| Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title in CI (`pr-title.yml`) | `just commit-message-check <file>` |
+| Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
 Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
 request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
-the checks that need no Docker on Windows and macOS, whenever a toolchain file changes. Browser end-to-end tests (`tests/e2e`)
+the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
+whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
 
 ## Project structure
@@ -402,6 +407,7 @@ docs/                  requirements, architecture and design, ADRs, the roadmap,
 justfile               every command, the same locally and in CI
 mise.toml, mise.lock   every toolchain's exact version, and each download's checksum
 lefthook.yml           the git hooks: secrets, format and lint before a commit, then its message
+.lefthook/             the script that hands a commit's message to its check
 .gitleaks.toml         the secret scan's rules and accepted findings
 ```
 

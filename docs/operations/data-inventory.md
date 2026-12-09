@@ -80,9 +80,9 @@ through each aggregate's own anonymize or erase method, which a new personal col
 
 | Column | Field | Kind of data | Why kept | Kept until | Who can read |
 |---|---|---|---|---|---|
-| `liveops.delivery_outcome.proof_file` | `Delivery.outcomes.stated.proofFile` | The photo or signature of a delivery, by its file's ID | FR-30, FR-105 | Blanked 90 days after the report arrived (NFR-184) | Admins and Dispatchers; a Driver on their own route |
-| `liveops.delivery_outcome.proof_note` | `Delivery.outcomes.stated.proofNote` | Note typed with the proof | FR-30 | As the proof | Admins and Dispatchers |
-| `liveops.delivery_outcome.failure_text` | `Delivery.outcomes.stated.failureText` | Free text of an "other" failure reason | BR-109, BR-11 | Blanked 90 days after the report arrived, with the proofs (ADR-107) | Admins and Dispatchers |
+| `liveops.delivery_outcome.proof_file` | `Delivery.outcomes.stated.proofFile` | The photo or signature of a delivery, by its file's ID | FR-30, FR-105 | Blanked 90 days after it reached the server: when the report arrived, or when a dispatcher recorded or corrected the outcome (NFR-184, ADR-107) | Admins and Dispatchers; a Driver on their own route |
+| `liveops.delivery_outcome.proof_note` | `Delivery.outcomes.stated.proofNote` | Note typed with the proof | FR-30, FR-105 | As the proof | Admins and Dispatchers; a Driver on their own route |
+| `liveops.delivery_outcome.failure_text` | `Delivery.outcomes.stated.failureText` | Free text of an "other" failure reason | BR-109, BR-11 | As the proof (ADR-107) | Admins and Dispatchers |
 | `liveops.delivery_outcome.correction_reason` | `Delivery.outcomes.correctionReason` | Free-text reason for a correction | FR-333 | Blanked 90 days after the correction (ADR-107) | Admins and Dispatchers |
 | `liveops.held_report.proof_file` | `StoredHeldReport.stated.proofFile` | A held report's photo or signature, by its file's ID | BR-132, FR-30 | Blanked 90 days after the report arrived (NFR-184) | Admins and Dispatchers |
 | `liveops.held_report.proof_note` | `StoredHeldReport.stated.proofNote` | Note typed with that proof | BR-132, FR-30 | As the proof | Admins and Dispatchers |
@@ -94,7 +94,7 @@ through each aggregate's own anonymize or erase method, which a new personal col
 
 | Column | Field | Kind of data | Why kept | Kept until | Who can read |
 |---|---|---|---|---|---|
-| `messaging.outgoing_message.phone` | `OutgoingMessage.phone` | Recipient's phone | FR-348 | Deleted 90 days after the stop's last message reached its final state (NFR-184, NFR-193) | No role; the core sends to it |
+| `messaging.outgoing_message.phone` | `OutgoingMessage.phone` | Recipient's phone | FR-348 | Deleted 90 days after the stop's last message reached its final state (NFR-184, NFR-193, ADR-108) | No role; the core sends to it |
 | `messaging.outgoing_message.text` | `OutgoingMessage.messageText` | Text of a message to a recipient | FR-355, FR-356 | As the phone | No role |
 | `messaging.rating_request.phone` | `RatingRequest.phone` | Phone the rating question went to | FR-357, FR-371 | Blanked 90 days after the provider accepted the question; the rating stays (NFR-184, NFR-193) | No role; the core matches replies to it |
 | `messaging.rating_request_comment.comment` | `RatingRequest.comments.comment` | A recipient's free-text reply | FR-360 | Deleted 90 days after the reply arrived (NFR-184, NFR-193) | Admins and Dispatchers |
@@ -106,7 +106,7 @@ through each aggregate's own anonymize or erase method, which a new personal col
 
 | Column | Field | Kind of data | Why kept | Kept until | Who can read |
 |---|---|---|---|---|---|
-| `orders.customer.name` | `Customer.name` | Customer's name | FR-59 | Anonymized 1 year after the customer retires (NFR-184), or, if never retired, 1 year after their last order, or after they were created if they have none (NFR-257) | Admins and Dispatchers; a Driver for the stops on their route |
+| `orders.customer.name` | `Customer.name` | Customer's name | FR-59 | Anonymized 1 year after the customer retires (NFR-184), or, if never retired, 1 year after their last order, or after they were created if they have none (NFR-257, ADR-102) | Admins and Dispatchers; a Driver for the stops on their route |
 | `orders.customer.phone` | `Customer.phone` | Customer's phone | FR-59, FR-377 | As the name | Admins and Dispatchers; a Driver for the stops on their route |
 | `orders.customer.address` | `Customer.address` | Customer's address | FR-08, FR-12 | As the name | Admins and Dispatchers; a Driver for the stops on their route |
 | `orders.customer.normalized_address` | `Customer.normalizedAddress` | The address in the form matching compares | FR-310, FR-398 | As the name | No role; the core matches addresses with it |

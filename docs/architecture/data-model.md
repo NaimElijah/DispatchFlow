@@ -98,8 +98,10 @@ Every table is one of four kinds, and its kind decides its key.
   (`plan_drop_reason_known`). Some drop a word the table and column share (`baseline_outcome_known`,
   `route_lock_known`), though `delivery_outcome_outcome_known` keeps it, and a CHECK on two columns
   is named for both (`plan_redo_locks_known`). `EnumChecksIT` holds each `_known` CHECK to the
-  constants of the enum its column stores, and each column that stores an enum to having one
-  ([ADR-180][ADR-180]).
+  constants of the enum its column stores, each column that stores an enum to having one, and every
+  other CHECK, partial index and default to naming only those constants, as
+  `plan_drop_pin_has_one_target` names `'PIN_NOT_HONOURED'` ([ADR-180][ADR-180],
+  [ADR-183][ADR-183]).
 - **A state with data** is a `state` or `kind` column beside nullable columns, and a `CHECK` per
   state says which columns each state fills (for example `user_account_state_times`). The migration
   is the second line of defence: the `@PostLoad` check on the root is the first.
@@ -178,8 +180,8 @@ Every table is one of four kinds, and its kind decides its key.
 - **State no entity maps.** `reporting.baseline.outcome` is a column its default writes and the key
   `baseline_settles_its_plan` reads, and `messaging.counted_answer` is a table only native SQL
   writes and reads ([ADR-128][ADR-128], decision 2). Neither holds personal data.
-  `PersonalColumnsIT` fails on a column of a module schema that no entity maps and this list
-  doesn't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
+  `PersonalColumnsIT` fails on a column of a module schema that no entity maps and these choices
+  don't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
   `ddl-auto=validate` and `just core-schema-draft` don't see them or the two dates above, so a
   migration drafted from the mapping must keep them.
 
@@ -867,3 +869,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md
 [ADR-180]: ../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
+[ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md

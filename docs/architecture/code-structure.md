@@ -52,6 +52,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
 | `mise.toml`, `mise.lock` | Every toolchain's exact version, which `mise install` installs, and each download's checksum ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
 | `lefthook.yml` | The git hooks: a secret scan, and the format and lint of the staged files, before each commit; commitlint on its message |
+| `.lefthook/commit-msg/commitlint.sh` | The commit-msg job's script, which passes git's message file to `just commit-message-check` whole, a path with a space included ([ADR-183](../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md)) |
 | `.gitleaks.toml` | Gitleaks' rules, and each finding accepted as no secret, with its reason |
 | `LICENSE` | Proprietary, all rights reserved ([ADR-017](../ADRs/ADR-017-proprietary-licence.md)) |
 
@@ -257,16 +258,20 @@ src/backend/core/
                                    EventPublicationRegistryIT, the event registry beside JPA;
                                    adapter/in/schedule/ holds the registry job's tests
     architecture/                  the JPA mapping rules and the transaction rules (ArchUnit),
-                                   the error-code, event-name and refusal-test checks, each
-                                   enum column's CHECK against its enum (EnumChecksIT, with
-                                   MappedColumns and KnownCheck, ADR-180), the personal columns
-                                   against the data inventory (PersonalColumnsIT, with
-                                   DataInventory, ADR-181), and the helpers the rule tests share
-                                   (ADR-125):
+                                   the error-code, event-name and refusal-test checks, and the
+                                   helpers the rule tests share (ADR-125):
       application/                 the application rules, the application-refusal check, Spring
                                    Modulith's verify() and its lists' check (ModularityTest),
                                    and each module's one schema (ModuleSchemasIT)
       domain/                      the domain purity, shape and package rules
+      schema/                      the database's schema against the mapping: each value its
+                                   CHECKs, partial indexes and defaults name in an enum column
+                                   against the enum (EnumChecksIT, with KnownCheck and
+                                   CheckedValues, ADR-180, ADR-183), and the personal columns
+                                   against the data inventory (PersonalColumnsIT, with
+                                   DataInventory, ADR-181), both read through MappedColumns,
+                                   which MappedColumnsTest holds to refuse a column no
+                                   attribute maps
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
@@ -274,7 +279,9 @@ src/backend/core/
                                    and relationship/ under alpha/domain/ and
                                    adapter/out/persistence/ for the mapping rules (the
                                    stored-form rules add a reader in each layer that may or may
-                                   not hold one), and theta/ for the transaction rules
+                                   not hold one), theta/ for the transaction rules, and
+                                   mappedcolumns/, one entity for each kind of column
+                                   MappedColumns refuses, and a plain one
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
                                    for each aggregate or record, and the converters' tests; and,
@@ -343,7 +350,9 @@ src/backend/core/
     core-run.properties            `just core-run`'s stand-in account, below the environment
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
-                                   LedgerEntry, and V0_2, app's grants on them (migration
+                                   LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
+                                   status named in a CHECK, a partial index and an unmapped
+                                   copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
     import/                        table-a1.csv, the ARD's Table A.1 as a file, which
                                    OrderFileReaderTest reads (#141)

@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,8 +24,17 @@ public final class DataInventory {
     /** The header of each table of personal columns, one table per module. */
     public static final String HEADER = "| Column | Field | Kind of data | Why kept | Kept until | Who can read |";
 
-    /** How a table of personal columns starts, so one under a changed header is refused, not skipped. */
-    private static final String HEADER_START = "| Column | Field |";
+    /**
+     * How a table of personal columns starts, in lower case with its spaces and quote marks left
+     * out, so one under a changed, padded, indented or quoted header is refused, not skipped.
+     */
+    private static final String HEADER_START = "|column|field|";
+
+    /** White space, and the {@code >} that quotes a line, left out of a line to read how it starts. */
+    private static final Pattern WHITE_SPACE_AND_QUOTE_MARKS = Pattern.compile("[\\s>]+");
+
+    /** What may come before a table's first bar: indentation, and the {@code >} of a quote. */
+    private static final Pattern BEFORE_A_TABLE = Pattern.compile("^[\\s>]*");
 
     private static final Path INVENTORY = Path.of("docs", "operations", "data-inventory.md");
 
@@ -63,8 +73,9 @@ public final class DataInventory {
      * Reads the inventory's personal columns from the repository's copy of the file.
      *
      * @return each listed column, in the file's order
-     * @throws IllegalStateException when no folder above the working one holds the file, or the file
-     *     has a row this can't read or a column twice
+     * @throws IllegalStateException when no folder above the working one holds the file, or {@link
+     *     #parse} refuses its lines
+     * @throws UncheckedIOException when the file is found but can't be read
      */
     public static List<PersonalColumnEntry> readPersonalColumns() {
         try {
@@ -79,33 +90,66 @@ public final class DataInventory {
      *
      * @param lines the file's lines
      * @return each listed column, in the order the lines list them
-     * @throws IllegalStateException when the lines hold no table of personal columns, a row whose
-     *     cells don't read as a column and its field, or a column twice
+     * @throws IllegalStateException when the lines hold no table of personal columns; a table under
+     *     a header other than {@link #HEADER}, padded, indented or quoted, or without its separator; a
+     *     row indented inside a table, or a column's row outside one; a row with another number of
+     *     cells, whose first two don't read as a column and its field, or with an empty cell; or a
+     *     column twice
      */
     static List<PersonalColumnEntry> parse(List<String> lines) {
         for (int line = 0; line < lines.size(); line++) {
-            if (lines.get(line).startsWith(HEADER_START) && !lines.get(line).equals(HEADER)) {
+            if (startOf(lines.get(line)).startsWith(HEADER_START)
+                    && !lines.get(line).equals(HEADER)) {
                 throw new IllegalStateException("data-inventory.md line " + (line + 1)
-                        + " starts a table of personal columns under another header than " + HEADER);
+                        + " starts a table of personal columns under another header than " + HEADER
+                        + ", or indents or quotes it");
             }
         }
         List<PersonalColumnEntry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        Set<Integer> rowsRead = new HashSet<>();
         for (int header = lines.indexOf(HEADER); header >= 0; header = indexOf(lines, header + 1)) {
             requireSeparator(lines, header);
-            for (int row = header + 2; row < lines.size() && lines.get(row).startsWith("|"); row++) {
+            int row = header + 2;
+            for (; row < lines.size() && lines.get(row).startsWith("|"); row++) {
                 PersonalColumnEntry entry = parseRow(lines.get(row), row + 1);
                 if (!seen.add(entry.column())) {
                     throw new IllegalStateException("data-inventory.md lists " + entry.column()
                             + " twice, the second time on line " + (row + 1));
                 }
                 entries.add(entry);
+                rowsRead.add(row);
+            }
+            // The first line that doesn't start with a bar ends the table; an indented row would end
+            // it early, and every row after it would go unread.
+            if (row < lines.size() && lines.get(row).strip().startsWith("|")) {
+                throw unreadableRow(lines.get(row), row + 1, "it is indented inside a table");
+            }
+        }
+        // A column's row cut off from its table, by a blank line or text, would go unread too.
+        for (int line = 0; line < lines.size(); line++) {
+            if (listsAColumn(lines.get(line)) && !rowsRead.contains(line)) {
+                throw unreadableRow(lines.get(line), line + 1, "it lists a column outside a table of personal columns");
             }
         }
         if (entries.isEmpty()) {
             throw new IllegalStateException("data-inventory.md has no table of personal columns under " + HEADER);
         }
         return List.copyOf(entries);
+    }
+
+    /** How a line starts, read in lower case with its white space and quote marks left out. */
+    private static String startOf(String line) {
+        return WHITE_SPACE_AND_QUOTE_MARKS.matcher(line).replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    /** Whether a line is a table row whose first cell is a schema-qualified column, indented or not. */
+    private static boolean listsAColumn(String line) {
+        String row = BEFORE_A_TABLE.matcher(line).replaceFirst("");
+        String[] cells = row.split("\\|", -1);
+        return row.startsWith("|")
+                && cells.length > 1
+                && COLUMN.matcher(cells[1].strip()).matches();
     }
 
     /** A table's first row follows its |---| separator; a row read in its place would be lost. */
