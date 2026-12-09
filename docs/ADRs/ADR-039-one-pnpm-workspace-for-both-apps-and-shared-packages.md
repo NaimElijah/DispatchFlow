@@ -1,6 +1,6 @@
 # ADR-039: Both apps and the shared TypeScript packages live in one pnpm workspace
 
-- **Status:** Accepted; extended by ADR-130, ADR-141, ADR-143 and ADR-161; amended by ADR-123
+- **Status:** Accepted; extended by ADR-130, ADR-141, ADR-143, ADR-161 and ADR-182; amended by ADR-123
 - **Date:** 2026-11-13
 
 ## Context

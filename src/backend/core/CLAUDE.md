@@ -109,10 +109,10 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   [ADR-140]). `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; a hand-written
   one maps it.
 - The schema changes only through a new migration, `src/main/resources/db/migration/V<n>__<x>.sql`:
-  never edit an applied one, and `ddl-auto` stays `validate`. `MigrateCommand` runs Flyway as the
-  owner; the core, as `app`, gets only what the adapters run, so a new table, or a mapping that
-  starts to update or delete, needs a grant (`DatabaseRolesIT` keeps them exact); test damage goes
-  through `@DatabaseOwner` ([ADR-145]).
+  never edit an applied one; `ddl-auto` stays `validate`; an enum column takes a `*_known` CHECK
+  (`EnumChecksIT`). `MigrateCommand` runs Flyway as the owner; the core, as `app`, gets only what
+  the adapters run, so a new table, or a mapping that starts to update or delete, needs a grant
+  (`DatabaseRolesIT` keeps them exact); test damage goes through `@DatabaseOwner` ([ADR-145]).
 - A solve's seconds of the day convert with `ZonedDateTime`. The database keeps instants as
   `timestamptz`, a local date and time as `timestamp(6)`, a date and a time of day as `date` and
   `time`, and a solve's seconds as `bigint` beside a `date`, in a UTC session (ADR-088, [TS §6.3]).
@@ -139,24 +139,24 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed
   stored error or field needs a migration. For an error an import can raise, change the stored form
   `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
+  A personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`),
+  and its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
 - Build the optimizer adapter over plain synchronous HTTP, its client timeout the solve limit plus
   30 seconds, from configuration so a test sets it in milliseconds ([TS §6.5], ADR-051).
 - Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance
   or code marker cut with the word after it, by POST form, the key in `Authorization: Bearer`,
   logging neither; `real` mode sends only synthetic and public addresses until Q-42, NFR-148 and
   #342 allow (ADR-173).
-- Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field whose name is on its list, or ends
-  in a personal stem, but only as a backstop: it can't read a message's text. A new personal field
-  adds its name to the list, even where a stem already catches it, so the data inventory can be
-  checked against it name by name. Generic words such as `at`, `to` and `text` stay off the list,
-  so a field holding a personal value is named for what it holds.
+- Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
+  personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
+  the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.
 - Every logger that can quote a request or SQL is held at a level in `application.properties` that
   `DispatchFlowApplicationIT` reads back (ADR-170, ADR-171). Keep Boot's static-file mapping: an
   unknown `/api` path reaches the interceptor's 401 through it.
 
 ## Commands
 
-Run `just` recipes from the repository root, and `mvnw` from this folder (`.\mvnw.cmd` on Windows).
+Run `just` from the repository root, and `mise exec -- ./mvnw` here (`.\mvnw.cmd` on Windows).
 
 | Command | What it does |
 |---|---|
@@ -164,8 +164,8 @@ Run `just` recipes from the repository root, and `mvnw` from this folder (`.\mvn
 | `just core-format` | `mvnw spotless:apply` |
 | `just core-run` | Starts the core on port 8080 against a throwaway PostgreSQL container |
 | `just core-schema-draft` | Writes the DDL Hibernate would generate to `target/schema-draft.sql`, a draft to copy into a migration; touches no database |
-| `./mvnw -Dtest=FooTest test` | One unit test class |
-| `./mvnw -Dit.test=FooIT verify` | One integration test class, after the unit tests and the format check |
+| `mise exec -- ./mvnw -Dtest=FooTest test` | One unit test class, on the pinned JDK |
+| `mise exec -- ./mvnw -Dit.test=FooIT verify` | One integration test class, after the unit tests and the format check |
 
 - Spotless checks in `validate`, failing every build but the image's. Run `just core-format`.
 - Keep `mvnw` executable in git (`git add --chmod=+x mvnw`), or CI fails with "permission denied".

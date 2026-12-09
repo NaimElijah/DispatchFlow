@@ -1,6 +1,6 @@
 # ADR-152: The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims
 
-- **Status:** Accepted; extended by ADR-156 and ADR-167
+- **Status:** Accepted; extended by ADR-156, ADR-167 and ADR-182
 - **Date:** 2026-11-27
 
 ## Context

@@ -1,11 +1,11 @@
 /**
  * DispatchFlow's shared ESLint flat configs, for ESLint 10 only. The phone app runs ESLint 9
- * through eslint-config-expo and keeps its own configuration until it joins the workspace; #147
- * decides how this package will load under ESLint 9 then.
+ * through eslint-config-expo and keeps its own configuration until it joins the workspace (ADR-182).
  *
  * @module @dispatchflow/eslint-config
  */
 import js from '@eslint/js'
+import jsxA11yX from 'eslint-plugin-jsx-a11y-x'
 import reactHooks from 'eslint-plugin-react-hooks'
 import { reactRefresh } from 'eslint-plugin-react-refresh'
 import { defineConfig } from 'eslint/config'
@@ -33,8 +33,10 @@ export const htmlSinks = [
 
 /**
  * The rules for a React app that Vite bundles: ESLint's and typescript-eslint's recommended
- * rules, the rules of hooks, and the Fast Refresh export rule, over every `.ts`, `.tsx` and `.jsx`
- * file, with the browser's globals.
+ * rules, the rules of hooks, the Fast Refresh export rule, and jsx-a11y's recommended accessibility
+ * rules, over every `.ts`, `.tsx` and `.jsx` file, with the browser's globals. jsx-a11y comes from
+ * its eslint-community fork, `eslint-plugin-jsx-a11y-x`, as the original supports no ESLint after 9
+ * (ADR-182); its rules are named `jsx-a11y-x/…`.
  *
  * Writing HTML into the page is refused, in each form short of a computed property name:
  * `dangerouslySetInnerHTML` as an attribute or as an object's key, an assignment to `innerHTML` or
@@ -51,6 +53,7 @@ export const reactVite = defineConfig({
     reactHooks.configs.flat.recommended,
     // TanStack Router's createLink wraps a component as memo does, and returns a component.
     reactRefresh.configs.vite({ extraHOCs: ['createLink'] }),
+    jsxA11yX.configs.recommended,
   ],
   languageOptions: {
     globals: globals.browser,

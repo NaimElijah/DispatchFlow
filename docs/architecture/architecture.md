@@ -103,11 +103,15 @@ factory or a snapshot record. Three adapter methods still throw: `SolveJobReposi
 methods (`UnsupportedOperationException("To Be Implemented.")`, because nothing stores a job's input yet)
 and `AuditRecords.purgeExpired`, which waits for the nightly retention run that calls the purge
 function. `src/test` also holds two
-entities that have tables, `Ledger` and its child `LedgerEntry`, and two test-only migrations in
-`src/test/resources/db/fixture/`: `V0_1`, which creates their tables, and `V0_2`, which grants `app`
-what the version helper's tests run. Flyway applies them in every integration-test context and
-under `just core-run`, and only those tests use their tables. The `@Entity` classes under
-`archfixture/` are deliberately wrong fixtures for the mapping rules, and no schema maps them.
+entities that have tables, `Ledger` and its child `LedgerEntry`, and three test-only migrations in
+`src/test/resources/db/fixture/`: `V0_1`, which creates their tables, `V0_2`, which grants `app`
+what the version helper's tests run, and `V0_3`, which names a ledger's status in a CHECK, a
+partial index and an unmapped copy's default, so `EnumChecksIT` proves it reads each place
+([ADR-183](../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md)).
+Flyway applies them in every integration-test context and under `just core-run`, and only those
+tests use their tables. The `@Entity` classes under `archfixture/` are deliberately wrong fixtures
+for the mapping rules, and no schema maps them; `MappedColumnsTest` builds a metamodel of those in
+`archfixture/mappedcolumns/`, with no database.
 `optimizer`'s solvers, `adapters/outbound/solvers/{ortools,alns,nearest_neighbour}`, its
 `adapters/outbound/clock` and its `adapters/inbound/worker` are declared, empty packages; its `domain`
 holds the domain for daily solves and re-optimizations
@@ -212,7 +216,7 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 49 still empty (47 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 53 still empty (51 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
 and Access's `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
@@ -590,7 +594,17 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   module of `ApplicationRules`' graph has no schema of its name, when a schema other than
   PostgreSQL's own, the test fixture's and `events` belongs to no module, and when Flyway has a
   migration pending or failed
-  ([ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md)). `V11` grants `app` what each
+  ([ADR-041](../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md)). `validate` reads no CHECK, so
+  `EnumChecksIT` fails when a `*_known` CHECK and the enum its column stores list different values,
+  when such a CHECK guards no enum column or isn't named for its table, when an enum column has
+  none, or when any other CHECK, a partial index's condition or a default names a value the enum
+  lacks, a column a foreign key ties to an enum column included
+  ([ADR-180](../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md),
+  [ADR-183](../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md)).
+  `PersonalColumnsIT` fails when a column marked `@PersonalColumn` isn't listed in the data
+  inventory or a listed one isn't marked, when an attribute of a personal value type isn't marked,
+  or when a column no entity maps isn't known; a personal plain `String` left unmarked is review's
+  to catch ([ADR-181](../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md)). `V11` grants `app` what each
   adapter runs, and every later migration grants on the tables it creates
   ([ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md),
   decision 8). `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its rows,
@@ -656,8 +670,8 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   client typed that key; the body keeps the whole pointer
   ([ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
 - **Every read of a body has a cap.** `BodySizeLimit` caps what a converter reads at 1 MiB, Tomcat's
-  form cap a form POST's parameters, and a multipart body has its own, 8 MB per file and 10 MB per
-  request (`application.properties`). No handler takes a streaming parameter, which
+  form cap a form POST's parameters, and a multipart body has its own, 5 MB per file and 6 MB per
+  request, staged in memory below 5 MB (`application.properties`, NFR-37, ADR-086). No handler takes a streaming parameter, which
   `ApplicationRules` rule 16 checks, and `application.properties` turns Spring's form-content filter
   off, which would read a PUT, PATCH or DELETE form body whole before the request is routed
   (ADR-142, decision 6). A form POST's parameters, which Spring reads for a handler before any
@@ -736,8 +750,8 @@ the ADRs:
   schema per module, with its persistence amended to JPA by [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md)) give the target shape. Of that shape, Java 25, Spring Modulith's module check and event
   registry ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)), every module's schema, tables and
   persistence adapters, and the two database roles and the `migrate` step
-  ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md))
-  are in the tree; `mise` is not. ADR-039 and ADR-042 to ADR-047 record the other tooling, contract, solver-port, token
+  ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)),
+  and `mise` ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) are in the tree. ADR-039 and ADR-042 to ADR-047 record the other tooling, contract, solver-port, token
   and image decisions, and ADR-048 onward the rest.
 - [Roadmap](../roadmap.md#2-milestones): the milestones and dates.
 

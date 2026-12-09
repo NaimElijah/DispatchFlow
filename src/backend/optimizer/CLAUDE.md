@@ -87,8 +87,8 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   `pyproject.toml`, run `uv lock` in `src/research` too, or `just research-check` fails on the
   stale lockfile.
 - The HTTP tests use `httpx2`, not `httpx`, for Starlette's test client.
-- The Dockerfile's `uv` image moves with `UV_VERSION` in `.github/workflows/ci.yml` and the
-  `uv-build` ignore in `.github/dependabot.yml`: Dependabot sees neither pin.
+- The Dockerfile's `uv` image moves with `uv` in the root `mise.toml` and the `uv-build` ignore in
+  `.github/dependabot.yml`: Dependabot sees neither pin, and `just infra-check` holds the first.
 
 ## Tests
 
@@ -111,14 +111,15 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
 
 ## Commands
 
-Run `just` recipes from the repository root, and `uv` from this folder.
+Run `just` recipes from the repository root, and `uv` from this folder through `mise exec --`, so
+the pinned Python and uv run.
 
 | Command | What it does |
 |---|---|
 | `just optimizer-check` | ruff format check, ruff lint, mypy strict, import-linter, pytest |
 | `just optimizer-format` | ruff format and `ruff check --fix` |
 | `just optimizer-run` | Starts the service on port 8000, reloading on change; text on the console, JSON in `logs/optimizer.log` |
-| `uv run --locked pytest tests/path/test_x.py::test_name` | One test |
+| `mise exec -- uv run --locked pytest tests/path/test_x.py::test_name` | One test |
 
 [ADR-001]: ../../../docs/ADRs/ADR-001-domain-driven-design-with-hexagonal-architecture.md
 [ADR-004]: ../../../docs/ADRs/ADR-004-pluggable-solver-port.md

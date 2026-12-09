@@ -30,6 +30,13 @@ TESTS_AT_18_7 = (
     '    "lc_messages=C"\n};\n'
 )
 WEB_ON_NODE_24 = "# syntax\nFROM node:24-slim\n"
+MISE_ON_NODE_24 = (
+    '[tools]\nnode = "24.15.0"\npnpm = "12.23.0"\nuv = "0.12.7"\njava = "temurin-25"\n'
+)
+FRONTEND_ON_PNPM_12_23 = '{"name": "dispatchflow-frontend", "packageManager": "pnpm@12.23.0"}'
+OPTIMIZER_ON_UV_0_12_7 = (
+    "FROM python:3.14-slim AS base\nCOPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /bin/uv\n"
+)
 JUSTFILE_ON_CADDY = 'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\n'
 SAFE_CADDYFILE = """\
 {
@@ -331,7 +338,7 @@ def test_given_only_mapped_secrets_when_secrets_are_checked_then_none_is_named()
 
 def test_given_matching_tags_when_tags_are_checked_then_none_is_named() -> None:
     """A container declared above POSTGRES_IMAGE, as #165's WireMock may be, isn't taken for it."""
-    assert check.tag_problems(postgres_stack(), TESTS_AT_18_7, WEB_ON_NODE_24, "24\n") == []
+    assert check.tag_problems(postgres_stack(), TESTS_AT_18_7) == []
 
 
 @pytest.mark.parametrize(
@@ -344,21 +351,109 @@ def test_given_matching_tags_when_tags_are_checked_then_none_is_named() -> None:
 def test_given_a_postgres_tag_the_tests_lack_when_tags_are_checked_then_it_is_named(
     tests: str, found: str
 ) -> None:
-    assert check.tag_problems(postgres_stack(), tests, WEB_ON_NODE_24, "24\n") == [
+    assert check.tag_problems(postgres_stack(), tests) == [
         f"the stack runs postgres:18.7 but the tests {found}: bump both together"
     ]
 
 
 @pytest.mark.parametrize(
-    ("dockerfile", "nvmrc"),
-    [(WEB_ON_NODE_24, "26\n"), (WEB_ON_NODE_24, "v26.1.0\n"), ("FROM node-bookworm\n", "24\n")],
+    ("mise", "optimizer_dockerfile"),
+    [
+        (MISE_ON_NODE_24, OPTIMIZER_ON_UV_0_12_7),
+        (MISE_ON_NODE_24.replace('"24.15.0"', '"24"'), OPTIMIZER_ON_UV_0_12_7),
+        (
+            MISE_ON_NODE_24,
+            OPTIMIZER_ON_UV_0_12_7.replace("uv:0.12.7 ", "uv:0.12.7@sha256:0123abcd "),
+        ),
+    ],
 )
-def test_given_a_node_major_apart_from_nvmrc_when_tags_are_checked_then_it_is_named(
-    dockerfile: str, nvmrc: str
+def test_given_matching_pins_when_the_toolchain_is_checked_then_none_is_named(
+    mise: str, optimizer_dockerfile: str
 ) -> None:
-    assert check.tag_problems(postgres_stack(), TESTS_AT_18_7, dockerfile, nvmrc) == [
-        "Dockerfile.dev's Node major differs from .nvmrc's: bump both together"
+    """A Node pin of its major alone, and a uv image pinned by digest too, still match."""
+    assert (
+        check.toolchain_pin_problems(
+            mise, WEB_ON_NODE_24, FRONTEND_ON_PNPM_12_23, optimizer_dockerfile
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("mise", "dockerfile"),
+    [
+        (MISE_ON_NODE_24.replace("24.15.0", "26.14.0"), WEB_ON_NODE_24),
+        (MISE_ON_NODE_24, "FROM node-bookworm\n"),
+    ],
+)
+def test_given_a_node_major_apart_from_mise_when_the_toolchain_is_checked_then_it_is_named(
+    mise: str, dockerfile: str
+) -> None:
+    assert check.toolchain_pin_problems(
+        mise, dockerfile, FRONTEND_ON_PNPM_12_23, OPTIMIZER_ON_UV_0_12_7
+    ) == ["Dockerfile.dev's Node major differs from mise.toml's: bump both together"]
+
+
+@pytest.mark.parametrize(
+    "frontend",
+    [FRONTEND_ON_PNPM_12_23.replace("12.23.0", "12.24.0"), '{"name": "dispatchflow-frontend"}'],
+)
+def test_given_a_pnpm_apart_from_mise_when_the_toolchain_is_checked_then_it_is_named(
+    frontend: str,
+) -> None:
+    assert check.toolchain_pin_problems(
+        MISE_ON_NODE_24, WEB_ON_NODE_24, frontend, OPTIMIZER_ON_UV_0_12_7
+    ) == [
+        "src/frontend/package.json's packageManager names another pnpm than mise.toml's:"
+        " bump both together"
     ]
+
+
+@pytest.mark.parametrize(
+    "dockerfile",
+    [OPTIMIZER_ON_UV_0_12_7.replace("uv:0.12.7", "uv:0.12.8"), "FROM python:3.14-slim AS base\n"],
+)
+def test_given_a_uv_apart_from_mise_when_the_toolchain_is_checked_then_it_is_named(
+    dockerfile: str,
+) -> None:
+    assert check.toolchain_pin_problems(
+        MISE_ON_NODE_24, WEB_ON_NODE_24, FRONTEND_ON_PNPM_12_23, dockerfile
+    ) == ["the optimizer's Dockerfile copies another uv than mise.toml's: bump both together"]
+
+
+def test_given_a_pin_mise_lacks_when_the_toolchain_is_checked_then_each_pair_is_named() -> None:
+    problems = check.toolchain_pin_problems(
+        '[tools]\njava = "temurin-25"\n',
+        WEB_ON_NODE_24,
+        FRONTEND_ON_PNPM_12_23,
+        OPTIMIZER_ON_UV_0_12_7,
+    )
+
+    assert problems == [
+        "Dockerfile.dev's Node major differs from mise.toml's: bump both together",
+        "src/frontend/package.json's packageManager names another pnpm than mise.toml's:"
+        " bump both together",
+        "the optimizer's Dockerfile copies another uv than mise.toml's: bump both together",
+    ]
+
+
+def test_given_a_broken_package_json_when_the_toolchain_is_checked_then_it_is_named() -> None:
+    """A merge conflict left in the file is named, not a traceback."""
+    assert check.toolchain_pin_problems(
+        MISE_ON_NODE_24, WEB_ON_NODE_24, "<<<<<<< HEAD\n{}", OPTIMIZER_ON_UV_0_12_7
+    ) == ["src/frontend/package.json is not JSON, so its packageManager can't be checked"]
+
+
+def test_given_tools_that_are_no_table_when_the_toolchain_is_checked_then_it_is_named() -> None:
+    assert check.toolchain_pin_problems(
+        "tools = 3\n", WEB_ON_NODE_24, FRONTEND_ON_PNPM_12_23, OPTIMIZER_ON_UV_0_12_7
+    ) == ["mise.toml's tools are no table, so its pins can't be checked"]
+
+
+def test_given_a_mise_file_that_is_no_toml_when_the_toolchain_is_checked_then_it_is_named() -> None:
+    assert check.toolchain_pin_problems(
+        "[tools\nnode = 24", WEB_ON_NODE_24, FRONTEND_ON_PNPM_12_23, OPTIMIZER_ON_UV_0_12_7
+    ) == ["mise.toml is not TOML, so its pins can't be checked"]
 
 
 def test_given_the_tiles_service_on_the_justfiles_caddy_when_checked_then_none_is_named() -> None:
@@ -1692,7 +1787,9 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         env_example_text="POSTGRES_PASSWORD=\n",
         testcontainers_text=TESTS_AT_18_7,
         dockerfile_text=WEB_ON_NODE_24,
-        nvmrc_text="26\n",
+        mise_text=MISE_ON_NODE_24.replace("24.15.0", "26.14.0"),
+        frontend_package_text=FRONTEND_ON_PNPM_12_23.replace("12.23.0", "12.24.0"),
+        optimizer_dockerfile_text=OPTIMIZER_ON_UV_0_12_7.replace("uv:0.12.7", "uv:0.12.8"),
         justfile_text=JUSTFILE_ON_CADDY,
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
     )
@@ -1716,6 +1813,8 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "DISPATCHFLOW_NEW_TOKEN is read with no default",
         "the stack runs postgres:18.6 but the tests postgres:18.7",
         "Dockerfile.dev's Node major differs",
+        "packageManager names another pnpm",
+        "copies another uv than mise.toml's",
         "the tiles service runs caddy:2.11.10-alpine",
         "the tiles Caddyfile lists folders with browse",
         "the stack's postgres command differs",
