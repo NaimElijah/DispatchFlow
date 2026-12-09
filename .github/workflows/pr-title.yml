@@ -1,0 +1,48 @@
+# A pull request's title is a Conventional Commit whose first line is under 72 characters, as
+# commit-msg's commitlint holds each commit to: a squash merge into dev makes the title dev's
+# commit, and the repository takes a squash commit's message from the title (ADR-182). A pull
+# request into main, merged with a merge commit, keeps the same form. Its own workflow, so editing a
+# title reruns this check alone and cancels no CI run.
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  MISE_VERSION: 2026.12.3
+  MISE_EXEC_AUTO_INSTALL: "false"
+
+jobs:
+  pr-title:
+    # Dependabot's titles run past the limit; its pull requests are reworded when merged. A skipped
+    # job counts as passed for a required check.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          install_args: node pnpm just
+      # The workspace's root holds commitlint; its packages aren't needed.
+      - working-directory: src/frontend
+        run: pnpm install --frozen-lockfile --filter dispatchflow-frontend
+      # The title reaches the shell through the environment, never inside the script, since whoever
+      # opens a pull request writes it, and the recipe reads it from a file.
+      - env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          just commit-message-check "$RUNNER_TEMP/pr-title.txt"

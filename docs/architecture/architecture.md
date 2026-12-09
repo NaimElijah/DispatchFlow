@@ -742,8 +742,8 @@ the ADRs:
   schema per module, with its persistence amended to JPA by [ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md)) give the target shape. Of that shape, Java 25, Spring Modulith's module check and event
   registry ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)), every module's schema, tables and
   persistence adapters, and the two database roles and the `migrate` step
-  ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md))
-  are in the tree; `mise` is not. ADR-039 and ADR-042 to ADR-047 record the other tooling, contract, solver-port, token
+  ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)),
+  and `mise` ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) are in the tree. ADR-039 and ADR-042 to ADR-047 record the other tooling, contract, solver-port, token
   and image decisions, and ADR-048 onward the rest.
 - [Roadmap](../roadmap.md#2-milestones): the milestones and dates.
 

@@ -1,0 +1,108 @@
+# Git hooks (TS §5, ADR-182). `just setup` installs them with `lefthook install`.
+#
+# Before a commit, Gitleaks refuses a staged secret, each staged file's formatter fixes it and the
+# fix is staged again, and its linter checks it. The tools and their settings are CI's. lefthook
+# sets aside the unstaged changes of a file that is also partly staged, so a tool reads what is
+# being committed; a file with no staged change is left as it is. Then commitlint checks the
+# message.
+#
+# Every tool runs through `mise exec`, at the versions mise.toml pins. Each job's environment holds
+# the justfile's two mise settings: the pinned tools come before a Node, Python or Java on the
+# system PATH, and a version mise.lock lacks fails. A glob matches from the repository's root; a
+# job's root is the folder it runs in, and its files are named from there.
+
+# A hook that can't find lefthook, as in a git client whose PATH lacks mise's shims, fails the
+# commit rather than skipping every check.
+assert_lefthook_installed: true
+glob_matcher: doublestar
+
+pre-commit:
+  jobs:
+    # Its environment is written once, here, and every other job takes it by name.
+    - name: secrets
+      env: &mise-environment
+        MISE_ACTIVATE_AGGRESSIVE: "1"
+        MISE_LOCKED: "1"
+      run: mise exec -- gitleaks git --pre-commit --staged --redact --no-banner --verbose --ignore-gitleaks-allow
+
+    # Spotless formats the whole core, and only the staged files are staged again: the rest is
+    # formatted already, which CI holds, but for a Java file with no staged change, which it may
+    # reformat in place. Maven's wrapper picks the Java mise exec puts first; `sh` runs it on every
+    # system.
+    - name: core format
+      env: *mise-environment
+      root: src/backend/core/
+      glob: "src/backend/core/**/*.java"
+      run: mise exec -- sh ./mvnw -q -B -ntp spotless:apply
+      stage_fixed: true
+
+    - name: optimizer format
+      env: *mise-environment
+      root: src/backend/optimizer/
+      glob: "src/backend/optimizer/**/*.py"
+      run: mise exec -- uv run --locked ruff format {staged_files}
+      stage_fixed: true
+    - name: optimizer lint
+      env: *mise-environment
+      root: src/backend/optimizer/
+      glob: "src/backend/optimizer/**/*.py"
+      run: mise exec -- uv run --locked ruff check {staged_files}
+
+    - name: research format
+      env: *mise-environment
+      root: src/research/
+      glob: "src/research/**/*.py"
+      run: mise exec -- uv run --locked ruff format {staged_files}
+      stage_fixed: true
+    - name: research lint
+      env: *mise-environment
+      root: src/research/
+      glob: "src/research/**/*.py"
+      run: mise exec -- uv run --locked ruff check {staged_files}
+
+    # The checker of the development stack borrows the optimizer's ruff, as `just infra-check` does.
+    - name: infra format
+      env: *mise-environment
+      glob: "infra/**/*.py"
+      run: mise exec -- uv run --project src/backend/optimizer --locked --only-dev ruff format {staged_files}
+      stage_fixed: true
+    - name: infra lint
+      env: *mise-environment
+      glob: "infra/**/*.py"
+      run: mise exec -- uv run --project src/backend/optimizer --locked --only-dev ruff check {staged_files}
+
+    # The pnpm workspace's root holds the Prettier and ESLint its packages pin. Prettier reads
+    # src/frontend/.prettierrc.json for every file (ADR-141), and ESLint 10 reads the
+    # eslint.config.js of each file's own package, so a new package needs no job of its own.
+    - name: web format
+      env: *mise-environment
+      root: src/frontend/
+      glob: "src/frontend/{web,packages}/**/*"
+      run: mise exec -- pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: web lint
+      env: *mise-environment
+      root: src/frontend/
+      glob: "src/frontend/{web,packages}/**/*.{js,jsx,ts,tsx,mjs,cjs}"
+      run: mise exec -- pnpm exec eslint --no-warn-ignored {staged_files}
+
+    # The phone app stays on npm, outside the workspace (ADR-039).
+    - name: mobile format
+      env: *mise-environment
+      root: src/frontend/mobile/
+      glob: "src/frontend/mobile/**/*"
+      run: mise exec -- npx --no-install prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: mobile lint
+      env: *mise-environment
+      root: src/frontend/mobile/
+      glob: "src/frontend/mobile/**/*.{js,jsx,ts,tsx,mjs,cjs}"
+      run: mise exec -- npx --no-install eslint --no-warn-ignored {staged_files}
+
+commit-msg:
+  jobs:
+    # The justfile's recipe, which CI runs on each pull request's title. It skips pnpm's check that
+    # src/frontend's packages are current, so a merge that changes them still gets its message.
+    - name: commitlint
+      env: *mise-environment
+      run: mise exec -- just commit-message-check {1}

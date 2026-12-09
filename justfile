@@ -1,7 +1,23 @@
 # DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml), so a check that
 # passes here passes there. `just` lists them all.
 
-set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+# Every recipe line runs through `mise exec`, with JAVA_HOME set to mise.toml's Java and its tools
+# first on PATH (ADR-182). A tool not yet installed is installed on first use, except in CI, where
+# each job installs only its own tools.
+set shell := ["mise", "exec", "--", "sh", "-cu"]
+set windows-shell := ["mise", "exec", "--", "powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+# Without this, `mise exec` leaves every PATH entry ahead of mise's shims folder ahead of its tools
+# too. Windows puts the system Path before a user's, so a Node, Python or Java installed for every
+# user ran instead of the pinned one.
+export MISE_ACTIVATE_AGGRESSIVE := "1"
+# A tool version that mise.lock doesn't list fails, rather than being downloaded with no checksum.
+export MISE_LOCKED := "1"
+
+# uv runs on the Python mise installs, never one of its own, so the pin holds for both projects and
+# the checker alike.
+export UV_PYTHON_PREFERENCE := "only-system"
+export UV_PYTHON_DOWNLOADS := "never"
 
 mvnw := if os_family() == "windows" { ".\\mvnw.cmd" } else { "./mvnw" }
 redocly := "npx --yes @redocly/cli@2.72.1"
@@ -46,12 +62,29 @@ data_container := "--rm --user 65534:65534 --cap-drop ALL --security-opt no-new-
 default:
     @{{ just_executable() }} --list
 
-# Install every component's dependencies.
-setup: core-setup optimizer-setup research-setup web-setup mobile-setup
+# Install the git hooks and every component's dependencies. Run `mise install` first.
+setup: hooks-setup core-setup optimizer-setup research-setup web-setup mobile-setup
 
-# Run every check that CI runs. Needs Docker, for the core's integration tests, the audit and the
-# development stack.
-check: core-check optimizer-check research-check web-check mobile-check contracts-check audit infra-check
+# Install the git hooks lefthook.yml runs: the staged files' format and lint, and the secret scan,
+# before each commit, and commitlint on its message.
+hooks-setup:
+    lefthook install
+
+# Scan the checked-out branch's whole history for secrets, as CI does on every push, with
+# .gitleaks.toml's rules and accepted findings. An inline `gitleaks:allow` counts for nothing. A
+# finding is rotated, never only deleted (NFR-105), and .gitleaksignore then lists its fingerprint.
+secrets:
+    gitleaks git --redact --no-banner --verbose --ignore-gitleaks-allow --log-opts="--full-history HEAD"
+
+# Check a commit message, or a pull request title, written to a file: a Conventional Commit whose
+# first line is under 72 characters. CI checks each pull request's title with it. It skips pnpm's
+# check that src/frontend's packages are current, which a merge that changes them would fail.
+commit-message-check file:
+    pnpm --config.verify-deps-before-run=false --dir src/frontend exec commitlint --edit "{{ file }}"
+
+# Run every check that CI runs, but the pull request title's, which has no title to check here.
+# Needs Docker, for the core's integration tests, the audit and the development stack.
+check: core-check optimizer-check research-check web-check mobile-check contracts-check audit infra-check secrets
 
 # Reformat every component's code.
 format: core-format optimizer-format research-format web-format mobile-format infra-format

@@ -54,8 +54,8 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
-    # uv_build moves together with uv itself, which ci.yml and the optimizer Dockerfile pin and
-    # Dependabot cannot see (ADR-038, ADR-021).
+    # uv_build moves together with uv itself, which mise.toml and the optimizer Dockerfile pin and
+    # Dependabot cannot see (ADR-038, ADR-021, ADR-182).
     ignore:
       - dependency-name: uv-build
         versions: [">= 0.13"]
@@ -80,7 +80,7 @@ updates:
         # moves only with openapi-fetch, and `just audit` watches it (ADR-162).
         exclude-patterns: [openapi-typescript, openapi-fetch]
     # TypeScript stays on 6 until typescript-eslint supports 7 (ADR-039), and @types/node follows
-    # the Node line in .nvmrc (ADR-038). See ADR-021.
+    # the Node line mise.toml pins (ADR-038, ADR-182), which Dependabot can't read. See ADR-021.
     ignore:
       - dependency-name: typescript
         update-types: [version-update:semver-major]

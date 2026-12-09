@@ -26,11 +26,11 @@ You find out why something in DispatchFlow fails. You prove the cause; you do no
    - web: `pnpm exec vitest run file`;
    - mobile: `npx jest file`.
 
-   Run each from the component's folder (`src/backend/core` for `./mvnw`, the project folder for `uv`, `pnpm` and `npx`). On Windows, `just` needs `powershell.exe` on `PATH`.
+   Run each from the component's folder (`src/backend/core` for `./mvnw`, the project folder for `uv`, `pnpm` and `npx`). Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first. `just` needs `mise` on `PATH`, and on Windows `powershell.exe` too.
 
-   For a red CI job, read the failed job's log with `gh run view <run-id> --log-failed`, and run the same `just <component>-check` locally. CI runs on `ubuntu-24.04` with `uvx --from rust-just==1.59.0 just`, so compare the OS and the `just` version too.
+   For a red CI job, read the failed job's log with `gh run view <run-id> --log-failed`, and run the same `just <component>-check` locally. CI runs on `ubuntu-24.04` with the tools `mise.toml` pins, as a laptop runs them through `mise exec`, so compare the OS too.
 
-   If it does not reproduce, compare the environments: versions (`.java-version`, `.python-version`, `.nvmrc`, the lockfiles), the OS (Windows runs `just` in PowerShell, CI runs Linux), Docker, and test order.
+   If it does not reproduce, compare the environments: versions (`mise.toml`, `mise.lock` and `mise ls`, the lockfiles), the OS (Windows runs `just` in PowerShell, CI runs Linux), Docker, and test order.
 2. **Narrow it down.** Read the stack trace from the bottom of our own code upward. Shrink the input until the failure is minimal. For a regression, bisect only in a separate worktree, never in the main one:
    - `git worktree add <dir outside the repository> <bad commit>`, then `git bisect` there;
    - `git bisect reset` and `git worktree remove` before you report.
