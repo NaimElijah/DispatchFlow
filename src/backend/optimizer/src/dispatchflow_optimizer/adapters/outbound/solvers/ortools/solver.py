@@ -37,8 +37,9 @@ dimension can forbid the pair once it exists."""
 GRAMS_PER_KILOGRAM: Final = 1_000
 MILLILITRES_PER_LITRE: Final = 1_000
 
-DEMAND_SLACK: Final = CEILING_SLACK
-"""How far a load may sit off a whole gram or millilitre and still round to it.
+LOAD_SLACK: Final = 1e-6
+"""How far a load may sit off a whole gram or millilitre and still round to it, in grams or
+millilitres.
 
 It absorbs only the binary representation error of a decimal value. A demand of 0.1 + 0.2 kg is
 300.00000000000006 g and rounds up to 300, not 301; a capacity of 1.001 kg is 1000.9999999999999 g
@@ -49,6 +50,12 @@ would then pack a load the validator refuses as BR-05.
 """
 
 MILLISECONDS_PER_SECOND: Final = 1_000
+
+NO_LOAD_SLACK: Final = 0
+"""A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
+
+START_EMPTY: Final = True
+"""Each vehicle leaves its depot carrying nothing: a capacity dimension's cumul starts at zero."""
 
 INT64_MAX: Final = 2**63 - 1
 """The largest value OR-Tools holds: its parameters and dimensions are 64-bit integers."""
@@ -121,10 +128,10 @@ class OrToolsSolver:
             )
         _require_within_int64(budget)
         every_order = range(len(problem.orders.exclusion))
-        orders = tuple(o for o in every_order if problem.orders.is_routable(o))
-        excluded = frozenset(every_order) - frozenset(orders)
-        vehicles = problem.vehicles.usable()
-        if not vehicles:
+        routable_orders = tuple(order for order in every_order if problem.orders.is_routable(order))
+        excluded = frozenset(every_order) - frozenset(routable_orders)
+        usable_vehicles = problem.vehicles.usable()
+        if not usable_vehicles:
             # OR-Tools aborts the whole process on a model with no vehicle, so none is built. Every
             # order is dropped, and the drop explainer names it NO_VEHICLE_AVAILABLE (FR-223). The
             # one empty solution is the one found.
@@ -132,7 +139,7 @@ class OrToolsSolver:
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
         try:
-            model = _Model(problem, orders, vehicles)
+            model = _Model(problem, routable_orders, usable_vehicles)
         except OverflowError as error:
             raise SearchFailedError(
                 SearchFailure.SOLVER_FAILED, f"{NAME} cannot hold a value of the problem in int64"
@@ -162,47 +169,57 @@ class _Model:
     """One solve's routing model: its nodes, arc costs and capacity dimensions."""
 
     def __init__(
-        self, problem: Problem, orders: tuple[int, ...], vehicles: tuple[int, ...]
+        self, problem: Problem, routable_orders: tuple[int, ...], usable_vehicles: tuple[int, ...]
     ) -> None:
         self._problem = problem
-        self._orders = orders
-        self._vehicles = vehicles
+        self._routable_orders = routable_orders
+        self._usable_vehicles = usable_vehicles
         # Nodes: the routable orders, then each vehicle's start and end.
-        locations = [int(problem.orders.location[o]) for o in orders]
+        locations = [int(problem.orders.location[order]) for order in routable_orders]
         starts: list[int] = []
         ends: list[int] = []
-        for v in vehicles:
+        for vehicle in usable_vehicles:
             starts.append(len(locations))
-            locations.append(int(problem.vehicles.start_location[v]))
+            locations.append(int(problem.vehicles.start_location[vehicle]))
             ends.append(len(locations))
-            locations.append(int(problem.vehicles.end_location[v]))
-        self._manager = pywrapcp.RoutingIndexManager(len(locations), len(vehicles), starts, ends)
+            locations.append(int(problem.vehicles.end_location[vehicle]))
+        self._manager = pywrapcp.RoutingIndexManager(
+            len(locations), len(usable_vehicles), starts, ends
+        )
         self._routing = pywrapcp.RoutingModel(self._manager)
-        arc = self._routing.RegisterTransitMatrix(_travel_matrix(problem, locations))
-        self._routing.SetArcCostEvaluatorOfAllVehicles(arc)
+        arc_cost_callback = self._routing.RegisterTransitMatrix(_travel_matrix(problem, locations))
+        self._routing.SetArcCostEvaluatorOfAllVehicles(arc_cost_callback)
         self._add_capacity(
             "Weight",
-            [problem.orders.weight_kg[o] * GRAMS_PER_KILOGRAM for o in orders],
-            [problem.vehicles.weight_capacity_kg[v] * GRAMS_PER_KILOGRAM for v in vehicles],
+            [problem.orders.weight_kg[order] * GRAMS_PER_KILOGRAM for order in routable_orders],
+            [
+                problem.vehicles.weight_capacity_kg[vehicle] * GRAMS_PER_KILOGRAM
+                for vehicle in usable_vehicles
+            ],
         )
         self._add_capacity(
             "Volume",
-            [problem.orders.volume_l[o] * MILLILITRES_PER_LITRE for o in orders],
-            [problem.vehicles.volume_capacity_l[v] * MILLILITRES_PER_LITRE for v in vehicles],
+            [problem.orders.volume_l[order] * MILLILITRES_PER_LITRE for order in routable_orders],
+            [
+                problem.vehicles.volume_capacity_l[vehicle] * MILLILITRES_PER_LITRE
+                for vehicle in usable_vehicles
+            ],
         )
 
     def _add_capacity(self, name: str, demands: list[float], capacities: list[float]) -> None:
-        rounded = [math.ceil(demand - DEMAND_SLACK) for demand in demands]
+        rounded = [math.ceil(demand - LOAD_SLACK) for demand in demands]
         # A start or end node carries nothing.
-        node_demands = rounded + [0] * (2 * len(self._vehicles))
+        node_demands = rounded + [0] * (2 * len(self._usable_vehicles))
         total = sum(rounded)
         # +inf is no limit (FR-390): a capacity no load can reach.
         limits = [
-            total if math.isinf(capacity) else math.floor(capacity + DEMAND_SLACK)
+            total if math.isinf(capacity) else math.floor(capacity + LOAD_SLACK)
             for capacity in capacities
         ]
         demand = self._routing.RegisterUnaryTransitVector(node_demands)
-        self._routing.AddDimensionWithVehicleCapacity(demand, 0, limits, True, name)
+        self._routing.AddDimensionWithVehicleCapacity(
+            demand, NO_LOAD_SLACK, limits, START_EMPTY, name
+        )
 
     def search(self, budget: TimeLimit | SolutionLimit, excluded: frozenset[int]) -> SearchResult:
         params = pywrapcp.DefaultRoutingSearchParameters()
@@ -218,11 +235,11 @@ class _Model:
             params.solution_limit = budget.solutions
         found = 0
 
-        def count() -> None:
+        def count_solution() -> None:
             nonlocal found
             found += 1
 
-        self._routing.AddAtSolutionCallback(count)
+        self._routing.AddAtSolutionCallback(count_solution)
         try:
             assignment = self._routing.SolveWithParameters(params)
         except Exception as error:
@@ -232,11 +249,12 @@ class _Model:
         if assignment is None:
             if self._routing.status() == routing_enums_pb2.RoutingSearchStatus.ROUTING_INVALID:
                 raise SearchFailedError(
-                    SearchFailure.SOLVER_FAILED, f"{NAME} found the model invalid"
+                    SearchFailure.SOLVER_FAILED,
+                    f"{NAME} found the model or its search parameters invalid",
                 )
             raise SearchFailedError(
                 SearchFailure.NO_SOLUTION_WITHIN_BUDGET,
-                f"{NAME} found no route plan that serves every order within its budget",
+                f"{NAME} found no solution that serves every order within its budget",
             )
         return SearchResult(
             Solution(routes=self._routes(assignment), dropped=excluded), SolutionLimit(found)
@@ -244,19 +262,19 @@ class _Model:
 
     def _routes(self, assignment: pywrapcp.Assignment) -> tuple[Route, ...]:
         routes: list[Route] = []
-        for k, v in enumerate(self._vehicles):
+        for model_vehicle, vehicle in enumerate(self._usable_vehicles):
             stops: list[int] = []
-            index = assignment.Value(self._routing.NextVar(self._routing.Start(k)))
+            index = assignment.Value(self._routing.NextVar(self._routing.Start(model_vehicle)))
             while not self._routing.IsEnd(index):
-                stops.append(self._orders[self._manager.IndexToNode(index)])
+                stops.append(self._routable_orders[self._manager.IndexToNode(index)])
                 index = assignment.Value(self._routing.NextVar(index))
             if stops:
                 routes.append(
                     Route(
-                        vehicle=v,
-                        driver=int(self._problem.vehicles.driver[v]),
-                        start=int(self._problem.vehicles.start_location[v]),
-                        end=int(self._problem.vehicles.end_location[v]),
+                        vehicle=vehicle,
+                        driver=int(self._problem.vehicles.driver[vehicle]),
+                        start=int(self._problem.vehicles.start_location[vehicle]),
+                        end=int(self._problem.vehicles.end_location[vehicle]),
                         stops=tuple(stops),
                     )
                 )
