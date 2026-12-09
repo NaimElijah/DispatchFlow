@@ -129,6 +129,7 @@ paths:
                       seed: 42
                       budget: { kind: TIME_LIMIT, seconds: 45 }
                       searchSeconds: 45.0
+                      reached: { kind: SOLUTION_LIMIT, solutions: 37 }
                 solvedWithADrop:
                   summary: The order is dropped, and the van's route has no stops. Illustrative values.
                   value:
@@ -159,6 +160,7 @@ paths:
                       seed: 42
                       budget: { kind: TIME_LIMIT, seconds: 45 }
                       searchSeconds: 45.0
+                      reached: { kind: SOLUTION_LIMIT, solutions: 37 }
                 rejected:
                   summary: The solver overloaded the van. Illustrative values.
                   value:
@@ -171,6 +173,7 @@ paths:
                       seed: 42
                       budget: { kind: TIME_LIMIT, seconds: 45 }
                       searchSeconds: 45.0
+                      reached: { kind: SOLUTION_LIMIT, solutions: 37 }
                 failed:
                   summary: The search found nothing within its budget.
                   value:
@@ -281,6 +284,7 @@ components:
           type: integer
           format: int32
           minimum: 0
+          maximum: 2147483647
           description: >
             The seed, so the solve can be replayed (ADR-005). 0 to 2,147,483,647: numpy refuses a
             negative seed, and OR-Tools' random_seed is int32.
@@ -307,7 +311,12 @@ components:
       required: [kind, seconds]
       properties:
         kind: { type: string, const: TIME_LIMIT }
-        seconds: { type: integer, format: int64, minimum: 1 }
+        seconds:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 60
+          description: The search's limit; at most 60 seconds (NFR-06).
     IterationLimit:
       type: object
       additionalProperties: false
@@ -358,8 +367,8 @@ components:
         orderIndexesRemovedByDispatcher:
           type: array
           description: >
-            Indices of the orders a dispatcher took off the routes (FR-146). This solve drops them
-            as REMOVED_BY_DISPATCHER; a later solve may serve them again (BR-95).
+            Indexes of the orders a dispatcher took off the routes (FR-146). The solve may serve
+            them again (BR-95, BR-60); one it leaves unserved is dropped as REMOVED_BY_DISPATCHER.
           uniqueItems: true
           items: { type: integer, minimum: 0 }
         travel:
@@ -417,7 +426,12 @@ components:
           type: array
           items: { $ref: '#/components/schemas/TravelBucket' }
         offPeakFactor: { type: number, exclusiveMinimum: 0 }
-        bufferFraction: { type: number, minimum: 0 }
+        bufferFraction:
+          type: number
+          minimum: 0
+          description: >
+            The safety margin as a fraction of the factored travel time, so 0.1 is 10% (FR-227).
+            The core holds a percent and converts it.
     TravelBucket:
       description: >
         A time-of-day factor. A bucket includes its start and excludes its end (FR-408); a leg takes
@@ -872,13 +886,13 @@ components:
       properties:
         solver: { type: string }
         version: { type: string }
-        seed: { type: integer, format: int32, minimum: 0 }
+        seed: { type: integer, format: int32, minimum: 0, maximum: 2147483647 }
         budget: { $ref: '#/components/schemas/BudgetUsed' }
         searchSeconds: { type: number }
         reached:
           description: >
             The iteration or solution count that replays the search. Present on solved and rejected
-            answers when the solver counts one, absent on a failed answer.
+            answers, absent on a failed answer.
           oneOf:
             - $ref: '#/components/schemas/IterationLimitUsed'
             - $ref: '#/components/schemas/SolutionLimitUsed'
