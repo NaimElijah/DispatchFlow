@@ -22,7 +22,6 @@ from dispatchflow_optimizer.application.ports import (
     UnsupportedBudgetError,
 )
 from dispatchflow_optimizer.domain.problem import Problem
-from dispatchflow_optimizer.domain.rules import LIMIT_TOLERANCE
 from dispatchflow_optimizer.domain.solution import Route, Solution
 from dispatchflow_optimizer.domain.travel_time import CEILING_SLACK
 
@@ -36,18 +35,15 @@ GRAMS_PER_KILOGRAM: Final = 1_000
 MILLILITRES_PER_LITRE: Final = 1_000
 
 DEMAND_SLACK: Final = CEILING_SLACK
-"""What a demand may sit above a whole gram or millilitre and still round down to it.
+"""How far a load may sit off a whole gram or millilitre and still round to it.
 
-It absorbs only the binary representation error of a decimal value, such as 0.1 + 0.2 kg, which
-is 300.00000000000006 g. It is far below `LIMIT_TOLERANCE`, so even a thousand demands rounded
-down never add up to a load the validator refuses.
+It absorbs only the binary representation error of a decimal value. A demand of 0.1 + 0.2 kg is
+300.00000000000006 g and rounds up to 300, not 301; a capacity of 1.001 kg is 1000.9999999999999 g
+and rounds down to 1,001, not 1,000. It is far below `LIMIT_TOLERANCE`, so even a thousand demands
+rounded down never add up to a load the validator refuses. A capacity gets no more than this: the
+validator's tolerance added before flooring could lift it to the next whole gram, and the search
+would then pack a load the validator refuses as BR-05.
 """
-
-CAPACITY_TOLERANCE_GRAMS: Final = LIMIT_TOLERANCE * GRAMS_PER_KILOGRAM
-"""The validator's tolerance on a weight capacity, in grams (ADR-098, NFR-168)."""
-
-CAPACITY_TOLERANCE_MILLILITRES: Final = LIMIT_TOLERANCE * MILLILITRES_PER_LITRE
-"""The validator's tolerance on a volume capacity, in millilitres (ADR-098, NFR-168)."""
 
 MILLISECONDS_PER_SECOND: Final = 1_000
 
@@ -154,25 +150,21 @@ class _Model:
             "Weight",
             [problem.orders.weight_kg[o] * GRAMS_PER_KILOGRAM for o in orders],
             [problem.vehicles.weight_capacity_kg[v] * GRAMS_PER_KILOGRAM for v in vehicles],
-            CAPACITY_TOLERANCE_GRAMS,
         )
         self._add_capacity(
             "Volume",
             [problem.orders.volume_l[o] * MILLILITRES_PER_LITRE for o in orders],
             [problem.vehicles.volume_capacity_l[v] * MILLILITRES_PER_LITRE for v in vehicles],
-            CAPACITY_TOLERANCE_MILLILITRES,
         )
 
-    def _add_capacity(
-        self, name: str, demands: list[float], capacities: list[float], tolerance: float
-    ) -> None:
+    def _add_capacity(self, name: str, demands: list[float], capacities: list[float]) -> None:
         rounded = [math.ceil(demand - DEMAND_SLACK) for demand in demands]
         # A start or end node carries nothing.
         node_demands = rounded + [0] * (2 * len(self._vehicles))
         total = sum(rounded)
         # +inf is no limit (FR-390): a capacity no load can reach.
         limits = [
-            total if math.isinf(capacity) else math.floor(capacity + tolerance)
+            total if math.isinf(capacity) else math.floor(capacity + DEMAND_SLACK)
             for capacity in capacities
         ]
         demand = self._routing.RegisterUnaryTransitVector(node_demands)

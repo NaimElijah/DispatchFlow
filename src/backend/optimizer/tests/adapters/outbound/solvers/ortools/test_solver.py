@@ -149,6 +149,23 @@ def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
         OrToolsSolver().solve(problem, start, BUDGET, SEED)
 
 
+def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_within_budget() -> (
+    None
+):
+    # 0.299999 kg is 299.999 g. Adding the validator's 1 mg tolerance before flooring made it
+    # 300 g, so OR-Tools packed 0.1 + 0.2 kg, which the validator then refused as BR-05.
+    day = DayBuilder()
+    day.vehicle(weight=0.299_999, volume=10)
+    day.order(100, weight=0.1)
+    day.order(200, weight=0.2)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
 def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_within_budget() -> (
     None
 ):
