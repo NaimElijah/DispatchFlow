@@ -234,14 +234,15 @@ source_modules = ["dispatchflow_optimizer"]
 forbidden_modules = ["pyvrp"]
 
 # ADR-001: OR-Tools types live only in its solver adapter. The contract covers the whole service,
-# so a package added later is covered too, and ignores the one import the adapter makes. With that
-# import ignored, the HTTP adapter's path to OR-Tools through the adapter is not a violation.
+# so a package added later is covered too, and ignores the imports of any module inside the
+# adapter, so a second one there needs no change. With those ignored, the HTTP adapter's path to
+# OR-Tools through the adapter is not a violation.
 [[tool.importlinter.contracts]]
 name = "Only the OR-Tools solver adapter imports OR-Tools"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer"]
 forbidden_modules = ["ortools"]
-ignore_imports = ["dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver -> ortools"]
+ignore_imports = ["dispatchflow_optimizer.adapters.outbound.solvers.ortools.** -> ortools"]
 
 [[tool.importlinter.contracts]]
 name = "The adapters sit on the application, which sits on the domain"
