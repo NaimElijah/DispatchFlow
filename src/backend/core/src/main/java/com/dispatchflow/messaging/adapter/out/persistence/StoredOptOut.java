@@ -4,6 +4,7 @@ import com.dispatchflow.messaging.domain.OptOutRecord;
 import com.dispatchflow.messaging.domain.OptOutRecord.Change;
 import com.dispatchflow.messaging.domain.PhoneHash;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.PersonalColumn;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -37,6 +38,7 @@ class StoredOptOut {
     private long appended;
 
     @Column(name = "phone_hash")
+    @PersonalColumn
     private PhoneHash phone;
 
     @Enumerated(EnumType.STRING)

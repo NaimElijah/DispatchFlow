@@ -139,17 +139,17 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed
   stored error or field needs a migration. For an error an import can raise, change the stored form
   `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
+  A personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`),
+  and its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
 - Build the optimizer adapter over plain synchronous HTTP, its client timeout the solve limit plus
   30 seconds, from configuration so a test sets it in milliseconds ([TS §6.5], ADR-051).
 - Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance
   or code marker cut with the word after it, by POST form, the key in `Authorization: Bearer`,
   logging neither; `real` mode sends only synthetic and public addresses until Q-42, NFR-148 and
   #342 allow (ADR-173).
-- Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field whose name is on its list, or ends
-  in a personal stem, but only as a backstop: it can't read a message's text. A new personal field
-  adds its name to the list, even where a stem already catches it, so the data inventory can be
-  checked against it name by name. Generic words such as `at`, `to` and `text` stay off the list,
-  so a field holding a personal value is named for what it holds.
+- Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
+  personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
+  the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.
 - Every logger that can quote a request or SQL is held at a level in `application.properties` that
   `DispatchFlowApplicationIT` reads back (ADR-170, ADR-171). Keep Boot's static-file mapping: an
   unknown `/api` path reaches the interceptor's 401 through it.

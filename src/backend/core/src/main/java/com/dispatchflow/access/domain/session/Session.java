@@ -8,6 +8,7 @@ import com.dispatchflow.access.domain.TokenHash;
 import com.dispatchflow.access.domain.account.UserAccount;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AggregateRoot;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.SessionId;
@@ -121,6 +122,7 @@ public class Session extends AggregateRoot implements PersonalData {
     @Column(name = "contacted_at")
     @OrderBy
     @OptimisticLock(excluded = true)
+    @PersonalColumn
     private Set<Instant> contactTimes = new HashSet<>();
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)

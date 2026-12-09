@@ -1,6 +1,6 @@
 # ADR-180: A test holds each enum's CHECK to its enum, and the shared lists stay copies
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-181
 - **Date:** 2026-12-09
 
 ## Context

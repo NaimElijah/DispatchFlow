@@ -1,7 +1,9 @@
 package com.dispatchflow.messaging.adapter.out.persistence;
 
 import com.dispatchflow.messaging.application.port.out.InboundReply;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PhoneNumber;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -22,9 +24,12 @@ class StoredReply {
     @Id
     private String providerId;
 
+    @PersonalColumn
     private PhoneNumber phone;
 
-    private String text;
+    @Column(name = "text")
+    @PersonalColumn
+    private String replyText;
 
     private Instant receivedAt;
 

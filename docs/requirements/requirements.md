@@ -1025,9 +1025,9 @@ protocol).
 | <a id="nfr-51"></a>NFR-51 | The licence of every dependency is compatible with the project's own licence ([ADR-017](../ADRs/ADR-017-proprietary-licence.md): proprietary licence). ([ADR-074]: dependency licence check) |  |  |
 | <a id="nfr-154"></a>NFR-154 | The notices that dependency licences require ship with the apps. |  |  |
 | <a id="nfr-72"></a>NFR-72 | A data inventory lists every kind of personal data DispatchFlow keeps: where it is stored, why, for how long ([NFR-31]: retention periods) and who can read it. [Q-42] (legal advice on personal data) Priority: Must. |  |  |
-| <a id="nfr-261"></a>NFR-261 | Every column that the schema marks as personal is listed in the data inventory ([NFR-72]: data inventory). Priority: Must. |  |  |
+| <a id="nfr-261"></a>NFR-261 | Every column that the schema marks as personal is listed in the data inventory ([NFR-72]: data inventory). Priority: Must. |  | `PersonalColumnsIT` (each column whose attribute carries `@PersonalColumn` is listed in `data-inventory.md`, and each listed column is marked) |
 | <a id="nfr-155"></a>NFR-155 | The data inventory is kept current with each release. Priority: Must. |  |  |
-| <a id="nfr-156"></a>NFR-156 | Everything the data inventory lists counts as personal data under [NFR-19] (no personal data in logs). Priority: Must. |  |  |
+| <a id="nfr-156"></a>NFR-156 | Everything the data inventory lists counts as personal data under [NFR-19] (no personal data in logs). Priority: Must. |  | `LogScrubberInventoryTest` (the name of each field the data inventory lists is on the log scrubber's list) |
 | <a id="nfr-73"></a>NFR-73 | The phone app asks only for the phone permissions it uses: location ([FR-31]: location reporting during a route) and camera ([FR-30]: proof of delivery) for an account holding the Driver role, and notifications ([FR-71]: route-change alerts). Priority: Should. |  |  |
 | <a id="nfr-157"></a>NFR-157 | The phone app asks for phone permissions after sign-in and, for a driver, before the route starts, never during a route in progress. Priority: Should. |  |  |
 | <a id="nfr-158"></a>NFR-158 | Both apps keep working, with that feature degraded, when a permission is refused, limited or revoked. Priority: Should. |  |  |

@@ -178,6 +178,8 @@ Every table is one of four kinds, and its kind decides its key.
 - **State no entity maps.** `reporting.baseline.outcome` is a column its default writes and the key
   `baseline_settles_its_plan` reads, and `messaging.counted_answer` is a table only native SQL
   writes and reads ([ADR-128][ADR-128], decision 2). Neither holds personal data.
+  `PersonalColumnsIT` fails on a column of a module schema that no entity maps and this list
+  doesn't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
   `ddl-auto=validate` and `just core-schema-draft` don't see them or the two dates above, so a
   migration drafted from the mapping must keep them.
 
@@ -864,3 +866,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-178]: ../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md
 [ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md
 [ADR-180]: ../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md
+[ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md

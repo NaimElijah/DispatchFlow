@@ -1,13 +1,21 @@
 package com.dispatchflow.architecture;
 
+import com.dispatchflow.shared.PersonalColumn;
+import com.dispatchflow.shared.PersonalData;
 import jakarta.persistence.EntityManagerFactory;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.CollectionPart;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
+import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -35,6 +43,16 @@ final class MappedColumns {
 
     private MappedColumns() {}
 
+    /** What a column holds for the attribute that maps it. */
+    enum Role {
+        /** The attribute's value, or part of it, or an element's. */
+        VALUE,
+        /** The key that ties a collection's row to its owner. */
+        OWNER,
+        /** A collection's order column or map key. */
+        INDEX
+    }
+
     /**
      * One column a mapping reads or writes.
      *
@@ -45,8 +63,24 @@ final class MappedColumns {
      * @param path where the mapping holds it: the entity's simple name, then each attribute down to
      *     the column, with {@value #OWNER_COLUMN_SUFFIX} or {@value #INDEX_COLUMN_SUFFIX} after a
      *     collection's own columns, such as {@code Driver.weeklyShifts[index]}
+     * @param fields the Java field of each attribute along the path, outermost first, where the class
+     *     declares one
+     * @param role whether the column holds a value or a collection's own key or order
+     * @param holdsPartOfAPersonalValue whether its value is a {@link PersonalData} value, or one part
+     *     of such a value stored over several columns, such as a {@code GeoPoint}'s latitude
      */
-    record MappedColumn(String table, String column, Class<?> javaType, String path) {
+    record MappedColumn(
+            String table,
+            String column,
+            Class<?> javaType,
+            String path,
+            List<Field> fields,
+            Role role,
+            boolean holdsPartOfAPersonalValue) {
+
+        MappedColumn {
+            fields = List.copyOf(fields);
+        }
 
         /**
          * Whether the column stores an enum, by its constant's name.
@@ -65,6 +99,17 @@ final class MappedColumns {
         String tableAndColumn() {
             return table + "." + column;
         }
+
+        /**
+         * Whether a field along its path carries {@link PersonalColumn}. A mark on a collection covers
+         * its elements' columns only, so a collection's own key and order columns are never marked.
+         *
+         * @return true when the column holds a value and an attribute on its path is marked
+         */
+        boolean isMarkedPersonal() {
+            return role == Role.VALUE
+                    && fields.stream().anyMatch(field -> field.isAnnotationPresent(PersonalColumn.class));
+        }
     }
 
     /**
@@ -78,27 +123,79 @@ final class MappedColumns {
     static List<MappedColumn> of(EntityManagerFactory factory) {
         List<MappedColumn> columns = new ArrayList<>();
         factory.unwrap(SessionFactoryImplementor.class).getMappingMetamodel().forEachEntityDescriptor(entity -> {
-            String entityName = entity.getMappedJavaType().getJavaTypeClass().getSimpleName();
-            addColumnsOf(
-                    entity.getIdentifierMapping(),
-                    entityName + "." + entity.getIdentifierMapping().getPartName(),
-                    columns);
-            entity.forEachAttributeMapping(
-                    attribute -> addColumnsOf(attribute, entityName + "." + attribute.getAttributeName(), columns));
+            Class<?> entityClass = entity.getMappedJavaType().getJavaTypeClass();
+            Place root = new Place(entityClass.getSimpleName(), List.of(), Role.VALUE, false);
+            EntityIdentifierMapping identifier = entity.getIdentifierMapping();
+            // A composite key of several @Id fields has no one attribute, only its part's name.
+            String identifierName = Objects.requireNonNullElse(identifier.getAttributeName(), identifier.getPartName());
+            addColumnsOf(identifier, root.into(entityClass, identifierName), columns);
+            entity.forEachAttributeMapping(attribute ->
+                    addColumnsOf(attribute, root.into(entityClass, attribute.getAttributeName()), columns));
         });
         return List.copyOf(columns);
     }
 
-    private static void addColumnsOf(ModelPart part, String path, List<MappedColumn> columns) {
-        switch (part) {
-            case PluralAttributeMapping collection -> addColumnsOfCollection(collection, path, columns);
-            case EmbeddableValuedModelPart embedded ->
-                embedded.getEmbeddableTypeDescriptor()
-                        .forEachAttributeMapping(attribute ->
-                                addColumnsOf(attribute, path + "." + attribute.getAttributeName(), columns));
-            case BasicValuedModelPart basic -> addColumn(basic, path, columns);
-            default -> throw unknownPartError(part, path);
+    /** Where the walk stands: the path so far, the fields along it, and what its columns hold. */
+    private record Place(String path, List<Field> fields, Role role, boolean insideAPersonalValue) {
+
+        Place into(Class<?> declaringType, String attributeName) {
+            List<Field> deeper = Stream.concat(fields.stream(), fieldOf(declaringType, attributeName).stream())
+                    .toList();
+            return new Place(path + "." + attributeName, deeper, role, insideAPersonalValue);
         }
+
+        Place asCollectionsOwnColumn(Role collectionColumn, String suffix) {
+            return new Place(path + suffix, fields, collectionColumn, insideAPersonalValue);
+        }
+
+        Place markedInsideAPersonalValue() {
+            return new Place(path, fields, role, true);
+        }
+    }
+
+    private static void addColumnsOf(ModelPart part, Place place, List<MappedColumn> columns) {
+        switch (part) {
+            case PluralAttributeMapping collection -> addColumnsOfCollection(collection, place, columns);
+            case EmbeddableValuedModelPart embedded -> addColumnsOfEmbedded(embedded, place, columns);
+            case BasicValuedModelPart basic -> addColumn(basic, place, columns);
+            default -> throw unknownPartError(part, place.path());
+        }
+    }
+
+    private static void addColumnsOfEmbedded(
+            EmbeddableValuedModelPart embedded, Place place, List<MappedColumn> columns) {
+        EmbeddableMappingType type = embedded.getEmbeddableTypeDescriptor();
+        Class<?> javaType = type.getMappedJavaType().getJavaTypeClass();
+        Place inside = isOnePersonalValueOverColumns(type) ? place.markedInsideAPersonalValue() : place;
+        type.forEachAttributeMapping(
+                attribute -> addColumnsOf(attribute, inside.into(javaType, attribute.getAttributeName()), columns));
+    }
+
+    /**
+     * Whether an embedded value is one personal value stored over several columns, as a {@code
+     * GeoPoint} is over its latitude and longitude: it implements {@link PersonalData}, and none of
+     * its parts does. A row that implements it because some of its parts are personal values, as an
+     * import's preview row does, is not one value: each of its columns is judged on its own.
+     */
+    private static boolean isOnePersonalValueOverColumns(EmbeddableMappingType type) {
+        if (!PersonalData.class.isAssignableFrom(type.getMappedJavaType().getJavaTypeClass())) {
+            return false;
+        }
+        List<Boolean> partsArePersonalValues = new ArrayList<>();
+        type.forEachAttributeMapping(attribute -> partsArePersonalValues.add(isOfAPersonalValueType(attribute)));
+        return !partsArePersonalValues.contains(true);
+    }
+
+    private static boolean isOfAPersonalValueType(ModelPart part) {
+        Class<?> javaType = switch (part) {
+            case PluralAttributeMapping collection ->
+                collection.getElementDescriptor().getExpressibleJavaType().getJavaTypeClass();
+            case EmbeddableValuedModelPart embedded ->
+                embedded.getEmbeddableTypeDescriptor().getMappedJavaType().getJavaTypeClass();
+            case BasicValuedModelPart basic -> javaTypeOf(basic);
+            default -> throw unknownPartError(part, part.getPartName());
+        };
+        return PersonalData.class.isAssignableFrom(javaType);
     }
 
     /**
@@ -106,30 +203,56 @@ final class MappedColumns {
      * An entity's elements, those of a one-to-many, are skipped: the entity is listed on its own.
      */
     private static void addColumnsOfCollection(
-            PluralAttributeMapping collection, String path, List<MappedColumn> columns) {
-        collection
-                .getKeyDescriptor()
-                .visitKeySelectables((index, key) -> addColumn(key, path + OWNER_COLUMN_SUFFIX, columns));
+            PluralAttributeMapping collection, Place place, List<MappedColumn> columns) {
+        Place owner = place.asCollectionsOwnColumn(Role.OWNER, OWNER_COLUMN_SUFFIX);
+        collection.getKeyDescriptor().visitKeySelectables((index, key) -> addColumn(key, owner, columns));
         CollectionPart index = collection.getIndexDescriptor();
+        if (index != null && isOfAPersonalValueType(index)) {
+            // A mark on the map covers its values, never its key, so a personal key could be neither
+            // marked nor listed.
+            throw new IllegalStateException(place.path() + " is a map keyed by a personal value: teach"
+                    + " MappedColumns to mark its key column before mapping one");
+        }
         if (index != null) {
-            addColumnsOf(index, path + INDEX_COLUMN_SUFFIX, columns);
+            addColumnsOf(index, place.asCollectionsOwnColumn(Role.INDEX, INDEX_COLUMN_SUFFIX), columns);
         }
         CollectionPart element = collection.getElementDescriptor();
         if (!(element instanceof EntityValuedModelPart)) {
-            addColumnsOf(element, path, columns);
+            addColumnsOf(element, place, columns);
         }
     }
 
     /** Adds the column a selectable reads, unless it is a formula, which reads none of its own. */
-    private static void addColumn(SelectableMapping selectable, String path, List<MappedColumn> columns) {
+    private static void addColumn(SelectableMapping selectable, Place place, List<MappedColumn> columns) {
         if (selectable.isFormula()) {
             return;
         }
+        Class<?> javaType = javaTypeOf(selectable);
         columns.add(new MappedColumn(
                 unquoted(selectable.getContainingTableExpression()),
                 unquoted(selectable.getSelectionExpression()),
-                selectable.getJdbcMapping().getJavaTypeDescriptor().getJavaTypeClass(),
-                path));
+                javaType,
+                place.path(),
+                place.fields(),
+                place.role(),
+                place.role() == Role.VALUE
+                        && (place.insideAPersonalValue() || PersonalData.class.isAssignableFrom(javaType))));
+    }
+
+    private static Class<?> javaTypeOf(SelectableMapping selectable) {
+        return selectable.getJdbcMapping().getJavaTypeDescriptor().getJavaTypeClass();
+    }
+
+    /** The field a class or one of its superclasses declares for an attribute, if any does. */
+    private static Optional<Field> fieldOf(Class<?> declaringType, String attributeName) {
+        for (Class<?> type = declaringType; type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getName().equals(attributeName)) {
+                    return Optional.of(field);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /** PostgreSQL folds an unquoted name to lower case, and the catalog prints it that way. */
