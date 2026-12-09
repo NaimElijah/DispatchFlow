@@ -195,14 +195,14 @@ route included.
 | FR-09 | A dispatcher can enter an order through a form: customer, date, time window (defaulting to the customer's), weight and volume demand, service duration and priority (1 to 5). | Must |  |  |
 | FR-10 | A dispatcher can import a day's orders from a CSV file. ([ADR-086]: CSV order import) | Must |  |  |
 | FR-203 | The order import validates every row and reports every rejected row with its reason. | Must |  |  |
-| FR-412 | A rejected import row is named by its row number as a spreadsheet shows it: the header is row 1 and the first data row is row 2. | Must |  |  |
-| FR-415 | An import row whose every cell is empty or only spaces is not a data row: it is skipped after numbering, never listed or kept, and not counted toward [NFR-287] (import row limit). | Must |  |  |
+| FR-412 | A rejected import row is named by its row number as a spreadsheet shows it: the header is row 1 and the first data row is row 2. | Must |  | `OrderFileReaderTest` (the reader numbers data rows from 2 and an empty row keeps the next row's number; the rejected-row listing is #183 and #213) |
+| FR-415 | An import row whose every cell is empty or only spaces is not a data row: it is skipped after numbering, never listed or kept, and not counted toward [NFR-287] (import row limit). | Must |  | `OrderFileReaderTest` (an empty, spaces-only or commas-only row is skipped and keeps its place, and is not counted toward the limit) |
 | FR-204 | Confirming an order import creates the orders of every row that passes its checks at that moment; every other row is left out and listed with its reasons. | Must |  | `ImportBatchTest` (a file whose valid rows import and whose other rows are rejected with every reason) |
 | FR-413 | Confirming an import in which every row is rejected is refused with every row's reasons and changes nothing: the preview stays until it is discarded or expires. | Must |  | `ImportBatchTest` (a confirmation with no valid row refused with `NothingToImport`) |
 | FR-414 | A confirmed import keeps each rejected row's number and reasons for as long as the import exists. ([ADR-172]: valid rows imported, rejected rows kept) | Must |  | `ImportBatchTest`, `ImportBatchPersistenceIT` (a confirmed import keeps its rejected rows), `DatabaseRolesIT` (the core may not change or delete a kept rejected row) |
 | FR-417 | A kept rejected row holds no cell's text, and its reasons hold only codes, numbers, dates, times and matching customers' IDs, never a value that [NFR-19] (no personal data in logs) counts as personal. | Must |  | `DomainShapeRules` (an error's fields hold no text or personal value), `RowErrorsConverterTest` (the stored form of every error an import can keep) |
 | FR-205 | Rows of the order import name their customer by address. | Must |  |  |
-| FR-309 | An order file has fixed, named columns, which the template of [FR-84] (import template files) shows where it is built. | Must |  |  |
+| FR-309 | An order file has fixed, named columns, which the template of [FR-84] (import template files) shows where it is built. | Must |  | `OrderFileReaderTest` (the reader refuses an unknown, repeated or missing column and a file with no header line; the template is FR-84) |
 | FR-11 | A dispatcher can add orders to a day whose plan is already published; they enter the routes through re-optimization. | Must |  |  |
 | FR-57 | A dispatcher can change an order's time window, leave-at-door mark ([FR-364]: mark an order to leave at the door), demand, service duration, priority or date until its current stop is marked *arrived* or has an outcome ([BR-92]: no order change after arrival). | Must |  |  |
 | FR-206 | On a published plan, a change to an order reaches routes through re-optimization, except a date change ([FR-315]: date change on a published plan). | Must |  |  |
@@ -221,12 +221,12 @@ route included.
 | FR-311 | A row matching no customer creates one from the row's name and phone, flagged for a pin check; a row without them is rejected. | Must |  |  |
 | FR-312 | A row matching several customers is rejected and lists them. | Must |  |  |
 | FR-61 | The import reads Hebrew text in UTF-8, with or without a byte order mark, and in Windows-1255. | Must |  |  |
-| FR-209 | An import file whose bytes are not valid in its encoding is rejected with that reason. | Must |  |  |
+| FR-209 | An import file whose bytes are not valid in its encoding is rejected with that reason. | Must |  | `OrderFileReaderTest` (the reader rejects bytes that are not strict UTF-8; Windows-1255 and its confirmation arrive in M7) |
 | FR-313 | A file with a UTF-8 byte order mark or valid UTF-8 is read as UTF-8; any other file is read as Windows-1255, and the dispatcher confirms a preview first. | Must |  |  |
 | FR-399 | An import preview expires once 1 hour has passed since it was made, and the next hourly sweep deletes its rows; a discarded preview's rows are deleted at once. | Must |  |  |
-| FR-314 | A file with a UTF-16 byte order mark or NUL bytes is refused with that reason. | Must |  |  |
-| FR-416 | A CSV import file with a quote mark left open, or not doubled inside a quoted cell, is refused at upload, naming the row where the quote breaks. | Must |  |  |
-| FR-418 | A CSV import file with a line break inside a cell is refused at upload, naming the row. | Must |  |  |
+| FR-314 | A file with a UTF-16 byte order mark or NUL bytes is refused with that reason. | Must |  | `OrderFileReaderTest` (a UTF-16 byte order mark, big- or little-endian, or a NUL byte is refused) |
+| FR-416 | A CSV import file with a quote mark left open, or not doubled inside a quoted cell, is refused at upload, naming the row where the quote breaks. | Must |  | `OrderFileReaderTest` (the reader refuses it, naming the row; the upload response is #213) |
+| FR-418 | A CSV import file with a line break inside a cell is refused at upload, naming the row. | Must |  | `OrderFileReaderTest` (the reader refuses it, naming the row; the upload response is #213) |
 | FR-364 | A dispatcher can mark an order "may be left at the door" on the order form and in a yes-or-no column (yes, no, כן, לא) of the order import ([FR-309]: fixed import columns), where a blank means no. | Must |  |  |
 | FR-62 | A dispatcher can copy a previous date's orders to a new date and change them before solving. | Should |  |  |
 | FR-83 | A dispatcher can import customers in bulk from a CSV file. | Should |  |  |
@@ -782,7 +782,7 @@ Rules are grouped by subject.
 | <a id="nfr-36"></a>NFR-36 | Passwords are stored only as salted hashes from a function built for passwords, never in a form that can be read back. ([ADR-069]: sign-in and transport security) |  |  |
 | <a id="nfr-95"></a>NFR-95 | Passwords have at least 8 characters, with no composition rules, and the 3,000 most common passwords of at least 8 characters are refused. |  |  |
 | <a id="nfr-37"></a>NFR-37 | Uploads are limited, and one over a limit is refused with the reason: CSV and Excel files to 5 MB, and delivery photos and signatures, in JPEG or PNG, to 5 MB. |  |  |
-| <a id="nfr-287"></a>NFR-287 | An import file holds at most 1,000 data rows; a longer one is refused at upload with the reason, naming the limit, as [NFR-37] (upload size limits) refuses a file over its size. |  |  |
+| <a id="nfr-287"></a>NFR-287 | An import file holds at most 1,000 data rows; a longer one is refused at upload with the reason, naming the limit, as [NFR-37] (upload size limits) refuses a file over its size. |  | `OrderFileReaderTest` (the reader refuses a file over 1,000 data rows, naming the limit; the upload response is #213) |
 | <a id="nfr-96"></a>NFR-96 | An uploaded compressed file over 50 MB unpacked is refused with the reason. |  |  |
 | <a id="nfr-97"></a>NFR-97 | An uploaded workbook's external references are never followed. |  |  |
 | <a id="nfr-38"></a>NFR-38 | Proof-of-delivery files are served only to signed-in users whose roles permit it (the [permission matrix](#company-users-and-roles)). |  |  |

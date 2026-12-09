@@ -344,6 +344,8 @@ src/backend/core/
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, and V0_2, app's grants on them (migration
                                    versions V0_* are reserved for tests)
+    import/                        table-a1.csv, the ARD's Table A.1 as a file, which
+                                   OrderFileReaderTest reads (#141)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -391,12 +393,16 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 49 of them are still
-empty, 47 in the eight modules and 2 beside the kernel. The adapter classes beyond the persistence
+in the package and which ports it implements, and it carries `@NullMarked`. 53 of them are still
+empty, 51 in the eight modules and 2 beside the kernel — every package under a module's or the
+kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
+generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
-`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, and Access's: `in/job`'s
-`SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`.
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, Access's: `in/job`'s
+`SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
+and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
+file reader (the operations' controllers wait for #213).
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
