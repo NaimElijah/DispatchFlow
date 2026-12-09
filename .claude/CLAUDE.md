@@ -65,8 +65,8 @@ The finish skill runs no agent review: if you want one, run it before you type t
 
 The root `justfile` is the only entry point; CI runs the same recipes. `just` lists them.
 
-- `just setup`: install every component's dependencies.
-- `just check`: everything CI checks. Run it before every push.
+- `mise install`, then `just setup`: the pinned tools, the git hooks and each component's packages.
+- `just check`: everything CI checks but a pull request's title. Run it before every push.
 - `just format`: reformat every component.
 - `just <component>-check`: one component's checks (`core`, `optimizer`, `research`, `web`,
   `mobile`, `contracts`, `infra`).
@@ -143,8 +143,8 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - `main` is production. `dev` is development: branch off it for new work, and open every pull
   request back into it. `dev` reaches `main` through a merge commit, never a squash.
 - Branch names: `type/short-kebab-description`, for example `feat/order-csv-import`.
-- Conventional Commits: `type(scope): imperative subject`, under 72 characters. The body
-  explains why and references the issue or ADR.
+- Conventional Commits: `type(scope): imperative subject`, under 72 characters (commitlint).
+  The body explains why and references the issue or ADR.
 - A pull request is squash-merged, so its title is the commit: write it as a Conventional
   Commit. Fill in the template, and link the issue with `Closes #N`.
 - One logical change per commit. Never mix a refactor with a behaviour change, or formatting

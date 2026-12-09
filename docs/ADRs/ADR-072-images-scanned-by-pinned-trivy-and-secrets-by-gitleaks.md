@@ -1,6 +1,6 @@
 # ADR-072: A pinned Trivy scans images and Terraform, and Gitleaks scans the full history for secrets
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-182
 - **Date:** 2026-11-14
 
 ## Context

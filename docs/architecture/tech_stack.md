@@ -141,9 +141,10 @@ screens and documents use the same words.
 `src/research` already exists (NFR-50).
 
 ```text
-.editorconfig  .gitattributes  mise.toml  justfile  lefthook.yml  renovate.json
+.editorconfig  .gitattributes  mise.toml  mise.lock  justfile  lefthook.yml  .gitleaks.toml
+renovate.json
 .github/
-  workflows/                      CI pipelines
+  workflows/                      CI pipelines: ci.yml, pr-title.yml, toolchain.yml
   CODEOWNERS  pull_request_template.md  ISSUE_TEMPLATE/
 contracts/
   client-api/v1/openapi.yaml      OpenAPI: web and phone apps ↔ core (ADR-006)
@@ -191,7 +192,8 @@ src/
         adapters/inbound/http/
         adapters/outbound/solvers/{ortools,alns,nearest_neighbour}/
   frontend/                       the pnpm workspace's root: package.json, pnpm-workspace.yaml,
-                                  pnpm-lock.yaml; .prettierrc.json, Prettier's one file (ADR-141)
+                                  pnpm-lock.yaml; .prettierrc.json, Prettier's one file (ADR-141);
+                                  commitlint.config.mjs (ADR-182)
     web/                          React web app; src/features/<context>
     mobile/                       Expo phone app (from Semester B); src/features/<context>
     packages/                     api-client, schemas, i18n, map-style, formatters, eslint-config, tsconfig
@@ -219,9 +221,9 @@ atomic contract changes, and four copies of CI.
 
 | Concern | Choice | Status | Why | Over |
 |---|---|---|---|---|
-| Tool versions | **mise** (`mise.toml` pins JDK, Node.js, Python, uv, pnpm, just, Terraform) | Decided ([ADR-038](../ADRs/ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md)) · Alpha | One file gives four laptops and CI the same versions of three language toolchains, on Windows and macOS | **asdf:** no native Windows support. **SDKMAN + nvm + pyenv:** three tools, three configuration files, and pyenv isn't native on Windows. **Dev containers:** heavy on Windows laptops, and weaker in IntelliJ |
+| Tool versions | **mise** (`mise.toml` pins JDK, Node.js, Python, uv, pnpm, just, lefthook, Gitleaks, and Terraform once `infra/terraform/` exists; `mise.lock` holds each download's checksum) | Decided ([ADR-038](../ADRs/ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md), [ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) · Alpha | One file gives four laptops and CI the same versions of three language toolchains, on Windows and macOS | **asdf:** no native Windows support. **SDKMAN + nvm + pyenv:** three tools, three configuration files, and pyenv isn't native on Windows. **Dev containers:** heavy on Windows laptops, and weaker in IntelliJ |
 | Task runner | **just** (`just dev`, `just test`, `just e2e`, `just demo`, `just study`) | Decided ([ADR-009](../ADRs/ADR-009-just-as-the-single-entry-point.md)) · Alpha | One command per task, the same on every OS | **make:** not native on Windows, with tab-sensitive syntax. **npm scripts:** tie Java and Python tasks to Node. **Taskfile:** fine, but YAML for what is a list of shell lines |
-| Git hooks | **lefthook**: format and lint staged files, check commit messages | Decided · Alpha | One small binary that runs hooks for Java, Python and TypeScript alike | **husky:** Node-centred. **pre-commit:** Python-centred, and slower, because it builds its own environment per hook |
+| Git hooks | **lefthook**: scan staged files for secrets, format them (staging the fix) and lint them, check commit messages | Decided ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) · Alpha | One small binary that runs hooks for Java, Python and TypeScript alike | **husky:** Node-centred. **pre-commit:** Python-centred, and slower, because it builds its own environment per hook |
 | Editor settings | **EditorConfig**; `.gitattributes` fixes line endings (LF) | Decided · Alpha | Mixed Windows and macOS laptops (NFR-208): line endings break shell scripts and diffs first | — |
 | Containers on laptops | **Docker Desktop** (Windows, macOS) or Docker Engine (Linux) with Compose v2 | Decided (NFR-16, NFR-208) | Testcontainers, `compose.dev.yaml` and the production Compose file all assume Docker | **Podman:** works, but each of those three needs extra setup on Windows |
 | Local services | `compose.dev.yaml`: PostgreSQL, the `migrate` step, the core, the optimizer, the `tiles` service (Caddy, serving what `just data` builds) and the web app's dev server, then OSRM on a small extract, Mailpit and WireMock for SMS and the geocoder. **Compose Watch** copies an edit into the web app's and the optimizer's containers, which reload it; the IDE runs the core through `just core-run`'s `TestDispatchFlowApplication` | Decided ([ADR-042](../ADRs/ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md), [ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md)) · Alpha | The whole stack on a laptop, with no outside network (NFR-175), except that the Alpha demo reaches the real Esri geocoder ([14](#14-environments)) | **Starting containers by hand:** someone always forgets one. **Testcontainers for the whole stack at development time:** good too, but the Compose file is already shared with production; the core alone keeps it for `just core-run`. **Spring Boot's Docker Compose support:** it would connect the core as the database's superuser ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md)) |
@@ -230,7 +232,7 @@ atomic contract changes, and four copies of CI.
 | Database client | **DBeaver**, or IntelliJ's database tools | Decided · Alpha | Free, works with every OS | — |
 | Contract-first mocks | **MSW** in the web app and tests; **Prism** serves a mock of `client-api` | Optional · Alpha | Front-end work can start before an endpoint exists | — |
 | Source control | **Git** on **GitHub**: private repository, protected `main` and `dev`, required reviews and checks, `CODEOWNERS` per area | Decided · Alpha | The code is proprietary (ADR-017); GitHub Projects holds the Gantt chart the course asks for | **GitLab:** equally capable; the team is already on GitHub |
-| Branching | Short-lived branches off `dev`, squash-merged into `dev`; `dev` reaches `main` by merge commit; **Conventional Commits** (checked by commitlint in lefthook and CI) | Decided · Alpha | Small merges keep four people out of each other's way; history stays readable, and release notes can be generated | **GitFlow:** long-lived branches and painful merges for a four-person team |
+| Branching | Short-lived branches off `dev`, squash-merged into `dev`; `dev` reaches `main` by merge commit; **Conventional Commits** (checked by commitlint: each commit in lefthook, each pull request's title in CI, [ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) | Decided · Alpha | Small merges keep four people out of each other's way; history stays readable, and release notes can be generated | **GitFlow:** long-lived branches and painful merges for a four-person team |
 | Releases | Semantic versions with Git tags. Phone app versions follow NFR-44 (the previous version stays supported) | Decided · B | — | — |
 | Planning and tracking | **GitHub Projects**: backlog, iteration board, and the roadmap view as the living Gantt chart (exported to draw.io for presentations) | Decided · Alpha | Issues, pull requests and the plan in one place | **Jira or Trello:** another tool, and no link to pull requests without setup |
 | Dependency updates | **Renovate**, as Mend's hosted Renovate app, grouped weekly, with its pull requests against `dev` and a minimum release age of 3 days; it also updates pinned action SHAs, image digests (from January) and `mise.toml` | Decided ([ADR-046](../ADRs/ADR-046-renovate-replaces-dependabot-and-targets-dev.md)) · Jan | One configuration covers Maven, uv, pnpm, Compose images, GitHub Actions and mise, and it can turn tags into pinned digests and SHAs by itself | **Dependabot:** updates Compose images since 2025 and keeps existing pins current, but doesn't update `mise.toml` or convert tags into pinned digests and SHAs |
@@ -507,7 +509,7 @@ solver stays a pure function (NFR-13). Recorded in [ADR-051](../ADRs/ADR-051-one
 | Help and guides | Markdown guides shown in the app with **react-markdown** (NFR-79) | Decided · B | Guides live with the code | — |
 | Printing | Print stylesheet; the browser handles Hebrew right to left (FR-72) | Decided · B | No PDF engine needed | **Server-side PDF:** Hebrew shaping and fonts to get right |
 | Errors | The **Sentry** browser SDK, pointed at **GlitchTip** on the VM, personal data off; `beforeSend` and `beforeBreadcrumb` scrub URL fragments and query strings; source maps upload from CI to GlitchTip, checked against GlitchTip's version at Pilot (NFR-74, NFR-163) | Decided ([ADR-079](../ADRs/ADR-079-client-errors-and-crashes-go-to-self-hosted-glitchtip.md)) · Pilot | Reports stay in Israel, so NFR-209 needs no exception, and GlitchTip speaks the Sentry SDK's protocol | **Hosted Sentry:** reports leave Israel and need an NFR-209 exception |
-| Lint and format | **ESLint** (typescript-eslint, react-hooks, jsx-a11y), **Prettier** (NFR-46) | Decided · Alpha | Type-aware rules and the accessibility rule set are the reasons to lint | **Biome:** much faster, and since version 2 it has type-aware rules of its own, but they cover a subset of typescript-eslint's, and its type inference is its own reimplementation rather than the TypeScript compiler. Revisit when its type-aware rules mature |
+| Lint and format | **ESLint** (typescript-eslint, react-hooks, jsx-a11y through its eslint-community fork `eslint-plugin-jsx-a11y-x`, [ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)), **Prettier** (NFR-46) | Decided · Alpha | Type-aware rules and the accessibility rule set are the reasons to lint | **Biome:** much faster, and since version 2 it has type-aware rules of its own, but they cover a subset of typescript-eslint's, and its type inference is its own reimplementation rather than the TypeScript compiler. Revisit when its type-aware rules mature |
 | Unit and component tests | **Vitest**, **React Testing Library** with **user-event** for keyboard paths, **MSW** ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)) | Decided · Alpha | Same config as Vite | **Jest:** a second transform pipeline next to Vite |
 | Bundle size | A bundle visualizer (rollup-plugin-visualizer; check it with Vite 8 in M0) (NFR-58) | Decided · Jan | Finds what makes the first load slow | — |
 
@@ -804,7 +806,9 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | structlog, pydantic-settings | 26.1.x, 2.16.x | Both released at least three days before adoption ([ADR-046](../ADRs/ADR-046-renovate-replaces-dependabot-and-targets-dev.md)); pydantic-settings brings python-dotenv, and no settings class reads a `.env` file |
 | pandas | 3.1.x | Copy-on-write and the string dtype are the defaults since 3.0 |
 | OSRM | 26.x (26.7 latest) | |
-| Node.js | Current LTS, pinned in `mise.toml` | |
+| Node.js | 26.14.0, pinned in `mise.toml` | The LTS line ("Lithium" in nodejs.org's release index, read on 9 December 2026). The lockfiles' `engines` accept it: expo 58.0.26 `^22.13.0 \|\| ^24.3.0 \|\| ^26.0.0 \|\| >=27.0.0`, vite 8.3.8 `^20.19.0 \|\| >=22.12.0` ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
+| mise, `jdx/mise-action`, lefthook, Gitleaks | 2026.12.x (CI pins 2026.12.3), 5.5.0, 2.3.1, 8.30.1; MIT each | Read from GitHub on 9 December 2026, each release at least three days old. mise, led by jdx, released six times from 1 to 7 December, and lefthook, from Evil Martians, four times from 26 November to 7 December. Gitleaks is feature-complete and gets security fixes only; its author's successor, Betterleaks, is weighed again once its version 2 is stable (ADR-182) |
+| commitlint (`@commitlint/cli`, `@commitlint/config-conventional`), `eslint-plugin-jsx-a11y-x` | 21.3.0, 21.3.0, 0.2.1; MIT each | Read from npm on 9 December 2026. commitlint has four maintainers and publishes without provenance, so the lockfile's integrity is its only pin. The fork accepts ESLint 9 and 10, where the original plugin stops at 9; it is young (five 0.x releases, one npm maintainer) and publishes with provenance from eslint-community |
 | pnpm | 12.23.0, released 22 November 2026; MIT | Read from npm on 25 November 2026. Pinned exactly by `packageManager` in `src/frontend/package.json`; a native executable that the npm package `pnpm` fetches. It writes `pnpm-lock.yaml` as two YAML documents, which GitHub's dependency graph doesn't read, so `just audit` (OSV-Scanner 2.7, which reads both) is the web workspace's only vulnerability check |
 | TypeScript | 6.0.x | typescript-eslint supports TypeScript below 6.1 |
 | React | 19.3.x | |
@@ -834,7 +838,7 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 
 ## 22. Open decisions
 
-Four decisions are open. Every other row of this file is decided, and its reasoning is in its ADR. Some details are deferred to M0: ADR-038's Node major; ADR-039's ESLint and Renovate pins.
+Four decisions are open. Every other row of this file is decided, and its reasoning is in its ADR.
 
 | Decision | Proposed answer | Refs |
 |---|---|---|

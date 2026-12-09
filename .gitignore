@@ -1,6 +1,10 @@
 # Local agent state — .claude/ itself stays tracked
 .claude/settings.local.json
 
+# A developer's own mise and lefthook settings, over mise.toml's pins and lefthook.yml (ADR-182)
+mise.local.toml
+lefthook-local.*
+
 # Secrets — commit .env.example with keys and no values
 .env
 .env.*

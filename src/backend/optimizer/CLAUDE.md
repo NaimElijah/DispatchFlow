@@ -87,8 +87,8 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   `pyproject.toml`, run `uv lock` in `src/research` too, or `just research-check` fails on the
   stale lockfile.
 - The HTTP tests use `httpx2`, not `httpx`, for Starlette's test client.
-- The Dockerfile's `uv` image moves with `UV_VERSION` in `.github/workflows/ci.yml` and the
-  `uv-build` ignore in `.github/dependabot.yml`: Dependabot sees neither pin.
+- The Dockerfile's `uv` image moves with `uv` in the root `mise.toml` and the `uv-build` ignore in
+  `.github/dependabot.yml`: Dependabot sees neither pin, and `just infra-check` holds the first.
 
 ## Tests
 

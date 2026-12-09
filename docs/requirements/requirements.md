@@ -811,9 +811,9 @@ Rules are grouped by subject.
 | <a id="nfr-206"></a>NFR-206 | Only the production deployment holds the SMS provider's credential; every other environment sends through a fake that reaches no phone. Priority: Must. |  |  |
 | <a id="nfr-207"></a>NFR-207 | Generated and pseudonymized phones come from one stated range of Israeli mobile numbers, used only with the fake provider of [NFR-206] (SMS credential only in production). Priority: Must. |  |  |
 | <a id="nfr-54"></a>NFR-54 | CI scans dependencies and container images for known vulnerabilities; [ADR-016](../ADRs/ADR-016-dependency-audit-with-osv-scanner.md) (dependency audit with OSV-Scanner) covers dependencies only. ([ADR-072]: image and secret scanning) Priority: Must. |  |  |
-| <a id="nfr-103"></a>NFR-103 | CI scans the repository, with its full history, for committed secrets ([NFR-03]: secrets kept out of the repository and logs). ([ADR-072]: image and secret scanning) Priority: Must. |  |  |
+| <a id="nfr-103"></a>NFR-103 | CI scans the repository, with its full history, for committed secrets ([NFR-03]: secrets kept out of the repository and logs). ([ADR-072]: image and secret scanning) Priority: Must. |  | CI's `secrets` job: `just secrets` runs Gitleaks over each pushed branch's whole history with `.gitleaks.toml` ([ADR-182]: mise, git hooks and the secret scan) |
 | <a id="nfr-104"></a>NFR-104 | A known vulnerability fails the build unless it is recorded as accepted, with its reason and an expiry date. Priority: Must. |  |  |
-| <a id="nfr-105"></a>NFR-105 | A detected secret always fails the build and is rotated, not only removed. Priority: Must. |  |  |
+| <a id="nfr-105"></a>NFR-105 | A detected secret always fails the build and is rotated, not only removed. Priority: Must. |  | CI's `secrets` job, a required check, fails on a finding ([ADR-182]: mise, git hooks and the secret scan) |
 | <a id="nfr-55"></a>NFR-55 | Web responses set a Content Security Policy, HSTS ([NFR-26]: encryption in transit) and a frame-ancestors rule. Priority: Must. |  |  |
 | <a id="nfr-106"></a>NFR-106 | Any cookie that carries a session is Secure, HttpOnly and SameSite=Lax or Strict. Priority: Must. |  |  |
 | <a id="nfr-107"></a>NFR-107 | A change made with a session cookie needs anti-forgery protection. Priority: Must. |  |  |
@@ -1803,3 +1803,4 @@ DispatchFlow deliberately does not:
 [ADR-145]: ../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
 [ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
 [ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
+[ADR-182]: ../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md

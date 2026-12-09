@@ -1,6 +1,6 @@
 # ADR-122: The finish skill runs no agent review, and keeps its check for secrets
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-182
 - **Date:** 2026-11-18
 
 ## Context

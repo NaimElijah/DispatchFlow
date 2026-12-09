@@ -77,8 +77,8 @@ version Expo SDK 58 installs ([ADR-039]).
   until it joins.
 - Every package has `format` and `format:check` scripts: `requiredScripts` in
   `pnpm-workspace.yaml` fails `just web-format` and `just web-check` without them ([ADR-141]).
-- Prettier's one file is `.prettierrc.json` here, for the web app and every package ([ADR-141]).
-  The phone app's copy overrides it there, so keep the two identical until #147 deletes the copy.
+- Prettier's one file is `.prettierrc.json` here, for both apps and every package ([ADR-141]).
+- jsx-a11y is `eslint-plugin-jsx-a11y-x`, the eslint-community fork for ESLint 10 (ADR-182).
 
 [ADR-035]: ../../docs/ADRs/ADR-035-both-apps-serve-every-role.md
 [ADR-008]: ../../docs/ADRs/ADR-008-monorepo-layout-under-src.md

@@ -79,7 +79,8 @@ anything, push or post until they confirm.**
 
 Put each fix in its own commit, following the Git rules in `.claude/CLAUDE.md`. A bug fix starts with a
 failing test. Stage by path with `git add -- <paths>`. Write the message with the Write tool, to a temp
-file outside the repository, and run `git commit -F <file>`. Never use `--amend` or `--no-verify`.
+file outside the repository, and run `git commit -F <file>`. Never use `--amend` or `--no-verify`. If
+the git hooks refuse a commit, fix what they named and commit again (`lefthook.yml`).
 
 If there is nothing to fix, go to step 6.
 
@@ -90,9 +91,9 @@ Show the developer `git diff origin/<headRefName>..HEAD`.
 `just check` needs both of these:
 
 - `docker info` passes. If it fails, ask the developer to start Docker, and stop.
-- `just default` lists the recipes. If `just` is missing, use the `JUST` command from
-  `.github/workflows/ci.yml`. If it reports that it cannot find `powershell.exe`, point the developer at
-  the `PATH` note in `README.md`.
+- `just default` lists the recipes. If `just` or `mise` is missing, point the developer at `README.md`'s
+  Quick start (`mise install`, with mise's shims on `PATH`), and stop. If it reports that it cannot find
+  `powershell.exe`, point the developer at the `PATH` note in `README.md`.
 
 If a component's dependencies are missing, as in a fresh clone or worktree, run `just setup` first.
 

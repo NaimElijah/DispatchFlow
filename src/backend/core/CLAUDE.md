@@ -156,7 +156,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 
 ## Commands
 
-Run `just` recipes from the repository root, and `mvnw` from this folder (`.\mvnw.cmd` on Windows).
+Run `just` from the repository root, and `mise exec -- ./mvnw` here (`.\mvnw.cmd` on Windows).
 
 | Command | What it does |
 |---|---|
@@ -164,8 +164,8 @@ Run `just` recipes from the repository root, and `mvnw` from this folder (`.\mvn
 | `just core-format` | `mvnw spotless:apply` |
 | `just core-run` | Starts the core on port 8080 against a throwaway PostgreSQL container |
 | `just core-schema-draft` | Writes the DDL Hibernate would generate to `target/schema-draft.sql`, a draft to copy into a migration; touches no database |
-| `./mvnw -Dtest=FooTest test` | One unit test class |
-| `./mvnw -Dit.test=FooIT verify` | One integration test class, after the unit tests and the format check |
+| `mise exec -- ./mvnw -Dtest=FooTest test` | One unit test class, on the pinned JDK |
+| `mise exec -- ./mvnw -Dit.test=FooIT verify` | One integration test class, after the unit tests and the format check |
 
 - Spotless checks in `validate`, failing every build but the image's. Run `just core-format`.
 - Keep `mvnw` executable in git (`git add --chmod=+x mvnw`), or CI fails with "permission denied".
