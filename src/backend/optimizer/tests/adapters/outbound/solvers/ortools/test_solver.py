@@ -442,3 +442,71 @@ def test_given_any_day_that_fits_when_solved_then_every_order_served_and_accepte
 
     assert served(result.solution) == set(range(len(problem.orders.exclusion)))
     assert_accepted(problem, result.solution)
+
+
+TENTHS_PER_GRAM = 10
+ROOM_PER_ORDER = 0.001
+SHORT_OF_LOAD = 0.0005
+
+
+@st.composite
+def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
+    """A day in decimal kilograms and litres whose capacities sit at or near a planted packing.
+
+    Each order is put on a drawn vehicle. Each vehicle's capacity is then exactly its planted
+    load, its load plus a gram or millilitre per planted order, or its load less half of one.
+    Each demand rounds up by less than a gram, so the planted packing fits the integer model when
+    every vehicle has room. The days stay at six orders: on loads that don't pack, OR-Tools
+    searches on to prove it, which takes seconds on larger days (ADR-184).
+
+    Returns:
+        The day, and whether every vehicle has room for its planted load.
+    """
+    day = DayBuilder(travel=draw(travel_models()))
+    vehicle_count = draw(st.integers(min_value=1, max_value=3))
+    loads = [[0.0, 0.0] for _ in range(vehicle_count)]
+    planted = [0] * vehicle_count
+    tenths_per_unit = GRAMS_PER_KILOGRAM * TENTHS_PER_GRAM
+    for _ in range(draw(st.integers(min_value=1, max_value=6))):
+        weight = draw(st.integers(min_value=1, max_value=500_000)) / tenths_per_unit
+        volume = draw(st.integers(min_value=0, max_value=500_000)) / tenths_per_unit
+        vehicle = draw(st.integers(min_value=0, max_value=vehicle_count - 1))
+        loads[vehicle][0] += weight
+        loads[vehicle][1] += volume
+        planted[vehicle] += 1
+        day.order(draw(points), weight=weight, volume=volume)
+    every_vehicle_roomy = True
+    for (weight_load, volume_load), orders in zip(loads, planted, strict=True):
+        margin = draw(st.sampled_from(["exact", "roomy", "short"]))
+        every_vehicle_roomy &= margin == "roomy"
+        if margin == "roomy":
+            room = ROOM_PER_ORDER * orders
+            day.vehicle(weight=weight_load + room, volume=volume_load + room)
+        elif margin == "short":
+            day.vehicle(
+                weight=max(weight_load - SHORT_OF_LOAD, 0.0),
+                volume=max(volume_load - SHORT_OF_LOAD, 0.0),
+            )
+        else:
+            day.vehicle(weight=weight_load, volume=volume_load)
+    return day.build(), every_vehicle_roomy
+
+
+@PROPERTY_SETTINGS
+@seed(PROPERTY_SEED)
+@given(drawn=days_at_capacity())
+def test_given_any_day_at_capacity_when_solved_then_a_solution_is_accepted_or_none_found(
+    drawn: tuple[Problem, bool],
+) -> None:
+    problem, every_vehicle_roomy = drawn
+
+    try:
+        result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+    except SearchFailedError as error:
+        assert not every_vehicle_roomy, "a day whose planted packing fits found no solution"
+        assert error.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+        return
+
+    if every_vehicle_roomy:
+        assert served(result.solution) == set(range(len(problem.orders.exclusion)))
+    assert_accepted(problem, result.solution)
