@@ -1,8 +1,9 @@
 # Every toolchain's exact version, for each laptop and for CI: `mise install` installs them all
 # (ADR-038, ADR-182). Dependabot can't read this file, so a version here moves by hand until
 # Renovate takes over in January; the ones that repeat elsewhere move together, which `just
-# infra-check` holds for Node, pnpm and uv. It holds tools and one setting, never `[env]` or
-# tasks, so mise never asks a teammate to trust it.
+# infra-check` holds for Node, pnpm and uv. Its one setting makes it a file mise must trust:
+# `mise install` and `mise exec`, which `just` and the hooks run, trust the folder by its path the
+# first time they run in it, and mise's action trusts the workspace in CI.
 min_version = "2026.12.0"
 
 [tools]

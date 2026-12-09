@@ -32,9 +32,9 @@ pre-commit:
     # rewritten, and one that doesn't parse yet refuses no commit (ADR-183). It takes them as
     # patterns matched against each file's absolute path, which Windows writes with `\` and the
     # others with `/`. lefthook names a file from the job's root as `./src/…`: the `./` goes, each
-    # separator becomes `.`, and every other character a pattern reads specially is put in
-    # brackets, so a pattern needs no backslash. Maven's wrapper picks the Java mise exec puts
-    # first; `sh` runs it on every system.
+    # separator becomes `.`, and every character a Java file's path can hold that a pattern reads
+    # specially is put in brackets, so a pattern needs no backslash. Maven's wrapper picks the Java
+    # mise exec puts first; `sh` runs it on every system.
     - name: core format
       env: *justfile-environment
       root: src/backend/core/
