@@ -1,0 +1,98 @@
+# ADR-184: The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit
+
+- **Status:** Proposed; would extend ADR-044 and ADR-005
+- **Date:** 2026-12-09
+
+## Context
+
+[ADR-044] gives every solver one port: a start, a budget and a seed in, a solution and the budget
+that replays it out. A budget is a time limit, an iteration limit or a solution limit. ADR-044 left
+open "which kinds of budget each adapter accepts, or how it maps them onto its search". #157 built
+the first adapter, the OR-Tools solver, on OR-Tools 9.15.
+
+What OR-Tools 9.15's routing search offers, read in the pinned package:
+- `RoutingSearchParameters.time_limit`, a duration, and `solution_limit`, a count of solutions;
+- nothing that counts iterations of its local search;
+- no seed: the search draws no randomness.
+
+What it does with them, measured on 2026-12-07 and 2026-12-09:
+- **A time limit doesn't repeat.** One problem under a 0.3-second limit reached 84, 84, 82 and 83
+  solutions in four runs (#357's review).
+- **A solution limit bounds no time.** A two-order day finds about 7,000 solutions a second, and
+  under a limit of 1,000,000 it was still searching after 25 seconds (#156's review). Guided local
+  search may never reach a limit on a day where few moves lead anywhere: #157's property test hung
+  on such a day under a limit of 100.
+- **A day whose loads don't pack can take seconds to fail.** When the first heuristic can't pack
+  the orders, OR-Tools searches on to prove that nothing fits. On generated days of 8 orders with
+  capacities just at their loads, that took from 5 to over 8 seconds (#357's review, item 2h).
+
+[ADR-005]'s regression gate runs OR-Tools under a fixed solution limit because a time limit doesn't
+repeat on shared CI runners. It assumes the limit ends the search.
+
+## Decision
+
+Decided on 2026-12-09, from #357's review, item 5.
+
+1. **A `TimeLimit` maps to `time_limit`,** in whole milliseconds rounded up, so the search never
+   gets less than it was given.
+2. **A `SolutionLimit` maps to `solution_limit`.** A callback counts each solution found, and the
+   result's `reached` is `SolutionLimit` of that count under either budget. The search draws no
+   randomness, so solving again under `reached` gives the same solution and the same `reached`.
+3. **An `IterationLimit` is refused** with `UnsupportedBudgetError`, before any model is built.
+   OR-Tools counts no iterations, and passing one as a solution limit would replay a different
+   search.
+4. **The seed is accepted, as the port requires, and not read.**
+5. **In-process callers use days the search finishes on.** Tests, the regression gate and the
+   studies call the solver with no deadline around it, so a solution limit that isn't reached never
+   returns. Each uses small limits on small days the search is known to finish on. A test suite
+   that hangs is the sign that a generator draws days that are too hard.
+6. **The service relies on the worker's backstop,** which covers every budget (decided on
+   2026-12-07 on #156, built by #189 under [ADR-051]): a solution or iteration limit gets the
+   longest time limit [NFR-06] allows, 60 seconds, plus the grace, and the worker is killed past it.
+   So a solution limit sent through the contract ends within 60 seconds plus the grace, reached or
+   not.
+7. **This extends [ADR-044]** with the OR-Tools solver's budgets, **and [ADR-005]** with the
+   condition step 5 puts on its regression gate.
+
+## Consequences
+
+- **Easy:**
+  - a test or a gate run under a solution limit replays exactly, with no clock ([NFR-82]);
+  - `reached` replays the search whatever budget ran it, so a timed run can be reproduced under a
+    solution limit.
+- **Hard:**
+  - a caller can't ask OR-Tools for "N iterations", as it can ask the DispatchFlow solver
+    ([NFR-175]);
+  - whoever writes a property test or picks the gate's instances must keep the days small enough
+    for the search to finish. Nothing in the solver checks it.
+- **Cost:** one branch per budget kind in the adapter, and this ADR.
+- **Risk:**
+  - an in-process caller that draws a hard day hangs until it is stopped. In CI that is the job's
+    `timeout-minutes`, 10 to 20 in `ci.yml`, which fails the run rather than naming a test.
+  - a call through the service under a solution limit can run up to 60 seconds plus the grace and
+    then fail with 504 `SOLVE_TIMEOUT`, where a time limit would have returned its best solution.
+
+## Alternatives considered
+
+- **Map an `IterationLimit` onto `solution_limit`.** Rejected: an iteration and a solution are
+  different counts, so the run's `reached` would replay a different search, and a study comparing
+  the two solvers by iterations would compare unlike things.
+- **Put a hidden time cap inside the adapter for a solution limit.** Rejected: the result would
+  then depend on the machine's speed, which a solution limit exists to avoid ([NFR-82]), and the
+  worker's backstop already bounds the service.
+- **Count local-search moves with a custom search monitor.** Not tried. The Python routing API
+  exposes no iteration count, and a monitor's counts would need their own replay test.
+
+## Revisit when
+
+- An OR-Tools release adds an iteration count or a seed to its routing search parameters.
+- The regression gate or a study needs a day the search doesn't finish on under a solution limit.
+- The time dimension is added to the model (#166): it changes how fast a hard day's search ends,
+  and may forbid what is today only priced.
+
+[ADR-005]: ADR-005-or-tools-first-research-solver-for-re-optimization.md
+[ADR-044]: ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md
+[ADR-051]: ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md
+[NFR-06]: ../requirements/requirements.md#nfr-06
+[NFR-82]: ../requirements/requirements.md#nfr-82
+[NFR-175]: ../requirements/requirements.md#nfr-175
