@@ -25,7 +25,7 @@ from dispatchflow_optimizer.application.ports import (
 )
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
-from tests.domain.builders import DayBuilder
+from tests.domain.builders import DayBuilder, LiveDay
 from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, travel_models
 
 BUDGET = SolutionLimit(100)
@@ -145,8 +145,20 @@ def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
         dropped=frozenset(),
     )
 
-    with pytest.raises(NotImplementedError, match="warm start"):
+    with pytest.raises(NotImplementedError, match=r"^To Be Implemented\.$"):
         OrToolsSolver().solve(problem, start, BUDGET, SEED)
+
+
+def test_given_a_reoptimization_problem_when_solved_then_refused_as_not_built() -> None:
+    # Solved as a daily problem, its locked stops and start times would be ignored, and the
+    # validator would report BR-10.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100)
+    problem = LiveDay(day, now=50).build()
+
+    with pytest.raises(NotImplementedError, match=r"^To Be Implemented\.$"):
+        OrToolsSolver().solve(problem, None, BUDGET, SEED)
 
 
 def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_within_budget() -> (

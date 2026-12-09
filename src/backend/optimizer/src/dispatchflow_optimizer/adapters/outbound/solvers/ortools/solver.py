@@ -86,8 +86,9 @@ class OrToolsSolver:
         """Searches for routes that serve every routable order until the budget ends the search.
 
         Args:
-            problem: A daily problem, built by `ProblemFactory.daily`.
-            start: Must be None: a warm start is re-optimization's (FR-273), not built yet.
+            problem: A daily problem, built by `ProblemFactory.daily`. A re-optimization's problem
+                is To Be Implemented.: its locked stops and start times aren't modelled yet.
+            start: Must be None. A warm start is re-optimization's (FR-273), To Be Implemented.
             budget: A time limit or a solution limit.
             seed: Not read, since the search draws no randomness (ADR-005).
 
@@ -96,16 +97,15 @@ class OrToolsSolver:
             dropped. `reached` is the number of solutions found, which replays the search.
 
         Raises:
-            NotImplementedError: If a warm start is given.
+            NotImplementedError: "To Be Implemented." (ADR-132) for a warm start or a
+                re-optimization's problem.
             UnsupportedBudgetError: If the budget is an iteration limit, which OR-Tools cannot
                 count.
             SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if no solution serves every order,
                 `SOLVER_FAILED` if OR-Tools fails.
         """
-        if start is not None:
-            raise NotImplementedError(
-                f"{NAME}: a warm start is re-optimization's (FR-273), and is not built yet"
-            )
+        if start is not None or problem.reoptimization is not None:
+            raise NotImplementedError("To Be Implemented.")
         if isinstance(budget, IterationLimit):
             raise UnsupportedBudgetError(
                 f"{NAME} cannot count iterations; give a time limit or a solution limit"
