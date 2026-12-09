@@ -8,6 +8,7 @@ import com.dispatchflow.liveops.domain.outcome.CorrectionReason;
 import com.dispatchflow.liveops.domain.outcome.Origin;
 import com.dispatchflow.liveops.domain.outcome.OutcomeRecord;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.RouteId;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
@@ -65,6 +66,7 @@ class StoredOutcomeRecord {
 
     private @Nullable HeldReportId confirmedReport;
 
+    @PersonalColumn
     private @Nullable String correctionReason;
 
     private @Nullable Instant correctedAt;

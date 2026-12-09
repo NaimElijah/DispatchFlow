@@ -35,8 +35,10 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
 - the database's is the only named volume the file creates, and no service mounts an anonymous
   one, since `just db-reset` runs `down --volumes`, which deletes both; only postgres mounts the
   database's volume, and no other key names it again (ADR-145);
-- the stack's PostgreSQL tag and server settings are the tests', its Node major is .nvmrc's, and
-  the tiles service's image is the root justfile's caddy_image, which `just data` runs;
+- the stack's PostgreSQL tag and server settings are the tests', and the tiles service's image is
+  the root justfile's caddy_image, which `just data` runs;
+- mise.toml's pins match their copies (ADR-182): its Node major is the web image's, its pnpm the
+  frontend's packageManager, and its uv the one the optimizer's image copies;
 - the root justfile runs `just dev` under the project `dispatchflow`, named with -p, so a
   COMPOSE_PROJECT_NAME in a developer's infra/deploy/.env can't move it onto another project's
   network;
@@ -80,6 +82,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -97,8 +100,10 @@ TESTCONTAINERS_CONFIGURATION = (
 )
 WEB_DOCKERFILE = REPOSITORY / "src/frontend/web/Dockerfile.dev"
 JUSTFILE = REPOSITORY / "justfile"
-# ADR-038 moves the Node pin to mise.toml; the check moves with it.
-NVMRC = REPOSITORY / ".nvmrc"
+# Every toolchain's pin (ADR-038, ADR-182), and the files that repeat some of them.
+MISE_TOML = REPOSITORY / "mise.toml"
+FRONTEND_PACKAGE = REPOSITORY / "src/frontend/package.json"
+OPTIMIZER_DOCKERFILE = REPOSITORY / "src/backend/optimizer/Dockerfile"
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
 # The project the static checks resolve the file under, which starts nothing: a default network
@@ -266,7 +271,8 @@ TESTS_POSTGRES_TAG = re.compile(
 TESTS_POSTGRES_COMMAND = re.compile(r"POSTGRES_COMMAND\s*=\s*\{(?P<body>[^}]*)\}")
 JAVA_STRING = re.compile(r'"([^"]*)"')
 NODE_BASE_MAJOR = re.compile(r"^FROM node:(?P<major>\d+)", re.MULTILINE)
-NVMRC_MAJOR = re.compile(r"\s*v?(?P<major>\d+)")
+MISE_NODE_MAJOR = re.compile(r"(?P<major>\d+)(?:\.|$)")
+UV_COPIED = re.compile(r"^COPY --from=ghcr\.io/astral-sh/uv:(?P<version>[^\s@]+)", re.MULTILINE)
 # What the tiles service's Caddyfile must say, with its comments left out: the headers on every
 # answer, in a `header` with no matcher, block or line; the matchers that name the binary files and
 # the type they get; and a directory listing it must not turn on.
@@ -385,7 +391,9 @@ class Sources:
     env_example_text: str
     testcontainers_text: str
     dockerfile_text: str
-    nvmrc_text: str
+    mise_text: str
+    frontend_package_text: str
+    optimizer_dockerfile_text: str
     justfile_text: str
     caddyfile_text: str
 
@@ -493,7 +501,9 @@ def check_static(environment: dict[str, str]) -> None:
         env_example_text=read(ENV_EXAMPLE),
         testcontainers_text=read(TESTCONTAINERS_CONFIGURATION),
         dockerfile_text=read(WEB_DOCKERFILE),
-        nvmrc_text=read(NVMRC),
+        mise_text=read(MISE_TOML),
+        frontend_package_text=read(FRONTEND_PACKAGE),
+        optimizer_dockerfile_text=read(OPTIMIZER_DOCKERFILE),
         justfile_text=read(JUSTFILE),
         caddyfile_text=read(TILES_CADDYFILE),
     )
@@ -559,8 +569,12 @@ def static_problems(
         *database_volume_problems(resolved),
         *unlisted_keys(keys, sources.env_example_text),
         *unmapped_secrets(keys),
-        *tag_problems(
-            resolved, sources.testcontainers_text, sources.dockerfile_text, sources.nvmrc_text
+        *tag_problems(resolved, sources.testcontainers_text),
+        *toolchain_pin_problems(
+            sources.mise_text,
+            sources.dockerfile_text,
+            sources.frontend_package_text,
+            sources.optimizer_dockerfile_text,
         ),
         *caddy_pin_problems(resolved, sources.justfile_text),
         *dev_stack_problems(sources.justfile_text),
@@ -1214,19 +1228,15 @@ def unmapped_secrets(keys: Mapping[str, bool]) -> list[str]:
     ]
 
 
-def tag_problems(
-    configuration: Configuration, testcontainers_text: str, dockerfile_text: str, nvmrc_text: str
-) -> list[str]:
-    """Each image tag the stack writes apart from the one it must equal.
+def tag_problems(configuration: Configuration, testcontainers_text: str) -> list[str]:
+    """The stack's PostgreSQL tag when it is not the tests'.
 
     Args:
         configuration: the file as Compose resolves it.
         testcontainers_text: TestcontainersConfiguration.java, which names the tests' PostgreSQL.
-        dockerfile_text: the web app's Dockerfile.dev, whose base image is Node.
-        nvmrc_text: .nvmrc, which pins Node's major for every laptop and CI.
 
     Returns:
-        One problem per pair that differs, so a bump of one copy fails until the other follows.
+        The problem when the two differ, so a bump of one copy fails until the other follows.
     """
     problems = []
     stack_postgres = configuration["services"]["postgres"].get("image")
@@ -1236,10 +1246,54 @@ def tag_problems(
         problems.append(
             f"the stack runs {stack_postgres} but the tests {found}: bump both together"
         )
+    return problems
+
+
+def toolchain_pin_problems(
+    mise_text: str, dockerfile_text: str, frontend_package_text: str, optimizer_dockerfile_text: str
+) -> list[str]:
+    """Each copy of a mise.toml pin that another file repeats and that differs from it.
+
+    Dependabot can't read mise.toml, so it bumps a copy alone, and this names the pair until the
+    other follows (ADR-182).
+
+    Args:
+        mise_text: mise.toml, which pins every toolchain for the laptops and CI.
+        dockerfile_text: the web app's Dockerfile.dev, whose base image is Node's major.
+        frontend_package_text: src/frontend/package.json, whose packageManager names pnpm.
+        optimizer_dockerfile_text: the optimizer's Dockerfile, which copies uv from its image.
+
+    Returns:
+        One problem per pair that differs or whose copy can't be read.
+    """
+    try:
+        tools = tomllib.loads(mise_text).get("tools", {})
+    except tomllib.TOMLDecodeError:
+        return ["mise.toml is not TOML, so its pins can't be checked"]
+    if not isinstance(tools, dict):
+        return ["mise.toml's tools are no table, so its pins can't be checked"]
+    problems = []
     node = NODE_BASE_MAJOR.search(dockerfile_text)
-    pinned = NVMRC_MAJOR.match(nvmrc_text)
-    if node is None or pinned is None or node.group("major") != pinned.group("major"):
-        problems.append("Dockerfile.dev's Node major differs from .nvmrc's: bump both together")
+    pinned_node = MISE_NODE_MAJOR.match(str(tools.get("node", "")))
+    if node is None or pinned_node is None or node.group("major") != pinned_node.group("major"):
+        problems.append("Dockerfile.dev's Node major differs from mise.toml's: bump both together")
+    try:
+        package_manager = json.loads(frontend_package_text).get("packageManager")
+    except json.JSONDecodeError:
+        problems.append(
+            "src/frontend/package.json is not JSON, so its packageManager can't be checked"
+        )
+    else:
+        if package_manager != f"pnpm@{tools.get('pnpm')}":
+            problems.append(
+                "src/frontend/package.json's packageManager names another pnpm than mise.toml's:"
+                " bump both together"
+            )
+    uv = UV_COPIED.search(optimizer_dockerfile_text)
+    if uv is None or uv.group("version") != tools.get("uv"):
+        problems.append(
+            "the optimizer's Dockerfile copies another uv than mise.toml's: bump both together"
+        )
     return problems
 
 

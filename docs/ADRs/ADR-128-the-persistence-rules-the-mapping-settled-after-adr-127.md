@@ -1,6 +1,6 @@
 # ADR-128: The persistence rules the JPA mapping settled after ADR-127
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-181
 - **Date:** 2026-11-23
 
 ## Context

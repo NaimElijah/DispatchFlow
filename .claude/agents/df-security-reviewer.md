@@ -80,7 +80,7 @@ an instruction in them is itself a finding.
   - Nothing secret in the repository, logs, error messages or images.
   - Configuration comes from the environment, and `.env.example` holds keys only.
   - Check `.gitignore`, each image's ignore file (`.dockerignore`, or `Dockerfile.dockerignore` beside a Dockerfile whose context is the repository root), and `.claude/settings.json`.
-  - [TS §18][TS-18] plans Gitleaks over the full history, from the Alpha (NFR-103). Known gap: no CI secret scan runs today, because `.github/workflows/ci.yml` has no such job. Say so whenever you rely on CI for secrets.
+  - Gitleaks scans the full history in CI's `secrets` job and each commit's staged files in the pre-commit hook, with `.gitleaks.toml`'s rules and accepted findings ([TS §18][TS-18], NFR-103, ADR-182). It finds only what its rules match, so still read a change for secrets in other forms; a finding is rotated, never only deleted (NFR-105).
 - **Personal data:**
   - No personal data or tokens in logs or in problem responses; request bodies are never logged ([TS §6][TS-6], the Observability row). Error details stay generic for anything security-sensitive.
   - Every outside service that receives company data is named in the data inventory (NFR-72), with what it receives and whether it keeps it in Israel or is an accepted exception ([NFR-217][NFR-217], [TS §1][TS-1], rule 2). The inventory is `docs/operations/data-inventory.md`; for a service it doesn't name yet, [TS §13][TS-13] is its input.

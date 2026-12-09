@@ -1,0 +1,243 @@
+# The team's laptops run Windows and macOS, and CI's jobs run on Linux. This runs a laptop's setup
+# on both whenever a file that sets it, or a hook's tool or its settings, changes: mise.toml's tools
+# from mise.lock, `just setup`, which installs the git hooks and every component's packages, and
+# each check that needs no Docker, as `just` runs them there, under PowerShell on Windows
+# (ADR-182). Then it checks what a laptop meets that CI's Linux jobs never run (ADR-183):
+# - a program a mise tool starts finds the pinned tools, even with another Node first on PATH;
+# - a commit through the installed hooks: the core's, the optimizer's, the research code's, the web
+#   app's and the phone app's badly formatted files are committed formatted, a Java file left
+#   unstaged is left as it was, a staged secret and a message that isn't a Conventional Commit are
+#   refused, a message file whose path holds spaces is read whole, and so is a merge's;
+# - `just secrets` finds a token typed while resolving a merge's conflict, or added in a merge of
+#   three branches.
+# A pin with no Windows or macOS build fails here before a laptop meets it. It is no required
+# check, so it may filter by path.
+name: Toolchain
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - mise.toml
+      - mise.lock
+      - lefthook.yml
+      - .lefthook/**
+      - .gitleaks.toml
+      - justfile
+      - src/backend/core/pom.xml
+      - src/backend/core/.mvn/**
+      - src/backend/optimizer/pyproject.toml
+      - src/backend/optimizer/uv.lock
+      - src/research/pyproject.toml
+      - src/research/uv.lock
+      - src/frontend/package.json
+      - src/frontend/pnpm-lock.yaml
+      - src/frontend/.prettierrc.json
+      - src/frontend/commitlint.config.mjs
+      - src/frontend/web/eslint.config.js
+      - src/frontend/packages/eslint-config/**
+      - src/frontend/mobile/package-lock.json
+      - src/frontend/mobile/eslint.config.js
+      - .github/workflows/toolchain.yml
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - mise.toml
+      - mise.lock
+      - lefthook.yml
+      - .lefthook/**
+      - .gitleaks.toml
+      - justfile
+      - src/backend/core/pom.xml
+      - src/backend/core/.mvn/**
+      - src/backend/optimizer/pyproject.toml
+      - src/backend/optimizer/uv.lock
+      - src/research/pyproject.toml
+      - src/research/uv.lock
+      - src/frontend/package.json
+      - src/frontend/pnpm-lock.yaml
+      - src/frontend/.prettierrc.json
+      - src/frontend/commitlint.config.mjs
+      - src/frontend/web/eslint.config.js
+      - src/frontend/packages/eslint-config/**
+      - src/frontend/mobile/package-lock.json
+      - src/frontend/mobile/eslint.config.js
+      - .github/workflows/toolchain.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolchain-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_VERSION: 2026.12.3
+
+jobs:
+  laptop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+      - run: lefthook validate
+      - run: just setup
+      - run: just optimizer-check research-check web-check mobile-check contracts-check
+
+      # Windows puts its system Path ahead of mise's shims. A fake Node there stands in for one, and
+      # a program mise exec starts must still find the pinned Node (mise.toml's activate_aggressive).
+      - name: A program a mise tool starts finds the pinned tools
+        shell: bash
+        run: |
+          set -eu
+          other="$(cd "$RUNNER_TEMP" && pwd)/other-node"
+          mkdir -p "$other"
+          printf '#!/bin/sh\necho other\n' > "$other/node"
+          chmod +x "$other/node"
+          installs=$(mise where node)
+          if command -v cygpath > /dev/null; then installs=$(cygpath -u "$installs"); fi
+          shims="${installs%/installs/*}/shims"
+          pinned=$(sed -n 's/^node = "\(.*\)"$/v\1/p' mise.toml)
+          seen=$(PATH="$other:$shims:$PATH" mise exec -- sh -c 'node --version')
+          if [ "$seen" != "$pinned" ]; then
+            echo "a program mise exec starts ran the Node that answers $seen, not the pinned $pinned" >&2
+            exit 1
+          fi
+
+      # The commits stay on the runner: the checkout holds no credentials to push them. The secret is
+      # random, made here, and only ever staged.
+      - name: Commits go through the hooks
+        shell: bash
+        run: |
+          set -eu
+          temp="$(cd "$RUNNER_TEMP" && pwd)"
+          commit() { git -c user.name=ci -c user.email=ci@example.invalid commit "$@"; }
+          let_through() { echo "the hooks let $1 through" >&2; exit 1; }
+          refused_by() { # $1: what the refusal must say; the rest: the command that must fail
+            local says=$1; shift
+            if "$@" > "$temp/out.txt" 2>&1; then return 1; fi
+            grep -q "$says" "$temp/out.txt" || { cat "$temp/out.txt" >&2; return 1; }
+          }
+
+          core=src/backend/core/src/main/java/com/dispatchflow/shared
+          printf 'package com.dispatchflow.shared;\n\nfinal class HookTrial {   private HookTrial(){}\n}\n' \
+            > "$core/HookTrial.java"
+          printf 'package com.dispatchflow.shared;\n\nfinal class HookTrialLeftAlone {   private HookTrialLeftAlone(){}\n}\n' \
+            > "$core/HookTrialLeftAlone.java"
+          printf 'package com.dispatchflow.shared;\n\nclass HookTrialHalfWritten {   void half( {\n' \
+            > "$core/HookTrialHalfWritten.java"
+          cp "$core/HookTrialLeftAlone.java" "$temp/left-alone.java"
+          python='"""Trial of the hooks."""\n\n\ndef add( a:int,b:int )->int:\n    """Add two numbers."""\n    return a+b\n'
+          printf "$python" > src/backend/optimizer/hook_trial.py
+          printf "$python" > src/research/hook_trial.py
+          printf 'export const hookTrial = "x";\n' > src/frontend/web/src/hookTrial.ts
+          printf 'export const hookTrial = "x";\n' > src/frontend/mobile/src/hookTrial.ts
+          git add "$core/HookTrial.java" src/backend/optimizer/hook_trial.py src/research/hook_trial.py \
+            src/frontend/web/src/hookTrial.ts src/frontend/mobile/src/hookTrial.ts
+          commit -m "chore: try the hooks"
+          git show "HEAD:$core/HookTrial.java" | grep -q 'private HookTrial() {}' \
+            || let_through "unformatted Java"
+          for python_file in src/backend/optimizer/hook_trial.py src/research/hook_trial.py; do
+            git show "HEAD:$python_file" | grep -q 'def add(a: int, b: int) -> int:' \
+              || let_through "unformatted Python in $python_file"
+          done
+          for typescript_file in src/frontend/web/src/hookTrial.ts src/frontend/mobile/src/hookTrial.ts; do
+            git show "HEAD:$typescript_file" | grep -qx "export const hookTrial = 'x'" \
+              || let_through "unformatted TypeScript in $typescript_file"
+          done
+          cmp -s "$core/HookTrialLeftAlone.java" "$temp/left-alone.java" \
+            || let_through "a rewrite of a Java file that wasn't staged"
+
+          # A good message must pass, so each refusal after it is its job's and nothing else's.
+          commit --allow-empty -m "chore: try the message hook"
+          printf 'token = "ghp_%s"\n' "$(openssl rand -hex 18)" > hook-trial-secret.txt
+          git add hook-trial-secret.txt
+          refused_by "leaks found" commit -m "chore: stage a secret" || let_through "a staged secret"
+          git rm -q --cached hook-trial-secret.txt
+          rm hook-trial-secret.txt
+          refused_by "subject may not be empty" commit --allow-empty -m "not conventional" \
+            || let_through "a message that isn't a Conventional Commit"
+
+          # In a worktree git names the message file by its absolute path, which may hold spaces.
+          spaced="$temp/a folder with spaces"
+          mkdir -p "$spaced"
+          printf 'chore: name a message file with spaces\n' > "$spaced/good message"
+          printf 'not conventional\n' > "$spaced/bad message"
+          lefthook run commit-msg "$spaced/good message" > "$temp/out.txt" 2>&1 \
+            || { cat "$temp/out.txt" >&2; let_through "nothing: it refused a good message whose path has spaces"; }
+          refused_by "subject may not be empty" lefthook run commit-msg "$spaced/bad message" \
+            || let_through "a bad message whose path has spaces"
+
+          # A merge hands the hook .git/MERGE_MSG, not COMMIT_EDITMSG.
+          git branch hook-trial-side
+          git checkout -q hook-trial-side
+          commit -q --no-verify --allow-empty -m "chore: take a side"
+          git checkout -q -
+          commit -q --no-verify --allow-empty -m "chore: move on"
+          refused_by "subject may not be empty" git -c user.name=ci -c user.email=ci@example.invalid \
+            merge --no-ff -m "not conventional" hook-trial-side || let_through "a merge's bad message"
+          git merge --abort 2> /dev/null || true
+          git -c user.name=ci -c user.email=ci@example.invalid \
+            merge --no-ff -m "chore: merge the side branch" hook-trial-side
+
+      # Each token is committed with the hooks off, as a merge resolved in a hurry might be, and never
+      # leaves the runner.
+      - name: The secret scan reads what merges add
+        shell: bash
+        run: |
+          set -eu
+          temp="$(cd "$RUNNER_TEMP" && pwd)"
+          as_ci() { git -c user.name=ci -c user.email=ci@example.invalid "$@"; }
+          token() { printf 'token = "ghp_%s"\n' "$(openssl rand -hex 18)"; }
+          start=$(git rev-parse HEAD)
+
+          printf 'value = 1\n' > hook-trial-conflict.txt
+          git add hook-trial-conflict.txt
+          as_ci commit -q --no-verify -m "chore: start a conflict"
+          git checkout -q -b hook-trial-left
+          printf 'value = 2\n' > hook-trial-conflict.txt
+          as_ci commit -q --no-verify -am "chore: take the left"
+          git checkout -q -
+          printf 'value = 3\n' > hook-trial-conflict.txt
+          as_ci commit -q --no-verify -am "chore: take the right"
+          if as_ci merge --no-verify hook-trial-left > /dev/null 2>&1; then
+            echo "the trial's branches merged without a conflict" >&2
+            exit 1
+          fi
+          token > hook-trial-conflict.txt
+          git add hook-trial-conflict.txt
+          as_ci commit -q --no-verify --no-edit
+          if just secrets > "$temp/out.txt" 2>&1; then
+            echo "just secrets let a token in a merge's resolved conflict through" >&2
+            exit 1
+          fi
+          # The scan must name the trial's own file, which gitleaks calls b/<path> in a resolved conflict.
+          grep -q "File: *b/hook-trial-conflict.txt" "$temp/out.txt" || { cat "$temp/out.txt" >&2; exit 1; }
+
+          git reset -q --hard "$start"
+          git branch hook-trial-first
+          git branch hook-trial-second
+          for branch in hook-trial-first hook-trial-second; do
+            git checkout -q "$branch"
+            as_ci commit -q --no-verify --allow-empty -m "chore: take $branch"
+          done
+          git checkout -q -B hook-trial-octopus "$start"
+          as_ci merge -q --no-verify --no-ff --no-commit hook-trial-first hook-trial-second
+          token > hook-trial-octopus.txt
+          git add hook-trial-octopus.txt
+          as_ci commit -q --no-verify -m "chore: merge three branches"
+          if just secrets > "$temp/out.txt" 2>&1; then
+            echo "just secrets let a token added in a merge of three branches through" >&2
+            exit 1
+          fi
+          grep -q "File: *hook-trial-octopus.txt" "$temp/out.txt" || { cat "$temp/out.txt" >&2; exit 1; }

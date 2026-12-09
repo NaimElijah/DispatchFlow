@@ -1,6 +1,6 @@
 # ADR-165: Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-181
 - **Date:** 2026-12-02
 
 ## Context

@@ -1,0 +1,25 @@
+# Gitleaks' settings (ADR-072, ADR-182): its default rules, and each finding accepted as no secret,
+# with its reason. An allowlist is as narrow as the finding: one rule, the files it was found in,
+# and the shape of the line.
+#
+# A real secret is never allowed here. It is rotated first (NFR-105): the repository is public, so
+# one pushed is exposed even after a later commit removes it. History is never rewritten, so its
+# finding's fingerprint then goes into .gitleaksignore, with the date it was rotated and its issue.
+#
+# CI prints each finding's line, redacted. Redaction hides only that finding's own match, so this
+# file adds no composite rule ([[rules.required]]), whose parts would print in full.
+
+[extend]
+useDefault = true
+
+# The core's persistence tests name the UUIDs they write by a 64-bit prefix, a hex long such as
+# 0x0190a5e2_6375_7374L, which spells the test's subject in ASCII. The generic API key rule reads
+# KEY_PREFIX's value as a key. Gitleaks names a file `b/<path>` when it reads a merge's resolved
+# conflict (`just secrets`, ADR-183), so the path may start with that.
+[[allowlists]]
+description = "A test's UUID prefix, a hex long named KEY_PREFIX in the core's tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^(?:b/)?src/backend/core/src/test/java/.+\.java$''']
+regexTarget = "line"
+regexes = ['''^\s*private static final long KEY_PREFIX = 0x[0-9a-fA-F_]+L;$''']

@@ -364,4 +364,17 @@ class LogScrubberTest {
         assertThat(line.path("process").path("thread").path("name").asString()).isEqualTo(THREAD);
         assertThat(line.path("log").path("logger").asString()).isEqualTo(LogScrubberTest.class.getName());
     }
+
+    /** The inventory's test needs every personal field on the list itself, not caught by a stem by chance. */
+    @ParameterizedTest
+    @ValueSource(strings = {"backupPhone", "deliveryNote", "sessionToken"})
+    void GivenANameOnlyAStemCatches_WhenLookedUpOnTheList_ThenItIsNotListed(String name) {
+        assertThat(LogScrubber.isListed(name)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"emailSetBy", "EMAIL_SET_BY", "email-set-by"})
+    void GivenAListedNameInAnyCaseOrSeparator_WhenLookedUpOnTheList_ThenItIsListed(String name) {
+        assertThat(LogScrubber.isListed(name)).isTrue();
+    }
 }
