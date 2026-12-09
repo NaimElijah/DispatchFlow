@@ -9,6 +9,7 @@ import com.dispatchflow.shared.TimeWindow;
 import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The refusals of the Customers &amp; Orders context (DL §4.3). Their fields become the response's
@@ -185,6 +186,63 @@ public sealed interface OrdersError extends DomainError {
      *     kernel's {@code QuantityOutOfRange}, or a rule of this context
      */
     record RowRefused(RowNumber row, DomainError reason) implements OrdersError {}
+
+    /**
+     * An import row left a required column blank (FR-203, FR-309). The column says which one, so the
+     * dispatcher fixes it; no cell text is kept.
+     *
+     * @param column the blank column
+     */
+    record FieldMissing(ImportColumn column) implements OrdersError {
+
+        /** Checks the column is given. */
+        public FieldMissing {
+            Objects.requireNonNull(column, "column");
+        }
+    }
+
+    /**
+     * An import row's column held text that is not the number, date or time it needs (FR-203). The
+     * column says which one; the unreadable text is not kept.
+     *
+     * @param column the unreadable column
+     */
+    record FieldUnreadable(ImportColumn column) implements OrdersError {
+
+        /** Checks the column is given. */
+        public FieldUnreadable {
+            Objects.requireNonNull(column, "column");
+        }
+    }
+
+    /**
+     * An import row's column held a value its own rule refused (FR-203), such as a weight with too
+     * many decimals or a priority out of range. The column says which one and {@link FieldRefusal}
+     * which rule, so the response needs no kernel error type.
+     *
+     * @param column the refused column
+     * @param refusal the rule the column's value broke
+     */
+    record FieldRefused(ImportColumn column, FieldRefusal refusal) implements OrdersError {
+
+        /** Checks both parts are given. */
+        public FieldRefused {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(refusal, "refusal");
+        }
+    }
+
+    /**
+     * An import row whose cells do not line up with the header: {@code cells} differs from the
+     * header's {@code expected} width — fewer cells than the header, or a filled cell past its last
+     * column (FR-203, ADR-172 decision 11). The row's cells may have shifted, so none is read; the
+     * row is rejected by its number. Both counts leave the trailing blank cells a spreadsheet pads
+     * out (#141).
+     *
+     * @param cells the row's cell count
+     * @param expected the header's cell count
+     */
+    record RowWidthMismatch(int cells, int expected) implements OrdersError {}
 
     /** Confirming an import read as Windows-1255 without the dispatcher's explicit confirmation (FR-313). */
     record EncodingNotConfirmed() implements OrdersError {}

@@ -4,15 +4,19 @@ import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.audit.application.api.AuditLog;
+import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
 import com.dispatchflow.orders.application.port.out.OrderRepository;
 import com.dispatchflow.orders.domain.FileEncoding;
 import com.dispatchflow.orders.domain.FileHash;
+import com.dispatchflow.orders.domain.ImportBatch;
+import com.dispatchflow.orders.domain.ImportContext;
 import com.dispatchflow.orders.domain.ImportRow;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,8 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
  * transaction (NFR-23, ADR-110). A file the reader refuses never reaches this use case, so the web
  * adapter's file reader writes that refusal's record itself, through {@code AuditLog.refused} with
  * the refusal's code (NFR-23).
- *
- * <p>To Be Implemented.
  */
 @Transactional
 public class PreviewOrderImport {
@@ -75,9 +77,8 @@ public class PreviewOrderImport {
     }
 
     /**
-     * Previews the file.
-     *
-     * <p>To Be Implemented.
+     * Previews the file: it reads the facts the rows are checked against, keeps every error with its
+     * row, and stores the preview. It is never refused; its errors refuse the confirmation (ADR-086).
      *
      * @param actor the dispatcher
      * @param hash the file's hash
@@ -88,6 +89,12 @@ public class PreviewOrderImport {
      * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      */
     public ImportBatchId preview(Actor actor, FileHash hash, FileEncoding encoding, List<ImportRow> rows) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        Instant now = clock.now();
+        ImportContext context = ImportContextBuilder.from(rows, customers, orders, company);
+        ImportBatch batch =
+                ImportBatch.preview(ImportBatchId.of(ids.next()), hash, encoding, rows, context, clock.today(), now);
+        imports.add(batch);
+        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(batch.id())));
+        return batch.id();
     }
 }

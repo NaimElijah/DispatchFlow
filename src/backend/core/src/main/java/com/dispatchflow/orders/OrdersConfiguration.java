@@ -10,6 +10,10 @@ import org.springframework.context.annotation.Import;
  * constructor, so none is written twice: no {@code @Bean} method and no scan. It stays
  * package-private and lists only this module's {@code application.service} classes ({@code
  * ApplicationRules} rule 15).
+ *
+ * <p>{@code PreviewOrderImport}'s body is built and tested (#183), but it is wired here only once
+ * Access's {@code Company} profile is a bean (#182): until then it would have no {@code Company} to
+ * inject, so the pull request that closes #182 adds it to this list.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({})

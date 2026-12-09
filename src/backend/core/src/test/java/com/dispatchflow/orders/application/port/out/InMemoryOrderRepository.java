@@ -1,0 +1,119 @@
+package com.dispatchflow.orders.application.port.out;
+
+import static com.dispatchflow.shared.AsSaved.asSaved;
+
+import com.dispatchflow.orders.domain.DateCapacity;
+import com.dispatchflow.orders.domain.Order;
+import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.OrderId;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Orders kept in memory for application tests. A test seeds a date's capacity with {@link
+ * #withCapacity}; {@link #capacityUnderLock} answers it, an empty date for one with none, and
+ * records each date it locks in order, so a test can check the dates are locked in ascending order
+ * (ADR-060). {@link #add} keeps a new order and publishes its events through {@code AsSaved.asSaved}.
+ */
+public final class InMemoryOrderRepository implements OrderRepository {
+
+    private final Map<DeliveryDate, DateCapacity> capacities = new HashMap<>();
+    private final List<DeliveryDate> locked = new ArrayList<>();
+    private final List<Order> added = new ArrayList<>();
+
+    /**
+     * Seeds a date's capacity.
+     *
+     * @param capacity the date's capacity
+     * @return this repository
+     */
+    public InMemoryOrderRepository withCapacity(DateCapacity capacity) {
+        capacities.put(capacity.date(), capacity);
+        return this;
+    }
+
+    /**
+     * The dates locked, in the order they were read.
+     *
+     * @return the dates
+     */
+    public List<DeliveryDate> locked() {
+        return List.copyOf(locked);
+    }
+
+    /**
+     * Every order added.
+     *
+     * @return the orders, in the order they were added
+     */
+    public List<Order> added() {
+        return List.copyOf(added);
+    }
+
+    @Override
+    public DateCapacity capacityUnderLock(DeliveryDate date) {
+        locked.add(date);
+        return capacities.computeIfAbsent(date, empty -> DateCapacity.readUnderLock(empty, List.of()));
+    }
+
+    @Override
+    public void add(Order order) {
+        asSaved(order);
+        added.add(order);
+    }
+
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
+    @Override
+    public Optional<Order> get(OrderId id) {
+        throw new UnsupportedOperationException("the in-memory orders don't load an order by ID");
+    }
+
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
+    @Override
+    public void save(Order order) {
+        throw new UnsupportedOperationException("the in-memory orders don't save a changed order");
+    }
+
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
+    @Override
+    public List<OrderId> dueForAnonymization(LocalDate today) {
+        throw new UnsupportedOperationException("the in-memory orders don't track retention");
+    }
+
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
+    @Override
+    public List<Order> uncancelledOn(DeliveryDate date) {
+        throw new UnsupportedOperationException("the in-memory orders don't copy a date's orders");
+    }
+
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
+    @Override
+    public List<OrderId> notAnonymizedOf(CustomerId customer) {
+        throw new UnsupportedOperationException("the in-memory orders don't list a customer's orders");
+    }
+}

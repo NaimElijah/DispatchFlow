@@ -4,16 +4,22 @@ import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.orders.domain.FieldRefusal;
+import com.dispatchflow.orders.domain.ImportColumn;
 import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
+import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
+import com.dispatchflow.orders.domain.OrdersError.FieldRefused;
+import com.dispatchflow.orders.domain.OrdersError.FieldUnreadable;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
 import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.NonPositiveServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
+import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
 import com.dispatchflow.orders.domain.OrdersError.WindowNotOnDate;
 import com.dispatchflow.orders.domain.RowErrors;
 import com.dispatchflow.orders.domain.RowNumber;
@@ -87,7 +93,11 @@ class RowErrorsConverterTest {
                         new NonPositiveQuantity(Measure.WEIGHT),
                         new QuantityOutOfRange(Measure.VOLUME),
                         new PriorityOutOfRange(9),
-                        new NonPositiveServiceTime(0))
+                        new NonPositiveServiceTime(0),
+                        new FieldMissing(ImportColumn.ADDRESS),
+                        new FieldUnreadable(ImportColumn.DATE),
+                        new FieldRefused(ImportColumn.WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE),
+                        new RowWidthMismatch(3, 12))
                 .map(Arguments::of);
     }
 
@@ -183,7 +193,23 @@ class RowErrorsConverterTest {
             entry(
                     NonPositiveServiceTime.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NonPositiveServiceTime\",\"value\":"
-                            + "{\"seconds\":0}}]"));
+                            + "{\"seconds\":0}}]"),
+            entry(
+                    FieldMissing.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldMissing\",\"value\":"
+                            + "{\"column\":\"ADDRESS\"}}]"),
+            entry(
+                    FieldUnreadable.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldUnreadable\",\"value\":"
+                            + "{\"column\":\"DATE\"}}]"),
+            entry(
+                    FieldRefused.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldRefused\",\"value\":"
+                            + "{\"column\":\"WEIGHT_KG\",\"refusal\":\"QUANTITY_OUT_OF_RANGE\"}}]"),
+            entry(
+                    RowWidthMismatch.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$RowWidthMismatch\",\"value\":"
+                            + "{\"cells\":3,\"expected\":12}}]"));
 
     /**
      * Each error in {@link #previewErrors()} beside its pinned stored form.
