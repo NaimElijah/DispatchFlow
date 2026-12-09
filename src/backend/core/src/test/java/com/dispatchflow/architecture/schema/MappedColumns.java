@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;

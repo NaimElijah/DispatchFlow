@@ -1,4 +1,4 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

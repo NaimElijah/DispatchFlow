@@ -1,9 +1,9 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import com.dispatchflow.architecture.DataInventory.PersonalColumnEntry;
+import com.dispatchflow.architecture.schema.DataInventory.PersonalColumnEntry;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

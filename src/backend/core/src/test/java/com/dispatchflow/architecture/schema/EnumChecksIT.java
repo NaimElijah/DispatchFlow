@@ -1,11 +1,11 @@
-package com.dispatchflow.architecture;
+package com.dispatchflow.architecture.schema;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toCollection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.IntegrationTest;
-import com.dispatchflow.architecture.MappedColumns.MappedColumn;
+import com.dispatchflow.architecture.schema.MappedColumns.MappedColumn;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.Arrays;
