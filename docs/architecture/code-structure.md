@@ -497,15 +497,18 @@ src/backend/optimizer/
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)
     adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
-    adapters/outbound/solvers/     one package per solver, each declared, empty
-      ortools/                     the OR-Tools adapter
-      alns/                        the DispatchFlow solver
-      nearest_neighbour/           the baseline's solver, which the registry does not hold
+    adapters/outbound/solvers/     one package per solver
+      ortools/                     solver.py: the OR-Tools solver, routing within capacity only
+      alns/                        declared, empty: the DispatchFlow solver
+      nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
+                                   not hold
     adapters/outbound/clock/       declared, empty: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
     adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
                                    lines.py and uvicorn_call.py
+    adapters/outbound/solvers/ortools/
+                                   test_solver.py: capacity, rounding, arcs, routes, budgets
     test_dependency_boundary.py
 ```
 
@@ -517,7 +520,8 @@ Accepted).
 puts the solvers under `adapters/outbound/solvers/`, and [ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) declares them there.
 `nearest_neighbour` is the baseline's solver, which the registry does not hold
 ([ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
-P16). No solver implements the port yet.
+P16). The OR-Tools solver implements the port, routing within capacity only; the other two are
+declared, empty.
 
 ```mermaid
 flowchart TD

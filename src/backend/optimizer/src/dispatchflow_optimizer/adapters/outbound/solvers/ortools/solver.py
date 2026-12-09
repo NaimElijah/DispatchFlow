@@ -2,7 +2,10 @@
 
 It routes a daily problem's orders within each vehicle's weight and volume capacity (BR-05). Time
 is not modelled yet: windows, shifts and depot hours come with the time dimension, and pins are not
-modelled either, so the validator may reject a route that breaks a time rule or a pin.
+modelled either, so the validator may reject a route that breaks a time rule or a pin. A pair with
+no road is only priced, not forbidden, so a route over one can come back and the validator then
+refuses it with BR-14: for example, an order that only a vehicle too small for it can reach. The
+time dimension will forbid such a pair.
 """
 
 import importlib.metadata
@@ -58,13 +61,14 @@ class OrToolsSolver:
     routable order must be served: a day whose load the fleet cannot carry has no solution.
 
     The search is guided local search on one thread (TS §7). OR-Tools' routing search takes no
-    seed and draws no randomness, so the same problem and budget give the same routes; the seed is
-    accepted, as the port requires, and not read.
+    seed and draws no randomness, so the same problem and solution limit give the same routes; a
+    time limit reaches a different number of solutions on each run. The seed is accepted, as the
+    port requires, and not read.
 
     Two limits follow from the model:
 
-    - Guided local search never stops on its own. A solution limit on a hard day, where few moves
-      lead anywhere, may never be reached, and then the search runs until the process is stopped.
+    - Guided local search may never reach a solution limit. On a hard day, where few moves lead
+      anywhere, it runs until the process is stopped.
       The core always sends a time limit; only tests send a solution limit.
     - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
       capacity, which the validator accepts, may be refused.

@@ -98,6 +98,9 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
   NFR-175). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
   search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
+- OR-Tools refuses an iteration budget and may never reach a solution limit on a day with few
+  improving moves; on loads that don't pack, it can search for seconds to prove it. Its tests use
+  small solution limits on small, easy days.
 - The violation catalogue (`tests/domain/test_violation_catalogue.py`) holds one case per way each
   rule breaks, asserting the exact set of `RuleId`s reported (NFR-169), re-optimization rules
   included (`LiveDay`, in `tests/domain/builders.py`). A new `RuleId` needs a case, or the coverage

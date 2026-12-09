@@ -38,7 +38,9 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
 (BR-05), and models no time and no pin yet:
 
 - its arc cost is the search's upper bound on travel, in whole seconds rounded up, and a pair with
-  no road costs more than the longest date;
+  no road costs more than the longest date. Such a pair is priced, not forbidden, so a route over
+  one can come back and the validator refuses it with BR-14, for example for an order that only a
+  vehicle too small for it can reach; the time dimension will forbid it;
 - its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
   down within the validator's tolerance, so a load within a gram or a millilitre per order of a
   capacity may be refused;
