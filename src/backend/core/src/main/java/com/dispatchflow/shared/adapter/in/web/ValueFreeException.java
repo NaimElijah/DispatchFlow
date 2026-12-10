@@ -1,4 +1,4 @@
-package com.dispatchflow.web;
+package com.dispatchflow.shared.adapter.in.web;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -18,8 +18,11 @@ import org.jspecify.annotations.Nullable;
  * original's type in its message. A cause or a suppressed exception already met in the chain, in a
  * loop or as a cause two branches share, is left out without a marker, so a chain that loops back
  * ends and each exception's frames print once.
+ *
+ * <p>It sits beside {@link TraceIds}, below {@code web}, so every adapter logs an exception the same
+ * way: {@code web}'s handlers, and a module's job, such as Planning's solve worker (ADR-187).
  */
-final class ValueFreeException extends RuntimeException {
+public final class ValueFreeException extends RuntimeException {
 
     private ValueFreeException(String type, @Nullable ValueFreeException cause) {
         super(type, cause);
@@ -32,7 +35,7 @@ final class ValueFreeException extends RuntimeException {
      * @return its stand-in, whose message names the original's class, with the original's stack
      *     trace and stand-ins of its cause and suppressed exceptions
      */
-    static ValueFreeException of(Throwable original) {
+    public static ValueFreeException of(Throwable original) {
         return mirror(original, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 

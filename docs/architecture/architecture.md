@@ -132,8 +132,11 @@ Israel, and `shared/adapter/out/uuid` holds `UuidV7Generator`, the `IdGenerator`
 version 7 through `uuid-creator`. `shared/adapter/out/optimizer` is declared, empty: it will hold the
 client generated from `optimization-api`, which Planning's and Reporting's `optimizer` adapters
 wrap. `shared/adapter/in/web` holds `Problems`, the one factory of every error body, its
-`ProblemItem`, `HandlerOrder`, the order of every exception handler, and `ClientApi`, the base path
-`/api/v1` and the package of the generated interfaces. Its `api` and `model` packages are the code
+`ProblemItem`, `HandlerOrder`, the order of every exception handler, `ClientApi`, the base path
+`/api/v1` and the package of the generated interfaces, and `ValueFreeException`, which an adapter
+puts on a log line in place of an exception: its chain's types and stack frames, no messages
+([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md),
+[ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). Its `api` and `model` packages are the code
 generated from `client-api` by openapi-generator-maven-plugin 7.28.0: one `<Tag>Api` interface per
 tag and a `…Dto` class per schema, written into `target/generated-sources/openapi` at every build
 and never committed ([ADR-160](../ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md)).
@@ -246,9 +249,6 @@ The application-wide `web` package, `com.dispatchflow.web`, is no module. It hol
   `WebCodes`, the codes they answer of their own;
 - `ErrorEndpoint`, the last resort: the `@RestController` behind Spring Boot's error path, which
   answers as a `Problem` an error that no handler answered or that a servlet filter raised;
-- `ValueFreeException`, the stand-in that `ContractErrorHandler` and `ErrorEndpoint` put on a log
-  line in place of a Spring MVC exception: its chain's types and stack frames, no messages
-  ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md));
 - `ClientApiPaths`, which serves every class that implements a generated interface under the
   literal prefix `/api/v1` and leaves every other path as its handler maps it. It configures no
   Spring API versioning: Spring's version parser read `/api/1`, `/api/V1` and `/api/v1.0` as

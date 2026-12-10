@@ -134,7 +134,10 @@ src/backend/core/
       adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
                                    which Planning's and Reporting's optimizer adapters wrap
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
-                                   TraceIds, which makes a fresh trace ID, HandlerOrder,
+                                   TraceIds, which makes a fresh trace ID, ValueFreeException,
+                                   which stands in for an exception on a log line, every type
+                                   and stack frame of its chain and no message (ADR-170,
+                                   ADR-187), HandlerOrder,
                                    FilterOrder, the core's own filters' order, and ClientApi, the
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
@@ -199,8 +202,6 @@ src/backend/core/
       UnexpectedErrorHandler.java  answers an unhandled exception with a 500 problem body
       ErrorEndpoint.java           the last resort: answers as a problem an error no handler
                                    answered, or that a servlet filter raised
-      ValueFreeException.java      stands in for an exception on a log line: every type and
-                                   stack frame of its chain, no message (ADR-170)
       WebCodes.java                the codes web answers of its own, 401 ACCESS_TOKEN_REFUSED
                                    among them
       ClientApiPaths.java          serves a class that implements a generated interface under
@@ -300,7 +301,8 @@ src/backend/core/
     liveops/                       the same as access/
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
-                                   TraceIdsTest, a fresh trace ID is never all zeros
+                                   TraceIdsTest, a fresh trace ID is never all zeros; and
+                                   ValueFreeExceptionTest, no message survives the stand-in
     shared/adapter/out/            the clock's and the ID generator's tests, in clock/ and uuid/
     web/                           a test per class: the handlers, the error endpoint, the trace
                                    filter and the call wrapper through MockMvc; WebIT checks them
