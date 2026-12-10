@@ -426,6 +426,37 @@ class RunSolveJobTest {
                 });
     }
 
+    @Test
+    void GivenTheScreensFailToHearOfTheClaim_WhenRunNext_ThenTheJobFailsAsInterruptedAndADefectNamesIt() {
+        queued();
+        IllegalStateException streamBroken = new IllegalStateException("the test's event stream is broken");
+        liveUpdates.failTheNextJobChange(streamBroken);
+
+        assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
+                .isInstanceOfSatisfying(SolveJobDefect.class, defect -> {
+                    assertThat(defect.job()).isEqualTo(JOB);
+                    assertThat(defect.getCause()).isSameAs(streamBroken);
+                });
+        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
+        assertThat(optimizer.asked()).isEmpty();
+    }
+
+    @Test
+    void GivenTheOptimizerRefusesAndTheFailingWriteFails_WhenRunNext_ThenTheDefectKeepsTheRefusalAsItsCause() {
+        queued();
+        optimizer.refuse();
+        IllegalStateException databaseDown = new IllegalStateException("the test's database is down");
+        // The claim and the search's start are saved; the write that fails the job breaks.
+        jobs.breakTheSaveAfter(2, databaseDown);
+
+        assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
+                .isInstanceOfSatisfying(SolveJobDefect.class, defect -> {
+                    assertThat(defect.job()).isEqualTo(JOB);
+                    assertThat(defect.getCause()).isInstanceOf(OptimizerRefusedRequest.class);
+                    assertThat(defect.getSuppressed()).containsExactly(databaseDown);
+                });
+    }
+
     /** Customers &amp; Orders' facts, before their bodies are built: every read throws. */
     private static final class UnbuiltOrders implements OrdersForDate {
 

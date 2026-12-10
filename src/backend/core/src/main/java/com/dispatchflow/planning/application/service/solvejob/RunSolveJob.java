@@ -61,11 +61,14 @@ import java.util.Optional;
  *   <li>A lost version race on {@code SolveJobRepository.save} is no error of this step: it reloads
  *       the job, finds it ended ({@code JobAlreadyEnded}), and moves on to the next job (DL §11).
  *       It never retries its own change.
- *   <li>Anything else after the claim is a defect: the step fails the job as <em>interrupted</em>,
- *       in a transaction of its own, so its plan leaves <em>solving</em> (BR-32), and throws {@link
- *       SolveJobDefect}, which names the job. A failure of that last write joins the defect as a
- *       suppressed exception, and the job stays claimed until the watchdog fails it (ADR-187
- *       decision 5).
+ *   <li>Anything else after the claim is a defect, the screens' update after it among them: the
+ *       step fails the job as <em>interrupted</em>, in a transaction of its own, so its plan leaves
+ *       <em>solving</em> (BR-32), and throws {@link SolveJobDefect}, which names the job. A failure
+ *       of that last write joins the defect as a suppressed exception, and the job stays claimed
+ *       until the watchdog fails it (ADR-187 decision 5). The assembler's {@code StaleVersion}
+ *       after its last read, orders that changed through every matrix it built, is one by
+ *       decision: the dispatcher asks again. An {@link Error} other than an {@link AssertionError}
+ *       is no defect of a job: it leaves this step, and the job stays claimed.
  * </ul>
  *
  * <p>The job's events, {@code SolveSucceeded} or {@code SolveFailed}, then end the plan's solve
@@ -126,13 +129,13 @@ public final class RunSolveJob {
             return false;
         }
         Claimed claimed = next.get();
-        liveUpdates.jobChanged(claimed.job(), claimed.plan());
         try {
+            liveUpdates.jobChanged(claimed.job(), claimed.plan());
             runDaily(claimed, call);
         } catch (SolveJobDefect defect) {
             throw defect;
         } catch (RuntimeException | AssertionError unexpected) {
-            throw interrupted(claimed, call, unexpected);
+            throw failedOn(claimed, SolveFailureReason.INTERRUPTED, unexpected, call);
         }
         return true;
     }
@@ -156,8 +159,7 @@ public final class RunSolveJob {
         try {
             answer = optimizer.solve(request);
         } catch (OptimizerRefusedRequest refused) {
-            failWith(claimed, SolveFailureReason.REQUEST_REFUSED, call);
-            throw new SolveJobDefect(claimed.job(), refused);
+            throw failedOn(claimed, SolveFailureReason.REQUEST_REFUSED, refused, call);
         }
         phaseChange(claimed, () -> change.endDaily(claimed.job(), request, answer, call));
     }
@@ -191,13 +193,14 @@ public final class RunSolveJob {
     }
 
     /**
-     * Fails a job a defect stopped, as <em>interrupted</em>, so its plan leaves <em>solving</em>, and
-     * gives the defect to throw. A failure of the failing write joins it as a suppressed exception.
+     * Fails a job a defect stopped, with the reason, so its plan leaves <em>solving</em>, and gives
+     * the defect to throw, whose cause stays what stopped the job. A failure of the failing write
+     * joins it as a suppressed exception.
      */
-    private SolveJobDefect interrupted(Claimed claimed, CallContext call, Throwable cause) {
+    private SolveJobDefect failedOn(Claimed claimed, SolveFailureReason reason, Throwable cause, CallContext call) {
         SolveJobDefect defect = new SolveJobDefect(claimed.job(), cause);
         try {
-            failWith(claimed, SolveFailureReason.INTERRUPTED, call);
+            failWith(claimed, reason, call);
         } catch (RuntimeException | AssertionError failingToo) {
             defect.addSuppressed(failingToo);
         }

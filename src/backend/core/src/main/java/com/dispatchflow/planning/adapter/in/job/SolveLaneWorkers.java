@@ -31,19 +31,23 @@ import org.springframework.stereotype.Component;
  * decision 3). Only the daily lane runs until the re-optimization's ticket adds its own.
  *
  * <p>It is an {@link ApplicationRunner}, as a startup step is (ADR-133): the threads start once the
- * context has started. #205's startup recovery runs first in the same {@link #run}, so no job is
- * claimed before an interrupted one is failed (BR-74). Not {@code @Scheduled}: a solve would hold
- * Spring's one scheduler thread for its whole length, and the watchdog with it. On shutdown, {@link
- * #destroy} stops each loop, interrupts its thread and waits for it up to {@link #STOP_WAIT}; a solve
- * cut short stays running until startup recovery fails it.
+ * context has started. #205's startup recovery is to run first in the same {@link #run}, so that no
+ * job is claimed before an interrupted one is failed (BR-74). Not {@code @Scheduled}: a solve would
+ * hold Spring's one scheduler thread for its whole length, and the watchdog with it. On shutdown,
+ * {@link #destroy} stops each loop, interrupts its thread and waits for it up to {@link #STOP_WAIT}.
+ * The step it cuts short fails its job as <em>interrupted</em> where it can still write, and is
+ * logged at WARN, since a deploy is no defect; a job it can't fail stays started, and its plan
+ * <em>solving</em>, until #205's recovery fails it.
  *
  * <p>Each step runs under a fresh trace ID, in the MDC and as its server step's, which its audit
  * records and its log lines share (ADR-140 decision 8). A {@link SolveJobDefect} is logged at ERROR
  * with the job's ID, and the optimizer's code for a refused request; any other failure, with no job
  * to name, such as the database being unreachable at the claim, pauses the loop for {@link
- * #FAILURE_PAUSE}, so an outage logs a line every 30 seconds, not every second. Either line carries
- * the exception value-free: its types and stack frames, never a message, which may quote what a
- * request held (NFR-19, ADR-170, ADR-187 decision 5).
+ * #FAILURE_PAUSE}, so an outage logs a line every 30 seconds, not every second. An {@link Error}
+ * that leaves a step ends its worker, which is logged at ERROR with the lane, so the lane's stop is
+ * seen; the core must restart to run that lane again. Every line carries the exception value-free:
+ * its types and stack frames, never a message, which may quote what a request held (NFR-19,
+ * ADR-170, ADR-187 decision 5).
  *
  * <p>The property {@link #ENABLED} turns it off: the integration tests do, so no worker claims the
  * jobs a test queued (ADR-187 decision 2), and they call {@code runNext} themselves.
@@ -120,6 +124,7 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
         for (Lane lane : LANES) {
             threads.add(Thread.ofVirtual()
                     .name("solve-worker-" + lane.name().toLowerCase(Locale.ROOT))
+                    .uncaughtExceptionHandler((worker, stopped) -> logStopped(lane, stopped))
                     .start(() -> work(lane)));
         }
     }
@@ -141,6 +146,18 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
                 return;
             }
         }
+    }
+
+    /**
+     * Logs a worker that an {@link Error} ended, which the JDK would otherwise print, messages and
+     * all, to the standard error stream.
+     */
+    private static void logStopped(Lane lane, Throwable stopped) {
+        log.atError()
+                .addKeyValue(LANE, lane.name())
+                .addKeyValue(EXCEPTION, stopped.getClass().getSimpleName())
+                .setCause(ValueFreeException.of(stopped))
+                .log("A solve lane's worker stopped");
     }
 
     /** A worker's loop: a step, then the pause it asks for, until it is stopped. */
@@ -179,18 +196,25 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
             boolean ran = runSolveJob.runNext(lane, CallContext.serverStep(STEP, traceId));
             return ran ? Duration.ZERO : IDLE_PAUSE;
         } catch (SolveJobDefect defect) {
+            // Once shutdown has begun, a step it cut short is no defect of the core's.
+            boolean cutShort = !running;
             // A defect always has its cause: what stopped the job, or the optimizer's refusal.
             Throwable cause = Objects.requireNonNullElse(defect.getCause(), defect);
-            LoggingEventBuilder line = log.atError()
+            LoggingEventBuilder line = (cutShort ? log.atWarn() : log.atError())
                     .addKeyValue(JOB, defect.job().value())
                     .addKeyValue(EXCEPTION, cause.getClass().getSimpleName());
             if (cause instanceof OptimizerRefusedRequest refused) {
                 line = line.addKeyValue(CODE, refused.code());
             }
-            line.setCause(ValueFreeException.of(defect)).log("A solve job stopped on a defect");
+            line.setCause(ValueFreeException.of(defect))
+                    .log(
+                            cutShort
+                                    ? "A solve job was cut short by the core's shutdown"
+                                    : "A solve job stopped on a defect");
             return Duration.ZERO;
         } catch (RuntimeException | AssertionError failed) {
-            log.atError()
+            boolean cutShort = !running;
+            (cutShort ? log.atWarn() : log.atError())
                     .addKeyValue(LANE, lane.name())
                     .addKeyValue(EXCEPTION, failed.getClass().getSimpleName())
                     .setCause(ValueFreeException.of(failed))

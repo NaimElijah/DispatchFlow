@@ -20,6 +20,7 @@ import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
 import com.dispatchflow.fleet.application.api.FixedFleetFacts;
+import com.dispatchflow.orders.application.api.FixedOrdersForDate;
 import com.dispatchflow.orders.application.api.OrderChanges;
 import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.orders.application.api.OrdersForDate;
@@ -224,6 +225,88 @@ class SolveLaneWorkersTest {
                 .withUserConfiguration(SolveLaneWorkers.class)
                 .withPropertyValues(SolveLaneWorkers.ENABLED + "=false")
                 .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(SolveLaneWorkers.class));
+    }
+
+    @Test
+    void GivenTheOptimizerRefuses_WhenTheWorkerRuns_ThenItLogsTheJobAndTheOptimizersCode() {
+        orders = new FixedOrdersForDate(DayToSolve.orders());
+        queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
+        optimizer.refuse();
+
+        Duration wait = workers().step(Lane.DAILY);
+
+        assertThat(wait).isZero();
+        assertThat(logs.at(Level.ERROR)).singleElement().satisfies(line -> {
+            assertThat(CapturedLogs.keyValues(line))
+                    .containsEntry(SolveLaneWorkers.JOB, FIRST.value())
+                    .containsEntry(SolveLaneWorkers.CODE, "INVALID_REQUEST")
+                    .containsEntry(SolveLaneWorkers.EXCEPTION, "OptimizerRefusedRequest");
+            assertThat(line.getThrowableProxy()).isNotNull();
+        });
+        assertThat(jobs.get(FIRST).orElseThrow().phase())
+                .isInstanceOfSatisfying(
+                        SolveJob.Phase.Failed.class,
+                        failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.REQUEST_REFUSED));
+    }
+
+    @Test
+    void GivenAnErrorThatLeavesTheStep_WhenTheWorkerRuns_ThenItsStopIsLoggedWithTheLaneAndNoMessage()
+            throws InterruptedException {
+        orders = new FixedOrdersForDate(DayToSolve.orders());
+        queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
+        CountDownLatch thrown = new CountDownLatch(1);
+        optimizer.meanwhile(() -> {
+            thrown.countDown();
+            throw new StackOverflowError(PERSONAL);
+        });
+        SolveLaneWorkers workers = workers();
+        workers.run(new DefaultApplicationArguments());
+        assertThat(thrown.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // The error ended the worker's thread, which destroy joins.
+        workers.destroy();
+
+        assertThat(logs.at(Level.ERROR)).singleElement().satisfies(line -> {
+            assertThat(line.getFormattedMessage()).isEqualTo("A solve lane's worker stopped");
+            assertThat(CapturedLogs.keyValues(line))
+                    .containsEntry(SolveLaneWorkers.LANE, "DAILY")
+                    .containsEntry(SolveLaneWorkers.EXCEPTION, "StackOverflowError");
+            assertThat(CapturedLogs.textsOf(line)).noneMatch(text -> text.contains("Herzl"));
+            assertThat(line.getThrowableProxy()).isNotNull();
+        });
+    }
+
+    @Test
+    void GivenAStepTheShutdownCutsShort_WhenTheWorkersAreDestroyed_ThenItsJobFailsAsInterruptedAtWarn()
+            throws InterruptedException {
+        orders = new FixedOrdersForDate(DayToSolve.orders());
+        queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
+        CountDownLatch solving = new CountDownLatch(1);
+        optimizer.meanwhile(() -> {
+            solving.countDown();
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException stopping) {
+                // An HTTP client's call that the interrupt cuts short fails as this one does.
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("the optimizer's call was interrupted", stopping);
+            }
+        });
+        SolveLaneWorkers workers = workers();
+        workers.run(new DefaultApplicationArguments());
+        assertThat(solving.await(10, TimeUnit.SECONDS)).isTrue();
+
+        workers.destroy();
+
+        assertThat(logs.at(Level.ERROR)).isEmpty();
+        assertThat(logs.at(Level.WARN))
+                .singleElement()
+                .satisfies(line ->
+                        assertThat(CapturedLogs.keyValues(line)).containsEntry(SolveLaneWorkers.JOB, FIRST.value()));
+        assertThat(jobs.get(FIRST).orElseThrow().phase())
+                .isInstanceOfSatisfying(
+                        SolveJob.Phase.Failed.class,
+                        failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.INTERRUPTED));
     }
 
     /** Live Operations' facts, which only a re-optimization asks for. */
