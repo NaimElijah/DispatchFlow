@@ -74,7 +74,8 @@ Four people, four lanes. A lane has one owner, and the others help. The team fil
 | M5 | Publish, drive, report | 7–20 Dec | Publishing checks in BR-72's order, plan revisions (ADR-059); driver screens in the browser, online only, with a signature as proof; `Delivery` and `RouteRun`; live status on the dispatcher's screen; the daily summary and the baseline comparison | The demo script ([4.3](#43-demo-script)) runs end to end, under Playwright in CI and by hand. The CI minutes are decided from the real run times ([TS §22](architecture/tech_stack.md#22-open-decisions)) |
 | — | Freeze | 21–28 Dec | Bug fixes only; the demo rehearsed twice; the ADD drafted | A full rehearsal on a clean laptop |
 | — | Hackathon | 29 Dec | The Alpha, shown | — |
-| — | Iteration 1 | 30 Dec–5 Jan | The ADD, the usability-study plan | Submitted |
+| — | Iteration 1 | 30 Dec–5 Jan | The ADD; the usability-study plan, with its dry run on the demo day's data by 4 Jan ([study plan](research/usability/study-plan.md)) | Submitted; the dry run's findings filed on the screens' tickets |
+| — | Usability round 1 | 13–19 Jan | The study's first round, on the Alpha ([study plan](research/usability/study-plan.md), FR-48) | Its results published, and its findings filed |
 | — | January break | after 12 Jan | The tools [TS §20](architecture/tech_stack.md#20-adoption-order) adopts in January | Each one runs in CI |
 
 ### 2.3 Semester B track

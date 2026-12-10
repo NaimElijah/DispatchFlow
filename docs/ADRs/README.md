@@ -194,6 +194,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120 and ADR-121; amended by ADR-149 |
 | [ADR-076](ADR-076-admin-and-dispatcher-data-stays-in-memory-on-devices.md) | Admin and Dispatcher data stays in memory on devices, and sign-out wipes it | Accepted |
 | [ADR-077](ADR-077-push-builds-and-app-stores-are-accepted-exceptions-to-hosting-in-israel.md) | Push, app builds, the app stores and map-app links are accepted exceptions to hosting in Israel, on conditions | Accepted; amended by ADR-173 |
+| [ADR-186](ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md) | The usability study's questionnaire runs in Google Forms and collects only a participant's code | Accepted |
 
 > [!NOTE]
 > Numbering restarted at ADR-001 on 2026-10-30. ADR-004 and ADR-005 are older (2026-10-27) and
@@ -613,5 +614,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > 180 enum values the schema names outside its `*_known` CHECKs, in CHECKs, partial indexes and a
 > default, to their enums, and the schema tests move into `architecture/schema/`. It amends
 > ADR-182, and extends ADR-180 and ADR-181.
+>
+> ADR-186, on 2026-12-10, puts the usability study's questionnaire in Google Forms (#151). The
+> Hebrew and English forms follow their Markdown text in `docs/research/usability/`, sit on the
+> facilitator's own account, hold a participant's code and never a name or an email, and lose their
+> responses at the latest 30 days after a round. The consent forms, the only place a name meets a
+> code, stay on paper. Google Forms is not a service of the product, so NFR-262's list stays at five,
+> and the decision records the pseudonymous answers abroad as a consented, bounded departure for the
+> study alone. The round with the company's dispatcher revisits the choice.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
