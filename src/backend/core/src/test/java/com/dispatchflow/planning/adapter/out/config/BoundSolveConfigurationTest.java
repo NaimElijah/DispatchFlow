@@ -81,6 +81,16 @@ class BoundSolveConfigurationTest {
     }
 
     @Test
+    void GivenAMovedStopCostWithNoUnit_WhenBound_ThenTheStartFailsNamingItsKey() {
+        // 5 meant as minutes, which Spring Boot would read as 5 milliseconds.
+        assertThatThrownBy(() ->
+                        new BoundSolveConfiguration(environmentWith(Map.of("DISPATCHFLOW_SOLVE_MOVEDSTOPCOST", "5"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(BoundSolveConfiguration.MOVED_STOP_COST)
+                .hasMessageContaining("unit");
+    }
+
+    @Test
     void GivenAVariableSetEmpty_WhenBound_ThenTheStartFailsNamingItsKey() {
         // An empty variable hides the default, which is why the core's .env.example lists none set.
         assertThatThrownBy(() ->

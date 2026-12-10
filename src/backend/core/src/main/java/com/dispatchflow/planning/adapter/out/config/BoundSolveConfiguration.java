@@ -3,6 +3,7 @@ package com.dispatchflow.planning.adapter.out.config;
 import com.dispatchflow.planning.application.port.out.SolveConfiguration;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
@@ -30,6 +31,9 @@ final class BoundSolveConfiguration implements SolveConfiguration {
     /** The break flag's key, off by default in the Alpha (FR-81, BR-105, ADR-187). */
     static final String BREAKS_RESERVED = "dispatchflow.solve.breaks-reserved";
 
+    /** A duration written with no unit, such as {@code 5}. */
+    private static final Pattern BARE_NUMBER = Pattern.compile("[+-]?\\d+");
+
     private final Values values;
 
     /**
@@ -43,6 +47,7 @@ final class BoundSolveConfiguration implements SolveConfiguration {
         Binder binder = Binder.get(environment);
         BigDecimal doorWindowRate = required(binder, DOOR_WINDOW_RATE, BigDecimal.class);
         BigDecimal latenessRate = required(binder, LATENESS_RATE, BigDecimal.class);
+        requireUnit(required(binder, MOVED_STOP_COST, String.class));
         Duration movedStopCost = required(binder, MOVED_STOP_COST, Duration.class);
         boolean breaksReserved = required(binder, BREAKS_RESERVED, Boolean.class);
         Factor door = factor(DOOR_WINDOW_RATE, doorWindowRate);
@@ -64,6 +69,17 @@ final class BoundSolveConfiguration implements SolveConfiguration {
         return binder.bind(key, Bindable.of(type))
                 .orElseThrow(() -> new IllegalStateException("The solve's configured value " + key
                         + " is missing or set empty; application.properties gives its default (ADR-187)"));
+    }
+
+    /**
+     * Refuses a moved-stop cost written as a bare number, which Spring Boot would read as
+     * milliseconds: {@code 5}, meant as minutes, would make moving a stop all but free.
+     */
+    private static void requireUnit(String movedStopCost) {
+        if (BARE_NUMBER.matcher(movedStopCost.strip()).matches()) {
+            throw new IllegalStateException("The solve's configured value " + MOVED_STOP_COST
+                    + " needs its unit, such as 5m: a bare number would be read as milliseconds");
+        }
     }
 
     private static Factor factor(String key, BigDecimal value) {
