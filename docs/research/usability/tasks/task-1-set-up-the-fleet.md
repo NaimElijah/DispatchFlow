@@ -24,28 +24,29 @@ Vehicle 5 and driver 5 are not registered. The browser shows DispatchFlow's home
 > Using the details on this card, rename the depot, register the new vehicle and the new driver, and
 > put the new driver to work tomorrow with the new vehicle.
 
-> החברה שינתה את שם המחסן, ומחר מתחיל לעבוד רכב חמישי עם נהג משלו. בעזרת הפרטים שבכרטיס, שנו את שם
-> המחסן, רשמו את הרכב החדש ואת הנהג החדש, ושבצו את הנהג החדש לעבודה מחר עם הרכב החדש.
+> החברה שינתה את שם מרכז ההפצה, ומחר מתחיל לעבוד רכב חמישי עם נהג משלו. בעזרת הפרטים שבכרטיס, שנו
+> את שם מרכז ההפצה, רשמו את הרכב החדש ואת הנהג החדש, ושבצו את הנהג החדש בסידור העבודה של מחר עם הרכב
+> החדש.
 
 ## The card
 
-The values marked *from #179* are copied from vehicle 5 and driver 5 of #179's fleet file at the dry
-run.
+Printed in the participant's language. The values marked *from #179* are copied from vehicle 5 and
+driver 5 of #179's fleet file at the dry run.
 
-| Detail | Value |
-|---|---|
-| The depot's new name | Negev depot (מחסן הנגב) |
-| The vehicle's display name | From #179 |
-| The vehicle's licence plate | From #179 |
-| The vehicle's weight capacity, in kilograms | From #179 |
-| The vehicle's volume capacity, in litres | From #179 |
-| The vehicle's start and end depot | The depot |
-| The driver's name | From #179 |
-| The driver's contact phone | From #179 |
-| The driver's sign-in address | `driver-5@dispatchflow.test`, an account the system already holds ([#181][I-181]) |
-| The driver's default shift | From #179 |
-| The driver's default vehicle | The new vehicle |
-| Tomorrow | The new driver works their default shift, with the new vehicle |
+| Detail | פרט | Value |
+|---|---|---|
+| The depot's new name | השם החדש של מרכז ההפצה | Negev depot / מרכז הפצה נגב |
+| The vehicle's display name | שם הרכב | From #179 |
+| The vehicle's licence plate | מספר הרישוי | From #179 |
+| The vehicle's weight capacity, in kilograms | כושר ההעמסה במשקל, בק״ג | From #179 |
+| The vehicle's volume capacity, in litres | כושר ההעמסה בנפח, בליטרים | From #179 |
+| The vehicle's start and end depot | מרכז ההפצה שבו הרכב מתחיל ומסיים | The depot / מרכז ההפצה |
+| The driver's name | שם הנהג | From #179 |
+| The driver's contact phone | טלפון הנהג | From #179 |
+| The driver's sign-in address | כתובת הכניסה של הנהג | `driver-5@dispatchflow.test`, an account the system already holds ([#181][I-181]) |
+| The driver's default shift | משמרת ברירת המחדל של הנהג | From #179 |
+| The driver's default vehicle | רכב ברירת המחדל של הנהג | The new vehicle / הרכב החדש |
+| Tomorrow | מחר | The new driver works their default shift, with the new vehicle / הנהג החדש עובד במשמרת ברירת המחדל שלו, עם הרכב החדש |
 
 ## Success criterion
 
@@ -67,22 +68,32 @@ tried, in order, and whether they found it unaided.
 - the driver form;
 - tomorrow's roster.
 
-## If the task isn't finished
+## Before task 2
 
-The facilitator finishes it from the card, so that task 2 starts from its stated state:
+Whatever the task's result, the facilitator makes the data match task 2's starting state, using the
+card:
 
-1. Rename the depot.
-2. Register vehicle 5.
-3. Register driver 5, with the account `driver-5@dispatchflow.test` and vehicle 5 as the default.
-4. On tomorrow's roster, give driver 5 a shift with vehicle 5.
+1. **Correct** any value the participant entered differently: the depot's name, and vehicle 5's and
+   driver 5's details.
+2. **Undo** any change the participant made to vehicles 1 to 4, drivers 1 to 4 or their roster rows.
+3. **Take anything extra off tomorrow's roster,** such as a second new vehicle or driver, so the
+   solve in task 4 doesn't use it.
+4. **Add** whatever is still missing:
+   1. Rename the depot.
+   2. Register vehicle 5.
+   3. Register driver 5, with the account `driver-5@dispatchflow.test` and vehicle 5 as the default.
+   4. On tomorrow's roster, give driver 5 a shift with vehicle 5.
+
+Anything the screens can't undo is written on the observer sheet, and task 4 is scored against what
+its screen shows.
 
 ## Observer sheet
 
 Filled in from the recording after the session, one copy for each participant. A filled sheet stays
-with the recording, outside the repository, and is deleted with it ([study plan
-§10](../study-plan.md#10-data-handling)).
+with the recording in the laptop's folder, outside the repository, and is deleted with it ([study
+plan §10](../study-plan.md#10-data-handling)).
 
-| Participant | Success (unaided, assisted, failed) | Time (mm:ss) | Highest hint step | Errors |
+| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) |
 |---|---|---|---|---|
 | P_ | | | | |
 
@@ -93,7 +104,7 @@ with the recording, outside the repository, and is deleted with it ([study plan
 | Driver form | | | |
 | Tomorrow's roster | | | |
 
-| Minute | What the participant said or did |
+| Minute | What the participant said or did, and each error |
 |---|---|
 | | |
 

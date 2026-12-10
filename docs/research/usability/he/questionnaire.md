@@ -8,8 +8,8 @@ file.
 **The Hebrew SUS is the team's own translation, and it is not validated.** No published Hebrew
 version was found. Before round 1, a bilingual person who hasn't seen the English translates this
 text back into English, and each difference in meaning is settled here ([study plan
-§11](../study-plan.md#11-the-dry-run)). The study reports the scores from each language apart as well
-([§9](../study-plan.md#9-analysis-and-reporting)).
+§11](../study-plan.md#11-the-dry-run)). The study reports the scores of each language apart only when
+each language had at least two participants ([§9](../study-plan.md#9-analysis-and-reporting)).
 
 ## The form's description
 
@@ -17,7 +17,7 @@ text back into English, and each difference in meaning is settled here ([study p
 
 ## Part 0: קוד המשתתף
 
-1. קוד המשתתף שלך, מהכרטיס. *(רשימה: P1, P2, P3, P4, P5)*
+1. קוד המשתתף שלך. המנחה כבר מילא אותו. *(רשימה: P1 עד P8)*
 
 ## Part 1: עליך, לפני המשימות
 
@@ -26,13 +26,14 @@ text back into English, and each difference in meaning is settled here ([study p
 2. באיזו תדירות את/ה משתמש/ת בגיליון אלקטרוני, כמו Excel או Google Sheets? *(אף פעם / כמה פעמים
    בשנה / כל חודש / כל שבוע / כל יום)*
 3. האם השתמשת בעבר במערכת לתכנון מסלולים או לניהול משלוחים? *(לא / כן)*
+4. האם ראית את DispatchFlow מוצגת בעבר, למשל בהאקתון של הקורס? *(לא / כן)*
 
 ## Parts 2 to 5: אחרי משימה 1, 2, 3 ו־4
 
 אותן שתי שאלות, בחלק נפרד לכל משימה, שכותרתו "אחרי משימה 1" עד "אחרי משימה 4".
 
 1. באופן כללי, עד כמה היה קשה או קל לבצע את המשימה? *(סולם מ־1 עד 7. 1: קשה מאוד. 7: קל מאוד.)*
-2. מה, אם בכלל, הקשה עליך במשימה הזאת? *(לא חובה; פסקה)*
+2. מה, אם בכלל, הקשה עליך במשימה הזאת? נא לא לכתוב שמות. *(לא חובה; פסקה)*
 
 ## Part 6: DispatchFlow בכללותה
 
@@ -54,8 +55,8 @@ text back into English, and each difference in meaning is settled here ([study p
 
 ## Part 7: שאלות אחרונות
 
-1. מה היה הרגע המבלבל ביותר, ואיפה ב־DispatchFlow זה קרה? *(לא חובה; פסקה)*
-2. אם היית יכול/ה לשנות דבר אחד ב־DispatchFlow, מה הוא היה? *(לא חובה; פסקה)*
-3. האם היה משהו שציפית למצוא ולא מצאת? *(לא חובה; פסקה)*
+1. מה היה הרגע המבלבל ביותר, ואיפה ב־DispatchFlow זה קרה? נא לא לכתוב שמות. *(לא חובה; פסקה)*
+2. אם היית יכול/ה לשנות דבר אחד ב־DispatchFlow, מה הוא היה? נא לא לכתוב שמות. *(לא חובה; פסקה)*
+3. האם היה משהו שציפית למצוא ולא מצאת? נא לא לכתוב שמות. *(לא חובה; פסקה)*
 
 [ADR-186]: ../../../ADRs/ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md

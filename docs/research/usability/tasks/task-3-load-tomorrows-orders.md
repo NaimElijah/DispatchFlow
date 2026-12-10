@@ -10,7 +10,7 @@ How a session runs, the hints and the measures are in the [study plan](../study-
 
 ## Starting state
 
-Task 2 is done:
+Task 2's end state holds:
 - the fleet is complete;
 - the new customer exists, with their location placed;
 - tomorrow has no orders.
@@ -31,26 +31,28 @@ ended.
 
 ## The card
 
-The values marked *from #222* are copied at the dry run from the order that [#222][I-222] types in for
-the new customer on demo day.
+Printed in the participant's language. The values marked *from #222* are copied at the dry run from
+the order that [#222][I-222] types in for the new customer on demo day.
 
-| Detail | Value |
-|---|---|
-| The two files | `orders-tomorrow.csv` and `orders-fix.csv`, on the desktop |
-| The new customer's order: its delivery date | Tomorrow |
-| Its reference | From #222 |
-| Its weight, in kilograms | From #222 |
-| Its time window | From #222 |
-| Anything else the order form asks | From #222, or the form's default |
+| Detail | פרט | Value |
+|---|---|---|
+| The two files | שני הקבצים | `orders-tomorrow.csv` and `orders-fix.csv`, on the desktop / על שולחן העבודה |
+| The new customer's order: its delivery date | ההזמנה של הלקוח החדש: תאריך החלוקה | Tomorrow / מחר |
+| Its reference | מספר ההזמנה | From #222 |
+| Its weight, in kilograms | המשקל, בק״ג | From #222 |
+| Its time window | חלון הזמן | From #222 |
+| Anything else the order form asks | כל פרט אחר שטופס ההזמנה מבקש | From #222, or the form's default / או ברירת המחדל של הטופס |
 
 ## Success criterion
 
 When the participant says they are done, the facilitator checks that all of these hold:
-- the first import listed one rejected row with its reason;
-- the fix file then imported that row, so tomorrow holds every order of the file;
-- the new customer's order is saved for tomorrow with the card's values;
-- asked afterwards "Which row was left out, and why?", the participant answers in their own words
-  with the reason the screen gave.
+- tomorrow holds every order of the two files once;
+- tomorrow holds the new customer's order, with the card's values;
+- asked "Which row was left out, and why?" ([study plan §7](../study-plan.md#7-the-session)), the
+  participant names the rule the screen's reason states, in any words. For example, "the window
+  ends before it starts".
+
+The order in which the files were uploaded doesn't matter. Only the end state does.
 
 ## Screens to find from the menu
 
@@ -61,24 +63,29 @@ tried, in order, and whether they found it unaided.
 - the order form.
 
 **If the participant uploads `orders-tomorrow.csv` a second time,** its imported rows come back as
-duplicate references and are refused ([FR-211]), and nothing changes. Record it as an error, and let
-the task go on.
+duplicate references and are refused ([FR-211]), and nothing changes. The same holds for the card's
+order typed twice. Record it as an error, and let the task go on.
 
-## If the task isn't finished
+## Before task 4
 
-The facilitator finishes it from the card, so that task 4 starts from its stated state:
+Whatever the task's result, the facilitator makes the data match task 4's starting state, using the
+card:
 
-1. Upload and confirm `orders-tomorrow.csv`, unless it is already imported.
-2. Then do the same with `orders-fix.csv`, unless it is already imported.
-3. Enter the new customer's order through the order form.
+1. **Import what is missing.** Upload and confirm `orders-tomorrow.csv`, then `orders-fix.csv`, each
+   unless its orders are already imported. A row already imported is refused as a duplicate and
+   changes nothing.
+2. **Correct the new customer's order** to the card's values, or enter it through the order form if
+   it is missing.
+3. **Note any order the screens can't undo,** such as an order placed on the wrong customer, on the
+   observer sheet. Task 4 is scored against what its screen shows.
 
 ## Observer sheet
 
 Filled in from the recording after the session, one copy for each participant. A filled sheet stays
-with the recording, outside the repository, and is deleted with it ([study plan
-§10](../study-plan.md#10-data-handling)).
+with the recording in the laptop's folder, outside the repository, and is deleted with it ([study
+plan §10](../study-plan.md#10-data-handling)).
 
-| Participant | Success (unaided, assisted, failed) | Time (mm:ss) | Highest hint step | Errors | Said why the row was left out |
+| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) | Named the rule behind the left-out row |
 |---|---|---|---|---|---|
 | P_ | | | | | |
 
@@ -87,7 +94,7 @@ with the recording, outside the repository, and is deleted with it ([study plan
 | Import screen | | | |
 | Order form | | | |
 
-| Minute | What the participant said or did |
+| Minute | What the participant said or did, and each error |
 |---|---|
 | | |
 

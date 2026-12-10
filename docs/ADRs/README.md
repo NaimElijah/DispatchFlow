@@ -616,10 +616,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-182, and extends ADR-180 and ADR-181.
 >
 > ADR-186, on 2026-12-10, puts the usability study's questionnaire in Google Forms (#151). The
-> Hebrew and English forms follow their Markdown text in `docs/research/usability/`, ask for a
-> participant's code and never a name or an email, and lose their responses at the latest 30 days
-> after a round. Consent and the list linking codes to names stay on paper. Google Forms is not a
-> service of the product, so it is no exception to NFR-209. The round with the company's dispatcher
-> revisits the choice.
+> Hebrew and English forms follow their Markdown text in `docs/research/usability/`, sit on the
+> facilitator's own account, hold a participant's code and never a name or an email, and lose their
+> responses at the latest 30 days after a round. The consent forms, the only place a name meets a
+> code, stay on paper. Google Forms is not a service of the product, so it is no exception to
+> NFR-209, and the decision records the pseudonymous answers abroad as a consented, bounded exception
+> for the study. The round with the company's dispatcher revisits the choice.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

@@ -10,36 +10,39 @@ How a session runs, the hints and the measures are in the [study plan](../study-
 
 ## Starting state
 
-Task 1 is done: the fleet matches [#179][I-179]'s fleet file, with the depot renamed. DispatchFlow
-holds no customer and no order. The browser shows the screen where task 1 ended.
+Task 1's end state holds: the fleet matches [#179][I-179]'s fleet file, with the depot renamed.
+DispatchFlow holds no customer and no order. The browser shows the screen where task 1 ended.
 
 ## The goal, read aloud
 
 > A new customer phoned this morning. Add them as a customer with the details on this card. Then
-> make sure DispatchFlow has their location in the right place: their entrance is the spot circled
+> make sure DispatchFlow has their location in the right place: their entrance is inside the circle
 > on the card's map.
 
 > לקוח חדש התקשר הבוקר. הוסיפו אותו כלקוח עם הפרטים שבכרטיס. אחר כך ודאו ש־DispatchFlow מציגה את
-> המיקום שלו במקום הנכון: הכניסה שלו היא הנקודה המסומנת בעיגול על המפה שבכרטיס.
+> המיקום שלו במקום הנכון: הכניסה שלו נמצאת בתוך העיגול שעל המפה שבכרטיס.
 
 ## The card
 
-The values marked *from #222* are copied at the dry run from the customer [#222][I-222] types in on
-demo day. Its address is the one doubtful address of the demo day: a public place that the geocoder
-can match only partly, so DispatchFlow raises an address flag on it.
+Printed in the participant's language. The values marked *from #222* are copied at the dry run from
+the customer [#222][I-222] types in on demo day.
 
-| Detail | Value |
-|---|---|
-| The customer's name | From #222 |
-| The customer's contact phone | From #222 |
-| The customer's address | From #222, written exactly as the fake geocoder's mapping expects |
-| Where the entrance is | A printed map of the area, from #222's notes, with the right location circled |
+That customer's address is the one doubtful address of the demo day: a public place that the
+geocoder can match only partly, so DispatchFlow raises an address flag on it.
+
+| Detail | פרט | Value |
+|---|---|---|
+| The customer's name | שם הלקוח | From #222 |
+| The customer's contact phone | טלפון הלקוח | From #222 |
+| The customer's address | כתובת הלקוח | From #222, written exactly as the fake geocoder's mapping expects |
+| Where the entrance is | איפה הכניסה | A printed map of the area with a circle of 25 metres' radius around #222's right location, drawn at the dry run / מפה מודפסת של האזור, ועליה עיגול ברדיוס 25 מטר סביב המיקום הנכון |
 
 ## Success criterion
 
 When the participant says they are done, the facilitator checks that all of these hold:
-- the customer exists with the card's name, phone and address;
-- their location is on the circled spot;
+- the customer exists with the card's name and phone, and an address that matches the card's. An
+  address that differs only by a typing slip counts as an error, not a failure;
+- their location lies inside the card's circle;
 - they no longer appear in the list of flagged addresses.
 
 ## Screens to find from the menu
@@ -55,23 +58,27 @@ Record which way the participant placed the location: by dragging it, or without
 
 **If the address is typed differently from the card,** the fake geocoder has no mapping for it.
 Which flag the customer then gets depends on [#165][I-165]'s adapter, so check it at the dry run. The
-customer still lands in the flagged list, and the task goes on. Record it as an error.
+customer still lands in the flagged list, and the task goes on.
 
-## If the task isn't finished
+## Before task 3
 
-The facilitator finishes it from the card, so that task 3 starts from its stated state:
+Whatever the task's result, the facilitator makes the data match task 3's starting state, using the
+card:
 
-1. If the customer doesn't exist, create them from the card.
-2. Open them from the list of flagged addresses.
-3. Place the location on the circled spot, and save.
+1. **Correct the customer's name, phone and address** to the card's, if any differs.
+2. **Leave any second customer the participant created.** It holds no order, so no solve uses it;
+   note it on the observer sheet.
+3. **If the customer doesn't exist,** create them from the card.
+4. **Place the location:** open the customer from the list of flagged addresses, place the location
+   inside the circle, and save.
 
 ## Observer sheet
 
 Filled in from the recording after the session, one copy for each participant. A filled sheet stays
-with the recording, outside the repository, and is deleted with it ([study plan
-§10](../study-plan.md#10-data-handling)).
+with the recording in the laptop's folder, outside the repository, and is deleted with it ([study
+plan §10](../study-plan.md#10-data-handling)).
 
-| Participant | Success (unaided, assisted, failed) | Time (mm:ss) | Highest hint step | Errors | Placed by (drag, without dragging) |
+| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) | Placed by (drag, without dragging) |
 |---|---|---|---|---|---|
 | P_ | | | | | |
 
@@ -81,7 +88,7 @@ with the recording, outside the repository, and is deleted with it ([study plan
 | Flagged addresses | | | |
 | Placing the location | | | |
 
-| Minute | What the participant said or did |
+| Minute | What the participant said or did, and each error |
 |---|---|
 | | |
 
