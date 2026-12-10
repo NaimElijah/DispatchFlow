@@ -1,8 +1,15 @@
 package com.dispatchflow.planning.application.service;
 
+import com.dispatchflow.fleet.application.api.DepotFact;
 import com.dispatchflow.fleet.application.api.FleetFacts;
+import com.dispatchflow.fleet.application.api.RegisterFacts;
+import com.dispatchflow.fleet.application.api.RosterFacts;
+import com.dispatchflow.fleet.application.api.RosteredDriver;
+import com.dispatchflow.fleet.application.api.VehicleFact;
+import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.orders.application.api.OrdersForDate;
 import com.dispatchflow.orders.application.api.ServiceAreaCheck;
+import com.dispatchflow.planning.application.port.out.ProblemFacts;
 import com.dispatchflow.planning.application.port.out.SolveConfiguration;
 import com.dispatchflow.planning.application.port.out.StoredMatrices;
 import com.dispatchflow.planning.application.port.out.TravelMatrix;
@@ -14,17 +21,33 @@ import com.dispatchflow.planning.application.port.out.solvejob.ReoptimizationReq
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveRequest;
 import com.dispatchflow.planning.application.spi.ExecutionFacts;
+import com.dispatchflow.planning.domain.drop.DropReason;
+import com.dispatchflow.planning.domain.drop.DroppedOrder;
+import com.dispatchflow.planning.domain.plan.Pin;
+import com.dispatchflow.planning.domain.plan.Plan;
 import com.dispatchflow.planning.domain.plan.PlanLayout;
+import com.dispatchflow.planning.domain.plan.SolveJob;
+import com.dispatchflow.planning.domain.settings.PlanningSettings;
+import com.dispatchflow.shared.Attempt;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.JobId;
+import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PersonalData;
+import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -39,11 +62,12 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link MatrixNeed} its matrix was fetched for. It refuses with {@code StaleVersion} when the facts
  * it reads now need a location that need doesn't hold, and the caller reads the need again. A
  * location the need holds but the facts no longer use costs nothing.
- *
- * <p>To Be Implemented.
  */
 @Transactional(readOnly = true)
 public class SolveRequestAssemblerChange {
+
+    private static final String JOB_KIND = SolveJob.class.getSimpleName();
+    private static final String PLAN_KIND = Plan.class.getSimpleName();
 
     private final PlanRepository plans;
     private final SolveJobRepository jobs;
@@ -98,11 +122,19 @@ public class SolveRequestAssemblerChange {
      *
      * @param date the plan's delivery date
      * @param job the claimed job
+     * <p>The locations are the depots of the request's vehicles, in the register's order, then the
+     * orders' places, in the order of their IDs, each place once: the same facts give the same list,
+     * so its hash finds the stored matrix again (ADR-052). An order with no place is in no matrix.
+     *
      * @return the locations, and whether the stored matrix serves; no positions
      * @throws NotFound when no job has the ID
+     * @throws NoOrdersToSolve when the date has no uncancelled order, so no matrix is asked for
      */
     public MatrixNeed dailyMatrixNeed(DeliveryDate date, JobId job) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        DailyFacts day = readDaily(date, job);
+        boolean storedServes =
+                storedMatrices.matching(day.plan().id(), day.locations()).isPresent();
+        return new MatrixNeed(day.locations(), storedServes, List.of());
     }
 
     /**
@@ -141,7 +173,15 @@ public class SolveRequestAssemblerChange {
      * Reads the daily solve's facts and builds its request (FR-15, FR-19, FR-20, FR-91, FR-146,
      * NFR-13, BR-120, FR-81).
      *
-     * <p>To Be Implemented.
+     * <p>Its reads must agree, so it reads at REPEATABLE READ (ADR-179): the date's orders, Fleet's
+     * register and roster, the plan's pins and drops, and the settings come from one moment, so a
+     * vehicle, its driver, its depot and the orders it may serve are the same day's (ADR-179 decision
+     * 6). Fleet's and Customers &amp; Orders' services join this transaction and read its copy.
+     *
+     * <p>It sends the plan's pins and its dispatcher's drops only for the orders it sends, a drop
+     * only at the order's current attempt, and no locks until {@code LockRoute} is built. A driver's
+     * vehicle is sent only when that vehicle is: a vehicle left out, inactive or marked unavailable,
+     * is named by no driver.
      *
      * @param date the plan's delivery date
      * @param job the claimed job
@@ -150,10 +190,53 @@ public class SolveRequestAssemblerChange {
      *     stored matrix when that was built over the same locations (ADR-052)
      * @return the request
      * @throws NotFound when no job has the ID
-     * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold
+     * @throws NoOrdersToSolve when the date's last order was cancelled since the need was read
+     * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold, or the
+     *     stored matrix it was to reuse is gone
      */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SolveRequest daily(DeliveryDate date, JobId job, MatrixNeed need, Optional<TravelMatrix> newMatrix) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        DailyFacts day = readDaily(date, job);
+        if (!need.locations().containsAll(day.locations())) {
+            throw new StaleVersion(JOB_KIND, job.value());
+        }
+        TravelMatrix matrix = newMatrix
+                .or(() -> storedMatrices.matching(day.plan().id(), need.locations()))
+                .orElseThrow(() -> new StaleVersion(JOB_KIND, job.value()));
+        PlanningSettings current = settings.current();
+        SolveConfiguration.Values configured = configuration.values();
+        ProblemFacts.TravelModel travel = new ProblemFacts.TravelModel(
+                current.travelBuckets(),
+                current.buffer(),
+                current.fixedVehicleCost(),
+                current.departureAllowance(),
+                configured.doorWindowRate(),
+                configured.breaksReserved());
+        ProblemFacts facts =
+                new ProblemFacts(date, day.orders(), day.depots(), day.vehicles(), day.drivers(), travel, matrix);
+        PlanLayout layout = day.plan().layout();
+        Set<OrderId> sent = day.orders().stream().map(ProblemFacts.Order::order).collect(Collectors.toSet());
+        Set<DroppedKey> sentAttempts = day.orders().stream()
+                .map(order -> new DroppedKey(order.order(), order.attempt()))
+                .collect(Collectors.toSet());
+        List<Pin> pins =
+                layout.pins().stream().filter(pin -> sent.contains(pin.order())).toList();
+        List<OrderId> removedByDispatcher = layout.dropped().stream()
+                .filter(drop -> drop.reason() instanceof DropReason.RemovedByDispatcher)
+                .filter(drop -> sentAttempts.contains(new DroppedKey(drop.order(), drop.attempt())))
+                .map(DroppedOrder::order)
+                .toList();
+        SolveJob solveJob = day.job();
+        return new SolveRequest(
+                job,
+                solveJob.plan(),
+                solveJob.solver(),
+                solveJob.limit(),
+                solveJob.seed(),
+                facts,
+                pins,
+                removedByDispatcher,
+                List.of());
     }
 
     /**
@@ -208,6 +291,109 @@ public class SolveRequestAssemblerChange {
             Optional<TravelMatrix> newMatrix) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
+
+    /**
+     * Reads a daily solve's facts: its job and plan, the date's orders in the order of their IDs, and
+     * the vehicles rostered to an available driver, active and not marked unavailable, with their
+     * depots and the available drivers (ADR-105). {@code FleetFacts.rosterOn} gives only active
+     * drivers (ADR-062).
+     */
+    private DailyFacts readDaily(DeliveryDate date, JobId job) {
+        SolveJob solveJob = jobs.get(job).orElseThrow(() -> new NotFound(JOB_KIND, job.value()));
+        Plan plan = plans.get(solveJob.plan())
+                .orElseThrow(() -> new NotFound(PLAN_KIND, solveJob.plan().value()));
+        List<OrderFact> orderFacts = ordersForDate.uncancelledOn(date).stream()
+                .sorted(Comparator.comparing((OrderFact fact) -> fact.order().value()))
+                .toList();
+        if (orderFacts.isEmpty()) {
+            throw new NoOrdersToSolve();
+        }
+        RegisterFacts register = fleetFacts.register();
+        RosterFacts roster = fleetFacts.rosterOn(date);
+        List<RosteredDriver> available =
+                roster.drivers().stream().filter(RosteredDriver::available).toList();
+        Set<VehicleId> drivenByTheAvailable =
+                available.stream().flatMap(driver -> driver.vehicle().stream()).collect(Collectors.toSet());
+        Set<VehicleId> markedUnavailable = Set.copyOf(roster.unavailableVehicles());
+        List<VehicleFact> sentVehicles = register.vehicles().stream()
+                .filter(VehicleFact::active)
+                .filter(vehicle -> !markedUnavailable.contains(vehicle.vehicle()))
+                .filter(vehicle -> drivenByTheAvailable.contains(vehicle.vehicle()))
+                .toList();
+        Set<VehicleId> sentVehicleIds =
+                sentVehicles.stream().map(VehicleFact::vehicle).collect(Collectors.toSet());
+        Set<DepotId> usedDepots = new HashSet<>();
+        sentVehicles.forEach(vehicle -> {
+            usedDepots.add(vehicle.startDepot());
+            usedDepots.add(vehicle.endDepot());
+        });
+        List<ProblemFacts.Depot> depots = register.depots().stream()
+                .filter(depot -> usedDepots.contains(depot.depot()))
+                .map(SolveRequestAssemblerChange::depotOf)
+                .toList();
+        List<ProblemFacts.Vehicle> vehicles = sentVehicles.stream()
+                .map(vehicle -> new ProblemFacts.Vehicle(
+                        vehicle.vehicle(),
+                        vehicle.weightCapacity(),
+                        vehicle.volumeCapacity(),
+                        vehicle.startDepot(),
+                        vehicle.endDepot()))
+                .toList();
+        List<ProblemFacts.Driver> drivers = available.stream()
+                .map(driver -> new ProblemFacts.Driver(
+                        driver.driver(), driver.shift(), driver.vehicle().filter(sentVehicleIds::contains)))
+                .toList();
+        List<ProblemFacts.Order> orders =
+                orderFacts.stream().map(SolveRequestAssemblerChange::orderOf).toList();
+        Set<GeoPoint> locations = new LinkedHashSet<>();
+        depots.forEach(depot -> depot.location().ifPresent(locations::add));
+        orders.forEach(order -> order.location().ifPresent(locations::add));
+        return new DailyFacts(solveJob, plan, orders, depots, vehicles, drivers, List.copyOf(locations));
+    }
+
+    private static ProblemFacts.Depot depotOf(DepotFact depot) {
+        return new ProblemFacts.Depot(
+                depot.depot(),
+                depot.location(),
+                depot.hours().map(hours -> new ProblemFacts.Hours(hours.opens(), hours.closes())));
+    }
+
+    private static ProblemFacts.Order orderOf(OrderFact order) {
+        return new ProblemFacts.Order(
+                order.order(),
+                order.attempt(),
+                order.location(),
+                order.outsideServiceArea(),
+                order.window(),
+                order.weight(),
+                order.volume(),
+                order.serviceTime(),
+                order.priority(),
+                order.leaveAtDoor());
+    }
+
+    /**
+     * What a daily solve's two reads take from the day, and the matrix's locations it gives.
+     *
+     * @param job the claimed job
+     * @param plan its plan
+     * @param orders the date's orders, in the order of their IDs
+     * @param depots the request's vehicles' depots
+     * @param vehicles the request's vehicles
+     * @param drivers the date's available drivers
+     * @param locations the depots' places, then the orders', each once
+     */
+    private record DailyFacts(
+            SolveJob job,
+            Plan plan,
+            List<ProblemFacts.Order> orders,
+            List<ProblemFacts.Depot> depots,
+            List<ProblemFacts.Vehicle> vehicles,
+            List<ProblemFacts.Driver> drivers,
+            List<GeoPoint> locations) {}
+
+    /** An order at one attempt, as a dispatcher's drop names it. */
+    private record DroppedKey(OrderId order, Attempt attempt) {}
 
     /**
      * What the road network must be asked before a request is built. The locations are customers'

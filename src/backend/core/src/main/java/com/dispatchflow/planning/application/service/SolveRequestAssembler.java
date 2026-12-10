@@ -2,6 +2,7 @@ package com.dispatchflow.planning.application.service;
 
 import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
 import com.dispatchflow.planning.application.port.out.SolveConfiguration;
+import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.planning.application.port.out.TravelTimes;
 import com.dispatchflow.planning.application.port.out.plan.EvaluationRequest;
 import com.dispatchflow.planning.application.port.out.solvejob.ReoptimizationRequest;
@@ -11,7 +12,9 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.NotFound;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Gathers what the optimizer is asked, and translates every other module's answer into Planning's
@@ -67,10 +70,14 @@ import java.time.Instant;
  * driver's availability, because the optimizer requires a driver for every vehicle. So an
  * evaluation never refuses a problem for BR-20: the calling use case checks the roster itself (see
  * {@code PublishPlan} and {@code HandOverRoute}).
- *
- * <p>To Be Implemented.
  */
 public final class SolveRequestAssembler {
+
+    /**
+     * How many times a daily build reads which locations its matrix must span, before it gives up
+     * on facts that keep changing between that read and the build's.
+     */
+    public static final int MATRIX_NEED_READS = 3;
 
     private final TravelTimes travelTimes;
     private final SolveRequestAssemblerChange change;
@@ -95,20 +102,34 @@ public final class SolveRequestAssembler {
      * reuses the matrix, and stores none (ADR-052). It carries the plan's locked routes, which the
      * adapter doesn't send until the optimizer has a lock rule (FR-147, ADR-112, ADR-121).
      *
-     * <p>To Be Implemented. It first reads the seeded orders, fleet and roster, because Fleet's and
-     * Customers &amp; Orders' facts arrive with the fleet and order records and the CSV import.
-     * {@code TravelTimes} and {@code StoredMatrices} arrive with travel times, so where the matrix
-     * comes from until then is its own choice; no document settles it.
+     * <p>It reads the matrix's need, asks the road network only when the plan's stored matrix
+     * doesn't serve, and builds over that matrix. An order that moved between the two reads makes
+     * the build refuse with {@code StaleVersion}, and it reads the need again, {@link
+     * #MATRIX_NEED_READS} times at most.
      *
      * @param date the plan's delivery date
      * @param job the claimed job
      * @return the request
      * @throws NotFound when no job has the ID
+     * @throws NoOrdersToSolve when the date has no uncancelled order, found before the road network
+     *     is asked, which fails the job as <em>no orders</em> (FR-65)
      * @throws RoadNetworkUnavailable when the road network can't be reached, which fails the job as
      *     <em>road network unavailable</em> (FR-65)
+     * @throws StaleVersion when the date's orders changed between the two reads every time
      */
     public SolveRequest daily(DeliveryDate date, JobId job) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        for (int read = 1; ; read++) {
+            SolveRequestAssemblerChange.MatrixNeed need = change.dailyMatrixNeed(date, job);
+            Optional<TravelMatrix> fresh =
+                    need.storedMatrixServes() ? Optional.empty() : Optional.of(travelTimes.between(need.locations()));
+            try {
+                return change.daily(date, job, need, fresh);
+            } catch (StaleVersion moved) {
+                if (read == MATRIX_NEED_READS) {
+                    throw moved;
+                }
+            }
+        }
     }
 
     /**
