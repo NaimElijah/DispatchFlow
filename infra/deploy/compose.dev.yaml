@@ -183,6 +183,12 @@ services:
       # The seeded account the stand-in session acts as, which the dev profile leaves unnamed
       # (ADR-147): dispatcher by default, or any other entry of seeded-accounts.properties.
       DISPATCHFLOW_STANDIN_ACCOUNT: ${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}
+      # The solve's configured values, with the defaults of the core's application.properties
+      # (ADR-187 decision 7).
+      DISPATCHFLOW_SOLVE_DOORWINDOWRATE: ${DISPATCHFLOW_SOLVE_DOORWINDOWRATE:-5}
+      DISPATCHFLOW_SOLVE_LATENESSRATE: ${DISPATCHFLOW_SOLVE_LATENESSRATE:-5}
+      DISPATCHFLOW_SOLVE_MOVEDSTOPCOST: ${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}
+      DISPATCHFLOW_SOLVE_BREAKSRESERVED: ${DISPATCHFLOW_SOLVE_BREAKSRESERVED:-false}
     ports:
       - 127.0.0.1:8080:8080
     depends_on:

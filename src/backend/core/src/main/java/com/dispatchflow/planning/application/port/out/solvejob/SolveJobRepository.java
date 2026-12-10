@@ -30,7 +30,9 @@ public interface SolveJobRepository {
 
     /**
      * Adds a newly queued job, in the caller's transaction, beside the change that created it (DL
-     * §6.1). A partial unique index backs one queued or started re-optimization per plan (BR-38).
+     * §6.1). A partial unique index backs one queued or started re-optimization per plan (BR-38),
+     * and another one queued or started daily job per plan, which the plan's status already keeps,
+     * so its violation is a bug that passes through (ADR-187).
      *
      * <p>It writes at once everything the caller's transaction holds unwritten. So a use case saves
      * the aggregate whose command queued the job before it calls this: written here, that change

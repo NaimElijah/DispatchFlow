@@ -13,9 +13,11 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.PROPOSAL;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aJob;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.dropped;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
@@ -88,10 +90,14 @@ class SolveJobTest {
         SolveJob job = aJob().running();
         Instant ended = NOW.plusSeconds(60);
 
-        job.succeed(standardSolution(), ended);
+        job.succeed(standardSolution(), anObjective(), someStats(), ended);
 
         assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Succeeded(CLAIMED, SEARCH, ended));
-        assertThat(job.result()).isPresent();
+        assertThat(job.result()).hasValueSatisfying(result -> {
+            assertThat(result.routes()).isEqualTo(standardSolution().routes());
+            assertThat(result.objective()).isEqualTo(anObjective());
+            assertThat(result.stats()).isEqualTo(someStats());
+        });
         assertThat(job.pendingEvents())
                 .containsExactly(new SolveSucceeded(
                         new EventId("SolveSucceeded", JOB.value(), job.version().next(), 0),
@@ -126,6 +132,18 @@ class SolveJobTest {
     }
 
     @Test
+    void GivenAnAnswerThatFailed_WhenTheJobFailsWithItsStats_ThenTheFailedPhaseKeepsThem() {
+        SolveJob job = aJob().running();
+        Instant ended = NOW.plusSeconds(60);
+        SolveFailure noSolution = SolveFailure.of(SolveFailureReason.NO_SOLUTION_WITHIN_BUDGET);
+
+        job.fail(noSolution, Optional.of(someStats()), ended);
+
+        assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Failed(noSolution, Optional.of(someStats()), ended));
+        assertThat(job.result()).isEmpty();
+    }
+
+    @Test
     void GivenARunningJob_WhenItFails_ThenItRecordsTheFailureAndRaisesSolveFailed() {
         SolveJob job = aJob().running();
         Instant ended = NOW.plusSeconds(60);
@@ -134,7 +152,7 @@ class SolveJobTest {
 
         job.fail(rejected, ended);
 
-        assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Failed(rejected, ended));
+        assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Failed(rejected, Optional.empty(), ended));
         assertThat(job.pendingEvents())
                 .containsExactly(new SolveFailed(
                         new EventId("SolveFailed", JOB.value(), job.version().next(), 0),
@@ -191,7 +209,8 @@ class SolveJobTest {
 
         overdue.expireIfOverdue(past);
 
-        assertThat(overdue.phase()).isEqualTo(new SolveJob.Phase.Failed(SolveFailure.of(reason), past));
+        assertThat(overdue.phase())
+                .isEqualTo(new SolveJob.Phase.Failed(SolveFailure.of(reason), Optional.empty(), past));
         assertThat(((SolveFailed) overdue.pendingEvents().get(0)).reason()).isEqualTo(reason);
     }
 
@@ -220,7 +239,7 @@ class SolveJobTest {
     void GivenAClockThatSteppedBack_WhenADailyJobSucceedsBeforeItsSearchStarted_ThenItEndsWhenTheSearchStarted() {
         SolveJob job = aJob().running();
 
-        job.succeed(standardSolution(), SEARCH.minusSeconds(1));
+        job.succeed(standardSolution(), anObjective(), someStats(), SEARCH.minusSeconds(1));
 
         assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Succeeded(CLAIMED, SEARCH, SEARCH));
         assertThat(job.pendingEvents())
@@ -247,7 +266,7 @@ class SolveJobTest {
 
         job.fail(interrupted, NOW.minusSeconds(1));
 
-        assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Failed(interrupted, SEARCH));
+        assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Failed(interrupted, Optional.empty(), SEARCH));
     }
 
     // ---- refusals -------------------------------------------------------------------------------
@@ -261,7 +280,10 @@ class SolveJobTest {
                 List.of(dropped(O1, DISPLACED)),
                 List.of()));
 
-        assertJobRefused(job, () -> job.succeed(twice, SEARCH.plusSeconds(1)), new OrderAlreadyInPlan(O1, FIRST));
+        assertJobRefused(
+                job,
+                () -> job.succeed(twice, anObjective(), someStats(), SEARCH.plusSeconds(1)),
+                new OrderAlreadyInPlan(O1, FIRST));
     }
 
     @Test
@@ -270,7 +292,10 @@ class SolveJobTest {
         SolveJob job = aJob().running();
         ValidatedSolution twice = ValidatedSolution.of(
                 ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D2, O1)), List.of(), List.of()));
-        assertJobRefused(job, () -> job.succeed(twice, SEARCH.plusSeconds(1)), new OrderAlreadyInPlan(O1, FIRST));
+        assertJobRefused(
+                job,
+                () -> job.succeed(twice, anObjective(), someStats(), SEARCH.plusSeconds(1)),
+                new OrderAlreadyInPlan(O1, FIRST));
         Violation servedTwice = new Violation(
                 RuleCode.of("BR-07"),
                 Optional.empty(),
@@ -293,7 +318,10 @@ class SolveJobTest {
         ValidatedSolution twice = ValidatedSolution.of(
                 ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V1, D2, O2)), List.of(), List.of()));
 
-        assertJobRefused(job, () -> job.succeed(twice, SEARCH.plusSeconds(1)), new VehicleRoutedTwice(V1));
+        assertJobRefused(
+                job,
+                () -> job.succeed(twice, anObjective(), someStats(), SEARCH.plusSeconds(1)),
+                new VehicleRoutedTwice(V1));
     }
 
     @Test
@@ -302,7 +330,10 @@ class SolveJobTest {
         ValidatedSolution twice = ValidatedSolution.of(
                 ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D1, O2)), List.of(), List.of()));
 
-        assertJobRefused(job, () -> job.succeed(twice, SEARCH.plusSeconds(1)), new DriverRoutedTwice(D1));
+        assertJobRefused(
+                job,
+                () -> job.succeed(twice, anObjective(), someStats(), SEARCH.plusSeconds(1)),
+                new DriverRoutedTwice(D1));
     }
 
     @Test
@@ -323,7 +354,8 @@ class SolveJobTest {
     void GivenAJobBuildingItsMatrix_WhenItSucceeds_ThenJobNotRunning() {
         SolveJob job = aJob().buildingMatrix();
 
-        assertJobRefused(job, () -> job.succeed(standardSolution(), SEARCH), new JobNotRunning(JOB));
+        assertJobRefused(
+                job, () -> job.succeed(standardSolution(), anObjective(), someStats(), SEARCH), new JobNotRunning(JOB));
     }
 
     @Test
@@ -341,7 +373,9 @@ class SolveJobTest {
         SolveJob job = aJob().reoptimizing().running();
 
         assertJobRefused(
-                job, () -> job.succeed(standardSolution(), SEARCH), new ResultForAnotherLane(JOB, Lane.REOPTIMIZATION));
+                job,
+                () -> job.succeed(standardSolution(), anObjective(), someStats(), SEARCH),
+                new ResultForAnotherLane(JOB, Lane.REOPTIMIZATION));
     }
 
     @Test
@@ -388,7 +422,8 @@ class SolveJobTest {
             },
             new Object[] {
                 "succeed",
-                (Consumer<SolveJob>) job -> job.succeed(standardSolution(), SEARCH.plusSeconds(1)),
+                (Consumer<SolveJob>)
+                        job -> job.succeed(standardSolution(), anObjective(), someStats(), SEARCH.plusSeconds(1)),
                 List.of(
                         JobNotRunning.class,
                         JobNotRunning.class,

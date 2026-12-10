@@ -500,6 +500,23 @@ class PlanPersistenceIT {
     }
 
     @Test
+    void GivenAPlanItsLoadCheckRefuses_WhenItsDateIsRead_ThenItIsThePlansDate() {
+        KeyedBuilder builder = builder(90);
+        Plan stored = State.PUBLISHED.build(builder);
+        // A revision number below 1, which the plan's converter refuses as it loads.
+        new Rows(owner, stored.id()).plan("revision = 0");
+
+        assertThat(transactions.inTransaction(() -> repository.dateOf(stored.id())))
+                .contains(builder.date());
+    }
+
+    @Test
+    void GivenNoPlanWithTheId_WhenItsDateIsRead_ThenThereIsNone() {
+        assertThat(transactions.inTransaction(() -> repository.dateOf(PlanId.of(new UUID(keys(91), 1)))))
+                .isEmpty();
+    }
+
+    @Test
     void GivenADatesDraft_WhenItsUncancelledPlanIsRead_ThenItLoadsWhole() {
         Plan draft = builder(71).builder().draft();
 
@@ -1216,6 +1233,8 @@ class PlanPersistenceIT {
         succeeded.searchStarted(SOLVED_AGAIN);
         succeeded.succeed(
                 ValidatedSolution.of(ValidationReport.of(List.of(), List.of(routes), List.of(), excluded)),
+                PlanningFixtures.anObjective(),
+                PlanningFixtures.someStats(),
                 SOLVED_AGAIN);
         FreshIds ids = FreshIds.of(
                 IntStream.range(0, 10).mapToObj(i -> new UUID(keys, 20_000 + i)).toList());

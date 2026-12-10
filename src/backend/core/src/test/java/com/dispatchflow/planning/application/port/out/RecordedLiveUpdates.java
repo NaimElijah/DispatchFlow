@@ -5,11 +5,22 @@ import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.ProposalId;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /** {@link LiveUpdates} that sends nothing and keeps each send, in order, for a test to read. */
 public final class RecordedLiveUpdates implements LiveUpdates {
 
     private final List<Sent> sent = new ArrayList<>();
+    private @Nullable RuntimeException nextJobChangeFails;
+
+    /**
+     * Makes the next job change fail, as a broken event stream's would, and the sends after it go.
+     *
+     * @param failure what the next job change throws
+     */
+    public void failTheNextJobChange(RuntimeException failure) {
+        nextJobChangeFails = failure;
+    }
 
     /**
      * What was sent.
@@ -22,6 +33,11 @@ public final class RecordedLiveUpdates implements LiveUpdates {
 
     @Override
     public void jobChanged(JobId job, PlanId plan) {
+        RuntimeException failure = nextJobChangeFails;
+        if (failure != null) {
+            nextJobChangeFails = null;
+            throw failure;
+        }
         sent.add(new JobChanged(job, plan));
     }
 

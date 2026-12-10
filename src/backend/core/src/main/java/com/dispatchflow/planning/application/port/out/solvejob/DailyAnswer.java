@@ -2,6 +2,7 @@ package com.dispatchflow.planning.application.port.out.solvejob;
 
 import com.dispatchflow.planning.domain.solution.ObjectiveTerms;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,10 +21,8 @@ public sealed interface DailyAnswer {
      * vehicles from the optimizer's {@code Solved.excluded}, each exclusion mapped one to one into
      * an {@code ExclusionCause}, so the solution names them (FR-197).
      *
-     * <p><b>Domain gap.</b> {@code SolveJob.succeed} and its {@code SolveResult} keep the routes,
-     * the drops and the excluded vehicles only, so neither stores the objective nor the stats that
-     * NFR-11 records with every solve. The solve queue adds them to {@code SolveResult}, and
-     * {@code RunSolveJob} passes them on.
+     * <p>{@code RunSolveJob} passes the objective and the stats to {@code SolveJob.succeed}, whose
+     * {@code SolveResult} keeps them (NFR-11).
      *
      * <p>To Be Implemented.
      *
@@ -52,9 +51,8 @@ public sealed interface DailyAnswer {
      * same name (FR-65, ADR-121), never to {@code VALIDATOR_REJECTED}, which carries every
      * violation.
      *
-     * <p><b>Domain gap.</b> {@code SolveJob.fail} keeps no stats, which NFR-11 records with every
-     * solve: the solve queue adds them beside the failure, and {@code RunSolveJob} passes
-     * them on.
+     * <p>{@code RunSolveJob} passes the stats to {@code SolveJob.fail}, which keeps them beside the
+     * failure (NFR-11).
      *
      * <p>To Be Implemented.
      *
