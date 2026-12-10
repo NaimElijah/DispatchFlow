@@ -1,6 +1,6 @@
 # ADR-140: The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel
 
-- **Status:** Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166 and ADR-170; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164 and ADR-166
+- **Status:** Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166 and ADR-170; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164, ADR-166 and ADR-187
 - **Date:** 2026-11-25
 
 ## Context
