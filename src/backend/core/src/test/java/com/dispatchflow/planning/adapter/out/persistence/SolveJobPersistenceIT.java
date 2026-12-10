@@ -536,8 +536,6 @@ class SolveJobPersistenceIT {
         String basis = "a basis revision belongs to a re-optimization, and only to one";
         String limit = "a re-optimization's limit is 20 seconds";
         String result = "a result belongs to a succeeded daily job, and only to one";
-        String objective = "a succeeded daily job keeps its objective, and only it does";
-        String stats = "a succeeded daily job keeps its stats, and only an ended job has any";
         String times = "the phase's times are out of order";
         String violationsMatch = "violations are listed exactly for a rejection or an unhonoured lock";
         String refused = "a stored value is refused with ";
@@ -677,45 +675,11 @@ class SolveJobPersistenceIT {
                 shifted("failure violations", 1018, Scenario.DAILY_REJECTED, "solve_job_violation"),
                 shifted("result stops", 1019, Scenario.DAILY_SUCCEEDED, "solve_job_stop"),
                 shifted("result drops", 1020, Scenario.DAILY_SUCCEEDED, "solve_job_drop"),
-                shifted("result excluded vehicles", 1021, Scenario.DAILY_SUCCEEDED, "solve_job_excluded_vehicle"),
-                Arguments.of(
-                        "a succeeded daily job without its objective",
-                        1022,
-                        Scenario.DAILY_SUCCEEDED,
-                        (Damage) rows -> rows.update("solve_job", NO_OBJECTIVE),
-                        "SolveJob",
-                        objective),
-                Arguments.of(
-                        "an objective on a job still running",
-                        1023,
-                        Scenario.DAILY_RUNNING,
-                        (Damage) rows -> rows.update("solve_job", AN_OBJECTIVE),
-                        "SolveJob",
-                        objective),
-                Arguments.of(
-                        "an objective on a failed job",
-                        1024,
-                        Scenario.DAILY_REJECTED,
-                        (Damage) rows -> rows.update("solve_job", AN_OBJECTIVE),
-                        "SolveJob",
-                        objective),
-                Arguments.of(
-                        "a succeeded daily job without its stats",
-                        1025,
-                        Scenario.DAILY_SUCCEEDED,
-                        (Damage) rows -> rows.update("solve_job", NO_STATS),
-                        "SolveJob",
-                        stats),
-                Arguments.of(
-                        "stats on a job still running",
-                        1026,
-                        Scenario.DAILY_RUNNING,
-                        (Damage) rows -> rows.update("solve_job", SOME_STATS),
-                        "SolveJob",
-                        stats));
+                shifted("result excluded vehicles", 1021, Scenario.DAILY_SUCCEEDED, "solve_job_excluded_vehicle"));
     }
 
-    // Each sets every column of the objective or of the stats, so only the load check can refuse it.
+    // Each sets every column of the objective or of the stats, so a phase rule refuses it, never a
+    // rule of a whole group.
     private static final String NO_OBJECTIVE = "objective_travel = NULL, objective_drops = NULL,"
             + " objective_door_window = NULL, objective_fixed_vehicles = NULL, objective_lateness = NULL,"
             + " objective_orphaned_stops = NULL, objective_moved_stops = NULL";
@@ -850,7 +814,17 @@ class SolveJobPersistenceIT {
                 Arguments.of("a negative count", 1222, Scenario.DAILY_SUCCEEDED, (Damage)
                         rows -> rows.update("solve_job", "reached_count = -1")),
                 Arguments.of("a negative search time", 1223, Scenario.DAILY_REJECTED, (Damage)
-                        rows -> rows.update("solve_job", "search_time = -1")));
+                        rows -> rows.update("solve_job", "search_time = -1")),
+                Arguments.of("a succeeded daily job without its objective", 1022, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", NO_OBJECTIVE)),
+                Arguments.of("an objective on a job still running", 1023, Scenario.DAILY_RUNNING, (Damage)
+                        rows -> rows.update("solve_job", AN_OBJECTIVE)),
+                Arguments.of("an objective on a failed job", 1024, Scenario.DAILY_REJECTED, (Damage)
+                        rows -> rows.update("solve_job", AN_OBJECTIVE)),
+                Arguments.of("a succeeded daily job without its stats", 1025, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", NO_STATS)),
+                Arguments.of("stats on a job still running", 1026, Scenario.DAILY_RUNNING, (Damage)
+                        rows -> rows.update("solve_job", SOME_STATS)));
     }
 
     @ParameterizedTest(name = "{0}")

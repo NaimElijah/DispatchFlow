@@ -115,9 +115,10 @@ Decided on 2026-12-10.
    [#196], [#209], [#210], [#211]) change no wiring.
 10. **Each solve job keeps its objective and its stats** ([NFR-11]). A succeeded daily job keeps
     its objective's seven terms and the solve's stats; a failed job keeps the stats when the
-    optimizer answered. Which phase may hold which is the job's load check rather than a database
-    CHECK, so the re-optimization's ticket can keep its stats without a migration. The database
-    checks that each group is whole and not negative, and a unique index keeps one unfinished daily
+    optimizer answered. The database checks which phase may hold which, as it checks each phase's
+    times, and so does the job's load check; a re-optimization may keep stats once it ends, so its
+    ticket needs no migration for them. The database also checks that each group is whole and that
+    the count and the search time are not negative, and a unique index keeps one unfinished daily
     job per plan, as `solve_job_one_reoptimization_per_plan` does for [BR-38].
 11. This extends [ADR-051], [ADR-121] decision 1, [ADR-133] and [ADR-162] decision 6, and amends
     [ADR-140] decision 10 and [ADR-170] decisions 1 and 6.

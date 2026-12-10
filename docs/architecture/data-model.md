@@ -689,9 +689,12 @@ erDiagram
   all or none (`solve_job_objective_whole`), and so are the stats, `solver_version`,
   `reached_counted`, `reached_count` and `search_time` (`solve_job_stats_whole`).
   `solve_job_reached_counted_known` lists `ITERATIONS` and `SOLUTIONS`, and the count and the search
-  time are not negative. Which phase holds them is the job's load check: a succeeded daily job has
-  both, a failed job has stats when the optimizer answered, and no job has stats before it ends. So
-  a re-optimization's stats need no migration.
+  time are not negative; the terms may be any whole number, as a proposal's are. Which phase holds
+  them is checked here and by the job's load check: only a succeeded daily job has an objective
+  (`solve_job_objective_only_when_daily_succeeded`), it has stats
+  (`solve_job_succeeded_daily_has_stats`), and no job has stats before it ends
+  (`solve_job_stats_only_once_ended`); a failed job has them when the optimizer answered. So a
+  re-optimization's stats need no migration.
 - **One re-optimization per plan.** `solve_job_one_reoptimization_per_plan` is a partial unique
   index on `plan_id`, where the lane is `REOPTIMIZATION` and the phase is `QUEUED`, `BUILDING_MATRIX`
   or `RUNNING` (BR-38). The lane's advisory lock comes first, so the index is the backstop: the
