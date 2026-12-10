@@ -586,6 +586,7 @@ Input to the data inventory (NFR-72, NFR-217).
 | TestFlight, Google Play | App distribution | Testers' accounts | Outside Israel | Accepted exception ([ADR-077](../ADRs/ADR-077-push-builds-and-app-stores-are-accepted-exceptions-to-hosting-in-israel.md)); the rest of Q-48 is open |
 | GitHub (repository, Actions, GHCR) | Code, CI, images | Code and images only; never company data | Outside Israel | No personal data (NFR-50) |
 | Mend's hosted Renovate app | Dependency update pull requests | Code only, with write access to the repository; never company data | Outside Israel | No personal data (NFR-50, [ADR-046](../ADRs/ADR-046-renovate-replaces-dependabot-and-targets-dev.md)) |
+| Google Forms | The usability study's questionnaire (FR-48) | Each participant's code, ratings and short comments; never a name or an email, and never company data | Outside Israel | Decided; responses deleted at the latest 30 days after a round ([ADR-186](../ADRs/ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md)) |
 | Amazon Route 53 health check, CloudWatch, SNS | Outage alerts | The health endpoint's address; the alerted member's email | AWS | Decided ([ADR-078](../ADRs/ADR-078-hosting-on-one-aws-vm-in-tel-aviv-built-with-terraform.md)) |
 | Amazon SNS (`il-central-1`) | Alert email from Alertmanager | Alert text, with no personal data (NFR-268); the alerted members' emails | Israel | Decided ([ADR-078](../ADRs/ADR-078-hosting-on-one-aws-vm-in-tel-aviv-built-with-terraform.md)) |
 | The team's chat service | Alerts to the team's channel | Alert text, with no personal data (NFR-268) | Not yet known | Proposed: the team names it before the pilot ([22](#22-open-decisions)) |
@@ -754,7 +755,7 @@ runners with Docker already installed. **Over** a self-hosted runner: a machine 
 | Module diagrams and canvases | **Spring Modulith Documenter**, generated in CI (PlantUML / C4) | `docs/architecture/generated/` |
 | API reference | **Redocly CLI** builds HTML from both contracts in CI | CI artifact |
 | User guides, Hebrew and English | Markdown, shown in the web app's help pages (NFR-79) | `docs/guides/{he,en}/` |
-| Usability study | Task scripts in Markdown; the SUS questionnaire in a form; screen recording with consent (**OBS Studio**) (FR-48). The recordings and raw answers stay out of the repository, which keeps only the Markdown (Q-60, NFR-50) | `docs/research/usability/` |
+| Usability study | Task scripts in Markdown; the SUS questionnaire in **Google Forms**, which collects only a participant's code ([ADR-186](../ADRs/ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md)); screen recording with consent (**OBS Studio**) (FR-48). The recordings and raw answers stay out of the repository, which keeps only the Markdown (Q-60, NFR-50) | `docs/research/usability/` |
 | Course documents (ARD, ADD) | The faculty's templates. The ARD is a PDF built outside the repository. The ADD due on 5 January is assembled from this file, the domain document, the ADRs and the [roadmap](../roadmap.md), with diagrams exported from the repository | The ARD PDF in `docs/requirements/ARD/`; the ADD outside the repository |
 
 **Why Mermaid first:** diagrams live in the Markdown they explain, render on GitHub, and change in the
