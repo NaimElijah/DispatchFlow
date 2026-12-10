@@ -51,12 +51,11 @@ logs/*
 
 # The usability study's recordings, audio, transcripts, raw answers and consent forms show the pilot's
 # dispatcher, so they stay out of this public repository (Q-60, NFR-50, FR-48). Only its Markdown is
-# tracked: the task scripts and the summed scores. An allowlist, so that no file type, in either
-# case, gets through by being left off a list.
+# tracked: the plan, the task scripts, the forms' text and each round's summed scores. An allowlist,
+# so that no file type, in either case, gets through by being left off a list.
 /docs/research/usability/**
 !/docs/research/usability/**/
 !/docs/research/usability/**/*.md
-!/docs/research/usability/.gitkeep
 
 # OS files
 .DS_Store

@@ -13,7 +13,8 @@ What the system must do, how it is built, and why.
 | `architecture/layers_visual.html` | The core's Java types by layer and bounded context, as a visual page | Generated from the source at the commit it names, by a script not in the repository; a hand edit is noted in its footer until the script is committed; adapters not built yet are drawn as `tech_stack.md` plans them and marked so; decides nothing |
 | `roadmap.md` | When each part is built: the course calendar, the milestones, the Alpha and its demo script, and who the team waits on | Dates and schedule only; it names the rows and ADRs it schedules and copies none of them |
 | `ADRs/` | Why each decision was taken | Append-only |
-| `guides/{he,en}/`, `research/usability/`, `architecture/generated/` | Placeholders ([ADR-130]): the user guides, the usability study and the generated module diagrams ([TS §19][TS-19]) | Each is filled by the work that produces its files. The usability study commits its task scripts and summed scores only: its recordings and raw answers stay out of the repository (Q-60, NFR-50), and `.gitignore` tracks only its Markdown |
+| `guides/{he,en}/`, `architecture/generated/` | Placeholders ([ADR-130]): the user guides and the generated module diagrams ([TS §19][TS-19]) | Each is filled by the work that produces its files |
+| `research/usability/` | The usability study (FR-48): its plan, task scripts, questionnaire and consent text, and each round's results | Markdown only, which `.gitignore` enforces: recordings, form responses, consent forms and filled observer sheets stay out of the repository (Q-60, NFR-50), and a participant appears by code, never by name. The questionnaire's Markdown is the source of its Google Forms, so a question changes there first ([ADR-186]) |
 | `operations/` | What running the system needs: the data inventory, the runbook and the ASVS self-check (`tech_stack.md`) | `data-inventory.md` is NFR-72's and NFR-217's inventory; the other files are written by the work that needs them |
 | `requirements/ARD/` | The Application Requirements Document (ARD), as a PDF | Built outside the repository; the PDF is the only file here |
 | `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck with its study guide (`meeting_1Dec/`) | Dated snapshots, never kept current |
@@ -71,3 +72,4 @@ wherever the two differ.
 
 [TS-19]: architecture/tech_stack.md#19-documentation-and-diagrams
 [ADR-130]: ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md
+[ADR-186]: ADRs/ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md
