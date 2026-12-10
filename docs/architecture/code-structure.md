@@ -289,12 +289,18 @@ src/backend/core/
                                    its own beyond those, application/ holds its use cases' tests
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
-    fleet/                         the same as access/
-    orders/                        the same as access/
+    fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
+                                   register and roster a solve's tests read
+    orders/                        the same as access/, application/api/ FixedOrdersForDate, the
+                                   orders a solve's tests read, and the stand-ins' tests under
+                                   adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
-                                   PlanControllerIT, and application/port/out/ the in-memory fakes
-                                   that OpenPlanTest and RequestSolveTest use
+                                   PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   application/port/out/ the in-memory fakes that the use cases'
+                                   tests use, and application/service/ DayToSolve, the facts of
+                                   a day to solve, beside SolveRequestAssemblerTest;
+                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
@@ -405,16 +411,20 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 53 of them are still
-empty, 51 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 48 of them are still
+empty, 46 in the eight modules and 2 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
-`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, Access's: `in/job`'s
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
+the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve path's
+stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
+`out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213).
+file reader (the operations' controllers wait for #213), and the stand-ins `OrdersViewsStandIn` in
+`out/persistence` and `ServiceAreasStandIn` in `out/roaddata`.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),

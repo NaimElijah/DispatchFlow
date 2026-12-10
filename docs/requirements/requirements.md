@@ -278,7 +278,7 @@ route included.
 | ID | Requirement | Priority | Size | Enforced by |
 |---|---|---|---|---|
 | FR-15 | A dispatcher can create a plan for a date and request a solve over that date's orders, vehicles and driver shifts. | Must |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (opening a plan and queueing its solve) |
-| FR-16 | A solve runs in the background, and the dispatcher sees that the plan is solving. | Must |  |  |
+| FR-16 | A solve runs in the background, and the dispatcher sees that the plan is solving. | Must |  | `RunSolveJobTest`, `SolveLaneWorkersTest` (the solve runs on its lane's worker, outside the request), `SolveLaneWorkersIT` |
 | FR-222 | The dispatcher is notified when a solve's result is ready, without reloading. | Must |  |  |
 | FR-17 | A solve assigns orders to vehicles, orders the stops of every route, and gives each stop a planned ETA, honouring every rule in [Business rules](#business-rules-and-invariants). | Must |  |  |
 | FR-18 | When not every order fits, the solve still returns a plan and lists every dropped order with the reason it was dropped. | Must |  |  |
@@ -287,7 +287,7 @@ route included.
 | FR-20 | A solve or a re-optimization can be run with either solver: OR-Tools, the default, or the DispatchFlow solver (Clarke-Wright + ALNS). | Must |  |  |
 | FR-224 | Outside the optimization service, a solver is known only by its name, and choosing one changes nothing else. | Must |  |  |
 | FR-21 | The company can enable a fixed cost per vehicle used, so the solver also reduces the number of vehicles on the road. | Must |  |  |
-| FR-65 | When a solve fails, the dispatcher is told without reloading and sees the reason: service unavailable, timed out or interrupted ([BR-32]: a solve that overruns its limit fails, [BR-74]: a restart fails a running solve, [BR-112]: solve queue limits), no uncancelled orders on that date, validator rejection, search failed, no solution within the limit, or request refused. | Must |  |  |
+| FR-65 | When a solve fails, the dispatcher is told without reloading and sees the reason: service unavailable, timed out or interrupted ([BR-32]: a solve that overruns its limit fails, [BR-74]: a restart fails a running solve, [BR-112]: solve queue limits), no uncancelled orders on that date, validator rejection, search failed, no solution within the limit, or request refused. | Must |  | `RunSolveJobTest` (each reason a job fails with: no orders, road network or optimizer unavailable, validator rejected, the optimizer's own failure, request refused, interrupted), `RunSolveJobChangeIT` |
 | FR-225 | After a failed solve, the dispatcher can request it again. | Must |  |  |
 | FR-66 | If the road network cannot reach a customer's location, the solve still returns a plan and drops that order with the reason *unreachable location*. | Must |  |  |
 | FR-67 | The company can set a departure allowance, the minutes between shift start and leaving the depot for loading. | Should |  |  |
@@ -315,7 +315,7 @@ route included.
 | FR-141 | Before a solve, a pre-flight check lists the known causes of dropped orders or a failed solve. | Should |  |  |
 | FR-230 | The pre-flight check lists orders whose customer has no coordinates ([BR-14]: only orders with coordinates are planned), vehicles without a driver and drivers without a vehicle on that date ([FR-54]: per-date shifts and vehicles), orders heavier or larger than every vehicle, and windows outside every shift. | Should |  |  |
 | FR-231 | The pre-flight check does not stop the solve, and a clean check does not promise that no order drops. | Should |  |  |
-| FR-142 | While a solve runs, the dispatcher sees how long its search has run out of its time limit ([FR-19]: configurable solve time limit), that it is queued or building the matrix before that, and any overrun past the limit. | Must |  |  |
+| FR-142 | While a solve runs, the dispatcher sees how long its search has run out of its time limit ([FR-19]: configurable solve time limit), that it is queued or building the matrix before that, and any overrun past the limit. | Must |  | `RunSolveJobTest`, `RunSolveJobChangeIT` (a job's phases and their times, which the screen reads) |
 | FR-143 | Before publishing, each route shows its load against the vehicle's weight and volume capacity and its duration against the driver's shift. | Should |  |  |
 | FR-232 | Before publishing, each route also shows its total waiting time and planned distance. | Should |  |  |
 | FR-144 | Each dropped order's reason ([FR-18]: dropped orders listed with reasons) comes with the fact that caused it, in plain language, such as "weighs 450 kg; the largest vehicle carries 400 kg" or "window ends at 09:00; the earliest arrival is 09:20". | Should |  |  |
@@ -334,7 +334,7 @@ route included.
 | FR-236 | Taking a stop off a route by hand is an exception to [BR-08] (drop only when not every order fits), which binds solves and re-optimizations. | Should |  |  |
 | FR-237 | An order dropped for *missing location* or *unreachable location* cannot be placed until its pin is fixed. | Should |  |  |
 | FR-147 | A dispatcher can lock a route, or the sequence of its stops, before solving again, so that the solve keeps it as it is. | Could |  |  |
-| FR-238 | A lock that cannot be honoured fails the solve with that reason ([FR-65]: a failed solve shown with its reason). | Could |  |  |
+| FR-238 | A lock that cannot be honoured fails the solve with that reason ([FR-65]: a failed solve shown with its reason). | Could |  | `RunSolveJobTest` (a broken lock fails the job with `LOCK_NOT_HONOURED`) |
 | FR-239 | The warning of [FR-92] (warning before solving over edits) does not cover a locked route. | Could |  |  |
 
 ### Dispatcher views
@@ -647,7 +647,7 @@ Rules are grouped by subject.
 | BR-73 | **Orders after publishing.** Orders placed after publishing enter through re-optimization ([FR-11]: add orders to a published day). |  |  |
 | BR-32 | **No plan stays `solving`.** A solve that has started and has not returned within 30 seconds past its limit fails, and the failed-solve transition of [BR-59] (a failed solve reverts the plan) then applies. ([ADR-051]: solve job timeout) |  |  |
 | BR-74 | **Solve interrupted.** A solve running when a restart interrupts it fails. |  |  |
-| BR-75 | **Solve limit start.** The limit of a solve runs from the start of its search, after the travel-time matrix is built, and a queued solve still waits its turn ([NFR-12]: queued solves survive restarts). |  |  |
+| BR-75 | **Solve limit start.** The limit of a solve runs from the start of its search, after the travel-time matrix is built, and a queued solve still waits its turn ([NFR-12]: queued solves survive restarts). |  | `RunSolveJobTest` (the search starts once the request and its matrix are built), `SolveJobTest` |
 | BR-112 | **Queue limits.** A queued solve or re-optimization waits at most 5 minutes and then fails, and a request beyond 5 queued is refused. Priority: Must. |  | `RequestSolveTest`, `PlanControllerIT`, `SolveJobPersistenceIT` (the queue limit of 5), `DispatchFlowApplicationIT` (every connection's READ COMMITTED, which the lane's count needs) |
 | BR-34 | **One plan per date.** The company has at most one plan for a date, not counting cancelled ones. |  | `PlanPersistenceIT.GivenADatesPlan_WhenAnotherIsAddedPastTheRead_ThenPlanAlreadyExistsNamesTheFirst`, `OpenPlanTest`, `PlanControllerIT` |
 | BR-38 | **One change at a time.** A plan has at most one re-optimization running at a time; a second request is refused with its reason, and an open preview does not count. ([ADR-057]: concurrent changes to a plan) |  |  |
@@ -906,7 +906,7 @@ protocol).
 
 | ID | Requirement | Size | Enforced by |
 |---|---|---|---|
-| <a id="nfr-11"></a>NFR-11 | Every solve is recorded with its parameters, status, timings, solver used and objective value. |  |  |
+| <a id="nfr-11"></a>NFR-11 | Every solve is recorded with its parameters, status, timings, solver used and objective value. |  | `SolveJobPersistenceIT`, `RunSolveJobChangeIT` (a job keeps its solver, limit, seed, phase times, objective and the search's stats) |
 | <a id="nfr-12"></a>NFR-12 | A queued solve survives a backend restart. |  |  |
 | <a id="nfr-13"></a>NFR-13 | The DispatchFlow solver is reproducible: the same input, seed and iteration budget give the same solution. |  |  |
 | <a id="nfr-14"></a>NFR-14 | The system runs on a single VM with no redundancy. |  |  |
