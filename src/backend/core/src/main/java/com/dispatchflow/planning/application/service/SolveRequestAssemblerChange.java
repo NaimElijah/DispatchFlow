@@ -118,14 +118,12 @@ public class SolveRequestAssemblerChange {
      * Reads which locations the daily solve's matrix must span, and whether the plan's stored matrix
      * was built over exactly those, found by the list's hash (ADR-052).
      *
-     * <p>To Be Implemented.
-     *
-     * @param date the plan's delivery date
-     * @param job the claimed job
      * <p>The locations are the depots of the request's vehicles, in the register's order, then the
      * orders' places, in the order of their IDs, each place once: the same facts give the same list,
      * so its hash finds the stored matrix again (ADR-052). An order with no place is in no matrix.
      *
+     * @param date the plan's delivery date
+     * @param job the claimed job
      * @return the locations, and whether the stored matrix serves; no positions
      * @throws NotFound when no job has the ID
      * @throws NoOrdersToSolve when the date has no uncancelled order, so no matrix is asked for

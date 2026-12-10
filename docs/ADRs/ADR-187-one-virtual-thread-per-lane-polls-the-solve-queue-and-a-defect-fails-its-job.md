@@ -37,7 +37,7 @@ open needed an answer before it could be built:
   [BR-105] are *Should*, the ARD names no break at all, and [Q-39] kept that priority.
 - **What stands in for the adapters not built yet.** The optimizer's client ([#198]), OSRM's
   travel times ([#178]), the stored matrices ([#191]), the orders' views ([#196]) and the service
-  area ([#208], [#209]) have no adapter. The four api services the request needs, `FleetFactsService`,
+  area ([#208], [#209]) have no adapter. The four api and spi services the request needs, `FleetFactsService`,
   `OrdersForDateService`, `ServiceAreaCheckService` and `ExecutionFactsService`, still throw
   `To Be Implemented.`, and [ADR-140] decision 10 wires no throwing body.
 
@@ -51,8 +51,11 @@ Decided on 2026-12-10.
      ticket adds its own. Each thread calls `RunSolveJob.runNext` in a loop. After a job, the
      thread claims the next at once.
    - It is a `DisposableBean`: on shutdown it stops each loop, interrupts its thread and waits up
-     to 5 seconds. A solve cut short stays *running* until startup recovery fails it as
-     *interrupted* ([BR-74], #205).
+     to 5 seconds. The step it cuts short fails its job as *interrupted* where it can still
+     write, and is logged at WARN, since a deploy is no defect; a job it can no longer fail stays
+     started until #205's startup recovery fails it ([BR-74]).
+   - An `Error` other than an `AssertionError` is no defect of a job: it ends its thread, which
+     logs the stop at ERROR with the lane, value-free. The lane runs again once the core restarts.
    - Each step makes a fresh trace ID with `TraceIds.fresh()`, puts it in the MDC, and runs as
      `CallContext.serverStep("runSolveJob", traceId)`.
    - Not `@Scheduled`, which would hold the scheduler's one thread for a whole solve. Not a
@@ -70,16 +73,21 @@ Decided on 2026-12-10.
    job from queued to started within one plan, so a `requestSolve` that races it can only read a
    fuller queue than there is, and refuse sooner, never later. The claim locks one job row and no
    plan row, so it can't deadlock with `RequestSolveChange`, which takes the lane's lock and then
-   the plan's row ([ADR-162] decision 6). `RunSolveJobChange.claim`'s Javadoc is corrected.
+   the plan's row ([ADR-162] decision 6). `RunSolveJobChange.claim`'s Javadoc is corrected. It
+   reads the plan's date alone, never the plan whole, so a plan whose stored state its load check
+   refuses fails its job after the claim (decision 5) rather than every claim of its lane.
 5. **A defect fails its job at once.** An exception `RunSolveJob`'s step doesn't name, after the
-   claim, is a defect.
+   claim, is a defect: the screens' update after the claim's commit among them, and the
+   assembler's `StaleVersion` when the orders changed through each of its three reads.
    - The step tries to fail the job as *interrupted*, in a transaction of its own, and tells the
      open screens. It then throws `SolveJobDefect`, which carries the job's ID. A failure of that
      attempt joins the defect as a suppressed exception, and the job stays claimed until #205's
      watchdog fails it.
    - The worker logs the defect at ERROR with a `job` key and the cause value-free. A request the
      optimizer refused fails its job as `REQUEST_REFUSED` and is logged the same way, with the
-     optimizer's `code`.
+     optimizer's `code`, which is refused unless it is a code, capitals, digits and underscores,
+     so no value the optimizer echoed reaches the line through it. When the write failing the
+     job fails too, the defect keeps the refusal as its cause.
    - `SolveFailureReason.INTERRUPTED` now covers an error in the core's own step as well as a
      restart. [FR-65] already shows both as *timed out or interrupted*.
    - This amends #197's step 9, which left the job claimed until the watchdog.
@@ -95,14 +103,19 @@ Decided on 2026-12-10.
    - `BoundSolveConfiguration`, in `planning.adapter.out.config`, binds them once at startup, so a
      value `SolveConfiguration.Values` refuses stops the start.
    - Each environment variable, `DISPATCHFLOW_SOLVE_DOORWINDOWRATE` and its siblings, is listed with
-     no value in both `.env.example` files and carries its default in `compose.dev.yaml`.
+     no value in `infra/deploy/.env.example` and commented out in the core's, since a variable set
+     empty hides its default and stops the start. `compose.dev.yaml` carries each default, which
+     the stack's static check compares with `application.properties`.
+   - The moved-stop cost needs its unit: a bare number, which Spring Boot would read as
+     milliseconds, stops the start.
 8. **The stand-ins of the solve path,** each a `@StandInOnly` component whose Javadoc names the
    ticket that replaces it ([ADR-140] decision 10):
    - `RouteOptimizerStandIn` answers a solve or a re-optimization as *optimizer unavailable*, which
      is the port's own answer for an unreachable optimizer, and logs one WARN line naming #198.
      `solvers()` throws `OptimizerUnavailable`.
    - `TravelTimesStandIn` throws `RoadNetworkUnavailable`. No straight-line adapter is built in main
-     code (#197's decision of 23 November); the tests' own `@Primary` fake answers there.
+     code (#197's decision of 23 November); the tests' own `@Primary` fake answers there, and so
+     in `just core-run`, which runs under `dev` with the tests' configuration.
    - `StoredMatricesStandIn` stores nothing and finds nothing, so every daily solve builds its
      matrix.
    - `OrdersViewsStandIn` and `ServiceAreasStandIn` throw.
@@ -110,9 +123,10 @@ Decided on 2026-12-10.
    `OrdersForDateService`, `ServiceAreaCheckService` and `ExecutionFactsService` join their modules'
    configurations, and so do `SolveRequestAssembler` and `RunSolveJobChange`, whose re-optimization
    and evaluation bodies stay unbuilt. Each unbuilt body still throws `To Be Implemented.`; a solve
-   that reaches one fails as *interrupted* (decision 5). This amends [ADR-140] decision 10's "a
-   throwing body is never wired" for these classes. The tickets that build each body ([#113],
-   [#196], [#209], [#210], [#211]) change no wiring.
+   that reaches one fails as *interrupted* (decision 5). This amends [ADR-119] decision 4's
+   "nothing is wired" and [ADR-140] decision 10's "a throwing body is never wired" for these
+   classes. The tickets that build each body ([#113], [#196], [#209], [#210], [#211], and the
+   re-optimization's) change no wiring.
 10. **Each solve job keeps its objective and its stats** ([NFR-11]). A succeeded daily job keeps
     its objective's seven terms and the solve's stats; a failed job keeps the stats when the
     optimizer answered. The database checks which phase may hold which, as it checks each phase's
@@ -120,8 +134,10 @@ Decided on 2026-12-10.
     ticket needs no migration for them. The database also checks that each group is whole and that
     the count and the search time are not negative, and a unique index keeps one unfinished daily
     job per plan, as `solve_job_one_reoptimization_per_plan` does for [BR-38].
-11. This extends [ADR-051], [ADR-121] decision 1, [ADR-133] and [ADR-162] decision 6, and amends
-    [ADR-140] decision 10 and [ADR-170] decisions 1 and 6.
+11. This extends [ADR-051], [ADR-121] decision 1, [ADR-133], [ADR-140] decision 1, [ADR-162]
+    decision 6 and [ADR-164] decision 3 as [ADR-170] amended it, whose value-free lines now
+    include the worker's, and amends [ADR-119] decision 4, [ADR-140] decision 10 and [ADR-170]
+    decisions 1 and 6.
 
 ## Consequences
 
@@ -138,11 +154,20 @@ Decided on 2026-12-10.
   - *interrupted* now covers two causes, so the reason alone doesn't say whether a restart or a
     defect ended a job. The ERROR line with the job's ID does;
   - until #113, #210 and #211 land, every solve on `just dev` or `just core-run` ends as
-    *interrupted*, with an ERROR line.
+    *interrupted*, with an ERROR line;
+  - until #205 lands, a restart can leave a job started, and its plan *solving*, when the step
+    it cut short could no longer write;
+  - an `Error` other than an `AssertionError` stops its lane until the core restarts, though
+    `/actuator/health` stays up; the ERROR line names the lane.
 - **Cost:** this ADR, the worker and its tests, the move of `ValueFreeException`, and the five
   stand-ins with their tests.
-- **Risk:** a defect that recurs on every job fails each queued job in turn, with one ERROR line
-  each. The queue holds 5 at most ([BR-112]), and the lines name the jobs.
+- **Risk:**
+  - a defect that recurs on every job fails each queued job in turn, with one ERROR line each.
+    The queue holds 5 at most ([BR-112]), and the lines name the jobs;
+  - a queued job whose own row its load check refuses fails every claim of its lane, one ERROR
+    line naming the lane every 30 seconds, until the row is repaired. V15 checks each phase's
+    columns, so only a write past the schema can store such a row, and the claim reads the
+    plan's date alone, so a damaged plan fails its own job instead.
 
 ## Alternatives considered
 
@@ -169,9 +194,16 @@ Decided on 2026-12-10.
 
 - [Q-39]'s reading of the law, before the pilot, makes breaks a duty: set
   `dispatchflow.solve.breaks-reserved=true`.
-- A measured [NFR-07] shows the queue's wait matters, or the core runs as more than one instance:
-  consider `LISTEN`/`NOTIFY`.
-- #205 lands: its recovery runs first in `SolveLaneWorkers.run`.
+- A measured [NFR-07] shows the queue's wait matters: consider `LISTEN`/`NOTIFY`.
+- The core runs as more than one instance, which [NFR-14]'s single VM rules out today: each
+  lane's worker must then hold a lock across instances, such as a session advisory lock, or two
+  daily jobs run at once against [ADR-051].
+- #178 has not merged by 13 December 2026: build a straight-line `dev` adapter in main code,
+  about half a day (#197's decision of 23 November).
+- #205 lands: its recovery runs first in `SolveLaneWorkers.run`, and fails the jobs a shutdown
+  left started.
+- A queued job's damaged row stops a lane in practice: fail the row by its ID, without loading
+  it, in a transaction of its own.
 - The dispatchers need to tell a defect from a restart on screen: add a failure reason.
 
 [#113]: https://github.com/NaimElijah/DispatchFlow/issues/113
@@ -186,6 +218,7 @@ Decided on 2026-12-10.
 [#210]: https://github.com/NaimElijah/DispatchFlow/issues/210
 [#211]: https://github.com/NaimElijah/DispatchFlow/issues/211
 [ADR-051]: ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md
+[ADR-119]: ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md
 [ADR-121]: ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md
 [ADR-133]: ADR-133-a-startup-step-is-a-job-and-access-declares-one.md
 [ADR-140]: ADR-140-the-app-wide-web-package-sits-above-the-modules.md
@@ -204,6 +237,7 @@ Decided on 2026-12-10.
 [FR-65]: ../requirements/requirements.md#daily-planning
 [FR-81]: ../requirements/requirements.md#fleet-depots-and-shifts
 [NFR-07]: ../requirements/requirements.md#nfr-07
+[NFR-14]: ../requirements/requirements.md#nfr-14
 [NFR-11]: ../requirements/requirements.md#nfr-11
 [NFR-12]: ../requirements/requirements.md#nfr-12
 [NFR-19]: ../requirements/requirements.md#nfr-19

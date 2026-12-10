@@ -13,8 +13,8 @@
  * (ADR-140 decision 2, ADR-160). It will hold {@code @RequiresCapability}, which the generated
  * interfaces will carry (ADR-068, #171).
  * It sits beside the kernel, below {@code web}, so every module's {@code in/web} controller and
- * handler, and every job that logs a failure, use it without depending on {@code web}. Its types stop at those controllers and {@code
- * web}, and never reach a use case.
+ * handler, and every job that logs a failure, use it without depending on {@code web}. Its types
+ * stop at those adapters and {@code web}, and never reach a use case.
  */
 @NullMarked
 @NamedInterface("adapter.in.web")

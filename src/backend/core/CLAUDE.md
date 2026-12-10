@@ -99,8 +99,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
     its own stable `id` for the registry (`TransactionRules` 11). Renaming an event class or an
     `id`, or changing an event's serialized fields or constructor checks, needs a migration of the
     incomplete registry rows ([ADR-166], ADR-168). A job is `@Scheduled` (`SchedulingConfiguration`,
-    no `@Enable*`), or at startup an `ApplicationRunner`, as the solve lanes' worker is (ADR-187).
-    All are off in tests (an IT calls the method); `SchedulingConfigurationTest` checks the schedule.
+    no `@Enable*`), or at startup an `ApplicationRunner`, such as the solve worker (ADR-187). Tests
+    turn off both but the seed; an IT calls the method. `SchedulingConfigurationTest` checks it.
 - Every handler under `/api` is checked in `web.security`'s interceptor once it is chosen, before
   the body is validated: no principal answers 401 `ACCESS_TOKEN_REFUSED`. It has no role check yet
   and lets any principal through, so no access token is accepted until the role check's 403, from

@@ -229,7 +229,8 @@ src/backend/core/
                                    the e2e profile
       package-info.java
   src/main/resources/
-    application.properties         Flyway off: the core never migrates
+    application.properties         Flyway off: the core never migrates; the solve worker on, and
+                                   the solve's four configured values (ADR-187)
     application-schema-draft.properties  the profile the schema-draft command runs under
     application-dev.properties     the dev profile: the seeded list's import and the loopback
                                    address; never Flyway, and no stand-in account (ADR-147)
@@ -298,7 +299,8 @@ src/backend/core/
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
                                    PlanControllerIT, adapter/in/job/ the solve worker's tests,
                                    application/port/out/ the in-memory fakes that the use cases'
-                                   tests use, and application/service/ DayToSolve, the facts of
+                                   tests use and the tests' straight-line travel times, which
+                                   TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
                                    a day to solve, beside SolveRequestAssemblerTest;
                                    solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT
     audit/                         the same as access/
@@ -353,8 +355,8 @@ src/backend/core/
                                          rows (ADR-166)
   src/test/resources/
     application-test.properties    the test profile: the seeded list's import, the stand-in's
-                                   account, the loopback address, Flyway in the JVM and the
-                                   scheduled jobs off
+                                   account, the loopback address, Flyway in the JVM, and the
+                                   scheduled jobs and the solve worker off
     core-run.properties            `just core-run`'s stand-in account, below the environment
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
@@ -388,17 +390,22 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals` and Planning's `OpenPlan` and `RequestSolve`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals` and Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
+`SolveRequestAssembler`'s daily request, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
-`RequestSolve`, each with its `Change`, and Access's `AccountsService` and `SeedAccounts`, with its
-`Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
+`SolveRequestAssembler` and their `Change`s, and Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
-its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]); every list but
-`AuditConfiguration`'s, `PlanningConfiguration`'s and `AccessConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
+its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
+a built use case needs whole, which join it before their bodies are built: Fleet's
+`FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
+Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9);
+`MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
 can refuse, holds its transactional `Change`, and it carries no transaction itself; nor does a

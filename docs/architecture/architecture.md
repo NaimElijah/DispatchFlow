@@ -19,7 +19,9 @@ How DispatchFlow is built, as it is today. What it must do is in
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
-> `OpenPlan` and `RequestSolve`, each with its `Change`, and Access's `AccountsService`, which
+> `OpenPlan` and `RequestSolve`, each with its `Change`, `RunSolveJob` with its `Change`, which the
+> daily lane's worker runs, and the daily request of `SolveRequestAssembler` and its `Change`,
+> and Access's `AccountsService`, which
 > answers whether accounts may drive and lists the active Driver accounts, and `SeedAccounts`, with
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`:
 > every other body that would do work throws,
@@ -188,7 +190,7 @@ decision 10), but for the classes a built use case needs whole: `FleetConfigurat
 and `LiveOpsConfiguration` `ExecutionFactsService`, whose bodies still throw, and Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
-call the plan, solve-job and planning-settings repositories, and `AccountsService` and
+call the plan, solve-job and planning-settings repositories and `StoredMatrices`, and `AccountsService` and
 `SeedAccountsChange` call the user-account repository: no other use case calls a persistence
 adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
