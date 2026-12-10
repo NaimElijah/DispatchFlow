@@ -19,10 +19,11 @@ import org.testcontainers.utility.MountableFile;
  * else migrates this throwaway database, so the {@code test} profile and {@link
  * TestDispatchFlowApplication} turn Flyway on in the core's JVM, on a pool of its own connected as
  * {@code dispatchflow_owner}: one of the two exceptions ADR-145 makes to the migrate step, for the
- * tests and {@code just core-run} alone (ADR-146 decision 4).
+ * tests and {@code just core-run} alone (ADR-146 decision 4). It also brings the tests' travel times,
+ * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197).
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import(TestPersistenceConfiguration.class)
+@Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class})
 public class TestcontainersConfiguration {
 
     /** compose.dev.yaml's tag; {@code just infra-check} fails when the two differ (ADR-152). */
