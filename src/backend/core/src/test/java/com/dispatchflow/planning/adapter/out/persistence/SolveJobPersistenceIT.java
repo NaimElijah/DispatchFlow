@@ -3,6 +3,8 @@ package com.dispatchflow.planning.adapter.out.persistence;
 import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.everyKindOfReoptimization;
 import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.everyKindOfSolution;
 import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.violations;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -23,6 +25,7 @@ import com.dispatchflow.planning.domain.plan.SolveJob;
 import com.dispatchflow.planning.domain.plan.SolveJobDescription;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.domain.solution.SolveResult;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveFailureReason;
@@ -38,11 +41,13 @@ import com.dispatchflow.shared.StoredLists;
 import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -82,6 +87,9 @@ class SolveJobPersistenceIT {
     private static final Instant SEARCH = REQUESTED.plusSeconds(20);
     private static final Instant ENDED = REQUESTED.plusSeconds(60);
     private static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
+    // A rejected answer's stats count solutions, so both constants of Counted are stored.
+    private static final SolveStats SOLUTIONS_REACHED = new SolveStats(
+            "ortools 9.15.6755", new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, 3), Duration.ofMillis(2_500));
 
     @Autowired
     private SolveJobRepository repository;
@@ -144,8 +152,9 @@ class SolveJobPersistenceIT {
 
         private void finish(SolveJob running) {
             switch (this) {
-                case DAILY_SUCCEEDED -> running.succeed(everyKindOfSolution(), ENDED);
-                case DAILY_REJECTED -> running.fail(SolveFailure.rejected(violations()), ENDED);
+                case DAILY_SUCCEEDED -> running.succeed(everyKindOfSolution(), anObjective(), someStats(), ENDED);
+                case DAILY_REJECTED ->
+                    running.fail(SolveFailure.rejected(violations()), Optional.of(SOLUTIONS_REACHED), ENDED);
                 case REOPTIMIZATION_SUCCEEDED ->
                     running.succeed(
                             ProposalId.of(uuid(9_301)), everyKindOfReoptimization(everyKindOfSolution(), ENDED), ENDED);
@@ -196,7 +205,7 @@ class SolveJobPersistenceIT {
         long claimed = storedVersion(id);
         changeAndSave(id, job -> job.searchStarted(SEARCH));
         long searching = storedVersion(id);
-        changeAndSave(id, job -> job.succeed(everyKindOfSolution(), ENDED));
+        changeAndSave(id, job -> job.succeed(everyKindOfSolution(), anObjective(), someStats(), ENDED));
 
         assertThat(List.of(queued, claimed, searching, storedVersion(id))).containsExactly(0L, 1L, 2L, 3L);
         assertThat(events.committed())
@@ -283,6 +292,36 @@ class SolveJobPersistenceIT {
         assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
                 .anyMatch(cause -> cause instanceof ConstraintViolationException violation
                         && "solve_job_pkey".equals(violation.getConstraintName()));
+    }
+
+    // --- one queued or started daily job per plan, a backstop for a bug (ADR-187 decision 10)
+
+    @Test
+    void GivenAPlansUnfinishedDailyJob_WhenAnotherIsAddedPastItsStatus_ThenTheConstraintViolationPassesThrough() {
+        PlanId plan = plan(80);
+        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(80), plan, Lane.DAILY, REQUESTED)));
+
+        Throwable refused = catchThrowable(() -> transactions.inTransaction(
+                () -> repository.add(QueuedJobs.queue(job(81), plan, Lane.DAILY, REQUESTED))));
+
+        assertThat(refused).isNotInstanceOf(RuleViolation.class);
+        assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
+                .anyMatch(cause -> cause instanceof ConstraintViolationException violation
+                        && "solve_job_one_daily_per_plan".equals(violation.getConstraintName()));
+        assertThat(transactions.inTransaction(() -> repository.get(job(81)))).isEmpty();
+        // The shared database's daily lane holds 5 queued jobs at most, so this one leaves it.
+        changeAndSave(job(80), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+    }
+
+    @Test
+    void GivenAPlansEndedDailyJob_WhenAnotherDailyJobIsAdded_ThenItIsStored() {
+        PlanId plan = plan(82);
+        transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(job(82), plan)));
+
+        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(83), plan, Lane.DAILY, REQUESTED)));
+
+        assertThat(transactions.inTransaction(() -> repository.get(job(83)))).isPresent();
+        changeAndSave(job(83), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
     }
 
     // --- the lane's queue and its lock (BR-112, BR-38, DL §5)
@@ -497,6 +536,8 @@ class SolveJobPersistenceIT {
         String basis = "a basis revision belongs to a re-optimization, and only to one";
         String limit = "a re-optimization's limit is 20 seconds";
         String result = "a result belongs to a succeeded daily job, and only to one";
+        String objective = "a succeeded daily job keeps its objective, and only it does";
+        String stats = "a succeeded daily job keeps its stats, and only an ended job has any";
         String times = "the phase's times are out of order";
         String violationsMatch = "violations are listed exactly for a rejection or an unhonoured lock";
         String refused = "a stored value is refused with ";
@@ -636,8 +677,55 @@ class SolveJobPersistenceIT {
                 shifted("failure violations", 1018, Scenario.DAILY_REJECTED, "solve_job_violation"),
                 shifted("result stops", 1019, Scenario.DAILY_SUCCEEDED, "solve_job_stop"),
                 shifted("result drops", 1020, Scenario.DAILY_SUCCEEDED, "solve_job_drop"),
-                shifted("result excluded vehicles", 1021, Scenario.DAILY_SUCCEEDED, "solve_job_excluded_vehicle"));
+                shifted("result excluded vehicles", 1021, Scenario.DAILY_SUCCEEDED, "solve_job_excluded_vehicle"),
+                Arguments.of(
+                        "a succeeded daily job without its objective",
+                        1022,
+                        Scenario.DAILY_SUCCEEDED,
+                        (Damage) rows -> rows.update("solve_job", NO_OBJECTIVE),
+                        "SolveJob",
+                        objective),
+                Arguments.of(
+                        "an objective on a job still running",
+                        1023,
+                        Scenario.DAILY_RUNNING,
+                        (Damage) rows -> rows.update("solve_job", AN_OBJECTIVE),
+                        "SolveJob",
+                        objective),
+                Arguments.of(
+                        "an objective on a failed job",
+                        1024,
+                        Scenario.DAILY_REJECTED,
+                        (Damage) rows -> rows.update("solve_job", AN_OBJECTIVE),
+                        "SolveJob",
+                        objective),
+                Arguments.of(
+                        "a succeeded daily job without its stats",
+                        1025,
+                        Scenario.DAILY_SUCCEEDED,
+                        (Damage) rows -> rows.update("solve_job", NO_STATS),
+                        "SolveJob",
+                        stats),
+                Arguments.of(
+                        "stats on a job still running",
+                        1026,
+                        Scenario.DAILY_RUNNING,
+                        (Damage) rows -> rows.update("solve_job", SOME_STATS),
+                        "SolveJob",
+                        stats));
     }
+
+    // Each sets every column of the objective or of the stats, so only the load check can refuse it.
+    private static final String NO_OBJECTIVE = "objective_travel = NULL, objective_drops = NULL,"
+            + " objective_door_window = NULL, objective_fixed_vehicles = NULL, objective_lateness = NULL,"
+            + " objective_orphaned_stops = NULL, objective_moved_stops = NULL";
+    private static final String AN_OBJECTIVE = "objective_travel = 1, objective_drops = 2,"
+            + " objective_door_window = 3, objective_fixed_vehicles = 4, objective_lateness = 5,"
+            + " objective_orphaned_stops = 6, objective_moved_stops = 7";
+    private static final String NO_STATS =
+            "solver_version = NULL, reached_counted = NULL, reached_count = NULL, search_time = NULL";
+    private static final String SOME_STATS =
+            "solver_version = 'v', reached_counted = 'ITERATIONS', reached_count = 1, search_time = 1";
 
     /** A gap case: every row of one of the job's lists moved one position on, so none holds the first. */
     private static Arguments shifted(String list, int n, Scenario scenario, String table) {
@@ -752,7 +840,17 @@ class SolveJobPersistenceIT {
                 Arguments.of("a cause no exclusion has", 1217, Scenario.DAILY_SUCCEEDED, (Damage)
                         rows -> rows.update("solve_job_excluded_vehicle", "cause = 'BORED'")),
                 Arguments.of("two stops at one place on a route", 1218, Scenario.DAILY_SUCCEEDED, (Damage)
-                        rows -> rows.update("solve_job_stop", "stop_position = 0")));
+                        rows -> rows.update("solve_job_stop", "stop_position = 0")),
+                Arguments.of("an objective missing a term", 1219, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", "objective_lateness = NULL")),
+                Arguments.of("stats missing their count", 1220, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", "reached_count = NULL")),
+                Arguments.of("a count no budget has", 1221, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", "reached_counted = 'SECONDS'")),
+                Arguments.of("a negative count", 1222, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", "reached_count = -1")),
+                Arguments.of("a negative search time", 1223, Scenario.DAILY_REJECTED, (Damage)
+                        rows -> rows.update("solve_job", "search_time = -1")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -805,7 +903,7 @@ class SolveJobPersistenceIT {
     }
 
     private static SolveResult resultOf(ValidatedSolution solution) {
-        return new SolveResult(solution.routes(), solution.dropped(), solution.excluded());
+        return new SolveResult(solution.routes(), solution.dropped(), solution.excluded(), anObjective(), someStats());
     }
 
     // --- helpers

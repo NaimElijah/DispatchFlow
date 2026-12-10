@@ -1216,6 +1216,8 @@ class PlanPersistenceIT {
         succeeded.searchStarted(SOLVED_AGAIN);
         succeeded.succeed(
                 ValidatedSolution.of(ValidationReport.of(List.of(), List.of(routes), List.of(), excluded)),
+                PlanningFixtures.anObjective(),
+                PlanningFixtures.someStats(),
                 SOLVED_AGAIN);
         FreshIds ids = FreshIds.of(
                 IntStream.range(0, 10).mapToObj(i -> new UUID(keys, 20_000 + i)).toList());

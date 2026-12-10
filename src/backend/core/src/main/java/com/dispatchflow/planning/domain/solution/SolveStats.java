@@ -1,5 +1,8 @@
 package com.dispatchflow.planning.domain.solution;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import java.time.Duration;
 import java.util.Objects;
 
@@ -8,12 +11,15 @@ import java.util.Objects;
  * version and timings and can be replayed under the budget it reached (NFR-11, NFR-13, ADR-044). The
  * solver's name, the limit and the seed are the job's own, so they are not repeated here.
  *
- * <p>To Be Implemented.
+ * <p>A solve job stores it in four columns of its own, through these canonical constructors, which
+ * only check that every part is present; the job's load check says which phase keeps it (ADR-126,
+ * ADR-187).
  *
  * @param solverVersion the solver's version, as the optimizer reports it
  * @param reached the budget that replays the search: the iterations or the solutions it reached
  * @param searchTime how long the search ran, by the optimizer's stopwatch
  */
+@Embeddable
 public record SolveStats(String solverVersion, Reached reached, Duration searchTime) {
 
     /** Checks every part is present. */
@@ -23,11 +29,7 @@ public record SolveStats(String solverVersion, Reached reached, Duration searchT
         Objects.requireNonNull(searchTime, "searchTime");
     }
 
-    /**
-     * What a replay budget counts, as the solver counts it (ADR-044).
-     *
-     * <p>To Be Implemented.
-     */
+    /** What a replay budget counts, as the solver counts it (ADR-044). */
     public enum Counted {
         /** The search's iterations. */
         ITERATIONS,
@@ -38,12 +40,11 @@ public record SolveStats(String solverVersion, Reached reached, Duration searchT
     /**
      * The budget a search reached, which replays it (NFR-13, NFR-115).
      *
-     * <p>To Be Implemented.
-     *
      * @param counted what the count counts
      * @param count how many it reached
      */
-    public record Reached(Counted counted, long count) {
+    @Embeddable
+    public record Reached(@Enumerated(EnumType.STRING) Counted counted, long count) {
 
         /** Checks what is counted is present. */
         public Reached {

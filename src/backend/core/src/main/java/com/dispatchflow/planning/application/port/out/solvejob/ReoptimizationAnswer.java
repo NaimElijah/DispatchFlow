@@ -69,9 +69,8 @@ public sealed interface ReoptimizationAnswer {
      * same name (FR-65, ADR-121), never to {@code VALIDATOR_REJECTED}, which carries every
      * violation.
      *
-     * <p><b>Domain gap.</b> {@code SolveJob.fail} keeps no stats, which NFR-11 records with every
-     * solve: the solve queue adds them beside the failure, and {@code RunSolveJob} passes
-     * them on.
+     * <p>{@code SolveJob.fail} keeps the stats beside the failure (NFR-11), which {@code
+     * RunSolveJob} passes on once it ends re-optimizations.
      *
      * <p>To Be Implemented.
      *
