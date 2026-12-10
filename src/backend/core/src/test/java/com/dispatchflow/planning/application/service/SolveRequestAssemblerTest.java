@@ -39,6 +39,7 @@ import com.dispatchflow.planning.application.port.out.ProblemFacts;
 import com.dispatchflow.planning.application.port.out.RecordedTravelTimes;
 import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
 import com.dispatchflow.planning.application.port.out.SolveConfiguration;
+import com.dispatchflow.planning.application.port.out.StoredMatrices;
 import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.planning.application.port.out.plan.InMemoryPlanRepository;
 import com.dispatchflow.planning.application.port.out.settings.InMemoryPlanningSettingsRepository;
@@ -57,9 +58,11 @@ import com.dispatchflow.planning.domain.plan.SolveJob;
 import com.dispatchflow.planning.domain.plan.SolverName;
 import com.dispatchflow.planning.domain.settings.PlanningSettings;
 import com.dispatchflow.planning.events.Lane;
+import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.OrderId;
+import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.VehicleId;
@@ -87,6 +90,7 @@ class SolveRequestAssemblerTest {
     private final InMemoryPlanRepository plans = new InMemoryPlanRepository();
     private final InMemorySolveJobRepository jobs = new InMemorySolveJobRepository();
     private final InMemoryStoredMatrices storedMatrices = new InMemoryStoredMatrices();
+    private StoredMatrices matrices = storedMatrices;
     private final RecordedTravelTimes travelTimes = new RecordedTravelTimes();
     private final PlanningSettings settings = PlanningSettings.startingValues();
     private SolveConfiguration.Values configured = FixedSolveConfiguration.DEFAULTS;
@@ -101,7 +105,7 @@ class SolveRequestAssemblerTest {
                         jobs,
                         new InMemoryPlanningSettingsRepository(settings),
                         new FixedSolveConfiguration(configured),
-                        storedMatrices,
+                        matrices,
                         new FixedFleetFacts(register, roster),
                         orders,
                         point -> {
@@ -261,7 +265,8 @@ class SolveRequestAssemblerTest {
 
         assertThatThrownBy(() -> assembler.daily(DATE, JOB)).isInstanceOf(StaleVersion.class);
 
-        assertThat(travelTimes.asked()).hasSize(SolveRequestAssembler.MATRIX_NEED_READS);
+        // Three reads, as SolveRequestAssembler.MATRIX_NEED_READS says.
+        assertThat(travelTimes.asked()).hasSize(3);
     }
 
     @Test
@@ -359,7 +364,60 @@ class SolveRequestAssemblerTest {
         assertThat(request.facts().date()).isEqualTo(DATE);
     }
 
+    @Test
+    void GivenTheStoredMatrixGoneBetweenTheTwoReads_WhenDaily_ThenTheNeedIsReadAgainAndAMatrixBuilt() {
+        Plan plan = aSolvingPlan();
+        storedMatrices.holding(
+                plan.id(), RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE)));
+        matrices = new GoneAfterItsFirstMatch(storedMatrices);
+
+        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+
+        assertThat(travelTimes.asked()).containsExactly(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE));
+        assertThat(request.facts().matrix().locations())
+                .containsExactly(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE);
+    }
+
+    @Test
+    void GivenTheDatesLastOrderCancelledWhileTheMatrixWasBuilt_WhenDaily_ThenNoOrdersToSolve() {
+        aSolvingPlan();
+        FixedOrdersForDate emptied = new FixedOrdersForDate(List.of(order(O1, FIRST_PLACE)), List.of());
+
+        assertThatThrownBy(() -> assembler(emptied).daily(DATE, JOB)).isInstanceOf(NoOrdersToSolve.class);
+        assertThat(travelTimes.asked()).hasSize(1);
+    }
+
     // ---- the plan's pins and drops (FR-91, FR-146, BR-95)
+
+    @Test
+    void GivenADispatchersDropOfAnEarlierAttempt_WhenDaily_ThenItIsNotSentForTheOrdersNextAttempt() {
+        Plan ready = aPlan().ready();
+        StopId o2 = stopId(ready, O2);
+        ready.takeOffRoute(o2, evaluationOf(ready).removing(o2).build(), TODAY);
+        solving(ready);
+        OrderFact first = order(O2, SECOND_PLACE);
+        OrderFact second = new OrderFact(
+                O2,
+                first.attempt().next(),
+                first.location(),
+                first.outsideServiceArea(),
+                first.window(),
+                first.weight(),
+                first.volume(),
+                first.serviceTime(),
+                first.priority(),
+                first.leaveAtDoor(),
+                first.placedAt(),
+                first.lastChangedAt());
+
+        SolveRequest request = assembler(List.of(order(O1, FIRST_PLACE), second, order(O3, THIRD_PLACE)))
+                .daily(DATE, JOB);
+
+        assertThat(request.removedByDispatcher()).isEmpty();
+        assertThat(request.facts().orders())
+                .extracting(ProblemFacts.Order::order)
+                .contains(O2);
+    }
 
     @Test
     void GivenADispatchersDropAndAPin_WhenDaily_ThenTheyAreSentWithTheOrdersTheyConcern() {
@@ -386,6 +444,45 @@ class SolveRequestAssemblerTest {
                 .daily(DATE, JOB);
 
         assertThat(request.pins()).isEmpty();
+    }
+
+    /**
+     * The stored matrices, as a cleanup that dropped the plan's matrix just after the first read
+     * found it would leave them: only the first lookup finds it.
+     */
+    private static final class GoneAfterItsFirstMatch implements StoredMatrices {
+
+        private final StoredMatrices kept;
+        private boolean found;
+
+        GoneAfterItsFirstMatch(StoredMatrices kept) {
+            this.kept = kept;
+        }
+
+        @Override
+        public void store(PlanId plan, JobId job, TravelMatrix matrix) {
+            kept.store(plan, job, matrix);
+        }
+
+        @Override
+        public Optional<TravelMatrix> of(PlanId plan) {
+            return found ? Optional.empty() : kept.of(plan);
+        }
+
+        @Override
+        public Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations) {
+            if (found) {
+                return Optional.empty();
+            }
+            Optional<TravelMatrix> match = kept.matching(plan, locations);
+            found = match.isPresent();
+            return match;
+        }
+
+        @Override
+        public int dropLocationsDatedBefore(DeliveryDate cutoff) {
+            return kept.dropLocationsDatedBefore(cutoff);
+        }
     }
 
     /** Live Operations' facts, which only a re-optimization asks for. */

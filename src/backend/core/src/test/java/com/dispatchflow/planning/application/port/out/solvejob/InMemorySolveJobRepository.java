@@ -111,9 +111,9 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
         SolveJob theirs = savedFirstByAnother;
         if (theirs != null && theirs.id().equals(job.id())) {
             savedFirstByAnother = null;
-            jobs.put(theirs.id(), theirs);
-            storedVersions.put(
-                    theirs.id(), theirs.savedVersion().orElse(Version.of(0)).next());
+            // Stored as the other transaction's save stored it: saved, its events published, and
+            // saved again as any job is later.
+            keep(theirs);
             throw new StaleVersion(KIND, job.id().value());
         }
         Version stored = storedVersions.get(job.id());

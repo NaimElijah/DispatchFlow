@@ -301,16 +301,21 @@ class SolveJobPersistenceIT {
         PlanId plan = plan(80);
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(80), plan, Lane.DAILY, REQUESTED)));
 
-        Throwable refused = catchThrowable(() -> transactions.inTransaction(
-                () -> repository.add(QueuedJobs.queue(job(81), plan, Lane.DAILY, REQUESTED))));
+        try {
+            Throwable refused = catchThrowable(() -> transactions.inTransaction(
+                    () -> repository.add(QueuedJobs.queue(job(81), plan, Lane.DAILY, REQUESTED))));
 
-        assertThat(refused).isNotInstanceOf(RuleViolation.class);
-        assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
-                .anyMatch(cause -> cause instanceof ConstraintViolationException violation
-                        && "solve_job_one_daily_per_plan".equals(violation.getConstraintName()));
-        assertThat(transactions.inTransaction(() -> repository.get(job(81)))).isEmpty();
-        // The shared database's daily lane holds 5 queued jobs at most, so this one leaves it.
-        changeAndSave(job(80), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+            assertThat(refused).isNotInstanceOf(RuleViolation.class);
+            assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
+                    .anyMatch(cause -> cause instanceof ConstraintViolationException violation
+                            && "solve_job_one_daily_per_plan".equals(violation.getConstraintName()));
+            assertThat(transactions.inTransaction(() -> repository.get(job(81))))
+                    .isEmpty();
+        } finally {
+            // The shared database's daily lane holds 5 queued jobs at most, so this one leaves it,
+            // whether the assertions held or not.
+            changeAndSave(job(80), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+        }
     }
 
     @Test
@@ -320,8 +325,12 @@ class SolveJobPersistenceIT {
 
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(83), plan, Lane.DAILY, REQUESTED)));
 
-        assertThat(transactions.inTransaction(() -> repository.get(job(83)))).isPresent();
-        changeAndSave(job(83), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+        try {
+            assertThat(transactions.inTransaction(() -> repository.get(job(83))))
+                    .isPresent();
+        } finally {
+            changeAndSave(job(83), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+        }
     }
 
     // --- the lane's queue and its lock (BR-112, BR-38, DL §5)

@@ -32,6 +32,8 @@ import com.dispatchflow.planning.application.port.out.OptimizerRefusedRequest;
 import com.dispatchflow.planning.application.port.out.RecordedLiveUpdates;
 import com.dispatchflow.planning.application.port.out.RecordedLiveUpdates.JobChanged;
 import com.dispatchflow.planning.application.port.out.RecordedTravelTimes;
+import com.dispatchflow.planning.application.port.out.StoredMatrices;
+import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.planning.application.port.out.plan.InMemoryPlanRepository;
 import com.dispatchflow.planning.application.port.out.proposal.ProposalRepository;
 import com.dispatchflow.planning.application.port.out.settings.InMemoryPlanningSettingsRepository;
@@ -63,14 +65,19 @@ import com.dispatchflow.planning.events.SolveFailed;
 import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.planning.events.SolveSucceeded;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.JobId;
+import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.ProposalId;
 import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
-import com.dispatchflow.shared.application.FixedClock;
+import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.SequentialIds;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -100,9 +107,10 @@ class RunSolveJobTest {
     private final ScriptedRouteOptimizer optimizer =
             new ScriptedRouteOptimizer(new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()));
     private OrdersForDate orders = new FixedOrdersForDate(DayToSolve.orders());
+    private final MovableClock clock = new MovableClock(NOW);
+    private Runnable beforeEachStore = () -> {};
 
     private RunSolveJob runSolveJob() {
-        FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
         SolveRequestAssembler assembler = new SolveRequestAssembler(
                 travelTimes,
@@ -119,7 +127,13 @@ class RunSolveJobTest {
                         },
                         new NoExecutionFacts()));
         RunSolveJobChange change = new RunSolveJobChange(
-                jobs, plans, new NoProposals(), storedMatrices, clock, new SequentialIds(ID_PREFIX), auditLog);
+                jobs,
+                plans,
+                new NoProposals(),
+                new WatchedStoredMatrices(storedMatrices, () -> beforeEachStore.run()),
+                clock,
+                new SequentialIds(ID_PREFIX),
+                auditLog);
         return new RunSolveJob(assembler, optimizer, liveUpdates, change);
     }
 
@@ -175,9 +189,10 @@ class RunSolveJobTest {
         assertThat(jobs.published())
                 .filteredOn(SolveSucceeded.class::isInstance)
                 .hasSize(1);
-        assertThat(optimizer.asked())
-                .singleElement()
-                .satisfies(request -> assertThat(request.job()).isEqualTo(JOB));
+        assertThat(optimizer.asked()).singleElement().satisfies(request -> {
+            assertThat(request.job()).isEqualTo(JOB);
+            assertThat(request.facts().date()).isEqualTo(plan.date());
+        });
         assertThat(storedMatrices.stored())
                 .containsExactly(new InMemoryStoredMatrices.Stored(
                         plan.id(), JOB, optimizer.asked().getFirst().facts().matrix()));
@@ -196,8 +211,12 @@ class RunSolveJobTest {
         assertThat(liveUpdates.sent()).isEmpty();
     }
 
+    /**
+     * Which job runs first is the repository's to choose, which {@code SolveJobPersistenceIT} pins;
+     * this pins that each call runs one job alone.
+     */
     @Test
-    void GivenTwoQueuedJobs_WhenRunNextTwice_ThenTheOldestRunsFirstAndThenTheOther() {
+    void GivenTwoQueuedJobs_WhenRunNextTwice_ThenEachCallRunsOneJob() {
         Plan older = aPlan().draft();
         queued(older);
         Plan newer = aPlan().keyed(0x0193a4b27c1d9000L, DayToSolve.DATE).draft();
@@ -321,6 +340,19 @@ class RunSolveJobTest {
     }
 
     @Test
+    void GivenADriverTwice_WhenRunNext_ThenValidatorRejected() {
+        queued();
+        ValidatedSolution twice = ValidatedSolution.of(
+                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D1, O2)), List.of(), List.of()));
+        optimizer.answer(new DailyAnswer.Solved(twice, anObjective(), someStats()));
+
+        runSolveJob().runNext(Lane.DAILY, CALL);
+
+        assertThat(failed().failure())
+                .isEqualTo(SolveFailure.rejected(List.of(Violation.onDriver(RuleCode.ONE_ROUTE_EACH, D1))));
+    }
+
+    @Test
     void GivenAVehicleTwice_WhenRunNext_ThenValidatorRejected() {
         queued();
         ValidatedSolution twice = ValidatedSolution.of(
@@ -350,7 +382,77 @@ class RunSolveJobTest {
         assertThat(failed().stats()).contains(someStats());
     }
 
+    // ---- the order of the writes and the times they keep (ADR-128, BR-75)
+
+    @Test
+    void GivenASolvedAnswer_WhenTheJobEnds_ThenTheJobIsSavedBeforeItsMatrixIsStored() {
+        queued();
+        List<Boolean> savedFirst = new ArrayList<>();
+        // The fake keeps the instance it was given, so its phase moved already: its save's event
+        // shows whether it was saved.
+        beforeEachStore = () -> savedFirst.add(jobs.published().stream().anyMatch(SolveSucceeded.class::isInstance));
+
+        runSolveJob().runNext(Lane.DAILY, CALL);
+
+        assertThat(savedFirst).containsExactly(true);
+    }
+
+    @Test
+    void GivenAMatrixAndASearchThatTakeTime_WhenRunNext_ThenTheSearchStartsOnceTheMatrixIsBuilt() {
+        queued();
+        travelTimes.meanwhile(() -> clock.moveOn(Duration.ofSeconds(5)));
+        optimizer.meanwhile(() -> clock.moveOn(Duration.ofSeconds(30)));
+
+        runSolveJob().runNext(Lane.DAILY, CALL);
+
+        assertThat(job().phase()).isEqualTo(new SolveJob.Phase.Succeeded(NOW, NOW.plusSeconds(5), NOW.plusSeconds(35)));
+    }
+
     // ---- a job ended meanwhile (DL §11)
+
+    @Test
+    void GivenTheWatchdogEndedTheJobWhileItsMatrixWasBuilt_WhenRunNext_ThenTheOptimizerIsNotAsked() {
+        Plan plan = queued();
+        travelTimes.meanwhile(() -> {
+            SolveJob job = job();
+            job.fail(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG), NOW);
+            jobs.save(job);
+        });
+
+        boolean ran = runSolveJob().runNext(Lane.DAILY, CALL);
+
+        assertThat(ran).isTrue();
+        assertThat(optimizer.asked()).isEmpty();
+        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG));
+        assertThat(screensTold(plan)).hasSize(1);
+    }
+
+    @Test
+    void GivenAVersionRaceLostToAWriterThatLeftTheJobRunning_WhenRunNext_ThenItIsNotRetriedAndADefectFailsIt() {
+        queued();
+        SolveJob theirs = aPlan().draft()
+                .requestSolve(
+                        JOB,
+                        SolverName.OR_TOOLS,
+                        SolveLimit.daily(Duration.ofSeconds(30)),
+                        Seed.of(4_242),
+                        LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
+                        TODAY,
+                        NOW.minusSeconds(5));
+        theirs.claim(NOW);
+        theirs.searchStarted(NOW);
+        optimizer.meanwhile(() -> jobs.loseTheNextSaveTo(theirs));
+
+        assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
+                .isInstanceOfSatisfying(SolveJobDefect.class, defect -> {
+                    assertThat(defect.job()).isEqualTo(JOB);
+                    assertThat(defect.getCause()).isInstanceOf(StaleVersion.class);
+                    assertThat(defect.getSuppressed()).isEmpty();
+                });
+        assertThat(optimizer.asked()).hasSize(1);
+        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
+        assertThat(storedMatrices.stored()).isEmpty();
+    }
 
     @Test
     void GivenTheWatchdogEndedTheJob_WhenTheAnswerArrives_ThenItIsDropped() {
@@ -455,6 +557,55 @@ class RunSolveJobTest {
                     assertThat(defect.getCause()).isInstanceOf(OptimizerRefusedRequest.class);
                     assertThat(defect.getSuppressed()).containsExactly(databaseDown);
                 });
+    }
+
+    /** A clock a test moves on, so each phase's time shows when it was reached. */
+    private static final class MovableClock implements Clock {
+
+        private Instant now;
+
+        MovableClock(Instant now) {
+            this.now = now;
+        }
+
+        void moveOn(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public Instant now() {
+            return now;
+        }
+
+        @Override
+        public LocalDate today() {
+            return TODAY;
+        }
+    }
+
+    /** The matrices, with an action run before each store, for a test of what was written first. */
+    private record WatchedStoredMatrices(StoredMatrices kept, Runnable beforeStore) implements StoredMatrices {
+
+        @Override
+        public void store(PlanId plan, JobId job, TravelMatrix matrix) {
+            beforeStore.run();
+            kept.store(plan, job, matrix);
+        }
+
+        @Override
+        public Optional<TravelMatrix> of(PlanId plan) {
+            return kept.of(plan);
+        }
+
+        @Override
+        public Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations) {
+            return kept.matching(plan, locations);
+        }
+
+        @Override
+        public int dropLocationsDatedBefore(DeliveryDate cutoff) {
+            return kept.dropLocationsDatedBefore(cutoff);
+        }
     }
 
     /** Customers &amp; Orders' facts, before their bodies are built: every read throws. */

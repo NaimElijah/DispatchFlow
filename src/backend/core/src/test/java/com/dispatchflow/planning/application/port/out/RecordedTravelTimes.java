@@ -18,6 +18,7 @@ public final class RecordedTravelTimes implements TravelTimes {
 
     private final List<List<GeoPoint>> asked = new ArrayList<>();
     private boolean down;
+    private Runnable meanwhile = () -> {};
 
     /**
      * The matrix this fake answers for a list of points: 0 on the diagonal, and otherwise {@link
@@ -39,6 +40,15 @@ public final class RecordedTravelTimes implements TravelTimes {
         return new TravelMatrix(points, seconds, metres);
     }
 
+    /**
+     * Runs an action while the next matrix is built, as another transaction might commit meanwhile.
+     *
+     * @param action what happens meanwhile
+     */
+    public void meanwhile(Runnable action) {
+        this.meanwhile = action;
+    }
+
     /** From now on, every call fails as the road network being unreachable. */
     public void goDown() {
         down = true;
@@ -56,6 +66,7 @@ public final class RecordedTravelTimes implements TravelTimes {
     @Override
     public TravelMatrix between(List<GeoPoint> points) {
         asked.add(List.copyOf(points));
+        meanwhile.run();
         if (down) {
             throw new RoadNetworkUnavailable("the test's road network is down");
         }

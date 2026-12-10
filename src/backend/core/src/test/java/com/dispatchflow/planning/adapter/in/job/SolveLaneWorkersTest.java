@@ -59,6 +59,7 @@ import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.ProposalId;
 import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
+import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.SequentialIds;
 import java.time.Duration;
@@ -70,6 +71,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.slf4j.MDC;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -99,6 +101,7 @@ class SolveLaneWorkersTest {
             anObjective(),
             someStats()));
     private final List<Duration> paused = new ArrayList<>();
+    private final AppendedAuditRecords appended = new AppendedAuditRecords();
     private OrdersForDate orders = new BrokenOnce();
 
     private SolveLaneWorkers workers() {
@@ -107,7 +110,7 @@ class SolveLaneWorkersTest {
 
     private RunSolveJob runSolveJob() {
         InMemoryStoredMatrices storedMatrices = new InMemoryStoredMatrices();
-        AuditLogService auditLog = new AuditLogService(new AppendedAuditRecords());
+        AuditLogService auditLog = new AuditLogService(appended);
         SolveRequestAssembler assembler = new SolveRequestAssembler(
                 new RecordedTravelTimes(),
                 new SolveRequestAssemblerChange(
@@ -163,6 +166,7 @@ class SolveLaneWorkersTest {
                     .containsEntry(SolveLaneWorkers.EXCEPTION, "IllegalStateException");
             assertThat(CapturedLogs.textsOf(line)).noneMatch(text -> text.contains("Herzl"));
             assertThat(line.getMDCPropertyMap()).containsKey("traceId");
+            assertThat(line.getThrowableProxy()).isNotNull();
         });
         assertThat(jobs.get(FIRST).orElseThrow().phase())
                 .isEqualTo(new SolveJob.Phase.Failed(
@@ -177,16 +181,47 @@ class SolveLaneWorkersTest {
     }
 
     @Test
-    void GivenAStepThatFailsWithNoJobToName_WhenTheWorkerRuns_ThenItLogsTheLaneAndPausesForTheFailurePause() {
-        // The re-optimization lane isn't built, so its step fails before it claims anything.
-        Duration wait = workers().step(Lane.REOPTIMIZATION);
+    void GivenAClaimThatFails_WhenTheWorkerRuns_ThenItLogsTheLaneValueFreeAndPausesForTheFailurePause() {
+        queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
+        // The claim's save fails, quoting an address, before any job is claimed.
+        jobs.breakTheSaveAfter(0, new IllegalStateException(PERSONAL));
+
+        Duration wait = workers().step(Lane.DAILY);
 
         assertThat(wait).isEqualTo(SolveLaneWorkers.FAILURE_PAUSE);
-        assertThat(logs.at(Level.ERROR))
-                .singleElement()
-                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
-                        .containsEntry(SolveLaneWorkers.LANE, "REOPTIMIZATION")
-                        .containsEntry(SolveLaneWorkers.EXCEPTION, "UnsupportedOperationException"));
+        assertThat(logs.at(Level.ERROR)).singleElement().satisfies(line -> {
+            assertThat(CapturedLogs.keyValues(line))
+                    .containsEntry(SolveLaneWorkers.LANE, "DAILY")
+                    .containsEntry(SolveLaneWorkers.EXCEPTION, "IllegalStateException")
+                    .doesNotContainKey(SolveLaneWorkers.JOB);
+            assertThat(CapturedLogs.textsOf(line)).noneMatch(text -> text.contains("Herzl"));
+            assertThat(line.getThrowableProxy()).isNotNull();
+        });
+    }
+
+    @Test
+    void GivenTwoSteps_WhenTheWorkerRuns_ThenEachHasAFreshTraceIdThatItsAuditRecordsShare() {
+        orders = new FixedOrdersForDate(DayToSolve.orders());
+        queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
+        queue(SECOND, 0x0193a4b27c1d8300L, NOW.minusSeconds(5));
+        List<String> seenInTheStep = new ArrayList<>();
+        optimizer.meanwhile(() -> seenInTheStep.add(MDC.get(Problems.TRACE_ID)));
+        SolveLaneWorkers workers = workers();
+
+        workers.step(Lane.DAILY);
+        workers.step(Lane.DAILY);
+
+        assertThat(seenInTheStep).hasSize(2).doesNotHaveDuplicates();
+        assertThat(appended.records())
+                .extracting(record -> record.traceId().value())
+                .containsExactly(
+                        seenInTheStep.get(0),
+                        seenInTheStep.get(0),
+                        seenInTheStep.get(0),
+                        seenInTheStep.get(1),
+                        seenInTheStep.get(1),
+                        seenInTheStep.get(1));
+        assertThat(MDC.get(Problems.TRACE_ID)).isNull();
     }
 
     @Test

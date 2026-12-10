@@ -119,6 +119,7 @@ class RunSolveJobChangeIT {
         QueuedJob queued = queuedOn(FIRST_DATE);
 
         RunSolveJobChange.Claimed claimed = change.claim(Lane.DAILY, call).orElseThrow();
+        assertThat(change.hasEnded(queued.job())).isFalse();
         change.searchStarted(queued.job(), call);
         change.endDaily(
                 queued.job(), requestFor(queued), new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()), call);
@@ -180,7 +181,7 @@ class RunSolveJobChangeIT {
         QueuedJob queued = queuedOn(FIRST_DATE.plusDays(2));
         change.claim(Lane.DAILY, call).orElseThrow();
         change.searchStarted(queued.job(), call);
-        endEveryUnfinishedDailyJob();
+        overrun(queued.job());
 
         DomainAssertions.assertRefused(
                 () -> change.endDaily(
@@ -195,7 +196,7 @@ class RunSolveJobChangeIT {
         assertThat(phase)
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,
-                        failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.INTERRUPTED));
+                        failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.OVERRAN));
         assertThat(change.hasEnded(queued.job())).isTrue();
         assertThat(recordsOf(call, queued.job())).isEqualTo(2);
     }
@@ -221,7 +222,7 @@ class RunSolveJobChangeIT {
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), date);
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
-        return new QueuedJob(opened.plan(), job);
+        return new QueuedJob(opened.plan(), job, DeliveryDate.of(date));
     }
 
     /** What the job's request held; ending a job reads only its matrix, which a success stores. */
@@ -229,7 +230,7 @@ class RunSolveJobChangeIT {
         PlanningSettings settings = PlanningSettings.startingValues();
         GeoPoint depot = GeoPoint.of(31.2520, 34.7915);
         ProblemFacts facts = new ProblemFacts(
-                DeliveryDate.of(FIRST_DATE),
+                queued.date(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -282,10 +283,24 @@ class RunSolveJobChangeIT {
     }
 
     /**
-     * A queued job and its plan.
+     * Fails a running job as the watchdog does, past its limit, in a transaction of its own that
+     * commits first: it ends as <em>overran</em>, and keeps only its end, as a failed job does (BR-32).
+     */
+    private void overrun(JobId job) {
+        owner.sql("""
+                UPDATE planning.solve_job
+                SET phase = 'FAILED', failure_reason = 'OVERRAN', ended_at = search_started_at,
+                    claimed_at = NULL, search_started_at = NULL, version = version + 1
+                WHERE id = ? AND phase = 'RUNNING'
+                """).param(job.value()).update();
+    }
+
+    /**
+     * A queued job, its plan and the plan's date.
      *
      * @param plan the plan
      * @param job its job
+     * @param date the plan's date
      */
-    private record QueuedJob(PlanId plan, JobId job) {}
+    private record QueuedJob(PlanId plan, JobId job, DeliveryDate date) {}
 }
