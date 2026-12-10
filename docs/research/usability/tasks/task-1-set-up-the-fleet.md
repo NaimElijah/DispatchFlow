@@ -25,7 +25,7 @@ Vehicle 5 and driver 5 are not registered. The browser shows DispatchFlow's home
 > put the new driver to work tomorrow with the new vehicle.
 
 > החברה שינתה את שם מרכז ההפצה, ומחר מתחיל לעבוד רכב חמישי עם נהג משלו. בעזרת הפרטים שבכרטיס, שנו
-> את שם מרכז ההפצה, רשמו את הרכב החדש ואת הנהג החדש, ושבצו את הנהג החדש בסידור העבודה של מחר עם הרכב
+> את שם מרכז ההפצה, רשמו את הרכב החדש ואת הנהג החדש, ושבצו את הנהג החדש לעבודה מחר עם הרכב
 > החדש.
 
 ## The card
@@ -43,7 +43,7 @@ driver 5 of #179's fleet file at the dry run.
 | The vehicle's start and end depot | מרכז ההפצה שבו הרכב מתחיל ומסיים | The depot / מרכז ההפצה |
 | The driver's name | שם הנהג | From #179 |
 | The driver's contact phone | טלפון הנהג | From #179 |
-| The driver's sign-in address | כתובת הכניסה של הנהג | `driver-5@dispatchflow.test`, an account the system already holds ([#181][I-181]) |
+| The driver's sign-in account | חשבון המשתמש של הנהג | `driver-5@dispatchflow.test`, an account the system already holds ([#181][I-181]) |
 | The driver's default shift | משמרת ברירת המחדל של הנהג | From #179 |
 | The driver's default vehicle | רכב ברירת המחדל של הנהג | The new vehicle / הרכב החדש |
 | Tomorrow | מחר | The new driver works their default shift, with the new vehicle / הנהג החדש עובד במשמרת ברירת המחדל שלו, עם הרכב החדש |

@@ -619,8 +619,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > Hebrew and English forms follow their Markdown text in `docs/research/usability/`, sit on the
 > facilitator's own account, hold a participant's code and never a name or an email, and lose their
 > responses at the latest 30 days after a round. The consent forms, the only place a name meets a
-> code, stay on paper. Google Forms is not a service of the product, so it is no exception to
-> NFR-209, and the decision records the pseudonymous answers abroad as a consented, bounded exception
-> for the study. The round with the company's dispatcher revisits the choice.
+> code, stay on paper. Google Forms is not a service of the product, so NFR-262's list stays at five,
+> and the decision records the pseudonymous answers abroad as a consented, bounded departure for the
+> study alone. The round with the company's dispatcher revisits the choice.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

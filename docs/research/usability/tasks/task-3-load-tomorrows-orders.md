@@ -64,7 +64,8 @@ tried, in order, and whether they found it unaided.
 
 **If the participant uploads `orders-tomorrow.csv` a second time,** its imported rows come back as
 duplicate references and are refused ([FR-211]), and nothing changes. The same holds for the card's
-order typed twice. Record it as an error, and let the task go on.
+order typed twice with the card's reference. Typed again without it, the order is accepted a second
+time. Either way, record it as an error, and let the task go on.
 
 ## Before task 4
 
@@ -76,8 +77,10 @@ card:
    changes nothing.
 2. **Correct the new customer's order** to the card's values, or enter it through the order form if
    it is missing.
-3. **Note any order the screens can't undo,** such as an order placed on the wrong customer, on the
-   observer sheet. Task 4 is scored against what its screen shows.
+3. **Remove any order the participant added beyond the two files and the card's order,** such as the
+   card's order entered a second time, wherever the screens offer a way.
+4. **Note any order the screens can't undo or remove,** such as an order placed on the wrong
+   customer, on the observer sheet. Task 4 is scored against what its screen shows.
 
 ## Observer sheet
 

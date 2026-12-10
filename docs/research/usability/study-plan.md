@@ -133,8 +133,8 @@ One team member runs every session alone.
 - **After each session:** fills in each task's observer sheet from the recording. Allow about 90
   minutes a session.
 
-A round then takes about 13¾ hours: five sessions, each with about 15 minutes of setup, 60 minutes
-of session and 90 minutes of notes.
+A round then takes about 14 hours: five sessions, each with about 15 minutes of setup, up to 65
+minutes of session and 90 minutes of notes.
 
 The facilitator owns the Google Forms on their own Google account, with 2-step verification on and
 no collaborators ([ADR-186]).
@@ -177,17 +177,22 @@ Before each session, about 15 minutes:
    - Draw the participant's code.
    - In a second browser profile that isn't signed in to Google, open the Google Form in the
      participant's language through that code's pre-filled link, so the participant never picks a
-     code.
+     code. Check that the form shows that code.
    - Turn the form's *Accepting responses* on. Turn it off after the session ([ADR-186]).
 9. **Set up OBS Studio.**
    - Use one scene with the whole screen and the microphone, and no camera.
-   - Save to a local folder outside the repository's folder that no cloud-sync client backs up:
-     not OneDrive, Google Drive, Dropbox or iCloud.
+   - Save to a local folder outside the repository's folder that no cloud-sync client backs up
+     (not OneDrive, Google Drive, Dropbox or iCloud), and that no local backup, such as File History
+     or Time Machine, copies.
+   - The laptop's disk should have full-disk encryption on. Where the laptop can't encrypt its disk,
+     delete each recording as soon as its observer sheets are filled in.
    - Turn on the system's do-not-disturb mode, so no notification is recorded.
    - Record ten seconds and play them back.
 10. **Lay out the papers:**
-    - the printed consent form in the participant's language, and an unsigned copy for them to keep;
-    - the four task cards in that language.
+    - the printed consent form in the participant's language, and an unsigned copy for them to keep,
+      with the facilitator's name and phone filled in;
+    - the four task cards in that language;
+    - if sign-in ([#206][I-206]) is built, a card with the Dispatcher account to sign in with.
 
 ## 7. The session
 
@@ -244,7 +249,8 @@ participant's language, in the words below or close to them.
     הסבב."
 
 **Hints.** A hint is given when the participant asks for help, or makes no progress: two minutes
-without a click or a keystroke that changes the screen. The facilitator starts each hint with the
+without a click or a keystroke that changes the screen, while they are neither reading the screen
+nor thinking aloud about the task. The facilitator starts each hint with the
 word "Hint" ("רמז"), so the recording shows it, and goes one step down this ladder at a time:
 
 1. "Hint: what are you trying to do right now?" / "רמז: מה את/ה מנסה לעשות עכשיו?"
@@ -290,25 +296,30 @@ kept with the recordings, outside the repository (section 10). It is deleted wit
   The form requires all ten answers, so every sent form has a score.
 - **The SEQ, success level, time, errors and menu path** of each task come from the form and the
   observer sheets.
+- **Before scoring,** check that each response's sending time falls inside its own session, and
+  drop any that doesn't ([ADR-186]). The results say how many were dropped.
 
-**The published results** go to `results-round-1.md` in this folder. They hold group figures only,
-never a row, a code or a verbatim quote of one participant:
+**The published results** go to `results-round-1.md` in this folder. They hold group figures and
+paraphrases only, never a row, a code or a verbatim quote of one participant. A figure that could
+give away one person's answer is not published: a range, a figure over fewer than three people, or a
+group of one reported apart.
 
-- **SUS:** the mean, the range and how many scores they rest on. No pass mark and no grade or
-  adjective, because five people are too few to judge by ([FR-343]).
-- **The Hebrew and English scores apart,** only when each language had at least two participants,
-  because the Hebrew text is not a validated translation. No group of one is ever reported apart.
+- **SUS:** the mean, and how many scores it rests on. No pass mark and no grade or adjective, because
+  five people are too few to judge by ([FR-343]).
+- **The Hebrew and English means apart,** only when each language had at least three participants,
+  because the Hebrew text is not a validated translation.
 - **For each task:**
   - the SEQ's median;
   - how many participants were unaided, assisted, failed and not scored;
-  - the median time of the unaided and assisted attempts, with failed attempts counted at the cap.
+  - the median time of the unaided and assisted attempts, with failed attempts counted at the cap,
+    when it rests on at least three attempts. Otherwise the results say "too few to report".
   - A *not scored* task is left out of its task's figures and listed apart, with its cause.
 - **For each screen a task needs:** how many found it unaided, and the wrong places tried most often.
 - **Findings.** Each problem seen is written down with:
   - its task and screen;
   - the screen's ticket;
   - what happened, in a paraphrase;
-  - how many participants met it (*n* of 5);
+  - how many of the scored sessions met it (*n* of *m*);
   - its severity on Nielsen's scale (Nielsen 1994).
 
 | Severity | Meaning |
@@ -321,7 +332,7 @@ never a row, a code or a verbatim quote of one participant:
 
 One rater's severities are rough (Nielsen 1994), so a screen's owner may rate a finding again when
 it is filed. Each finding is filed on its screen's ticket: as a comment while the ticket is open, or
-as a new issue labelled `concern: usability` once it is closed. A filed finding gives *n* of 5 and a
+as a new issue labelled `concern: usability` once it is closed. A filed finding gives *n* of *m* and a
 paraphrase, never a code or a verbatim quote. So the results feed the next changes to the screens
 ([FR-285]).
 
@@ -409,11 +420,11 @@ Decided on 2026-12-10.
 
 | Decision | Why | Revisit when |
 |---|---|---|
-| Five participants a round: four classmates and one stand-in dispatcher | About 85% of the problems, for about 13¾ hours of one person's time (section 5) | New problems still turn up in a round's fifth session, or a round must cover two distinct groups, such as dispatchers and drivers |
+| Five participants a round: four classmates and one stand-in dispatcher | About 85% of the problems, for about 14 hours of one person's time (section 5) | New problems still turn up in a round's fifth session, or a round must cover two distinct groups, such as dispatchers and drivers |
 | One facilitator, who takes the notes from the recording | No other team member's time during the sessions | A participant won't be recorded, or the notes fall more than one session behind |
 | The questionnaire in Google Forms, holding a code and never a name | [ADR-186] | [ADR-186]'s triggers |
 | Codes drawn at random, and written only on the paper consent form | A code says nothing about who or when, and a name never enters a form or the repository | — |
-| Published results are group figures only, with no group of one | The class knows who took part, so a row per code could be read back to a person | A round is large enough for a smaller group to stay hidden |
+| Published results are group figures and paraphrases only, with no range and no figure over fewer than three people | The class knows who took part, so a row per code, a range or a small group could be read back to a person | A round is large enough for a smaller group to stay hidden |
 | Recordings, responses and paper deleted within 30 days | The least exposure that still leaves time to analyse | Results are not published within 30 days of a round |
 | Round 1 runs on `just dev` on one laptop | The Alpha is local ([TS §20][TS-20]). A laptop that serves only the study is [FR-344]'s separate deployment for this round | The usability VM is built |
 | Each participant picks Hebrew or English, and the Hebrew text uses DL §17's terms | Each screen's ticket asks for both languages, and the Hebrew screens use those terms | — |

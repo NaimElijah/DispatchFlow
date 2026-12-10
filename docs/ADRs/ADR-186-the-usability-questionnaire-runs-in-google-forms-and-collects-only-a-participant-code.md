@@ -63,11 +63,12 @@ Decided on 2026-12-10.
    latest 30 days after the round's last session.
    - Any sheet or download of them goes too, and Google Drive's trash is emptied.
    - The published results hold group figures and paraphrases only: no row, code or verbatim quote
-     of one participant.
+     of one participant, and no figure that could give away one person's answer (the study plan's
+     section 9).
 5. **This is a bounded exception to keeping personal data in Israel, for the study only.**
    - Google Forms is not a service of the product: it receives no company data and no data of the
-     product's users. So it is not an exception to [NFR-209] under [NFR-262], and the data inventory
-     doesn't list it.
+     product's users. So it is not an exception to [NFR-209] under [NFR-262], whose list of the
+     product's services stays at five, and the data inventory doesn't list it.
    - The root `CLAUDE.md`'s line on personal data still applies in spirit. This decision accepts
      pseudonymous answers on Google's servers on three conditions: each participant's written
      consent, which names Google and the place; no name, email or code key in the form; and
