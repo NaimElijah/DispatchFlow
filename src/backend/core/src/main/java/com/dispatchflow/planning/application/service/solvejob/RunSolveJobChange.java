@@ -92,6 +92,10 @@ public class RunSolveJobChange {
      *
      * @param lane the worker's lane
      * @param call the worker's server step, which the audit record names (ADR-110)
+     * <p>It reads the plan's date alone, never the plan whole, so a plan whose stored state its load
+     * check refuses fails its job after the claim, as a defect, rather than failing every claim of
+     * the lane's oldest job (ADR-187).
+     *
      * @return the claimed job, with its plan and the plan's date, or empty when the lane had none
      *     queued
      * @throws NotFound when the claimed job's plan is gone, a broken store
@@ -102,12 +106,13 @@ public class RunSolveJobChange {
             return Optional.empty();
         }
         SolveJob job = next.get();
-        Plan plan = planOf(job);
+        DeliveryDate date = plans.dateOf(job.plan())
+                .orElseThrow(() -> new NotFound(PLAN_KIND, job.plan().value()));
         Instant now = clock.now();
         job.claim(now);
         jobs.save(job);
         auditLog.succeeded(call, now, List.of(AuditedRecord.of(job.id())));
-        return Optional.of(new Claimed(job.id(), job.plan(), plan.date()));
+        return Optional.of(new Claimed(job.id(), job.plan(), date));
     }
 
     /**

@@ -7,6 +7,7 @@ import com.dispatchflow.planning.domain.plan.PlansOnDate;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.RuleViolation;
+import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
 import com.dispatchflow.shared.adapter.out.persistence.VersionedSave;
 import jakarta.persistence.EntityManager;
@@ -107,6 +108,12 @@ class JpaPlanRepository implements PlanRepository {
     @Override
     public List<PlanId> withUncheckedRoutes() {
         return plans.withUncheckedRoutes().stream().map(PlanId::of).toList();
+    }
+
+    @Override
+    public Optional<DeliveryDate> dateOf(PlanId id) {
+        return plans.dateOf(id.value())
+                .map(date -> StoredStateInvalid.whileRestoring(DeliveryDate.class, () -> DeliveryDate.of(date)));
     }
 
     @Override
