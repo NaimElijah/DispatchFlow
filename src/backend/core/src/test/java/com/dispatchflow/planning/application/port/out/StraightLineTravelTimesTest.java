@@ -1,9 +1,8 @@
-package com.dispatchflow;
+package com.dispatchflow.planning.application.port.out;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.shared.GeoPoint;
 import java.util.List;
 import org.junit.jupiter.api.Test;

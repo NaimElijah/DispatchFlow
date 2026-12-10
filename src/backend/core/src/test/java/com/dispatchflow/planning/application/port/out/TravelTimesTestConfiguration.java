@@ -1,16 +1,15 @@
-package com.dispatchflow;
+package com.dispatchflow.planning.application.port.out;
 
-import com.dispatchflow.planning.application.port.out.TravelTimes;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 /**
  * Registers {@link StraightLineTravelTimes} for every integration test and {@code just core-run},
- * which {@link TestcontainersConfiguration} imports. It is primary, so it wins over main code's
+ * which {@code TestcontainersConfiguration} imports. It is primary, so it wins over main code's
  * stand-in, which throws, and over #178's OSRM adapter once that lands, so no test but OSRM's own
- * needs a road network (#197). It sits outside {@code seed/}, so the tickets that replace the seeded
- * facts don't delete it.
+ * needs a road network (#197). It sits with Planning's other fakes, outside {@code seed/}, so the
+ * tickets that replace the seeded facts don't delete it.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TravelTimesTestConfiguration {

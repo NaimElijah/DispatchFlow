@@ -1,5 +1,6 @@
 package com.dispatchflow;
 
+import com.dispatchflow.planning.application.port.out.TravelTimesTestConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;
 import org.springframework.boot.context.properties.ConfigurationProperties;
