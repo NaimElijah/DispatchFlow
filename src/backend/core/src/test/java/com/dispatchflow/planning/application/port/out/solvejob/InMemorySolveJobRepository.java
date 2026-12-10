@@ -6,24 +6,44 @@ import com.dispatchflow.planning.domain.plan.LaneCapacity;
 import com.dispatchflow.planning.domain.plan.SolveJob;
 import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.DomainEvent;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.SaveEvents;
+import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Planning's solve jobs, in memory, for application tests. It keeps the instances it is given:
- * {@link #add} publishes a job's events through {@code SaveEvents.publish} and stores it at version
- * 0, by {@link com.dispatchflow.shared.AsSaved#asSaved}, and {@link #capacityUnderLock} reads a
- * lane's queued and started jobs from them, in the order they were added, as the adapter does
- * under the lane's lock.
+ * {@link #add} and {@link #save} publish a job's events through {@code SaveEvents.publish}, keep
+ * them for a test to read, and move its version, by {@link com.dispatchflow.shared.AsSaved#asSaved};
+ * {@link #capacityUnderLock} reads a lane's queued and started jobs from them, in the order they
+ * were added, as the adapter does under the lane's lock; and {@link #claimNext} takes a lane's
+ * oldest queued job, as the adapter's query orders them.
+ *
+ * <p>Since it keeps the instances, a change a test makes to a job is seen at once, and a save that
+ * fails can't undo the change its caller made: a test of a failed save asserts what the save was
+ * asked, not the job's phase after it.
  */
 public final class InMemorySolveJobRepository implements SolveJobRepository {
 
+    private static final String KIND = SolveJob.class.getSimpleName();
+
     private final Map<JobId, SolveJob> jobs = new LinkedHashMap<>();
+    private final Map<JobId, Version> storedVersions = new HashMap<>();
+    private final List<DomainEvent> published = new ArrayList<>();
+    private @Nullable SolveJob savedFirstByAnother;
+    private int savesBeforeABreak = -1;
+    private @Nullable RuntimeException breakage;
 
     /**
      * Every job kept.
@@ -32,6 +52,38 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
      */
     public List<SolveJob> all() {
         return List.copyOf(jobs.values());
+    }
+
+    /**
+     * Every event the saves and adds published, in order.
+     *
+     * @return the events
+     */
+    public List<DomainEvent> published() {
+        return List.copyOf(published);
+    }
+
+    /**
+     * Makes the next save of a job lose its race to another transaction that saved {@code theirs},
+     * a job with the same ID, first: the save stores {@code theirs} and throws {@code StaleVersion},
+     * as the adapter's would after the watchdog's commit.
+     *
+     * @param theirs the job as the other transaction saved it
+     */
+    public void loseTheNextSaveTo(SolveJob theirs) {
+        this.savedFirstByAnother = theirs;
+    }
+
+    /**
+     * Lets a number of saves through, then fails the next one with an error, as a database that
+     * stopped answering would.
+     *
+     * @param savesThatWork how many saves still work
+     * @param failure what the next one throws
+     */
+    public void breakTheSaveAfter(int savesThatWork, RuntimeException failure) {
+        this.savesBeforeABreak = savesThatWork;
+        this.breakage = failure;
     }
 
     @Override
@@ -44,18 +96,41 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
         if (job.savedVersion().isPresent()) {
             throw new IllegalArgumentException("add takes a job never saved");
         }
-        asSaved(job);
-        jobs.put(job.id(), job);
+        keep(job);
     }
 
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
     @Override
     public void save(SolveJob job) {
-        throw new UnsupportedOperationException("the in-memory jobs don't save a changed job yet");
+        if (savesBeforeABreak == 0 && breakage != null) {
+            savesBeforeABreak = -1;
+            throw breakage;
+        }
+        if (savesBeforeABreak > 0) {
+            savesBeforeABreak--;
+        }
+        SolveJob theirs = savedFirstByAnother;
+        if (theirs != null && theirs.id().equals(job.id())) {
+            savedFirstByAnother = null;
+            jobs.put(theirs.id(), theirs);
+            storedVersions.put(
+                    theirs.id(), theirs.savedVersion().orElse(Version.of(0)).next());
+            throw new StaleVersion(KIND, job.id().value());
+        }
+        Version stored = storedVersions.get(job.id());
+        if (stored == null) {
+            throw new IllegalStateException("save takes a job that was added");
+        }
+        if (!job.version().equals(stored)) {
+            throw new StaleVersion(KIND, job.id().value());
+        }
+        keep(job);
+    }
+
+    private void keep(SolveJob job) {
+        published.addAll(SaveEvents.publish(job));
+        asSaved(job);
+        jobs.put(job.id(), job);
+        storedVersions.put(job.id(), job.version());
     }
 
     @Override
@@ -74,14 +149,13 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
         return LaneCapacity.readUnderLock(lane, queued, started);
     }
 
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
     @Override
     public Optional<SolveJob> claimNext(Lane lane) {
-        throw new UnsupportedOperationException("the in-memory jobs don't claim a job yet");
+        return jobs.values().stream()
+                .filter(job -> job.lane() == lane)
+                .filter(job -> job.phase() instanceof SolveJob.Phase.Queued)
+                .min(Comparator.comparing(SolveJob::requestedAt)
+                        .thenComparing(job -> job.id().value()));
     }
 
     /**

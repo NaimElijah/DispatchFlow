@@ -137,7 +137,10 @@ Every table is one of four kinds, and its kind decides its key.
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
-  `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
+  `FOR UPDATE SKIP LOCKED` and no lane lock: the lane's lock guards its count of queued jobs and
+  which plans hold one, and a claim only moves a job from queued to started on the same plan, so a
+  request that races it reads the lane no emptier than it is ([ADR-187][ADR-187]). Each reads
+  after its lock, which sees the rows committed while it
   waited only under READ COMMITTED, so every connection pins that level in its login options,
   which no role's or database's setting overrides. A read-only transaction, which takes no row or
   advisory lock, may ask for REPEATABLE READ instead, and a view's does; Spring, or Hikari where

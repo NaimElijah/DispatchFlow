@@ -66,6 +66,63 @@ public record Violation(
     }
 
     /**
+     * A violation of a rule that concerns one order, such as one served twice (BR-07).
+     *
+     * @param rule the rule broken
+     * @param order the order
+     * @return the violation, concerning nothing else
+     */
+    public static Violation onOrder(RuleCode rule, OrderId order) {
+        return new Violation(
+                rule,
+                Optional.empty(),
+                Optional.of(order),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
+     * A violation of a rule that concerns one vehicle, such as one given two routes (BR-39).
+     *
+     * @param rule the rule broken
+     * @param vehicle the vehicle
+     * @return the violation, concerning nothing else
+     */
+    public static Violation onVehicle(RuleCode rule, VehicleId vehicle) {
+        return new Violation(
+                rule,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(vehicle),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
+     * A violation of a rule that concerns one driver, such as one given two routes (BR-39).
+     *
+     * @param rule the rule broken
+     * @param driver the driver's account
+     * @return the violation, concerning nothing else
+     */
+    public static Violation onDriver(RuleCode rule, AccountId driver) {
+        return new Violation(
+                rule,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(driver),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
      * Whether this violation breaks a rule on a route.
      *
      * @param code the rule
