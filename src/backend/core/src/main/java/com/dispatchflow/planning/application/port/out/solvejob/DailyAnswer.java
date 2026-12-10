@@ -2,6 +2,7 @@ package com.dispatchflow.planning.application.port.out.solvejob;
 
 import com.dispatchflow.planning.domain.solution.ObjectiveTerms;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import java.util.Objects;
 import java.util.Optional;

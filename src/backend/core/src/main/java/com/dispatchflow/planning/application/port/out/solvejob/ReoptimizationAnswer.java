@@ -3,6 +3,7 @@ package com.dispatchflow.planning.application.port.out.solvejob;
 import com.dispatchflow.planning.domain.solution.LateStop;
 import com.dispatchflow.planning.domain.solution.ObjectiveTerms;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.shared.VehicleId;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.dispatchflow.planning.application.port.out.solvejob;
+package com.dispatchflow.planning.domain.solution;
 
 import java.time.Duration;
 import java.util.Objects;
