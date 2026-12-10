@@ -1,29 +1,29 @@
 package com.dispatchflow.planning.domain.solution;
 
+import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.planning.domain.PlanningError.InvalidSolveStats;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
  * {@link SolveStats}: a negative count or search time, which the job's columns refuse, is refused
- * where the optimizer's answer is mapped (ADR-187 decision 10).
+ * where the optimizer's answer is mapped, as the named error {@link InvalidSolveStats} (ADR-187
+ * decision 10).
  */
 class SolveStatsTest {
 
     private static final SolveStats.Reached NONE_REACHED = new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 0);
 
     @Test
-    void GivenANegativeCount_WhenTheBudgetIsBuilt_ThenItIsRefused() {
-        assertThatThrownBy(() -> new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, -1))
-                .isInstanceOf(IllegalArgumentException.class);
+    void GivenANegativeCount_WhenTheBudgetIsBuilt_ThenInvalidSolveStats() {
+        assertRefused(() -> new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, -1), new InvalidSolveStats());
     }
 
     @Test
-    void GivenANegativeSearchTime_WhenTheStatsAreBuilt_ThenTheyAreRefused() {
-        assertThatThrownBy(() -> new SolveStats("9.15", NONE_REACHED, Duration.ofNanos(-1)))
-                .isInstanceOf(IllegalArgumentException.class);
+    void GivenANegativeSearchTime_WhenTheStatsAreBuilt_ThenInvalidSolveStats() {
+        assertRefused(() -> new SolveStats("9.15", NONE_REACHED, Duration.ofNanos(-1)), new InvalidSolveStats());
     }
 
     @Test

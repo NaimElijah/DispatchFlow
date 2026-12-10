@@ -31,6 +31,7 @@ class PlanningErrorTest {
                         "DRIVER_ROUTED_TWICE",
                         "INVALID_ROUTE_TIMES",
                         "INVALID_SOLVER_NAME",
+                        "INVALID_SOLVE_STATS",
                         "INVALID_STOP_TIMES",
                         "INVALID_TRAVEL_BUCKETS",
                         "INVALID_TRAVEL_LEG",

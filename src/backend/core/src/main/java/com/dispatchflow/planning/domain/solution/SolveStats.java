@@ -1,5 +1,7 @@
 package com.dispatchflow.planning.domain.solution;
 
+import com.dispatchflow.planning.domain.PlanningError.InvalidSolveStats;
+import com.dispatchflow.shared.RuleViolation;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -26,14 +28,14 @@ public record SolveStats(String solverVersion, Reached reached, Duration searchT
     /**
      * Checks every part is present, and the search time not negative.
      *
-     * @throws IllegalArgumentException when the search time is negative
+     * @throws RuleViolation with {@link InvalidSolveStats} when the search time is negative
      */
     public SolveStats {
         Objects.requireNonNull(solverVersion, "solverVersion");
         Objects.requireNonNull(reached, "reached");
         Objects.requireNonNull(searchTime, "searchTime");
         if (searchTime.isNegative()) {
-            throw new IllegalArgumentException("a search runs no negative time");
+            throw new RuleViolation(new InvalidSolveStats());
         }
     }
 
@@ -57,12 +59,12 @@ public record SolveStats(String solverVersion, Reached reached, Duration searchT
         /**
          * Checks what is counted is present, and the count not negative.
          *
-         * @throws IllegalArgumentException when the count is negative
+         * @throws RuleViolation with {@link InvalidSolveStats} when the count is negative
          */
         public Reached {
             Objects.requireNonNull(counted, "counted");
             if (count < 0) {
-                throw new IllegalArgumentException("a search reaches no negative count");
+                throw new RuleViolation(new InvalidSolveStats());
             }
         }
     }
