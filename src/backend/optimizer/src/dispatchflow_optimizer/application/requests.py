@@ -19,7 +19,7 @@ confirmed return (FR-394), and the core sends both as they are, never folded int
 `confirmed_return` to `reoptimization`. The core doesn't send its route locks until the domain has
 a lock rule (ADR-112, ADR-121).
 
-To Be Implemented.
+`Solve` reads `DailyRequest`; the other requests wait on their use cases. To Be Implemented.
 """
 
 from dataclasses import dataclass

@@ -117,8 +117,10 @@ tests use their tables. The `@Entity` classes under `archfixture/` are deliberat
 for the mapping rules, and no schema maps them; `MappedColumnsTest` builds a metamodel of those in
 `archfixture/mappedcolumns/`, with no database.
 `optimizer`'s `adapters/outbound/solvers/ortools` holds the OR-Tools solver, which routes within
-capacity only. Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, its
-`adapters/outbound/clock` and its `adapters/inbound/worker` are declared, empty packages; its `domain`
+capacity only. `adapters/outbound/clock` holds the
+`Stopwatch` that times a solve, and `application` the built `Solve` use case and solver registry.
+Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, and its
+`adapters/inbound/worker` are declared, empty packages; its `domain`
 holds the domain for daily solves and re-optimizations
 ([ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes its
 numbers), and its `application` package declares the `Solver` port, the registry, the requests and

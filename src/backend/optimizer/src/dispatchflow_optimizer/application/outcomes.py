@@ -5,7 +5,7 @@ has scored it, whichever solver produced it (BR-09, BR-15, BR-42). A solver's ow
 is never reported (ADR-004). A solver that fails, or finds no solution within its budget, is a
 failed solve with its `SearchFailure` kind, and its message names the solver (ADR-004).
 
-To Be Implemented.
+`Solve` answers `SolveOutcome`; the other outcomes wait on their use cases. To Be Implemented.
 """
 
 from collections.abc import Mapping

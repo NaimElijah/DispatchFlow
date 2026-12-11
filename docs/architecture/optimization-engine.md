@@ -20,7 +20,7 @@ the `ProblemView` protocol and never import `problem`; the parts a problem holds
 `problem_parts`
 ([ADR-113](../ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md)).
 
-Nothing calls it yet. The `application` package is declared ahead of its milestones and not built
+Nothing calls it yet. The `application` package is declared ahead of its milestones, and only partly built
 ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)):
 the `Solver` protocol and its `SearchResult`, `SolverRegistry`, `Budget` (the alias over `TimeLimit |
 IterationLimit | SolutionLimit`), the `Stopwatch` protocol and the errors in `ports.py`, the requests
@@ -28,7 +28,22 @@ and outcomes, and five use cases, `Solve`, `Reoptimize`, `Evaluate`, `Baseline` 
 A request the service can't run raises `UnknownSolverError` or `UnsupportedBudgetError`, and a search
 that returns no solution raises `SearchFailedError` with its `SearchFailure`, which the use case
 answers as `Failed`.
-Every body that would do work raises `NotImplementedError("To Be Implemented.")`.
+
+`Solve` and the `SolverRegistry` are built, though no HTTP route runs them yet:
+
+- the registry finds a solver by name, with no default, and refuses two solvers of one name when
+  it is built;
+- `Solve.run` builds the daily problem with `ProblemFactory.daily`, gets the named solver, and
+  searches cold under the request's budget and seed. A time limit reaches the solver less
+  `VALIDATION_ALLOWANCE_SECONDS`, 0.5 s, so validation runs inside the limit
+  ([ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md),
+  NFR-119), and a limit no longer than that is refused with `UnsupportedBudgetError`;
+- whatever the solver returns, `validate` judges it, `cost` scores it and `explain_drop` gives each
+  unserved order its reason, so the answer is `Solved`, with the excluded vehicles, `Rejected` or
+  `Failed`;
+- `adapters/outbound/clock`'s `MonotonicStopwatch` times the search on `time.perf_counter`.
+
+Every other body that would do work raises `NotImplementedError("To Be Implemented.")`.
 [ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes the
 validator's numbers.
 

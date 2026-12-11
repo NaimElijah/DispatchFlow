@@ -9,8 +9,6 @@ A request the service cannot run, because it names an unknown solver or a budget
 honour, raises `UnknownSolverError` or `UnsupportedBudgetError`, which propagate out of the use
 case. A search that ran and returned no solution raises `SearchFailedError` with its
 `SearchFailure`, which the use case answers as `Failed` (ADR-004).
-
-To Be Implemented.
 """
 
 from collections.abc import Sequence
@@ -160,18 +158,24 @@ class Solver(Protocol):
 
 
 class SolverRegistry:
-    """The solvers the service holds, by name; it has no default (ADR-004).
-
-    To Be Implemented.
-    """
+    """The solvers the service holds, by name; it has no default (ADR-004)."""
 
     def __init__(self, solvers: Sequence[Solver]) -> None:
         """Holds the given solvers.
 
         Args:
             solvers: Every solver a request may choose, each under its own name.
+
+        Raises:
+            ValueError: If two solvers share a name. No document says which would answer a request
+                for it, so the registry refuses the pair rather than pick one.
         """
-        self._solvers = tuple(solvers)
+        by_name: dict[str, Solver] = {}
+        for solver in solvers:
+            if solver.name in by_name:
+                raise ValueError(f"two solvers are named {solver.name!r}")
+            by_name[solver.name] = solver
+        self._solvers = by_name
 
     def get(self, name: str) -> Solver:
         """The solver of that name (ADR-004, FR-20).
@@ -185,20 +189,19 @@ class SolverRegistry:
         Raises:
             UnknownSolverError: If the registry holds no solver of that name; it never falls back
                 to another.
-            NotImplementedError: To Be Implemented.
         """
-        raise NotImplementedError("To Be Implemented.")
+        solver = self._solvers.get(name)
+        if solver is None:
+            raise UnknownSolverError(f"no solver is named {name!r}")
+        return solver
 
     def names(self) -> tuple[str, ...]:
         """The names of the solvers held, in the order they were given (ADR-004).
 
         Returns:
             The names.
-
-        Raises:
-            NotImplementedError: To Be Implemented.
         """
-        raise NotImplementedError("To Be Implemented.")
+        return tuple(self._solvers)
 
 
 class Lap(Protocol):
