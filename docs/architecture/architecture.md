@@ -12,7 +12,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `messaging`, `orders`, `planning` and `reporting` is built: a migration, mapped aggregates and a
 > persistence adapter each. The web plumbing is built: the `Clock` and `IdGenerator` adapters,
 > `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs with their
-> scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built.
+> scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built,
+> and its OR-Tools solver routes a daily problem within capacity, though nothing calls it yet.
 > The web app's shell is built: its routes, layout, languages and Settings page; no screen of it
 > calls the API. Its shared form, refusal and table pieces are built
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
@@ -36,7 +37,8 @@ two TypeScript frontends and a Python research harness. Two OpenAPI contracts de
 will meet. The core is meant to be the system of record, with PostgreSQL as its database, and the
 only client of the optimizer ([ADR-002](../ADRs/ADR-002-core-backend-and-separate-optimization-service.md)).
 Today the core and the optimizer each start and answer a health probe, and the core's persistence
-adapters store every module's aggregates in PostgreSQL. No component calls another.
+adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
+daily problem within capacity, called by nothing yet. No component calls another.
 
 ```mermaid
 flowchart LR

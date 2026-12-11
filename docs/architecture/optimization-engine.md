@@ -48,8 +48,10 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
   so a day whose loads the first heuristic can't pack fails at once, even when a packing exists,
   until drops arrive (#176). A day with no usable vehicle drops every order without building a
   model, since OR-Tools aborts the process on one;
+- it refuses a re-optimization's problem, and a warm start, with "To Be Implemented."
+  ([ADR-132](../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md));
 - its search is guided local search on one thread, which reads no seed, and it refuses an
-  iteration budget and a warm start. A solution limit on a hard day may never be reached.
+  iteration budget. A solution limit on a hard day may never be reached.
 
 An import-linter contract keeps OR-Tools in that adapter. `alns` and `nearest_neighbour` are
 declared, empty ([ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)).
@@ -63,7 +65,8 @@ the hexagon and the process model). The ADRs cover:
 
 - the solver port
   ([ADR-004](../ADRs/ADR-004-pluggable-solver-port.md),
-  [ADR-044](../ADRs/ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md));
+  [ADR-044](../ADRs/ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md),
+  [ADR-184](../ADRs/ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md));
 - the objective and re-optimization rules
   ([ADR-029](../ADRs/ADR-029-solver-objective-and-re-optimization-rules.md),
   [ADR-048](../ADRs/ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md),
