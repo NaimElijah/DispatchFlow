@@ -4,10 +4,13 @@ import com.dispatchflow.orders.application.port.out.ServiceAreas;
 import com.dispatchflow.orders.domain.ServiceArea;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LinearRing;
@@ -32,8 +35,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the variable. The file holds a {@code Polygon} or a {@code MultiPolygon}, bare or as a {@code
  * Feature}'s geometry, in WGS 84 longitude and latitude, as GeoJSON orders them.
  *
- * <p>A file that is missing, unreadable, not JSON, of another geometry or not a valid polygon fails
- * the start, naming {@value #VARIABLE} and the path: no area would hold every hand-placed location
+ * <p>A file that is missing, unreadable, not JSON, of another geometry, or not a valid polygon with
+ * an area in degrees fails the start, naming {@value #VARIABLE} and the path: no area would hold every hand-placed location
  * to a wrong boundary (fail fast).
  */
 @Component
@@ -55,6 +58,11 @@ class BoundaryFileServiceAreas implements ServiceAreas {
     /** A GeoJSON position is longitude then latitude, and may add an altitude, which is ignored. */
     private static final int POSITION_AXES = 2;
 
+    /** WGS 84's bounds, in degrees: a position beyond them is in some other unit. */
+    private static final double MAX_LONGITUDE = 180;
+
+    private static final double MAX_LATITUDE = 90;
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final GeometryFactory geometries = new GeometryFactory();
@@ -64,13 +72,26 @@ class BoundaryFileServiceAreas implements ServiceAreas {
      * Reads the boundary.
      *
      * @param environment where {@value #PROPERTY} is set, or not
-     * @throws IllegalStateException naming {@value #VARIABLE} and the file's path, when the file is
-     *     missing, unreadable, not JSON, holds no polygon or multipolygon, or holds an invalid one
+     * @throws IllegalStateException naming {@value #VARIABLE}, when its value is no path, or, with the
+     *     file's path, when the file is missing, unreadable, not JSON, holds no polygon or
+     *     multipolygon, or holds one that is empty, invalid or not in degrees
      */
     BoundaryFileServiceAreas(Environment environment) {
-        String named = environment.getProperty(PROPERTY);
-        Path file = named == null || named.isBlank() ? DEFAULT_BOUNDARY : Path.of(named.strip());
-        this.area = read(file);
+        this.area = read(fileNamed(environment.getProperty(PROPERTY)));
+    }
+
+    private static Path fileNamed(@Nullable String named) {
+        if (named == null || named.isBlank()) {
+            return DEFAULT_BOUNDARY;
+        }
+        try {
+            return Path.of(named.strip());
+        } catch (InvalidPathException notAPath) {
+            // Such as a value in quotes on Windows: name the variable, which the bare exception doesn't.
+            throw new IllegalStateException(
+                    "The service area's boundary, which " + VARIABLE + " names, is no path this system accepts",
+                    notAPath);
+        }
     }
 
     @Override
@@ -84,11 +105,17 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         }
         JsonNode root;
         try {
-            root = JSON.readTree(Files.readString(file));
+            // From bytes, Jackson skips a UTF-8 byte order mark, which some Windows editors write.
+            root = JSON.readTree(Files.readAllBytes(file));
         } catch (IOException unread) {
             throw new IllegalStateException(refusal(file, "can't be read"), unread);
         } catch (JacksonException broken) {
-            throw new IllegalStateException(refusal(file, "isn't JSON"), broken);
+            // The parser's message quotes the file's text, and a wrongly named file may hold a secret, so
+            // only where it broke goes into the startup log, and not the parser's exception.
+            throw refused(
+                    file,
+                    "isn't JSON, from line " + broken.getLocation().getLineNr() + ", column "
+                            + broken.getLocation().getColumnNr());
         }
         JsonNode geometry = FEATURE.equals(typeOf(root)) ? root.path("geometry") : root;
         String type = typeOf(geometry);
@@ -131,7 +158,8 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         try {
             return geometries.createLinearRing(coordinates);
         } catch (IllegalArgumentException notARing) {
-            // JTS refuses a ring that isn't closed or has fewer than four positions.
+            // JTS refuses a ring that isn't closed or has one to three positions. It accepts one of none,
+            // whose polygon is empty, which valid refuses.
             throw new IllegalStateException(refusal(file, "holds a ring JTS refuses"), notARing);
         }
     }
@@ -153,10 +181,24 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         return List.copyOf(node.values());
     }
 
-    /** A self-crossing ring would make {@code covers} answer for an area nobody drew. */
+    /**
+     * The boundary, if every location could fall inside it. An empty one, or one in another grid's
+     * metres, would leave every point outside and every hand-placed location refused, with nothing
+     * saying why; a self-crossing ring would make {@code covers} answer for an area nobody drew.
+     */
     private static <G extends Geometry & Polygonal> G valid(Path file, G boundary) {
+        if (boundary.isEmpty()) {
+            throw refused(file, "holds a polygon with no area");
+        }
         if (!boundary.isValid()) {
             throw refused(file, "holds a polygon that isn't valid, such as a ring that crosses itself");
+        }
+        Envelope extent = boundary.getEnvelopeInternal();
+        if (extent.getMinX() < -MAX_LONGITUDE
+                || extent.getMaxX() > MAX_LONGITUDE
+                || extent.getMinY() < -MAX_LATITUDE
+                || extent.getMaxY() > MAX_LATITUDE) {
+            throw refused(file, "holds positions that aren't WGS 84 degrees, such as another grid's metres");
         }
         return boundary;
     }

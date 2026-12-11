@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.orders.application.port.out.ServiceAreas;
 import com.dispatchflow.shared.GeoPoint;
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,23 @@ class BoundaryFileServiceAreasTest {
     private static ServiceAreas serviceAreas(AssertableApplicationContext context) {
         assertThat(context).hasNotFailed();
         return context.getBean(ServiceAreas.class);
+    }
+
+    /** Asserts the boundary file fails the start, naming the variable and saying why. */
+    private void assertStartupFailsNamingTheVariable(Path file, String reason) {
+        withBoundary(file.toString())
+                .run(context -> assertThat(context)
+                        .getFailure()
+                        .rootCause()
+                        .hasMessageContaining(BoundaryFileServiceAreas.VARIABLE)
+                        .hasMessageContaining(reason));
+    }
+
+    /** The whole failure as the startup log would print it, causes included. */
+    private static String stackTraceOf(Throwable failure) {
+        StringWriter trace = new StringWriter();
+        failure.printStackTrace(new PrintWriter(trace));
+        return trace.toString();
     }
 
     @Test
@@ -128,6 +147,71 @@ class BoundaryFileServiceAreasTest {
         Path broken = Files.writeString(folder.resolve("broken.geojson"), "{\"type\": \"Polygon\", ");
 
         withBoundary(broken.toString())
+                .run(context ->
+                        assertThat(context).getFailure().hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE));
+    }
+
+    @Test
+    void GivenAnEmptyMultiPolygon_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path empty = Files.writeString(folder.resolve("empty.geojson"), """
+                {"type": "MultiPolygon", "coordinates": []}
+                """);
+
+        assertStartupFailsNamingTheVariable(empty, "no area");
+    }
+
+    @Test
+    void GivenAPolygonWhoseRingHasNoPosition_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path empty = Files.writeString(folder.resolve("empty-ring.geojson"), """
+                {"type": "Polygon", "coordinates": [[]]}
+                """);
+
+        assertStartupFailsNamingTheVariable(empty, "no area");
+    }
+
+    @Test
+    void GivenABoundaryInIsraeliGridMetres_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path metres = Files.writeString(folder.resolve("itm.geojson"), """
+                {"type": "Polygon", "coordinates": [[
+                  [178000, 570000], [192000, 570000], [192000, 592000], [178000, 592000], [178000, 570000]
+                ]]}
+                """);
+
+        assertStartupFailsNamingTheVariable(metres, "degrees");
+    }
+
+    @Test
+    void GivenAFileStartingWithAByteOrderMark_WhenStarting_ThenItsBoundaryLoads(@TempDir Path folder)
+            throws IOException {
+        Path marked = Files.writeString(folder.resolve("marked.geojson"), """
+                ﻿{"type": "Polygon", "coordinates": [[
+                  [34.70, 32.00], [34.90, 32.00], [34.90, 32.20], [34.70, 32.20], [34.70, 32.00]
+                ]]}
+                """);
+
+        withBoundary(marked.toString())
+                .run(context -> assertThat(serviceAreas(context).current().contains(TEL_AVIV))
+                        .isTrue());
+    }
+
+    @Test
+    void GivenAFileThatIsNotJson_WhenStarting_ThenTheFailureQuotesNoneOfItsText(@TempDir Path folder)
+            throws IOException {
+        Path wrongFile = Files.writeString(folder.resolve("wrong.properties"), "token-a1b2c3=value\n");
+
+        withBoundary(wrongFile.toString()).run(context -> {
+            String trace = stackTraceOf(context.getStartupFailure());
+            assertThat(trace).contains(BoundaryFileServiceAreas.VARIABLE).contains("line 1");
+            assertThat(trace).doesNotContain("a1b2c3");
+        });
+    }
+
+    @Test
+    void GivenTheVariableHoldingNoPath_WhenStarting_ThenStartupFailsNamingTheVariable() {
+        withBoundary("bad\u0000path")
                 .run(context ->
                         assertThat(context).getFailure().hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE));
     }
