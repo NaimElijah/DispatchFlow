@@ -132,17 +132,31 @@ class PlaceCustomerLocationTest {
     @Test
     void GivenAnOlderVersion_WhenPlacing_ThenStaleVersion() {
         Customer customer = aFlaggedCustomer();
-        Version stale = customer.version().next();
+        Version older = customer.version();
+        place(customer, older);
+        int recorded = appended.records().size();
 
-        assertThatThrownBy(() -> place(customer, stale)).isInstanceOfSatisfying(StaleVersion.class, refusal -> {
-            assertThat(refusal.kind()).isEqualTo("Customer");
-            assertThat(refusal.id()).isEqualTo(customer.id().value());
-            assertThat(refusal.comparedTheRequestsVersion()).isTrue();
-        });
+        assertThatThrownBy(() -> placeCustomerLocation().place(dispatcher, customer.id(), INSIDE, older))
+                .isInstanceOfSatisfying(StaleVersion.class, refusal -> {
+                    assertThat(refusal.kind()).isEqualTo("Customer");
+                    assertThat(refusal.id()).isEqualTo(customer.id().value());
+                    assertThat(refusal.comparedTheRequestsVersion()).isTrue();
+                });
+
+        // The first placing stands: the lost update the version guards against (BR-76).
+        assertThat(customer.location()).isEqualTo(new Location.HandPlaced(ALSO_INSIDE));
+        // A race is the call wrapper's to record, once it answers it (ADR-140 decision 6).
+        assertThat(appended.records()).hasSize(recorded);
+    }
+
+    @Test
+    void GivenANewerVersion_WhenPlacing_ThenStaleVersion() {
+        Customer customer = aFlaggedCustomer();
+        Version newer = customer.version().next();
+
+        assertThatThrownBy(() -> place(customer, newer)).isInstanceOf(StaleVersion.class);
 
         assertThat(customer.flags()).contains(AddressFlag.AMBIGUOUS_MATCH);
-        // A race is the call wrapper's to record, once it answers it (ADR-140 decision 6).
-        assertThat(appended.records()).isEmpty();
     }
 
     @Test
@@ -161,11 +175,14 @@ class PlaceCustomerLocationTest {
     @Test
     void GivenARefusal_WhenPlacing_ThenTheRefusedAttemptIsAudited() {
         Customer customer = aFlaggedCustomer();
+        Version before = customer.version();
 
-        assertThatThrownBy(() -> placeCustomerLocation().place(dispatcher, customer.id(), OUTSIDE, customer.version()));
+        assertRefused(
+                () -> placeCustomerLocation().place(dispatcher, customer.id(), OUTSIDE, before),
+                new OutsideServiceArea());
 
         assertRecorded(AuditOutcome.refused(new OutsideServiceArea()), customer.id());
-        assertThat(customers.storedVersionOf(customer.id())).contains(customer.version());
+        assertThat(customers.storedVersionOf(customer.id())).contains(before);
     }
 
     private void assertRecorded(AuditOutcome outcome, CustomerId customer) {

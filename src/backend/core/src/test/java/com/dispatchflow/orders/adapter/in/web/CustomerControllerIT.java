@@ -14,6 +14,7 @@ import com.dispatchflow.orders.domain.CustomerBuilder;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.GeocodeResult;
+import com.dispatchflow.orders.domain.InUse;
 import com.dispatchflow.orders.domain.Location;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.OrderDefaults;
@@ -30,6 +31,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,6 +58,9 @@ class CustomerControllerIT {
 
     /** Be'er Sheva's central bus station, inside the committed boundary. */
     private static final GeoPoint BEER_SHEVA = GeoPoint.of(31.2433, 34.7965);
+
+    /** Be'er Sheva's university, inside the boundary too. */
+    private static final GeoPoint ALSO_BEER_SHEVA = GeoPoint.of(31.2620, 34.8014);
 
     /** Tel Aviv's Dizengoff Square, outside it. */
     private static final GeoPoint TEL_AVIV = GeoPoint.of(32.0779, 34.7740);
@@ -102,16 +108,36 @@ class CustomerControllerIT {
     }
 
     @Test
-    void GivenAStaleIfMatch_WhenPuttingTheLocation_Then412StaleVersion() {
-        CustomerId customer = aFlaggedCustomer(3);
+    void GivenTheReturnedETag_WhenPuttingTheLocationAgain_Then204WithTheNextETag() {
+        CustomerId customer = aFlaggedCustomer(7);
+        MvcTestResult first = put(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        String returned = first.getResponse().getHeader(HttpHeaders.ETAG);
 
-        MvcTestResult result = put(customer.value().toString(), "\"7\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        MvcTestResult second =
+                put(customer.value().toString(), returned, ALSO_BEER_SHEVA.latitude(), ALSO_BEER_SHEVA.longitude());
+
+        // The returned tag is the stored version, so the next change it guards goes through.
+        assertThat(second).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(second).headers().hasValue(HttpHeaders.ETAG, "\"2\"");
+        assertThat(stored(customer).location()).isEqualTo(new Location.HandPlaced(ALSO_BEER_SHEVA));
+    }
+
+    @Test
+    void GivenAnOlderIfMatch_WhenPuttingTheLocation_Then412StaleVersionAndTheRaceIsRecorded() {
+        CustomerId customer = aFlaggedCustomer(3);
+        put(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+
+        MvcTestResult result =
+                put(customer.value().toString(), "\"0\"", ALSO_BEER_SHEVA.latitude(), ALSO_BEER_SHEVA.longitude());
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(read(result, "$.code")).isEqualTo("STALE_VERSION");
         assertThat(read(result, "$.params.kind")).isEqualTo("Customer");
         assertThat(read(result, "$.params.id")).isEqualTo(customer.value().toString());
-        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+        // The first placing stands: the lost update the version guards against (BR-76).
+        assertThat(stored(customer).location()).isEqualTo(new Location.HandPlaced(BEER_SHEVA));
+        // The race's one refused record names the customer whose version moved (NFR-93, ADR-162).
+        assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED", "REFUSED STALE_VERSION");
     }
 
     @Test
@@ -124,6 +150,47 @@ class CustomerControllerIT {
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
         assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/latitude");
         assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "11, -91, 34.7965, TOO_SMALL, /latitude",
+        "12, 31.2433, 181, TOO_LARGE, /longitude",
+        "13, 31.2433, -181, TOO_SMALL, /longitude"
+    })
+    void GivenAPointOffTheGlobe_WhenPuttingTheLocation_Then400WithItsRangeItem(
+            int n, double latitude, double longitude, String code, String pointer) {
+        CustomerId customer = aFlaggedCustomer(n);
+
+        MvcTestResult result = put(customer.value().toString(), "\"0\"", latitude, longitude);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo(code);
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo(pointer);
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+    }
+
+    @Test
+    void GivenTheGlobesCorner_WhenPuttingTheLocation_Then422OutsideServiceArea() {
+        CustomerId customer = aFlaggedCustomer(14);
+
+        MvcTestResult result = put(customer.value().toString(), "\"0\"", 90, 180);
+
+        // Both values pass the contract's ranges, so only the service area refuses the point.
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("OUTSIDE_SERVICE_AREA");
+    }
+
+    @Test
+    void GivenARetiredCustomer_WhenPuttingTheLocation_Then422CustomerRetired() {
+        CustomerId customer = aFlaggedCustomer(15, true);
+
+        MvcTestResult result = put(customer.value().toString(), "\"1\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("CUSTOMER_RETIRED");
+        assertThat(read(result, "$.params.customer")).isEqualTo(customer.value().toString());
+        assertThat(recordedOutcomesNaming(customer)).containsExactly("REFUSED CUSTOMER_RETIRED");
     }
 
     @Test
@@ -182,6 +249,14 @@ class CustomerControllerIT {
 
     /** Registers a customer and records that geocoding found nothing for it, at version 0. */
     private CustomerId aFlaggedCustomer(int n) {
+        return aFlaggedCustomer(n, false);
+    }
+
+    /**
+     * Registers a customer, records that geocoding found nothing for it and, if asked, retires it
+     * before storing it, which makes its version 1.
+     */
+    private CustomerId aFlaggedCustomer(int n, boolean retired) {
         CustomerId id = CustomerId.of(new UUID(KEY_PREFIX, n));
         Address address = Address.of("רגר " + n + ", באר שבע");
         Customer customer = Customer.register(
@@ -196,6 +271,13 @@ class CustomerControllerIT {
                 CREATED);
         customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address)), CustomerBuilder.AREA);
         transactions.inTransaction(() -> customers.add(customer));
+        if (retired) {
+            transactions.inTransaction(() -> {
+                Customer stored = customers.get(id).orElseThrow();
+                stored.retire(InUse.NONE, CREATED.plusSeconds(60));
+                customers.save(stored);
+            });
+        }
         return id;
     }
 

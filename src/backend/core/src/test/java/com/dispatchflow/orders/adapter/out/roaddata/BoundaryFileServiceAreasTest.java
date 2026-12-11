@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.orders.application.port.out.ServiceAreas;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.web.security.ProcessEnvironment;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
@@ -28,8 +30,16 @@ class BoundaryFileServiceAreasTest {
     /** Tel Aviv's Dizengoff Square, about 100 km north of the boundary. */
     private static final GeoPoint TEL_AVIV = GeoPoint.of(32.0779, 34.7740);
 
-    private final ApplicationContextRunner runner =
-            new ApplicationContextRunner().withUserConfiguration(BoundaryFileServiceAreas.class);
+    /** Inside the committed clip, by its south-west corner. */
+    private static final GeoPoint INSIDE_THE_CLIPS_CORNER = GeoPoint.of(31.20, 34.72);
+
+    /** Just south of the committed clip's southern edge, at latitude 31.19. */
+    private static final GeoPoint SOUTH_OF_THE_CLIP = GeoPoint.of(31.18, 34.80);
+
+    /** No variable a developer exported reaches the adapter, as in the stand-ins' tests. */
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withInitializer(ProcessEnvironment.empty())
+            .withUserConfiguration(BoundaryFileServiceAreas.class);
 
     private ApplicationContextRunner withBoundary(String value) {
         return runner.withPropertyValues(BoundaryFileServiceAreas.PROPERTY + "=" + value);
@@ -70,9 +80,12 @@ class BoundaryFileServiceAreasTest {
     }
 
     @Test
-    void GivenNoVariable_WhenTheContextStarts_ThenTheDefaultBoundaryLoads() {
-        runner.run(context -> assertThat(serviceAreas(context).current().contains(CENTRAL_BEER_SHEVA))
-                .isTrue());
+    void GivenNoVariable_WhenTheContextStarts_ThenTheCommittedClipLoads() {
+        runner.run(context -> {
+            ServiceAreas areas = serviceAreas(context);
+            assertThat(areas.current().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
+            assertThat(areas.current().contains(SOUTH_OF_THE_CLIP)).isFalse();
+        });
     }
 
     @Test
@@ -86,11 +99,14 @@ class BoundaryFileServiceAreasTest {
     void GivenTheVariableNamingAMissingFile_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder) {
         Path missing = folder.resolve("missing.geojson");
 
-        withBoundary(missing.toString())
+        new ApplicationContextRunner()
+                .withInitializer(
+                        ProcessEnvironment.holding(Map.of("DISPATCHFLOW_SERVICEAREA_BOUNDARY", missing.toString())))
+                .withUserConfiguration(BoundaryFileServiceAreas.class)
                 .run(context -> assertThat(context)
                         .getFailure()
                         .rootCause()
-                        .hasMessageContaining(BoundaryFileServiceAreas.VARIABLE)
+                        .hasMessageContaining("DISPATCHFLOW_SERVICEAREA_BOUNDARY")
                         .hasMessageContaining(missing.toString()));
     }
 
@@ -214,6 +230,74 @@ class BoundaryFileServiceAreasTest {
         withBoundary("bad\u0000path")
                 .run(context ->
                         assertThat(context).getFailure().hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE));
+    }
+
+    @Test
+    void GivenAPolygonWithAHole_WhenStarting_ThenAPointInTheHoleIsOutside(@TempDir Path folder) throws IOException {
+        Path holed = Files.writeString(folder.resolve("holed.geojson"), """
+                {"type": "Polygon", "coordinates": [
+                  [[34.70, 31.10], [34.90, 31.10], [34.90, 31.40], [34.70, 31.40], [34.70, 31.10]],
+                  [[34.78, 31.22], [34.82, 31.22], [34.82, 31.26], [34.78, 31.26], [34.78, 31.22]]
+                ]}
+                """);
+
+        withBoundary(holed.toString()).run(context -> {
+            ServiceAreas areas = serviceAreas(context);
+            assertThat(areas.current().contains(CENTRAL_BEER_SHEVA)).isFalse();
+            assertThat(areas.current().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
+        });
+    }
+
+    @Test
+    void GivenAMultiPolygonWhosePartsOverlap_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path overlapping = Files.writeString(folder.resolve("overlapping.geojson"), """
+                {"type": "MultiPolygon", "coordinates": [
+                  [[[34.70, 31.10], [34.90, 31.10], [34.90, 31.40], [34.70, 31.40], [34.70, 31.10]]],
+                  [[[34.80, 31.20], [35.00, 31.20], [35.00, 31.50], [34.80, 31.50], [34.80, 31.20]]]
+                ]}
+                """);
+
+        assertStartupFailsNamingTheVariable(overlapping, "isn't valid");
+    }
+
+    @Test
+    void GivenARingThatIsNotClosed_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path open = Files.writeString(folder.resolve("open.geojson"), """
+                {"type": "Polygon", "coordinates": [[
+                  [34.70, 32.00], [34.90, 32.00], [34.90, 32.20], [34.70, 32.20], [34.71, 32.01]
+                ]]}
+                """);
+
+        // The variable is named by the failure that wraps JTS's own refusal of the ring.
+        withBoundary(open.toString())
+                .run(context -> assertThat(context)
+                        .getFailure()
+                        .hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE)
+                        .hasStackTraceContaining("ring JTS refuses"));
+    }
+
+    @Test
+    void GivenAPolygonWithNoRing_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path ringless = Files.writeString(folder.resolve("ringless.geojson"), """
+                {"type": "Polygon", "coordinates": []}
+                """);
+
+        assertStartupFailsNamingTheVariable(ringless, "no ring");
+    }
+
+    @Test
+    void GivenAPositionWithOneAxis_WhenStarting_ThenStartupFailsNamingTheVariable(@TempDir Path folder)
+            throws IOException {
+        Path oneAxis = Files.writeString(folder.resolve("one-axis.geojson"), """
+                {"type": "Polygon", "coordinates": [[
+                  [34.70, 32.00], [34.90], [34.90, 32.20], [34.70, 32.20], [34.70, 32.00]
+                ]]}
+                """);
+
+        assertStartupFailsNamingTheVariable(oneAxis, "longitude and a latitude");
     }
 
     @Test
