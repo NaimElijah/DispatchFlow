@@ -521,7 +521,7 @@ src/backend/optimizer/
       alns/                        declared, empty: the DispatchFlow solver
       nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
                                    not hold
-    adapters/outbound/clock/       declared, empty: the Stopwatch adapter
+    adapters/outbound/clock/       stopwatch.py: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
     adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,

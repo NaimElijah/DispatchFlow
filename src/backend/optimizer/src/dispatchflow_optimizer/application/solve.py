@@ -2,20 +2,44 @@
 
 The worker process that runs it, its lane and the 30-second overrun kill live in the adapter
 (ADR-051, BR-32), so this use case is a plain function of its request.
-
-To Be Implemented.
 """
 
-from dispatchflow_optimizer.application.outcomes import SolveOutcome
-from dispatchflow_optimizer.application.ports import SolverRegistry, Stopwatch
+from typing import Final
+
+from dispatchflow_optimizer.application.outcomes import (
+    Failed,
+    Rejected,
+    Solved,
+    SolveOutcome,
+    SolveStats,
+)
+from dispatchflow_optimizer.application.ports import (
+    Budget,
+    IterationLimit,
+    SearchFailedError,
+    SolutionLimit,
+    SolverRegistry,
+    Stopwatch,
+    TimeLimit,
+    UnsupportedBudgetError,
+)
 from dispatchflow_optimizer.application.requests import DailyRequest
+from dispatchflow_optimizer.domain.factory import ProblemFactory
+
+VALIDATION_ALLOWANCE_SECONDS: Final = 0.5
+"""The part of a time limit kept for judging the solution, so the solve stays inside the limit
+(ADR-051, NFR-119, TS §7.2).
+
+Set from one measurement on 2026-12-11, of `validate`, `cost` and every `explain_drop` on a
+`DayBuilder` day of 200 orders and 15 vehicles, 50 runs on a developer's Windows laptop. With every
+order served they took 4 ms at most. With every order dropped, the worst case since each drop is
+explained, they took 250 ms at the median and 293 ms at most, so 0.5 s leaves about 1.7 times that.
+#190 measures it again on the realistic day.
+"""
 
 
 class Solve:
-    """Solves a date's orders with the solver the request names (FR-18, FR-20, ADR-044).
-
-    To Be Implemented.
-    """
+    """Solves a date's orders with the solver the request names (FR-18, FR-20, ADR-044)."""
 
     def __init__(self, solvers: SolverRegistry, stopwatch: Stopwatch) -> None:
         """Holds the ports the solve uses.
@@ -42,6 +66,10 @@ class Solve:
         within its budget, and answers `Failed` with its kind; no other solver is tried in its
         place (ADR-004).
 
+        A time limit reaches the solver less `VALIDATION_ALLOWANCE_SECONDS`, and the stats carry
+        that shorter limit, the one the solver searched under; a solution or iteration limit
+        reaches it unchanged.
+
         Args:
             request: The date's inputs, and the solver, budget and seed.
 
@@ -55,7 +83,70 @@ class Solve:
             UnknownSolverError: If the registry holds no solver of that name, which is a refused
                 request, not a failed search (ADR-004).
             UnsupportedBudgetError: If the solver cannot honour the budget's kind, which is a
-                refused request too (ADR-044).
-            NotImplementedError: To Be Implemented.
+                refused request too (ADR-044), or a time limit is no longer than
+                `VALIDATION_ALLOWANCE_SECONDS`, which leaves the search no time.
         """
-        raise NotImplementedError("To Be Implemented.")
+        inputs = request.inputs
+        problem = ProblemFactory.daily(
+            orders=inputs.orders,
+            depots=inputs.depots,
+            vehicles=inputs.vehicles,
+            drivers=inputs.drivers,
+            durations=inputs.durations,
+            distances=inputs.distances,
+            travel=inputs.travel,
+            day_length=inputs.day_length,
+            fixed_vehicle_cost=inputs.fixed_vehicle_cost,
+            door_window_rate=inputs.door_window_rate,
+            breaks_reserved=inputs.breaks_reserved,
+            removed_by_dispatcher=inputs.removed_by_dispatcher,
+        )
+        solver = self._solvers.get(request.solver)
+        budget = _search_budget(request.budget)
+        lap = self._stopwatch.start()
+
+        def stats(reached: IterationLimit | SolutionLimit | None) -> SolveStats:
+            return SolveStats(
+                solver=solver.name,
+                version=solver.version,
+                seed=request.seed,
+                budget=budget,
+                search_seconds=lap.elapsed(),
+                reached=reached,
+            )
+
+        try:
+            result = solver.solve(problem, None, budget, request.seed)
+        except SearchFailedError as error:
+            return Failed(kind=error.kind, error=str(error), stats=stats(None))
+        searched = stats(result.reached)
+        report = problem.validate(result.solution)
+        if not report.accepted:
+            return Rejected(report=report, stats=searched)
+        return Solved(
+            solution=result.solution,
+            report=report,
+            cost=problem.cost(result.solution, report.timings),
+            drop_reasons={
+                order: problem.explain_drop(order, result.solution)
+                for order in problem.unserved(result.solution)
+            },
+            excluded={
+                vehicle: exclusion
+                for vehicle, exclusion in enumerate(problem.vehicles.exclusion)
+                if exclusion is not None
+            },
+            stats=searched,
+        )
+
+
+def _search_budget(budget: Budget) -> Budget:
+    """The budget the solver gets: a time limit less the validation allowance, else unchanged."""
+    if not isinstance(budget, TimeLimit):
+        return budget
+    if budget.seconds <= VALIDATION_ALLOWANCE_SECONDS:
+        raise UnsupportedBudgetError(
+            f"a time limit of {budget.seconds} s leaves no time to search after the "
+            f"{VALIDATION_ALLOWANCE_SECONDS} s kept for validation"
+        )
+    return TimeLimit(budget.seconds - VALIDATION_ALLOWANCE_SECONDS)
