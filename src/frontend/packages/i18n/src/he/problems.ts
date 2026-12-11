@@ -125,7 +125,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'אם המשלוחים לכתובת הזו נמשכים, יש להוסיף אותה כלקוח חדש.',
     },
     OUTSIDE_SERVICE_AREA: {
-      text: 'הנקודה נמצאת מחוץ לאזור שהחברה מספקת אליו.',
+      text: 'הנקודה נמצאת מחוץ לאזור שבו החברה מבצעת משלוחים.',
       nextStep: 'יש למקם את המיקום בתוך אזור השירות שעל המפה.',
     },
     INCOMPLETE_TIME_WINDOW: {
