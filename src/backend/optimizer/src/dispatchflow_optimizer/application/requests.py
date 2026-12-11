@@ -14,10 +14,9 @@ screen (ADR-029, ADR-121).
 
 Domain gap: the optimizer applies the departure allowance (FR-67) and a handed-over route's
 confirmed return (FR-394), and the core sends both as they are, never folded into the shift times
-(ADR-050, ADR-121). `ProblemFactory` has no input for either yet: the daily solve adds
-`departure_allowance` to `daily` and `reoptimization`, and re-optimization adds a per-driver
-`confirmed_return` to `reoptimization`. The core doesn't send its route locks until the domain has
-a lock rule (ADR-112, ADR-121).
+(ADR-050, ADR-121). `ProblemFactory.daily` takes the allowance; `reoptimization` has no input for
+either yet, and re-optimization adds both, the return per driver. The core doesn't send its route
+locks until the domain has a lock rule (ADR-112, ADR-121).
 
 To Be Implemented.
 """
@@ -57,9 +56,9 @@ class DailyInputs:
         door_window_rate: The door-window rate, from the core's configuration (BR-120, ADR-121).
         breaks_reserved: Whether routes reserve time for breaks, from the core's configuration
             (FR-81, BR-105, ADR-121).
+        departure_allowance: Seconds from a shift's start to the earliest departure, from the
+            core's configuration, never folded into the shifts (FR-67, ADR-121).
         removed_by_dispatcher: Orders a dispatcher took off the current routes (FR-146).
-
-    It has no `departure_allowance` yet, a domain gap the daily solve closes (FR-67, ADR-121).
     """
 
     orders: tuple[OrderSpec, ...]
@@ -73,6 +72,7 @@ class DailyInputs:
     fixed_vehicle_cost: float
     door_window_rate: float
     breaks_reserved: bool
+    departure_allowance: float
     removed_by_dispatcher: frozenset[int] = frozenset()
 
 
@@ -123,8 +123,8 @@ class ReoptimizationRequest:
         budget: What ends the search (ADR-044, BR-84).
         seed: The seed, so the re-optimization can be replayed (NFR-13).
 
-    It has no `departure_allowance` yet, a domain gap the daily solve closes, and no
-    per-driver `confirmed_return`, a domain gap re-optimization closes (FR-67, FR-394, ADR-121).
+    It has no `departure_allowance` and no per-driver `confirmed_return` yet, domain gaps
+    re-optimization closes (FR-67, FR-394, ADR-121).
     """
 
     now: float
