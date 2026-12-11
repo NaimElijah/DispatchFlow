@@ -620,7 +620,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-184, on 2026-12-09, maps the solver port's budgets onto the OR-Tools solver (#157). A time
 > limit becomes OR-Tools' `time_limit` in milliseconds, rounded up; a solution limit becomes its
 > `solution_limit`, and `reached` counts the solutions found; an iteration limit is refused, and
-> the seed isn't read. A solution limit may never be reached on a hard day, so tests, the regression
+> the seed isn't read. The CP-SAT fallback is off, so `reached` replays on every day, and a day
+> whose loads cheapest insertion can't pack fails at once until drops arrive (#176). A solution limit may never be reached on a hard day, so tests, the regression
 > gate and studies use days the search finishes on, and the service relies on the backstop that
 > kills a solve past its limit (#189). One test, the adapter's time-limit path, runs under a 0.1 s
 > limit and asserts only that the result is accepted and replays under its `reached`. It extends

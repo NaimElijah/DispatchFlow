@@ -13,7 +13,10 @@ the first adapter, the OR-Tools solver, on OR-Tools 9.15.
 What OR-Tools 9.15's routing search offers, read in the pinned package:
 - `RoutingSearchParameters.time_limit`, a duration, and `solution_limit`, a count of solutions;
 - nothing that counts iterations of its local search;
-- no seed: the search draws no randomness.
+- no seed: the routing search draws no randomness;
+- `fallback_to_cp_sat_size_threshold`, 20 by default: a day of fewer nodes whose first heuristic
+  finds no solution is handed to CP-SAT, which counts as one solution however long it runs and may
+  search in parallel.
 
 What it does with them, measured on 2026-12-07 and 2026-12-09:
 - **A time limit doesn't repeat.** One problem under a 0.3-second limit reached 84, 84, 82 and 83
@@ -25,6 +28,8 @@ What it does with them, measured on 2026-12-07 and 2026-12-09:
 - **A day whose loads don't pack can take seconds to fail.** When the first heuristic can't pack
   the orders, OR-Tools searches on to prove that nothing fits. On generated days of 8 orders with
   capacities just at their loads, that took from 5 to over 8 seconds (#357's review, item 2h).
+  That search was CP-SAT's. With the fallback off, a four-order day of 1, 2, 3 and 4 kg on two
+  5 kg vehicles fails in 0.005 seconds, although {1, 4} and {2, 3} fit (#357's review, item 12).
 
 [ADR-005]'s regression gate runs OR-Tools under a fixed solution limit because a time limit doesn't
 repeat on shared CI runners. It assumes the limit ends the search.
@@ -35,9 +40,15 @@ Decided on 2026-12-09, from #357's review, item 5.
 
 1. **A `TimeLimit` maps to `time_limit`,** in whole milliseconds rounded up, so the search never
    gets less than it was given.
-2. **A `SolutionLimit` maps to `solution_limit`.** A callback counts each solution found, and the
-   result's `reached` is `SolutionLimit` of that count under either budget. The search draws no
-   randomness, so solving again under `reached` gives the same solution and the same `reached`.
+2. **A `SolutionLimit` maps to `solution_limit`, and the CP-SAT fallback is off.** A callback
+   counts each solution found, and the result's `reached` is `SolutionLimit` of that count under
+   either budget. The routing search draws no randomness, and with the fallback's threshold at 0
+   no day reaches CP-SAT, so solving again under `reached` gives the same solution and the same
+   `reached` (decided on 2026-12-11, #357's review, item 12). Small days, tests' days among them,
+   then take the path every day of 20 nodes or more takes: a day whose loads the first heuristic
+   can't pack fails at once with `NO_SOLUTION_WITHIN_BUDGET`, even when a packing exists, until
+   drops arrive (#176). A property test that wants a day served gives each vehicle room for its
+   planted load plus the day's largest order, which an insertion heuristic can always use.
 3. **An `IterationLimit` is refused** with `UnsupportedBudgetError`, before any model is built.
    OR-Tools counts no iterations, and passing one as a solution limit would replay a different
    search.
@@ -71,6 +82,8 @@ Decided on 2026-12-09, from #357's review, item 5.
 - **Hard:**
   - a caller can't ask OR-Tools for "N iterations", as it can ask the DispatchFlow solver
     ([NFR-175]);
+  - a day whose loads pack only in a way cheapest insertion misses gets no solution from OR-Tools
+    until drops arrive (#176), where CP-SAT used to find one on small days;
   - whoever writes a property test or picks the gate's instances must keep the days small enough
     for the search to finish. Nothing in the solver checks it;
   - the one timed test depends on a small day's search running past its first solution within
@@ -98,6 +111,8 @@ Decided on 2026-12-09, from #357's review, item 5.
 ## Revisit when
 
 - An OR-Tools release adds an iteration count or a seed to its routing search parameters.
+- Drops arrive (#176), or a real day fails that a packing would serve: whether to turn the CP-SAT
+  fallback back on, with a seed and one worker so it replays.
 - The regression gate or a study needs a day the search doesn't finish on under a solution limit.
 - The time dimension is added to the model (#166): it changes how fast a hard day's search ends,
   and may forbid what is today only priced.
