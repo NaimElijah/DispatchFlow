@@ -370,7 +370,9 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
     day.no_road(day.location_of(near), day.location_of(far))
     problem = day.build()
 
-    result = solve(problem)
+    # The time dimension forbids the pair, so the first solution is the only one, and the search
+    # would never count a second (ADR-184).
+    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
 
     assert [route.stops for route in result.solution.routes] == [(far, near)]
     assert_accepted(problem, result.solution)
