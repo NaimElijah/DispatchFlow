@@ -66,8 +66,8 @@
 # - A service that publishes a port adds the line that prints its address to `just dev`, in the
 #   root justfile.
 #
-# Still to join: osrm (#168, 5000) and wiremock (#165, 8089), from ADR-042's table, and Mailpit
-# with the first ticket that sends an email.
+# Still to join: wiremock (#165, 8089), from ADR-042's table, and Mailpit with the first ticket
+# that sends an email.
 
 name: dispatchflow
 
@@ -79,7 +79,7 @@ x-logging: &logging
     max-file: "3"
 
 # Every service holds no Linux capability and can't gain one: those built from our own images run
-# as the non-root dispatchflow (ADR-019), tiles as nobody, and postgres as its image's postgres user
+# as the non-root dispatchflow (ADR-019), tiles and osrm as nobody, and postgres as its image's postgres user
 # from the start (ADR-169).
 x-hardening: &hardening
   cap_drop:
@@ -285,6 +285,50 @@ services:
         - -O
         - /dev/null
         - http://127.0.0.1:8090/healthz
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    logging: *logging
+
+  osrm:
+    # Travel times and route shapes on Be'er Sheva's roads, from the files `just data` prepares in
+    # data/osrm/ (#168, ADR-042): `table` for the matrix (NFR-57), `route` for the map's shapes
+    # (FR-24) and `nearest` to snap a location to a road (ADR-085). The image is the justfile's
+    # osrm_image, on its tag until January (ADR-047), whose tools prepared the files; `just
+    # infra-check` fails until both copies match. Its data is git-ignored, so it starts only under
+    # the data profile (ADR-152). It loads the files at start: after `just data`, restart it.
+    profiles:
+      - data
+    image: ghcr.io/project-osrm/osrm-backend:26.11.0-debian
+    <<: *hardening
+    # nobody: the image runs as root otherwise, and port 5000 needs no privilege.
+    user: "65534:65534"
+    # A plan's matrix is up to 216 locations (NFR-57, TS §9), past OSRM's default table limit of
+    # 100, so the limit is 256.
+    command:
+      - osrm-routed
+      - --algorithm
+      - ch
+      - --max-table-size
+      - "256"
+      - /data/beer-sheva.osrm
+    volumes:
+      - ../../data/osrm:/data:ro
+    ports:
+      - 127.0.0.1:5000:5000
+    # The image has no curl or wget, so bash asks OSRM itself to snap a point in Be'er Sheva: an
+    # answer of Ok means the road network is loaded and served.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/5000
+          && printf 'GET /nearest/v1/driving/34.79,31.25 HTTP/1.0\r\n\r\n' >&3
+          && grep -q '"code":"Ok"' <&3
       interval: 5s
       timeout: 5s
       retries: 5

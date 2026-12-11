@@ -37,7 +37,11 @@ FRONTEND_ON_PNPM_12_23 = '{"name": "dispatchflow-frontend", "packageManager": "p
 OPTIMIZER_ON_UV_0_12_7 = (
     "FROM python:3.14-slim AS base\nCOPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /bin/uv\n"
 )
-JUSTFILE_ON_CADDY = 'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\n'
+JUSTFILE_ON_PINS = (
+    'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\n'
+    'osrm_image := "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"\n'
+)
+OSRM_IMAGE = "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
 SAFE_CADDYFILE = """\
 {
 \tadmin off
@@ -510,28 +514,53 @@ def test_given_a_mise_file_that_is_no_toml_when_the_toolchain_is_checked_then_it
     ) == ["mise.toml is not TOML, so its pins can't be checked"]
 
 
-def test_given_the_tiles_service_on_the_justfiles_caddy_when_checked_then_none_is_named() -> None:
-    configuration = services(tiles={"image": "caddy:2.11.9-alpine"})
+def test_given_the_data_services_on_the_justfiles_pins_when_checked_then_none_is_named() -> None:
+    configuration = services(tiles={"image": "caddy:2.11.9-alpine"}, osrm={"image": OSRM_IMAGE})
 
-    assert check.caddy_pin_problems(configuration, JUSTFILE_ON_CADDY) == []
+    assert check.data_image_pin_problems(configuration, JUSTFILE_ON_PINS) == []
 
 
 @pytest.mark.parametrize(
-    ("tiles_image", "justfile_text", "found"),
+    ("service", "variable", "image", "justfile_text", "found"),
     [
-        ("caddy:2.11.10-alpine", JUSTFILE_ON_CADDY, "caddy:2.11.9-alpine"),
-        ("caddy:2.11.9-alpine", "# caddy_image is gone\n", "no caddy_image"),
-        (None, JUSTFILE_ON_CADDY, "caddy:2.11.9-alpine"),
+        ("tiles", "caddy_image", "caddy:2.11.10-alpine", JUSTFILE_ON_PINS, "caddy:2.11.9-alpine"),
+        (
+            "tiles",
+            "caddy_image",
+            "caddy:2.11.9-alpine",
+            JUSTFILE_ON_PINS.replace("caddy_image", "# gone"),
+            "no caddy_image",
+        ),
+        ("tiles", "caddy_image", None, JUSTFILE_ON_PINS, "caddy:2.11.9-alpine"),
+        (
+            "osrm",
+            "osrm_image",
+            OSRM_IMAGE.replace("26.11.0", "26.10.0"),
+            JUSTFILE_ON_PINS,
+            OSRM_IMAGE,
+        ),
+        (
+            "osrm",
+            "osrm_image",
+            OSRM_IMAGE,
+            JUSTFILE_ON_PINS.replace("osrm_image", "# gone"),
+            "no osrm_image",
+        ),
+        ("osrm", "osrm_image", None, JUSTFILE_ON_PINS, OSRM_IMAGE),
     ],
 )
-def test_given_a_tiles_image_apart_from_the_justfiles_caddy_when_checked_then_it_is_named(
-    tiles_image: str | None, justfile_text: str, found: str
+def test_given_a_data_image_apart_from_the_justfiles_pin_when_checked_then_it_is_named(
+    service: str, variable: str, image: str | None, justfile_text: str, found: str
 ) -> None:
     """`just data` runs the justfile's copy, so a bump of one copy alone would go unnoticed."""
-    configuration = services(tiles={"image": tiles_image})
+    pinned: dict[str, dict[str, Any]] = {
+        "tiles": {"image": "caddy:2.11.9-alpine"},
+        "osrm": {"image": OSRM_IMAGE},
+    }
+    configuration = services(**{**pinned, service: {"image": image}})
 
-    assert check.caddy_pin_problems(configuration, justfile_text) == [
-        f"the tiles service runs {tiles_image} but the justfile's caddy_image is {found}: "
+    assert check.data_image_pin_problems(configuration, justfile_text) == [
+        f"the {service} service runs {image} but the justfile's {variable} is {found}: "
         "bump both together"
     ]
 
@@ -1133,7 +1162,7 @@ def test_given_the_file_when_resolved_for_the_static_checks_then_it_is_under_the
 @pytest.mark.parametrize(
     ("justfile_text", "expected"),
     [
-        (JUSTFILE_ON_CADDY, ["the root justfile sets no dev_stack, the command `just dev` runs"]),
+        (JUSTFILE_ON_PINS, ["the root justfile sets no dev_stack, the command `just dev` runs"]),
         (
             'dev_stack := "docker compose -f infra/deploy/compose.dev.yaml --profile data"\n',
             [
@@ -1847,7 +1876,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         mise_text=MISE_ON_NODE_24.replace("24.15.0", "26.14.0"),
         frontend_package_text=FRONTEND_ON_PNPM_12_23.replace("12.23.0", "12.24.0"),
         optimizer_dockerfile_text=OPTIMIZER_ON_UV_0_12_7.replace("uv:0.12.7", "uv:0.12.8"),
-        justfile_text=JUSTFILE_ON_CADDY,
+        justfile_text=JUSTFILE_ON_PINS,
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
         core_properties_text="dispatchflow.solve.lateness-rate=5\n",
     )

@@ -35,8 +35,8 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
 - the database's is the only named volume the file creates, and no service mounts an anonymous
   one, since `just db-reset` runs `down --volumes`, which deletes both; only postgres mounts the
   database's volume, and no other key names it again (ADR-145);
-- the stack's PostgreSQL tag and server settings are the tests', and the tiles service's image is
-  the root justfile's caddy_image, which `just data` runs;
+- the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
+  images are the root justfile's caddy_image and osrm_image, which `just data` runs;
 - each default the core's environment gives a setting of the core's application.properties is
   that file's value, since Compose always passes it and the core never reads the file's own, and
   every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
@@ -298,7 +298,8 @@ CADDY_BINARY_TYPE = re.compile(
 CADDY_BROWSE = re.compile(r"\bbrowse\b")
 # The files Caddy gives no type of its own, which a browser could otherwise sniff as a page.
 TILES_BINARY_PATHS = ("*.pmtiles", "*.pbf")
-JUSTFILE_CADDY_IMAGE = re.compile(r'^caddy_image := "(?P<image>[^"]+)"', re.MULTILINE)
+# Each data service whose image a `just data` step also runs, and the justfile's pin of that image.
+DATA_IMAGE_PINS = (("tiles", "caddy_image"), ("osrm", "osrm_image"))
 JUSTFILE_DEV_STACK = re.compile(r'^dev_stack := "(?P<command>[^"]+)"', re.MULTILINE)
 # A build's ignore file, beside its Dockerfile as BuildKit looks for it, and the patterns it needs
 # when the context holds infra/deploy/.env: ignore everything first, and every .env file last.
@@ -589,7 +590,7 @@ def static_problems(
             sources.frontend_package_text,
             sources.optimizer_dockerfile_text,
         ),
-        *caddy_pin_problems(resolved, sources.justfile_text),
+        *data_image_pin_problems(resolved, sources.justfile_text),
         *dev_stack_problems(sources.justfile_text),
         *caddyfile_problems(sources.caddyfile_text),
         *build_context_problems(resolved),
@@ -1360,25 +1361,29 @@ def toolchain_pin_problems(
     return problems
 
 
-def caddy_pin_problems(configuration: Configuration, justfile_text: str) -> list[str]:
-    """The tiles service's image when it differs from the justfile's caddy_image.
+def data_image_pin_problems(configuration: Configuration, justfile_text: str) -> list[str]:
+    """Each data service whose image differs from the justfile's pin of it.
 
     Args:
         configuration: the file as Compose resolves it.
-        justfile_text: the root justfile, whose `just data` steps run caddy_image's shell.
+        justfile_text: the root justfile, whose `just data` steps run caddy_image's shell and
+            osrm_image's preparation.
 
     Returns:
-        One problem when the two copies differ, so a bump of one fails until the other follows.
+        One problem per service whose two copies differ, so a bump of one fails until the other
+        follows.
     """
-    stack_caddy = configuration["services"].get("tiles", {}).get("image")
-    pinned = JUSTFILE_CADDY_IMAGE.search(justfile_text)
-    found = pinned.group("image") if pinned else "no caddy_image"
-    if pinned is None or stack_caddy != found:
-        return [
-            f"the tiles service runs {stack_caddy} but the justfile's caddy_image is {found}: "
-            "bump both together"
-        ]
-    return []
+    problems = []
+    for service, variable in DATA_IMAGE_PINS:
+        stack_image = configuration["services"].get(service, {}).get("image")
+        pinned = re.search(rf'^{variable} := "(?P<image>[^"]+)"', justfile_text, re.MULTILINE)
+        found = pinned.group("image") if pinned else f"no {variable}"
+        if pinned is None or stack_image != found:
+            problems.append(
+                f"the {service} service runs {stack_image} but the justfile's {variable} is "
+                f"{found}: bump both together"
+            )
+    return problems
 
 
 def caddyfile_problems(caddyfile_text: str) -> list[str]:
