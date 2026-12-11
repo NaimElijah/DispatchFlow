@@ -115,8 +115,10 @@ An arrow means *depends on*. The sources for each box:
   `UuidV7Generator` among them, and on `VersionedSave`; a class-level `@Transactional` on every service or its `<UseCase>Change` ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)), and Spring Data's
   `@DomainEvents` and `@AfterDomainEventPublication` on `AggregateRoot`. The adapters also carry Jakarta
   Persistence's `@Converter`, and the kernel's values, every aggregate and `AggregateRoot` carry its
-  mapping annotations ([ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). The optimizer's only adapter is the liveness probe in
-  `optimizer/adapters/inbound/http/app.py`; its three solver packages are declared, empty.
+  mapping annotations ([ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). The optimizer's adapters are the liveness probe in
+  `optimizer/adapters/inbound/http/app.py` and the OR-Tools solver in
+  `optimizer/adapters/outbound/solvers/ortools/`; its `alns` and `nearest_neighbour` packages are
+  declared, empty.
 
 **Dependency direction.** Dependencies point inwards, as DL [§13](domain_layer_design.md#13-inside-each-module-hexagon)
 draws. The rules that keep the domain pure are DL [§2.3](domain_layer_design.md#23-rules-between-contexts)
