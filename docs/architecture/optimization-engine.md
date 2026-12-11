@@ -35,23 +35,31 @@ validator's numbers.
 One solver implements the port: `OrToolsSolver`, in `adapters/outbound/solvers/ortools/`, on
 OR-Tools 9.15 ([ADR-005](../ADRs/ADR-005-or-tools-first-research-solver-for-re-optimization.md)).
 It routes a daily problem's routable orders within each usable vehicle's weight and volume capacity
-(BR-05), and models no time and no pin yet:
+(BR-05) and within time, and models no pin yet:
 
 - its arc cost is the search's upper bound on travel, in whole seconds rounded up, and a pair with
-  no road costs more than the longest date. Such a pair is priced, not forbidden, so a route over
-  one can come back and the validator refuses it with BR-14, for example for an order that only a
-  vehicle too small for it can reach; the time dimension will forbid it;
+  no road costs more than the longest date, so the time dimension forbids it;
+- its time dimension adds each stop's service to that upper bound, both rounded up, and lets a
+  vehicle wait. Every window is a hard range rounded inward, leave-at-door ones included
+  ([ADR-188](../ADRs/ADR-188-the-alphas-or-tools-solver-treats-every-time-window-as-hard.md)).
+  A route leaves no earlier than `earliest_departure`, which holds the departure allowance (FR-67),
+  and is back by the earlier of `shift_return_limit`, which holds the break reserve (BR-105), and
+  its end depot's closing: the validator's own definitions. Since the validator leaves at that
+  departure and re-times no leg above the upper bound, it accepts the times the search planned
+  (FR-322, [ADR-048](../ADRs/ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md)). A vehicle whose empty route already
+  breaks those bounds stays out of the model;
 - its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
   down, each within `LOAD_SLACK` of a whole unit, so a load within a gram or a millilitre per order of a
   capacity may be refused;
 - it serves every routable order or raises `SearchFailedError`. OR-Tools' CP-SAT fallback is off,
-  so a day whose loads the first heuristic can't pack fails at once, even when a packing exists,
-  until drops arrive (#176). A day with no usable vehicle drops every order without building a
+  so a day whose loads or windows the first heuristic can't fit fails at once, even when a route
+  exists, until drops arrive (#176). A day with no usable vehicle drops every order without building a
   model, since OR-Tools aborts the process on one;
 - it refuses a re-optimization's problem, and a warm start, with "To Be Implemented."
   ([ADR-132](../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md));
 - its search is guided local search on one thread, which reads no seed, and it refuses an
-  iteration budget. A solution limit on a hard day may never be reached.
+  iteration budget. A solution limit on a hard day may never be reached; on a day of tight windows
+  the first solution is often the only feasible one.
 
 An import-linter contract keeps OR-Tools in that adapter. `alns` and `nearest_neighbour` are
 declared, empty ([ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)).
