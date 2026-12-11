@@ -1,6 +1,8 @@
 package com.dispatchflow.orders;
 
 import com.dispatchflow.orders.application.service.ServiceAreaCheckService;
+import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
+import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocationChange;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -18,5 +20,10 @@ import org.springframework.context.annotation.Import;
  * still throws, and #211, #208 and #209 build them without touching this list.
  */
 @Configuration(proxyBeanMethods = false)
-@Import({OrdersForDateService.class, ServiceAreaCheckService.class})
+@Import({
+    OrdersForDateService.class,
+    PlaceCustomerLocation.class,
+    PlaceCustomerLocationChange.class,
+    ServiceAreaCheckService.class
+})
 class OrdersConfiguration {}

@@ -2,8 +2,8 @@ package com.dispatchflow.orders.application.service.customer;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.orders.application.port.out.CustomerRepository;
-import com.dispatchflow.orders.application.port.out.ServiceAreas;
+import com.dispatchflow.audit.application.api.AuditedRecord;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.RuleViolation;
@@ -11,59 +11,61 @@ import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 /**
  * A dispatcher places a customer's location by hand, to fix a bad match or when geocoding found
  * none (FR-14, FR-218): {@code Customer.placeLocation}. The point wins over every later geocoding
  * result (BR-13), serves every future order (FR-215), clears the address's flags (FR-217), and
- * must lie inside the service area (FR-320).
+ * must lie inside the service area (FR-320). With no fallback geocoder in the Alpha, this is how
+ * every address geocoding missed gets its location (ADR-173 decision 5).
  *
- * <p>Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * <p>{@link PlaceCustomerLocationChange} holds the transaction, which places the point, saves the
+ * customer and writes the audit record of its success (ADR-129).
  *
- * <p>To Be Implemented.
+ * <p>A refused attempt is recorded once the change has rolled back, in a transaction of its own,
+ * through {@link Refusals}, naming the customer (NFR-23, ADR-110, ADR-149, ADR-150). A {@code
+ * StaleVersion} is a race, which the call wrapper records (ADR-140 decision 6).
  */
-@Transactional
-public class PlaceCustomerLocation {
+public final class PlaceCustomerLocation {
 
-    private final CustomerRepository customers;
-    private final ServiceAreas serviceAreas;
-    private final Clock clock;
+    private final PlaceCustomerLocationChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param customers where customers are kept
-     * @param serviceAreas the company's service area
-     * @param clock the time of the change, for the audit record
-     * @param auditLog the audit trail
+     * @param change the placing's transaction
+     * @param auditLog the audit trail, which a refused attempt is recorded in
+     * @param clock the time a refused attempt is recorded at
      */
-    public PlaceCustomerLocation(
-            CustomerRepository customers, ServiceAreas serviceAreas, Clock clock, AuditLog auditLog) {
-        this.customers = customers;
-        this.serviceAreas = serviceAreas;
-        this.clock = clock;
+    public PlaceCustomerLocation(PlaceCustomerLocationChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
      * Places the location.
-     *
-     * <p>To Be Implemented.
      *
      * @param actor the dispatcher
      * @param customer the customer
      * @param point the point placed on the map
      * @param expected the version the dispatcher changed, from the customer's page ({@code
      *     CustomerView}) or the flagged map ({@code FlaggedCustomer}) (BR-76)
-     * @throws NotFound when no customer has the ID
+     * @return the customer's version once saved, which the answer's entity tag carries
+     * @throws NotFound when no customer has the ID, once its refused record is stored
      * @throws RuleViolation with {@code CustomerAnonymized}, {@code CustomerRetired} or {@code
-     *     OutsideServiceArea} (FR-320), in that order
-     * @throws StaleVersion when the customer changed since {@code expected}
+     *     OutsideServiceArea} (FR-320), in that order, once its refused record is stored
+     * @throws StaleVersion when the customer changed since {@code expected}, unrecorded here
      */
-    public void place(Actor actor, CustomerId customer, GeoPoint point, Version expected) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public Version place(Actor actor, CustomerId customer, GeoPoint point, Version expected) {
+        return Refusals.recordedBy(
+                auditLog,
+                actor.call(),
+                clock.now(),
+                List.of(AuditedRecord.of(customer)),
+                () -> change.apply(actor, customer, point, expected));
     }
 }

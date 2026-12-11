@@ -397,8 +397,9 @@ It holds whichever of `api`, `spi`, `port/out` and `service` the module has some
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
-`SolveRequestAssembler` and their `Change`s, and Access's `AccountsService` and `SeedAccounts`,
-with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, and
+`ServiceAreaCheckService`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -430,8 +431,9 @@ stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerS
 `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213), and the stand-ins `OrdersViewsStandIn` in
-`out/persistence` and `ServiceAreasStandIn` in `out/roaddata`.
+file reader (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
+`out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+boundary from a GeoJSON file at startup.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),

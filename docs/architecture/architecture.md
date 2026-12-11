@@ -178,19 +178,21 @@ no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` dra
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
 `TravelTimesStandIn` fails as the road network being down, `StoredMatricesStandIn` keeps nothing,
-`RouteOptimizerStandIn` answers *optimizer unavailable*, and `OrdersViewsStandIn` and
-`ServiceAreasStandIn` throw; the tests and `just core-run` get a primary straight-line
+`RouteOptimizerStandIn` answers *optimizer unavailable*, and `OrdersViewsStandIn` throws, while
+`BoundaryFileServiceAreas` reads the service area from the boundary's GeoJSON file (FR-320); the tests and `just core-run` get a primary straight-line
 `TravelTimes` of their own ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
 `AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`,
 `RequestSolveChange`, `RunSolveJob`, `RunSolveJobChange`, `SolveRequestAssembler` and
-`SolveRequestAssemblerChange`, and `AccessConfiguration`'s names `AccountsService`, `SeedAccounts` and
-`SeedAccountsChange`. A use case and its `Change` join it in the
+`SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts` and
+`SeedAccountsChange`, and `OrdersConfiguration`'s names `PlaceCustomerLocation` and
+`PlaceCustomerLocationChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService` and `ServiceAreaCheckService`,
-and `LiveOpsConfiguration` `ExecutionFactsService`, whose bodies still throw, and Planning's
+and `LiveOpsConfiguration` `ExecutionFactsService`, whose bodies still throw but
+`ServiceAreaCheckService`'s, and Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, and `AccountsService` and
