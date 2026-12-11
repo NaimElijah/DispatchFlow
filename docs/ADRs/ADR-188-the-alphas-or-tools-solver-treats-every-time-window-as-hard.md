@@ -49,7 +49,10 @@ Decided on 2026-12-11, from #166.
     planned to wait at is reached early and served on arrival.
 - **Hard:**
   - a door order imported with `yes` is served only inside its window, which can leave it unserved
-    where BR-119 would serve it late at a cost.
+    where BR-119 would serve it late at a cost;
+  - on a day of tight windows the first solution may be the only feasible one, so guided local
+    search rejects every move and never reaches a solution limit above 1 (ADR-184). The core sends
+    a time limit; the solver's tests on such days stop at the first solution.
 - **Cost:** this ADR, and a docstring line.
 - **Risk:**
   - a dispatcher imports door orders anyway and expects them served outside their windows. No Alpha
