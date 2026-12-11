@@ -226,7 +226,7 @@ company's own data, as a depot's location does ([ADR-181]).
 | `RouteIndex`, `RuleCode`, `SolverName`, `SolveLimit` | Planning | A route's label and colour slot from 1 to 30 (FR-148); a broken rule's row ID, opaque (BR-42); a solver known only by its name (FR-224); a daily limit of 5 to 60 s, 45 by default, and the re-optimization's 20 s (NFR-06, FR-19, BR-84) | `MalformedRuleCode`, `InvalidSolverName`, `SolveLimitOutOfRange` |
 | `SolveTime` | Planning | A time the optimizer reports: whole seconds from a date's local midnight, 0 or more, with no upper bound, because a route that breaks a time rule may pass the date's end (§10.1, [ADR-112]) | `TimeBeforeTheDay` |
 | `PublishingChecks`, `NewDriver`, `ChangesSinceBasis`, `StartedRoutes` | Planning | The facts from other modules that `Plan`'s methods judge (§4.4) | — |
-| `TravelBuckets`, `TravelFactor`, `Buffer`, `FixedVehicleCost`, `DepartureAllowance`, `TravelLeg`, `StopTimes`, `RoutePlan` | Planning | Buckets whose hours are not empty, overlapping or out of order, each with a factor above 0 (FR-321, FR-408); a buffer of 0 or more (FR-227); a fixed vehicle cost, when on, above 0 (FR-21); a departure allowance of 0 or more (FR-67); a leg with no negative seconds or metres; a stop's times in order on one date ([ADR-101]); a route's return not before its departure, both on one date, and none at all for a route the validator couldn't time to its end ([ADR-112]) | `InvalidTravelBuckets`, `NonPositiveTravelFactor`, `NegativeBuffer`, `NonPositiveFixedVehicleCost`, `NegativeDepartureAllowance`, `InvalidTravelLeg`, `InvalidStopTimes`, `InvalidRouteTimes` |
+| `TravelBuckets`, `TravelFactor`, `Buffer`, `FixedVehicleCost`, `DepartureAllowance`, `TravelLeg`, `StopTimes`, `RoutePlan`, `SolveStats` | Planning | Buckets whose hours are not empty, overlapping or out of order, each with a factor above 0 (FR-321, FR-408); a buffer of 0 or more (FR-227); a fixed vehicle cost, when on, above 0 (FR-21); a departure allowance of 0 or more (FR-67); a leg with no negative seconds or metres; a stop's times in order on one date ([ADR-101]); a route's return not before its departure, both on one date, and none at all for a route the validator couldn't time to its end ([ADR-112]); a search's stats with no negative count or search time ([ADR-187]) | `InvalidTravelBuckets`, `NonPositiveTravelFactor`, `NegativeBuffer`, `NonPositiveFixedVehicleCost`, `NegativeDepartureAllowance`, `InvalidTravelLeg`, `InvalidStopTimes`, `InvalidRouteTimes`, `InvalidSolveStats` |
 | `CorrectedTime`, `ContactWindow`, `DriverReport` | Live Operations | A report's device time moved by the phone's clock offset, and cut to the server's receipt time if it would be later; a device time or clock outside the years 1 to 9999 is refused (BR-44, BR-110, BR-114, [ADR-114]); the span from 2 minutes after it to 2 minutes before the receipt, both ends included (BR-133, [ADR-107]); who sent a report, for which route, and when, which only a driver's own report has | `DeviceTimeOutOfRange` |
 | `Entitlement` | Live Operations | Planning's answer that a stop was on the report's route in the revision in force at the report's time (BR-110), who drove that route in that revision, and who drives it now; a report from the driver then who no longer drives the route is held (an outcome) or refused (an arrival) ([ADR-114]) | — |
 | `StopWhereabouts`, `HoldCheck` | Live Operations | Where the stop is now, from Planning's `RouteMembership`: on the route the report came from, on another's, dropped, or gone because its order was cancelled or rescheduled or its plan cancelled ([ADR-107]). `HoldCheck` adds the contact times Access's `SessionContacts` answered for the reporting account; `holds(correctedTime)` is true when the report would move the stop or override a cancellation and a contact falls in its window (BR-132). It doesn't cover a stop that already has a held report: `Delivery` holds a further report for it without asking (BR-136) | — |
@@ -1202,8 +1202,8 @@ stateDiagram-v2
   queued --> building_matrix : worker claims it
   building_matrix --> running : matrix ready, search starts
   running --> succeeded : validated result
-  running --> failed : invalid result, lock not honoured, overran, optimizer down, restart, its date passed
-  building_matrix --> failed : OSRM down, no orders, matrix took too long, restart, its date passed
+  running --> failed : invalid result, lock not honoured, overran, optimizer down, request refused, restart, a defect, its date passed
+  building_matrix --> failed : OSRM down, no orders, matrix took too long, restart, a defect, its date passed
   queued --> failed : queued too long, a re-optimization at startup, its date passed
   succeeded --> [*]
   failed --> [*]
@@ -1215,7 +1215,8 @@ stateDiagram-v2
 search (BR-32, BR-84).
 
 A failed job records its reason. *Its date passed* is the reason when the midnight job fails the job of a
-plan whose date is over (§9.1).
+plan whose date is over (§9.1). A defect in the core's own step fails the job as *interrupted*, as a
+restart does (BR-74, [ADR-187]).
 
 ### 9.3 Delivery (BR-87)
 
@@ -1792,6 +1793,7 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-105]: ../../ADRs/ADR-105-a-re-optimizations-problem-carries-its-conventions-and-only-a-vehicle-that-is-out-has-no-driver.md
 [ADR-106]: ../../ADRs/ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md
 [ADR-181]: ../../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
+[ADR-187]: ../../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
 [ADR-107]: ../../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-108]: ../../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
 [ADR-109]: ../../ADRs/ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md
