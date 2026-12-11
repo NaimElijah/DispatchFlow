@@ -1,7 +1,8 @@
 """The OR-Tools solver routes a daily problem within each vehicle's capacity (BR-05, FR-17).
 
-Every search here ends on a solution limit, never a wall clock, so a slow machine gives the same
-answer (NFR-82).
+Every search here but one ends on a solution limit, never a wall clock, so a slow machine gives the
+same answer (NFR-82). The one is the time-limit test, which asserts nothing the clock decides
+(ADR-184).
 """
 
 import importlib.metadata
@@ -315,6 +316,26 @@ def test_given_a_small_day_the_first_heuristic_cannot_pack_when_solved_then_no_s
     assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
 
 
+def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_no_solution() -> None:
+    # A packing fits: the second vehicle takes the two 11 g orders, and the first the rest, 60 g and
+    # 4 ml. Each capacity is a planted load plus the largest order, room enough in one dimension but
+    # not in two: insertion leaves one vehicle short on weight and the other short on volume, so an
+    # order fits neither (#357's review, item 19). It fails until drops arrive (#176).
+    day = DayBuilder()
+    day.vehicle(weight=0.071, volume=0.007)
+    day.vehicle(weight=0.033, volume=0.003)
+    grams = (10, 10, 10, 10, 11, 10, 10, 11)
+    millilitres = (2, 0, 0, 2, 0, 0, 0, 0)
+    for at, weight, volume in zip((2, 1, 1, 2, 1, 1, 1, 1), grams, millilitres, strict=True):
+        day.order(at, weight=weight / GRAMS_PER_KILOGRAM, volume=volume / MILLILITRES_PER_LITRE)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
 def a_line_to_an_end_depot() -> DayBuilder:
     """A vehicle from the depot at 0 to an end depot at 1,000, which makes one direction best."""
     day = DayBuilder()
@@ -386,8 +407,9 @@ def test_given_a_day_that_runs_out_of_moves_when_solved_then_reached_counts_its_
 
 def test_given_a_time_limit_when_solved_then_reached_replays_the_same_solution() -> None:
     # The one test on a clock (ADR-184): it asserts nothing the clock decides, only that the
-    # solution is accepted and that its `reached` replays it. Catches a time limit ignored or read
-    # in the wrong unit, either of which never returns or returns nothing.
+    # solution is accepted and that its `reached` replays it. Catches a limit too short to find a
+    # first solution, such as seconds read as milliseconds. A limit read too long only slows it, and
+    # an ignored one hangs until CI's job timeout.
     day = DayBuilder()
     day.vehicle(weight=3, volume=10)
     day.vehicle(weight=3, volume=10)
@@ -528,14 +550,21 @@ def test_given_an_order_without_a_location_when_solved_then_the_rest_are_served(
     assert_accepted(problem, result.solution)
 
 
+ROOM_PER_ORDER = 0.001
+
+
 @st.composite
 def days_that_fit(draw: st.DrawFn) -> Problem:
-    """A day whose orders are packed into its vehicles before each capacity is drawn.
+    """A day whose orders are packed into its vehicles before its one binding capacity is drawn.
 
-    Each order is put on a drawn vehicle, and each capacity is that vehicle's load plus the
-    largest order and a drawn slack, so a packing that serves every order exists and an insertion
-    heuristic finds one. Weights and volumes are whole grams and millilitres, which the integer
-    model holds exactly.
+    Each order is put on a drawn vehicle. One dimension, drawn, binds: each vehicle's capacity in it
+    is its planted load plus the day's largest order and a drawn slack. The other can't bind: it has
+    no limit, or the whole day's load. Then an insertion heuristic finds a packing, since the CP-SAT
+    fallback is off (ADR-184): while an order is still unplaced, some vehicle carries less than its
+    planted load in the binding dimension, so the room for the largest order takes it. With both
+    dimensions near their loads that fails: one vehicle can be under its planted weight but over its
+    planted volume, and another the other way round, so the order fits neither (#357's review, item
+    19). Weights and volumes are whole grams and millilitres, which the integer model holds exactly.
     """
     day = DayBuilder(travel=draw(travel_models()))
     vehicle_count = draw(st.integers(min_value=1, max_value=4))
@@ -549,13 +578,19 @@ def days_that_fit(draw: st.DrawFn) -> Problem:
         packed[1] += volume
         largest = [max(largest[0], weight), max(largest[1], volume)]
         day.order(draw(points), weight=weight, volume=volume)
+    weight_binds = draw(st.booleans())
+    no_volume_limit = draw(st.booleans())
+    whole_day = [sum(load[0] for load in loads), sum(load[1] for load in loads)]
     for weight_load, volume_load in loads:
         slack = draw(st.floats(min_value=0, max_value=20, allow_nan=False))
-        no_volume_limit = draw(st.booleans())
-        day.vehicle(
-            weight=weight_load + largest[0] + slack,
-            volume=None if no_volume_limit else volume_load + largest[1] + slack + 0.001,
-        )
+        volume_capacity: float | None
+        if weight_binds:
+            weight_capacity = weight_load + largest[0] + slack
+            volume_capacity = None if no_volume_limit else whole_day[1] + ROOM_PER_ORDER
+        else:
+            weight_capacity = whole_day[0] + ROOM_PER_ORDER
+            volume_capacity = volume_load + largest[1] + slack + ROOM_PER_ORDER
+        day.vehicle(weight=weight_capacity, volume=volume_capacity)
     return day.build()
 
 
@@ -574,32 +609,33 @@ def test_given_any_day_that_fits_when_solved_then_every_order_served_and_accepte
 
 
 TENTHS_PER_GRAM = 10
-ROOM_PER_ORDER = 0.001
 SHORT_OF_LOAD = 0.0005
 EXACT, ROOMY, SHORT = "exact", "roomy", "short"
 MARGINS = st.sampled_from([EXACT, ROOMY, SHORT])
+WEIGHT, VOLUME, BOTH = "weight", "volume", "both"
 
 
 @st.composite
 def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
     """A day in decimal kilograms and litres whose capacities sit at or near a planted packing.
 
-    Each order is put on a drawn vehicle. Each vehicle's weight and volume capacities are then each
-    drawn apart: exactly its planted load, its load less half a gram or millilitre, or roomy. Drawn
-    apart, a vehicle short on volume alone is refused on volume.
+    Each order is put on a drawn vehicle. Then the dimensions that may bind are drawn: weight,
+    volume, or both. In each that may bind, each vehicle's capacity is drawn apart: exactly its
+    planted load, its load less half a gram or millilitre, or roomy. Drawn apart, a vehicle short on
+    volume alone is refused on volume. A dimension that can't bind gets the whole day's load.
 
     A roomy capacity is the planted load plus the day's largest order, plus a gram or millilitre per
-    planted order. The largest order is what an insertion heuristic needs, since the CP-SAT fallback
-    is off and nothing else searches for a packing (ADR-184): while an order is still unplaced, some
-    vehicle carries less than its planted load, so that room always takes it, wherever the other
-    orders went. That holds in each dimension; across weight and volume together it is measured, not
-    proven, and 8 seeds of 500 days each found no roomy day unserved. The gram or millilitre per
-    order covers each demand's rounding up to its next whole unit. A planted load alone isn't
-    enough: insertion can strand an order even when a packing fits. The days stay at six orders,
-    which keeps the property quick.
+    planted order, which covers each demand's rounding up to its next whole unit. A day is roomy
+    when one dimension binds and every vehicle is roomy in it. The largest order is what an
+    insertion heuristic needs, since the CP-SAT fallback is off and nothing else searches for a
+    packing (ADR-184): while an order is still unplaced, some vehicle carries less than its planted
+    load in the binding dimension, so that room always takes it, wherever the other orders went.
+    With both dimensions binding it doesn't hold, so such a day is never roomy (#357's review, item
+    19); nor does a planted load alone, since insertion can strand an order even when a packing
+    fits. The days stay at six orders, which keeps the property quick.
 
     Returns:
-        The day, and whether every vehicle has room for its planted load.
+        The day, and whether it is roomy.
     """
     day = DayBuilder(travel=draw(travel_models()))
     vehicle_count = draw(st.integers(min_value=1, max_value=3))
@@ -616,13 +652,25 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
         day.order(draw(points), weight=weight, volume=volume)
     largest_weight = max(day.orders, key=lambda order: order.weight_kg).weight_kg
     largest_volume = max(day.orders, key=lambda order: order.volume_l).volume_l
-    every_vehicle_roomy = True
+    whole_weight = sum(load[0] for load in loads) + ROOM_PER_ORDER * len(day.orders)
+    whole_volume = sum(load[1] for load in loads) + ROOM_PER_ORDER * len(day.orders)
+    binding = draw(st.sampled_from([WEIGHT, VOLUME, BOTH]))
+    every_vehicle_roomy = binding != BOTH
     for (weight_load, volume_load), orders in zip(loads, planted, strict=True):
-        weight_margin, volume_margin = draw(MARGINS), draw(MARGINS)
+        weight_margin = draw(MARGINS) if binding != VOLUME else ROOMY
+        volume_margin = draw(MARGINS) if binding != WEIGHT else ROOMY
         every_vehicle_roomy &= weight_margin == volume_margin == ROOMY
         day.vehicle(
-            weight=capacity_at(weight_load, orders, largest_weight, weight_margin),
-            volume=capacity_at(volume_load, orders, largest_volume, volume_margin),
+            weight=(
+                capacity_at(weight_load, orders, largest_weight, weight_margin)
+                if binding != VOLUME
+                else whole_weight
+            ),
+            volume=(
+                capacity_at(volume_load, orders, largest_volume, volume_margin)
+                if binding != WEIGHT
+                else whole_volume
+            ),
         )
     return day.build(), every_vehicle_roomy
 
