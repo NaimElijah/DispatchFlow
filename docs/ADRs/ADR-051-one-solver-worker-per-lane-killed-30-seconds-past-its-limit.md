@@ -1,6 +1,6 @@
 # ADR-051: Each lane has one solver worker process, killed 30 seconds past its limit
 
-- **Status:** Accepted; extended by ADR-131
+- **Status:** Accepted; extended by ADR-131 and ADR-187
 - **Date:** 2026-11-13
 
 ## Context

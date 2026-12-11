@@ -45,7 +45,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut (`just data`), #168's clip and #209's service area: changing it means re-running `just data` and committing the new `israel_tiles_sha256`; `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
-| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/`, `research/usability/` and `architecture/generated/` |
+| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
 | `.github/` | The CI workflow, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
 | `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
@@ -134,7 +134,10 @@ src/backend/core/
       adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
                                    which Planning's and Reporting's optimizer adapters wrap
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
-                                   TraceIds, which makes a fresh trace ID, HandlerOrder,
+                                   TraceIds, which makes a fresh trace ID, ValueFreeException,
+                                   which stands in for an exception on a log line, every type
+                                   and stack frame of its chain and no message (ADR-170,
+                                   ADR-187), HandlerOrder,
                                    FilterOrder, the core's own filters' order, and ClientApi, the
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
@@ -199,8 +202,6 @@ src/backend/core/
       UnexpectedErrorHandler.java  answers an unhandled exception with a 500 problem body
       ErrorEndpoint.java           the last resort: answers as a problem an error no handler
                                    answered, or that a servlet filter raised
-      ValueFreeException.java      stands in for an exception on a log line: every type and
-                                   stack frame of its chain, no message (ADR-170)
       WebCodes.java                the codes web answers of its own, 401 ACCESS_TOKEN_REFUSED
                                    among them
       ClientApiPaths.java          serves a class that implements a generated interface under
@@ -228,7 +229,8 @@ src/backend/core/
                                    the e2e profile
       package-info.java
   src/main/resources/
-    application.properties         Flyway off: the core never migrates
+    application.properties         Flyway off: the core never migrates; the solve worker on, and
+                                   the solve's four configured values (ADR-187)
     application-schema-draft.properties  the profile the schema-draft command runs under
     application-dev.properties     the dev profile: the seeded list's import and the loopback
                                    address; never Flyway, and no stand-in account (ADR-147)
@@ -288,19 +290,27 @@ src/backend/core/
                                    its own beyond those, application/ holds its use cases' tests
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
-    fleet/                         the same as access/
-    orders/                        the same as access/
+    fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
+                                   register and roster a solve's tests read
+    orders/                        the same as access/, application/api/ FixedOrdersForDate, the
+                                   orders a solve's tests read, and the stand-ins' tests under
+                                   adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
-                                   PlanControllerIT, and application/port/out/ the in-memory fakes
-                                   that OpenPlanTest and RequestSolveTest use
+                                   PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   application/port/out/ the in-memory fakes that the use cases'
+                                   tests use and the tests' straight-line travel times, which
+                                   TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
+                                   a day to solve, beside SolveRequestAssemblerTest;
+                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
-                                   TraceIdsTest, a fresh trace ID is never all zeros
+                                   TraceIdsTest, a fresh trace ID is never all zeros; and
+                                   ValueFreeExceptionTest, no message survives the stand-in
     shared/adapter/out/            the clock's and the ID generator's tests, in clock/ and uuid/
     web/                           a test per class: the handlers, the error endpoint, the trace
                                    filter and the call wrapper through MockMvc; WebIT checks them
@@ -345,8 +355,8 @@ src/backend/core/
                                          rows (ADR-166)
   src/test/resources/
     application-test.properties    the test profile: the seeded list's import, the stand-in's
-                                   account, the loopback address, Flyway in the JVM and the
-                                   scheduled jobs off
+                                   account, the loopback address, Flyway in the JVM, and the
+                                   scheduled jobs and the solve worker off
     core-run.properties            `just core-run`'s stand-in account, below the environment
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
@@ -380,17 +390,22 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals` and Planning's `OpenPlan` and `RequestSolve`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals` and Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
+`SolveRequestAssembler`'s daily request, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
-`RequestSolve`, each with its `Change`, and Access's `AccountsService` and `SeedAccounts`, with its
-`Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
+`SolveRequestAssembler` and their `Change`s, and Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
-its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]); every list but
-`AuditConfiguration`'s, `PlanningConfiguration`'s and `AccessConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
+its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
+a built use case needs whole, which join it before their bodies are built: Fleet's
+`FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
+Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9);
+`MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
 can refuse, holds its transactional `Change`, and it carries no transaction itself; nor does a
@@ -403,16 +418,20 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 53 of them are still
-empty, 51 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 48 of them are still
+empty, 46 in the eight modules and 2 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
-`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, Access's: `in/job`'s
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
+the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve path's
+stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
+`out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213).
+file reader (the operations' controllers wait for #213), and the stand-ins `OrdersViewsStandIn` in
+`out/persistence` and `ServiceAreasStandIn` in `out/roaddata`.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),

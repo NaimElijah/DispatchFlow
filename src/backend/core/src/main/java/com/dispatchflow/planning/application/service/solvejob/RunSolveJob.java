@@ -2,10 +2,22 @@ package com.dispatchflow.planning.application.service.solvejob;
 
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.planning.application.port.out.LiveUpdates;
+import com.dispatchflow.planning.application.port.out.OptimizerRefusedRequest;
+import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
 import com.dispatchflow.planning.application.port.out.StoredMatrices;
+import com.dispatchflow.planning.application.port.out.solvejob.DailyAnswer;
 import com.dispatchflow.planning.application.port.out.solvejob.RouteOptimizer;
+import com.dispatchflow.planning.application.port.out.solvejob.SolveRequest;
+import com.dispatchflow.planning.application.service.NoOrdersToSolve;
 import com.dispatchflow.planning.application.service.SolveRequestAssembler;
+import com.dispatchflow.planning.application.service.solvejob.RunSolveJobChange.Claimed;
+import com.dispatchflow.planning.domain.PlanningError.JobAlreadyEnded;
+import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.events.Lane;
+import com.dispatchflow.planning.events.SolveFailureReason;
+import com.dispatchflow.shared.RuleViolation;
+import com.dispatchflow.shared.application.StaleVersion;
+import java.util.Optional;
 
 /**
  * A lane's worker step: it claims the lane's oldest queued job, builds its request and matrix,
@@ -18,9 +30,10 @@ import com.dispatchflow.planning.events.Lane;
  *   <li>A daily job's validated solution is checked against the plan's locks first ({@code
  *       Plan.locksBrokenBy}), because the request doesn't send the locks until the optimizer has a
  *       lock rule (ADR-112, ADR-121): a broken lock fails the job with {@code
- *       SolveFailure.lockNotHonoured} (FR-238). Otherwise {@code SolveJob.succeed} keeps it, and a
- *       result no plan could hold ({@code OrderAlreadyInPlan}, {@code VehicleRoutedTwice}, {@code
- *       DriverRoutedTwice}) fails the job with {@code SolveFailure.rejected} instead (ADR-112).
+ *       SolveFailure.lockNotHonoured} (FR-238). Otherwise {@code SolveJob.succeed} keeps it, with
+ *       its objective and stats (NFR-11), and a result no plan could hold ({@code
+ *       OrderAlreadyInPlan}, {@code VehicleRoutedTwice}, {@code DriverRoutedTwice}) fails the job
+ *       with {@code SolveFailure.rejected} instead (ADR-112).
  *   <li>With travel times, a job's success transaction also stores the matrix its request was
  *       built with, through {@link StoredMatrices#store}, so a failed job stores none and the
  *       assembler only reads (ADR-052, BR-37). For a daily job that is its matrix; for a
@@ -38,14 +51,24 @@ import com.dispatchflow.planning.events.Lane;
  *       adds the proposal: adding it writes at once everything the transaction holds, so the job's
  *       change written there would make the job's own save fail.
  *   <li>An optimizer answer of failure, an unreachable road network ({@code
- *       RoadNetworkUnavailable}) or a date with no orders fails the job with its reason (FR-65). A
- *       request the optimizer refused ({@code OptimizerRefusedRequest}) fails the job with {@code
- *       REQUEST_REFUSED} (ADR-121), and the step logs it as a defect.
+ *       RoadNetworkUnavailable}) or a date with no orders ({@link NoOrdersToSolve}) fails the job
+ *       with its reason (FR-65); the answer's stats stay with the failure when the optimizer
+ *       answered. A request the optimizer refused ({@code OptimizerRefusedRequest}) fails the job
+ *       with {@code REQUEST_REFUSED} (ADR-121), and the step throws {@link SolveJobDefect}, so the
+ *       worker logs it as a defect.
  *   <li>A job the watchdog or the midnight job ended meanwhile refuses with {@code
  *       JobAlreadyEnded}, and the worker drops its answer (DL §11).
  *   <li>A lost version race on {@code SolveJobRepository.save} is no error of this step: it reloads
  *       the job, finds it ended ({@code JobAlreadyEnded}), and moves on to the next job (DL §11).
  *       It never retries its own change.
+ *   <li>Anything else after the claim is a defect, the screens' update after it among them: the
+ *       step fails the job as <em>interrupted</em>, in a transaction of its own, so its plan leaves
+ *       <em>solving</em> (BR-32), and throws {@link SolveJobDefect}, which names the job. A failure
+ *       of that last write joins the defect as a suppressed exception, and the job stays claimed
+ *       until the watchdog fails it (ADR-187 decision 5). The assembler's {@code StaleVersion}
+ *       after its last read, orders that changed through every matrix it built, is one by
+ *       decision: the dispatcher asks again. An {@link Error} other than an {@link AssertionError}
+ *       is no defect of a job: it leaves this step, and the job stays claimed.
  * </ul>
  *
  * <p>The job's events, {@code SolveSucceeded} or {@code SolveFailed}, then end the plan's solve
@@ -53,16 +76,11 @@ import com.dispatchflow.planning.events.Lane;
  *
  * <p>{@link RunSolveJobChange} holds each phase change's transaction: the claim, the start of the
  * search, and the job's end. The assembler's matrix and the optimizer call run between them, outside
- * any, and the dispatchers' open screens are told after each commits (ADR-129).
+ * any, and the dispatchers' open screens are told after each commits (ADR-129). A dropped answer
+ * tells them nothing, since whoever ended the job told them.
  *
- * <p><b>Domain gap.</b> {@code SolveJob.succeed} keeps no objective and no stats, which the daily
- * answer carries for NFR-11: the solve queue adds them to {@code SolveResult} (see {@code
- * DailyAnswer.Solved}). {@code SolveJob.fail} keeps no stats either, which a {@code Failed} answer
- * carries when the optimizer answered: the solve queue adds them beside the failure (see {@code
- * DailyAnswer.Failed}).
- *
- * <p>To Be Implemented. It comes first with the daily lane, and the solve queue builds "the {@code
- * solve_job} queue, one worker per lane" (ADR-051).
+ * <p><b>Domain gap.</b> {@code SolveJob.succeed} for a re-optimization keeps no stats, which its
+ * answer carries for NFR-11: the re-optimization's lane adds them when it is built.
  */
 public final class RunSolveJob {
 
@@ -91,15 +109,101 @@ public final class RunSolveJob {
     }
 
     /**
-     * Runs the lane's next queued job to its end.
-     *
-     * <p>To Be Implemented.
+     * Runs the lane's next queued job to its end. Only the daily lane is built: the
+     * re-optimization's throws before it claims anything, so no job is left claimed.
      *
      * @param lane the worker's lane
      * @param call the worker's server step, which the audit records name (ADR-110)
-     * @return {@code true} when it ran a job, {@code false} when the lane had none queued
+     * @return {@code true} when it ran a job, ended by it or by another meanwhile; {@code false} when
+     *     the lane had none queued
+     * @throws SolveJobDefect when a claimed job stopped on a defect, after the step failed the job as
+     *     <em>interrupted</em>, or when the optimizer refused its request
+     * @throws UnsupportedOperationException for the re-optimization lane, which is not built yet
      */
     public boolean runNext(Lane lane, CallContext call) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        if (lane == Lane.REOPTIMIZATION) {
+            throw new UnsupportedOperationException("To Be Implemented.");
+        }
+        Optional<Claimed> next = change.claim(lane, call);
+        if (next.isEmpty()) {
+            return false;
+        }
+        Claimed claimed = next.get();
+        try {
+            liveUpdates.jobChanged(claimed.job(), claimed.plan());
+            runDaily(claimed, call);
+        } catch (SolveJobDefect defect) {
+            throw defect;
+        } catch (RuntimeException | AssertionError unexpected) {
+            throw failedOn(claimed, SolveFailureReason.INTERRUPTED, unexpected, call);
+        }
+        return true;
+    }
+
+    /** Builds the claimed job's request, runs its search, and ends it with the answer. */
+    private void runDaily(Claimed claimed, CallContext call) {
+        SolveRequest request;
+        try {
+            request = assembler.daily(claimed.date(), claimed.job());
+        } catch (RoadNetworkUnavailable unreachable) {
+            failWith(claimed, SolveFailureReason.ROAD_NETWORK_UNAVAILABLE, call);
+            return;
+        } catch (NoOrdersToSolve nothing) {
+            failWith(claimed, SolveFailureReason.NO_ORDERS, call);
+            return;
+        }
+        if (!phaseChange(claimed, () -> change.searchStarted(claimed.job(), call))) {
+            return;
+        }
+        DailyAnswer answer;
+        try {
+            answer = optimizer.solve(request);
+        } catch (OptimizerRefusedRequest refused) {
+            throw failedOn(claimed, SolveFailureReason.REQUEST_REFUSED, refused, call);
+        }
+        phaseChange(claimed, () -> change.endDaily(claimed.job(), request, answer, call));
+    }
+
+    private void failWith(Claimed claimed, SolveFailureReason reason, CallContext call) {
+        phaseChange(claimed, () -> change.fail(claimed.job(), SolveFailure.of(reason), call));
+    }
+
+    /**
+     * Runs one phase change, and tells the open screens once it commits.
+     *
+     * @return {@code true} when it committed; {@code false} when the watchdog or the midnight job
+     *     ended the job first, so this change is dropped and never retried (DL §11)
+     */
+    private boolean phaseChange(Claimed claimed, Runnable phaseChange) {
+        try {
+            phaseChange.run();
+        } catch (RuleViolation refused) {
+            if (refused.error() instanceof JobAlreadyEnded) {
+                return false;
+            }
+            throw refused;
+        } catch (StaleVersion lost) {
+            if (change.hasEnded(claimed.job())) {
+                return false;
+            }
+            throw lost;
+        }
+        liveUpdates.jobChanged(claimed.job(), claimed.plan());
+        return true;
+    }
+
+    /**
+     * Fails a job a defect stopped, with the reason, so its plan leaves <em>solving</em>, and gives
+     * the defect to throw, whose cause stays what stopped the job. A failure of the failing write
+     * joins it as a suppressed exception.
+     */
+    private SolveJobDefect failedOn(Claimed claimed, SolveFailureReason reason, Throwable cause, CallContext call) {
+        SolveJobDefect defect = new SolveJobDefect(claimed.job(), cause);
+        try {
+            failWith(claimed, reason, call);
+        } catch (RuntimeException | AssertionError failingToo) {
+            defect.addSuppressed(failingToo);
+        }
+        return defect;
     }
 }

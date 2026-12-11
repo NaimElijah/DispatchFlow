@@ -295,8 +295,9 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
 `docker run --env-file core.env <image>`. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
-rather than typing a password into an `export`. Until #193's adapter replaces `LiveUpdatesStandIn`,
-the core starts only under the `dev` or `test` profile, and refuses to start under any other
+rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
+are built (#193, #178, #191, #198, #196, and #208 or #209), the core starts only under the `dev` or
+`test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
 `infra/deploy/compose.dev.yaml` sets them for its core.
@@ -308,6 +309,14 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `SPRING_DATASOURCE_URL` | JDBC URL of the PostgreSQL database | none | Yes |
 | `SPRING_DATASOURCE_USERNAME` | Database user: `app` for the core, `dispatchflow_owner` for `migrate` | none | Yes |
 | `SPRING_DATASOURCE_PASSWORD` | That user's password | none | Yes |
+| `DISPATCHFLOW_SOLVE_DOORWINDOWRATE` | The cost of a minute outside an order's door window, as a multiple of a minute's travel (BR-120) | `5` | No |
+| `DISPATCHFLOW_SOLVE_LATENESSRATE` | The cost of a minute late, as a multiple of a minute's travel (BR-115) | `5` | No |
+| `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
+| `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
+
+The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
+empty hides its default and stops the start, so leave one unset rather than empty
+([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
 
 The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
 and `just optimizer-run` sets the first two:
@@ -468,7 +477,7 @@ for each of those eight modules, with the two database roles and the `migrate` c
 the migrations), and the optimizer's domain for daily solves and re-optimizations
 (the validator, the objective and the drop reasons). The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
-do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`. No other use case calls a persistence adapter yet.
+do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.
 
 Planned: the [roadmap](docs/roadmap.md) has the course calendar, the milestones M0 to M13, and the
 definition and demo script of the Alpha (M0 to M5).

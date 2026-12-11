@@ -5,7 +5,7 @@
 were brought up to date on 23 November 2026 for [ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) and [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md), and the file and line counts
 with them. The placeholder message was brought up to date on 24 November 2026 for [ADR-132](../../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md); the body counts are still those of `6e3028f`.
 Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
-The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
+The daily solve job's worker, #197, brought §10, the last row of §12, the solution package's table and `SolveJob`'s line count up to date on 11 December 2026. The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -209,7 +209,7 @@ There are 20 roots in Java (`extends AggregateRoot`). Audit has none, and the Py
 | `Order` (Orders) | `OrderId` | `place` | 689 |
 | `ImportBatch` (Orders) | `ImportBatchId` | `preview` | 558 |
 | `Plan` (Planning) | `PlanId` | `open` | 2,718 |
-| `SolveJob` (Planning) | `JobId` | `queue`, package-private | 711 |
+| `SolveJob` (Planning) | `JobId` | `queue`, package-private | 782 |
 | `ReoptimizationProposal` (Planning) | `ProposalId` | `create`, package-private | 581 |
 | `PlanningSettings` (Planning) | none: one per company | `startingValues` | 224 |
 | `Delivery` (Live Operations) | `StopId` | `firstFact` | 823 |
@@ -1019,7 +1019,7 @@ classDiagram
 
 | Role | Types in `core/planning/domain/solution/` |
 |---|---|
-| What a solve returns | `SolveResult`, `SolvedRoute`, `SolvedStop`, `StopPlan`, `StopTimes`, `RoutePlan`, `TravelLeg`, `RouteTimes`, `StopTiming` |
+| What a solve returns | `SolveResult`, `SolvedRoute`, `SolvedStop`, `StopPlan`, `StopTimes`, `RoutePlan`, `TravelLeg`, `RouteTimes`, `StopTiming`, `SolveStats` |
 | Gate types only the optimizer adapter builds | `ValidatedSolution`, `ValidationReport`, `Evaluation` |
 | What a re-optimization previews | `ReoptimizationResult`, `ObjectiveTerms`, `LateStop`, `DriverChange`, `VehicleWithdrawal`, `Withdrawal` |
 | Other | `Violation`, `SolveFailure` |
@@ -1032,7 +1032,7 @@ records), `DroppedOrder`, `ExcludedVehicle` and `ExclusionCause`, which `solutio
 - **Events** (`core/planning/events/`): `PlanPublished`, `PlanRevised`, `RouteHandedOver`, `PlanCancelled`
   from `Plan`; `SolveSucceeded`, `SolveFailed` from `SolveJob`. The package also holds the enums these
   events use: `Lane`, `RevisionCause`, `SolveFailureReason`, `WithdrawalCause`.
-- **Start reading:** `SolveJob.java` (711) and `ReoptimizationProposal.java` (581) first. Then `Plan.java`
+- **Start reading:** `SolveJob.java` (782) and `ReoptimizationProposal.java` (581) first. Then `Plan.java`
   (2,718 lines) by section: its source has banner comments (`// ---- Solving ----`), and its tests are split
   by topic, so read a section beside its test. Tests: `core-test/planning/domain/plan/`
   (`PlanLifecycleTest`, `PlanSolvingTest`, `PlanEditingTest`, `PlanPublishingTest`, `PlanPublishedTest`,
@@ -1867,7 +1867,7 @@ pull request closes each one. The ones below are the ones a reader is most likel
 | Orders | A `Customer` method that changes the customer's fields; `Customer.activeDefaults()` | `orders/application/service/customer/ChangeCustomer.java`, `order/PlaceOrder.java` | M2 |
 | Orders | A method that copies an order to another date | `orders/application/service/order/CopyOrdersFromDate.java` | unscheduled |
 | Planning | A default solver of each kind in `PlanningSettings`; until then `RequestSolve` runs OR-Tools and refuses another named solver | `planning/application/port/out/settings/SolversView.java`, `planning/application/service/plan/RequestSolveChange.java` | M4 |
-| Planning | `SolveJob.succeed` and `fail` keep no objective and no stats, which NFR-11 records | `planning/application/port/out/solvejob/DailyAnswer.java`, `planning/application/service/solvejob/RunSolveJob.java` | M0 |
+| Planning | A re-optimization's `SolveJob.succeed` keeps no stats, which NFR-11 records; a daily job keeps its objective and stats since #197 | `planning/application/service/solvejob/RunSolveJob.java` | M0 |
 | Planning | Retention periods in Planning's domain | `planning/application/service/EraseExpiredLocations.java` | M13 |
 | Access | `UserAccount.dropOldLinks`, and a method that voids every open link | `access/application/service/account/credentiallink/DropOldLinks.java`, `access/application/service/session/SecureAfterRestore.java` | M13 |
 | Access | `AccessError` codes for an unknown address and a wrong password, which the audit refusal needs (audit only: the answer stays one `SignInRefused`, NFR-145) | `access/application/service/session/SignIn.java` | M5 |
@@ -1925,7 +1925,7 @@ component `CLAUDE.md` files).
 | 10. Messaging and reporting | `core/messaging/domain/rating/RatingRequest.java`, `reporting/domain/OnTimeRate.java`, `baseline/Baseline.java` | `messaging/domain/rating/RatingRequestTest`, `reporting/domain/baseline/BaselineTest` |
 | 11. The optimizer | `optimizer/domain/solution.py`, `problem_view.py`, `feasibility.py`, `problem.py`, `factory.py` | `optimizer-test/domain/test_problem.py`, `test_violation_catalogue.py` |
 | 12. The guards | The rules: `core-test/architecture/domain/DomainPurityRules.java`, `DomainShapeRules.java`, `DomainPackageRules.java`, `architecture/application/ApplicationRules.java`, `architecture/PersistenceRules.java`, which `DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest` and `PersistenceTest` run over the production classes | `DomainPurityRulesTest`, `DomainShapeRulesTest`, `DomainPackageRulesTest`, `ApplicationRulesTest`, `PersistenceRulesTest`: each rule must flag its deliberately wrong fixture in `core-test/archfixture/` |
-| 13. What is next | `core/planning/application/service/solvejob/RunSolveJob.java`, which takes the job `RequestSolve` queues, then `grep -rn "To Be Implemented." src/backend` | none: bodies throw |
+| 13. What is next | `core/planning/application/service/solvejob/RunSolveJob.java`, which runs the daily job `RequestSolve` queues and leaves the re-optimization's lane to build, then `grep -rn "To Be Implemented." src/backend` | the daily lane's: `SolveLaneWorkers` runs it |
 
 After step 4 you can read any other aggregate with the §4 pattern in hand. Step 9 is the longest: `Plan.java`
 is 2,718 lines, so read it by the banner comments and keep the matching test open.

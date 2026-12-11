@@ -12,7 +12,10 @@ public enum SolveFailureReason {
     OPTIMIZER_UNAVAILABLE,
     /** The road-routing service could not build the matrix (FR-65). */
     ROAD_NETWORK_UNAVAILABLE,
-    /** A restart interrupted it, or found a re-optimization queued (BR-74, BR-85). */
+    /**
+     * A restart interrupted it, or found a re-optimization queued (BR-74, BR-85), or an error in the
+     * core's own step stopped it, which the worker logs with the job's ID (ADR-187).
+     */
     INTERRUPTED,
     /** Its date passed while it was queued or running (BR-128). */
     DATE_PASSED,

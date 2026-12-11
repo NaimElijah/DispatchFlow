@@ -27,6 +27,16 @@ public interface PlanRepository {
     Optional<Plan> get(PlanId id);
 
     /**
+     * A plan's delivery date, read alone, without building the plan: for a step that needs nothing
+     * else of it, such as a solve job's claim, so a plan whose stored state its load check refuses
+     * fails where it is read whole, after the claim, and never stops the lane's queue (ADR-187).
+     *
+     * @param id the plan
+     * @return its date, or empty when no plan has the ID
+     */
+    Optional<DeliveryDate> dateOf(PlanId id);
+
+    /**
      * Adds a newly opened plan, in the caller's transaction.
      *
      * @param plan the plan, never saved

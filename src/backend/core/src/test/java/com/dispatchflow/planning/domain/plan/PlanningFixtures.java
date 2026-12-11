@@ -18,6 +18,7 @@ import com.dispatchflow.planning.domain.solution.ReoptimizationResult;
 import com.dispatchflow.planning.domain.solution.RoutePlan;
 import com.dispatchflow.planning.domain.solution.RouteTimes;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.SolvedRoute;
 import com.dispatchflow.planning.domain.solution.SolvedStop;
 import com.dispatchflow.planning.domain.solution.StopPlan;
@@ -169,6 +170,29 @@ public final class PlanningFixtures {
                 List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 List.of()));
+    }
+
+    /**
+     * A daily solve's objective with a different value in each term, so a term read from the wrong
+     * column shows.
+     */
+    public static ObjectiveTerms anObjective() {
+        return new ObjectiveTerms(
+                Duration.ofSeconds(7_200),
+                Duration.ofSeconds(3_600),
+                Duration.ofSeconds(900),
+                Duration.ofSeconds(600),
+                Duration.ofSeconds(120),
+                Duration.ofSeconds(60),
+                Duration.ofSeconds(30));
+    }
+
+    /** The stats of a search that reached 1,234 iterations in 45 seconds. */
+    public static SolveStats someStats() {
+        return new SolveStats(
+                "ortools 9.15.6755",
+                new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 1_234),
+                Duration.ofMillis(45_250));
     }
 
     static LaneCapacity roomIn(Lane lane) {
@@ -459,7 +483,7 @@ public final class PlanningFixtures {
                 NOW);
         job.claim(NOW);
         job.searchStarted(NOW);
-        job.succeed(solution, NOW);
+        job.succeed(solution, anObjective(), someStats(), NOW);
         return asSaved(job);
     }
 
@@ -512,7 +536,7 @@ public final class PlanningFixtures {
         SolveJob succeeded() {
             SolveJob job = running();
             if (lane == Lane.DAILY) {
-                job.succeed(standardSolution(), NOW.plusSeconds(60));
+                job.succeed(standardSolution(), anObjective(), someStats(), NOW.plusSeconds(60));
             } else {
                 job.succeed(PROPOSAL, reoptimizationResult(standardSolution()), NOW.plusSeconds(60));
             }
