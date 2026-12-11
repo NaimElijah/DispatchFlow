@@ -19,7 +19,8 @@
   unchanged file: add the key to `check_dev_stack.py`'s lists with the rule that reads it
   ([ADR-167]).
 - A changed `osrm/beer-sheva.geojson` changes the map's cut: take `israel_tiles_sha256` in the
-  justfile again from a clean `just data` run, in the same change.
+  justfile again from a clean `just data` run, in the same change. The core reads it too, as the
+  service area (FR-320), so it also changes which hand-placed locations the core accepts.
 - ruff enforces Google-style docstrings (`deploy/ruff.toml`); tests are exempt.
 
 ## Commands
