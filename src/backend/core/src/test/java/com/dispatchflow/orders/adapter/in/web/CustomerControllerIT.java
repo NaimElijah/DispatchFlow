@@ -39,16 +39,16 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * Placing a customer's location by hand through the generated {@code OrdersCustomersApi}, as the
- * stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva boundary (#209): the
- * contract's validation, the statuses and headers, and what the call stores.
+ * The customer operations of the generated {@code OrdersCustomersApi}, so far placing a customer's
+ * location by hand, as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva
+ * boundary (#209): the contract's validation, the statuses and headers, and what the call stores.
  *
  * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX}, since the database is
  * shared and never cleaned. Each is registered and then flagged {@code NO_MATCH}, as one geocoding
  * found nothing for, the case this operation exists for (FR-218).
  */
 @IntegrationTest
-class CustomerLocationControllerIT {
+class CustomerControllerIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_706c_6163L;
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");

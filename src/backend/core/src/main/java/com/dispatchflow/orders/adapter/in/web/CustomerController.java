@@ -13,12 +13,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Places a customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's
- * types to the use case's and back, and decides nothing.
+ * Serves the company's customers, the generated {@code OrdersCustomersApi}: its one controller
+ * (ApplicationRules rule 22), so every customer operation of the {@code orders-customers} tag lands
+ * here. So far it places a customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the
+ * contract's types to the use cases' and back, and decides nothing.
  *
- * <p>The contract bounds the latitude to -90 to 90 and the longitude to -180 to 180, the kernel's
- * own ranges, so the {@code GeoPoint} built here is never refused: only the service area refuses a
- * point, inside the use case's recorded attempt (ADR-160 decision 8).
+ * <p>Placing a location: the contract bounds the latitude to -90 to 90 and the longitude to -180 to
+ * 180, the kernel's own ranges, so the {@code GeoPoint} built here is never refused: only the
+ * service area refuses a point, inside the use case's recorded attempt (ADR-160 decision 8).
  *
  * <p>A customer's version travels as a strong entity tag, {@code "<version>"}: the 204 sends the new
  * one, and the next change sends it back as {@code If-Match} (ADR-057, ADR-157). The generated
@@ -30,13 +32,13 @@ import org.springframework.web.bind.annotation.RestController;
  * the parameters go unused here.
  */
 @RestController
-class CustomerLocationController implements OrdersCustomersApi {
+class CustomerController implements OrdersCustomersApi {
 
     private static final String QUOTE = "\"";
 
     private final PlaceCustomerLocation placeCustomerLocation;
 
-    CustomerLocationController(PlaceCustomerLocation placeCustomerLocation) {
+    CustomerController(PlaceCustomerLocation placeCustomerLocation) {
         this.placeCustomerLocation = placeCustomerLocation;
     }
 
