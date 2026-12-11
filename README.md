@@ -475,7 +475,8 @@ rules, the domains of `access`, `audit`, `fleet`, `liveops`, `messaging`, `order
 `reporting`, the core's persistence (Flyway migrations, mapped aggregates and a PostgreSQL adapter
 for each of those eight modules, with the two database roles and the `migrate` command that applies
 the migrations), and the optimizer's domain for daily solves and re-optimizations
-(the validator, the objective and the drop reasons). The application layer is declared ahead too, in the core and in
+(the validator, the objective and the drop reasons). The optimizer's OR-Tools solver routes a daily
+problem within each vehicle's capacity, with no time or pins yet, and nothing calls it yet. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
 do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.
 

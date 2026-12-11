@@ -42,7 +42,7 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
   one can come back and the validator refuses it with BR-14, for example for an order that only a
   vehicle too small for it can reach; the time dimension will forbid it;
 - its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
-  down within the validator's tolerance, so a load within a gram or a millilitre per order of a
+  down, each within `LOAD_SLACK` of a whole unit, so a load within a gram or a millilitre per order of a
   capacity may be refused;
 - it serves every routable order or raises `SearchFailedError`, and a day with no usable vehicle
   drops every order without building a model, since OR-Tools aborts the process on one;

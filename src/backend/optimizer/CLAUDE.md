@@ -1,7 +1,7 @@
 # Optimizer
 
-The optimization service. It serves `contracts/optimization-api/v1`, `core` is its only client,
-and it hosts every solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvicorn, NumPy, uv.
+The optimization service: it serves `contracts/optimization-api/v1` to `core` alone, and hosts every
+solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvicorn, NumPy, OR-Tools 9.15, uv.
 
 ## Layout
 
