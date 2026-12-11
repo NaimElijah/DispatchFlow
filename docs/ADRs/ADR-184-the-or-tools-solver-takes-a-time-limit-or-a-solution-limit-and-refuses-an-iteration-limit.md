@@ -47,28 +47,40 @@ Decided on 2026-12-09, from #357's review, item 5.
    returns. Each uses small limits on small days the search is known to finish on. A test suite
    that hangs is the sign that a generator draws days that are too hard.
 6. **The service relies on the worker's backstop,** which covers every budget (decided on
-   2026-12-07 on #156, built by #189 under [ADR-051]): a solution or iteration limit gets the
-   longest time limit [NFR-06] allows, 60 seconds, plus the grace, and the worker is killed past it.
+   2026-12-07 on #156), and which #189 builds under [ADR-051], with its own ADR extending it: a
+   solution or iteration limit gets the longest time limit [NFR-06] allows, 60 seconds, plus the
+   grace, and the worker is killed past it.
    So a solution limit sent through the contract ends within 60 seconds plus the grace, reached or
    not.
-7. **This extends [ADR-044]** with the OR-Tools solver's budgets, **and [ADR-005]** with the
-   condition step 5 puts on its regression gate.
+7. **One test runs on a clock** (decided on 2026-12-10, #357's review, item 13a). The OR-Tools
+   adapter's test of its time-limit path solves a small day under a short time limit, 0.1 seconds,
+   and asserts nothing the clock decides: the result passes `validate`, and solving again under its
+   `reached` gives an equal result. It is the only test of the one budget the core sends. Every
+   other test keeps to iteration or solution budgets.
+8. **This extends [ADR-044]** with the OR-Tools solver's budgets **and amends it** with step 7's
+   exception to its rule that tests don't run on wall-clock limits, **and extends [ADR-005]** with
+   the condition step 5 puts on its regression gate.
 
 ## Consequences
 
 - **Easy:**
   - a test or a gate run under a solution limit replays exactly, with no clock ([NFR-82]);
   - `reached` replays the search whatever budget ran it, so a timed run can be reproduced under a
-    solution limit.
+    solution limit;
+  - the time-limit path, the only one the core uses, has a test.
 - **Hard:**
   - a caller can't ask OR-Tools for "N iterations", as it can ask the DispatchFlow solver
     ([NFR-175]);
   - whoever writes a property test or picks the gate's instances must keep the days small enough
-    for the search to finish. Nothing in the solver checks it.
+    for the search to finish. Nothing in the solver checks it;
+  - the one timed test depends on a small day's search running past its first solution within
+    0.1 seconds on a slow runner. If it doesn't, the test still passes, since it asserts only what
+    `reached` replays.
 - **Cost:** one branch per budget kind in the adapter, and this ADR.
 - **Risk:**
   - an in-process caller that draws a hard day hangs until it is stopped. In CI that is the job's
-    `timeout-minutes`, 10 for the optimizer in `ci.yml`, which fails the run rather than naming a test.
+    `timeout-minutes`, 10 for the optimizer in `ci.yml`, which fails the run rather than naming a
+    test.
   - a call through the service under a solution limit can run up to 60 seconds plus the grace and
     then fail with 504 `SOLVE_TIMEOUT`, where a time limit would have returned its best solution.
 

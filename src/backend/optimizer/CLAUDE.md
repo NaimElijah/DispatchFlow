@@ -96,11 +96,11 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   calls `create_app()`, which sets up logging, and reads `capsys`; one about a request's line goes
   through `TestClient`.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
-  NFR-175). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
+  NFR-175), but for the OR-Tools time-limit test, which asserts only what `reached` replays
+  ([ADR-184]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
   search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
-- OR-Tools refuses an iteration budget and may never reach a solution limit on a day with few
-  improving moves; on loads that don't pack, it can search for seconds to prove it. Its tests use
-  small solution limits on small, easy days.
+- OR-Tools refuses an iteration budget, may never reach a solution limit on a day of few improving
+  moves, and can take seconds to prove loads don't pack: its tests use small limits on easy days.
 - The violation catalogue (`tests/domain/test_violation_catalogue.py`) holds one case per way each
   rule breaks, asserting the exact set of `RuleId`s reported (NFR-169), re-optimization rules
   included (`LiveDay`, in `tests/domain/builders.py`). A new `RuleId` needs a case, or the coverage
@@ -139,6 +139,7 @@ the pinned Python and uv run.
 [ADR-113]: ../../../docs/ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md
 [ADR-120]: ../../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-164]: ../../../docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md
+[ADR-184]: ../../../docs/ADRs/ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md
 [ADR-165]: ../../../docs/ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md
 [TS §2.1]: ../../../docs/architecture/tech_stack.md#21-the-dependency-rule
 [TS §4]: ../../../docs/architecture/tech_stack.md#4-repository-layout

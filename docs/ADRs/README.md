@@ -71,7 +71,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-160](ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md) | The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix | Accepted; amended by ADR-162 and ADR-166 |
 | [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
 | [ADR-162](ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) | The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED | Accepted; extended by ADR-178, ADR-179 and ADR-187 |
-| [ADR-044](ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md) | The solver port takes a start, a budget and a seed, and `Problem` alone judges a solution | Accepted; extended by ADR-050, ADR-099 and ADR-184; amended by ADR-105, ADR-120 and ADR-121 |
+| [ADR-044](ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md) | The solver port takes a start, a budget and a seed, and `Problem` alone judges a solution | Accepted; extended by ADR-050 and ADR-099; extended and amended by ADR-184; amended by ADR-105, ADR-120 and ADR-121 |
 | [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted |
 | [ADR-045](ADR-045-generation-counters-revoke-tokens.md) | Generation counters on the user and the session revoke tokens | Accepted; extended by ADR-131; amended by ADR-104 |
 | [ADR-048](ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md) | Travel times come from time-of-day buckets and a buffer, with no live traffic | Accepted; amended by ADR-098 |
@@ -622,7 +622,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > `solution_limit`, and `reached` counts the solutions found; an iteration limit is refused, and
 > the seed isn't read. A solution limit may never be reached on a hard day, so tests, the regression
 > gate and studies use days the search finishes on, and the service relies on the backstop that
-> kills a solve past its limit (#189). It extends ADR-044 and ADR-005.
+> kills a solve past its limit (#189). One test, the adapter's time-limit path, runs under a 0.1 s
+> limit and asserts only that the result is accepted and replays under its `reached`. It extends
+> ADR-005, and extends and amends ADR-044.
 >
 > ADR-186, on 2026-12-10, puts the usability study's questionnaire in Google Forms (#151). The
 > Hebrew and English forms follow their Markdown text in `docs/research/usability/`, sit on the
