@@ -46,7 +46,14 @@ convention = "google"
 
 [tool.mypy]
 strict = true
+# tests/ has no __init__.py, so mypy names its modules from the project root (tests.generator...),
+# the names the tests import each other by.
+explicit_package_bases = true
+mypy_path = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The project root on the path lets tests import shared helpers as `tests.generator...`, which
+# importlib mode does not otherwise allow.
+pythonpath = ["."]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
