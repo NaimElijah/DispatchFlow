@@ -56,6 +56,14 @@ MILLISECONDS_PER_SECOND: Final = 1_000
 INT64_MAX_SECONDS: Final = (2**63 - 1) / MILLISECONDS_PER_SECOND
 """The longest time limit whose milliseconds OR-Tools can hold, checked before multiplying."""
 
+NO_CP_SAT_FALLBACK: Final = 0
+"""OR-Tools' node count below which a day the first heuristic can't solve goes to CP-SAT: none.
+
+With its default of 20, only small days get the rescue, so tests would take a path a real day never
+takes. CP-SAT also counts as one solution however long it runs, so `reached` couldn't replay a time
+limit, and on loads that don't pack it searches for seconds to prove it (ADR-184).
+"""
+
 NO_SLACK_BETWEEN_STOPS: Final = 0
 """A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
 
@@ -72,17 +80,20 @@ class OrToolsSolver:
     rounded up and capacities down, so OR-Tools never accepts a load the validator refuses. Every
     routable order must be served: a day whose load the fleet cannot carry has no solution.
 
-    The search is guided local search on one thread (TS §7). OR-Tools' routing search takes no
-    seed and draws no randomness, so the same problem and solution limit give the same routes; a
+    The search is guided local search on one thread (TS §7), with OR-Tools' CP-SAT fallback off
+    (`NO_CP_SAT_FALLBACK`). The routing search takes no seed and draws no randomness, and CP-SAT's
+    seed belongs to the fallback, so the same problem and solution limit give the same routes; a
     time limit reaches a different number of solutions on each run. The seed is accepted, as the
     port requires, and not read.
 
-    Two limits follow from the model:
+    Three limits follow from the model:
 
+    - A day whose loads the first heuristic can't pack has no solution, even when a packing exists,
+      until drops arrive (#176). It fails at once, whatever its size.
     - Guided local search may never reach a solution limit. On a hard day, where few moves lead
       anywhere, it runs until the process is stopped. The core sends a time limit; tests, the
-      regression gate and studies send a solution limit, and so may a contract call, which the
-      worker's backstop bounds (ADR-184).
+      regression gate and studies send a solution limit, on days the search finishes, and so may a
+      contract call, which the worker's backstop bounds (ADR-184).
     - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
       capacity, which the validator accepts, may be refused.
     """
@@ -238,6 +249,7 @@ class _Model:
         params.local_search_metaheuristic = (
             routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
         )
+        params.fallback_to_cp_sat_size_threshold = NO_CP_SAT_FALLBACK
         if isinstance(budget, TimeLimit):
             params.time_limit.FromMilliseconds(math.ceil(budget.seconds * MILLISECONDS_PER_SECOND))
         else:
@@ -256,14 +268,16 @@ class _Model:
                 SearchFailure.SOLVER_FAILED, f"{NAME} failed: {type(error).__name__}"
             ) from error
         if assignment is None:
-            if self._routing.status() == routing_enums_pb2.RoutingSearchStatus.ROUTING_INVALID:
+            status = self._routing.status()
+            if status == routing_enums_pb2.RoutingSearchStatus.ROUTING_INVALID:
                 raise SearchFailedError(
                     SearchFailure.SOLVER_FAILED,
                     f"{NAME} found the model or its search parameters invalid",
                 )
             raise SearchFailedError(
                 SearchFailure.NO_SOLUTION_WITHIN_BUDGET,
-                f"{NAME} found no solution that serves every order within its budget",
+                f"{NAME} found no solution that serves every order "
+                f"({routing_enums_pb2.RoutingSearchStatus.Value.Name(status)})",
             )
         return SearchResult(
             Solution(routes=self._routes(assignment), dropped=excluded), SolutionLimit(found)

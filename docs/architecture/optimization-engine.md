@@ -44,8 +44,10 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
 - its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
   down, each within `LOAD_SLACK` of a whole unit, so a load within a gram or a millilitre per order of a
   capacity may be refused;
-- it serves every routable order or raises `SearchFailedError`, and a day with no usable vehicle
-  drops every order without building a model, since OR-Tools aborts the process on one;
+- it serves every routable order or raises `SearchFailedError`. OR-Tools' CP-SAT fallback is off,
+  so a day whose loads the first heuristic can't pack fails at once, even when a packing exists,
+  until drops arrive (#176). A day with no usable vehicle drops every order without building a
+  model, since OR-Tools aborts the process on one;
 - its search is guided local search on one thread, which reads no seed, and it refuses an
   iteration budget and a warm start. A solution limit on a hard day may never be reached.
 

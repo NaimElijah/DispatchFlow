@@ -298,6 +298,23 @@ def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_no_solution_
     assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
 
 
+def test_given_a_small_day_the_first_heuristic_cannot_pack_when_solved_then_no_solution() -> None:
+    # {1, 4} and {2, 3} fit the two vehicles, but cheapest insertion fills the first with 1 + 2 and
+    # strands the 3 and 4 kg. A small day gets no CP-SAT rescue, as a day of 20 nodes or more never
+    # does, so it fails at once until drops arrive (#176, ADR-184).
+    day = DayBuilder()
+    day.vehicle(weight=5, volume=None)
+    day.vehicle(weight=5, volume=None)
+    for at, weight in ((100, 1), (200, 2), (300, 3), (400, 4)):
+        day.order(at, weight=weight, volume=0)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
 def a_line_to_an_end_depot() -> DayBuilder:
     """A vehicle from the depot at 0 to an end depot at 1,000, which makes one direction best."""
     day = DayBuilder()
@@ -568,11 +585,18 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
     """A day in decimal kilograms and litres whose capacities sit at or near a planted packing.
 
     Each order is put on a drawn vehicle. Each vehicle's weight and volume capacities are then each
-    drawn apart: exactly its planted load, its load plus a gram or millilitre per planted order, or
-    its load less half of one. Drawn apart, a vehicle short on volume alone is refused on volume.
-    Each demand rounds up by less than a gram, so the planted packing fits the integer model when
-    every vehicle has room. The days stay at six orders: on loads that don't pack, OR-Tools
-    searches on to prove it, which takes seconds on larger days (ADR-184).
+    drawn apart: exactly its planted load, its load less half a gram or millilitre, or roomy. Drawn
+    apart, a vehicle short on volume alone is refused on volume.
+
+    A roomy capacity is the planted load plus the day's largest order, plus a gram or millilitre per
+    planted order. The largest order is what an insertion heuristic needs, since the CP-SAT fallback
+    is off and nothing else searches for a packing (ADR-184): while an order is still unplaced, some
+    vehicle carries less than its planted load, so that room always takes it, wherever the other
+    orders went. That holds in each dimension; across weight and volume together it is measured, not
+    proven, and 8 seeds of 500 days each found no roomy day unserved. The gram or millilitre per
+    order covers each demand's rounding up to its next whole unit. A planted load alone isn't
+    enough: insertion can strand an order even when a packing fits. The days stay at six orders,
+    which keeps the property quick.
 
     Returns:
         The day, and whether every vehicle has room for its planted load.
@@ -590,21 +614,23 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
         loads[vehicle][1] += volume
         planted[vehicle] += 1
         day.order(draw(points), weight=weight, volume=volume)
+    largest_weight = max(day.orders, key=lambda order: order.weight_kg).weight_kg
+    largest_volume = max(day.orders, key=lambda order: order.volume_l).volume_l
     every_vehicle_roomy = True
     for (weight_load, volume_load), orders in zip(loads, planted, strict=True):
         weight_margin, volume_margin = draw(MARGINS), draw(MARGINS)
         every_vehicle_roomy &= weight_margin == volume_margin == ROOMY
         day.vehicle(
-            weight=capacity_at(weight_load, orders, weight_margin),
-            volume=capacity_at(volume_load, orders, volume_margin),
+            weight=capacity_at(weight_load, orders, largest_weight, weight_margin),
+            volume=capacity_at(volume_load, orders, largest_volume, volume_margin),
         )
     return day.build(), every_vehicle_roomy
 
 
-def capacity_at(load: float, orders: int, margin: str) -> float:
-    """A capacity at a planted load, a gram or millilitre per order over it, or half one short."""
+def capacity_at(load: float, orders: int, largest: float, margin: str) -> float:
+    """A capacity at a planted load, roomy over it, or half a gram or millilitre short of it."""
     if margin == ROOMY:
-        return load + ROOM_PER_ORDER * orders
+        return load + largest + ROOM_PER_ORDER * orders
     if margin == SHORT:
         return max(load - SHORT_OF_LOAD, 0.0)
     return load

@@ -100,7 +100,7 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   ([ADR-184]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
   search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
 - OR-Tools refuses an iteration budget, may never reach a solution limit on a day of few improving
-  moves, and can take seconds to prove loads don't pack: its tests use small limits on easy days.
+  moves, and has its CP-SAT fallback off, so a day it can't pack fails at once ([ADR-184]).
 - The violation catalogue (`tests/domain/test_violation_catalogue.py`) holds one case per way each
   rule breaks, asserting the exact set of `RuleId`s reported (NFR-169), re-optimization rules
   included (`LiveDay`, in `tests/domain/builders.py`). A new `RuleId` needs a case, or the coverage
