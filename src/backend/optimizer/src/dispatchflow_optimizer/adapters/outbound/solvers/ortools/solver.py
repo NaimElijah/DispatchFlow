@@ -5,7 +5,8 @@ is not modelled yet: windows, shifts and depot hours come with the time dimensio
 modelled either, so the validator may reject a route that breaks a time rule or a pin. A pair with
 no road is only priced, not forbidden, so a route over one can come back and the validator then
 refuses it with BR-14: for example, an order that only a vehicle too small for it can reach. The
-time dimension will forbid such a pair.
+time dimension will forbid such a pair. The fixed cost per vehicle used (FR-21) is not modelled
+either, so the search doesn't try to use fewer vehicles.
 """
 
 import importlib.metadata
@@ -24,6 +25,7 @@ from dispatchflow_optimizer.application.ports import (
     TimeLimit,
     UnsupportedBudgetError,
 )
+from dispatchflow_optimizer.domain.indices import in_int64
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
 from dispatchflow_optimizer.domain.travel_time import CEILING_SLACK
@@ -43,10 +45,10 @@ millilitres.
 
 It absorbs only the binary representation error of a decimal value. A demand of 0.1 + 0.2 kg is
 300.00000000000006 g and rounds up to 300, not 301; a capacity of 1.001 kg is 1000.9999999999999 g
-and rounds down to 1,001, not 1,000. It is far below `LIMIT_TOLERANCE`, so even a thousand demands
-rounded down never add up to a load the validator refuses. A capacity gets no more than this: the
-validator's tolerance added before flooring could lift it to the next whole gram, and the search
-would then pack a load the validator refuses as BR-05.
+and rounds down to 1,001, not 1,000. It is a thousandth of `LIMIT_TOLERANCE`, which is in kilograms
+and litres, so even a thousand demands rounded down never add up to a load the validator refuses. A
+capacity gets no more than this: the validator's tolerance added before flooring could lift it to
+the next whole gram, and the search would then pack a load the validator refuses as BR-05.
 """
 
 MILLISECONDS_PER_SECOND: Final = 1_000
@@ -54,14 +56,11 @@ MILLISECONDS_PER_SECOND: Final = 1_000
 INT64_MAX_SECONDS: Final = (2**63 - 1) / MILLISECONDS_PER_SECOND
 """The longest time limit whose milliseconds OR-Tools can hold, checked before multiplying."""
 
-NO_LOAD_SLACK: Final = 0
+NO_SLACK_BETWEEN_STOPS: Final = 0
 """A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
 
 START_EMPTY: Final = True
 """Each vehicle leaves its depot carrying nothing: a capacity dimension's cumul starts at zero."""
-
-INT64_MAX: Final = 2**63 - 1
-"""The largest value OR-Tools holds: its parameters and dimensions are 64-bit integers."""
 
 
 class OrToolsSolver:
@@ -81,8 +80,9 @@ class OrToolsSolver:
     Two limits follow from the model:
 
     - Guided local search may never reach a solution limit. On a hard day, where few moves lead
-      anywhere, it runs until the process is stopped.
-      The core always sends a time limit; only tests send a solution limit.
+      anywhere, it runs until the process is stopped. The core sends a time limit; tests, the
+      regression gate and studies send a solution limit, and so may a contract call, which the
+      worker's backstop bounds (ADR-184).
     - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
       capacity, which the validator accepts, may be refused.
     """
@@ -104,8 +104,10 @@ class OrToolsSolver:
 
         Args:
             problem: A daily problem, built by `ProblemFactory.daily`. A re-optimization's problem
-                is To Be Implemented.: its locked stops and start times aren't modelled yet.
-            start: Must be None. A warm start is re-optimization's (FR-273), To Be Implemented.
+                is refused: To Be Implemented. Its locked stops and start times aren't modelled
+                yet.
+            start: Must be None. A warm start from the current routes (FR-280) is refused: To Be
+                Implemented.
             budget: A time limit or a solution limit.
             seed: Not read, since the search draws no randomness (ADR-005).
 
@@ -117,7 +119,7 @@ class OrToolsSolver:
             NotImplementedError: "To Be Implemented." (ADR-132) for a warm start or a
                 re-optimization's problem.
             UnsupportedBudgetError: If the budget is an iteration limit, which OR-Tools cannot
-                count, or a limit that isn't finite, positive and within `INT64_MAX`.
+                count, or a limit that isn't finite, positive and within int64.
             SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if no solution serves every order,
                 `SOLVER_FAILED` if OR-Tools fails or a value of the problem doesn't fit in its
                 integers. Only research inputs reach the last (FR-390): the contract bounds what
@@ -129,8 +131,8 @@ class OrToolsSolver:
             raise UnsupportedBudgetError(
                 f"{NAME} cannot count iterations; give a time limit or a solution limit"
             )
-        _require_within_int64(budget)
-        every_order = range(len(problem.orders.exclusion))
+        _require_usable_limit(budget)
+        every_order = range(len(problem.orders))
         routable_orders = tuple(order for order in every_order if problem.orders.is_routable(order))
         excluded = frozenset(every_order) - frozenset(routable_orders)
         usable_vehicles = problem.vehicles.usable()
@@ -150,17 +152,21 @@ class OrToolsSolver:
         return model.search(budget, excluded)
 
 
-def _require_within_int64(budget: TimeLimit | SolutionLimit) -> None:
-    """Refuses a limit OR-Tools would reject, misread as no solution, or fail to convert."""
+def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
+    """Refuses a limit that isn't finite and positive or doesn't fit in int64.
+
+    OR-Tools would reject such a limit, misread it as no solution, or fail to convert it. A time
+    limit's seconds are compared before they are multiplied, which would overflow to inf.
+    """
     if isinstance(budget, TimeLimit):
         seconds = budget.seconds
         fits = (
             math.isfinite(seconds)
             and 0 < seconds <= INT64_MAX_SECONDS
-            and math.ceil(seconds * MILLISECONDS_PER_SECOND) <= INT64_MAX
+            and in_int64(math.ceil(seconds * MILLISECONDS_PER_SECOND))
         )
     else:
-        fits = 1 <= budget.solutions <= INT64_MAX
+        fits = budget.solutions >= 1 and in_int64(budget.solutions)
     if not fits:
         raise UnsupportedBudgetError(
             f"{NAME} takes a {type(budget).__name__} only if it is finite, positive and fits in "
@@ -219,9 +225,9 @@ class _Model:
             total if math.isinf(capacity) else math.floor(capacity + LOAD_SLACK)
             for capacity in capacities
         ]
-        demand = self._routing.RegisterUnaryTransitVector(node_demands)
+        demand_callback = self._routing.RegisterUnaryTransitVector(node_demands)
         self._routing.AddDimensionWithVehicleCapacity(
-            demand, NO_LOAD_SLACK, limits, START_EMPTY, name
+            demand_callback, NO_SLACK_BETWEEN_STOPS, limits, START_EMPTY, name
         )
 
     def search(self, budget: TimeLimit | SolutionLimit, excluded: frozenset[int]) -> SearchResult:

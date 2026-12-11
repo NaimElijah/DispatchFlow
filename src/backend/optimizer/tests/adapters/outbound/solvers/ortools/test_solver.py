@@ -23,6 +23,7 @@ from dispatchflow_optimizer.application.ports import (
     SearchFailure,
     SearchResult,
     SolutionLimit,
+    Solver,
     TimeLimit,
     UnsupportedBudgetError,
 )
@@ -36,7 +37,9 @@ SEED = 7
 
 
 def solve(problem: Problem) -> SearchResult:
-    return OrToolsSolver().solve(problem, None, BUDGET, SEED)
+    # Typed as the port, so mypy checks the adapter against it.
+    solver: Solver = OrToolsSolver()
+    return solver.solve(problem, None, BUDGET, SEED)
 
 
 def served(solution: Solution) -> set[int]:
