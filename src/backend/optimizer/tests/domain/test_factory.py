@@ -60,6 +60,7 @@ def two_location_inputs(**overrides: object) -> dict[str, object]:
         "fixed_vehicle_cost": 0.0,
         "door_window_rate": DEFAULT_DOOR_WINDOW_RATE,
         "breaks_reserved": False,
+        "departure_allowance": 0.0,
     }
     return {**inputs, **overrides}
 
@@ -533,6 +534,22 @@ def test_given_inputs_no_problem_can_hold_when_built_then_refused(
 ) -> None:
     with pytest.raises(InvalidProblemError, match=match):
         build(**overrides)
+
+
+@pytest.mark.parametrize("allowance", [-1.0, -math.inf, math.inf, math.nan])
+def test_given_a_negative_departure_allowance_when_built_then_invalid_problem_error(
+    allowance: float,
+) -> None:
+    with pytest.raises(InvalidProblemError, match="departure_allowance"):
+        build(departure_allowance=allowance)
+
+
+def test_given_a_departure_allowance_when_built_then_the_shifts_are_unchanged() -> None:
+    problem = ProblemFactory.daily(**two_location_inputs(departure_allowance=600.0))  # type: ignore[arg-type]
+
+    # ADR-121: folding it into the shift start would move BR-105's 6-hour threshold.
+    assert problem.departure_allowance == 600.0
+    assert problem.drivers.shift_start[0] == 0.0
 
 
 @pytest.mark.parametrize(

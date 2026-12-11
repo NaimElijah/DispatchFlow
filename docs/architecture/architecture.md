@@ -13,8 +13,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > persistence adapter each. The web plumbing is built: the `Clock` and `IdGenerator` adapters,
 > `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs with their
 > scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built,
-> and its OR-Tools solver routes a daily problem within capacity, though nothing calls it yet.
-> The web app's shell is built: its routes, layout, languages and Settings page; no screen of it
+> and its OR-Tools solver routes a daily problem within capacity and time, though nothing calls
+> it yet. The web app's shell is built: its routes, layout, languages and Settings page; no screen of it
 > calls the API. Its shared form, refusal and table pieces are built
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
@@ -38,7 +38,7 @@ will meet. The core is meant to be the system of record, with PostgreSQL as its 
 only client of the optimizer ([ADR-002](../ADRs/ADR-002-core-backend-and-separate-optimization-service.md)).
 Today the core and the optimizer each start and answer a health probe, and the core's persistence
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
-daily problem within capacity, called by nothing yet. No component calls another.
+daily problem within capacity and time, called by nothing yet. No component calls another.
 
 ```mermaid
 flowchart LR
@@ -117,7 +117,7 @@ tests use their tables. The `@Entity` classes under `archfixture/` are deliberat
 for the mapping rules, and no schema maps them; `MappedColumnsTest` builds a metamodel of those in
 `archfixture/mappedcolumns/`, with no database.
 `optimizer`'s `adapters/outbound/solvers/ortools` holds the OR-Tools solver, which routes within
-capacity only. Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, its
+capacity and time. Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, its
 `adapters/outbound/clock` and its `adapters/inbound/worker` are declared, empty packages; its `domain`
 holds the domain for daily solves and re-optimizations
 ([ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes its

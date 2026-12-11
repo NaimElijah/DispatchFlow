@@ -96,14 +96,19 @@ class Problem:
         removed_by_dispatcher: Orders a dispatcher took off the current routes (FR-146), so
             `explain_drop` can give that reason. The validator does not enforce it: a new solve
             may serve them again (BR-95).
+        departure_allowance: Seconds from a shift's start to a daily route's earliest departure,
+            for loading (FR-67); 0 in a re-optimization, whose start times already hold it. Kept
+            apart from the shifts, so BR-105's 6-hour threshold reads the shift as rostered
+            (ADR-121).
         reoptimization: The re-optimization's context, or None for a daily solve.
 
     Raises:
         InvalidProblemError: If the parts contradict each other, an index points past its array,
             a matrix has an entry other than 0 on its diagonal, `breaks_reserved` is no bool, a
             shift lies outside the date, an exclusion or a pays-to-leave flag disagrees with the
-            matrices, a stop that pays to leave has a drop penalty below the moved-stop cost, or a
-            re-optimization's state appears without its context.
+            matrices, a stop that pays to leave has a drop penalty below the moved-stop cost, a
+            re-optimization's state appears without its context, or the departure allowance is
+            negative or not finite.
     """
 
     orders: Orders
@@ -117,6 +122,7 @@ class Problem:
     day_length: float
     breaks_reserved: bool
     removed_by_dispatcher: frozenset[int] = frozenset()
+    departure_allowance: float = 0.0
     reoptimization: ReoptContext | None = None
 
     def __post_init__(self) -> None:
@@ -132,6 +138,12 @@ class Problem:
         if not (math.isfinite(day_length) and day_length > 0):
             raise InvalidProblemError(f"day_length must be positive and finite: {day_length}")
         object.__setattr__(self, "day_length", day_length)
+        allowance = require_float("departure_allowance", self.departure_allowance)
+        if not (math.isfinite(allowance) and allowance >= 0):
+            raise InvalidProblemError(
+                f"departure_allowance must be zero or more and finite: {allowance}"
+            )
+        object.__setattr__(self, "departure_allowance", allowance)
         if not isinstance(self.breaks_reserved, bool | np.bool_):
             raise InvalidProblemError(f"breaks_reserved must be a bool: {self.breaks_reserved!r}")
         object.__setattr__(self, "breaks_reserved", bool(self.breaks_reserved))

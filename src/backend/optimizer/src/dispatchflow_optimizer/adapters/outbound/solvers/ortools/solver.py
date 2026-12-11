@@ -1,12 +1,12 @@
 """The OR-Tools solver: the product's solver behind the `Solver` port (ADR-005, FR-17).
 
-It routes a daily problem's orders within each vehicle's weight and volume capacity (BR-05). Time
-is not modelled yet: windows, shifts and depot hours come with the time dimension, and pins are not
-modelled either, so the validator may reject a route that breaks a time rule or a pin. A pair with
-no road is only priced, not forbidden, so a route over one can come back and the validator then
-refuses it with BR-14: for example, an order that only a vehicle too small for it can reach. The
-time dimension will forbid such a pair. The fixed cost per vehicle used (FR-21) is not modelled
-either, so the search doesn't try to use fewer vehicles.
+It routes a daily problem's orders within each vehicle's weight and volume capacity (BR-05), each
+order's window (BR-03), each driver's shift and break reserve (BR-06, BR-105) and each depot's hours
+(BR-46), all timed on the search's upper bound so the validator's re-timed routes stay feasible
+(FR-322, ADR-048). Every window is hard, leave-at-door ones included (ADR-188). A pair with no road
+costs more than the longest date, so the time dimension forbids it. Pins are not modelled, so the
+validator may reject a route that breaks one, and neither is the fixed cost per vehicle used
+(FR-21), so the search doesn't try to use fewer vehicles.
 """
 
 import importlib.metadata
@@ -25,6 +25,7 @@ from dispatchflow_optimizer.application.ports import (
     TimeLimit,
     UnsupportedBudgetError,
 )
+from dispatchflow_optimizer.domain.feasibility import earliest_departure, shift_return_limit
 from dispatchflow_optimizer.domain.indices import in_int64
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
@@ -33,8 +34,13 @@ from dispatchflow_optimizer.domain.travel_time import CEILING_SLACK
 NAME: Final = "ortools"
 
 NO_ROAD_SECONDS: Final = 100_000
-"""The arc cost of a pair with no road: above the longest date, 25 hours (ADR-088), so the time
-dimension can forbid the pair once it exists."""
+"""The travel of a pair with no road: above the longest date, 25 hours (ADR-088), so the time
+dimension forbids the pair."""
+
+TIME: Final = "Time"
+
+NO_START_AT_ZERO: Final = False
+"""A route's time cumul starts at its departure, not at midnight."""
 
 GRAMS_PER_KILOGRAM: Final = 1_000
 MILLILITRES_PER_LITRE: Final = 1_000
@@ -70,15 +76,29 @@ NO_SLACK_BETWEEN_STOPS: Final = 0
 START_EMPTY: Final = True
 """Each vehicle leaves its depot carrying nothing: a capacity dimension's cumul starts at zero."""
 
+WHOLE_SECOND_SLACK: Final = CEILING_SLACK
+"""Seconds a time may sit off a whole second and still round to it, as `CEILING_SLACK` allows."""
+
 
 class OrToolsSolver:
-    """Routes the orders with OR-Tools' routing library, within each vehicle's capacity.
+    """Routes the orders with OR-Tools' routing library, within capacity and time.
 
-    The model has one node per routable order and a start and an end node per usable vehicle. Its
-    arc cost is the search's upper bound on travel (FR-322, ADR-048), in whole seconds, and its two
-    capacity dimensions are in grams and millilitres, since OR-Tools takes integers. Demands are
-    rounded up and capacities down, so OR-Tools never accepts a load the validator refuses. Every
-    routable order must be served: a day whose load the fleet cannot carry has no solution.
+    The model has one node per routable order and a start and an end node per vehicle that can work.
+    Its arc cost is the search's upper bound on travel (FR-322, ADR-048), in whole seconds, and its
+    two capacity dimensions are in grams and millilitres, since OR-Tools takes integers. Demands are
+    rounded up and capacities down, so OR-Tools never accepts a load the validator refuses.
+
+    Its time dimension adds each stop's service time to the travel out of it, both rounded up, and
+    lets a vehicle wait. Each order's window is a hard range on when its service starts, rounded
+    inward, door orders included (ADR-188). Each route leaves no earlier than the validator's
+    `earliest_departure` and is back by the earlier of `shift_return_limit` and its end depot's
+    closing, the one definition both read (BR-42). The validator leaves at that departure exactly,
+    so each of its arrivals is no later than the one planned here, and it waits where this waited.
+    A vehicle whose empty route, depot to depot, already breaks those bounds can serve nothing and
+    stays out of the model, which it would otherwise make infeasible.
+
+    Every routable order must be served: a day the fleet cannot serve whole has no solution, until
+    drops arrive (#176).
 
     The search is guided local search on one thread (TS §7), with OR-Tools' CP-SAT fallback off
     (`NO_CP_SAT_FALLBACK`). The routing search takes no seed and draws no randomness, and CP-SAT's
@@ -91,7 +111,8 @@ class OrToolsSolver:
     - A day whose loads the first heuristic can't pack has no solution, even when a packing exists,
       until drops arrive (#176). It fails at once, whatever its size.
     - Guided local search may never reach a solution limit. On a hard day, where few moves lead
-      anywhere, it runs until the process is stopped. The core sends a time limit; tests, the
+      anywhere, it runs until the process is stopped. A day of tight windows is one: its first
+      solution may be its only feasible one (ADR-188). The core sends a time limit; tests, the
       regression gate and studies send a solution limit, on days the search finishes, and so may a
       contract call, which the worker's backstop bounds (ADR-184).
     - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
@@ -146,14 +167,23 @@ class OrToolsSolver:
         every_order = range(len(problem.orders))
         routable_orders = tuple(order for order in every_order if problem.orders.is_routable(order))
         excluded = frozenset(every_order) - frozenset(routable_orders)
-        usable_vehicles = problem.vehicles.usable()
-        if not usable_vehicles:
+        usable_vehicles = tuple(
+            vehicle for vehicle in problem.vehicles.usable() if _can_work(problem, vehicle)
+        )
+        if not problem.vehicles.usable():
             # OR-Tools aborts the whole process on a model with no vehicle, so none is built. Every
             # order is dropped, and the drop explainer names it NO_VEHICLE_AVAILABLE (FR-223). The
             # one empty solution is the one found.
             return SearchResult(
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
+        if not usable_vehicles:
+            if routable_orders:
+                raise SearchFailedError(
+                    SearchFailure.NO_SOLUTION_WITHIN_BUDGET,
+                    f"{NAME} has no vehicle whose shift and depot hours leave time for a route",
+                )
+            return SearchResult(Solution(routes=(), dropped=excluded), SolutionLimit(1))
         try:
             model = _Model(problem, routable_orders, usable_vehicles)
         except OverflowError as error:
@@ -207,8 +237,10 @@ class _Model:
             len(locations), len(usable_vehicles), starts, ends
         )
         self._routing = pywrapcp.RoutingModel(self._manager)
-        arc_cost_callback = self._routing.RegisterTransitMatrix(_travel_matrix(problem, locations))
+        travel = _travel_matrix(problem, locations)
+        arc_cost_callback = self._routing.RegisterTransitMatrix(travel)
         self._routing.SetArcCostEvaluatorOfAllVehicles(arc_cost_callback)
+        self._add_time(travel)
         self._add_capacity(
             "Weight",
             [problem.orders.weight_kg[order] * GRAMS_PER_KILOGRAM for order in routable_orders],
@@ -225,6 +257,28 @@ class _Model:
                 for vehicle in usable_vehicles
             ],
         )
+
+    def _add_time(self, travel: list[list[int]]) -> None:
+        problem = self._problem
+        horizon = math.floor(problem.day_length + WHOLE_SECOND_SLACK)
+        services = [
+            _seconds_up(float(problem.orders.service_s[order])) for order in self._routable_orders
+        ] + [0] * (2 * len(self._usable_vehicles))
+        # Leaving a node takes its service, then the travel; the dimension's slack is waiting.
+        transit = [
+            [service + seconds for seconds in row]
+            for service, row in zip(services, travel, strict=True)
+        ]
+        time_callback = self._routing.RegisterTransitMatrix(transit)
+        self._routing.AddDimension(time_callback, horizon, horizon, NO_START_AT_ZERO, TIME)
+        time = self._routing.GetDimensionOrDie(TIME)
+        for node, order in enumerate(self._routable_orders):
+            opens, closes = _window_seconds(problem, order, horizon)
+            time.CumulVar(self._manager.NodeToIndex(node)).SetRange(opens, closes)
+        for model_vehicle, vehicle in enumerate(self._usable_vehicles):
+            leaves, returns = _route_bounds(problem, vehicle, horizon)
+            time.CumulVar(self._routing.Start(model_vehicle)).SetMin(leaves)
+            time.CumulVar(self._routing.End(model_vehicle)).SetMax(returns)
 
     def _add_capacity(self, name: str, demands: list[float], capacities: list[float]) -> None:
         rounded = [math.ceil(demand - LOAD_SLACK) for demand in demands]
@@ -306,14 +360,58 @@ class _Model:
 
 def _travel_matrix(problem: Problem, locations: list[int]) -> list[list[int]]:
     """The search's travel time between every two nodes, in whole seconds rounded up."""
-    matrix: list[list[int]] = []
-    for origin in locations:
-        row: list[int] = []
-        for destination in locations:
-            base = float(problem.durations[origin, destination])
-            if math.isnan(base):
-                row.append(NO_ROAD_SECONDS)
-            else:
-                row.append(math.ceil(problem.travel.upper_bound(base) - CEILING_SLACK))
-        matrix.append(row)
-    return matrix
+    return [
+        [_travel(problem, origin, destination) for destination in locations] for origin in locations
+    ]
+
+
+def _travel(problem: Problem, origin: int, destination: int) -> int:
+    """The search's upper bound on one leg, in whole seconds rounded up.
+
+    A pair with no road takes `NO_ROAD_SECONDS`, more than any date holds.
+    """
+    base = float(problem.durations[origin, destination])
+    if math.isnan(base):
+        return NO_ROAD_SECONDS
+    return _seconds_up(problem.travel.upper_bound(base))
+
+
+def _seconds_up(seconds: float) -> int:
+    return math.ceil(seconds - WHOLE_SECOND_SLACK)
+
+
+def _seconds_down(seconds: float) -> int:
+    return math.floor(seconds + WHOLE_SECOND_SLACK)
+
+
+def _window_seconds(problem: Problem, order: int, horizon: int) -> tuple[int, int]:
+    """An order's window in whole seconds inside the date, rounded inward."""
+    opens = max(_seconds_up(float(problem.orders.window_start[order])), 0)
+    closes = min(_seconds_down(float(problem.orders.window_end[order])), horizon)
+    return opens, closes
+
+
+def _route_bounds(problem: Problem, vehicle: int, horizon: int) -> tuple[int, int]:
+    """When a vehicle's route may leave and by when it must be back, in whole seconds.
+
+    Both are rounded inward and kept inside the date. The validator's own `earliest_departure` and
+    `shift_return_limit` give both, so the two read one definition (BR-42); an end depot with no
+    hours closes at +inf, clamped to the date's end.
+    """
+    driver = int(problem.vehicles.driver[vehicle])
+    latest = min(
+        shift_return_limit(problem, driver)[0],
+        float(problem.vehicles.end_depot_closes[vehicle]),
+    )
+    leaves = max(_seconds_up(earliest_departure(problem, vehicle)), 0)
+    returns = horizon if math.isinf(latest) else min(_seconds_down(latest), horizon)
+    return leaves, returns
+
+
+def _can_work(problem: Problem, vehicle: int) -> bool:
+    """Whether a vehicle's empty route, start depot to end depot, fits its time bounds."""
+    horizon = math.floor(problem.day_length + WHOLE_SECOND_SLACK)
+    leaves, returns = _route_bounds(problem, vehicle, horizon)
+    start = int(problem.vehicles.start_location[vehicle])
+    end = int(problem.vehicles.end_location[vehicle])
+    return leaves + _travel(problem, start, end) <= returns

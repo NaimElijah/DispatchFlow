@@ -244,9 +244,9 @@ def check_route(
 def earliest_departure(problem: ProblemView, vehicle: int) -> float:
     """When a vehicle's route may leave its start.
 
-    In a daily solve it is the later of its rostered driver's shift start and its start depot's
-    opening (BR-06, BR-46). In a re-optimization it is the start time the factory placed the
-    vehicle at, never before now (BR-23, BR-51).
+    In a daily solve it is the later of its rostered driver's shift start plus the departure
+    allowance (FR-67) and its start depot's opening (BR-06, BR-46). In a re-optimization it is the
+    start time the factory placed the vehicle at, never before now (BR-23, BR-51).
 
     Args:
         problem: The problem.
@@ -259,7 +259,7 @@ def earliest_departure(problem: ProblemView, vehicle: int) -> float:
         return float(problem.reoptimization.start_time[vehicle])
     driver = int(problem.vehicles.driver[vehicle])
     return max(
-        float(problem.drivers.shift_start[driver]),
+        float(problem.drivers.shift_start[driver]) + problem.departure_allowance,
         float(problem.vehicles.start_depot_opens[vehicle]),
     )
 
