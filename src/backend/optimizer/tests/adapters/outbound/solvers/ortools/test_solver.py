@@ -146,6 +146,7 @@ def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -
         TimeLimit(0),
         TimeLimit(-1),
         TimeLimit(1e300),
+        TimeLimit(1e306),
         SolutionLimit(0),
         SolutionLimit(-1),
         SolutionLimit(2**63),

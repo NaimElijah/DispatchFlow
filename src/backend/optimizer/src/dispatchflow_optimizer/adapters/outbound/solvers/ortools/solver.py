@@ -51,6 +51,9 @@ would then pack a load the validator refuses as BR-05.
 
 MILLISECONDS_PER_SECOND: Final = 1_000
 
+INT64_MAX_SECONDS: Final = (2**63 - 1) / MILLISECONDS_PER_SECOND
+"""The longest time limit whose milliseconds OR-Tools can hold, checked before multiplying."""
+
 NO_LOAD_SLACK: Final = 0
 """A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
 
@@ -153,7 +156,7 @@ def _require_within_int64(budget: TimeLimit | SolutionLimit) -> None:
         seconds = budget.seconds
         fits = (
             math.isfinite(seconds)
-            and seconds > 0
+            and 0 < seconds <= INT64_MAX_SECONDS
             and math.ceil(seconds * MILLISECONDS_PER_SECOND) <= INT64_MAX
         )
     else:
