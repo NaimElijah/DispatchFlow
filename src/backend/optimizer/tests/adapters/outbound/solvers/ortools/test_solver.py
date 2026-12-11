@@ -279,6 +279,21 @@ def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_wit
     assert "ortools" in str(failure.value)
 
 
+def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_no_solution_within_budget() -> (
+    None
+):
+    # Catches a volume capacity rounded up, or off by a millilitre, which weight alone can't show.
+    day = DayBuilder()
+    day.vehicle(weight=100, volume=1.0)
+    day.order(100, weight=1, volume=1.001)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
 def a_line_to_an_end_depot() -> DayBuilder:
     """A vehicle from the depot at 0 to an end depot at 1,000, which makes one direction best."""
     day = DayBuilder()
@@ -333,6 +348,39 @@ def test_given_the_reached_budget_when_solved_again_then_the_same_solution_and_r
     assert replayed == first
 
 
+def test_given_a_day_that_runs_out_of_moves_when_solved_then_reached_counts_its_solutions() -> None:
+    # Catches the budget handed back as `reached`: one order has fewer than 100 solutions.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100)
+    problem = day.build()
+
+    first = OrToolsSolver().solve(problem, None, SolutionLimit(100), SEED)
+    replayed = OrToolsSolver().solve(problem, None, first.reached, SEED)
+
+    assert isinstance(first.reached, SolutionLimit)
+    assert first.reached.solutions < 100
+    assert replayed == first
+
+
+def test_given_a_time_limit_when_solved_then_reached_replays_the_same_solution() -> None:
+    # The one test on a clock (ADR-184): it asserts nothing the clock decides, only that the
+    # solution is accepted and that its `reached` replays it. Catches a time limit ignored or read
+    # in the wrong unit, either of which never returns or returns nothing.
+    day = DayBuilder()
+    day.vehicle(weight=3, volume=10)
+    day.vehicle(weight=3, volume=10)
+    for at in (100, 200, 300, 400):
+        day.order(at)
+    problem = day.build()
+
+    timed = OrToolsSolver().solve(problem, None, TimeLimit(0.1), SEED)
+    replayed = OrToolsSolver().solve(problem, None, timed.reached, SEED)
+
+    assert_accepted(problem, timed.solution)
+    assert replayed == timed
+
+
 def test_given_two_depots_and_another_drivers_roster_when_solved_then_the_route_carries_them() -> (
     None
 ):
@@ -381,6 +429,66 @@ def test_given_no_usable_vehicle_when_solved_then_every_order_dropped_and_no_cra
     assert result.solution.routes == ()
     assert result.solution.dropped == {order}
     assert result.reached == SolutionLimit(1)
+    assert_accepted(problem, result.solution)
+
+
+def test_given_an_unusable_vehicle_first_when_solved_then_the_usable_one_routes_on_its_own() -> (
+    None
+):
+    # Catches capacities or depots read by the model's vehicle index instead of the problem's: the
+    # unusable vehicle 0 is too small for the load and has no depot.
+    day = DayBuilder()
+    nowhere = day.depot(None)
+    day.vehicle(weight=1, start_depot=nowhere, end_depot=nowhere)
+    end = day.depot(1_000)
+    usable = day.vehicle(weight=100, end_depot=end)
+    near = day.order(100, weight=10)
+    far = day.order(200, weight=10)
+    problem = day.build()
+
+    result = solve(problem)
+
+    [route] = result.solution.routes
+    assert (route.vehicle, route.stops) == (usable, (near, far))
+    assert (route.start, route.end) == (day.depots[0].location, day.depots[end].location)
+    assert_accepted(problem, result.solution)
+
+
+def test_given_an_unreachable_order_when_solved_then_it_is_dropped_and_the_rest_served() -> None:
+    # It has a location but no road: only the exclusion keeps it out of the model.
+    day = DayBuilder()
+    day.vehicle()
+    unreachable = day.order(100, reachable=False)
+    reachable = day.order(200)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert served(result.solution) == {reachable}
+    assert result.solution.dropped == {unreachable}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_two_vehicles_and_one_order_when_solved_then_one_route() -> None:
+    day = DayBuilder()
+    day.vehicle()
+    day.vehicle()
+    order = day.order(100)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert [route.stops for route in result.solution.routes] == [(order,)]
+
+
+def test_given_no_order_when_solved_then_no_route() -> None:
+    day = DayBuilder()
+    day.vehicle()
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert result.solution.routes == ()
     assert_accepted(problem, result.solution)
 
 
@@ -447,14 +555,17 @@ def test_given_any_day_that_fits_when_solved_then_every_order_served_and_accepte
 TENTHS_PER_GRAM = 10
 ROOM_PER_ORDER = 0.001
 SHORT_OF_LOAD = 0.0005
+EXACT, ROOMY, SHORT = "exact", "roomy", "short"
+MARGINS = st.sampled_from([EXACT, ROOMY, SHORT])
 
 
 @st.composite
 def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
     """A day in decimal kilograms and litres whose capacities sit at or near a planted packing.
 
-    Each order is put on a drawn vehicle. Each vehicle's capacity is then exactly its planted
-    load, its load plus a gram or millilitre per planted order, or its load less half of one.
+    Each order is put on a drawn vehicle. Each vehicle's weight and volume capacities are then each
+    drawn apart: exactly its planted load, its load plus a gram or millilitre per planted order, or
+    its load less half of one. Drawn apart, a vehicle short on volume alone is refused on volume.
     Each demand rounds up by less than a gram, so the planted packing fits the integer model when
     every vehicle has room. The days stay at six orders: on loads that don't pack, OR-Tools
     searches on to prove it, which takes seconds on larger days (ADR-184).
@@ -477,19 +588,22 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
         day.order(draw(points), weight=weight, volume=volume)
     every_vehicle_roomy = True
     for (weight_load, volume_load), orders in zip(loads, planted, strict=True):
-        margin = draw(st.sampled_from(["exact", "roomy", "short"]))
-        every_vehicle_roomy &= margin == "roomy"
-        if margin == "roomy":
-            room = ROOM_PER_ORDER * orders
-            day.vehicle(weight=weight_load + room, volume=volume_load + room)
-        elif margin == "short":
-            day.vehicle(
-                weight=max(weight_load - SHORT_OF_LOAD, 0.0),
-                volume=max(volume_load - SHORT_OF_LOAD, 0.0),
-            )
-        else:
-            day.vehicle(weight=weight_load, volume=volume_load)
+        weight_margin, volume_margin = draw(MARGINS), draw(MARGINS)
+        every_vehicle_roomy &= weight_margin == volume_margin == ROOMY
+        day.vehicle(
+            weight=capacity_at(weight_load, orders, weight_margin),
+            volume=capacity_at(volume_load, orders, volume_margin),
+        )
     return day.build(), every_vehicle_roomy
+
+
+def capacity_at(load: float, orders: int, margin: str) -> float:
+    """A capacity at a planted load, a gram or millilitre per order over it, or half one short."""
+    if margin == ROOMY:
+        return load + ROOM_PER_ORDER * orders
+    if margin == SHORT:
+        return max(load - SHORT_OF_LOAD, 0.0)
+    return load
 
 
 @PROPERTY_SETTINGS
