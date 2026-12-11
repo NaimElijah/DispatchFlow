@@ -113,7 +113,7 @@ Or start the whole stack, each service in its container, every port on `127.0.0.
 
 ```bash
 cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
-just data                                         # once per checkout: the map's files for Be'er Sheva, into data/tiles/ (about 22 MB)
+just data                                         # once per checkout: Be'er Sheva's map into data/tiles/ and road network into data/osrm/ (about 150 MB with the download)
 just dev                                          # build, start, wait until healthy, then watch
 ```
 
@@ -127,7 +127,8 @@ without its roles, so run `just db-reset` before `just dev` again.
 | `just dev-down` | Stops the stack and removes its containers; the database stays for the next `just dev`. Stop the watch first |
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
 
-`just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, and
+`just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
+also while `data/osrm/` holds no road network, and
 `just db-reset` does once you've answered its question. Every checkout and worktree of the
 repository runs the same stack and database, so `just db-reset` in any of them deletes it.
 
@@ -135,9 +136,11 @@ The web app is on http://localhost:5173, and proxies `/api/` to the stack's core
 laptop also reaches on 127.0.0.1:8080, and `/map/` to the tiles service, which the laptop reaches
 on 127.0.0.1:8090. The tiles service serves what `just data` built in the checkout that ran
 `just dev`: run it once in each checkout before its first `just dev`, or every `/map/` file
-answers 404. `just data` needs Docker Desktop, on Windows or
-macOS; a native Linux Docker is untested. `just dev` starts the tiles service under the
-`data` profile, and `just infra-check` doesn't, because its files are git-ignored (ADR-152). The
+answers 404. OSRM answers on 127.0.0.1:5000 (`table`, `route` and `nearest`) from the road
+network `just data` prepared; it loads it at start, so restart the `osrm` service after a new
+`just data`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
+untested. `just dev` starts the tiles and osrm services under the `data` profile, and
+`just infra-check` doesn't, because their files are git-ignored (ADR-152). The
 optimizer is on 127.0.0.1:8081, and PostgreSQL on 127.0.0.1:5432. A laptop that runs a PostgreSQL
 of its own on 5432 sets
 `DISPATCHFLOW_POSTGRES_HOST_PORT` in that `.env`. While `just dev` watches, an edit to the web app

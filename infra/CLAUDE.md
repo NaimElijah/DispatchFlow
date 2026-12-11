@@ -20,6 +20,9 @@
   ([ADR-167]).
 - A changed `osrm/beer-sheva.geojson` changes the map's cut: take `israel_tiles_sha256` in the
   justfile again from a clean `just data` run, in the same change.
+- A moved `geofabrik_extract` needs `israel_extract_sha256` retaken from the new download in the
+  same change; the pin moves once in the Alpha, to 270101, between 12 and 30 January ([ADR-185]).
+  The `osrm` service loads its files at start, so restart it after `just data`.
 - ruff enforces Google-style docstrings (`deploy/ruff.toml`); tests are exempt.
 
 ## Commands
@@ -35,4 +38,5 @@ Run them from the repository root, `uv` through `mise exec --` so the pinned Pyt
 [ADR-151]: ../docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md
 [ADR-152]: ../docs/ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md
 [ADR-167]: ../docs/ADRs/ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md
+[ADR-185]: ../docs/ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md
 [ADR-169]: ../docs/ADRs/ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md
