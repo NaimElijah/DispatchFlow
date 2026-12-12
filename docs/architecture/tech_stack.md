@@ -823,7 +823,7 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | libphonenumber-js | 1.13.17; MIT | Read from npm on 27 November 2026. Its `/min` metadata, for formatting and a quick check; the server stays the authority |
 | `@mantine/dates`, `@mantine/notifications`, Day.js | 9.8.2, 9.8.2, 1.11.23; MIT | Read from npm on 27 November 2026. Day.js is `@mantine/dates`' required peer only ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)) |
 | @testing-library/user-event | 14.6.13; MIT | Read from npm on 27 November 2026. A development dependency |
-| Heebo (`@fontsource-variable/heebo`) | 5.3.0; SIL OFL 1.1 | Read from npm on 25 November 2026. One variable font per script, 12 KB for Hebrew and 30 KB for Latin, each loaded only when the page shows that script |
+| Heebo (`@fontsource-variable/heebo`) | 5.3.1; SIL OFL 1.1 | Read from npm on 25 November 2026 (5.3.1 on 12 December). One variable font per script, 12 KB for Hebrew and 30 KB for Latin, each loaded only when the page shows that script |
 | i18next, react-i18next | 27.x, 18.x; MIT | Read from npm on 25 November 2026. Both need Node 22 or later; i18next publishes without provenance, so its exact pin and pnpm's one-day release age stand in |
 | MapLibre GL JS, react-map-gl | 6.x, 8.x | |
 | Playwright | 1.65.x | |
