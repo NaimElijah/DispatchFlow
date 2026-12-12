@@ -32,6 +32,12 @@ jobs:
   core:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # The Maven wrapper fetches Maven from Google's mirror of Central, as the core's image does:
+      # Central at times refuses a shared runner, and the wrapper's download doesn't retry. The
+      # wrapper still checks the zip against its pinned SHA-256 (ADR-152), and Maven's own
+      # downloads still go to Central.
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
