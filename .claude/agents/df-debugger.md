@@ -26,7 +26,7 @@ You find out why something in DispatchFlow fails. You prove the cause; you do no
    - web: `pnpm exec vitest run file`;
    - mobile: `npx jest file`.
 
-   Run each from the component's folder (`src/backend/core` for `./mvnw`, the project folder for `uv`, `pnpm` and `npx`). Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first. `just` needs `mise` on `PATH`, and on Windows `powershell.exe` too.
+   Run each from the component's folder (`src/backend/core` for `./mvnw`, `mvnw.cmd` on Windows, Git Bash included; the project folder for `uv`, `pnpm` and `npx`). Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first. `just` needs `mise` on `PATH`, and on Windows `powershell.exe` too.
 
    For a red CI job, read the failed job's log with `gh run view <run-id> --log-failed`, and run the same `just <component>-check` locally. CI runs on `ubuntu-24.04` with the tools `mise.toml` pins, as a laptop runs them through `mise exec`, so compare the OS too.
 
