@@ -32,6 +32,12 @@ jobs:
   core:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # Every Maven download, the wrapper's Maven and each plugin and dependency, comes from Google's
+      # mirror of Central, as the core's image does (ADR-151): Central at times answers a shared
+      # runner with HTTP 429, and a new branch, with no dependency cache, downloads everything. The
+      # wrapper still checks Maven's zip against its pinned SHA-256 (ADR-152).
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +51,21 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ hashFiles('src/backend/core/pom.xml') }}
           restore-keys: maven-
+      # The mirror stands in for every repository, those a dependency's pom names included.
+      - name: Maven downloads through the mirror
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<EOF
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <mirrorOf>*</mirrorOf>
+                <url>${MVNW_REPOURL}</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
       - run: just core-check
 
   optimizer:
