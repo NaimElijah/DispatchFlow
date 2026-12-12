@@ -82,8 +82,9 @@ build dependency that exists today.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares Planning's two operations,
-  `openPlan` and `requestSolve`, which `core` serves, and `contracts/optimization-api/v1` declares
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
+  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
+  `core` serves, and `contracts/optimization-api/v1` declares
   one: `GET /health/liveness`. `core` has no client for the optimization API yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
@@ -164,8 +165,8 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, the core's one controller of the
-                                   client API
+                                   PlanController in in/web/, one of the core's two
+                                   controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
                                    event
@@ -390,15 +391,17 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals` and Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
-`SolveRequestAssembler`'s daily request, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
+`SolveRequestAssembler`'s daily request, and Orders' `PlaceCustomerLocation` and
+`ServiceAreaCheckService`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
-`SolveRequestAssembler` and their `Change`s, and Access's `AccountsService` and `SeedAccounts`,
-with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, and
+`ServiceAreaCheckService`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -418,8 +421,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 48 of them are still
-empty, 46 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 47 of them are still
+empty, 45 in the eight modules and 2 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
@@ -429,9 +432,10 @@ the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve
 stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
 `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213), and the stand-ins `OrdersViewsStandIn` in
-`out/persistence` and `ServiceAreasStandIn` in `out/roaddata`.
+and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
+file reader (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
+`out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+boundary from a GeoJSON file at startup.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -666,7 +670,7 @@ patterns they can't carry, over the types generated into its git-ignored `src/ge
 `api-client` generates its types before lint and test. The other one, `map-style`, is a
 placeholder: a folder is not a package until the ticket that first puts code in it adds its
 `package.json` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md),
-[ADR-130][ADR-130]). `contracts/client-api/v1` declares two operations: `core` generates its
+[ADR-130][ADR-130]). `contracts/client-api/v1` declares three operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built

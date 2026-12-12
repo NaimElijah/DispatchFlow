@@ -259,14 +259,14 @@ route included.
 | FR-12 | The system converts every customer address, including Hebrew addresses, to coordinates. | Must |  |  |
 | FR-13 | Geocoding results are cached, so the same address is not looked up repeatedly, within the limits the provider's terms allow ([NFR-17]: map and geocoding terms). | Must |  |  |
 | FR-14 | A dispatcher can fix a bad match by dragging the customer's pin on the map. | Must |  |  |
-| FR-215 | A corrected pin location is saved for that customer and used for all their future orders. | Must |  |  |
+| FR-215 | A corrected pin location is saved for that customer and used for all their future orders. | Must |  | `PlaceCustomerLocationTest`, `CustomerControllerIT` (placing a customer's location by hand) |
 | FR-63 | Before a solve, the system flags to the dispatcher every address whose match is missing, partial or ambiguous, that lies outside the service area, or whose location is more than 300 m from the nearest road, a starting value. [Q-02] (geocoding provider) | Must |  |  |
 | FR-216 | An address flag does not stop the solve. | Must |  |  |
-| FR-217 | A pin the dispatcher corrected ([BR-13]: hand-corrected locations win) clears that address's flag. | Must |  |  |
-| FR-320 | The service area is the company's area within the OpenStreetMap road-data extract, or the whole extract until a company is known; an address outside it drops as *unreachable location* ([FR-66]: unreachable locations are dropped) unless its pin is fixed. | Must |  |  |
+| FR-217 | A pin the dispatcher corrected ([BR-13]: hand-corrected locations win) clears that address's flag. | Must |  | `PlaceCustomerLocationTest`, `CustomerControllerIT` (a placed location clears the flags) |
+| FR-320 | The service area is the company's area within the OpenStreetMap road-data extract, or the whole extract until a company is known; an address outside it drops as *unreachable location* ([FR-66]: unreachable locations are dropped) unless its pin is fixed. | Must |  | `PlaceCustomerLocationTest`, `BoundaryFileServiceAreasTest`, `ServiceAreaCheckServiceTest`, `CustomerControllerIT` (the service-area check) |
 | FR-64 | If the geocoding provider cannot be reached, a customer is still saved without coordinates and the lookup is retried every 15 minutes for 24 hours, then stays flagged for a hand-placed pin if [FR-419] (the fallback geocoder) finds nothing either. | Should |  |  |
 | FR-419 | When the geocoding provider finds no match, or is still unreachable after the retries of [FR-64] (geocoding retried while the provider is down), the system asks the fallback geocoder, hosted with the server ([NFR-209]: hosting in Israel), before it flags a miss ([ADR-173]: Esri geocodes in stored mode, Nominatim as the fallback; ADR pending: Nominatim's answers). | Should |  |  |
-| FR-218 | If the geocoding provider cannot be reached or finds no match, the dispatcher can place the customer's pin by hand. | Must |  |  |
+| FR-218 | If the geocoding provider cannot be reached or finds no match, the dispatcher can place the customer's pin by hand. | Must |  | `PlaceCustomerLocationTest`, `CustomerControllerIT` (placing a location geocoding found nothing for) |
 | FR-139 | While a dispatcher types a customer's or depot's address, the system suggests matching addresses, and the dispatcher picks one. [Q-02] (geocoding provider) | Could |  |  |
 | FR-219 | A typed address the dispatcher keeps without picking a suggestion is geocoded as [FR-12] (geocode every address) says. | Could |  |  |
 | FR-220 | Suggestions come through the server, from an address service hosted beside it or the company's own records. | Could |  |  |
@@ -651,7 +651,7 @@ Rules are grouped by subject.
 | BR-112 | **Queue limits.** A queued solve or re-optimization waits at most 5 minutes and then fails, and a request beyond 5 queued is refused. Priority: Must. |  | `RequestSolveTest`, `PlanControllerIT`, `SolveJobPersistenceIT` (the queue limit of 5), `DispatchFlowApplicationIT` (every connection's READ COMMITTED, which the lane's count needs) |
 | BR-34 | **One plan per date.** The company has at most one plan for a date, not counting cancelled ones. |  | `PlanPersistenceIT.GivenADatesPlan_WhenAnotherIsAddedPastTheRead_ThenPlanAlreadyExistsNamesTheFirst`, `OpenPlanTest`, `PlanControllerIT` |
 | BR-38 | **One change at a time.** A plan has at most one re-optimization running at a time; a second request is refused with its reason, and an open preview does not count. ([ADR-057]: concurrent changes to a plan) |  |  |
-| BR-76 | **No silent overwrite.** Two dispatchers cannot silently overwrite each other's changes to a plan: an out-of-date change is refused with its reason. |  | `RequestSolveTest`, `PlanControllerIT` (requesting a solve) |
+| BR-76 | **No silent overwrite.** Two dispatchers cannot silently overwrite each other's changes to a plan: an out-of-date change is refused with its reason. |  | `RequestSolveTest`, `PlanControllerIT` (requesting a solve); `PlaceCustomerLocationTest`, `CustomerControllerIT` (placing a customer's location) |
 | BR-47 | **Named actions only.** A published route changes only through an accepted re-optimization ([FR-255]: nothing changes until accepted), a hand-over ([FR-55]: hand a route to another driver), a cancelled order or date change ([FR-58]: cancel an order, [FR-315]: date change on a published plan), a cancelled plan ([FR-336]: cancel a published plan), a driver's start, finish or report ([FR-68]: start and finish a route, [FR-29]: report a stop's status, [BR-27]: late outcomes are still accepted), or an outcome recorded or corrected for a driver ([FR-73]: dispatcher records an outcome, [FR-333]: dispatcher corrects an outcome). Priority: Must. |  |  |
 | BR-77 | **Audited changes.** Each change to a published route is audited ([NFR-23]: audit records). Priority: Must. |  |  |
 | BR-78 | **No silent changes.** No background process changes a published route silently. Priority: Must. |  |  |
@@ -707,7 +707,7 @@ Rules are grouped by subject.
 
 | ID | Rule | Size | Enforced by |
 |---|---|---|---|
-| BR-13 | **Corrected locations win.** A location a dispatcher corrected by hand overrides any geocoding result for that customer. |  |  |
+| BR-13 | **Corrected locations win.** A location a dispatcher corrected by hand overrides any geocoding result for that customer. |  | `CustomerTest` (a hand-placed location ignores a later geocoding answer), `PlaceCustomerLocationTest` (placing one makes the location hand-placed) |
 | BR-104 | **Address change.** Changing a customer's address clears a hand-corrected pin and geocodes again, after warning the dispatcher. Priority: Must. |  |  |
 | BR-30 | **Cancelled orders.** A cancelled order is neither served nor dropped: [BR-07] (each order served once or dropped), [BR-22] (every order served or dropped before publishing), on-time figures and the baseline no longer count it. |  |  |
 | BR-92 | **No change after arrival.** An order cannot be changed or cancelled once its current stop is marked *arrived* or has an outcome. |  |  |
@@ -769,7 +769,7 @@ Rules are grouped by subject.
 | <a id="nfr-223"></a>NFR-223 | Emails that carry a link token have link and open tracking turned off. Priority: Must. |  |  |
 | <a id="nfr-224"></a>NFR-224 | Only setting the password, or confirming the email, spends a token; a newer link of a kind voids older ones of that kind, and an email or password change, a deactivation or ending a user's sessions voids every unspent link. Priority: Must. |  |  |
 | <a id="nfr-92"></a>NFR-92 | Every refusal of a refresh token looks the same. |  |  |
-| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records) |
+| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records); `PlaceCustomerLocationTest`, `CustomerControllerIT` (`placeCustomerLocation`'s records) |
 | <a id="nfr-229"></a>NFR-229 | AWS Systems Manager (SSM) records who opened each session on the VM and when (CloudTrail), and records no session stream, so the reads made inside a session are not audited. |  |  |
 | <a id="nfr-265"></a>NFR-265 | Every human account that can deploy or release the app, at AWS, GitHub, Expo, Apple, Google, Mend and the domain's registrar, requires a second sign-in factor. Priority: Must. |  |  |
 | <a id="nfr-93"></a>NFR-93 | An audit record holds when, the acting user and session when known, the app and its version as the client declares them, the operation, the records it names, its outcome and its trace id. |  | `AuditRecordTest`, `AuditLogServiceTest`, `AuditRecordsPersistenceIT`, `AggregateRecordsTest` and `CallRetryTest` (a race's record), `PlanControllerIT` (the client a call declares); the apps' side: `@dispatchflow/api-client`'s `client.test.ts` |

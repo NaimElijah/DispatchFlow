@@ -189,6 +189,11 @@ services:
       DISPATCHFLOW_SOLVE_LATENESSRATE: ${DISPATCHFLOW_SOLVE_LATENESSRATE:-5}
       DISPATCHFLOW_SOLVE_MOVEDSTOPCOST: ${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}
       DISPATCHFLOW_SOLVE_BREAKSRESERVED: ${DISPATCHFLOW_SOLVE_BREAKSRESERVED:-false}
+      # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
+      # The core's default reaches it only from src/backend/core, which the image isn't.
+      DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}
+    volumes:
+      - ../osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro
     ports:
       - 127.0.0.1:8080:8080
     depends_on:
