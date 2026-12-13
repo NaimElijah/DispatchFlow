@@ -145,8 +145,9 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - Branch names: `type/short-kebab-description`, for example `feat/order-csv-import`.
 - Conventional Commits: `type(scope): imperative subject`, under 72 characters (commitlint).
   The body explains why and references the issue or ADR.
-- A pull request is squash-merged, so its title is the commit: write it as a Conventional
-  Commit. Fill in the template, and link the issue with `Closes #N`.
+- A pull request is squash-merged, so its title is the commit, and GitHub adds ` (#N)` to it:
+  write it as a Conventional Commit of about 64 characters at most (`pr-title.yml`). Fill in the
+  template, and link the issue with `Closes #N`.
 - One logical change per commit. Never mix a refactor with a behaviour change, or formatting
   with logic.
 - Never commit a broken build: `just check` passes first. The one exception: the team skills that

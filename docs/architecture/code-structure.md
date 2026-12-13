@@ -33,7 +33,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 
 | Path | Holds |
 |---|---|
-| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.2, Maven |
+| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.3, Maven |
 | `src/backend/optimizer/` | The optimization service: Python 3.14, FastAPI, NumPy, uv |
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
@@ -45,13 +45,14 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut (`just data`), #168's clip and #209's service area: changing it means re-running `just data` and committing the new `israel_tiles_sha256`; `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
-| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/`, `research/usability/` and `architecture/generated/` |
+| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
 | `.github/` | The CI workflow, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
 | `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
 | `mise.toml`, `mise.lock` | Every toolchain's exact version, which `mise install` installs, and each download's checksum ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
 | `lefthook.yml` | The git hooks: a secret scan, and the format and lint of the staged files, before each commit; commitlint on its message |
+| `.lefthook/commit-msg/commitlint.sh` | The commit-msg job's script, which passes git's message file to `just commit-message-check` whole, a path with a space included ([ADR-183](../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md)) |
 | `.gitleaks.toml` | Gitleaks' rules, and each finding accepted as no secret, with its reason |
 | `LICENSE` | Proprietary, all rights reserved ([ADR-017](../ADRs/ADR-017-proprietary-licence.md)) |
 
@@ -81,8 +82,9 @@ build dependency that exists today.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares Planning's two operations,
-  `openPlan` and `requestSolve`, which `core` serves, and `contracts/optimization-api/v1` declares
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
+  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
+  `core` serves, and `contracts/optimization-api/v1` declares
   one: `GET /health/liveness`. `core` has no client for the optimization API yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
@@ -133,7 +135,10 @@ src/backend/core/
       adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
                                    which Planning's and Reporting's optimizer adapters wrap
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
-                                   TraceIds, which makes a fresh trace ID, HandlerOrder,
+                                   TraceIds, which makes a fresh trace ID, ValueFreeException,
+                                   which stands in for an exception on a log line, every type
+                                   and stack frame of its chain and no message (ADR-170,
+                                   ADR-187), HandlerOrder,
                                    FilterOrder, the core's own filters' order, and ClientApi, the
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
@@ -160,8 +165,8 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, the core's one controller of the
-                                   client API
+                                   PlanController in in/web/, one of the core's two
+                                   controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
                                    event
@@ -198,8 +203,6 @@ src/backend/core/
       UnexpectedErrorHandler.java  answers an unhandled exception with a 500 problem body
       ErrorEndpoint.java           the last resort: answers as a problem an error no handler
                                    answered, or that a servlet filter raised
-      ValueFreeException.java      stands in for an exception on a log line: every type and
-                                   stack frame of its chain, no message (ADR-170)
       WebCodes.java                the codes web answers of its own, 401 ACCESS_TOKEN_REFUSED
                                    among them
       ClientApiPaths.java          serves a class that implements a generated interface under
@@ -227,7 +230,8 @@ src/backend/core/
                                    the e2e profile
       package-info.java
   src/main/resources/
-    application.properties         Flyway off: the core never migrates
+    application.properties         Flyway off: the core never migrates; the solve worker on, and
+                                   the solve's four configured values (ADR-187)
     application-schema-draft.properties  the profile the schema-draft command runs under
     application-dev.properties     the dev profile: the seeded list's import and the loopback
                                    address; never Flyway, and no stand-in account (ADR-147)
@@ -257,16 +261,20 @@ src/backend/core/
                                    EventPublicationRegistryIT, the event registry beside JPA;
                                    adapter/in/schedule/ holds the registry job's tests
     architecture/                  the JPA mapping rules and the transaction rules (ArchUnit),
-                                   the error-code, event-name and refusal-test checks, each
-                                   enum column's CHECK against its enum (EnumChecksIT, with
-                                   MappedColumns and KnownCheck, ADR-180), the personal columns
-                                   against the data inventory (PersonalColumnsIT, with
-                                   DataInventory, ADR-181), and the helpers the rule tests share
-                                   (ADR-125):
+                                   the error-code, event-name and refusal-test checks, and the
+                                   helpers the rule tests share (ADR-125):
       application/                 the application rules, the application-refusal check, Spring
                                    Modulith's verify() and its lists' check (ModularityTest),
                                    and each module's one schema (ModuleSchemasIT)
       domain/                      the domain purity, shape and package rules
+      schema/                      the database's schema against the mapping: each value its
+                                   CHECKs, partial indexes and defaults name in an enum column
+                                   against the enum (EnumChecksIT, with KnownCheck and
+                                   CheckedValues, ADR-180, ADR-183), and the personal columns
+                                   against the data inventory (PersonalColumnsIT, with
+                                   DataInventory, ADR-181), both read through MappedColumns,
+                                   which MappedColumnsTest holds to refuse a column no
+                                   attribute maps
     archfixture/                   deliberately wrong classes that each rule must flag, one
                                    subpackage per rule under alpha/domain/ (split by kind above
                                    20 files), epsilon/ for the package rules, zeta/ for the
@@ -274,26 +282,36 @@ src/backend/core/
                                    and relationship/ under alpha/domain/ and
                                    adapter/out/persistence/ for the mapping rules (the
                                    stored-form rules add a reader in each layer that may or may
-                                   not hold one), and theta/ for the transaction rules
+                                   not hold one), theta/ for the transaction rules, and
+                                   mappedcolumns/, one entity for each kind of column
+                                   MappedColumns refuses, and a plain one
     access/                        that module's domain tests, in the package of the type each
                                    tests, and its adapter/out/persistence/ tests: a *PersistenceIT
                                    for each aggregate or record, and the converters' tests; and,
                                    its own beyond those, application/ holds its use cases' tests
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
-    fleet/                         the same as access/
-    orders/                        the same as access/
+    fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
+                                   register and roster a solve's tests read
+    orders/                        the same as access/, application/api/ FixedOrdersForDate, the
+                                   orders a solve's tests read, and the stand-ins' tests under
+                                   adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
-                                   PlanControllerIT, and application/port/out/ the in-memory fakes
-                                   that OpenPlanTest and RequestSolveTest use
+                                   PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   application/port/out/ the in-memory fakes that the use cases'
+                                   tests use and the tests' straight-line travel times, which
+                                   TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
+                                   a day to solve, beside SolveRequestAssemblerTest;
+                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
-                                   TraceIdsTest, a fresh trace ID is never all zeros
+                                   TraceIdsTest, a fresh trace ID is never all zeros; and
+                                   ValueFreeExceptionTest, no message survives the stand-in
     shared/adapter/out/            the clock's and the ID generator's tests, in clock/ and uuid/
     web/                           a test per class: the handlers, the error endpoint, the trace
                                    filter and the call wrapper through MockMvc; WebIT checks them
@@ -338,12 +356,14 @@ src/backend/core/
                                          rows (ADR-166)
   src/test/resources/
     application-test.properties    the test profile: the seeded list's import, the stand-in's
-                                   account, the loopback address, Flyway in the JVM and the
-                                   scheduled jobs off
+                                   account, the loopback address, Flyway in the JVM, and the
+                                   scheduled jobs and the solve worker off
     core-run.properties            `just core-run`'s stand-in account, below the environment
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
-                                   LedgerEntry, and V0_2, app's grants on them (migration
+                                   LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
+                                   status named in a CHECK, a partial index and an unmapped
+                                   copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
     import/                        table-a1.csv, the ARD's Table A.1 as a file, which
                                    OrderFileReaderTest reads (#141)
@@ -371,17 +391,24 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals` and Planning's `OpenPlan` and `RequestSolve`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
+`SolveRequestAssembler`'s daily request, and Orders' `PlaceCustomerLocation` and
+`ServiceAreaCheckService`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
-`RequestSolve`, each with its `Change`, and Access's `AccountsService` and `SeedAccounts`, with its
-`Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
+`SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, and
+`ServiceAreaCheckService`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
-its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]); every list but
-`AuditConfiguration`'s, `PlanningConfiguration`'s and `AccessConfiguration`'s is still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
+its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
+a built use case needs whole, which join it before their bodies are built: Fleet's
+`FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
+Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9);
+`MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
 can refuse, holds its transactional `Change`, and it carries no transaction itself; nor does a
@@ -394,16 +421,21 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 53 of them are still
-empty, 51 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 47 of them are still
+empty, 45 in the eight modules and 2 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
-`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, Access's: `in/job`'s
+`out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
+the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve path's
+stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
+`out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213).
+and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
+file reader (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
+`out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+boundary from a GeoJSON file at startup.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -488,15 +520,18 @@ src/backend/optimizer/
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)
     adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
-    adapters/outbound/solvers/     one package per solver, each declared, empty
-      ortools/                     the OR-Tools adapter
-      alns/                        the DispatchFlow solver
-      nearest_neighbour/           the baseline's solver, which the registry does not hold
+    adapters/outbound/solvers/     one package per solver
+      ortools/                     solver.py: the OR-Tools solver, routing within capacity only
+      alns/                        declared, empty: the DispatchFlow solver
+      nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
+                                   not hold
     adapters/outbound/clock/       declared, empty: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
     adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
                                    lines.py and uvicorn_call.py
+    adapters/outbound/solvers/ortools/
+                                   test_solver.py: capacity, rounding, arcs, routes, budgets
     test_dependency_boundary.py
 ```
 
@@ -508,7 +543,8 @@ Accepted).
 puts the solvers under `adapters/outbound/solvers/`, and [ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) declares them there.
 `nearest_neighbour` is the baseline's solver, which the registry does not hold
 ([ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
-P16). No solver implements the port yet.
+P16). The OR-Tools solver implements the port, routing within capacity only; the other two are
+declared, empty.
 
 ```mermaid
 flowchart TD
@@ -634,7 +670,7 @@ patterns they can't carry, over the types generated into its git-ignored `src/ge
 `api-client` generates its types before lint and test. The other one, `map-style`, is a
 placeholder: a folder is not a package until the ticket that first puts code in it adds its
 `package.json` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md),
-[ADR-130][ADR-130]). `contracts/client-api/v1` declares two operations: `core` generates its
+[ADR-130][ADR-130]). `contracts/client-api/v1` declares three operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
@@ -692,7 +728,7 @@ Four sets of rules are checked automatically today:
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,
   Starlette, Uvicorn, Pydantic, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing` or
-  `subprocess`; the layers
+  `subprocess`; only the OR-Tools solver adapter imports OR-Tools; the layers
   point one way; and the product never imports PyVRP. In the
   domain, ruff's `TID251` also bans `numpy.random`, `datetime64`, `timedelta64`, `numpy.load`,
   `fromfile`, `loadtxt` and `importlib.import_module`, and `PTH123`, `T20`, `S102` and `S307` ban

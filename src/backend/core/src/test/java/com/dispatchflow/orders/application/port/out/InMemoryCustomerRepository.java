@@ -7,22 +7,48 @@ import com.dispatchflow.orders.domain.CustomerMatch;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Customers kept in memory for application tests. A test seeds the candidates an address matches
- * with {@link #withCandidatesAt}; {@link #candidatesAt} answers them, empty for an address with
- * none. {@link #add} keeps a new customer and publishes its events through {@code AsSaved.asSaved}.
+ * Customers &amp; Orders' customers, in memory, for application tests. It keeps the instances it is
+ * given, and does to them what the JPA adapter's writes do: {@link #save} refuses a customer whose
+ * version moved since it was loaded, as {@code VersionedSave} does. Both writes publish the
+ * customer's events through {@code SaveEvents.publish} and move its version, by {@link
+ * com.dispatchflow.shared.AsSaved#asSaved}.
+ *
+ * <p>A test seeds the candidates an address matches with {@link #withCandidatesAt}; {@link
+ * #candidatesAt} answers them, empty for an address with none.
  */
 public final class InMemoryCustomerRepository implements CustomerRepository {
 
+    private static final String KIND = "Customer";
+
+    private final Map<CustomerId, Customer> customers = new LinkedHashMap<>();
+    private final Map<CustomerId, Version> storedVersions = new HashMap<>();
     private final Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidates = new HashMap<>();
-    private final List<Customer> added = new ArrayList<>();
+
+    /**
+     * Keeps a customer a test built and saved, such as one of {@code CustomerBuilder}'s, at the
+     * version it was saved at.
+     *
+     * @param saved the customer, saved at least once
+     * @return this repository
+     * @throws IllegalArgumentException when the customer was never saved
+     */
+    public InMemoryCustomerRepository holding(Customer saved) {
+        Version version = saved.savedVersion()
+                .orElseThrow(() -> new IllegalArgumentException("a customer held must have been saved"));
+        customers.put(saved.id(), saved);
+        storedVersions.put(saved.id(), version);
+        return this;
+    }
 
     /**
      * Seeds the active customers an address matches.
@@ -37,43 +63,47 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
     }
 
     /**
-     * Every customer added.
+     * The version a customer was last stored at.
      *
-     * @return the customers, in the order they were added
+     * @param id the customer's ID
+     * @return its stored version, or empty when none is kept under the ID
      */
-    public List<Customer> added() {
-        return List.copyOf(added);
+    public Optional<Version> storedVersionOf(CustomerId id) {
+        return Optional.ofNullable(storedVersions.get(id));
+    }
+
+    @Override
+    public Optional<Customer> get(CustomerId id) {
+        return Optional.ofNullable(customers.get(id));
+    }
+
+    @Override
+    public void add(Customer customer) {
+        if (customer.savedVersion().isPresent()) {
+            throw new IllegalArgumentException("add takes a customer never saved");
+        }
+        asSaved(customer);
+        customers.put(customer.id(), customer);
+        storedVersions.put(customer.id(), customer.version());
+    }
+
+    @Override
+    public void save(Customer customer) {
+        Version stored = storedVersions.get(customer.id());
+        if (stored == null) {
+            throw new IllegalStateException("save takes a customer that was added or held");
+        }
+        if (!customer.version().equals(stored)) {
+            throw new StaleVersion(KIND, customer.id().value());
+        }
+        asSaved(customer);
+        customers.put(customer.id(), customer);
+        storedVersions.put(customer.id(), customer.version());
     }
 
     @Override
     public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
         return candidates.getOrDefault(address, List.of());
-    }
-
-    @Override
-    public void add(Customer customer) {
-        asSaved(customer);
-        added.add(customer);
-    }
-
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
-    @Override
-    public Optional<Customer> get(CustomerId id) {
-        throw new UnsupportedOperationException("the in-memory customers don't load a customer by ID");
-    }
-
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
-    @Override
-    public void save(Customer customer) {
-        throw new UnsupportedOperationException("the in-memory customers don't save a changed customer");
     }
 
     /**
@@ -83,7 +113,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
      */
     @Override
     public Optional<DeliveryDate> lastDeliveryDateOf(CustomerId customer) {
-        throw new UnsupportedOperationException("the in-memory customers don't track delivery dates");
+        throw new UnsupportedOperationException("the in-memory customers hold no orders");
     }
 
     /**

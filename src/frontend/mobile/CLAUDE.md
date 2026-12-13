@@ -54,14 +54,15 @@ Expo SDK 58, React Native 0.88, React 19, TypeScript 6.0, npm.
 
 ## Commands
 
-Run `just` recipes from the repository root, and `npm` or `npx` from this folder.
+Run `just` recipes from the repository root, and `npm` or `npx` from this folder through
+`mise exec --`, so the pinned Node runs.
 
-| Command                 | What it does                                             |
-| ----------------------- | -------------------------------------------------------- |
-| `just mobile-check`     | ESLint, Prettier check, `tsc --noEmit`, Jest, web export |
-| `just mobile-format`    | Prettier                                                 |
-| `just mobile-run`       | Expo dev server for phones and the browser               |
-| `npx jest App.test.tsx` | One test file                                            |
+| Command                              | What it does                                             |
+| ------------------------------------ | -------------------------------------------------------- |
+| `just mobile-check`                  | ESLint, Prettier check, `tsc --noEmit`, Jest, web export |
+| `just mobile-format`                 | Prettier                                                 |
+| `just mobile-run`                    | Expo dev server for phones and the browser               |
+| `mise exec -- npx jest App.test.tsx` | One test file                                            |
 
 [ADR-026]: ../../../docs/ADRs/ADR-026-server-sent-events-and-push-for-live-updates.md
 [ADR-035]: ../../../docs/ADRs/ADR-035-both-apps-serve-every-role.md

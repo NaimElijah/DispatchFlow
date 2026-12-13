@@ -1,6 +1,6 @@
 # ADR-181: Each personal column is marked, and the data inventory lists it
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-183
 - **Date:** 2026-12-09
 
 ## Context

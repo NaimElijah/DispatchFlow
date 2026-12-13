@@ -14,11 +14,12 @@ useDefault = true
 
 # The core's persistence tests name the UUIDs they write by a 64-bit prefix, a hex long such as
 # 0x0190a5e2_6375_7374L, which spells the test's subject in ASCII. The generic API key rule reads
-# KEY_PREFIX's value as a key.
+# KEY_PREFIX's value as a key. Gitleaks names a file `b/<path>` when it reads a merge's resolved
+# conflict (`just secrets`, ADR-183), so the path may start with that.
 [[allowlists]]
 description = "A test's UUID prefix, a hex long named KEY_PREFIX in the core's tests"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^src/backend/core/src/test/java/.+\.java$''']
+paths = ['''^(?:b/)?src/backend/core/src/test/java/.+\.java$''']
 regexTarget = "line"
 regexes = ['''^\s*private static final long KEY_PREFIX = 0x[0-9a-fA-F_]+L;$''']

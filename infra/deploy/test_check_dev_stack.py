@@ -79,6 +79,60 @@ def services(**by_name: dict[str, Any]) -> check.Configuration:
     return {"services": by_name}
 
 
+def core_environment(**variables: str) -> check.Configuration:
+    """A stack whose core takes the given environment, as the file writes it."""
+    return services(core={"environment": variables})
+
+
+CORE_SOLVE_PROPERTIES = (
+    "# The solve's configured values.\n"
+    "dispatchflow.solve.door-window-rate=5\n"
+    "dispatchflow.solve.moved-stop-cost=5m\n"
+)
+
+
+def test_given_the_properties_defaults_when_the_core_is_checked_then_none_is_named() -> None:
+    """A default with no property, the stand-in's account, and a fixed value are left alone."""
+    assert (
+        check.core_default_problems(
+            core_environment(
+                DISPATCHFLOW_SOLVE_DOORWINDOWRATE="${DISPATCHFLOW_SOLVE_DOORWINDOWRATE:-5}",
+                DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}",
+                DISPATCHFLOW_STANDIN_ACCOUNT="${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}",
+                SPRING_DATASOURCE_USERNAME="app",
+            ),
+            CORE_SOLVE_PROPERTIES,
+        )
+        == []
+    )
+
+
+def test_given_a_default_apart_from_the_properties_when_the_core_is_checked_then_it_is_named() -> (
+    None
+):
+    assert check.core_default_problems(
+        core_environment(
+            DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-8m}"
+        ),
+        CORE_SOLVE_PROPERTIES,
+    ) == [
+        "core's DISPATCHFLOW_SOLVE_MOVEDSTOPCOST defaults to 8m but application.properties sets "
+        "dispatchflow.solve.moved-stop-cost=5m: change both together"
+    ]
+
+
+def test_given_a_solve_variable_no_property_binds_when_the_core_is_checked_then_it_is_named() -> (
+    None
+):
+    """Spelled with the dashes as underscores, it binds door.window.rate, which nothing reads."""
+    assert check.core_default_problems(
+        core_environment(
+            DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE="${DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE:-5}"
+        ),
+        CORE_SOLVE_PROPERTIES,
+    ) == ["core's DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE binds no property of application.properties"]
+
+
 def postgres_stack(**settings: Any) -> check.Configuration:
     """A stack whose postgres runs the tests' tag and command, with the given settings."""
     return services(postgres={"image": "postgres:18.7", "command": STACK_COMMAND, **settings})
@@ -1769,7 +1823,10 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
             migrate={},
             core={
                 "env_file": [{"path": ".env"}],
-                "environment": ["DISPATCHFLOW_NEW_TOKEN"],
+                "environment": [
+                    "DISPATCHFLOW_NEW_TOKEN",
+                    "DISPATCHFLOW_SOLVE_LATENESSRATE=${DISPATCHFLOW_SOLVE_LATENESSRATE:-8}",
+                ],
                 "privileged": "${CORE_PRIVILEGED:-false}",
             },
             osrm={"profiles": ["osrm"], "user": "${OSRM_USER:-10001}", **HARDENED},
@@ -1792,6 +1849,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         optimizer_dockerfile_text=OPTIMIZER_ON_UV_0_12_7.replace("uv:0.12.7", "uv:0.12.8"),
         justfile_text=JUSTFILE_ON_CADDY,
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
+        core_properties_text="dispatchflow.solve.lateness-rate=5\n",
     )
 
     problems = " | ".join(
@@ -1812,6 +1870,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         ".env.example does not list DISPATCHFLOW_NEW_TOKEN",
         "DISPATCHFLOW_NEW_TOKEN is read with no default",
         "the stack runs postgres:18.6 but the tests postgres:18.7",
+        "core's DISPATCHFLOW_SOLVE_LATENESSRATE defaults to 8 but application.properties sets",
         "Dockerfile.dev's Node major differs",
         "packageManager names another pnpm",
         "copies another uv than mise.toml's",

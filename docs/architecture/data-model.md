@@ -18,7 +18,8 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9), and `V14` later adds one more to `orders`:
+([ADR-127][ADR-127], decision 9), `V14` later adds one more to `orders`, and `V15` changes
+`planning`'s solve job:
 
 | Version | File | Module |
 |---|---|---|
@@ -35,8 +36,9 @@ named after its package. Each module then adds its tables in one migration of it
 | `V12` | `V12__audit_purge.sql` | `audit`: the purge function and its cutoff |
 | `V13` | `V13__event_publication.sql` | `events`: the schema and Spring Modulith's event publication table |
 | `V14` | `V14__import_rejected_rows.sql` | `orders`: a confirmed import's rejected rows |
+| `V15` | `V15__solve_job_objective_and_stats.sql` | `planning`: a solve job's objective and stats, one unfinished daily job per plan, and a duplicate index dropped |
 
-Every number from `V1` to `V14` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V15` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -98,8 +100,10 @@ Every table is one of four kinds, and its kind decides its key.
   (`plan_drop_reason_known`). Some drop a word the table and column share (`baseline_outcome_known`,
   `route_lock_known`), though `delivery_outcome_outcome_known` keeps it, and a CHECK on two columns
   is named for both (`plan_redo_locks_known`). `EnumChecksIT` holds each `_known` CHECK to the
-  constants of the enum its column stores, and each column that stores an enum to having one
-  ([ADR-180][ADR-180]).
+  constants of the enum its column stores, each column that stores an enum to having one, and every
+  other CHECK, partial index and default to naming only those constants, as
+  `plan_drop_pin_has_one_target` names `'PIN_NOT_HONOURED'` ([ADR-180][ADR-180],
+  [ADR-183][ADR-183]).
 - **A state with data** is a `state` or `kind` column beside nullable columns, and a `CHECK` per
   state says which columns each state fills (for example `user_account_state_times`). The migration
   is the second line of defence: the `@PostLoad` check on the root is the first.
@@ -133,7 +137,10 @@ Every table is one of four kinds, and its kind decides its key.
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
-  `FOR UPDATE SKIP LOCKED`. Each reads after its lock, which sees the rows committed while it
+  `FOR UPDATE SKIP LOCKED` and no lane lock: the lane's lock guards its count of queued jobs and
+  which plans hold one, and a claim only moves a job from queued to started on the same plan, so a
+  request that races it reads the lane no emptier than it is ([ADR-187][ADR-187]). Each reads
+  after its lock, which sees the rows committed while it
   waited only under READ COMMITTED, so every connection pins that level in its login options,
   which no role's or database's setting overrides. A read-only transaction, which takes no row or
   advisory lock, may ask for REPEATABLE READ instead, and a view's does; Spring, or Hikari where
@@ -178,8 +185,8 @@ Every table is one of four kinds, and its kind decides its key.
 - **State no entity maps.** `reporting.baseline.outcome` is a column its default writes and the key
   `baseline_settles_its_plan` reads, and `messaging.counted_answer` is a table only native SQL
   writes and reads ([ADR-128][ADR-128], decision 2). Neither holds personal data.
-  `PersonalColumnsIT` fails on a column of a module schema that no entity maps and this list
-  doesn't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
+  `PersonalColumnsIT` fails on a column of a module schema that no entity maps and these choices
+  don't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
   `ddl-auto=validate` and `just core-schema-draft` don't see them or the two dates above, so a
   migration drafted from the mapping must keep them.
 
@@ -587,7 +594,7 @@ erDiagram
   reference are null, which `customer_order_anonymized_holds_nothing` enforces, as the load check
   does.
 
-### `planning` (V8)
+### `planning` (V8, V15)
 
 The aggregates `SolveJob`, `ReoptimizationProposal`, `PlanningSettings` and `Plan`, and a plan's
 revisions ([§4.4](domain_layer/domain_layer_design.md#44-planning)). Jobs, proposals, settings,
@@ -624,9 +631,11 @@ erDiagram
     plan_revision ||--o{ plan_revision_stop : "holds"
     solve_job {
         uuid id PK
-        uuid plan_id "no foreign key"
+        uuid plan_id "no foreign key; one unfinished daily job each"
         text lane
         text phase
+        bigint objective_travel "one of seven terms"
+        text solver_version "one of four stats"
     }
     plan {
         uuid id PK
@@ -654,7 +663,7 @@ erDiagram
 
 | Table | Holds | Key |
 |---|---|---|
-| `solve_job` | A call to the optimizer: plan, lane (`DAILY` or `REOPTIMIZATION`), solver, solve limit, seed, basis revision, phase with the times each phase keeps, a failed job's reason | `id`, the `JobId` |
+| `solve_job` | A call to the optimizer: plan, lane (`DAILY` or `REOPTIMIZATION`), solver, solve limit, seed, basis revision, phase with the times each phase keeps, a failed job's reason, a succeeded daily job's seven objective terms, and the search's stats: the solver's version, the budget reached and the search time | `id`, the `JobId` |
 | `solve_job_violation`, `solve_job_route`, `solve_job_stop`, `solve_job_drop`, `solve_job_excluded_vehicle` | A job's failure violations, and a succeeded daily job's routes, stops, drops and excluded vehicles. Value rows | A deferred unique on `(solve_job_id, position)`. A stop's is also unique on `(solve_job_id, route_position, stop_position)` |
 | `reoptimization_proposal` | A re-optimization's result waiting for a dispatcher: plan, job, basis, the seven objective terms, state and who declined it | `id`, the `ProposalId` |
 | `reoptimization_proposal_route`, `_stop`, `_drop`, `_excluded_vehicle`, `_withdrawal`, `_late_stop`, `_vehicle_without_position`, `_driver_change`, `_changed_order`, `_goods_hand_over` | A proposal's routes, stops, drops, excluded vehicles, withdrawals, late stops, vehicles without a position, driver changes, and each change's orders and goods handed over. Value rows | A deferred unique on `(proposal_id, position)`. A stop's is also unique on `(proposal_id, route_position, stop_position)` |
@@ -676,12 +685,26 @@ erDiagram
   with the `REOPTIMIZATION` lane only. A failed job's violations are present exactly for a rejection
   or an unhonoured lock, which the job's load check enforces, because a `CHECK` cannot read the job's
   row.
+- **A job's objective and stats** (NFR-11, [ADR-187][ADR-187]). The seven `objective_*` columns are
+  all or none (`solve_job_objective_whole`), and so are the stats, `solver_version`,
+  `reached_counted`, `reached_count` and `search_time` (`solve_job_stats_whole`).
+  `solve_job_reached_counted_known` lists `ITERATIONS` and `SOLUTIONS`, and the count and the search
+  time are not negative; the terms may be any whole number, as a proposal's are. Which phase holds
+  them is checked here and by the job's load check: only a succeeded daily job has an objective
+  (`solve_job_objective_only_when_daily_succeeded`), it has stats
+  (`solve_job_succeeded_daily_has_stats`), and no job has stats before it ends
+  (`solve_job_stats_only_once_ended`); a failed job has them when the optimizer answered. So a
+  re-optimization's stats need no migration.
 - **One re-optimization per plan.** `solve_job_one_reoptimization_per_plan` is a partial unique
   index on `plan_id`, where the lane is `REOPTIMIZATION` and the phase is `QUEUED`, `BUILDING_MATRIX`
   or `RUNNING` (BR-38). The lane's advisory lock comes first, so the index is the backstop: the
   adapter answers its violation, by name, with `ReoptimizationAlreadyRunning`, and lets any other
   violation through. `solve_job_unfinished` serves the worker's claim, the lane's queue and the
   watchdog.
+- **One daily job per plan.** `solve_job_one_daily_per_plan` is the same partial unique index for
+  the `DAILY` lane. The plan's status already keeps a plan to one unfinished daily job, and the
+  lane's lock orders the requests, so the adapter lets its violation through as the bug it would
+  be.
 - **A proposal's state.** `reoptimization_proposal_declined_by_whom` and
   `reoptimization_proposal_declined_when`: a `DECLINED` proposal has `declined_by` and
   `declined_at`, and a `READY` one has neither.
@@ -730,8 +753,10 @@ erDiagram
 - **Settings.** `planning_settings_enabled_cost_has_duration`: `fixed_vehicle_cost_per_vehicle` is
   set exactly when `fixed_vehicle_cost` is `ON`. The morning and evening peaks are a start, an end
   and a factor each, beside an off-peak factor.
-- **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job, `planned_stop_by_plan`
-  the plan's load, and `route_not_yet_checked` the re-check job (FR-395).
+- **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job,
+  `planned_stop_order_once`'s index, which leads with `plan_id`, the plan's load of its stops, and
+  `route_not_yet_checked` the re-check job (FR-395). `V15` dropped `planned_stop_by_plan`, which
+  only duplicated it.
 - **Not built yet.** `SolveJobRepository`'s two blanking methods throw `UnsupportedOperationException`
   until M13, because nothing stores a job's input yet. `unfinishedOn` reads a job's date through its
   plan, in the plan table, since a job keeps no date of its own.
@@ -867,3 +892,5 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md
 [ADR-180]: ../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
+[ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
+[ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md

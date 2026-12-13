@@ -5,18 +5,20 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * A re-optimization's objective, term by term, for the preview's change in totals (BR-09, BR-56,
- * FR-103). The objective counts seconds, never money (DL §3.3). It mirrors the Python {@code
- * objective.Cost} one term to one, in the same order (ADR-113).
+ * A solve's objective, term by term: a re-optimization's, for the preview's change in totals (BR-09,
+ * BR-56, FR-103), and a daily solve's, which its job keeps (NFR-11). The objective counts seconds,
+ * never money (DL §3.3). It mirrors the Python {@code objective.Cost} one term to one, in the same
+ * order (ADR-113).
  *
  * <p>{@code orphanedStops} and {@code movedStops} together are the route-stability cost: the
  * moved-stop cost times the stops that leave their vehicle, dropped stops included, with no stop
  * counted in both (FR-256, BR-115). The preview's stability figure is their sum, {@link
  * #routeStability()} (FR-103).
  *
- * <p>A proposal stores it in seven of its own columns, through this canonical constructor: it only
- * checks that every term is present, which the table's {@code NOT NULL} columns keep, so it needs no
- * instantiator of its own (ADR-126).
+ * <p>A proposal stores it in seven of its own columns, and so does a succeeded daily job, through
+ * this canonical constructor: it only checks that every term is present, which the proposal's {@code
+ * NOT NULL} columns and the job's load check keep, so it needs no instantiator of its own (ADR-126,
+ * ADR-187).
  *
  * @param travel the unbuffered travel time of every leg (FR-402)
  * @param drops the drop penalties, without the moved-stop cost (BR-54, BR-126)
