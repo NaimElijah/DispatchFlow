@@ -37,6 +37,12 @@ describe('BaseMap', () => {
     expect(drawnMaps.at(-1)?.attributionControl).toBe(false)
   })
 
+  test('GivenANarrowMapThatIsDragged_WhenRendered_ThenTheCreditsStayOpen', () => {
+    renderComponent(<BaseMap />)
+
+    expect(screen.getByText('Powered by Esri')).toBeDefined()
+  })
+
   test('GivenChildren_WhenRendered_ThenTheyRenderInsideTheMap', () => {
     renderComponent(
       <BaseMap>

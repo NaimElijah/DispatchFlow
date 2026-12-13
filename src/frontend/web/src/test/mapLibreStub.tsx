@@ -27,8 +27,15 @@ export function NavigationControl() {
   return null
 }
 
-/** Stands in for `AttributionControl`: its custom credits, as text. */
-export function AttributionControl({ customAttribution }: AttributionControlProps) {
+/**
+ * Stands in for `AttributionControl`: its custom credits, as text, only when kept open. MapLibre
+ * collapses them behind a button on a map 640 px wide or less, at the first drag, unless `compact`
+ * is `false`, and jsdom has no width to tell.
+ */
+export function AttributionControl({ customAttribution, compact }: AttributionControlProps) {
+  if (compact !== false) {
+    return null
+  }
   const credits = typeof customAttribution === 'string' ? [customAttribution] : customAttribution
   return <div>{credits?.join(' | ')}</div>
 }
