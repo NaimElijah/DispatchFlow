@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildMapStyle } from '@dispatchflow/map-style'
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AttributionControl, Map as MapLibreMap, NavigationControl } from 'react-map-gl/maplibre'
 import { useLanguage } from '../useLanguage.ts'
@@ -19,12 +19,25 @@ const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 1
  * The map fills its parent, which gives it its size. A language change draws a new map, since
  * MapLibre takes its button labels only when created; only the Settings page changes the language.
  *
+ * Each map loads MapLibre once, when mounted, since react-map-gl reads `mapLib` only then. When
+ * that load fails, the map throws it while rendering, so the page's error boundary shows it, and
+ * its Try again mounts a new map that loads MapLibre afresh. MapLibre's own `error` events stay
+ * out of it: a missing tile is one.
+ *
  * @param children the layers, sources and markers a caller draws on the map. Draw many points as a
  *   GeoJSON layer, never as one marker each, to hold 30 frames a second (NFR-109).
  */
 export function BaseMap({ children }: { children?: ReactNode }) {
   const language = useLanguage()
   const { t } = useTranslation('common')
+  const [mapLibre] = useState(loadMapLibre)
+  // Wrapped, since a rejection's reason may be anything, undefined included.
+  const [failure, setFailure] = useState<{ error: unknown }>()
+  useEffect(() => {
+    mapLibre.catch((error: unknown) => {
+      setFailure({ error })
+    })
+  }, [mapLibre])
   const style = useMemo(
     () => buildMapStyle({ language, ...mapUrlsOn(window.location.origin) }),
     [language],
@@ -40,10 +53,13 @@ export function BaseMap({ children }: { children?: ReactNode }) {
     [t],
   )
 
+  if (failure) {
+    throw failure.error
+  }
   return (
     <MapLibreMap
       key={language}
-      mapLib={loadMapLibre()}
+      mapLib={mapLibre}
       mapStyle={style}
       initialViewState={CENTRAL_BEER_SHEVA_VIEW}
       locale={locale}

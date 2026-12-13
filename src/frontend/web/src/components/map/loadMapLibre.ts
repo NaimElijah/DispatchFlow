@@ -13,19 +13,19 @@ let loading: Promise<MapLibreModule> | undefined
  * MapLibre loads only when a page first shows a map.
  *
  * @returns the same promise on every call while it hasn't failed
- * @throws (the promise rejects) when the module can't be fetched; the next call tries again
+ * @throws (the promise rejects) when the module can't be fetched or set up; the next call tries
+ *   again, so a map mounted after the failure loads it afresh
  */
 export function loadMapLibre(): Promise<MapLibreModule> {
-  loading ??= import('maplibre-gl').then(
-    (maplibre) => {
+  loading ??= import('maplibre-gl')
+    .then((maplibre) => {
       maplibre.addProtocol('pmtiles', new Protocol().tile)
       maplibre.setWorkerUrl(workerUrl)
       return maplibre
-    },
-    (error: unknown) => {
+    })
+    .catch((error: unknown) => {
       loading = undefined
       throw error
-    },
-  )
+    })
   return loading
 }
