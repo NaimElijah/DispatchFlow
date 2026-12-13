@@ -36,3 +36,10 @@ test('GivenAPlanningUrlWithAnImpossibleDate_WhenOpened_ThenTheNotFoundPageShows'
     unmount()
   }
 })
+
+test('GivenAPlan_WhenOpened_ThenItsMapShowsBelowTheHeading', async () => {
+  renderApp({ path: '/plans/2026-12-03' })
+
+  expect(await screen.findByRole('region', { name: 'Map' })).toBeDefined()
+  expect(screen.getByText('Powered by Esri')).toBeDefined()
+})
