@@ -36,22 +36,32 @@ The forces:
 
 ## Decision
 
+Decided on 2026-12-13.
+
 - **The web map loads no right-to-left plugin.** MapLibre's built-in implementation draws Hebrew
   labels. `@mapbox/mapbox-gl-rtl-text` is not adopted, and `setRTLTextPlugin` is not called.
-- This amends [ADR-084]'s *Hebrew on the web* point, [ADR-089]'s *Maps* point, which keeps its
-  Hebrew (`name:he`) labels and self-hosted fonts, and [TS §9]'s *Hebrew labels on the web* row.
-  The rest of both stands, [ADR-084]'s phone-app point on native label rendering included.
+- **Nor does the phone app's web build** ([NFR-220]), which draws with the same `maplibre-gl`
+  ([ADR-084]).
+- **The map's labels follow the screen's language:** OpenStreetMap's `name:he` in Hebrew and
+  `name:en` in English, as `@protomaps/basemaps` picks them for its `lang`.
+- This amends [ADR-084]'s *Hebrew on the web* point and its *Tiles* point, [ADR-089]'s *Maps*
+  point, and [TS §9]'s *Tiles* and *Hebrew labels on the web* rows, which said the labels are
+  Hebrew (`name:he`) and drawn through the plugin. The rest of both stands: the self-hosted fonts,
+  and [ADR-084]'s phone-app point on native label rendering.
 
 ## Consequences
 
 - **Easy:** one dependency fewer, nothing to serve or keep in step with MapLibre, and no plugin
   that could load from another host.
 - **Easy:** labels draw at once, with no wait for a plugin to load on the first Hebrew tile.
-- **Hard:** whether Hebrew is drawn right depends on MapLibre's own code. A regression there shows
-  only in a browser, since jsdom draws nothing; #187's browser test and a look at the map in
-  Hebrew before each release catch it.
+- **Hard:** whether Hebrew is drawn right depends on MapLibre's own code, and no test checks how
+  Hebrew labels are drawn: jsdom draws nothing, and #187's browser test serves no fonts or sprite
+  and checks the policy and the origin, not the labels. The check is by eye: after each MapLibre
+  upgrade, open `/plans/<date>` in Hebrew and read the labels, a street name with a number in it
+  among them.
 - **Risk:** MapLibre's built-in implementation is young. A label it draws wrongly would need a
-  MapLibre upgrade, or the plugin's 0.x script set through the deprecated call while it lasts.
+  MapLibre upgrade, or re-adding `@mapbox/mapbox-gl-rtl-text` at 0.4.0, the last version that
+  ships the script, set through the deprecated call while it lasts.
 
 ## Alternatives considered
 
