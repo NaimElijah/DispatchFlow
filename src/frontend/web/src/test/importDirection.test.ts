@@ -70,6 +70,49 @@ test.each([
   LINT_TIMEOUT,
 )
 
+/** Lints code as if it sat in the given file, and says whether the import rule refused it. */
+async function isCodeRefused(filePath: string, code: string): Promise<boolean> {
+  const messages = await lintAs(code, filePath)
+  return messages.some((message) => message.ruleId === 'no-restricted-imports')
+}
+
+// Only BaseMap sets up MapLibre's tiles protocol and worker and shows the credits (NFR-18,
+// NFR-289), so a map drawn anywhere else would draw no tiles and no credits.
+test.each([
+  ['src/features/planning/PlanPage.tsx', "import { Map } from 'react-map-gl/maplibre'\n"],
+  ['src/features/planning/PlanPage.tsx', "import Map from 'react-map-gl/maplibre'\n"],
+  ['src/features/planning/PlanPage.tsx', "import * as maps from 'react-map-gl/maplibre'\n"],
+  ['src/components/RouteMap.tsx', "import { Map as RouteMap } from 'react-map-gl/maplibre'\n"],
+  ['src/routes/AppLayout.tsx', "import { Map } from '@vis.gl/react-maplibre'\n"],
+  ['src/lib/mapThing.ts', "import maplibre from 'maplibre-gl'\n"],
+  ['src/features/planning/PlanPage.tsx', "import 'maplibre-gl/dist/maplibre-gl.css'\n"],
+  ['src/App.tsx', "import { addProtocol } from 'maplibre-gl'\n"],
+  ['src/test/mapThing.tsx', "import { Map } from 'react-map-gl/maplibre'\n"],
+])(
+  'GivenAFileAt_%s_WhenItDrawsAMapWithout_BaseMap_%s_ThenLintRefusesIt',
+  async (filePath, code) => {
+    expect(await isCodeRefused(filePath, code)).toBe(true)
+  },
+  LINT_TIMEOUT,
+)
+
+test.each([
+  [
+    'src/features/planning/PlanPage.tsx',
+    "import { Layer, Source, useMap } from 'react-map-gl/maplibre'\n",
+  ],
+  ['src/features/planning/PlanPage.tsx', "import type { LngLat } from 'maplibre-gl'\n"],
+  ['src/components/map/BaseMap.tsx', "import { Map } from 'react-map-gl/maplibre'\n"],
+  ['src/components/map/loadMapLibre.ts', "import maplibre from 'maplibre-gl'\n"],
+  ['src/components/map/BaseMap.test.tsx', "import * as maplibre from 'maplibre-gl'\n"],
+])(
+  'GivenAFileAt_%s_WhenItImports_%s_ThenLintAllowsTheMapImport',
+  async (filePath, code) => {
+    expect(await isCodeRefused(filePath, code)).toBe(false)
+  },
+  LINT_TIMEOUT,
+)
+
 // Zod's setting that keeps it from compiling code is set where @dispatchflow/schemas takes Zod, so
 // the app takes `z` from that package; its types alone may still come from Zod (ADR-154).
 test(

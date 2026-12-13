@@ -38,7 +38,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
-| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas` and `api-client` are workspace packages, and one placeholder folder, `map-style`, has no `package.json` yet |
+| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
 | `src/research/` | Benchmarks, simulation and the order generator: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
@@ -618,7 +618,8 @@ src/frontend/web/
     components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
-                         map/, the map's (#174, empty until then)
+                         map/, BaseMap, the map every screen draws on, and loadMapLibre, which
+                         loads MapLibre once and sets up its tiles protocol and worker
     lib/                 the code no layer owns: the language setting, the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
                          answer reader of every call (coreCalls.ts), the one client of the core
@@ -626,13 +627,15 @@ src/frontend/web/
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check, the tests of the lint rules and the linter they share (lintAs.ts),
-                         and the example form
+                         the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
+                         as every test sees them, with drawnMaps.ts, the props of each map drawn
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
 a feature parents its routes on the shell's `shellRoute`, the shell imports no feature, no feature
 imports another, nothing below `src/` imports the modules that assemble the app, and only tests
-import `src/test/`. `eslint.config.js` refuses each static import that breaks these, and
+import `src/test/`. Only `components/map/` imports react-map-gl's `Map` or MapLibre itself, so every
+map goes through `BaseMap`. `eslint.config.js` refuses each static import that breaks these, and
 `src/test/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
@@ -659,21 +662,20 @@ and the zod entry in
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).
 
-The two apps share no code. `src/frontend/packages/` holds seven folders. Six are workspace
-packages that only the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
+The two apps share no code. `src/frontend/packages/` holds seven workspace packages, which only
+the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
 ESLint 10 flat configs), `tsconfig` (`@dispatchflow/tsconfig`, the `base`, `app` and `node`
 presets), `i18n` (`@dispatchflow/i18n`, the English and Hebrew strings as TypeScript, one
 namespace per area in `src/en/` and `src/he/`, with `common` for the shared components and
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
-building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)) and `api-client`
+building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
+(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. The other one, `map-style`, is a
-placeholder: a folder is not a package until the ticket that first puts code in it adds its
-`package.json` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md),
-[ADR-130][ADR-130]). `contracts/client-api/v1` declares three operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares three operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
