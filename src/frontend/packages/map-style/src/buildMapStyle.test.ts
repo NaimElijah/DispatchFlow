@@ -47,7 +47,7 @@ describe('buildMapStyle', () => {
 
     expect(urls.length).toBeGreaterThan(0)
     for (const url of urls) {
-      expect(url.replace(/^pmtiles:\/\//, '')).toMatch(new RegExp(`^${ORIGIN}/`))
+      expect(url.replace(/^pmtiles:\/\//, '').startsWith(`${ORIGIN}/`), url).toBe(true)
     }
   })
 
@@ -59,7 +59,10 @@ describe('buildMapStyle', () => {
     expect(sources[0]).toMatchObject({
       type: 'vector',
       url: `pmtiles://${ORIGIN}/map/israel.pmtiles`,
-      attribution: expect.stringContaining('OpenStreetMap') as unknown,
+      // OpenStreetMap's licence asks for a link to its copyright page, not only its name (NFR-18).
+      attribution: expect.stringMatching(
+        /<a href="https:\/\/www\.openstreetmap\.org\/copyright">OpenStreetMap<\/a>/,
+      ) as unknown,
     })
   })
 
@@ -79,5 +82,18 @@ describe('buildMapStyle', () => {
         spriteUrl: `${ORIGIN}/map/sprites/light`,
       }),
     ).toThrow(RangeError)
+  })
+
+  test('GivenAGlyphsUrlWithoutItsRangePlaceholder_WhenBuildingTheStyle_ThenItIsRefused', () => {
+    const glyphsUrl = `${ORIGIN}/map/fonts/{fontstack}/0-255.pbf`
+
+    expect(() =>
+      buildMapStyle({
+        language: 'en',
+        tilesUrl: `${ORIGIN}/map/israel.pmtiles`,
+        glyphsUrl,
+        spriteUrl: `${ORIGIN}/map/sprites/light`,
+      }),
+    ).toThrow(new RangeError(`The glyphs URL ${glyphsUrl} lacks {range}`))
   })
 })
