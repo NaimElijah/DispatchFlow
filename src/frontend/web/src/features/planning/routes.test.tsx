@@ -40,6 +40,8 @@ test('GivenAPlanningUrlWithAnImpossibleDate_WhenOpened_ThenTheNotFoundPageShows'
 test('GivenAPlan_WhenOpened_ThenItsMapShowsBelowTheHeading', async () => {
   renderApp({ path: '/plans/2026-12-03' })
 
-  expect(await screen.findByRole('region', { name: 'Map' })).toBeDefined()
-  expect(screen.getByText('Powered by Esri')).toBeDefined()
+  const map = await screen.findByRole('region', { name: 'Map' })
+  const heading = screen.getByRole('heading', { level: 1, name: 'Plan for 03/12/2026' })
+  expect(heading.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(await screen.findByText('Powered by Esri')).toBeDefined()
 })

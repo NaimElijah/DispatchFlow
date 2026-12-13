@@ -30,38 +30,73 @@ describe('BaseMap', () => {
     expect(screen.getByRole('region', { name: 'מפה' })).toBeDefined()
   })
 
-  test('GivenTheMap_WhenRendered_ThenTheAttributionShowsPoweredByEsri', () => {
+  test('GivenTheMap_WhenRendered_ThenTheAttributionShowsPoweredByEsri', async () => {
     renderComponent(<BaseMap />)
 
-    expect(screen.getByText('Powered by Esri')).toBeDefined()
+    expect(await screen.findByText('Powered by Esri')).toBeDefined()
     expect(drawnMaps.at(-1)?.attributionControl).toBe(false)
   })
 
-  test('GivenANarrowMapThatIsDragged_WhenRendered_ThenTheCreditsStayOpen', () => {
-    renderComponent(<BaseMap />)
+  test('GivenHebrew_WhenRendered_ThenTheEsriCreditStaysInEsrisEnglishWording', async () => {
+    renderComponent(<BaseMap />, { language: 'he' })
 
-    expect(screen.getByText('Powered by Esri')).toBeDefined()
+    expect(await screen.findByText('Powered by Esri')).toBeDefined()
   })
 
-  test('GivenChildren_WhenRendered_ThenTheyRenderInsideTheMap', () => {
+  test('GivenANarrowMapThatIsDragged_WhenRendered_ThenTheCreditsStayOpen', async () => {
+    renderComponent(<BaseMap />)
+
+    expect(await screen.findByText('Powered by Esri')).toBeDefined()
+  })
+
+  test('GivenChildren_WhenTheMapIsCreated_ThenTheyRenderOnIt', async () => {
     renderComponent(
       <BaseMap>
         <p>A route</p>
       </BaseMap>,
     )
 
-    const map = screen.getByRole('region', { name: 'Map' })
-    expect(map.textContent).toContain('A route')
+    expect(await screen.findByText('A route')).toBeDefined()
   })
 
-  test('GivenTheLanguageChanges_WhenRendered_ThenTheStyleIsRebuilt', async () => {
+  test('GivenTheMap_WhenRendered_ThenItDrawsWithTheSetUpMapLibre', async () => {
+    const maplibre = await import('maplibre-gl')
+
+    renderComponent(<BaseMap />)
+
+    await expect(drawnMaps.at(-1)?.mapLib).resolves.toBe(maplibre)
+  })
+
+  test('GivenTheMap_WhenRendered_ThenItOpensOnCentralBeerSheva', () => {
+    renderComponent(<BaseMap />)
+
+    expect(drawnMaps.at(-1)?.initialViewState).toEqual({
+      longitude: 34.7913,
+      latitude: 31.2518,
+      zoom: 12,
+    })
+  })
+
+  test('GivenHebrew_WhenRendered_ThenTheMapsButtonsHaveHebrewNames', async () => {
+    renderComponent(<BaseMap />, { language: 'he' })
+
+    expect(await screen.findByRole('button', { name: 'התקרבות' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'התרחקות' })).toBeDefined()
+    expect(
+      screen.getByRole('button', { name: 'גרירה מסובבת את המפה, לחיצה מחזירה את הצפון למעלה' }),
+    ).toBeDefined()
+  })
+
+  test('GivenTheLanguageChanges_WhenRendered_ThenANewMapIsDrawnInIt', async () => {
     const { i18n } = renderComponent(<BaseMap />)
+    expect(await screen.findByRole('button', { name: 'Zoom in' })).toBeDefined()
     expect(labelsInHebrew(lastStyle())).toBe(false)
 
     await act(() => i18n.changeLanguage('he'))
 
     expect(labelsInHebrew(lastStyle())).toBe(true)
     expect(screen.getByRole('region', { name: 'מפה' })).toBeDefined()
+    expect(await screen.findByRole('button', { name: 'התקרבות' })).toBeDefined()
   })
 
   test('GivenTheMap_WhenRendered_ThenItsFilesComeFromThePagesOwnOrigin', () => {
@@ -96,7 +131,7 @@ describe('loadMapLibre', () => {
     return { maplibre, loadMapLibre }
   }
 
-  test('GivenMapsDrawnTwice_WhenMapLibreLoads_ThenItIsSetUpOnce', async () => {
+  test('GivenTwoCallsAtOnce_WhenMapLibreLoads_ThenItIsLoadedAndSetUpOnce', async () => {
     const { maplibre, loadMapLibre } = await freshModules()
 
     const [first, second] = await Promise.all([loadMapLibre(), loadMapLibre()])

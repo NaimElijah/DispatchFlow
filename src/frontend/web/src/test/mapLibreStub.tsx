@@ -1,30 +1,70 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { AttributionControlProps, MapProps } from 'react-map-gl/maplibre'
 import { drawnMaps } from './drawnMaps.ts'
 
 /**
  * react-map-gl's MapLibre components as every test sees them, put in place by `setup.ts`: jsdom has
  * no WebGL, so a real map draws nothing and fails. The stand-in shows what a user would find
- * without the drawing: the map's named region with its children, and the credits. A browser test
- * draws the real map (#187).
+ * without the drawing: the map's named region, its buttons, its credits and its children, as
+ * react-map-gl and MapLibre place them. A browser test draws the real map (#187).
  */
 
+/** The labels the map was created with, which its buttons read, as MapLibre's controls do. */
+const MapLocale = createContext<Record<string, string> | undefined>(undefined)
+
 /**
- * Stands in for `Map`: the region MapLibre's canvas is, named as its locale names it. Its props go
- * to `drawnMaps`.
+ * Stands in for `Map`: the region MapLibre's canvas is, named as its locale names it when created,
+ * since MapLibre reads `locale` only then. As react-map-gl does, it waits for `mapLib`, then renders
+ * the children beside the canvas, not inside it; a failed `mapLib` is logged and draws nothing.
+ * Every render's props go to `drawnMaps`.
  */
 export function Map(props: MapProps & { children?: ReactNode }) {
   drawnMaps.push(props)
+  const [locale] = useState(props.locale)
+  const [mapLib] = useState(props.mapLib)
+  const [created, setCreated] = useState(false)
+  useEffect(() => {
+    let mounted = true
+    Promise.resolve(mapLib).then(
+      () => {
+        if (mounted) {
+          setCreated(true)
+        }
+      },
+      (error: unknown) => {
+        console.error(error)
+      },
+    )
+    return () => {
+      mounted = false
+    }
+  }, [mapLib])
   return (
-    <div role="region" aria-label={props.locale?.['Map.Title']}>
-      {props.children}
+    <div>
+      <div role="region" aria-label={locale?.['Map.Title']} />
+      {created && (
+        <MapLocale.Provider value={locale}>
+          <div>{props.children}</div>
+        </MapLocale.Provider>
+      )}
     </div>
   )
 }
 
-/** Stands in for `NavigationControl`, whose buttons only MapLibre draws. */
+/** Stands in for `NavigationControl`: its three buttons, named from the map's locale. */
 export function NavigationControl() {
-  return null
+  const locale = useContext(MapLocale)
+  return (
+    <div>
+      {[
+        'NavigationControl.ZoomIn',
+        'NavigationControl.ZoomOut',
+        'NavigationControl.ResetBearing',
+      ].map((key) => (
+        <button key={key} type="button" aria-label={locale?.[key]} />
+      ))}
+    </div>
+  )
 }
 
 /**
