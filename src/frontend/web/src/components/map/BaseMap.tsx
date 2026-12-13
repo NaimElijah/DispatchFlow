@@ -5,10 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { AttributionControl, Map as MapLibreMap, NavigationControl } from 'react-map-gl/maplibre'
 import { useLanguage } from '../useLanguage.ts'
 import { mapUrlsOn } from './mapPaths.ts'
-import { loadMapLibre } from './setUpMapLibre.ts'
+import { loadMapLibre } from './loadMapLibre.ts'
 
 /** Where every map opens: central Be'er Sheva, close enough to read its streets. */
-const BEER_SHEVA = { longitude: 34.7913, latitude: 31.2518, zoom: 12 } as const
+const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 12 } as const
 
 /**
  * The map every screen builds on: Be'er Sheva from our own tiles, labelled in the screen's
@@ -45,7 +45,7 @@ export function BaseMap({ children }: { children?: ReactNode }) {
       key={language}
       mapLib={loadMapLibre()}
       mapStyle={style}
-      initialViewState={BEER_SHEVA}
+      initialViewState={CENTRAL_BEER_SHEVA_VIEW}
       locale={locale}
       attributionControl={false}
     >

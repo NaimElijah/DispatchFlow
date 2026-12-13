@@ -86,7 +86,7 @@ describe('loadMapLibre', () => {
   async function freshModules() {
     vi.resetModules()
     const maplibre = await import('maplibre-gl')
-    const { loadMapLibre } = await import('./setUpMapLibre.ts')
+    const { loadMapLibre } = await import('./loadMapLibre.ts')
     return { maplibre, loadMapLibre }
   }
 

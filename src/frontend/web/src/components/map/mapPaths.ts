@@ -1,3 +1,5 @@
+import type { MapStyleOptions } from '@dispatchflow/map-style'
+
 /**
  * Where the map's files are: the tiles service that `just data` fills (#152), reached under
  * `/map/` on the app's own origin, which the Vite proxy and, later, Caddy forward to it. The policy's
@@ -13,12 +15,8 @@ export const MAP_GLYPHS_PATH = '/map/fonts/{fontstack}/{range}.pbf'
 /** The sprite of icons, without the `.json` and `.png` MapLibre adds. */
 export const MAP_SPRITE_PATH = '/map/sprites/light'
 
-/** The map's file URLs on one origin, in the shape `buildMapStyle` takes them. */
-export interface MapUrls {
-  tilesUrl: string
-  glyphsUrl: string
-  spriteUrl: string
-}
+/** The map's file URLs on one origin, as `buildMapStyle` takes them beside the language. */
+export type MapUrls = Omit<MapStyleOptions, 'language'>
 
 /**
  * The map's file URLs on an origin, absolute because MapLibre loads some of them in its worker,

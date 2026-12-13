@@ -2,9 +2,9 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { Protocol } from 'pmtiles'
 
 /** The MapLibre module, as `import('maplibre-gl')` gives it. */
-export type MapLibre = typeof import('maplibre-gl')
+export type MapLibreModule = typeof import('maplibre-gl')
 
-let loading: Promise<MapLibre> | undefined
+let loading: Promise<MapLibreModule> | undefined
 
 /**
  * Loads MapLibre once, and sets it up before the first map draws: the `pmtiles://` protocol that
@@ -15,7 +15,7 @@ let loading: Promise<MapLibre> | undefined
  * @returns the same promise on every call while it hasn't failed
  * @throws (the promise rejects) when the module can't be fetched; the next call tries again
  */
-export function loadMapLibre(): Promise<MapLibre> {
+export function loadMapLibre(): Promise<MapLibreModule> {
   loading ??= import('maplibre-gl').then(
     (maplibre) => {
       maplibre.addProtocol('pmtiles', new Protocol().tile)
