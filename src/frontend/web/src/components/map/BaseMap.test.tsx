@@ -87,6 +87,15 @@ describe('BaseMap', () => {
     ).toBeDefined()
   })
 
+  test('GivenHebrew_WhenRendered_ThenTheMarkersAndPopupsAreLabelledInHebrew', () => {
+    renderComponent(<BaseMap />, { language: 'he' })
+
+    expect(drawnMaps.at(-1)?.locale).toMatchObject({
+      'Marker.Title': 'סמן במפה',
+      'Popup.Close': 'סגירת החלון הקופץ',
+    })
+  })
+
   test('GivenTheLanguageChanges_WhenRendered_ThenANewMapIsDrawnInIt', async () => {
     const { i18n } = renderComponent(<BaseMap />)
     expect(await screen.findByRole('button', { name: 'Zoom in' })).toBeDefined()

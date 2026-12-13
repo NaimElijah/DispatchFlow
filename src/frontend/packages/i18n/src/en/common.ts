@@ -42,6 +42,8 @@ export const common = {
     zoomOut: 'Zoom out',
     resetNorth: 'Drag to rotate the map, click to turn north up',
     toggleAttribution: 'Show or hide the map credits',
+    marker: 'Map marker',
+    closePopup: 'Close popup',
     poweredByEsri: 'Powered by Esri',
   },
 } as const

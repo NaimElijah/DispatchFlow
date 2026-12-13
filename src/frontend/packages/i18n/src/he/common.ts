@@ -35,6 +35,8 @@ export const common: Strings<typeof english> = {
     zoomOut: 'התרחקות',
     resetNorth: 'גרירה מסובבת את המפה, לחיצה מחזירה את הצפון למעלה',
     toggleAttribution: 'הצגה או הסתרה של קרדיט המפה',
+    marker: 'סמן במפה',
+    closePopup: 'סגירת החלון הקופץ',
     poweredByEsri: 'Powered by Esri',
   },
 }

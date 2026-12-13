@@ -50,6 +50,8 @@ export function BaseMap({ children }: { children?: ReactNode }) {
       'NavigationControl.ZoomOut': t('map.zoomOut'),
       'NavigationControl.ResetBearing': t('map.resetNorth'),
       'AttributionControl.ToggleAttribution': t('map.toggleAttribution'),
+      'Marker.Title': t('map.marker'),
+      'Popup.Close': t('map.closePopup'),
     }),
     [t],
   )
