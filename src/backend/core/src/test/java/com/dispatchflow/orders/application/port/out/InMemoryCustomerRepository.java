@@ -22,6 +22,9 @@ import java.util.Optional;
  * version moved since it was loaded, as {@code VersionedSave} does. Both writes publish the
  * customer's events through {@code SaveEvents.publish} and move its version, by {@link
  * com.dispatchflow.shared.AsSaved#asSaved}.
+ *
+ * <p>A test seeds the candidates an address matches with {@link #withCandidatesAt}; {@link
+ * #candidatesAt} answers them, empty for an address with none.
  */
 public final class InMemoryCustomerRepository implements CustomerRepository {
 
@@ -29,6 +32,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
 
     private final Map<CustomerId, Customer> customers = new LinkedHashMap<>();
     private final Map<CustomerId, Version> storedVersions = new HashMap<>();
+    private final Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidates = new HashMap<>();
 
     /**
      * Keeps a customer a test built and saved, such as one of {@code CustomerBuilder}'s, at the
@@ -43,6 +47,18 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
                 .orElseThrow(() -> new IllegalArgumentException("a customer held must have been saved"));
         customers.put(saved.id(), saved);
         storedVersions.put(saved.id(), version);
+        return this;
+    }
+
+    /**
+     * Seeds the active customers an address matches.
+     *
+     * @param address the normalized address
+     * @param found the candidates that have it
+     * @return this repository
+     */
+    public InMemoryCustomerRepository withCandidatesAt(NormalizedAddress address, CustomerMatch.Candidate... found) {
+        candidates.put(address, List.of(found));
         return this;
     }
 
@@ -85,14 +101,9 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
         storedVersions.put(customer.id(), customer.version());
     }
 
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
     @Override
     public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
-        throw new UnsupportedOperationException("the in-memory customers don't match addresses");
+        return candidates.getOrDefault(address, List.of());
     }
 
     /**
