@@ -32,15 +32,16 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111 |
 | [ADR-111](ADR-111-attempt-is-a-shared-kernel-value-and-names-and-addresses-drop-invisible-fillers.md) | Attempt is a shared-kernel value, and names and addresses drop invisible fillers | Accepted |
 | [ADR-119](ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md) | The application layer is declared ahead of its milestones, as signatures whose bodies throw | Accepted; extended by ADR-130; amended by ADR-121, ADR-129 and ADR-132 |
-| [ADR-120](ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md) | The application layer takes an Actor and a CallContext, keeps its shared ports in shared.application, and reads through query ports | Accepted; extended by ADR-125, ADR-130, ADR-131, ADR-140 and ADR-166; amended by ADR-121 |
-| [ADR-121](ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md) | The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs | Accepted; extended by ADR-131, ADR-136 and ADR-140; amended by ADR-126, ADR-132 and ADR-139 |
+| [ADR-120](ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md) | The application layer takes an Actor and a CallContext, keeps its shared ports in shared.application, and reads through query ports | Accepted; extended by ADR-125, ADR-130, ADR-131, ADR-140 and ADR-166; amended by ADR-121 and ADR-188 |
+| [ADR-121](ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md) | The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs | Accepted; extended by ADR-131, ADR-136 and ADR-140; amended by ADR-126, ADR-132, ADR-139 and ADR-188 |
 | [ADR-174](ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md) | The types once named standing are named for what they answer | Accepted |
 | [ADR-041](ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md) | Each module owns a PostgreSQL schema, read and written through jOOQ by a role that owns no table | Accepted; extended by ADR-166; amended by ADR-126, ADR-127 and ADR-145 |
-| [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127, ADR-128 and ADR-181 |
+| [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127, ADR-128, ADR-181 and ADR-188 |
 | [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162 and ADR-180; extended and amended by ADR-178; amended by ADR-172 |
 | [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted; extended by ADR-181 |
 | [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted; extended by ADR-181 |
 | [ADR-181](ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md) | Each personal column is marked, and the data inventory lists it | Accepted |
+| [ADR-188](ADR-188-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md) | The migration creates the one company profile, so `CompanyNotSetUp` and its 409 are dropped and `Company.profile()` answers `CompanyFacts` | Accepted |
 | [ADR-178](ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md) | A read adapter rebuilds a stored value through the code that rebuilds it on load | Accepted; amended by ADR-179 |
 | [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178 and ADR-179; extended and amended by ADR-149 |
 | [ADR-179](ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md) | A read-only transaction may ask for REPEATABLE READ where its reads must agree | Accepted |
@@ -603,5 +604,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > pull request's title and scans each pushed branch's whole history with Gitleaks. jsx-a11y comes from its fork for
 > ESLint 10. It amends ADR-009, ADR-015, ADR-034 and ADR-135, and extends ADR-038, ADR-039,
 > ADR-046, ADR-072, ADR-122 and ADR-152.
+>
+> ADR-188, on 2026-12-10, settles who creates the company's one profile (#182): the migration
+> inserts the single row at version 0, so every database has it from the first boot and a read that
+> finds none is damaged state, not a refusal. `CompanyNotSetUp` and its 409 are dropped, and
+> `Company.profile()` answers `CompanyFacts` rather than an `Optional`. It amends ADR-120 (the error
+> list and the profile read), ADR-121 (P31 loses the profile's first save) and ADR-126 (the profile
+> no longer takes an empty version before a first save).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

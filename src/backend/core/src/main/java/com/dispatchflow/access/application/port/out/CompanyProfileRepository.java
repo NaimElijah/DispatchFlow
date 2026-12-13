@@ -10,14 +10,16 @@ import java.util.Optional;
 public interface CompanyProfileRepository {
 
     /**
-     * The company's profile.
+     * The company's profile. The migration creates the one profile (#182), so it is always present
+     * in production; only a test that deletes the row sees it empty.
      *
-     * @return the profile, or empty before it is created
+     * @return the profile, or empty only when a test has deleted the migrated row
      */
     Optional<CompanyProfile> get();
 
     /**
-     * Stores the profile the first time an Admin saves the company's settings (FR-125).
+     * Stores a profile that is not yet stored. The migration creates the one profile (#182), so no
+     * production code calls this; only a test that deletes the migrated row uses it to put one back.
      *
      * @param profile the new profile, never saved
      * @throws StaleVersion when a profile was stored after {@link #get} read none (BR-76)

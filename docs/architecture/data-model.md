@@ -185,7 +185,7 @@ Every table is one of four kinds, and its kind decides its key.
 
 ## Schemas
 
-### `access` (V2)
+### `access` (V2, V16)
 
 The aggregates `UserAccount`, `Session` and `CompanyProfile`
 ([§4.1](domain_layer/domain_layer_design.md#41-access)).
@@ -244,6 +244,11 @@ What the constraints enforce:
   (`credential_link_token_hash`, `refresh_token_token_hash`), because each lookup expects one row.
 - **Deletion.** An account is anonymized in place, never deleted, so its children have no cascade.
   A session is deleted 30 days after it ends, and its tokens and contacts go with it.
+- **The company profile's one row.** A migration seeds the single `company_profile` row (V16) at
+  version 0, under the constant key `company_profile_one_row` pins, so every database has the
+  profile from the first boot and no code creates it ([ADR-188][ADR-188]). It starts as
+  `DispatchFlow`, in Hebrew, with a default window of 08:00–20:00 and no default service time until
+  FR-89 is built.
 
 ### `audit` (V3, V12)
 
@@ -867,3 +872,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md
 [ADR-180]: ../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
+[ADR-188]: ../ADRs/ADR-188-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md

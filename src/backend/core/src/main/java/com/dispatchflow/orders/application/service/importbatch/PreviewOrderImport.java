@@ -2,7 +2,6 @@ package com.dispatchflow.orders.application.service.importbatch;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
@@ -85,7 +84,6 @@ public class PreviewOrderImport {
      * @param rows every row the reader parsed, each read whole or with its fields' refusals
      * @return the new preview's ID; the web adapter then reads {@link ImportQueries#preview} with
      *     it, so the upload answers with the preview (ADR-086)
-     * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      */
     public ImportBatchId preview(Actor actor, FileHash hash, FileEncoding encoding, List<ImportRow> rows) {
         throw new UnsupportedOperationException("To Be Implemented.");

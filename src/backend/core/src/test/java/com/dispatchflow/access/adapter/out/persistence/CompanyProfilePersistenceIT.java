@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,11 +32,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link CompanyProfileRepository} against a real PostgreSQL (ADR-126, ADR-127): the one row of the
- * company's profile, its version, the first save another Admin wins, and the stored values its
- * converters and instantiator refuse.
+ * company's profile the migration creates (#182), its version, the save another Admin wins, and the
+ * stored values its converters and instantiator refuse.
  *
- * <p>There is one row for the whole database, and only this class writes it, so each test starts
- * with none.
+ * <p>There is one row for the whole database, which the migration inserts (V16). Each test clears it
+ * first so it owns the row's lifecycle, then puts the migrated row back afterwards, so no later
+ * {@code *IT} finds the table empty.
  */
 @IntegrationTest
 class CompanyProfilePersistenceIT {
@@ -84,13 +86,44 @@ class CompanyProfilePersistenceIT {
     }
 
     @BeforeEach
-    void startWithNoProfile() {
+    void clearProfile() {
         owner.sql("DELETE FROM access.company_profile").update();
     }
 
+    @AfterEach
+    void restoreMigratedRow() {
+        owner.sql("DELETE FROM access.company_profile").update();
+        insertMigratedRow();
+    }
+
     @Test
-    void GivenNoAdminSavedTheProfile_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get())).isEmpty();
+    void GivenTheMigratedDatabase_WhenTheProfileIsRead_ThenTheDefaultsComeBack() {
+        insertMigratedRow();
+
+        CompanyProfile loaded =
+                transactions.inTransaction(() -> repository.get().orElseThrow());
+
+        assertThat(Stored.of(loaded))
+                .isEqualTo(new Stored(
+                        Version.of(0),
+                        new CompanyName("DispatchFlow"),
+                        Language.HEBREW,
+                        new DefaultWindow(LocalTime.of(8, 0), LocalTime.of(20, 0)),
+                        Optional.empty()));
+    }
+
+    @Test
+    void GivenAStoredNameOver19Characters_WhenLoaded_ThenStoredStateInvalid() {
+        transactions.inTransaction(() -> repository.add(CompanyProfile.create(NAME, Language.HEBREW, NINE_TO_FIVE)));
+        // 20 characters, one over CompanyName.MAXIMUM_LENGTH; the test's own constant.
+        owner.sql("UPDATE access.company_profile SET name = ?")
+                .param("12345678901234567890")
+                .update();
+
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get()))
+                .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown))
+                        .hasValueSatisfying(
+                                invalid -> assertThat(invalid.subject()).isEqualTo("CompanyName")));
     }
 
     /** The two states a profile stores and loads in: with and without a default service time. */
@@ -228,5 +261,15 @@ class CompanyProfilePersistenceIT {
         return jdbc.sql("SELECT version FROM access.company_profile")
                 .query(Long.class)
                 .single();
+    }
+
+    /** Inserts the migration's one row (V16), so a cleared table matches a fresh deploy again. */
+    private void insertMigratedRow() {
+        owner.sql("""
+                        INSERT INTO access.company_profile
+                            (id, version, name, language,
+                             default_window_opens, default_window_closes, default_service_time)
+                        VALUES (?, 0, 'DispatchFlow', 'HEBREW', '08:00', '20:00', NULL)
+                        """).param(CompanyProfile.KEY).update();
     }
 }

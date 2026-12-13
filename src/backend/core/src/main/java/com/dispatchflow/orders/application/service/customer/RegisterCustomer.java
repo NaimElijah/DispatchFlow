@@ -2,7 +2,6 @@ package com.dispatchflow.orders.application.service.customer;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.GeocodeRequests;
@@ -75,8 +74,6 @@ public class RegisterCustomer {
      * @param actor the dispatcher
      * @param command what the form gives
      * @return the new customer's ID
-     * @throws CompanyNotSetUp when the form gives no defaults and no Admin has set the company
-     *     profile up yet
      */
     public CustomerId register(Actor actor, Command command) {
         throw new UnsupportedOperationException("To Be Implemented.");

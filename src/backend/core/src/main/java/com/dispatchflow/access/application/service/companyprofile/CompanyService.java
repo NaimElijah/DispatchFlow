@@ -2,16 +2,19 @@ package com.dispatchflow.access.application.service.companyprofile;
 
 import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.access.application.api.CompanyFacts;
+import com.dispatchflow.access.application.api.CompanyLanguage;
 import com.dispatchflow.access.application.port.out.CompanyProfileRepository;
-import java.util.Optional;
+import com.dispatchflow.access.domain.Language;
+import com.dispatchflow.access.domain.companyprofile.CompanyProfile;
+import com.dispatchflow.access.domain.companyprofile.DefaultWindow;
+import java.time.Duration;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Access's implementation of {@code Company}: the company's profile, which Customers &amp; Orders
  * reads a new customer's defaults from, and Messaging the name and language of its messages
- * (FR-125, FR-184, FR-349, FR-382, ADR-104).
- *
- * <p>To Be Implemented.
+ * (FR-125, FR-184, FR-349, FR-382, ADR-104). The migration creates the one profile row (#182), so a
+ * read that finds none is a defect, not a user-facing refusal.
  */
 @Transactional(readOnly = true)
 public class CompanyService implements Company {
@@ -30,10 +33,29 @@ public class CompanyService implements Company {
     /**
      * {@inheritDoc}
      *
-     * <p>To Be Implemented.
+     * @throws IllegalStateException when the profile row is missing: the migration inserts it, so
+     *     its absence is damaged state, not a refusal
      */
     @Override
-    public Optional<CompanyFacts> profile() {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public CompanyFacts profile() {
+        CompanyProfile profile = companyProfiles
+                .get()
+                .orElseThrow(() -> new IllegalStateException(
+                        "the company profile row is missing; migration V16 inserts it under CompanyProfile.KEY"));
+        DefaultWindow window = profile.defaultWindow();
+        return new CompanyFacts(
+                profile.name().value(),
+                companyLanguageOf(profile.language()),
+                window.opens(),
+                window.closes(),
+                profile.defaultServiceTime().map(service -> Duration.ofSeconds(service.seconds())));
+    }
+
+    /** Maps the domain's language to the one other modules read, so a new constant fails to compile. */
+    private static CompanyLanguage companyLanguageOf(Language language) {
+        return switch (language) {
+            case HEBREW -> CompanyLanguage.HEBREW;
+            case ENGLISH -> CompanyLanguage.ENGLISH;
+        };
     }
 }

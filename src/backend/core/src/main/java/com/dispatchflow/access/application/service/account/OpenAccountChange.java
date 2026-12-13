@@ -1,7 +1,6 @@
 package com.dispatchflow.access.application.service.account;
 
 import com.dispatchflow.access.application.api.Actor;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.access.application.port.out.CompanyProfileRepository;
 import com.dispatchflow.access.application.port.out.SecretTokens;
 import com.dispatchflow.access.application.port.out.SessionRepository;
@@ -76,8 +75,6 @@ public class OpenAccountChange {
      *     EmailInUse} when an account holds the address (BR-45); {@code StepUpRequired} when the
      *     acting session gave its password more than 5 minutes ago, or {@code SessionRevoked} when
      *     it is revoked (NFR-214)
-     * @throws CompanyNotSetUp when no Admin has set up the company profile yet, so there is no
-     *     default language (FR-182)
      */
     public OpenedAccount apply(Actor actor, EmailAddress email, RoleSet roles) {
         throw new UnsupportedOperationException("To Be Implemented.");

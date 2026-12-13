@@ -60,14 +60,16 @@ today.
 
 `core`'s one controller, Planning's `PlanController`, serves the client API's two operations.
 
-`core`'s `src/main/resources/db/migration/` holds fourteen Flyway migrations:
+`core`'s `src/main/resources/db/migration/` holds fifteen Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
 negative position in every stored list, `V11` grants `app` what each adapter runs, and `V12` adds
 the audit trail's purge function and its cutoff, owned by `dispatchflow_owner`, of which `app` may
 run the purge alone, and `V13` creates the `events` schema with Spring Modulith's event
 publication table ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md), [data-model.md](data-model.md)),
 and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
-([ADR-172](../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)). The 20 aggregate roots are
+([ADR-172](../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)),
+and `V16` inserts the company profile's one row, so every database has it from the first boot
+([ADR-188](../ADRs/ADR-188-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)). The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
