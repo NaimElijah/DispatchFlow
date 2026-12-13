@@ -147,7 +147,8 @@ Every table is one of four kinds, and its kind decides its key.
   Spring could not, sets the level back after it ([ADR-178][ADR-178], [ADR-179][ADR-179]). A
   transaction takes its advisory lock before any row lock of the records it guards, so it never
   deadlocks over an advisory lock. One that takes two keys takes them in one fixed order, by key
-  text; none does yet ([ADR-162][ADR-162]).
+  text: the import preview takes one per date in ascending date order, which is that key-text order
+  ([ADR-162][ADR-162] decision 6).
 
 ### Choices worth knowing
 
