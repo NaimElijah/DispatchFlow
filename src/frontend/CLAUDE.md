@@ -41,8 +41,7 @@ only to `src/backend/core`, through `contracts/client-api/v1`.
 - Add a shared package once hand-written code, not generated code, would otherwise be copied
   between the two apps ([ADR-008], restated by [ADR-123]). The pnpm workspace is rooted here
   ([ADR-039]): `pnpm-workspace.yaml` lists `web` and `packages/*`, with one `pnpm-lock.yaml`, and
-  each package is `@dispatchflow/*`. A `packages/` folder is a placeholder until the ticket that
-  fills it adds its `package.json` ([ADR-130]).
+  each package is `@dispatchflow/*`.
 - A TypeScript package ships its source, as `i18n` does: `exports` points at `src/index.ts`, its
   imports carry `.ts`, its `build` is `tsc -b`, and its `eslint.config.js` adds
   `typeChecked(import.meta.dirname, [.ts files outside every tsconfig])` (ADR-161).

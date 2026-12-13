@@ -1,5 +1,8 @@
 import type { Language } from '@dispatchflow/i18n'
 import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
+// The basemaps version in package.json, 5.7.2, must match the tiles, fonts and sprite the root
+// justfile pins as protomaps_build and basemaps_assets_commit: its layers read their fields, font
+// stacks and sprite names. A bump of one checks the other.
 import { layers, namedFlavor } from '@protomaps/basemaps'
 
 /** The style's one source, the Protomaps basemap, named as `layers` expects. */
@@ -31,7 +34,7 @@ export interface MapStyleOptions {
 }
 
 /**
- * Builds the MapLibre style both apps draw Be'er Sheva with: Protomaps' light basemap from our
+ * Builds the MapLibre style both apps draw their maps with: Protomaps' light basemap from our
  * own PMTiles file, labelled in the screen's language, with our own fonts and sprite (ADR-084,
  * TS §12). The source carries the OpenStreetMap attribution. Pure: the same options give an equal
  * style, so a caller rebuilds it only when the language changes.

@@ -627,13 +627,15 @@ src/frontend/web/
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check, the tests of the lint rules and the linter they share (lintAs.ts),
-                         and the example form
+                         the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
+                         as every test sees them, with drawnMaps.ts, the props of each map drawn
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
 a feature parents its routes on the shell's `shellRoute`, the shell imports no feature, no feature
 imports another, nothing below `src/` imports the modules that assemble the app, and only tests
-import `src/test/`. `eslint.config.js` refuses each static import that breaks these, and
+import `src/test/`. Only `components/map/` imports react-map-gl's `Map` or MapLibre itself, so every
+map goes through `BaseMap`. `eslint.config.js` refuses each static import that breaks these, and
 `src/test/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
@@ -668,7 +670,7 @@ namespace per area in `src/en/` and `src/he/`, with `common` for the shared comp
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
 building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
-(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps will draw Be'er Sheva
+(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
 with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
