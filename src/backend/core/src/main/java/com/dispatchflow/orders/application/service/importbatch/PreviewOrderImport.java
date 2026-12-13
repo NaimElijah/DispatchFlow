@@ -23,8 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A dispatcher uploads an order file, which is checked and kept as a preview for an hour (FR-10,
  * FR-203, FR-399, ADR-086). The file reader in the web adapter decodes it (FR-61, FR-313), refuses
- * a file it can't read (FR-209, FR-314), reads CSV and, once the Excel import is built, Excel
- * (FR-138), and parses each row against the fixed columns (FR-309, FR-364). The use case builds the
+ * a file it can't read (FR-209, FR-314), and reads CSV and, once the Excel import is built, Excel
+ * (FR-138) into rows; {@code ImportRowParser} then turns each row's cells into the domain's values
+ * against the fixed columns (FR-309, FR-364). The use case builds the
  * {@code ImportContext}: for each distinct normalized address in the file, the active customers
  * that have it (FR-60, FR-205, FR-310 to FR-312, FR-398); for each distinct date, its capacity
  * under the date's lock; and the company's defaults for a customer a row creates (FR-311). It then
@@ -78,7 +79,8 @@ public class PreviewOrderImport {
 
     /**
      * Previews the file: it reads the facts the rows are checked against, keeps every error with its
-     * row, and stores the preview. It is never refused; its errors refuse the confirmation (ADR-086).
+     * row, and stores the preview. A preview is never refused: its rejected rows are left out when
+     * it is confirmed, and a confirmation with no valid row is refused (FR-204, FR-413, ADR-172).
      *
      * @param actor the dispatcher
      * @param hash the file's hash

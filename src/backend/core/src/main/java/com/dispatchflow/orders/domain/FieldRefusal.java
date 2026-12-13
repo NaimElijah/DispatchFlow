@@ -32,7 +32,7 @@ public enum FieldRefusal {
     QUANTITY_OUT_OF_RANGE,
     /** The priority was outside 1 to 5 (BR-53). */
     PRIORITY_OUT_OF_RANGE,
-    /** The service time was zero or negative (BR-124). */
+    /** The service time was zero or negative (BR-35). */
     NON_POSITIVE_SERVICE_TIME;
 
     /**

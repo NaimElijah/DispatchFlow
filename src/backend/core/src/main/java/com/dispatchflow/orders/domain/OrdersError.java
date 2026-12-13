@@ -5,6 +5,7 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.TimeWindow;
 import java.time.LocalTime;
 import java.util.Comparator;
@@ -188,8 +189,8 @@ public sealed interface OrdersError extends DomainError {
     record RowRefused(RowNumber row, DomainError reason) implements OrdersError {}
 
     /**
-     * An import row left a required column blank (FR-203, FR-309). The column says which one, so the
-     * dispatcher fixes it; no cell text is kept.
+     * An import row left a required column blank (FR-203; BR-50 for a required weight or volume). The
+     * column says which one, so the dispatcher fixes it; no cell text is kept.
      *
      * @param column the blank column
      */
@@ -202,8 +203,8 @@ public sealed interface OrdersError extends DomainError {
     }
 
     /**
-     * An import row's column held text that is not the number, date or time it needs (FR-203). The
-     * column says which one; the unreadable text is not kept.
+     * An import row's column held text that is not the number, date, time or yes-or-no it needs
+     * (FR-203). The column says which one; the unreadable text is not kept.
      *
      * @param column the unreadable column
      */
@@ -242,7 +243,22 @@ public sealed interface OrdersError extends DomainError {
      * @param cells the row's cell count
      * @param expected the header's cell count
      */
-    record RowWidthMismatch(int cells, int expected) implements OrdersError {}
+    record RowWidthMismatch(int cells, int expected) implements OrdersError {
+
+        /**
+         * Checks the stored counts: a real mismatch has a non-negative cell count, at least one
+         * expected column, and the two differing — were they equal the row would line up (ADR-172).
+         *
+         * @throws StoredStateInvalid when a stored form has {@code cells < 0}, {@code expected < 1}
+         *     or {@code cells == expected}
+         */
+        public RowWidthMismatch {
+            if (cells < 0 || expected < 1 || cells == expected) {
+                throw new StoredStateInvalid(
+                        RowWidthMismatch.class, "a width mismatch has cells >= 0, expected >= 1 and the two differing");
+            }
+        }
+    }
 
     /** Confirming an import read as Windows-1255 without the dispatcher's explicit confirmation (FR-313). */
     record EncodingNotConfirmed() implements OrdersError {}

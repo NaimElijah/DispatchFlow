@@ -18,13 +18,12 @@ import java.util.Optional;
  * Orders kept in memory for application tests. A test seeds a date's capacity with {@link
  * #withCapacity}; {@link #capacityUnderLock} answers it, an empty date for one with none, and
  * records each date it locks in order, so a test can check the dates are locked in ascending order
- * (ADR-060). {@link #add} keeps a new order and publishes its events through {@code AsSaved.asSaved}.
+ * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.asSaved}.
  */
 public final class InMemoryOrderRepository implements OrderRepository {
 
     private final Map<DeliveryDate, DateCapacity> capacities = new HashMap<>();
     private final List<DeliveryDate> locked = new ArrayList<>();
-    private final List<Order> added = new ArrayList<>();
 
     /**
      * Seeds a date's capacity.
@@ -46,15 +45,6 @@ public final class InMemoryOrderRepository implements OrderRepository {
         return List.copyOf(locked);
     }
 
-    /**
-     * Every order added.
-     *
-     * @return the orders, in the order they were added
-     */
-    public List<Order> added() {
-        return List.copyOf(added);
-    }
-
     @Override
     public DateCapacity capacityUnderLock(DeliveryDate date) {
         locked.add(date);
@@ -64,7 +54,6 @@ public final class InMemoryOrderRepository implements OrderRepository {
     @Override
     public void add(Order order) {
         asSaved(order);
-        added.add(order);
     }
 
     /**

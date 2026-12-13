@@ -9,6 +9,9 @@ import com.dispatchflow.access.application.api.CompanyFacts;
 import com.dispatchflow.access.application.api.CompanyLanguage;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
+import com.dispatchflow.audit.domain.AuditOutcome;
+import com.dispatchflow.audit.domain.AuditRecord;
+import com.dispatchflow.audit.domain.NamedRecord;
 import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
 import com.dispatchflow.orders.application.port.out.InMemoryImportBatchRepository;
 import com.dispatchflow.orders.application.port.out.InMemoryOrderRepository;
@@ -30,6 +33,7 @@ import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
+import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
@@ -112,7 +116,7 @@ class PreviewOrderImportTest {
         ImportBatch batch =
                 previewed(row(2, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.empty(), Optional.empty(), false));
 
-        assertThat(batch.rows().get(0).errors()).contains(new NewCustomerNeedsNameAndPhone());
+        assertThat(batch.rows().get(0).errors()).containsExactly(new NewCustomerNeedsNameAndPhone());
     }
 
     @Test
@@ -123,7 +127,8 @@ class PreviewOrderImportTest {
 
         ImportBatch batch = previewed(cleanRow(2, SHARED_ADDRESS, TOMORROW));
 
-        assertThat(batch.rows().get(0).errors()).contains(new AmbiguousAddress(List.of(first.id(), second.id())));
+        assertThat(batch.rows().get(0).errors())
+                .containsExactly(new AmbiguousAddress(List.of(first.id(), second.id())));
     }
 
     @Test
@@ -133,7 +138,7 @@ class PreviewOrderImportTest {
                 row(3, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.of(PHONE), Optional.of(REFERENCE), false));
 
         assertThat(batch.rows().get(0).errors()).doesNotContain(new DuplicateOrderReference(TOMORROW));
-        assertThat(batch.rows().get(1).errors()).contains(new DuplicateOrderReference(TOMORROW));
+        assertThat(batch.rows().get(1).errors()).containsExactly(new DuplicateOrderReference(TOMORROW));
     }
 
     @Test
@@ -143,7 +148,7 @@ class PreviewOrderImportTest {
         ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, TOMORROW), cleanRow(3, NEW_ADDRESS, TOMORROW));
 
         assertThat(batch.rows().get(0).errors()).doesNotContain(new DateFull(TOMORROW, DateCapacity.LIMIT));
-        assertThat(batch.rows().get(1).errors()).contains(new DateFull(TOMORROW, DateCapacity.LIMIT));
+        assertThat(batch.rows().get(1).errors()).containsExactly(new DateFull(TOMORROW, DateCapacity.LIMIT));
     }
 
     @Test
@@ -153,6 +158,26 @@ class PreviewOrderImportTest {
 
         assertThat(imports.all()).containsExactly(batch);
         assertThat(batch.rows().get(0).errors()).containsExactly(new FieldMissing(ImportColumn.ADDRESS));
+    }
+
+    @Test
+    void GivenAPreview_WhenStored_ThenOneSucceededRecordNamesTheBatchAtNow() {
+        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, TOMORROW));
+
+        AuditRecord record = appended.only();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(record.at()).isEqualTo(NOW);
+        assertThat(record.records()).containsExactly(NamedRecord.of(batch.id()));
+    }
+
+    @Test
+    void GivenARowDatedYesterday_WhenPreviewed_ThenItCarriesDateInPastAndThePreviewTimeIsNow() {
+        DeliveryDate yesterday = DeliveryDate.of(TODAY.minusDays(1));
+
+        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, yesterday));
+
+        assertThat(batch.rows().get(0).errors()).contains(new DateInPast(yesterday));
+        assertThat(batch.previewedAt()).isEqualTo(NOW);
     }
 
     @Test

@@ -294,8 +294,10 @@ src/backend/core/
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
                                    register and roster a solve's tests read
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read, and the stand-ins' tests under
-                                   adapter/out/
+                                   orders a solve's tests read, application/port/out/ the in-memory
+                                   customer, order and import-batch fakes the use cases' tests use,
+                                   adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
+                                   tests under adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
                                    PlanControllerIT, adapter/in/job/ the solve worker's tests,
@@ -365,8 +367,9 @@ src/backend/core/
                                    status named in a CHECK, a partial index and an unmapped
                                    copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
-    import/                        table-a1.csv, the ARD's Table A.1 as a file, which
-                                   OrderFileReaderTest reads (#141)
+    import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
+                                   which OrderFileReaderTest and ImportRowParserTest read (#141,
+                                   #183)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -432,8 +435,8 @@ the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve
 stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
 `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
+and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
+file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
 `out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup.
 The names follow two rules:

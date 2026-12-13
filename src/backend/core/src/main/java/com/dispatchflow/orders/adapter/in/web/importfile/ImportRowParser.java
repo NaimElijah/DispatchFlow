@@ -39,6 +39,7 @@ import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
+import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
 import com.dispatchflow.shared.RuleViolation;
@@ -55,6 +56,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Turns one {@link RawRow} the file reader read into an {@link ImportRow} (FR-203, FR-205, ADR-086):
@@ -63,9 +65,10 @@ import java.util.Optional;
  * {@link ImportLine}; any error makes it {@link ImportRow.Unreadable}, with every error in column
  * order. The batch then adds the rules that need the customers, the dates and the other rows.
  *
- * <p>A blank required field is a {@link FieldMissing}; text that is not the number, date or time it
- * needs is a {@link FieldUnreadable}; a value its own rule refuses is a {@link FieldRefused} naming
- * the column and the {@link FieldRefusal}, so no error carries a cell's text (ADR-043, ADR-106).
+ * <p>A blank required field is a {@link FieldMissing}; text that is not the number, date, time or
+ * yes-or-no it needs is a {@link FieldUnreadable}; a value its own rule refuses is a {@link
+ * FieldRefused} naming the column and the {@link FieldRefusal}, so no error carries a cell's text
+ * (ADR-043, ADR-106).
  */
 public class ImportRowParser {
 
@@ -73,10 +76,19 @@ public class ImportRowParser {
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("d/M/uuuu", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
-    /** Table A.1's time format, {@code 08:00}. */
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("H:mm", Locale.ROOT);
+    /** Table A.1's time format, {@code 08:00}, parsed strictly so {@code 24:00} is not read as midnight. */
+    private static final DateTimeFormatter TIME_FORMAT =
+            DateTimeFormatter.ofPattern("H:mm", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     private static final BigDecimal SECONDS_IN_A_MINUTE = BigDecimal.valueOf(60);
+
+    /**
+     * The most characters a number cell may hold. {@code new BigDecimal(String)} is quadratic in the
+     * length, so a multi-megabyte cell would hold a core for minutes; a value longer than this is
+     * refused as unreadable before parsing, as {@code Quantities} guards the same way (ADR-061,
+     * ADR-106). It sits well above the longest weight, volume or service time anyone types.
+     */
+    private static final int MAX_NUMBER_LENGTH = 128;
 
     /** How a field's value is built from its text; it may throw a {@link RuleViolation} or a parse error. */
     @FunctionalInterface
@@ -105,11 +117,11 @@ public class ImportRowParser {
         Optional<DeliveryDate> date =
                 required(row, DATE, errors, text -> DeliveryDate.of(LocalDate.parse(text, DATE_FORMAT)));
         Optional<TimeWindow> window = window(row, date, errors);
-        Optional<Weight> weight = required(row, WEIGHT_KG, errors, text -> Weight.kilograms(new BigDecimal(text)));
-        Optional<Volume> volume = required(row, VOLUME_L, errors, text -> Volume.litres(new BigDecimal(text)));
+        Optional<Weight> weight = required(row, WEIGHT_KG, errors, text -> Weight.kilograms(decimal(text)));
+        Optional<Volume> volume = required(row, VOLUME_L, errors, text -> Volume.litres(decimal(text)));
         Optional<ServiceTime> serviceTime = optional(row, SERVICE_MIN, errors, ImportRowParser::serviceTimeOf);
         Priority priority = priority(row, errors);
-        boolean leaveAtDoor = isYes(cell(row, LEAVE_AT_DOOR));
+        boolean leaveAtDoor = leaveAtDoor(row, errors);
         Optional<ExternalReference> reference =
                 optionalValue(row, ImportColumn.REFERENCE, errors, ExternalReference::of);
         Optional<DriverNote> note = optionalValue(row, DELIVERY_NOTE, errors, DriverNote::of);
@@ -136,7 +148,12 @@ public class ImportRowParser {
                 row.number(), new ImportLine(address.orElseThrow(), name, phone, date.orElseThrow(), details));
     }
 
-    /** The window from its two columns: both or neither, and refused only once its times and date are read. */
+    /**
+     * The window from its two columns: both or neither (FR-08). Each present time is parsed on its
+     * own column, so no field's refusal is lost when the other is missing, and each is put on the
+     * date on its own column, so a skipped-hour time is refused on the column it is in, not both on
+     * the start (ADR-088).
+     */
     private static Optional<TimeWindow> window(RawRow row, Optional<DeliveryDate> date, List<DomainError> errors) {
         String startText = cell(row, WINDOW_START);
         String endText = cell(row, WINDOW_END);
@@ -145,21 +162,25 @@ public class ImportRowParser {
         if (!hasStart && !hasEnd) {
             return Optional.empty();
         }
-        if (!hasEnd) {
-            errors.add(new FieldMissing(WINDOW_END));
-            return Optional.empty();
-        }
+        Optional<LocalTime> start = hasStart ? time(WINDOW_START, startText, errors) : Optional.empty();
+        Optional<LocalTime> end = hasEnd ? time(WINDOW_END, endText, errors) : Optional.empty();
         if (!hasStart) {
             errors.add(new FieldMissing(WINDOW_START));
-            return Optional.empty();
         }
-        Optional<LocalTime> start = time(WINDOW_START, startText, errors);
-        Optional<LocalTime> end = time(WINDOW_END, endText, errors);
+        if (!hasEnd) {
+            errors.add(new FieldMissing(WINDOW_END));
+        }
         if (start.isEmpty() || end.isEmpty() || date.isEmpty()) {
             return Optional.empty();
         }
+        DeliveryDate onDate = date.orElseThrow();
+        Optional<IsraelDateTime> startAt = instant(WINDOW_START, onDate, start.orElseThrow(), errors);
+        Optional<IsraelDateTime> endAt = instant(WINDOW_END, onDate, end.orElseThrow(), errors);
+        if (startAt.isEmpty() || endAt.isEmpty()) {
+            return Optional.empty();
+        }
         try {
-            return Optional.of(TimeWindow.on(date.orElseThrow(), start.orElseThrow(), end.orElseThrow()));
+            return Optional.of(new TimeWindow(startAt.orElseThrow(), endAt.orElseThrow()));
         } catch (RuleViolation refusal) {
             errors.add(new FieldRefused(WINDOW_START, FieldRefusal.of(refusal.error())));
             return Optional.empty();
@@ -171,6 +192,17 @@ public class ImportRowParser {
             return Optional.of(LocalTime.parse(text, TIME_FORMAT));
         } catch (DateTimeParseException unreadable) {
             errors.add(new FieldUnreadable(column));
+            return Optional.empty();
+        }
+    }
+
+    /** Puts a wall-clock time on the date, keeping a skipped-hour refusal on the time's own column. */
+    private static Optional<IsraelDateTime> instant(
+            ImportColumn column, DeliveryDate date, LocalTime time, List<DomainError> errors) {
+        try {
+            return Optional.of(IsraelDateTime.of(date, time));
+        } catch (RuleViolation refusal) {
+            errors.add(new FieldRefused(column, FieldRefusal.of(refusal.error())));
             return Optional.empty();
         }
     }
@@ -187,7 +219,19 @@ public class ImportRowParser {
 
     private static ServiceTime serviceTimeOf(String minutes) {
         return ServiceTime.ofSeconds(
-                new BigDecimal(minutes).multiply(SECONDS_IN_A_MINUTE).longValueExact());
+                decimal(minutes).multiply(SECONDS_IN_A_MINUTE).longValueExact());
+    }
+
+    /**
+     * A decimal from a number cell, refusing one longer than {@link #MAX_NUMBER_LENGTH} before {@code
+     * new BigDecimal} spends quadratic time on it. The refusal is a {@link NumberFormatException},
+     * which {@link #build} keeps as a {@link FieldUnreadable}; its message holds only a length.
+     */
+    private static BigDecimal decimal(String text) {
+        if (text.length() > MAX_NUMBER_LENGTH) {
+            throw new NumberFormatException("number cell of " + text.length() + " characters is too long");
+        }
+        return new BigDecimal(text);
     }
 
     /** The access details, each part built on its own column so a refusal names that column. */
@@ -198,9 +242,26 @@ public class ImportRowParser {
         return new AccessDetails(floor, apartment, entranceCode);
     }
 
-    private static boolean isYes(String text) {
-        String yesNo = text.strip();
-        return yesNo.equalsIgnoreCase("yes") || yesNo.equals("כן");
+    /** Table A.1's leave-at-door values (FR-364): yes or no in either language. */
+    private static final Set<String> DOOR_YES = Set.of("yes", "כן");
+
+    private static final Set<String> DOOR_NO = Set.of("no", "לא");
+
+    /**
+     * Whether the order is left at the door (FR-364): {@code yes}/{@code כן} is true, {@code
+     * no}/{@code לא} and a blank are false, and any other text is a {@link FieldUnreadable} rather
+     * than a silent false (FR-203).
+     */
+    private static boolean leaveAtDoor(RawRow row, List<DomainError> errors) {
+        String text = cell(row, LEAVE_AT_DOOR).toLowerCase(Locale.ROOT);
+        if (text.isBlank() || DOOR_NO.contains(text)) {
+            return false;
+        }
+        if (DOOR_YES.contains(text)) {
+            return true;
+        }
+        errors.add(new FieldUnreadable(LEAVE_AT_DOOR));
+        return false;
     }
 
     /** A required field: blank is {@link FieldMissing}, otherwise built with its factory. */
@@ -248,7 +309,8 @@ public class ImportRowParser {
         return Optional.empty();
     }
 
+    /** A column's text, trimmed of the spaces {@code CSVFormat.DEFAULT} keeps, or empty when absent. */
     private static String cell(RawRow row, ImportColumn column) {
-        return row.value(column).orElse("");
+        return row.value(column).map(String::strip).orElse("");
     }
 }
