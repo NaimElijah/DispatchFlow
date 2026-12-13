@@ -30,8 +30,8 @@ enterprise-scale fleets.
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
-> not built, beyond the audit log and Planning's `openPlan` and `requestSolve`, which the core
-> serves and no screen calls yet, so the other persistence adapters have no caller yet and no
+> not built, beyond the audit log, Planning's `openPlan` and `requestSolve` and Customers & Orders'
+> `placeCustomerLocation`, which the core serves and no screen calls yet, so the other persistence adapters have no caller yet and no
 > planning capability can be used from the apps.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
@@ -44,7 +44,7 @@ This README is ordered for contributors, so Quick start comes before Architectur
 
 | Tool | Version | Used for |
 |---|---|---|
-| Git | any recent; on Windows, Git for Windows, whose `sh` runs the git hooks | |
+| Git | 2.36 or later, whose `--diff-merges=remerge` `just secrets` reads merges with; on Windows, Git for Windows, whose `sh` runs the git hooks | |
 | mise | 2026.12.0 or later | installs every other tool the repository needs, at the version `mise.toml` pins |
 | Docker | Docker Desktop on Windows and macOS; on Linux, Engine 28.3.3 or later, whose fix keeps a port published on `127.0.0.1` off the network after a firewalld reload (CVE-2025-54388) | core's integration tests, `just core-run`, `just audit`, `just infra-check`, the whole stack |
 | unzip | any, on Linux and macOS | the Maven wrapper, which checks Maven's zip against its pinned SHA-256 and, without unzip, fetches a .tar.gz that fails the check |
@@ -80,8 +80,11 @@ Before each commit, the hooks scan the staged files for secrets, format them (an
 and lint them, and they refuse a message that isn't a Conventional Commit (`lefthook.yml`). The
 message check uses `src/frontend`'s packages, so in a new clone or worktree run `just setup` (or
 `just web-setup`) before the first commit. The hooks run the checked-out branch's own settings: to
-commit on a branch you don't trust, such as a fork's pull request, prefix the commit with
-`LEFTHOOK=0`.
+commit on a branch you don't trust, such as a fork's pull request, turn them off for that commit,
+with `LEFTHOOK=0 git commit …` in bash or zsh, or in PowerShell with `$env:LEFTHOOK = '0'` before
+`git commit` and `Remove-Item Env:LEFTHOOK` after it. A shell where mise is activated runs the
+checked-out branch's `mise.toml` too, in any folder mise has run in before or a git worktree of
+one, so review such a branch in a separate clone where no mise command has run.
 
 Start a component:
 
@@ -208,14 +211,15 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core calls no other component yet, and no screen calls the core. Today the optimizer answers
-its liveness probe; the core its health probe and the client API's first two operations, `openPlan`
-and `requestSolve`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+its liveness probe, and holds an OR-Tools solver for daily capacity that nothing calls yet; the core its health probe and the client API's first three operations, `openPlan`,
+`requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so), with a client of the core generated from the contract that no page
 calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
-built and tested; their application layers are declared, and only the audit log and Planning's two
-use cases are built.
+built and tested; their application layers are declared, and only the audit log, Planning's two
+use cases and placing a customer's location are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL. Only the audit log,
-which every changing call will write through, and Planning's two use cases call one.
+which every changing call will write through, Planning's two use cases and placing a customer's
+location call one.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 
@@ -240,10 +244,10 @@ progress to the web app over server-sent events
 
 | Layer | Technology | Version | Why |
 |---|---|---|---|
-| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.2, version from the Spring Boot parent, 2.1.3; 9.0.44, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
+| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.3, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
 | Database | PostgreSQL 18.7; Flyway (version from the Spring Boot parent) | 18.7 | Relational data with real constraints; versioned SQL migrations |
-| Optimizer | Python, FastAPI, NumPy | 3.14, 0.162, 2.5.4 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
-| Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.3; 1.170, 5.108, 9.3, 9.8, 27.2; 7.92, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
+| Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
+| Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
 | Phone app | React Native, Expo | 0.88, SDK 58 | One codebase for iOS and Android, for every role |
 | Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps) | 3.1, 2.72; 7.27, 7.13 | Each side is built against the contract, not against the other side |
 | Tests | JUnit + Testcontainers, ArchUnit, Spring Modulith's test support, pytest + Hypothesis, vrplib, import-linter, Vitest, MSW, user-event, Jest | ArchUnit 1.5.1, Hypothesis 6.170, vrplib 2.2.0, import-linter 2.16, MSW 3.0, user-event 14.6 | Real PostgreSQL in tests, never an in-memory stand-in; ArchUnit, import-linter and ruff keep each domain pure, and Spring Modulith's `verify()` keeps the core's modules apart; vrplib reads the Solomon instances the validator is checked against |
@@ -290,10 +294,14 @@ Under `dev`, the core also stores the seeded accounts in whatever database it co
 `dev` core at a database whose accounts you keep.
 Keep the two in separate files, so the core never gets the owner's password: with the image that
 `src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
-`docker run --env-file core.env <image>`. With a jar that `./mvnw package` builds, load each file in
+`docker run --env-file core.env <image>`. The image holds no service-area boundary, so add
+`-v <repo>/infra/osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro` to that run and set
+`DISPATCHFLOW_SERVICEAREA_BOUNDARY=/app/service-area/beer-sheva.geojson` in `core.env`, as
+`infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
-rather than typing a password into an `export`. Until #193's adapter replaces `LiveUpdatesStandIn`,
-the core starts only under the `dev` or `test` profile, and refuses to start under any other
+rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
+are built (#193, #178, #191, #198 and #196), the core starts only under the `dev` or
+`test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
 `infra/deploy/compose.dev.yaml` sets them for its core.
@@ -305,6 +313,15 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `SPRING_DATASOURCE_URL` | JDBC URL of the PostgreSQL database | none | Yes |
 | `SPRING_DATASOURCE_USERNAME` | Database user: `app` for the core, `dispatchflow_owner` for `migrate` | none | Yes |
 | `SPRING_DATASOURCE_PASSWORD` | That user's password | none | Yes |
+| `DISPATCHFLOW_SOLVE_DOORWINDOWRATE` | The cost of a minute outside an order's door window, as a multiple of a minute's travel (BR-120) | `5` | No |
+| `DISPATCHFLOW_SOLVE_LATENESSRATE` | The cost of a minute late, as a multiple of a minute's travel (BR-115) | `5` | No |
+| `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
+| `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
+| `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
+
+The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
+empty hides its default and stops the start, so leave one unset rather than empty
+([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
 
 The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
 and `just optimizer-run` sets the first two:
@@ -322,7 +339,8 @@ and `just optimizer-run` sets the first two:
 **Branches and pull requests.** `main` is production and `dev` is development. Branch off `dev`
 as `type/short-kebab-description` (for example `feat/order-csv-import`) and open the pull request
 back into `dev`. Pull requests are squash-merged, so the title is the commit: write it as a
-[Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`.
+[Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`, of
+about 64 characters at most, since GitHub adds ` (#N)` to it.
 Fill in the template and link the issue with `Closes #N`. `dev` reaches `main` through a merge
 commit, never a squash.
 
@@ -368,19 +386,20 @@ comments. The rules apply to people and to coding assistants alike.
 |---|---|---|
 | Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, and `openPlan` and `requestSolve` answer through the generated interface | `just core-check` |
-| Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
+| Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
 | Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
 | Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |
-| Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title in CI (`pr-title.yml`) | `just commit-message-check <file>` |
+| Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
 Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
 request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
-the checks that need no Docker on Windows and macOS, whenever a toolchain file changes. Browser end-to-end tests (`tests/e2e`)
+the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
+whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
 
 ## Project structure
@@ -402,6 +421,7 @@ docs/                  requirements, architecture and design, ADRs, the roadmap,
 justfile               every command, the same locally and in CI
 mise.toml, mise.lock   every toolchain's exact version, and each download's checksum
 lefthook.yml           the git hooks: secrets, format and lint before a commit, then its message
+.lefthook/             the script that hands a commit's message to its check
 .gitleaks.toml         the secret scan's rules and accepted findings
 ```
 
@@ -460,9 +480,10 @@ rules, the domains of `access`, `audit`, `fleet`, `liveops`, `messaging`, `order
 `reporting`, the core's persistence (Flyway migrations, mapped aggregates and a PostgreSQL adapter
 for each of those eight modules, with the two database roles and the `migrate` command that applies
 the migrations), and the optimizer's domain for daily solves and re-optimizations
-(the validator, the objective and the drop reasons). The application layer is declared ahead too, in the core and in
+(the validator, the objective and the drop reasons). The optimizer's OR-Tools solver routes a daily
+problem within each vehicle's capacity, with no time or pins yet, and nothing calls it yet. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
-do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`. No other use case calls a persistence adapter yet.
+do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.
 
 Planned: the [roadmap](docs/roadmap.md) has the course calendar, the milestones M0 to M13, and the
 definition and demo script of the Alpha (M0 to M5).

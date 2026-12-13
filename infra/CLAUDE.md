@@ -19,18 +19,19 @@
   unchanged file: add the key to `check_dev_stack.py`'s lists with the rule that reads it
   ([ADR-167]).
 - A changed `osrm/beer-sheva.geojson` changes the map's cut: take `israel_tiles_sha256` in the
-  justfile again from a clean `just data` run, in the same change.
+  justfile again from a clean `just data` run, in the same change. The core reads it too, as the
+  service area (FR-320), so it also changes which hand-placed locations the core accepts.
 - ruff enforces Google-style docstrings (`deploy/ruff.toml`); tests are exempt.
 
 ## Commands
 
-Run them from the repository root.
+Run them from the repository root, `uv` through `mise exec --` so the pinned Python and uv run.
 
 | Command | What it does |
 |---|---|
 | `just infra-check` | ruff, mypy strict and pytest over `deploy/`, then the stack check, which starts the stack in a throwaway project; needs Docker |
 | `just infra-format` | ruff format and `ruff check --fix` over `deploy/` |
-| `uv run --project src/backend/optimizer --locked --only-dev pytest -q infra/deploy -k <name>` | One test |
+| `mise exec -- uv run --project src/backend/optimizer --locked --only-dev pytest -q infra/deploy -k <name>` | One test |
 
 [ADR-151]: ../docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md
 [ADR-152]: ../docs/ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md

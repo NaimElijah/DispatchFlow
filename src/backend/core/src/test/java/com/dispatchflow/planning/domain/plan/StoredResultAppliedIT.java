@@ -142,7 +142,11 @@ class StoredResultAppliedIT {
                 id, SolverName.OR_TOOLS, SolveLimit.DEFAULT_DAILY, Seed.of(7), roomIn(Lane.DAILY), TODAY, NOW);
         job.claim(NOW);
         job.searchStarted(NOW);
-        job.succeed(ValidatedSolution.of(ValidationReport.of(List.of(), routes, List.of(), List.of())), NOW);
+        job.succeed(
+                ValidatedSolution.of(ValidationReport.of(List.of(), routes, List.of(), List.of())),
+                PlanningFixtures.anObjective(),
+                PlanningFixtures.someStats(),
+                NOW);
         transactions.inTransaction(() -> jobs.add(job));
         return id;
     }

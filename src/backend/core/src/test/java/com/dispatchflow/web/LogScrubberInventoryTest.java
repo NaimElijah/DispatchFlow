@@ -2,9 +2,9 @@ package com.dispatchflow.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dispatchflow.architecture.DataInventory;
-import com.dispatchflow.architecture.DataInventory.PersonalColumnEntry;
 import com.dispatchflow.architecture.ProductionClasses;
+import com.dispatchflow.architecture.schema.DataInventory;
+import com.dispatchflow.architecture.schema.DataInventory.PersonalColumnEntry;
 import com.dispatchflow.shared.PersonalColumn;
 import com.tngtech.archunit.core.domain.JavaField;
 import org.junit.jupiter.api.Test;

@@ -3,6 +3,7 @@ package com.dispatchflow.planning.application.port.out.solvejob;
 import com.dispatchflow.planning.domain.solution.LateStop;
 import com.dispatchflow.planning.domain.solution.ObjectiveTerms;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.shared.VehicleId;
 import java.util.List;
@@ -68,9 +69,8 @@ public sealed interface ReoptimizationAnswer {
      * same name (FR-65, ADR-121), never to {@code VALIDATOR_REJECTED}, which carries every
      * violation.
      *
-     * <p><b>Domain gap.</b> {@code SolveJob.fail} keeps no stats, which NFR-11 records with every
-     * solve: the solve queue adds them beside the failure, and {@code RunSolveJob} passes
-     * them on.
+     * <p>{@code SolveJob.fail} keeps the stats beside the failure (NFR-11), which {@code
+     * RunSolveJob} passes on once it ends re-optimizations.
      *
      * <p>To Be Implemented.
      *

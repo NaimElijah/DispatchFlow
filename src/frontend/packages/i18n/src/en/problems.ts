@@ -123,6 +123,19 @@ export const problems = {
       text: 'This is not a point on the map.',
       nextStep: 'Place the location again.',
     },
+    // Customers & Orders: changing a customer, such as placing its location by hand.
+    CUSTOMER_RETIRED: {
+      text: 'This customer has been retired, so it can no longer be changed.',
+      nextStep: 'If deliveries to this address go on, add it as a new customer.',
+    },
+    CUSTOMER_ANONYMIZED: {
+      text: "This customer's personal details were removed at the end of their retention, so it can no longer be changed.",
+      nextStep: 'If deliveries to this address go on, add it as a new customer.',
+    },
+    OUTSIDE_SERVICE_AREA: {
+      text: 'This point is outside the area the company delivers to.',
+      nextStep: 'Place the location inside the service area on the map.',
+    },
     // Raised only by the app's own checks, before anything is sent.
     INCOMPLETE_TIME_WINDOW: {
       text: 'The window has only one of its two times.',

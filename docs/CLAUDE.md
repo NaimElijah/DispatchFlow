@@ -13,7 +13,8 @@ What the system must do, how it is built, and why.
 | `architecture/layers_visual.html` | The core's Java types by layer and bounded context, as a visual page | Generated from the source at the commit it names, by a script not in the repository; a hand edit is noted in its footer until the script is committed; adapters not built yet are drawn as `tech_stack.md` plans them and marked so; decides nothing |
 | `roadmap.md` | When each part is built: the course calendar, the milestones, the Alpha and its demo script, and who the team waits on | Dates and schedule only; it names the rows and ADRs it schedules and copies none of them |
 | `ADRs/` | Why each decision was taken | Append-only |
-| `guides/{he,en}/`, `research/usability/`, `architecture/generated/` | Placeholders ([ADR-130]): the user guides, the usability study and the generated module diagrams ([TS §19][TS-19]) | Each is filled by the work that produces its files. The usability study commits its task scripts and summed scores only: its recordings and raw answers stay out of the repository (Q-60, NFR-50), and `.gitignore` tracks only its Markdown |
+| `guides/{he,en}/`, `architecture/generated/` | Placeholders ([ADR-130]): the user guides and the generated module diagrams ([TS §19][TS-19]) | Each is filled by the work that produces its files |
+| `research/usability/` | The usability study (FR-48): its plan, task scripts, questionnaire and consent text, the dry run's findings and each round's results | `.gitignore` tracks only those files by name. Recordings, form responses, consent forms, filled observer sheets and per-participant scores stay on the study laptop, never here (Q-60, NFR-50; study plan §10). A round's results are group figures and paraphrases only, never a row, code or verbatim quote of one participant. The questionnaire's Markdown is the source of its Google Forms, so a question changes there first ([ADR-186]) |
 | `operations/` | What running the system needs: the data inventory, the runbook and the ASVS self-check (`tech_stack.md`) | `data-inventory.md` is NFR-72's and NFR-217's inventory; the other files are written by the work that needs them |
 | `requirements/ARD/` | The Application Requirements Document (ARD), as a PDF | Built outside the repository; the PDF is the only file here |
 | `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck with its study guide (`meeting_1Dec/`) | Dated snapshots, never kept current |
@@ -25,33 +26,6 @@ domain layers that are built and point to the design sections that define their 
 `architecture/domain_layer/domain_layer_visual_guide.md` is the one file in its folder that decides
 nothing: a visual map of the domain layer as built, for reading the code. The domain document wins
 wherever the two differ.
-
-## Requirements
-
-- Every row has a stable ID: `FR-`, `BR-`, `NFR-`, `Q-` or `UC-`. Never renumber or reuse an ID;
-  ADRs, tests and issues cite them.
-- An FR, BR or NFR row states one testable thing, in about 25 words and at most 40, not counting
-  link glosses. A split row keeps its ID for its core statement. Each other part takes the next
-  free ID and sits directly under it, with its priority unless the part states its own. After a
-  split, search the repository for the row's ID and repoint citations that rely on a moved part;
-  accepted ADRs stay as they are.
-- Links between rows are reference-style (`[FR-36]`), with their definitions at the bottom of the
-  file. A new link needs a definition, and a moved row needs its definition changed.
-- In `requirements.md`, every link to a row or an ADR is followed by a gloss, a few words naming
-  what it is, so the text reads without following the link: `[BR-20] (routes publish only with
-  their solved vehicle and driver)`, or `([FR-294]: set-password link)` when the link already sits
-  in parentheses. An ID has one gloss, worded the same wherever it is linked, and a range takes
-  one. A gloss copies no value, so it stays true when a number changes; when a row's subject
-  changes, search for its ID and update its glosses.
-- *Size* is XS, S, M, L or XL, set by the team when it sizes the work. Leave it blank until then.
-- *Enforced by* stays blank until the requirement is implemented. Then it names the test that
-  enforces the row, in the same pull request as the code.
-- `ADR pending: <title>` marks a decision the requirements rely on that has no ADR yet. When the
-  ADR is accepted, replace the marker with a link to it.
-- `UC-` rows trace a process to the rows it exercises. They carry no priority, size or
-  *Enforced by*; NFR-83 is what tests them.
-- Behaviour found in code is not a requirement until the team agrees it is. When something is
-  unknown, mark it `TODO` and ask.
 
 ## ADRs
 
@@ -98,3 +72,4 @@ wherever the two differ.
 
 [TS-19]: architecture/tech_stack.md#19-documentation-and-diagrams
 [ADR-130]: ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md
+[ADR-186]: ADRs/ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md

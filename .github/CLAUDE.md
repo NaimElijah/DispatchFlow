@@ -14,9 +14,10 @@
   optimizer's `uv` image and the `uv-build` ignore in `dependabot.yml`, Node's major with
   `Dockerfile.dev` and `@types/node`, and pnpm with `packageManager`. `just infra-check` holds the
   first copy of each.
-- `pr-title.yml` checks a pull request's title through `just commit-message-check`, and is a
-  required check, so it has no path filter; `toolchain.yml` runs the setup on Windows and macOS, and
-  isn't, so it may have one ([ADR-015]).
+- `pr-title.yml` checks a pull request's title, with the ` (#N)` GitHub adds to the squash commit,
+  through `just commit-message-check` (ADR-183), and is a required check, so it has no path filter;
+  `toolchain.yml` runs the setup and commits through the hooks on Windows and macOS, and isn't, so
+  it may have one ([ADR-015]).
 
 [ADR-015]: ../docs/ADRs/ADR-015-ci-one-workflow-one-job-per-component.md
 [ADR-135]: ../docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md

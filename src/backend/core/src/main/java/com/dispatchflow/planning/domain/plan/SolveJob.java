@@ -13,9 +13,11 @@ import com.dispatchflow.planning.domain.RevisionNo;
 import com.dispatchflow.planning.domain.SolveLimit;
 import com.dispatchflow.planning.domain.basis.ProposalBasis;
 import com.dispatchflow.planning.domain.drop.ExcludedVehicle;
+import com.dispatchflow.planning.domain.solution.ObjectiveTerms;
 import com.dispatchflow.planning.domain.solution.ReoptimizationResult;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.domain.solution.SolveResult;
+import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveFailed;
@@ -28,9 +30,11 @@ import com.dispatchflow.shared.ProposalId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.StoredLists;
 import com.dispatchflow.shared.StoredStateInvalid;
+import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -65,8 +69,10 @@ import org.jspecify.annotations.Nullable;
  * <p>It is mapped for JPA (ADR-126, ADR-127): its key is its {@code JobId}'s UUID; its phase is a kind
  * beside the times each phase keeps, with a failure's reason and its violations in a table of their
  * own; and a daily job's result is four tables, its routes, their stops flattened by both positions,
- * its drops and its excluded vehicles, which only a succeeded daily job fills. Every command changes
- * these in place and ends by checking the invariants at rest.
+ * its drops and its excluded vehicles, which only a succeeded daily job fills. A succeeded daily job
+ * also keeps its objective's seven terms and its search's stats in columns of its own, and a failed
+ * job keeps the stats when the optimizer answered (NFR-11, ADR-187). Every command changes these in
+ * place and ends by checking the invariants at rest.
  */
 @Entity
 @Table(schema = "planning", name = "solve_job")
@@ -137,18 +143,26 @@ public class SolveJob extends AggregateRoot {
          * It ended without a result.
          *
          * @param failure why
+         * @param stats how the search ran up to the failure, when the optimizer answered: a
+         *     validator's rejection, the optimizer's own failure, or a result the worker refused;
+         *     empty when no answer came (NFR-11)
          * @param endedAt when it ended
          */
-        record Failed(SolveFailure failure, Instant endedAt) implements Phase {
+        record Failed(SolveFailure failure, Optional<SolveStats> stats, Instant endedAt) implements Phase {
 
-            /** Checks both parts are present. */
+            /** Checks every part is present, the stats possibly empty. */
             public Failed {
                 Objects.requireNonNull(failure, "failure");
+                Objects.requireNonNull(stats, "stats");
                 Objects.requireNonNull(endedAt, "endedAt");
             }
         }
     }
 
+    private static final String OBJECTIVE_ONLY_WHEN_DAILY_SUCCEEDED =
+            "a succeeded daily job keeps its objective, and only it does";
+    private static final String STATS_ONLY_ONCE_ENDED =
+            "a succeeded daily job keeps its stats, and only an ended job has any";
     private static final String BASIS_ONLY_FOR_REOPTIMIZATION =
             "a basis revision belongs to a re-optimization, and only to one";
     private static final String REOPTIMIZATION_LIMIT = "a re-optimization's limit is 20 seconds";
@@ -230,6 +244,23 @@ public class SolveJob extends AggregateRoot {
     @OrderColumn(name = "position", nullable = false)
     private List<ExcludedVehicle> resultExcluded = new ArrayList<>();
 
+    @Embedded
+    @AttributeOverride(name = "travel", column = @Column(name = "objective_travel"))
+    @AttributeOverride(name = "drops", column = @Column(name = "objective_drops"))
+    @AttributeOverride(name = "doorWindow", column = @Column(name = "objective_door_window"))
+    @AttributeOverride(name = "fixedVehicles", column = @Column(name = "objective_fixed_vehicles"))
+    @AttributeOverride(name = "lateness", column = @Column(name = "objective_lateness"))
+    @AttributeOverride(name = "orphanedStops", column = @Column(name = "objective_orphaned_stops"))
+    @AttributeOverride(name = "movedStops", column = @Column(name = "objective_moved_stops"))
+    private @Nullable ObjectiveTerms resultObjective;
+
+    @Embedded
+    @AttributeOverride(name = "solverVersion", column = @Column(name = "solver_version"))
+    @AttributeOverride(name = "reached.counted", column = @Column(name = "reached_counted"))
+    @AttributeOverride(name = "reached.count", column = @Column(name = "reached_count"))
+    @AttributeOverride(name = "searchTime", column = @Column(name = "search_time"))
+    private @Nullable SolveStats stats;
+
     /** For Hibernate, which sets the fields from the stored rows and then runs {@link #checkStored}. */
     protected SolveJob() {}
 
@@ -297,9 +328,10 @@ public class SolveJob extends AggregateRoot {
 
     /**
      * Checks the job as Hibernate loaded it (ADR-126 decision 8): a basis revision only on a
-     * re-optimization, a re-optimization's 20-second limit, a result only on a succeeded daily job,
-     * violations only on a failed one, and the phase's times in order, after rebuilding its phase and
-     * its result.
+     * re-optimization, a re-optimization's 20-second limit, a result and an objective only on a
+     * succeeded daily job, which keeps both and its stats, stats only on an ended job, violations
+     * only on a failed one, and the phase's times in order, after rebuilding its phase and its
+     * result.
      *
      * @throws StoredStateInvalid when a stored list has a gap in its positions, the stored state
      *     breaks one of them, or a stored value is refused
@@ -345,7 +377,8 @@ public class SolveJob extends AggregateRoot {
 
     /**
      * A daily solve returned a validated solution, which the job keeps for its plan (BR-15). Raises
-     * {@link SolveSucceeded}. It keeps the solution's routes, drops and excluded vehicles (FR-197).
+     * {@link SolveSucceeded}. It keeps the solution's routes, drops and excluded vehicles (FR-197),
+     * with the objective and the stats the answer carried (NFR-11).
      * Its routes and drops are checked as a proposal's are, so a result its plan could never hold
      * fails the job instead of leaving the plan solving (ADR-112): the worker then fails it with
      * {@code SolveFailure.rejected}, naming the broken rule as the validator does, BR-07 with the order
@@ -353,13 +386,15 @@ public class SolveJob extends AggregateRoot {
      * fails the job with {@code SolveFailure.lockNotHonoured} when a lock isn't kept (FR-238).
      *
      * @param solution the validated solution
+     * @param objective the solution's objective, term by term
+     * @param stats how the search ran
      * @param now when it ended
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, {@link ResultForAnotherLane} for a
      *     re-optimization, {@link JobNotRunning} when its search is not running, or {@link
      *     PlanningError.OrderAlreadyInPlan} (BR-07), {@link PlanningError.VehicleRoutedTwice} or {@link
      *     PlanningError.DriverRoutedTwice} (BR-39) for a solution no plan could hold
      */
-    public void succeed(ValidatedSolution solution, Instant now) {
+    public void succeed(ValidatedSolution solution, ObjectiveTerms objective, SolveStats stats, Instant now) {
         requireNotEnded();
         requireLane(Lane.DAILY);
         Phase.Running running = requireRunning();
@@ -368,7 +403,7 @@ public class SolveJob extends AggregateRoot {
             throw new RuleViolation(broken.get());
         }
         Instant ended = atOrAfterLatest(now);
-        storeResult(new SolveResult(solution.routes(), solution.dropped(), solution.excluded()));
+        storeResult(new SolveResult(solution.routes(), solution.dropped(), solution.excluded(), objective, stats));
         endSucceeded(running, ended);
         requireInvariants();
     }
@@ -399,16 +434,32 @@ public class SolveJob extends AggregateRoot {
     }
 
     /**
-     * The job failed, from its worker, the watchdog, startup recovery or the midnight job (FR-65,
-     * BR-74, BR-85, BR-128). Any phase before the end may fail. Raises {@link SolveFailed}.
+     * The job failed with no answer to keep, from its worker, the watchdog, startup recovery or the
+     * midnight job (FR-65, BR-74, BR-85, BR-128). Any phase before the end may fail. Raises {@link
+     * SolveFailed}.
      *
      * @param failure why
      * @param now when it failed
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended
      */
     public void fail(SolveFailure failure, Instant now) {
+        fail(failure, Optional.empty(), now);
+    }
+
+    /**
+     * The job failed, keeping how its search ran when the optimizer answered: a validator's
+     * rejection, the optimizer's own failure, or a result the worker refused (FR-65, NFR-11). Any
+     * phase before the end may fail. Raises {@link SolveFailed}.
+     *
+     * @param failure why
+     * @param stats how the search ran up to the failure; empty when no answer came
+     * @param now when it failed
+     * @throws RuleViolation with {@link JobAlreadyEnded} once ended
+     */
+    public void fail(SolveFailure failure, Optional<SolveStats> stats, Instant now) {
+        Objects.requireNonNull(stats, "stats");
         requireNotEnded();
-        endFailed(failure, atOrAfterLatest(now));
+        endFailed(failure, stats, atOrAfterLatest(now));
         requireInvariants();
     }
 
@@ -436,7 +487,7 @@ public class SolveJob extends AggregateRoot {
             reason = SolveFailureReason.QUEUED_TOO_LONG;
         }
         if (now.isAfter(deadline)) {
-            endFailed(SolveFailure.of(reason), now);
+            endFailed(SolveFailure.of(reason), Optional.empty(), now);
             requireInvariants();
         }
     }
@@ -462,7 +513,7 @@ public class SolveJob extends AggregateRoot {
     /**
      * The daily result it keeps, for its plan to apply (ADR-101).
      *
-     * @return the result once a daily job succeeded; otherwise empty
+     * @return the result, with its objective and stats, once a daily job succeeded; otherwise empty
      */
     public Optional<SolveResult> result() {
         if (!keepsResult()) {
@@ -471,7 +522,9 @@ public class SolveJob extends AggregateRoot {
         return Optional.of(new SolveResult(
                 StoredSolvedRoute.assemble(resultRoutes, resultStops),
                 resultDropped.stream().map(StoredDroppedOrder::droppedOrder).toList(),
-                resultExcluded));
+                resultExcluded,
+                Objects.requireNonNull(resultObjective, "a succeeded daily job keeps its objective"),
+                Objects.requireNonNull(stats, "a succeeded daily job keeps its stats")));
     }
 
     /**
@@ -546,11 +599,16 @@ public class SolveJob extends AggregateRoot {
                                 failureViolations.stream()
                                         .map(StoredViolation::violation)
                                         .toList()),
+                        Optional.ofNullable(stats),
                         stored(endedAt));
         };
     }
 
-    /** Sets the kind and the times of a phase, and a failure's reason and violations, in place. */
+    /**
+     * Sets the kind and the times of a phase, and a failure's reason, violations and stats, in place.
+     * It never clears the stats: none is stored before a job ends, and {@link #storeResult} stores a
+     * success's before its phase.
+     */
     private void storePhase(Phase next) {
         claimedAt = null;
         searchStartedAt = null;
@@ -581,15 +639,21 @@ public class SolveJob extends AggregateRoot {
                 endedAt = failed.endedAt();
                 failureReason = failed.failure().reason();
                 failed.failure().violations().stream().map(StoredViolation::new).forEach(failureViolations::add);
+                stats = failed.stats().orElse(null);
             }
         }
     }
 
-    /** Fills the result's lists Hibernate loaded, which are empty until a daily job succeeds. */
+    /**
+     * Fills the result's lists Hibernate loaded, which are empty until a daily job succeeds, and its
+     * objective and stats.
+     */
     private void storeResult(SolveResult kept) {
         StoredSolvedRoute.flatten(kept.routes(), resultRoutes, resultStops);
         kept.dropped().stream().map(StoredDroppedOrder::new).forEach(resultDropped::add);
         resultExcluded.addAll(kept.excluded());
+        resultObjective = kept.objective();
+        stats = kept.stats();
     }
 
     private boolean keepsResult() {
@@ -640,8 +704,8 @@ public class SolveJob extends AggregateRoot {
         raise(SolveSucceeded.class, id, eventId -> new SolveSucceeded(eventId, now, job, plan, lane));
     }
 
-    private void endFailed(SolveFailure failure, Instant now) {
-        storePhase(new Phase.Failed(failure, now));
+    private void endFailed(SolveFailure failure, Optional<SolveStats> answered, Instant now) {
+        storePhase(new Phase.Failed(failure, answered, now));
         JobId job = id();
         raise(SolveFailed.class, id, eventId -> new SolveFailed(eventId, now, job, plan, lane, failure.reason()));
     }
@@ -675,6 +739,13 @@ public class SolveJob extends AggregateRoot {
         }
         if (!keepsResult() && storesAnyResult()) {
             return Optional.of(RESULT_ONLY_WHEN_DAILY_SUCCEEDED);
+        }
+        if (keepsResult() != (resultObjective != null)) {
+            return Optional.of(OBJECTIVE_ONLY_WHEN_DAILY_SUCCEEDED);
+        }
+        boolean ended = phase == PhaseKind.SUCCEEDED || phase == PhaseKind.FAILED;
+        if ((keepsResult() && stats == null) || (!ended && stats != null)) {
+            return Optional.of(STATS_ONLY_ONCE_ENDED);
         }
         if (phase != PhaseKind.FAILED && !failureViolations.isEmpty()) {
             return Optional.of(VIOLATIONS_ONLY_WHEN_FAILED);

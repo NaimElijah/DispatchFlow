@@ -49,14 +49,25 @@ logs/*
 /data/*
 !/data/.gitkeep
 
-# The usability study's recordings, audio, transcripts, raw answers and consent forms show the pilot's
-# dispatcher, so they stay out of this public repository (Q-60, NFR-50, FR-48). Only its Markdown is
-# tracked: the task scripts and the summed scores. An allowlist, so that no file type, in either
-# case, gets through by being left off a list.
+# The usability study's recordings, audio, transcripts, raw answers, consent forms, filled observer
+# sheets and per-participant scores show its participants, so they stay out of this public repository
+# (Q-60, NFR-50, FR-48). Only the study's own files are tracked, each by name: the plan, the task
+# scripts, the forms' text, the dry run's findings and each round's group results. An allowlist of
+# names, so that neither another file type nor a stray Markdown file gets through by being left off
+# a list.
 /docs/research/usability/**
 !/docs/research/usability/**/
-!/docs/research/usability/**/*.md
-!/docs/research/usability/.gitkeep
+!/docs/research/usability/study-plan.md
+!/docs/research/usability/dry-run.md
+!/docs/research/usability/results-round-1.md
+!/docs/research/usability/tasks/task-1-set-up-the-fleet.md
+!/docs/research/usability/tasks/task-2-add-a-customer-and-place-their-location.md
+!/docs/research/usability/tasks/task-3-load-tomorrows-orders.md
+!/docs/research/usability/tasks/task-4-plan-the-day.md
+!/docs/research/usability/en/questionnaire.md
+!/docs/research/usability/en/consent.md
+!/docs/research/usability/he/questionnaire.md
+!/docs/research/usability/he/consent.md
 
 # OS files
 .DS_Store
