@@ -177,7 +177,7 @@ Every table is one of four kinds, and its kind decides its key.
 - **A child that moves between parents is owned by the root.** A plan's stops move between its routes
   and keep their IDs, so `Plan` holds every stop in one collection of its own that alone creates and
   deletes them, and a route's list only says which stops it serves
-  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8).
+  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8-v15).
 - **A date the adapter writes after the insert.** `liveops.route_run.delivery_date` and
   `liveops.alert.delivery_date` are columns the aggregates do not map ([ADR-127][ADR-127],
   decision 12). See [`liveops`](#liveops-v5).
