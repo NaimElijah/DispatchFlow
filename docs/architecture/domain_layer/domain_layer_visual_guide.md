@@ -927,7 +927,7 @@ The solid arrows are Java calls. The dotted one is an event (§7). Only the opti
 `DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter`, run by `DomainPurityTest`).
 
 **What `Plan` holds.** Its fields are in `core/planning/domain/plan/Plan.java`, and the tables it is stored
-in are in [data-model.md](../data-model.md#planning-v8).
+in are in [data-model.md](../data-model.md#planning-v8-v15).
 
 ```mermaid
 classDiagram
