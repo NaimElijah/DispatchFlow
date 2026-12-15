@@ -514,8 +514,9 @@ src/backend/optimizer/
                                    TravelTimeModel, PenaltyScale, RuleId; problem_parts (the parts a
                                    problem holds) and problem_view (the protocol the validator, the
                                    objective and the drop reasons read a problem through)
-    application/                   declared, bodies not built (ADR-119): the Solver port, the
-                                   registry, the requests and outcomes, and five use cases
+    application/                   declared ahead (ADR-119): the Solver port, the registry, the
+                                   requests and outcomes, and five use cases; Solve and the
+                                   registry are built
     adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
                                    settings.py, the logging's settings; trace.py, each request's
                                    trace ID and its one line (ADR-164)
@@ -528,13 +529,16 @@ src/backend/optimizer/
       alns/                        declared, empty: the DispatchFlow solver
       nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
                                    not hold
-    adapters/outbound/clock/       declared, empty: the Stopwatch adapter
+    adapters/outbound/clock/       stopwatch.py: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
     adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
                                    lines.py and uvicorn_call.py
     adapters/outbound/solvers/ortools/
                                    test_solver.py: capacity, rounding, arcs, routes, budgets
+    adapters/outbound/clock/       test_stopwatch.py
+    application/                   test_solve.py and test_ports.py, on fakes.py's solver,
+                                   clock and stopwatch
     test_dependency_boundary.py
 ```
 

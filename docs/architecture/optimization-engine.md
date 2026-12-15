@@ -20,7 +20,8 @@ the `ProblemView` protocol and never import `problem`; the parts a problem holds
 `problem_parts`
 ([ADR-113](../ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md)).
 
-Nothing calls it yet. The `application` package is declared ahead of its milestones and not built
+Only `Solve` calls it. The `application` package is declared ahead of its milestones, and only
+partly built
 ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)):
 the `Solver` protocol and its `SearchResult`, `SolverRegistry`, `Budget` (the alias over `TimeLimit |
 IterationLimit | SolutionLimit`), the `Stopwatch` protocol and the errors in `ports.py`, the requests
@@ -28,7 +29,23 @@ and outcomes, and five use cases, `Solve`, `Reoptimize`, `Evaluate`, `Baseline` 
 A request the service can't run raises `UnknownSolverError` or `UnsupportedBudgetError`, and a search
 that returns no solution raises `SearchFailedError` with its `SearchFailure`, which the use case
 answers as `Failed`.
-Every body that would do work raises `NotImplementedError("To Be Implemented.")`.
+
+`Solve` and the `SolverRegistry` are built, though no HTTP route runs them yet:
+
+- the registry finds a solver by name, with no default, and refuses two solvers of one name when
+  it is built;
+- `Solve.run` builds the daily problem with `ProblemFactory.daily`, gets the named solver, and
+  searches cold under the request's budget and seed. A time limit reaches the solver less
+  `VALIDATION_ALLOWANCE_SECONDS`, 0.5 s, so validation runs inside the limit
+  ([ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md),
+  TS §7.2), and the stats carry the budget as the request sent it. A limit no longer than that is
+  refused with `UnsupportedBudgetError`;
+- whatever the solver returns, `validate` judges it, `cost` scores it and `explain_drop` gives each
+  unserved order its reason, so the answer is `Solved`, with the excluded vehicles, `Rejected` or
+  `Failed`;
+- `adapters/outbound/clock`'s `MonotonicStopwatch` times the search on `time.perf_counter`.
+
+Every other body that would do work raises `NotImplementedError("To Be Implemented.")`.
 [ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes the
 validator's numbers.
 
@@ -86,7 +103,8 @@ the hexagon and the process model). The ADRs cover:
   [ADR-092](../ADRs/ADR-092-the-alns-package-runs-our-solvers-outer-loop.md)) and the comparison
   study ([ADR-091](../ADRs/ADR-091-study-design-for-the-solver-comparison.md)).
 
-Only the domain and the OR-Tools solver are described as built. The application's bodies, the other
+Only the domain, the OR-Tools solver, `Solve`, the registry and the stopwatch are described as
+built. The other application bodies, the other
 solvers and the contract's operations arrive with their milestones.
 [The domain layer visual guide](domain_layer/domain_layer_visual_guide.md#8-the-python-optimization-domain)
 draws the domain's modules and which imports which.

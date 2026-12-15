@@ -5,7 +5,7 @@ has scored it, whichever solver produced it (BR-09, BR-15, BR-42). A solver's ow
 is never reported (ADR-004). A solver that fails, or finds no solution within its budget, is a
 failed solve with its `SearchFailure` kind, and its message names the solver (ADR-004).
 
-To Be Implemented.
+`Solve` answers `SolveOutcome`; the other outcomes wait on their use cases. To Be Implemented.
 """
 
 from collections.abc import Mapping
@@ -32,7 +32,8 @@ class SolveStats:
         solver: The solver's name.
         version: The solver's version.
         seed: The seed it searched with.
-        budget: The budget it searched under.
+        budget: The request's budget, as it was sent. A time limit reached the solver less
+            `VALIDATION_ALLOWANCE_SECONDS`, which this leaves out, so the budget replays as sent.
         search_seconds: How long the search ran, by the stopwatch.
         reached: The budget that replays the search, the iterations or the solutions it reached,
             from its `SearchResult` (ADR-004, NFR-13, NFR-115); None in a `Failed` outcome, whose
