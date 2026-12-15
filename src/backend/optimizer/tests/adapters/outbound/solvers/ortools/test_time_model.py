@@ -7,6 +7,9 @@ routes the validator accepts. A day that can't be served whole still fails until
 (#176).
 """
 
+import math
+from typing import Any
+
 import pytest
 from hypothesis import given, seed
 from hypothesis import strategies as st
@@ -28,6 +31,9 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 HOUR = 3_600.0
 BREAK_RESERVE = 45 * 60.0
 FIRST_SOLUTION = SolutionLimit(1)
+LATE_SLACK = 1_800.0
+"""The least a planted window or shift runs past its planted time, so the first heuristic, which
+inserts one order at a time, finds a plan (ADR-184). With none, windows a second wide defeat it."""
 
 
 def solve(problem: Problem) -> SearchResult:
@@ -35,29 +41,57 @@ def solve(problem: Problem) -> SearchResult:
     return solver.solve(problem, None, FIRST_SOLUTION, SEED)
 
 
+def a_day_to_an_end_depot(
+    *, shift: tuple[float, float] = (0.0, DAY), **day_settings: Any
+) -> DayBuilder:
+    """One vehicle from the depot at 0 to an end depot at 1,000, so one direction is cheapest."""
+    day = DayBuilder(**day_settings)
+    end = day.depot(1_000)
+    day.vehicle(shift=shift, end_depot=end)
+    return day
+
+
+def a_costlier_vehicle(day: DayBuilder) -> int:
+    """A vehicle from a depot at 50 to one at -1,000: it reaches the line's orders sooner, but its
+    route costs more than one from the depot at 0 and back."""
+    near = day.depot(50)
+    far = day.depot(-1_000)
+    return day.vehicle(start_depot=near, end_depot=far)
+
+
+def routes_of(result: SearchResult) -> dict[int, tuple[int, ...]]:
+    return {route.vehicle: route.stops for route in result.solution.routes}
+
+
+def assert_no_solution(problem: Problem) -> None:
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
 def test_given_a_window_that_forces_the_stop_order_when_solved_then_served_inside_it() -> None:
-    # On a line, 100 then 200 is the natural order; the windows make 200 come first.
-    day = DayBuilder()
-    day.vehicle()
+    # Toward the end depot, 100 then 200 is strictly cheapest; the windows make 200 come first.
+    day = a_day_to_an_end_depot()
     later = day.order(100, window=(400, 1_000))
     first = day.order(200, window=(150, 250))
     problem = day.build()
 
     result = solve(problem)
 
-    assert [route.stops for route in result.solution.routes] == [(first, later)]
-    report = problem.validate(result.solution)
-    assert report.accepted, report.violations
-    assert tuple(report.timings[0].start) == (200, 400)
+    assert routes_of(result) == {0: (first, later)}
+    assert_accepted(problem, result.solution)
 
 
 def test_given_a_shift_too_short_for_both_orders_when_solved_then_two_routes_accepted() -> None:
-    # One route to both ends of the line takes 1,200 s; each shift is 700 s.
-    day = DayBuilder()
-    day.vehicle(shift=(0, 700))
-    day.vehicle(shift=(0, 700))
-    day.order(300)
-    day.order(-300)
+    # Toward the end depot, one route through both orders is strictly cheapest: 1,000 s of travel
+    # against 2,000 s for two routes. With 400 s of service each it takes 1,800 s, past each
+    # vehicle's 1,500 s shift, so each order gets a route of its own.
+    day = a_day_to_an_end_depot(shift=(0, 1_500))
+    end = day.vehicles[0].end_depot
+    day.vehicle(shift=(0, 1_500), end_depot=end)
+    day.order(300, service=400)
+    day.order(600, service=400)
     problem = day.build()
 
     result = solve(problem)
@@ -70,25 +104,27 @@ def test_given_a_shift_too_short_for_both_orders_when_solved_then_two_routes_acc
 def test_given_breaks_reserved_and_a_seven_hour_shift_when_solved_then_back_45_minutes_early() -> (
     None
 ):
-    # One route to both orders is back at 24,000 s, inside the 25,200 s shift but past its last 45
-    # minutes, which BR-105 reserves. So each order gets a vehicle of its own.
+    # Toward an end depot 10,000 s away, one route through both orders is strictly cheapest. With
+    # 7,000 s of service each it is back at 24,000 s: inside the 25,200 s shift, but past its last
+    # 45 minutes, which BR-105 reserves. So each order gets a vehicle of its own.
     seven_hours = 7 * HOUR
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(shift=(0, seven_hours))
-    day.vehicle(shift=(0, seven_hours))
-    day.order(6_000)
-    day.order(-6_000)
+    end = day.depot(10_000)
+    day.vehicle(shift=(0, seven_hours), end_depot=end)
+    day.vehicle(shift=(0, seven_hours), end_depot=end)
+    day.order(4_000, service=7_000)
+    day.order(6_000, service=7_000)
     problem = day.build()
 
     result = solve(problem)
 
     assert len(result.solution.routes) == 2
-    report = problem.validate(result.solution)
-    assert report.accepted, report.violations
-    assert all(timing.returns_at <= seven_hours - BREAK_RESERVE for timing in report.timings)
+    assert_accepted(problem, result.solution)
 
 
-def test_given_a_depot_opening_after_the_shift_starts_when_solved_then_leaves_at_opening() -> None:
+def test_given_a_depot_opening_after_an_early_window_when_solved_then_the_open_depots_vehicle_serves_it() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
     # Both vehicles stand at the same point. The first's depot opens at 500, too late for the order
     # due by 300, so only the second, whose depot keeps no hours, can serve it. The second's shift
     # ends at 400, before the other order's window opens, so the first must serve that one.
@@ -103,15 +139,8 @@ def test_given_a_depot_opening_after_the_shift_starts_when_solved_then_leaves_at
 
     result = solve(problem)
 
-    routes = {route.vehicle: route.stops for route in result.solution.routes}
-    assert routes == {early: (due_early,), late: (due_late,)}
-    report = problem.validate(result.solution)
-    assert report.accepted, report.violations
-    timings = {
-        route.vehicle: timing
-        for route, timing in zip(result.solution.routes, report.timings, strict=True)
-    }
-    assert timings[late].leaves_at == 500
+    assert routes_of(result) == {early: (due_early,), late: (due_late,)}
+    assert_accepted(problem, result.solution)
 
 
 def test_given_the_starting_buckets_and_buffer_when_solved_then_the_retimed_routes_pass() -> None:
@@ -165,10 +194,231 @@ def test_given_a_window_no_vehicle_reaches_when_solved_then_no_solution_until_dr
     day.vehicle()
     day.order(500, window=(0, 400))
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(day.build())
+    assert_no_solution(day.build())
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+def test_given_an_end_depot_closing_before_the_round_trip_ends_when_solved_then_another_vehicle_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    day = DayBuilder()
+    day.depot_hours(closes=150)
+    day.vehicle()
+    behind = day.depot(-50)
+    other = day.vehicle(start_depot=behind, end_depot=behind)
+    order = day.order(100)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_service_that_makes_the_cheaper_order_miss_a_window_when_solved_then_the_order_is_reversed() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    day = a_day_to_an_end_depot()
+    slow = day.order(100, service=300)
+    due = day.order(200, window=(0, 250))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {0: (due, slow)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_departure_allowance_that_makes_the_cheaper_vehicle_late_when_solved_then_the_other_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # The first vehicle leaves at 250 and reaches the order at 350; the other leaves at 100, from
+    # 100 s further away, and reaches it at 300.
+    day = DayBuilder(departure_allowance=100)
+    day.vehicle(shift=(150, DAY))
+    behind = day.depot(-100)
+    other = day.vehicle(start_depot=behind, end_depot=behind)
+    order = day.order(100, window=(0, 320))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_window_closing_half_a_second_before_the_arrival_when_solved_then_another_vehicle_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    day = DayBuilder()
+    day.vehicle()
+    other = a_costlier_vehicle(day)
+    order = day.order(101, window=(0, 100.5))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_window_opening_half_a_second_past_a_whole_second_when_solved_then_the_other_order_goes_first() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    day = a_day_to_an_end_depot()
+    early = day.order(100, window=(200.5, 1_000))
+    due = day.order(200, window=(0, 300))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {0: (due, early)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_shift_starting_half_a_second_late_when_solved_then_another_vehicle_serves() -> (
+    None
+):
+    day = DayBuilder()
+    day.vehicle(shift=(0.5, DAY))
+    other = a_costlier_vehicle(day)
+    order = day.order(100, window=(0, 100))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_shift_ending_half_a_second_before_the_round_trip_returns_when_solved_then_another_vehicle_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    day = DayBuilder()
+    day.vehicle(shift=(0, 199.5))
+    other = a_costlier_vehicle(day)
+    order = day.order(100)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_route_through_an_order_that_fills_the_shift_exactly_when_solved_then_served() -> (
+    None
+):
+    day = a_day_to_an_end_depot(shift=(0, 1_000))
+    order = day.order(500)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {0: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_25_hour_date_and_a_window_in_its_last_hour_when_solved_then_served() -> None:
+    # ADR-088: the date the clocks go back is 25 hours long.
+    long_date = 90_000.0
+    day = DayBuilder(day_length=long_date)
+    day.vehicle(shift=(0, long_date))
+    order = day.order(100, window=(88_000, long_date))
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {0: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_door_order_the_cheaper_vehicle_reaches_after_its_window_when_solved_then_the_other_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # ADR-188: a door window is hard in the model, though the validator would only charge it.
+    day = DayBuilder()
+    day.vehicle()
+    near = day.depot(100)
+    far = day.depot(-1_000)
+    other = day.vehicle(start_depot=near, end_depot=far)
+    order = day.order(200, window=(0, 150), door=True)
+    problem = day.build()
+
+    result = solve(problem)
+
+    assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_no_vehicle_with_time_for_a_route_when_solved_then_no_solution_until_drops() -> None:
+    day = DayBuilder()
+    far = day.depot(2_000)
+    day.vehicle(shift=(0, 1_000), end_depot=far)
+    day.order(100)
+
+    assert_no_solution(day.build())
+
+
+def test_given_no_vehicle_with_time_for_a_route_and_no_routable_order_when_solved_then_an_empty_solution() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    day = DayBuilder()
+    far = day.depot(2_000)
+    day.vehicle(shift=(0, 1_000), end_depot=far)
+    order = day.order(None)
+
+    result = solve(day.build())
+
+    assert result.solution.routes == ()
+    assert result.solution.dropped == frozenset({order})
+    assert result.reached == SolutionLimit(1)
+
+
+@pytest.mark.parametrize(
+    ("window", "door"),
+    [
+        pytest.param((100.2, 100.8), False, id="no whole second"),
+        pytest.param((-900, -100), True, id="a door window before the date"),
+        pytest.param((DAY + 100, DAY + 500), False, id="after the date"),
+    ],
+)
+def test_given_a_window_with_no_whole_second_on_the_date_when_solved_then_no_solution(
+    window: tuple[float, float], door: bool
+) -> None:
+    # The domain accepts a window off the date (ADR-100), and the model can't hold an empty range;
+    # ADR-188 decision 2 makes such a door order unservable.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100, window=window, door=door)
+
+    assert_no_solution(day.build())
+
+
+def test_given_two_times_each_a_microsecond_past_a_second_when_solved_then_no_route_the_validator_refuses() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # Each rounding gives up less than the validator's 1e-6 tolerance, but two on one route pass it:
+    # B is reached at 250.0000018 after A. Rounding with no slack leaves no route.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100, window=(0, 100), service=50.0000009)
+    day.order(200.0000009, window=(0, 250))
+
+    assert_no_solution(day.build())
+
+
+def test_given_a_date_longer_than_the_no_road_cost_when_solved_then_the_pair_stays_forbidden() -> (
+    None
+):
+    # On a 150,000 s date a pair costing 100,000 s fits, so the model must forbid it another way.
+    long_date = 150_000.0
+    day = DayBuilder(day_length=long_date)
+    day.vehicle(shift=(0, long_date))
+    first = day.order(100, window=(0, 100))
+    second = day.order(200, window=(0, long_date))
+    day.no_road(day.location_of(first), day.location_of(second))
+
+    assert_no_solution(day.build())
 
 
 @st.composite
@@ -201,6 +451,52 @@ def timed_days(draw: st.DrawFn) -> Problem:
             door=door,
         )
     return day.build()
+
+
+@st.composite
+def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
+    """A day whose orders are planted on routes, each window drawn around its planted arrival.
+
+    Each vehicle's route is drawn first, and timed on the search's upper bound from its shift's
+    start. Each order's window then opens up to 3,000 s before the planted arrival and closes up to
+    3,000 s after it, and the shift ends up to 3,000 s after the planted return. The validator times
+    no leg above the upper bound, so the planted routes are feasible, and the solver must find a
+    solution that serves every order (NFR-172).
+    """
+    travel = draw(travel_models())
+    day = DayBuilder(travel=travel)
+    early = st.floats(min_value=0, max_value=3_000, allow_nan=False)
+    late = st.floats(min_value=LATE_SLACK, max_value=LATE_SLACK + 3_000, allow_nan=False)
+    for _ in range(draw(st.integers(min_value=1, max_value=3))):
+        start = draw(st.floats(min_value=0, max_value=30_000, allow_nan=False))
+        clock = float(math.ceil(start))
+        here = 0.0
+        for _ in range(draw(st.integers(min_value=1, max_value=3))):
+            there = draw(points)
+            clock += math.ceil(travel.upper_bound(abs(there - here)))
+            service = draw(st.floats(min_value=0, max_value=600, allow_nan=False))
+            day.order(
+                there,
+                service=service,
+                window=(max(clock - draw(early), 0.0), clock + draw(late)),
+            )
+            clock += math.ceil(service)
+            here = there
+        clock += math.ceil(travel.upper_bound(abs(here)))
+        day.vehicle(shift=(start, clock + draw(late)))
+    return day.build()
+
+
+@PROPERTY_SETTINGS
+@seed(PROPERTY_SEED)
+@given(problem=days_with_a_timed_plan())
+def test_given_any_day_with_a_timed_plan_when_solved_then_every_order_served_and_accepted(
+    problem: Problem,
+) -> None:
+    result = solve(problem)
+
+    assert served(result.solution) == set(range(len(problem.orders.exclusion)))
+    assert_accepted(problem, result.solution)
 
 
 @PROPERTY_SETTINGS
