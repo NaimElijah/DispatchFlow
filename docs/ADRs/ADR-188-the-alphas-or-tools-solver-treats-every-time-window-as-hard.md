@@ -1,6 +1,6 @@
 # ADR-188: The Alpha's OR-Tools solver treats every time window as hard
 
-- **Status:** Proposed; would amend ADR-048
+- **Status:** Accepted
 - **Date:** 2026-12-11
 
 ## Context
@@ -8,15 +8,16 @@
 #166 adds time to the OR-Tools solver that #357 built ([ADR-184]). Each order's window becomes a
 range on its node's time cumul.
 
-[ADR-048] gives a leave-at-door stop different treatment: OR-Tools may plan a wait before it and
-gets only a soft upper bound on its start. The validator re-times the route with no waiting
-([BR-122]) and charges time outside the window ([BR-120]), because a door window is a preference
-([BR-119], [ADR-032]).
+[ADR-032] makes a leave-at-door order's window a preference in a solve, and says such an order is
+never dropped for its window ([BR-119], [BR-121]). [ADR-048] gives OR-Tools the mechanism: it may
+plan a wait before a door stop and gets only a soft upper bound on its start. The validator re-times
+the route with no waiting ([BR-122]) and charges time outside the window ([BR-120]).
 
-The Alpha has no leave-at-door orders. The ARD's §5.2 lists them under "Not in the Alpha (Version
-1.0)". No Alpha screen marks an order for the door, and the synthetic days write `door` as `no`
-(#159). The order import still stores a `yes` as given ([FR-364], #141), so a door order can reach a
-solve.
+Leave-at-door orders are not in the Alpha's scope: the ARD's §5.2 lists them under "Not in the
+Alpha (Version 1.0)". They can still reach an Alpha solve. The ARD's Appendix A calls Table A.1 "the
+draft the Alpha implements", and that table has the `door` column, with `yes` in its example row
+B-203. The order import takes the column (`ColumnAliases`) and stores a `yes` as given ([FR-364],
+#141). Only the demo day (#159) is sure to hold no door order.
 
 The validator never flags a door window, only charges it (`domain/feasibility.py`, BR-120). So a
 solver that serves a door stop inside its window can't make the validator refuse the route.
@@ -37,8 +38,11 @@ Decided on 2026-12-11, from #166.
    [BR-120] charges. Later stops start no later, and can still wait. So the plan stays accepted, as
    ADR-048's argument for re-timing already holds.
 4. **The solver's docstring says every window is hard,** and names this ADR.
-5. **This amends [ADR-048] for the Alpha only.** Its soft upper bound on a door stop's start returns
-   with leave-at-door orders, in Version 1.0.
+5. **This amends [ADR-032] and [ADR-048] for the Alpha only.** ADR-032's preference window and
+   ADR-048's soft upper bound return with leave-at-door orders, in Version 1.0.
+6. **`requirements.md` doesn't change.** [BR-119] and [BR-121] are Version 1.0's rules for door
+   orders, and the Alpha's OR-Tools solver doesn't meet them for a door order, since ARD §5.2 puts
+   those orders after the Alpha.
 
 ## Consequences
 
@@ -50,23 +54,29 @@ Decided on 2026-12-11, from #166.
 - **Hard:**
   - a door order imported with `yes` is served only inside its window, which can leave it unserved
     where BR-119 would serve it late at a cost;
-  - on a day of tight windows the first solution may be the only feasible one, so guided local
-    search rejects every move and never reaches a solution limit above 1 (ADR-184). The core sends
-    a time limit; the solver's tests on such days stop at the first solution.
-- **Cost:** this ADR, and a docstring line.
+  - after drops (#176), a door order the solver drops only for its window is reported wrongly.
+    `explain_drop` never gives *time window* for a door order (`drops.py`,
+    `_first_failing_limit`), so it is reported as *displaced*, "it would fit alone", or as *shift*
+    when it fits no shift. `Problem.cost` charges its drop penalty, so the stored score is worse
+    than serving it outside its window would give, which is what BR-121's scale is there to
+    prevent. Nothing changes in the domain.
+- **Cost:** this ADR, a docstring line, and the status lines of ADR-032 and ADR-048.
 - **Risk:**
-  - a dispatcher imports door orders anyway and expects them served outside their windows. No Alpha
-    screen offers the mark, and the demo day has none.
+  - a dispatcher imports door orders and expects them served outside their windows. That is
+    likely, not remote: the Alpha's own import template, Table A.1, shows a door order in row
+    B-203, and only the demo day is sure to have none.
 
 ## Alternatives considered
 
-- **Build ADR-048's soft upper bound now.** Rejected for the Alpha: no Alpha order uses it, so it
-  would be an untested path in the adapter, and its penalty would need a scale against the arc
-  costs that only door orders exercise.
+- **Build ADR-048's soft upper bound now.** Rejected for scope: ARD §5.2 puts leave-at-door
+  orders in Version 1.0, and no Alpha test day holds one. Its scale is no obstacle: the arc costs
+  are whole upper-bound seconds, BR-120's rate is seconds per second, and #176's drop penalties
+  are in the same seconds.
 - **Refuse a problem that holds a door order.** Rejected: the import accepts the mark, and one
   marked order would fail the whole solve rather than be served inside its window.
-- **Ignore a door order's window.** Rejected: the solver could plan it anywhere in the shift, and
-  BR-120's charge would fall on a plan the solver never priced.
+- **Ignore a door order's window.** Rejected on the size of the charge. The chosen rule also leaves
+  one charge the solver never priced, a door stop it planned to wait at, served on arrival. Ignoring
+  the window could place a door stop hours outside it, charged at BR-120's 5 times per second.
 
 ## Revisit when
 
@@ -78,5 +88,6 @@ Decided on 2026-12-11, from #166.
 [ADR-184]: ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md
 [BR-119]: ../requirements/requirements.md#routing-constraints
 [BR-120]: ../requirements/requirements.md#solving-dropping-and-validation
+[BR-121]: ../requirements/requirements.md#solving-dropping-and-validation
 [BR-122]: ../requirements/requirements.md#routing-constraints
 [FR-364]: ../requirements/requirements.md#customers-and-orders
