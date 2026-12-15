@@ -342,7 +342,9 @@ back into `dev`. Pull requests are squash-merged, so the title is the commit: wr
 [Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`, of
 about 64 characters at most, since GitHub adds ` (#N)` to it.
 Fill in the template and link the issue with `Closes #N`. `dev` reaches `main` through a merge
-commit, never a squash.
+commit, never a squash or a rebase: GitHub's contribution graphs count only commits on `main`, and
+only a merge commit brings every author's commits there unchanged
+([ADR-191](docs/ADRs/ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md)).
 
 **Every component has the same verbs:**
 
