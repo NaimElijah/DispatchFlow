@@ -6,12 +6,16 @@ authors = [
     { name = "Naim Elijah" },
     { name = "Shai Manor" },
     { name = "Bentzion Hadad" },
+    { name = "Moshe Klein" },
 ]
 # OR-Tools publishes wheels up to Python 3.14 (ADR-038).
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.162.0",
     "numpy>=2.5.4",
+    "ortools==9.15.6755",
+    "pydantic-settings>=2.16.3",
+    "structlog>=26.1.0",
     "uvicorn>=0.54.0",
 ]
 
@@ -77,6 +81,12 @@ mypy_path = ["src"]
 # vrplib ships no type information (no py.typed), and only the tests read instances with it.
 [[tool.mypy.overrides]]
 module = ["vrplib", "vrplib.*"]
+ignore_missing_imports = true
+
+# OR-Tools 9.15 ships SWIG bindings without a py.typed marker, so mypy can't read their types.
+# Only the ortools solver adapter imports it (import-linter).
+[[tool.mypy.overrides]]
+module = ["ortools", "ortools.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -173,22 +183,45 @@ forbidden_modules = ["dispatchflow_optimizer.domain.problem"]
 # ADR-092: Numba and the alns package belong to our solver's adapter. ADR-051 keeps the process
 # model in the adapter too, so this contract bans three process-model modules from the
 # application: `multiprocessing`, `concurrent` and `subprocess`. grimp records the standard
-# library as external packages, so `concurrent` catches concurrent.futures.
+# library as external packages, so `concurrent` catches concurrent.futures. The application logs
+# nothing, so neither `logging` nor structlog: the adapters log from its outcomes and its errors
+# (ADR-164).
 [[tool.importlinter.contracts]]
-name = "The application imports no FastAPI, Pydantic, solver library or process model"
+name = "The application imports no FastAPI, Pydantic, logging, solver library or process model"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer.application"]
 forbidden_modules = [
     "alns",
     "concurrent",
     "fastapi",
+    "logging",
     "multiprocessing",
     "numba",
     "ortools",
     "pydantic",
     "pydantic_settings",
     "starlette",
+    "structlog",
     "subprocess",
+    "uvicorn",
+]
+
+# ADR-131, ADR-051: `spawn` re-imports a worker's modules in every solver process, so the worker
+# never reaches the HTTP adapter, its web framework or Pydantic. It calls the logging setup in
+# adapters/inbound/logs.py, which imports only the standard library and structlog.
+[[tool.importlinter.contracts]]
+name = "The solver worker and its logging setup import no HTTP adapter, web framework or Pydantic"
+type = "forbidden"
+source_modules = [
+    "dispatchflow_optimizer.adapters.inbound.worker",
+    "dispatchflow_optimizer.adapters.inbound.logs",
+]
+forbidden_modules = [
+    "dispatchflow_optimizer.adapters.inbound.http",
+    "fastapi",
+    "pydantic",
+    "pydantic_settings",
+    "starlette",
     "uvicorn",
 ]
 
@@ -199,6 +232,17 @@ name = "The product imports no PyVRP"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer"]
 forbidden_modules = ["pyvrp"]
+
+# ADR-001: OR-Tools types live only in its solver adapter. The contract covers the whole service,
+# so a package added later is covered too, and ignores the imports of any module below the
+# adapter, so a second one there needs no change. With those ignored, the HTTP adapter's path to
+# OR-Tools through the adapter is not a violation.
+[[tool.importlinter.contracts]]
+name = "Only the OR-Tools solver adapter imports OR-Tools"
+type = "forbidden"
+source_modules = ["dispatchflow_optimizer"]
+forbidden_modules = ["ortools"]
+ignore_imports = ["dispatchflow_optimizer.adapters.outbound.solvers.ortools.** -> ortools"]
 
 [[tool.importlinter.contracts]]
 name = "The adapters sit on the application, which sits on the domain"

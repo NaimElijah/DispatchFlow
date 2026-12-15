@@ -25,7 +25,7 @@ import org.locationtech.jts.geom.GeometryFactory;
  * there and fails when they reach another state, so a test never starts from a state no command
  * reaches, such as an exact match flagged as partial. {@link #description} is the state described.
  */
-final class CustomerBuilder {
+public final class CustomerBuilder {
 
     static final Address ADDRESS = Address.of("רח' הרצל 5, תל אביב");
     static final ContactName NAME = ContactName.of("משה כהן");
@@ -33,10 +33,10 @@ final class CustomerBuilder {
     static final DriverNote NOTES = DriverNote.of("הכניסה מהחצר").orElseThrow();
 
     /** 1 January 2025 at 10:00 in Israel, before every other time these tests use. */
-    static final Instant CREATED = Instant.parse("2025-01-01T08:00:00Z");
+    public static final Instant CREATED = Instant.parse("2025-01-01T08:00:00Z");
 
     /** A square around central Tel Aviv: longitudes 34.70 to 34.90, latitudes 32.00 to 32.20. */
-    static final ServiceArea AREA = ServiceArea.of(new GeometryFactory().createPolygon(new Coordinate[] {
+    public static final ServiceArea AREA = ServiceArea.of(new GeometryFactory().createPolygon(new Coordinate[] {
         new Coordinate(34.70, 32.00),
         new Coordinate(34.90, 32.00),
         new Coordinate(34.90, 32.20),
@@ -44,9 +44,9 @@ final class CustomerBuilder {
         new Coordinate(34.70, 32.00)
     }));
 
-    static final GeoPoint INSIDE = GeoPoint.of(32.08, 34.78);
-    static final GeoPoint ALSO_INSIDE = GeoPoint.of(32.10, 34.80);
-    static final GeoPoint OUTSIDE = GeoPoint.of(31.25, 34.79);
+    public static final GeoPoint INSIDE = GeoPoint.of(32.08, 34.78);
+    public static final GeoPoint ALSO_INSIDE = GeoPoint.of(32.10, 34.80);
+    public static final GeoPoint OUTSIDE = GeoPoint.of(31.25, 34.79);
 
     /** Metres from a road past {@link Customer#FAR_FROM_ROAD_METRES}, for a geocode flagged far from one. */
     private static final double FAR_FROM_A_ROAD = Customer.FAR_FROM_ROAD_METRES + 1;
@@ -60,7 +60,7 @@ final class CustomerBuilder {
 
     private CustomerBuilder() {}
 
-    static CustomerBuilder aCustomer() {
+    public static CustomerBuilder aCustomer() {
         return new CustomerBuilder();
     }
 
@@ -79,7 +79,7 @@ final class CustomerBuilder {
      * Geocoded at a point with a match quality. The flags are those the answer gives, which {@link
      * #build} checks: the quality's, outside the area, far from a road, and the import's.
      */
-    CustomerBuilder geocodedAt(GeoPoint point, MatchQuality quality, AddressFlag... withFlags) {
+    public CustomerBuilder geocodedAt(GeoPoint point, MatchQuality quality, AddressFlag... withFlags) {
         this.location = new Location.Geocoded(point, quality);
         this.geocodeFlags = EnumSet.noneOf(AddressFlag.class);
         this.geocodeFlags.addAll(List.of(withFlags));
@@ -87,23 +87,23 @@ final class CustomerBuilder {
         return this;
     }
 
-    CustomerBuilder geocodedAt(GeoPoint point, AddressFlag... withFlags) {
+    public CustomerBuilder geocodedAt(GeoPoint point, AddressFlag... withFlags) {
         return geocodedAt(point, MatchQuality.EXACT, withFlags);
     }
 
-    CustomerBuilder placedByHandAt(GeoPoint point) {
+    public CustomerBuilder placedByHandAt(GeoPoint point) {
         this.location = new Location.HandPlaced(point);
         this.geocodeFlags = EnumSet.noneOf(AddressFlag.class);
         return this;
     }
 
-    CustomerBuilder retiredAt(Instant at) {
+    public CustomerBuilder retiredAt(Instant at) {
         this.retiredAt = at;
         return this;
     }
 
     /** Anonymized at a time its retention is over, from its retirement or from its creation. */
-    CustomerBuilder anonymizedAt(Instant at) {
+    public CustomerBuilder anonymizedAt(Instant at) {
         this.anonymizedAt = at;
         return this;
     }
@@ -163,7 +163,7 @@ final class CustomerBuilder {
      * @return the customer, at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the builder describes
      */
-    Customer build() {
+    public Customer build() {
         Customer customer = createdByImport
                 ? Customer.registerFromImport(CUSTOMER, NAME, PHONE, ADDRESS, DEFAULTS, createdAt)
                 : registered();

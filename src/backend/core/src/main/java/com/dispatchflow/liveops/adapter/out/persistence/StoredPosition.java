@@ -3,6 +3,7 @@ package com.dispatchflow.liveops.adapter.out.persistence;
 import com.dispatchflow.liveops.application.port.out.KeptPosition;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.RouteId;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -30,7 +31,8 @@ class StoredPosition {
     private AccountId driver;
 
     @Embedded
-    private GeoPoint at;
+    @PersonalColumn
+    private GeoPoint position;
 
     private Instant recordedAt;
 
@@ -43,15 +45,15 @@ class StoredPosition {
      * Stores a position.
      *
      * @param id the row's key, which the adapter draws
-     * @param position the position
+     * @param kept the position, with its route, driver and times
      */
-    StoredPosition(UUID id, KeptPosition position) {
+    StoredPosition(UUID id, KeptPosition kept) {
         this.id = id;
-        this.route = position.route();
-        this.driver = position.driver();
-        this.at = position.at();
-        this.recordedAt = position.recordedAt();
-        this.receivedAt = position.receivedAt();
+        this.route = kept.route();
+        this.driver = kept.driver();
+        this.position = kept.at();
+        this.recordedAt = kept.recordedAt();
+        this.receivedAt = kept.receivedAt();
     }
 
     /**
@@ -60,6 +62,6 @@ class StoredPosition {
      * @return the position
      */
     KeptPosition toRecord() {
-        return new KeptPosition(route, driver, at, recordedAt, receivedAt);
+        return new KeptPosition(route, driver, position, recordedAt, receivedAt);
     }
 }

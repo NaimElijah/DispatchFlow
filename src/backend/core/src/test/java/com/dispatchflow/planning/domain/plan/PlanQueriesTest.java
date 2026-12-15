@@ -56,7 +56,7 @@ import org.junit.jupiter.api.Test;
 class PlanQueriesTest {
 
     private static final StopId NEW_STOP = StopId.of(uuid(777));
-    private static final DriverStanding D3_STANDS = new DriverStanding(D3, true, true);
+    private static final NewDriver D3_NEW_DRIVER = new NewDriver(D3, true, true);
     private static final PinTarget TO_V2 = new PinTarget.ToVehicle(V2);
 
     @Test
@@ -167,7 +167,8 @@ class PlanQueriesTest {
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(after.routes().get(0).driver()).isEqualTo(D3);
-        plan.handOver(v1, D3_STANDS, Optional.of(evaluationOf(plan, after).build()), false, DISPATCHER, TODAY, LATER);
+        plan.handOver(
+                v1, D3_NEW_DRIVER, Optional.of(evaluationOf(plan, after).build()), false, DISPATCHER, TODAY, LATER);
         assertThat(plan.layout()).isEqualTo(after);
     }
 

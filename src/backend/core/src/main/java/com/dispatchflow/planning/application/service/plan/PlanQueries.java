@@ -11,6 +11,7 @@ import com.dispatchflow.planning.application.port.out.plan.PreflightView;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.application.NotFound;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class PlanQueries {
 
     private final PlanningViews views;

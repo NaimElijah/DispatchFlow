@@ -331,16 +331,16 @@ public class RouteRun extends AggregateRoot {
      * Checks a position may be kept (FR-328, NFR-30).
      *
      * @param at the position's time
-     * @param standing whether the sender drives the route now, is available, and the shift end in
+     * @param sender whether the sender drives the route now, is available, and the shift end in
      *     force for them (FR-394)
      * @throws RuleViolation with {@link TrackingClosed}, whose reason is, in this order, {@link
      *     TrackingRefusal#NOT_THE_CURRENT_DRIVER}, {@link TrackingRefusal#DRIVER_UNAVAILABLE} or
      *     {@link TrackingRefusal#OUTSIDE_WINDOW}
      */
-    public void checkPositionAt(Instant at, TrackingStanding standing) {
+    public void checkPositionAt(Instant at, PositionSender sender) {
         Objects.requireNonNull(at, "at");
-        Objects.requireNonNull(standing, "standing");
-        refusalAt(at, standing).ifPresent(reason -> {
+        Objects.requireNonNull(sender, "sender");
+        refusalAt(at, sender).ifPresent(reason -> {
             throw new RuleViolation(new TrackingClosed(route(), reason));
         });
     }
@@ -350,23 +350,23 @@ public class RouteRun extends AggregateRoot {
      * §3.2, §3.10).
      *
      * @param at the position's time
-     * @param standing whether the sender drives the route now, and is available
+     * @param sender whether the sender drives the route now, and is available
      * @return {@code true} when the position is kept
      */
-    public boolean acceptsPositionAt(Instant at, TrackingStanding standing) {
+    public boolean acceptsPositionAt(Instant at, PositionSender sender) {
         Objects.requireNonNull(at, "at");
-        Objects.requireNonNull(standing, "standing");
-        return refusalAt(at, standing).isEmpty();
+        Objects.requireNonNull(sender, "sender");
+        return refusalAt(at, sender).isEmpty();
     }
 
-    private Optional<TrackingRefusal> refusalAt(Instant at, TrackingStanding standing) {
-        if (!standing.currentDriver()) {
+    private Optional<TrackingRefusal> refusalAt(Instant at, PositionSender sender) {
+        if (!sender.currentDriver()) {
             return Optional.of(TrackingRefusal.NOT_THE_CURRENT_DRIVER);
         }
-        if (!standing.available()) {
+        if (!sender.available()) {
             return Optional.of(TrackingRefusal.DRIVER_UNAVAILABLE);
         }
-        return TrackingWindow.of(startedAt, Optional.ofNullable(finishedAt), standing.shiftEnd())
+        return TrackingWindow.of(startedAt, Optional.ofNullable(finishedAt), sender.shiftEnd())
                         .admits(at)
                 ? Optional.empty()
                 : Optional.of(TrackingRefusal.OUTSIDE_WINDOW);

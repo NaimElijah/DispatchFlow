@@ -8,6 +8,7 @@ import com.dispatchflow.messaging.domain.ReplyMessage;
 import com.dispatchflow.messaging.domain.SendingConditions;
 import com.dispatchflow.messaging.events.RatingReceived;
 import com.dispatchflow.shared.AggregateRoot;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.RatingRequestId;
@@ -116,6 +117,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
 
     private Instant acceptedAt;
 
+    @PersonalColumn
     private @Nullable PhoneNumber phone;
 
     @Embedded
@@ -198,7 +200,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
      * the request keeps 20 comments, every later reply is ignored and gets no answer (ADR-108).
      *
      * @param reply the reply, read by {@link Reply#parse}
-     * @param conditions the settings and the phone's standing now
+     * @param conditions the settings and the phone's opt-out status now
      * @param receivedAt when the reply was received
      * @return what it counted for, and the answer due
      */

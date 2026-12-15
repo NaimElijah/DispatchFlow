@@ -1,5 +1,6 @@
 package com.dispatchflow.fleet.domain.register;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.FleetError.DepotHasActiveVehicles;
 import com.dispatchflow.fleet.domain.FleetError.DepotInUse;
 import com.dispatchflow.fleet.domain.FleetError.DuplicatePlate;
@@ -10,7 +11,6 @@ import com.dispatchflow.fleet.domain.FleetError.UnknownVehicle;
 import com.dispatchflow.fleet.domain.FleetError.VehicleInUse;
 import com.dispatchflow.fleet.domain.FleetError.VehicleNotActive;
 import com.dispatchflow.fleet.domain.PlanUses;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.shared.AggregateRoot;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
@@ -351,11 +351,11 @@ public class FleetRegister extends AggregateRoot {
      * Whether a vehicle may be rostered (DL §4.2): the answer {@code DayRoster} requires.
      *
      * @param id the vehicle
-     * @return {@link Standing#ACTIVE} for an active vehicle; {@link Standing#NOT_ACTIVE} for a
-     *     retired one or an ID the register doesn't hold
+     * @return {@link ActiveState#ACTIVE} for an active vehicle; {@link ActiveState#NOT_ACTIVE} for
+     *     a retired one or an ID the register doesn't hold
      */
-    public Standing standingOf(VehicleId id) {
-        return findVehicle(id).filter(Vehicle::isActive).isPresent() ? Standing.ACTIVE : Standing.NOT_ACTIVE;
+    public ActiveState activeStateOf(VehicleId id) {
+        return findVehicle(id).filter(Vehicle::isActive).isPresent() ? ActiveState.ACTIVE : ActiveState.NOT_ACTIVE;
     }
 
     /**

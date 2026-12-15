@@ -12,6 +12,7 @@ import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.FleetError.DriverInUse;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.RetentionNotOver;
@@ -19,7 +20,6 @@ import com.dispatchflow.fleet.domain.PlanUse;
 import com.dispatchflow.fleet.domain.PlanUses;
 import com.dispatchflow.fleet.domain.RosterDefault;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
 import com.dispatchflow.fleet.events.DriverRetired;
 import com.dispatchflow.shared.DeliveryDate;
@@ -68,7 +68,7 @@ class DriverTest {
 
     @Test
     void GivenAnActiveAccountWithTheDriverRole_WhenRegistered_ThenTheDriverIsActiveWithTheirDefaults() {
-        Driver driver = Driver.register(DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, Standing.ACTIVE);
+        Driver driver = Driver.register(DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE);
 
         assertThat(driver.id()).isEqualTo(DANA);
         assertThat(driver.savedVersion()).isEmpty();
@@ -86,7 +86,7 @@ class DriverTest {
     @Test
     void GivenAnAccountThatIsNotAnActiveDriver_WhenRegistered_ThenNotAnActiveDriver() {
         assertRefused(
-                () -> Driver.register(DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, Standing.NOT_ACTIVE),
+                () -> Driver.register(DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.NOT_ACTIVE),
                 new NotAnActiveDriver(DANA));
     }
 
@@ -131,10 +131,10 @@ class DriverTest {
     void GivenNoWeeklyShifts_WhenAnyDatesDefaultIsAsked_ThenItIsTheDefaultShiftAndVehicle() {
         Driver driver = aDriver().build();
 
-        assertThat(driver.rosterDefaultOn(SUNDAY, Standing.ACTIVE))
-                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, Standing.ACTIVE));
-        assertThat(driver.rosterDefaultOn(MONDAY, Standing.ACTIVE))
-                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, Standing.ACTIVE));
+        assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.ACTIVE))
+                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE));
+        assertThat(driver.rosterDefaultOn(MONDAY, ActiveState.ACTIVE))
+                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE));
     }
 
     @Test
@@ -143,8 +143,8 @@ class DriverTest {
                 .withWeeklyShifts(WeeklyShifts.of(Map.of(DayOfWeek.SUNDAY, MORNING)))
                 .build();
 
-        assertThat(driver.rosterDefaultOn(SUNDAY, Standing.ACTIVE))
-                .contains(RosterDefault.working(DANA, MORNING, DEFAULT_VEHICLE, Standing.ACTIVE));
+        assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.ACTIVE))
+                .contains(RosterDefault.working(DANA, MORNING, DEFAULT_VEHICLE, ActiveState.ACTIVE));
     }
 
     @Test
@@ -153,23 +153,23 @@ class DriverTest {
                 .withWeeklyShifts(WeeklyShifts.of(Map.of(DayOfWeek.SUNDAY, MORNING)))
                 .build();
 
-        assertThat(driver.rosterDefaultOn(MONDAY, Standing.ACTIVE))
-                .contains(RosterDefault.dayOff(DANA, DEFAULT_VEHICLE, Standing.ACTIVE));
+        assertThat(driver.rosterDefaultOn(MONDAY, ActiveState.ACTIVE))
+                .contains(RosterDefault.dayOff(DANA, DEFAULT_VEHICLE, ActiveState.ACTIVE));
     }
 
     @Test
-    void GivenAnAccountThatIsNoLongerAnActiveDriver_WhenADatesDefaultIsAsked_ThenTheDefaultCarriesThatStanding() {
+    void GivenAnAccountThatIsNoLongerAnActiveDriver_WhenADatesDefaultIsAsked_ThenTheDefaultCarriesThatActiveState() {
         Driver driver = aDriver().build();
 
-        assertThat(driver.rosterDefaultOn(SUNDAY, Standing.NOT_ACTIVE))
-                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, Standing.NOT_ACTIVE));
+        assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.NOT_ACTIVE))
+                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.NOT_ACTIVE));
     }
 
     @Test
     void GivenARetiredDriver_WhenADatesDefaultIsAsked_ThenThereIsNone() {
-        assertThat(aDriver().retired().build().rosterDefaultOn(SUNDAY, Standing.ACTIVE))
+        assertThat(aDriver().retired().build().rosterDefaultOn(SUNDAY, ActiveState.ACTIVE))
                 .isEmpty();
-        assertThat(aDriver().anonymized().build().rosterDefaultOn(SUNDAY, Standing.ACTIVE))
+        assertThat(aDriver().anonymized().build().rosterDefaultOn(SUNDAY, ActiveState.ACTIVE))
                 .isEmpty();
     }
 
@@ -282,7 +282,7 @@ class DriverTest {
                         .withStatus(new DriverStatus.Anonymized(Optional.empty(), NOW))
                         .withContact(Optional.empty())
                         .description());
-        assertThat(driver.rosterDefaultOn(SUNDAY, Standing.ACTIVE)).isEmpty();
+        assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.ACTIVE)).isEmpty();
         assertThat(driver.pendingEvents()).isEmpty();
     }
 

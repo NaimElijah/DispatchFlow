@@ -10,6 +10,7 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.IsraelDateTime;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.RuleViolation;
@@ -118,33 +119,42 @@ public class Customer extends AggregateRoot implements PersonalData {
     @Id
     private UUID id;
 
+    @PersonalColumn
     private @Nullable ContactName name;
 
+    @PersonalColumn
     private @Nullable PhoneNumber phone;
 
+    @PersonalColumn
     private @Nullable Address address;
 
     /** The address's matching form (FR-310), kept beside it for the lookup; null exactly when it is. */
+    @PersonalColumn
     private @Nullable String normalizedAddress;
 
+    @PersonalColumn
     private @Nullable DriverNote note;
 
     @Enumerated(EnumType.STRING)
+    @PersonalColumn
     private LocationKind locationKind;
 
     @Embedded
     @AttributeOverride(name = "latitude", column = @Column(name = "location_latitude"))
     @AttributeOverride(name = "longitude", column = @Column(name = "location_longitude"))
+    @PersonalColumn
     private @Nullable GeoPoint locationPoint;
 
     @Enumerated(EnumType.STRING)
+    @PersonalColumn
     private @Nullable MatchQuality matchQuality;
 
     @ElementCollection
     @CollectionTable(schema = "orders", name = "customer_address_flag", joinColumns = @JoinColumn(name = "customer_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "flag")
-    private Set<AddressFlag> flags = EnumSet.noneOf(AddressFlag.class);
+    @PersonalColumn
+    private Set<AddressFlag> addressFlags = EnumSet.noneOf(AddressFlag.class);
 
     @Embedded
     @AttributeOverride(name = "start", column = @Column(name = "default_window_starts_at"))
@@ -180,7 +190,7 @@ public class Customer extends AggregateRoot implements PersonalData {
         takeAddress(Optional.of(address));
         this.note = note.orElse(null);
         locateAt(new Location.Missing());
-        this.flags.addAll(flags);
+        this.addressFlags.addAll(flags);
         this.defaultWindow = defaults.window();
         this.defaultServiceTime = defaults.serviceTime().orElse(null);
         this.state = StateKind.ACTIVE;
@@ -255,7 +265,7 @@ public class Customer extends AggregateRoot implements PersonalData {
                 || address != null
                 || note != null
                 || locationKind != LocationKind.MISSING
-                || !flags.isEmpty();
+                || !addressFlags.isEmpty();
         boolean anonymized = state == StateKind.ANONYMIZED;
         if (anonymized && holdsPersonalData) {
             return Optional.of("an anonymized customer holds personal data");
@@ -264,7 +274,7 @@ public class Customer extends AggregateRoot implements PersonalData {
         if (!anonymized && !complete) {
             return Optional.of("a customer lacks its name, phone or address");
         }
-        if (locationKind == LocationKind.HAND_PLACED && !flags.isEmpty()) {
+        if (locationKind == LocationKind.HAND_PLACED && !addressFlags.isEmpty()) {
             return Optional.of("a hand-placed location carries an address flag");
         }
         if (stateSince != null && stateSince.isBefore(createdAt)) {
@@ -301,7 +311,7 @@ public class Customer extends AggregateRoot implements PersonalData {
         }
         takeAddress(Optional.of(newAddress));
         locateAt(new Location.Missing());
-        flags.clear();
+        addressFlags.clear();
         requireInvariants();
         return true;
     }
@@ -348,11 +358,11 @@ public class Customer extends AggregateRoot implements PersonalData {
             }
         }
         // An import's location-check flag stays until a dispatcher places the location (FR-311).
-        if (flags.contains(AddressFlag.CREATED_BY_IMPORT)) {
+        if (addressFlags.contains(AddressFlag.CREATED_BY_IMPORT)) {
             found.add(AddressFlag.CREATED_BY_IMPORT);
         }
-        flags.clear();
-        flags.addAll(found);
+        addressFlags.clear();
+        addressFlags.addAll(found);
         requireInvariants();
         return true;
     }
@@ -372,7 +382,7 @@ public class Customer extends AggregateRoot implements PersonalData {
             throw new RuleViolation(new OutsideServiceArea());
         }
         locateAt(new Location.HandPlaced(point));
-        flags.clear();
+        addressFlags.clear();
         requireInvariants();
     }
 
@@ -423,7 +433,7 @@ public class Customer extends AggregateRoot implements PersonalData {
         takeAddress(Optional.empty());
         note = null;
         locateAt(new Location.Missing());
-        flags.clear();
+        addressFlags.clear();
         endIn(StateKind.ANONYMIZED, now);
         requireInvariants();
     }
@@ -546,7 +556,7 @@ public class Customer extends AggregateRoot implements PersonalData {
      */
     public Set<AddressFlag> flags() {
         EnumSet<AddressFlag> declaredOrder = EnumSet.noneOf(AddressFlag.class);
-        declaredOrder.addAll(flags);
+        declaredOrder.addAll(addressFlags);
         return Collections.unmodifiableSet(declaredOrder);
     }
 

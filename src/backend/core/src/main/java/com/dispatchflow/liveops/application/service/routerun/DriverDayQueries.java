@@ -9,6 +9,7 @@ import com.dispatchflow.orders.application.api.StopOrders;
 import com.dispatchflow.planning.application.api.PublishedRoutes;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.application.Clock;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>To Be Implemented. Rows: FR-27, FR-28, FR-96, FR-154, FR-324, FR-325,
  * BR-41.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class DriverDayQueries {
 
     private final LiveOpsViews views;

@@ -16,6 +16,7 @@ import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.FleetError.DriverAlreadyHasVehicle;
 import com.dispatchflow.fleet.domain.FleetError.DriverMarkedUnavailable;
 import com.dispatchflow.fleet.domain.FleetError.DriverNotRostered;
@@ -24,7 +25,6 @@ import com.dispatchflow.fleet.domain.FleetError.VehicleAlreadyAssigned;
 import com.dispatchflow.fleet.domain.FleetError.VehicleNotActive;
 import com.dispatchflow.fleet.domain.RosterDefault;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.driver.Driver;
 import com.dispatchflow.fleet.domain.driver.DriverBuilder;
 import com.dispatchflow.fleet.domain.driver.WeeklyShifts;
@@ -72,7 +72,7 @@ class DayRosterTest {
     }
 
     private static RosterDefault activeDefault(AccountId driver, ShiftHours hours, VehicleId vehicle) {
-        return RosterDefault.working(driver, hours, vehicle, Standing.ACTIVE);
+        return RosterDefault.working(driver, hours, vehicle, ActiveState.ACTIVE);
     }
 
     private static RosterVehicle drives(VehicleId vehicle) {
@@ -112,7 +112,7 @@ class DayRosterTest {
     @Test
     void GivenADispatcherSetADriversShift_WhenTheRosterIsFilled_ThenTheyGetTheDefaultVehicleAndKeepTheirShift() {
         DayRoster roster = DayRoster.open(ROSTER_ID, ORDINARY_DAY);
-        roster.changeShift(DANA, LATE, Standing.ACTIVE);
+        roster.changeShift(DANA, LATE, ActiveState.ACTIVE);
 
         RosterFill fill = roster.fill(List.of(activeDefault(DANA, DAY_SHIFT, V1)), ALL_ACTIVE);
 
@@ -126,10 +126,10 @@ class DayRosterTest {
                 .withWeeklyShifts(WeeklyShifts.of(Map.of(DayOfWeek.MONDAY, EARLY)))
                 .build();
         DayRoster tuesday = DayRoster.open(ROSTER_ID, ORDINARY_DAY);
-        tuesday.changeShift(DANA, LATE, Standing.ACTIVE);
+        tuesday.changeShift(DANA, LATE, ActiveState.ACTIVE);
 
         RosterFill fill = tuesday.fill(
-                dana.rosterDefaultOn(ORDINARY_DAY, Standing.ACTIVE).stream().toList(), ALL_ACTIVE);
+                dana.rosterDefaultOn(ORDINARY_DAY, ActiveState.ACTIVE).stream().toList(), ALL_ACTIVE);
 
         assertThat(tuesday.entryOf(DANA))
                 .contains(entry(DANA, LATE, drives(DriverBuilder.DEFAULT_VEHICLE), Availability.AVAILABLE));
@@ -142,8 +142,8 @@ class DayRosterTest {
 
         RosterFill fill = roster.fill(
                 List.of(
-                        RosterDefault.dayOff(DANA, V1, Standing.ACTIVE),
-                        RosterDefault.dayOff(OMER, V2, Standing.NOT_ACTIVE)),
+                        RosterDefault.dayOff(DANA, V1, ActiveState.ACTIVE),
+                        RosterDefault.dayOff(OMER, V2, ActiveState.NOT_ACTIVE)),
                 ALL_ACTIVE);
 
         assertThat(roster.entries()).isEmpty();
@@ -275,8 +275,8 @@ class DayRosterTest {
     void GivenADriverWhoseAccountIsNotAnActiveDriver_WhenTheRosterIsFilled_ThenTheyAreSkippedWithNotAnActiveDriver() {
         DayRoster roster = aRoster().withDriver(DANA).build();
         List<RosterDefault> defaults = List.of(
-                RosterDefault.working(DANA, DAY_SHIFT, V1, Standing.NOT_ACTIVE),
-                RosterDefault.working(OMER, EARLY, V2, Standing.NOT_ACTIVE),
+                RosterDefault.working(DANA, DAY_SHIFT, V1, ActiveState.NOT_ACTIVE),
+                RosterDefault.working(OMER, EARLY, V2, ActiveState.NOT_ACTIVE),
                 activeDefault(NOA, EARLY, V3));
 
         RosterFill fill = roster.fill(defaults, ALL_ACTIVE);
@@ -297,7 +297,7 @@ class DayRosterTest {
     void GivenAnActiveDriverNotYetRostered_WhenTheirShiftIsSet_ThenTheyWorkThatShiftWithTheirVehicleNotSet() {
         DayRoster roster = aRoster().build();
 
-        roster.changeShift(DANA, EARLY, Standing.ACTIVE);
+        roster.changeShift(DANA, EARLY, ActiveState.ACTIVE);
 
         assertThat(roster.entryOf(DANA))
                 .contains(entry(DANA, EARLY, new RosterVehicle.NotSet(), Availability.AVAILABLE));
@@ -308,7 +308,7 @@ class DayRosterTest {
     void GivenARosteredDriver_WhenTheirShiftChanges_ThenTheyKeepTheirVehicle() {
         DayRoster roster = aRoster().withDriverDriving(DANA, V1).build();
 
-        roster.changeShift(DANA, EARLY, Standing.ACTIVE);
+        roster.changeShift(DANA, EARLY, ActiveState.ACTIVE);
 
         assertThat(roster.entryOf(DANA)).contains(entry(DANA, EARLY, drives(V1), Availability.AVAILABLE));
     }
@@ -317,7 +317,7 @@ class DayRosterTest {
     void GivenAnUnavailableDriver_WhenTheirShiftChanges_ThenTheyStayUnavailable() {
         DayRoster roster = aRoster().withUnavailableDriver(DANA).build();
 
-        roster.changeShift(DANA, EARLY, Standing.ACTIVE);
+        roster.changeShift(DANA, EARLY, ActiveState.ACTIVE);
 
         assertThat(roster.entryOf(DANA))
                 .contains(entry(DANA, EARLY, new RosterVehicle.NotSet(), Availability.UNAVAILABLE));
@@ -328,7 +328,7 @@ class DayRosterTest {
         DayRoster roster = aRoster().build();
 
         assertRefusedUnchanged(
-                roster, () -> roster.changeShift(DANA, EARLY, Standing.NOT_ACTIVE), new NotAnActiveDriver(DANA));
+                roster, () -> roster.changeShift(DANA, EARLY, ActiveState.NOT_ACTIVE), new NotAnActiveDriver(DANA));
     }
 
     @Test
@@ -337,7 +337,8 @@ class DayRosterTest {
 
         assertRefusedUnchanged(
                 roster,
-                () -> roster.changeShift(DANA, ShiftHours.of(LocalTime.of(2, 0), LocalTime.of(9, 0)), Standing.ACTIVE),
+                () -> roster.changeShift(
+                        DANA, ShiftHours.of(LocalTime.of(2, 0), LocalTime.of(9, 0)), ActiveState.ACTIVE),
                 new NonexistentLocalTime(SPRING_FORWARD.value().atTime(2, 0)));
     }
 
@@ -345,7 +346,7 @@ class DayRosterTest {
     void GivenAShiftStartingInTheRepeatedHour_WhenSetOn31October2027_ThenItStartsAtTheFirstOccurrence() {
         DayRoster roster = aRoster().on(FALL_BACK).build();
 
-        roster.changeShift(DANA, ShiftHours.of(LocalTime.of(1, 30), LocalTime.of(9, 0)), Standing.ACTIVE);
+        roster.changeShift(DANA, ShiftHours.of(LocalTime.of(1, 30), LocalTime.of(9, 0)), ActiveState.ACTIVE);
 
         Shift shift = roster.entryOf(DANA).orElseThrow().shift();
         assertThat(shift.date()).isEqualTo(FALL_BACK);
@@ -359,7 +360,7 @@ class DayRosterTest {
     void GivenARosteredDriverAndAFreeVehicle_WhenAssigned_ThenTheDriverDrivesIt() {
         DayRoster roster = aRoster().withDriver(DANA).build();
 
-        roster.assign(DANA, V1, Standing.ACTIVE, Standing.ACTIVE);
+        roster.assign(DANA, V1, ActiveState.ACTIVE, ActiveState.ACTIVE);
 
         assertThat(vehicleOf(roster, DANA)).isEqualTo(drives(V1));
     }
@@ -371,7 +372,7 @@ class DayRosterTest {
 
         assertRefusedUnchanged(
                 roster,
-                () -> roster.assign(DANA, V1, Standing.ACTIVE, Standing.ACTIVE),
+                () -> roster.assign(DANA, V1, ActiveState.ACTIVE, ActiveState.ACTIVE),
                 new VehicleAlreadyAssigned(V1, OMER));
     }
 
@@ -381,7 +382,7 @@ class DayRosterTest {
 
         assertRefusedUnchanged(
                 roster,
-                () -> roster.assign(DANA, V1, Standing.ACTIVE, Standing.ACTIVE),
+                () -> roster.assign(DANA, V1, ActiveState.ACTIVE, ActiveState.ACTIVE),
                 new DriverAlreadyHasVehicle(DANA, V2));
     }
 
@@ -389,7 +390,7 @@ class DayRosterTest {
     void GivenADriverAlreadyDrivingTheVehicle_WhenAssignedItAgain_ThenNothingChanges() {
         DayRoster roster = aRoster().withDriverDriving(DANA, V1).build();
 
-        roster.assign(DANA, V1, Standing.ACTIVE, Standing.ACTIVE);
+        roster.assign(DANA, V1, ActiveState.ACTIVE, ActiveState.ACTIVE);
 
         assertThat(RosterDescription.of(roster))
                 .isEqualTo(aRoster().withDriverDriving(DANA, V1).description());
@@ -400,7 +401,9 @@ class DayRosterTest {
         DayRoster roster = aRoster().withDriver(DANA).build();
 
         assertRefusedUnchanged(
-                roster, () -> roster.assign(DANA, V1, Standing.ACTIVE, Standing.NOT_ACTIVE), new VehicleNotActive(V1));
+                roster,
+                () -> roster.assign(DANA, V1, ActiveState.ACTIVE, ActiveState.NOT_ACTIVE),
+                new VehicleNotActive(V1));
     }
 
     @Test
@@ -409,7 +412,7 @@ class DayRosterTest {
 
         assertRefusedUnchanged(
                 roster,
-                () -> roster.assign(DANA, V1, Standing.NOT_ACTIVE, Standing.ACTIVE),
+                () -> roster.assign(DANA, V1, ActiveState.NOT_ACTIVE, ActiveState.ACTIVE),
                 new NotAnActiveDriver(DANA));
     }
 
@@ -419,7 +422,8 @@ class DayRosterTest {
 
     static Stream<Arguments> commandsNeedingARosteredDriver() {
         return Stream.of(
-                Arguments.of("assign", (Command) roster -> roster.assign(DANA, V1, Standing.ACTIVE, Standing.ACTIVE)),
+                Arguments.of(
+                        "assign", (Command) roster -> roster.assign(DANA, V1, ActiveState.ACTIVE, ActiveState.ACTIVE)),
                 Arguments.of("unassign", (Command) roster -> roster.unassign(DANA)),
                 Arguments.of("mark unavailable", (Command) roster -> roster.markDriverUnavailable(DANA)),
                 Arguments.of("mark available", (Command) roster -> roster.markDriverAvailable(DANA)));
@@ -468,9 +472,9 @@ class DayRosterTest {
     void GivenActiveVehicles_WhenMarkedUnavailableOnceOrTwice_ThenEachIsListedOnceAndKeepsItsDriver() {
         DayRoster roster = aRoster().withDriverDriving(DANA, V1).build();
 
-        roster.markVehicleUnavailable(V1, Standing.ACTIVE);
-        roster.markVehicleUnavailable(V3, Standing.ACTIVE);
-        roster.markVehicleUnavailable(V1, Standing.ACTIVE);
+        roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
+        roster.markVehicleUnavailable(V3, ActiveState.ACTIVE);
+        roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
 
         assertThat(roster.unavailableVehicles()).containsExactly(V1, V3);
         assertThat(roster.isUnavailable(V1)).isTrue();
@@ -507,7 +511,7 @@ class DayRosterTest {
         DayRoster roster = aRoster().build();
 
         assertRefusedUnchanged(
-                roster, () -> roster.markVehicleUnavailable(V1, Standing.NOT_ACTIVE), new VehicleNotActive(V1));
+                roster, () -> roster.markVehicleUnavailable(V1, ActiveState.NOT_ACTIVE), new VehicleNotActive(V1));
     }
 
     // --- hand-over (FR-191, FR-302)
@@ -517,7 +521,7 @@ class DayRosterTest {
         DayRoster roster =
                 aRoster().withDriverDriving(DANA, V1).withDriver(OMER).build();
 
-        Assignability answer = roster.checkAssignable(V1, OMER, Standing.ACTIVE);
+        Assignability answer = roster.checkAssignable(V1, OMER, ActiveState.ACTIVE);
 
         assertThat(answer).isEqualTo(new Assignability.Assignable(Shift.on(ORDINARY_DAY, DAY_SHIFT)));
         assertThat(answer.orRefuse()).isEqualTo(Shift.on(ORDINARY_DAY, DAY_SHIFT));
@@ -527,7 +531,7 @@ class DayRosterTest {
     void GivenTheDriverWhoAlreadyDrivesTheVehicle_WhenAskedIfTheyCanTakeIt_ThenTheyCan() {
         DayRoster roster = aRoster().withDriverDriving(OMER, V1).build();
 
-        assertThat(roster.checkAssignable(V1, OMER, Standing.ACTIVE))
+        assertThat(roster.checkAssignable(V1, OMER, ActiveState.ACTIVE))
                 .isEqualTo(new Assignability.Assignable(Shift.on(ORDINARY_DAY, DAY_SHIFT)));
     }
 
@@ -538,7 +542,7 @@ class DayRosterTest {
                 .withUnavailableDriver(OMER)
                 .build();
 
-        Assignability answer = roster.checkAssignable(V1, OMER, Standing.ACTIVE);
+        Assignability answer = roster.checkAssignable(V1, OMER, ActiveState.ACTIVE);
 
         assertThat(answer).isEqualTo(new Assignability.NotAssignable(new DriverMarkedUnavailable(OMER)));
         assertRefusedUnchanged(roster, answer::orRefuse, new DriverMarkedUnavailable(OMER));
@@ -550,14 +554,15 @@ class DayRosterTest {
         roster.fill(List.of(activeDefault(OMER, DAY_SHIFT, V2)), ALL_ACTIVE);
 
         assertRefused(
-                () -> roster.checkAssignable(V1, OMER, Standing.NOT_ACTIVE).orRefuse(), new NotAnActiveDriver(OMER));
+                () -> roster.checkAssignable(V1, OMER, ActiveState.NOT_ACTIVE).orRefuse(), new NotAnActiveDriver(OMER));
     }
 
     @Test
     void GivenADriverNotOnTheRoster_WhenAskedIfTheyCanTakeAVehicle_ThenDriverNotRostered() {
         DayRoster roster = aRoster().withDriverDriving(DANA, V1).build();
 
-        assertRefused(() -> roster.checkAssignable(V1, OMER, Standing.ACTIVE).orRefuse(), new DriverNotRostered(OMER));
+        assertRefused(
+                () -> roster.checkAssignable(V1, OMER, ActiveState.ACTIVE).orRefuse(), new DriverNotRostered(OMER));
     }
 
     @Test
@@ -568,7 +573,7 @@ class DayRosterTest {
                 .build();
 
         assertRefused(
-                () -> roster.checkAssignable(V1, OMER, Standing.ACTIVE).orRefuse(),
+                () -> roster.checkAssignable(V1, OMER, ActiveState.ACTIVE).orRefuse(),
                 new DriverAlreadyHasVehicle(OMER, V2));
     }
 
@@ -719,14 +724,14 @@ class DayRosterTest {
     }
 
     static Stream<Arguments> lifecycle() {
-        Command changeShift = roster -> roster.changeShift(OMER, EARLY, Standing.ACTIVE);
-        Command assign = roster -> roster.assign(OMER, V3, Standing.ACTIVE, Standing.ACTIVE);
+        Command changeShift = roster -> roster.changeShift(OMER, EARLY, ActiveState.ACTIVE);
+        Command assign = roster -> roster.assign(OMER, V3, ActiveState.ACTIVE, ActiveState.ACTIVE);
         Command unassign = roster -> roster.unassign(OMER);
         Command unavailable = roster -> roster.markDriverUnavailable(OMER);
         Command available = roster -> roster.markDriverAvailable(OMER);
         Command handOver = roster -> roster.moveVehicleWithRoute(V1, DANA, OMER);
         Command check =
-                roster -> roster.checkAssignable(V1, OMER, Standing.ACTIVE).orRefuse();
+                roster -> roster.checkAssignable(V1, OMER, ActiveState.ACTIVE).orRefuse();
         RosterVehicle notSet = new RosterVehicle.NotSet();
         RosterVehicle none = new RosterVehicle.NoVehicle();
         Availability up = Availability.AVAILABLE;

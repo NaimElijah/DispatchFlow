@@ -2,4 +2,4 @@
 @NamedInterface
 package com.dispatchflow.archfixture.gamma.events;
 
-import com.dispatchflow.archfixture.modulith.NamedInterface;
+import org.springframework.modulith.NamedInterface;

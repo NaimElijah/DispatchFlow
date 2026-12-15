@@ -13,7 +13,7 @@ Then check what `dev` would change in the files that steer these skills, before 
 reaches the working tree ([ADR-034]):
 
 1. Run `git fetch origin dev`.
-2. Run `git diff --name-only HEAD...origin/dev -- .claude .github justfile ':(glob)**/CLAUDE.md'`.
+2. Run `git diff --name-only HEAD...origin/dev -- .claude .github justfile ':(glob)**/mise.toml' ':(glob)**/mise.*.toml' ':(glob)**/.mise.toml' ':(glob)**/mise.lock' ':(glob)**/mise/**' ':(glob)**/.mise/**' ':(glob)**/.tool-versions' ':(glob)**/*lefthook*' ':(glob)**/.lefthook/**' .gitleaks.toml .gitleaksignore ':(glob)src/frontend/*commitlint*' ':(glob)src/frontend/.commitlintrc*' ':(glob)**/CLAUDE.md'`.
 3. If it lists anything, show the raw diff of those files, not a summary of it, and name any change to
    `hooks`, `mcpServers`, `permissionMode`, `tools` or `permissions`. Ask with `AskUserQuestion`
    whether to go on, and stop if the developer declines.
@@ -71,7 +71,7 @@ Keep a list of each conflicted file and how it was resolved. Whoever called thes
 ## After the merge
 
 If step 4 counted any commits, run
-`git diff --name-only ORIG_HEAD HEAD -- .claude .github justfile ':(glob)**/CLAUDE.md'` and tell the
+`git diff --name-only ORIG_HEAD HEAD -- .claude .github justfile ':(glob)**/mise.toml' ':(glob)**/mise.*.toml' ':(glob)**/.mise.toml' ':(glob)**/mise.lock' ':(glob)**/mise/**' ':(glob)**/.mise/**' ':(glob)**/.tool-versions' ':(glob)**/*lefthook*' ':(glob)**/.lefthook/**' .gitleaks.toml .gitleaksignore ':(glob)src/frontend/*commitlint*' ':(glob)src/frontend/.commitlintrc*' ':(glob)**/CLAUDE.md'` and tell the
 developer what it lists. Those files change what these skills and `just check` do.
 
 [ADR-034]: ../../../docs/ADRs/ADR-034-ask-before-merging-changes-to-the-assistant-setup.md

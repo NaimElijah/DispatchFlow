@@ -23,9 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
  * vehicle they already drive changes nothing. A date with no roster yet is opened empty, never saved,
  * so the domain answers a driver who is not on it.
  *
- * <p>The driver's standing combines Access's answer on the account with the driver record's own
- * state, read now (ADR-062). The vehicle's standing is the fleet register's. Like every changing
- * call it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * <p>Whether the driver is active combines Access's answer on the account with the driver record's
+ * own state, read now (ADR-062). Whether the vehicle is active is the fleet register's answer. Like
+ * every changing call it writes its audit record, a refused attempt's in its own transaction
+ * (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */

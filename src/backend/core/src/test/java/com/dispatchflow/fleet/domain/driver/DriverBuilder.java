@@ -2,9 +2,9 @@ package com.dispatchflow.fleet.domain.driver;
 
 import static com.dispatchflow.shared.AsSaved.asSaved;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.PlanUses;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.IsraelDateTime;
@@ -109,7 +109,7 @@ public final class DriverBuilder {
             throw new AssertionError("no command leaves a driver's contact at odds with their status");
         }
         Driver driver =
-                Driver.register(id, contact.orElse(DANA_CONTACT), defaultShift, defaultVehicle, Standing.ACTIVE);
+                Driver.register(id, contact.orElse(DANA_CONTACT), defaultShift, defaultVehicle, ActiveState.ACTIVE);
         if (!weeklyShifts.isEmpty()) {
             driver.changeWeeklyShifts(weeklyShifts);
         }

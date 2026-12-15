@@ -1,6 +1,6 @@
 # ADR-038: mise pins every toolchain, and the core moves to Java 25
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-182
 - **Date:** 2026-11-13
 
 ## Context

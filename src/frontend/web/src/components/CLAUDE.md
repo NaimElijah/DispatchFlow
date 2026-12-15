@@ -1,0 +1,18 @@
+# Shared components
+
+## Rules
+
+- A field ([ADR-153], [ADR-154]) takes the form's `control`, a `name` typed with `FieldPathByValue`
+  so it binds only its own kind of value, and a translated `label`. Mantine ties a plain input's
+  error through `aria-describedby`; a composite one ties it to each of its own inputs, as
+  `TimeField` does. While refused, a field marks each focusable input `aria-invalid`: `SchemaForm`
+  focuses the first in reading order (`fields.test.tsx`).
+- A field never changes the form's value as the user leaves it: that re-runs the field's check and
+  wipes a refusal the server gave. Write a value out for display only, as `PhoneField` does, and
+  keep Mantine from clamping or rewriting it, as `NumberField` does.
+- Pass a field's props by spreading `field`, as `TextField` does, or destructure `ref` from it, as
+  `TimeField` does. A component that reads `field.ref` as a member fails ESLint's
+  `react-hooks/refs` on every other member it reads.
+
+[ADR-153]: ../../../../../docs/ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md
+[ADR-154]: ../../../../../docs/ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md

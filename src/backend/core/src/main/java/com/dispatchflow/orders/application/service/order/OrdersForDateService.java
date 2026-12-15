@@ -7,6 +7,7 @@ import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.shared.DeliveryDate;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrdersForDateService implements OrdersForDate {
 
     private final OrdersViews views;

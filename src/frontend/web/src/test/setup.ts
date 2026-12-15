@@ -1,12 +1,52 @@
+import { notifications } from '@mantine/notifications'
 import { cleanup } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { drawnMaps } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
+import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
 
 // Taken before any test can install fake timers, which would leave the yield below pending forever.
 const realSetTimeout = globalThis.setTimeout
 
+// jsdom has no matchMedia, and MantineProvider calls it for the colour scheme. This one, as
+// Mantine's Vitest guide gives it, matches no media query: the desktop layout, light scheme.
+window.matchMedia = (query: string): MediaQueryList => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => undefined,
+  removeListener: () => undefined,
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+  dispatchEvent: () => false,
+})
+
+// jsdom does not scroll: it says so on the console each time the router scrolls a new page to its
+// top, and it has no scrollIntoView, which a select calls on the option the arrow keys reach.
+// Nothing in a test depends on the scroll position.
+window.scrollTo = () => undefined
+Element.prototype.scrollIntoView = () => undefined
+
+// jsdom has no ResizeObserver, and Mantine's select and time picker watch their sizes with one.
+// jsdom lays nothing out, so this one, as Mantine's Vitest guide gives it, never reports a size.
+window.ResizeObserver = class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+
+// jsdom has no WebGL, so no map draws in a test: every test sees react-map-gl's stand-in, and a
+// MapLibre that only records its setup, so no test loads the real library (#187 draws it).
+vi.mock('react-map-gl/maplibre', () => import('./mapLibreStub.tsx'))
+vi.mock('maplibre-gl', () => ({ addProtocol: vi.fn(), setWorkerUrl: vi.fn() }))
+
 beforeAll(() => {
   listen()
+})
+
+// From the test's first render, so a <style> element the test adds and removes is caught too.
+beforeEach(() => {
+  watchForStyleElements()
 })
 
 /** Resolves after one turn of the event loop, on the real timer whatever a test faked. */
@@ -14,30 +54,47 @@ function oneEventLoopTurn(): Promise<void> {
   return new Promise((resolve) => realSetTimeout(resolve, 0))
 }
 
-// Testing Library only unmounts between tests on its own when test globals are enabled; they are
-// not. Both steps run, and both their errors are reported: a crash on unmount can't hide a missing
-// handler, nor the reverse.
-afterEach(async () => {
-  const errors: unknown[] = []
+/** Runs a step and records what it threw, so that every step runs and every failure is reported. */
+function recordingFailure(errors: unknown[], step: () => void): void {
   try {
-    cleanup()
+    step()
   } catch (error) {
     errors.push(error)
   }
+}
+
+// Testing Library only unmounts between tests on its own when test globals are enabled; they are
+// not. Every step runs, and every step's error is reported: a crash on unmount can't hide a missing
+// handler or a <style> element, nor the reverse.
+afterEach(async () => {
+  const errors: unknown[] = []
+  // Before unmounting: what the test left in the document, and what it added and took away.
+  recordingFailure(errors, checkNoStyleElements)
+  recordingFailure(errors, cleanup)
+  removeStyleElements()
+  // Mantine keeps its notifications in one store for the whole page, which unmounting leaves full.
+  recordingFailure(errors, () => {
+    notifications.clean()
+    notifications.cleanQueue()
+  })
+  // What the app writes outside its React tree, which unmounting leaves behind: the language
+  // setting, the one thing it keeps in browser storage (ADR-143), and <html>'s language, direction
+  // and the tab's title, so no test passes on what an earlier one set.
+  localStorage.clear()
+  drawnMaps.length = 0
+  document.documentElement.removeAttribute('lang')
+  document.documentElement.removeAttribute('dir')
+  document.title = ''
   // MSW records an unanswered request a few process.nextTick turns after it is sent, and those
   // run only once this hook yields to the event loop. Without the yield, a request sent on unmount,
   // or one the test didn't await, would fail the next test, or none. One timer turn, not a sleep.
   await oneEventLoopTurn()
-  try {
-    endTest()
-  } catch (error) {
-    errors.push(error)
-  }
+  recordingFailure(errors, endTest)
   if (errors.length === 1) {
     throw errors[0]
   }
   if (errors.length > 1) {
-    throw new AggregateError(errors, 'Unmounting and ending the test both failed')
+    throw new AggregateError(errors, 'More than one step of ending the test failed')
   }
 })
 

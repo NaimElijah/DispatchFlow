@@ -7,6 +7,8 @@
  * own, because nothing reacts to one (FR-374, ADR-064).
  */
 @NullMarked
+@NamedInterface("events")
 package com.dispatchflow.liveops.events;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

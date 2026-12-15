@@ -54,4 +54,20 @@ public final class Transactions {
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         requiresNew.executeWithoutResult(status -> work.run());
     }
+
+    /**
+     * Runs work in a new transaction and rolls it back, so a test can change rows other tests read,
+     * such as a seeded account, and leave them as it found them. A use case the work calls joins it,
+     * so the use case sees the change and its own writes roll back too.
+     *
+     * @param work the work
+     */
+    public void inRolledBackTransaction(Runnable work) {
+        TransactionTemplate rolledBack = new TransactionTemplate(manager);
+        rolledBack.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        rolledBack.executeWithoutResult(status -> {
+            work.run();
+            status.setRollbackOnly();
+        });
+    }
 }

@@ -447,6 +447,9 @@ public sealed interface PlanningError extends DomainError {
     /** A travel leg with negative seconds or metres (ADR-101). */
     record InvalidTravelLeg() implements PlanningError {}
 
+    /** A search's stats with a negative count or search time, which no search reaches (NFR-11, ADR-187). */
+    record InvalidSolveStats() implements PlanningError {}
+
     /** Travel buckets whose hours are empty, overlap or are out of order (FR-321, FR-408). */
     record InvalidTravelBuckets() implements PlanningError {}
 

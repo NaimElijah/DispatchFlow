@@ -54,7 +54,7 @@ class PlanPendingRevisionTest {
 
         assertRefused(
                 () -> plan.handOver(
-                        unknown, new DriverStanding(D3, true, true), Optional.empty(), false, DISPATCHER, TODAY, LATER),
+                        unknown, new NewDriver(D3, true, true), Optional.empty(), false, DISPATCHER, TODAY, LATER),
                 new RouteNotInPlan(unknown));
 
         assertThat(plan.pendingRevision()).contains(pending);

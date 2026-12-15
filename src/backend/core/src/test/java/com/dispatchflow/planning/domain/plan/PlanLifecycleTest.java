@@ -339,7 +339,7 @@ class PlanLifecycleTest {
                 NO_SETUP,
                 plan -> run(() -> plan.handOver(
                         route(plan, V1),
-                        new DriverStanding(D3, true, true),
+                        new NewDriver(D3, true, true),
                         Optional.empty(),
                         false,
                         DISPATCHER,

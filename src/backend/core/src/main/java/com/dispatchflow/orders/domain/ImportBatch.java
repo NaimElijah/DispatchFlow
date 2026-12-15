@@ -7,9 +7,9 @@ import com.dispatchflow.orders.domain.OrdersError.EncodingNotConfirmed;
 import com.dispatchflow.orders.domain.OrdersError.ImportAlreadyConfirmed;
 import com.dispatchflow.orders.domain.OrdersError.ImportDiscarded;
 import com.dispatchflow.orders.domain.OrdersError.ImportExpired;
-import com.dispatchflow.orders.domain.OrdersError.ImportHasErrors;
 import com.dispatchflow.orders.domain.OrdersError.ImportNotYetExpired;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
+import com.dispatchflow.orders.domain.OrdersError.NothingToImport;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
 import com.dispatchflow.shared.AggregateRoot;
 import com.dispatchflow.shared.CustomerId;
@@ -50,25 +50,29 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One uploaded order file, previewed and then confirmed all or nothing (DL §4.3, §9.4, ADR-086). It
- * owns the rules of an import: every row is checked and every error listed at once (FR-203), a file
- * with any error imports nothing (FR-204), a file read as Windows-1255 is confirmed only when the
- * dispatcher confirms its encoding (FR-313), and a preview is confirmed once, within the hour after it
- * was made (FR-399). Once confirmed, discarded or expired, a batch keeps none of its rows, which hold
- * personal data (NFR-31, ADR-086).
+ * One uploaded order file, previewed and then confirmed (DL §4.3, §9.4, ADR-086, ADR-172). It owns
+ * the rules of an import: every row is checked and every rejected row reported with all its errors
+ * (FR-203); confirming imports every row valid at that moment and lists every other row as rejected,
+ * by its number with its reasons (FR-204, FR-412), and is refused when no row is valid (FR-413); a
+ * file read as Windows-1255 is confirmed only when the dispatcher confirms its encoding (FR-313); and
+ * a preview is confirmed once, within the hour after it was made (FR-399). Once confirmed, discarded
+ * or expired, a batch keeps none of its rows, which hold personal data (NFR-31, ADR-086); a
+ * confirmed one keeps each rejected row's number and reasons, which hold none (FR-414, FR-417).
  *
  * <p>Each row's checks are an order's ({@link Order#place}'s, minus the first-refusal rule) plus the
  * rules across rows: the address names one customer or creates one (FR-310 to FR-312), a reference
  * is unique on its date within the file and among the date's orders (FR-211), and a date's orders,
- * existing and imported, stay within the limit (BR-101, BR-113).
+ * existing and imported, stay within the limit (BR-101, BR-113). Only a row that will import takes a
+ * place in its date's limit or claims its reference, in row order (BR-137).
  *
  * <p>Its rows hold names, phones, addresses and entrance codes, which are personal data.
  *
  * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its {@link State} a kind and the
- * time the state was reached, and its rows an ordered element collection of {@link
- * StoredPreviewRow}s (ADR-127 decision 3), which a confirmed, discarded or expired batch empties, so
- * its save deletes them. Every method checks all its rules before it changes anything, and every
- * change ends by checking the invariants at rest.
+ * time the state was reached, its rows an ordered element collection of {@link StoredPreviewRow}s
+ * (ADR-127 decision 3), which a confirmed, discarded or expired batch empties, so its save deletes
+ * them, and its rejected rows an ordered element collection of {@link StoredRejectedRow}s, filled
+ * once at confirmation and never changed. Every method checks all its rules before it changes
+ * anything, and every change ends by checking the invariants at rest.
  */
 @Entity
 @Table(schema = "orders", name = "import_batch")
@@ -145,6 +149,15 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
     @OrderColumn(name = "position", nullable = false)
     private List<StoredPreviewRow> rows = new ArrayList<>();
 
+    // Row order, which the confirmed import shows and the invariants check (FR-414).
+    @ElementCollection
+    @CollectionTable(
+            schema = "orders",
+            name = "import_rejected_row",
+            joinColumns = @JoinColumn(name = "import_batch_id"))
+    @OrderColumn(name = "position", nullable = false)
+    private List<StoredRejectedRow> rejected = new ArrayList<>();
+
     private Instant previewedAt;
 
     @Enumerated(EnumType.STRING)
@@ -168,7 +181,8 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
 
     /**
      * Previews an uploaded file: every row is checked, and every error is kept with its row to be
-     * shown (FR-203, ADR-086). A preview is never refused; its errors refuse the confirmation.
+     * shown (FR-203, ADR-086). A preview is never refused: its rejected rows are left out at
+     * confirmation, and a confirmation with no valid row is refused (FR-204, FR-413).
      *
      * @param id the new batch's ID
      * @param hash the file's hash
@@ -208,11 +222,13 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
 
     /**
      * Checks the batch as Hibernate loaded it against the invariants at rest (ADR-126 decision 8):
-     * a confirmed, discarded or expired batch keeps no row, the row numbers are unique and
-     * ascending, its state is not older than its preview, and it was confirmed within its hour.
+     * a confirmed, discarded or expired batch keeps no row, only a confirmed one keeps rejected
+     * rows, the row numbers and the rejected rows' numbers are each unique and ascending, its state
+     * is not older than its preview, and it was confirmed within its hour.
      *
      * @throws StoredStateInvalid when a stored list has a gap in its positions, the stored state
-     *     breaks one of them, or a stored row can't become a {@link PreviewRow}
+     *     breaks one of them, or a stored row can't become a {@link PreviewRow} or a {@link
+     *     RejectedRow}
      */
     @PostLoad
     void checkStored() {
@@ -223,18 +239,24 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
 
     /** The first invariant at rest the batch breaks, if any: those {@link #checkStored} names. */
     private Optional<String> brokenRule() {
-        if (StoredLists.anyHasGap(rows)) {
+        if (StoredLists.anyHasGap(rows, rejected)) {
             return Optional.of(StoredLists.GAP);
         }
         List<PreviewRow> previewRows = rows();
         if (state != StateKind.PREVIEWED && !previewRows.isEmpty()) {
             return Optional.of("a confirmed, discarded or expired import keeps a row");
         }
-        for (int i = 1; i < previewRows.size(); i++) {
-            RowNumber previous = previewRows.get(i - 1).row().number();
-            if (previewRows.get(i).row().number().compareTo(previous) <= 0) {
-                return Optional.of("the row numbers are not unique and ascending");
-            }
+        if (!ascending(previewRows.stream()
+                .map(previewRow -> previewRow.row().number())
+                .toList())) {
+            return Optional.of("the row numbers are not unique and ascending");
+        }
+        List<RejectedRow> rejectedRows = rejectedRows();
+        if (state != StateKind.CONFIRMED && !rejectedRows.isEmpty()) {
+            return Optional.of("only a confirmed import keeps rejected rows");
+        }
+        if (!ascending(rejectedRows.stream().map(RejectedRow::row).toList())) {
+            return Optional.of("the rejected rows' numbers are not unique and ascending");
         }
         if (stateSince != null && stateSince.isBefore(previewedAt)) {
             return Optional.of("the import's state is older than its preview");
@@ -245,6 +267,15 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
             return Optional.of("the import was confirmed after its hour");
         }
         return Optional.empty();
+    }
+
+    private static boolean ascending(List<RowNumber> numbers) {
+        for (int i = 1; i < numbers.size(); i++) {
+            if (numbers.get(i).compareTo(numbers.get(i - 1)) <= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -260,27 +291,33 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Confirms the import (ADR-086). Every row is checked again against the current facts, and the
-     * new customers and orders are returned for the use case to save with the batch (DL §6.1). The
-     * batch then keeps no rows: the orders and customers hold what the dispatcher imported.
+     * Confirms the import (ADR-086, ADR-172). Every row is checked again against the current facts:
+     * each row valid at this moment imports, and each other row is rejected, with every reason,
+     * including a row that was clean at the preview and fails now (FR-204). The new customers and
+     * orders are returned for the use case to save with the batch (DL §6.1). The batch then keeps
+     * no rows, since the orders and customers hold what the dispatcher imported, but keeps each
+     * rejected row's number and reasons, without its contents (FR-414, FR-417).
      *
-     * <p>The new IDs are drawn in row order: for each row, first its new customer's, when the row
-     * creates one, then its order's. Rows whose addresses normalize alike share one new customer,
-     * made from the first of them (ADR-102). A row that gives no recipient, and whose name or phone
-     * differs from the customer it matches or shares, makes them its order's recipient (ADR-115).
+     * <p>The new IDs are drawn in row order, over the rows that import: for each, first its new
+     * customer's, when the row creates one, then its order's. Rows whose addresses normalize alike
+     * share one new customer, made from the first of them that imports (ADR-102). A row that gives no
+     * recipient, and whose name or phone differs from the customer it matches or shares, makes them
+     * its order's recipient (ADR-115).
      *
      * @param context the matches, date capacities and company defaults, read again
      * @param encodingConfirmed whether the dispatcher confirmed the decoded preview (FR-313)
-     * @param ids new IDs: one per row, plus one per new customer
+     * @param ids new IDs, at least two per row, a new customer's and an order's, the most a
+     *     confirmation draws; only the rows that import draw from it
      * @param today today in {@code Asia/Jerusalem}
      * @param now the time of the confirmation; a time before the preview, from a clock that stepped
      *     back, is recorded as the preview's, so its state is never older than its preview (ADR-115)
-     * @return the new customers and orders
+     * @return the new customers and orders, and each rejected row's number and reasons in row order
      * @throws RuleViolation with {@link ImportAlreadyConfirmed}, {@link ImportDiscarded} or {@link
      *     ImportExpired}, for a batch no longer previewed or past its hour, then with {@link
-     *     EncodingNotConfirmed}
-     * @throws RuleViolations with the summary {@link ImportHasErrors} and a {@link RowRefused} for
-     *     each error of each row, in row order (FR-203, FR-204)
+     *     EncodingNotConfirmed}, then with {@link NothingToImport} of 0 for a batch with no row
+     * @throws RuleViolations with the summary {@link NothingToImport} and a {@link RowRefused} for
+     *     each error of each row, in row order, when no row is valid; the batch stays previewed,
+     *     unchanged (FR-203, FR-413)
      * @throws java.util.NoSuchElementException when the context lacks a row's address or date, or
      *     {@code ids} runs out: programming errors
      */
@@ -293,22 +330,47 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         if (encoding == FileEncoding.WINDOWS_1255 && !encodingConfirmed) {
             throw new RuleViolation(new EncodingNotConfirmed());
         }
-        List<ImportRow> imported = rows().stream().map(PreviewRow::row).toList();
-        List<List<DomainError>> errors = check(imported, context, today);
-        List<RowRefused> refusals = new ArrayList<>();
-        int rejectedRows = 0;
-        for (int i = 0; i < imported.size(); i++) {
-            RowNumber number = imported.get(i).number();
-            errors.get(i).forEach(error -> refusals.add(new RowRefused(number, error)));
-            rejectedRows += errors.get(i).isEmpty() ? 0 : 1;
+        List<ImportRow> checked = rows().stream().map(PreviewRow::row).toList();
+        List<List<DomainError>> errors = check(checked, context, today);
+        List<ImportRow> valid = new ArrayList<>();
+        List<RejectedRow> rejectedNow = new ArrayList<>();
+        for (int i = 0; i < checked.size(); i++) {
+            ImportRow row = checked.get(i);
+            if (errors.get(i).isEmpty()) {
+                valid.add(row);
+            } else {
+                rejectedNow.add(new RejectedRow(row.number(), new RowErrors(errors.get(i))));
+            }
         }
-        RuleViolations.throwIfAny(new ImportHasErrors(rejectedRows), refusals);
+        if (valid.isEmpty()) {
+            throw nothingToImport(rejectedNow);
+        }
 
-        ImportResult result = create(imported, context, ids, now);
+        ImportResult result = create(valid, rejectedNow, context, ids, now);
         rows.clear();
+        rejectedNow.forEach(row -> rejected.add(new StoredRejectedRow(row)));
         endIn(StateKind.CONFIRMED, notBeforePreview(now));
         requireInvariants();
         return result;
+    }
+
+    /**
+     * The refusal of a confirmation that would import no row (FR-413), for the caller to throw. It
+     * throws every rejected row's errors under the summary itself, since {@link RuleViolations} is
+     * built only by {@link RuleViolations#throwIfAny}; for a batch with no row, which has no error to
+     * list and {@link RuleViolations} can't carry empty, it returns the summary alone as a {@link
+     * RuleViolation}.
+     *
+     * @throws RuleViolations when a rejected row has an error, as every rejected row has
+     */
+    private static RuleViolation nothingToImport(List<RejectedRow> rejectedRows) {
+        List<RowRefused> refusals = rejectedRows.stream()
+                .flatMap(rejectedRow ->
+                        rejectedRow.errors().errors().stream().map(error -> new RowRefused(rejectedRow.row(), error)))
+                .toList();
+        NothingToImport summary = new NothingToImport(rejectedRows.size());
+        RuleViolations.throwIfAny(summary, refusals);
+        return new RuleViolation(summary);
     }
 
     /**
@@ -372,26 +434,32 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * constant number of lookups, so a file of any length is checked in one pass.
      */
     private static List<List<DomainError>> check(List<ImportRow> rows, ImportContext context, LocalDate today) {
-        // Only looked up, never iterated, so their order never shows.
+        // What the earlier rows that import hold on each date (BR-137). Only looked up, never
+        // iterated, so their order never shows.
         Map<DeliveryDate, Integer> joining = new HashMap<>();
-        Map<DeliveryDate, Set<ExternalReference>> references = new HashMap<>();
+        Map<DeliveryDate, Set<ExternalReference>> claimed = new HashMap<>();
         List<List<DomainError>> all = new ArrayList<>();
         for (ImportRow row : rows) {
             all.add(
                     switch (row) {
                         case ImportRow.Unreadable unreadable -> unreadable.fieldErrors();
-                        case ImportRow.Parsed parsed -> checkLine(parsed.line(), context, today, joining, references);
+                        case ImportRow.Parsed parsed -> checkLine(parsed.line(), context, today, joining, claimed);
                     });
         }
         return all;
     }
 
+    /**
+     * One parsed row's errors: its own, then those against the date's orders and the earlier rows
+     * that import. Only a row with no error takes a place in its date's limit and claims its
+     * reference, so a rejected row never blocks a later one (BR-137).
+     */
     private static List<DomainError> checkLine(
             ImportLine line,
             ImportContext context,
             LocalDate today,
             Map<DeliveryDate, Integer> joining,
-            Map<DeliveryDate, Set<ExternalReference>> references) {
+            Map<DeliveryDate, Set<ExternalReference>> claimed) {
         List<DomainError> errors = new ArrayList<>();
         Optional<OrderDefaults> defaults = switch (context.matchFor(NormalizedAddress.of(line.address()))) {
             case CustomerMatch.NoCustomer none -> {
@@ -410,33 +478,41 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         errors.addAll(Order.problemsPlacing(line.order(), defaults, date, today));
 
         DateCapacity capacity = context.capacityFor(date);
-        Set<ExternalReference> taken = references.computeIfAbsent(date, unused -> new HashSet<>());
-        line.order().reference().ifPresent(reference -> {
-            if (capacity.referenceTakenByAnother(reference, Optional.empty()) || !taken.add(reference)) {
-                errors.add(new DuplicateOrderReference(date));
-            }
-        });
+        Set<ExternalReference> claimedOnDate = claimed.getOrDefault(date, Set.of());
+        Optional<ExternalReference> reference = line.order().reference();
+        if (reference
+                .filter(own -> capacity.referenceTakenByAnother(own, Optional.empty()) || claimedOnDate.contains(own))
+                .isPresent()) {
+            errors.add(new DuplicateOrderReference(date));
+        }
         int alreadyJoining = joining.getOrDefault(date, 0);
         if (capacity.count() + alreadyJoining >= DateCapacity.LIMIT) {
             errors.add(new DateFull(date, DateCapacity.LIMIT));
-        } else {
+        }
+        if (errors.isEmpty()) {
+            reference.ifPresent(own ->
+                    claimed.computeIfAbsent(date, unused -> new HashSet<>()).add(own));
             joining.put(date, alreadyJoining + 1);
         }
         return List.copyOf(errors);
     }
 
     /**
-     * Builds the customers and orders of rows that were all checked and found clean. Rows whose
-     * addresses normalize alike share one new customer, made from the first of them, and a later row
-     * naming someone else gives its order that person as the recipient.
+     * Builds the customers and orders of the rows that import, which were checked and found clean,
+     * beside the rows rejected. Rows whose addresses normalize alike share one new customer, made
+     * from the first of them that imports, and a later row naming someone else gives its order that
+     * person as the recipient.
      */
-    private static ImportResult create(List<ImportRow> rows, ImportContext context, FreshIds ids, Instant now) {
-        // Only looked up, never iterated: the new customers keep their first row's order in the list.
+    private static ImportResult create(
+            List<ImportRow> valid, List<RejectedRow> rejectedRows, ImportContext context, FreshIds ids, Instant now) {
+        // Only looked up, never iterated: the new customers keep the order of the first row of each
+        // that imports.
         Map<NormalizedAddress, CustomerMatch.Candidate> createdFor = new HashMap<>();
         List<Customer> created = new ArrayList<>();
         List<Order> orders = new ArrayList<>();
-        for (ImportRow row : rows) {
-            // Every row is parsed here: an unreadable row always carries an error, refused above.
+        for (ImportRow row : valid) {
+            // Every row that imports is parsed: an unreadable row always carries an error, so it is
+            // among the rejected rows.
             ImportLine line = ((ImportRow.Parsed) row).line();
             NormalizedAddress address = NormalizedAddress.of(line.address());
             CustomerMatch.Candidate candidate = context.matchFor(address)
@@ -453,7 +529,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
             OrderDetails details = line.order().withRecipient(recipientOf(line, candidate));
             orders.add(Order.checked(order, candidate.id(), line.date(), details, candidate.defaults(), now));
         }
-        return new ImportResult(created, orders);
+        return new ImportResult(created, orders, rejectedRows);
     }
 
     /**
@@ -544,6 +620,16 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      */
     public List<PreviewRow> rows() {
         return rows.stream().map(StoredPreviewRow::row).toList();
+    }
+
+    /**
+     * Each row the confirmation left out, by its number with every reason, for the dispatcher to
+     * read again later (FR-204, FR-414). It holds none of the rows' contents (FR-417).
+     *
+     * @return the rejected rows in row order, unmodifiable; empty unless confirmed
+     */
+    public List<RejectedRow> rejectedRows() {
+        return rejected.stream().map(StoredRejectedRow::row).toList();
     }
 
     /**

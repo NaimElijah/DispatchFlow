@@ -18,21 +18,21 @@ import com.dispatchflow.shared.application.StaleVersion;
  *
  * <p>In its transaction, {@link HandOverRouteChange#apply} asks Fleet's {@code
  * FleetFacts.assignability} whether the new driver can take the route's vehicle that date: {@code
- * DayRoster.checkAssignable}, given the standing Fleet combines from Access's Driver role and the
- * driver record (DL §4.2, ADR-062). So Fleet's listener on {@code RouteHandedOver} doesn't refuse
- * after Planning has committed. The answer becomes the domain's {@code DriverStanding}: {@code
- * AssignabilityFact.Assignable} an active, available driver; {@code NOT_AN_ACTIVE_DRIVER} one not
- * active, which {@code Plan.handOver} refuses as {@code NotAnActiveDriver}; {@code
- * DRIVER_NOT_ROSTERED} and {@code DRIVER_MARKED_UNAVAILABLE} one not available, refused as {@code
- * DriverNotAvailable}. Planning's domain has no error for {@code DRIVER_ALREADY_HAS_VEHICLE}, a
- * driver rostered to another vehicle whose route is not in the plan; re-optimization adds it to
- * {@code DriverStanding} and {@code Plan.handOver}'s refusals.
+ * DayRoster.checkAssignable}, given whether the driver is active, which Fleet combines from
+ * Access's Driver role and the driver record (DL §4.2, ADR-062). So Fleet's listener on {@code
+ * RouteHandedOver} doesn't refuse after Planning has committed. The answer becomes the domain's
+ * {@code NewDriver}: {@code AssignabilityFact.Assignable} an active, available driver; {@code
+ * NOT_AN_ACTIVE_DRIVER} one not active, which {@code Plan.handOver} refuses as {@code
+ * NotAnActiveDriver}; {@code DRIVER_NOT_ROSTERED} and {@code DRIVER_MARKED_UNAVAILABLE} one not
+ * available, refused as {@code DriverNotAvailable}. Planning's domain has no error for {@code
+ * DRIVER_ALREADY_HAS_VEHICLE}, a driver rostered to another vehicle whose route is not in the
+ * plan; re-optimization adds it to {@code NewDriver} and {@code Plan.handOver}'s refusals.
  *
  * <p>Before its transaction it asks the validator about {@code Plan.afterHandOver}, whose layout
  * {@link HandOverRouteChange#layoutAfter} reads. The assembler rosters the route's vehicle to the new
  * driver, with the new driver's shift on the date's roster, which is the shift the assignability
  * answer gives, so the validator judges BR-06 by the new driver's shift (ADR-112). This roster check,
- * through {@code DriverStanding}, is the only one: the evaluation sends the new driver whatever their
+ * through {@code NewDriver}, is the only one: the evaluation sends the new driver whatever their
  * availability, and never refuses a problem for BR-20. An unreachable optimizer doesn't stop the
  * hand-over, and neither does an unreachable road network, for which the assembler throws {@code
  * RoadNetworkUnavailable} and the use case asks {@code FeasibilityChecker.unavailableFor} for the

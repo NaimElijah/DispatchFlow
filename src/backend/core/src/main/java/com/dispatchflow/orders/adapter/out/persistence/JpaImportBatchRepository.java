@@ -12,9 +12,11 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * Keeps the imports in {@code orders.import_batch}, keyed by their IDs, and a preview's rows in
- * {@code orders.import_row}. A confirmed, discarded or expired batch has emptied its rows, so its
- * save deletes their rows from the table (NFR-31).
+ * Keeps the imports in {@code orders.import_batch}, keyed by their IDs, a preview's rows in {@code
+ * orders.import_row}, and a confirmed import's rejected rows in {@code orders.import_rejected_row}.
+ * A confirmed, discarded or expired batch has emptied its rows, so its save deletes their rows from
+ * the table (NFR-31); the confirmation's save inserts the rejected rows, which nothing changes
+ * after (FR-414).
  */
 @Component
 class JpaImportBatchRepository implements ImportBatchRepository {

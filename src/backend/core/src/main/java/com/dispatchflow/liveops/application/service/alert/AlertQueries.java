@@ -5,6 +5,7 @@ import com.dispatchflow.liveops.application.port.out.HeldReportsView;
 import com.dispatchflow.liveops.application.port.out.LiveOpsViews;
 import com.dispatchflow.liveops.application.port.out.OpenAlertsView;
 import com.dispatchflow.shared.application.Clock;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented. Rows: FR-157, FR-261, FR-335, FR-405, BR-132.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AlertQueries {
 
     private final LiveOpsViews views;

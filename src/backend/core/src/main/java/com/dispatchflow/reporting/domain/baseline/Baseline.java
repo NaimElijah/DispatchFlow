@@ -232,6 +232,9 @@ public class Baseline extends AggregateRoot {
         List<OrderId> nextAdded = union(this.added, added);
         storeResult(newResult);
         cause = CauseKind.RECOMPUTED;
+        // Both lists keep their stored items first and in order, and are refilled in place, so
+        // Hibernate saves the new items alone, as inserts: V11 lets app neither update nor delete a
+        // row of baseline_withdrawal or baseline_added_order.
         replace(this.withdrawn, nextWithdrawn);
         replace(this.added, nextAdded);
         computedAt = now;
@@ -245,17 +248,17 @@ public class Baseline extends AggregateRoot {
      * orders alone keep every measure. Both planned on-time rates leave out the orders cancelled now,
      * including those cancelled after the baseline was computed (BR-30). Nothing changes.
      *
-     * @param standing where the plan is now
+     * @param planStatus where the plan is now
      * @param planFigures the plan's current figures
      * @param cancelled the orders of the date cancelled now
      * @return the comparison
      */
     public BaselineComparison compareWith(
-            PlanStanding standing, PlannedFigures planFigures, CancelledOrders cancelled) {
-        Objects.requireNonNull(standing, "standing");
+            PlanStatus planStatus, PlannedFigures planFigures, CancelledOrders cancelled) {
+        Objects.requireNonNull(planStatus, "planStatus");
         Objects.requireNonNull(planFigures, "planFigures");
         Objects.requireNonNull(cancelled, "cancelled");
-        if (standing == PlanStanding.CANCELLED) {
+        if (planStatus == PlanStatus.CANCELLED) {
             return new BaselineComparison.NotCompared();
         }
         PlannedFigures result = result();
@@ -351,7 +354,10 @@ public class Baseline extends AggregateRoot {
         mapped.addAll(next);
     }
 
-    /** The withdrawals named so far and the new ones, each vehicle once, with its first cause. */
+    /**
+     * The withdrawals named so far, first and in their order, then the new ones, each vehicle once,
+     * with its first cause.
+     */
     private static List<Withdrawal> withdrawalsWith(List<Withdrawal> named, List<Withdrawal> more) {
         List<Withdrawal> all = new ArrayList<>(named);
         for (Withdrawal withdrawal : more) {
@@ -362,6 +368,7 @@ public class Baseline extends AggregateRoot {
         return all;
     }
 
+    /** The items named so far, first and in their order, then the new ones, each once. */
     private static <T> List<T> union(List<T> named, List<T> more) {
         List<T> all = new ArrayList<>(named);
         more.stream().filter(item -> !all.contains(item)).forEach(all::add);

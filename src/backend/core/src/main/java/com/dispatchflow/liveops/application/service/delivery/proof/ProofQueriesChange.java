@@ -5,6 +5,7 @@ import com.dispatchflow.liveops.application.port.out.LiveOpsViews;
 import com.dispatchflow.liveops.domain.proof.ProofId;
 import com.dispatchflow.planning.application.api.PublishedRoutes;
 import com.dispatchflow.shared.application.NotFound;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ProofQueriesChange {
 
     private final LiveOpsViews views;

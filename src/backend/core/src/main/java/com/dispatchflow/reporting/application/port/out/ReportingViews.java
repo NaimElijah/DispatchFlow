@@ -2,7 +2,7 @@ package com.dispatchflow.reporting.application.port.out;
 
 import com.dispatchflow.reporting.domain.CancelledOrders;
 import com.dispatchflow.reporting.domain.StopResult;
-import com.dispatchflow.reporting.domain.baseline.PlanStanding;
+import com.dispatchflow.reporting.domain.baseline.PlanStatus;
 import com.dispatchflow.reporting.domain.baseline.PlannedFigures;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.PlanId;
@@ -45,7 +45,7 @@ public interface ReportingViews {
      * @param plan the plan
      * @return published, completed or cancelled; empty when no published plan has the ID
      */
-    Optional<PlanStanding> standingOf(PlanId plan);
+    Optional<PlanStatus> planStatusOf(PlanId plan);
 
     /**
      * A published plan's planned figures, from its current revision (FR-38, FR-39, FR-266, FR-341,

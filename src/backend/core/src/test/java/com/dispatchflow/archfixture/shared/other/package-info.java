@@ -6,5 +6,5 @@
 @NamedInterface
 package com.dispatchflow.archfixture.shared.other;
 
-import com.dispatchflow.archfixture.modulith.NamedInterface;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

@@ -5,6 +5,7 @@ import com.dispatchflow.fleet.application.port.out.DriverView;
 import com.dispatchflow.fleet.application.port.out.FleetViews;
 import com.dispatchflow.fleet.application.port.out.RegisterView;
 import java.util.List;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class FleetQueries {
 
     private final FleetViews views;

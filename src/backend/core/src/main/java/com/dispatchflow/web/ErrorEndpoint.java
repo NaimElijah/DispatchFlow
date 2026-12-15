@@ -1,12 +1,14 @@
 package com.dispatchflow.web;
 
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import jakarta.servlet.RequestDispatcher;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -31,17 +33,23 @@ import org.springframework.web.bind.annotation.RestController;
  * makes it throw on.
  *
  * <p>The status's code is {@link WebCodes#forStatus}'s, as the contract's handler answers it: a 400
- * names the whole request as its one item, a 503 carries {@code Retry-After}, and a status the
- * contract doesn't list answers 500. A listed 5xx is logged at ERROR with its exception, a listed
+ * names the whole request as its one item, a 503 carries {@code Retry-After}, a 401 exactly {@code
+ * WWW-Authenticate: Bearer} (ADR-140 decision 7), and a status the contract doesn't list answers
+ * 500. A listed 5xx is logged at ERROR with its exception, a listed
  * 4xx at INFO with its status alone, and a status the contract doesn't list at ERROR, answered
- * 500. A request for the error path itself, which carries no error status, is a
- * path no operation has: 404 {@code NO_SUCH_OPERATION}, so a client can't write ERROR lines at will.
+ * 500. An ERROR line carries the exception as a {@link ValueFreeException}, each type and frame of
+ * its chain and no message: what escapes every handler is often Spring MVC's, whose messages quote
+ * what they failed on (NFR-19, ADR-170). A request for the error path itself, which carries no
+ * error status, is a path no operation has: 404 {@code NO_SUCH_OPERATION}, so a client can't write
+ * ERROR lines at will.
  */
 @RestController
 class ErrorEndpoint implements ErrorController {
 
     private static final Logger log = LoggerFactory.getLogger(ErrorEndpoint.class);
     private static final String STATUS = "status";
+    // The exception's type, never its message, which can quote a value the client sent.
+    private static final String EXCEPTION = "exception";
     // Spring's reflected-file-download check sets this very value on an answer whose path looks
     // unsafe, and returns early once the header is there. On an error dispatch it would otherwise
     // decode the originating request's path parameters, and throw on a malformed escape, so the
@@ -81,22 +89,30 @@ class ErrorEndpoint implements ErrorController {
         if (answered.value() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
             answer.header(HttpHeaders.RETRY_AFTER, String.valueOf(Race.RETRY_AFTER_SECONDS));
         }
+        if (answered.value() == HttpStatus.UNAUTHORIZED.value()) {
+            answer.header(HttpHeaders.WWW_AUTHENTICATE, Problems.BEARER_CHALLENGE);
+        }
         return answer.body(problem);
     }
 
     private static void log(HttpStatusCode dispatched, boolean listed, @Nullable Throwable exception) {
         if (!listed) {
-            log.atError()
-                    .addKeyValue(STATUS, dispatched.value())
-                    .setCause(exception)
+            withTheException(log.atError().addKeyValue(STATUS, dispatched.value()), exception)
                     .log("An error dispatch carried a status the contract doesn't list");
         } else if (dispatched.is5xxServerError()) {
-            log.atError()
-                    .addKeyValue(STATUS, dispatched.value())
-                    .setCause(exception)
+            withTheException(log.atError().addKeyValue(STATUS, dispatched.value()), exception)
                     .log("An error escaped every exception handler");
         } else {
             log.atInfo().addKeyValue(STATUS, dispatched.value()).log("Answered an error dispatch");
         }
+    }
+
+    /** The line, with the exception's type and its value-free stand-in when there is one. */
+    private static LoggingEventBuilder withTheException(LoggingEventBuilder line, @Nullable Throwable exception) {
+        if (exception == null) {
+            return line;
+        }
+        return line.addKeyValue(EXCEPTION, exception.getClass().getSimpleName())
+                .setCause(ValueFreeException.of(exception));
     }
 }

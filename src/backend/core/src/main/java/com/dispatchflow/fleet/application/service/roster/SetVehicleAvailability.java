@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
  * (FR-301), whether or not anyone drives it; or available again, effective from the next solve or
  * re-optimization (FR-300). It keeps its driver, and BR-20 refuses publishing it. A date with no
  * roster yet is opened empty, never saved, so a vehicle can be marked before anyone is
- * rostered; the vehicle's standing comes from the register. Like every changing call it writes its
- * audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * rostered; whether the vehicle is active comes from the register. Like every changing call it
+ * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */

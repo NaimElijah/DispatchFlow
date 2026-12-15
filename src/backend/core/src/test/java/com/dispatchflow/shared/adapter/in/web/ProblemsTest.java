@@ -143,14 +143,14 @@ class ProblemsTest {
     @Test
     void GivenRuleViolations_WhenAProblemIsMade_ThenItCarriesTheSummaryAndListsEveryError() {
         RuleViolations violations = catchViolations(
-                new OrdersError.ImportHasErrors(2),
+                new OrdersError.NothingToImport(2),
                 List.of(
                         new OrdersError.DateInPast(DATE),
                         new OrdersError.RowRefused(new RowNumber(7), new OrdersError.DateInPast(DATE))));
 
         ProblemDetail problem = Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, violations);
 
-        assertThat(problem.getProperties()).containsEntry("code", "IMPORT_HAS_ERRORS");
+        assertThat(problem.getProperties()).containsEntry("code", "NOTHING_TO_IMPORT");
         List<Object> errors = List.copyOf((List<?>) problem.getProperties().get("errors"));
         assertThat(errors)
                 .extracting(item -> (Object) ((Map<?, ?>) item).get("code"))

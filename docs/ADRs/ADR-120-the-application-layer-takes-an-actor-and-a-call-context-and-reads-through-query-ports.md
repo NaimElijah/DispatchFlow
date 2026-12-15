@@ -1,6 +1,6 @@
 # ADR-120: The application layer takes an Actor and a CallContext, keeps its shared ports in shared.application, and reads through query ports
 
-- **Status:** Accepted; extended by ADR-125, ADR-130, ADR-131 and ADR-140; amended by ADR-121
+- **Status:** Accepted; extended by ADR-125, ADR-130, ADR-131, ADR-140 and ADR-166; amended by ADR-121
 - **Date:** 2026-11-15
 
 ## Context

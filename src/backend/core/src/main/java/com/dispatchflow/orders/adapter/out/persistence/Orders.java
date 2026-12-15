@@ -48,7 +48,7 @@ interface Orders extends Repository<Order, UUID> {
      * @return the orders, in no order
      */
     @Query("""
-            select new com.dispatchflow.orders.adapter.out.persistence.DatedOrderRow(o.id, o.reference)
+            select new com.dispatchflow.orders.adapter.out.persistence.DatedOrderRow(o.id, o.externalReference)
             from Order o where o.date = :date and o.state = ACTIVE
             """)
     List<DatedOrderRow> uncancelledRowsOn(DeliveryDate date);

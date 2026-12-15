@@ -4,6 +4,8 @@
 `AggregateRoot` and `Version`, the save sequences and the load check that replaced `restore` and the snapshots
 were brought up to date on 23 November 2026 for [ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) and [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md), and the file and line counts
 with them. The placeholder message was brought up to date on 24 November 2026 for [ADR-132](../../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md); the body counts are still those of `6e3028f`.
+Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
+The daily solve job's worker, #197, brought §10, the last row of §12, the solution package's table and `SolveJob`'s line count up to date on 11 December 2026. The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -60,8 +62,8 @@ paper, but only the inner one holds working code.
 ```mermaid
 flowchart TB
   subgraph CORE["core (Java): one module per context"]
-    CADP["adapters<br/>persistence only; the other packages are declared, empty"]
-    CAPP["application: api, spi, port/out, service<br/>declared, not built"]
+    CADP["adapters<br/>persistence, and Planning's web, random and sse; the other packages are declared, empty"]
+    CAPP["application: api, spi, port/out, service<br/>declared, not built, but for Audit's and Planning's first use cases"]
     CDOM["domain and events<br/>built and tested"]
     CKER["shared: the kernel<br/>and shared/application"]
     CADP --> CAPP
@@ -86,18 +88,24 @@ An arrow means *depends on*. The sources for each box:
 - **Declared, not built** ([ADR-119](../../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
   Each module's `application/` holds the use cases, ports and module APIs as signatures with Javadoc.
   A body that would do work throws `UnsupportedOperationException("To Be Implemented.")`. At this commit
-  there are 386 such bodies in 271 files under `core/`, and 7 `NotImplementedError("To Be Implemented.")`
-  in `optimizer/application/`. Two of the 386 are the blanking methods of Planning's solve-job adapter. `grep -rn "To Be Implemented." src/backend` lists the remaining work.
+  there are 384 such bodies in 274 files under `core/`, and 4 `NotImplementedError("To Be Implemented.")`
+  in `optimizer/application/`. Two of the 384 are the blanking methods of Planning's solve-job adapter. `grep -rn "To Be Implemented." src/backend` lists the remaining work.
   The two kernel errors in `shared/application/` (`NotFound`, `StaleVersion`) are complete classes; its
   three ports (`Clock`, `IdGenerator`, `ProcessedEvents`) are interfaces. `Clock` and `IdGenerator`
   have implementations, `SystemClock` in `shared/adapter/out/clock` and `UuidV7Generator` in
   `shared/adapter/out/uuid`; only `ProcessedEvents` has none.
-- **Wired.** No use case is wired. Each module has a persistence adapter, in
+- **Wired.** Three use cases are wired: Audit's `AuditLogService`, which `AuditConfiguration` imports
+  ([ADR-149](../../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)),
+  and Planning's `OpenPlan` and `RequestSolve`, each with its `…Change`, which `PlanningConfiguration`
+  imports. Each module has a persistence adapter, in
   `core/<module>/adapter/out/persistence/`, which implements the module's repository and record
-  ports over the module's PostgreSQL schema, and nothing calls it yet. Planning's `Plan` has its own
+  ports over the module's PostgreSQL schema, and nothing calls it yet but Audit's, which
+  `AuditLogService` appends through, and Planning's plan, solve-job and settings repositories, which
+  `OpenPlanChange` and `RequestSolveChange` call. Planning's `Plan` has its own
   in `core/planning/adapter/out/persistence/plan/`. The kernel has the shared one,
   `core/shared/adapter/out/persistence/`, and beside it the problem factory in `shared/adapter/in/web/`
-  and the clock and ID adapters. Every other adapter package of the core is declared, empty
+  and the clock and ID adapters. Planning also has `PlanController` in `in/web/`, `RandomSeeds` in
+  `out/random/` and `LiveUpdatesStandIn` in `out/sse/`. Every other adapter package of the core is declared, empty
   ([ADR-130](../../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). The Spring annotations are `@SpringBootApplication` on the
   entry point `core/DispatchFlowApplication.java`; in `core/web/`, `@RestControllerAdvice` on the three
   error handlers, `@ControllerAdvice` on `BodySizeLimit`, `@RestController` on the error endpoint,
@@ -107,12 +115,15 @@ An arrow means *depends on*. The sources for each box:
   `UuidV7Generator` among them, and on `VersionedSave`; a class-level `@Transactional` on every service or its `<UseCase>Change` ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)), and Spring Data's
   `@DomainEvents` and `@AfterDomainEventPublication` on `AggregateRoot`. The adapters also carry Jakarta
   Persistence's `@Converter`, and the kernel's values, every aggregate and `AggregateRoot` carry its
-  mapping annotations ([ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). The optimizer's only adapter is the liveness probe in
-  `optimizer/adapters/inbound/http/app.py`; its three solver packages are declared, empty.
+  mapping annotations ([ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). The optimizer's adapters are the liveness probe in
+  `optimizer/adapters/inbound/http/app.py` and the OR-Tools solver in
+  `optimizer/adapters/outbound/solvers/ortools/`, and the stopwatch in
+  `optimizer/adapters/outbound/clock/`; its `alns` and `nearest_neighbour` packages are
+  declared, empty.
 
 **Dependency direction.** Dependencies point inwards, as DL [§13](domain_layer_design.md#13-inside-each-module-hexagon)
 draws. The rules that keep the domain pure are DL [§2.3](domain_layer_design.md#23-rules-between-contexts)
-and [§3.9](domain_layer_design.md#39-purity), and ArchUnit tests in `core-test/architecture/` fail the
+and [§3.9](domain_layer_design.md#39-purity), and ArchUnit tests under `core-test/architecture/` fail the
 build when one breaks (`DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest`, `PersistenceTest`). A
 scan of every `import` at this commit finds no file under any `domain/` or `events/` package that imports
 another module. The only cross-module imports are in `application/` packages. In Python,
@@ -172,7 +183,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 | `fleet` | root, `driver`, `register`, `roster` | 30 | 1 |
 | `liveops` | root, `delivery`, `outcome`, `proof`, `alert`, `routerun` | 52 | 3 |
 | `messaging` | root, `message`, `rating`, `settings` | 39 | 1 |
-| `orders` | flat | 40 | 3 |
+| `orders` | flat | 42 | 3 |
 | `planning` | root, `plan`, `solution`, `drop`, `basis`, `revision`, `reconciliation`, `settings` | 85 | 6 |
 | `reporting` | root, `baseline` | 20 | none |
 
@@ -180,7 +191,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 A package above 20 files splits by aggregate, then by concept, wherever a group of 4 files can move
 ([ADR-118](../../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md), [ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)):
 the root `domain/` keeps the module's error type and what several packages use, and imports none of its
-subpackages. `orders` has 40 files and stays flat, because its types form a cycle (`OrderStatus`,
+subpackages. `orders` has 42 files and stays flat, because its types form a cycle (`OrderStatus`,
 `OrdersError` and `Order` name each other) and `ImportBatch` calls package-private methods of `Customer`
 and `Order`; ADR-118 records it. The kernel and every `api/`, `spi/` and `events/` package stay flat
 (ADR-118, ADR-125).
@@ -191,26 +202,26 @@ There are 20 roots in Java (`extends AggregateRoot`). Audit has none, and the Py
 
 | Aggregate (module) | Key | Creation factory | Lines |
 |---|---|---|---|
-| `UserAccount` (Access) | `AccountId` | `open`, `openFirstAdmin` | 853 |
-| `Session` (Access) | `SessionId` | `open` | 693 |
+| `UserAccount` (Access) | `AccountId` | `open`, `openFirstAdmin` | 857 |
+| `Session` (Access) | `SessionId` | `open` | 698 |
 | `CompanyProfile` (Access) | none: one per company | `create` | 162 |
-| `FleetRegister` (Fleet) | none: one per company | `empty` | 427 |
+| `FleetRegister` (Fleet) | none: one per company | `empty` | 432 |
 | `Driver` (Fleet) | `AccountId`, the driver's account | `register` | 428 |
-| `DayRoster` (Fleet) | `DeliveryDate` | `open` | 506 |
+| `DayRoster` (Fleet) | `DeliveryDate` | `open` | 510 |
 | `Customer` (Orders) | `CustomerId` | `register` | 624 |
 | `Order` (Orders) | `OrderId` | `place` | 689 |
-| `ImportBatch` (Orders) | `ImportBatchId` | `preview` | 554 |
-| `Plan` (Planning) | `PlanId` | `open` | 2,711 |
-| `SolveJob` (Planning) | `JobId` | `queue`, package-private | 704 |
-| `ReoptimizationProposal` (Planning) | `ProposalId` | `create`, package-private | 566 |
+| `ImportBatch` (Orders) | `ImportBatchId` | `preview` | 558 |
+| `Plan` (Planning) | `PlanId` | `open` | 2,718 |
+| `SolveJob` (Planning) | `JobId` | `queue`, package-private | 782 |
+| `ReoptimizationProposal` (Planning) | `ProposalId` | `create`, package-private | 581 |
 | `PlanningSettings` (Planning) | none: one per company | `startingValues` | 224 |
-| `Delivery` (Live Operations) | `StopId` | `firstFact` | 811 |
-| `RouteRun` (Live Operations) | `RouteId` | `start` | 427 |
+| `Delivery` (Live Operations) | `StopId` | `firstFact` | 823 |
+| `RouteRun` (Live Operations) | `RouteId` | `start` | 431 |
 | `Alert` (Live Operations) | `AlertId` | `raise` | 329 |
-| `StopMessages` (Messaging) | `StopId` | `open` | 656 |
-| `RatingRequest` (Messaging) | `RatingRequestId` | `open` | 439 |
+| `StopMessages` (Messaging) | `StopId` | `open` | 657 |
+| `RatingRequest` (Messaging) | `RatingRequestId` | `open` | 444 |
 | `MessagingSettings` (Messaging) | none: one per company | `create` | 146 |
-| `Baseline` (Reporting) | `PlanId` | `compute` | 401 |
+| `Baseline` (Reporting) | `PlanId` | `compute` | 414 |
 
 Lines are the line counts of the root's file at this commit. Where a root lives: `core/<module>/domain/`
 plus the aggregate's package from the table above (`Plan.java` is in `core/planning/domain/plan/`).
@@ -395,7 +406,7 @@ DL [§3.3](domain_layer_design.md#33-value-objects) lists what each checks and t
 
 Most of the 20 roots follow one pattern. The clearest small example with an event is `Driver`
 (`core/fleet/domain/driver/Driver.java`, 428 lines). `Alert` (`core/liveops/domain/alert/Alert.java`,
-301 lines) is a small root that raises none.
+329 lines) is a small root that raises none.
 
 ```mermaid
 classDiagram
@@ -457,7 +468,7 @@ The pattern, with where `Driver` shows each part:
 2. **A creation factory checks every invariant of a new aggregate** and returns it with no version yet. Its
    name says what the business does: `register` here, `place`, `open`, `start`, `raise`, `compute` in the
    table of roots in §2. The new ID and `now` are parameters, never made inside (DL
-   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `Standing`,
+   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `ActiveState`,
    a fact the driver can't see itself.
 3. **Only Hibernate rebuilds a stored aggregate, and a `@PostLoad` check refuses a damaged one.**
    `checkStored` runs the invariants at rest and throws `StoredStateInvalid` for a damaged row (it checks
@@ -478,7 +489,7 @@ The pattern, with where `Driver` shows each part:
    as `Driver.anonymize` does (DL [§3.4](domain_layer_design.md#34-states-and-transitions)).
 7. **Events are recorded by the root**, never by a use case: `raise(DriverRetired.class, id.value(), …)`.
    The record is in the module's `events/` package, `core/fleet/events/DriverRetired.java`.
-8. **Facts the aggregate can't see arrive as parameters**: `PlanUses`, `today`, `now`, `Standing`. That is
+8. **Facts the aggregate can't see arrive as parameters**: `PlanUses`, `today`, `now`, `ActiveState`. That is
    why no domain test needs a mock or a clock.
 
 A call to `Driver.retire`, from a use case that is declared but not built (`RetireDriver`,
@@ -611,8 +622,8 @@ classDiagram
   `requireFreshStepUp` refuses an Admin-only operation once `STEP_UP_LIFETIME` (5 minutes) has passed
   since the password was last given. An Admin-only use case calls it rather than checking by itself.
 - **Events:** `SessionsRevoked` and `AccountAnonymized`, both raised by `UserAccount`.
-- **Start reading:** `CompanyProfile.java` (162 lines) for the pattern, then `Session.java` (693, the
-  refresh-token chain), then `UserAccount.java` (853). Tests: `core-test/access/domain/account/`
+- **Start reading:** `CompanyProfile.java` (162 lines) for the pattern, then `Session.java` (698, the
+  refresh-token chain), then `UserAccount.java` (857). Tests: `core-test/access/domain/account/`
   (`UserAccountTest`, `UserAccountLifecycleTest`, `CapabilityMatrixTest`), `session/` (`SessionTest`,
   `SessionLifecycleTest`) and `companyprofile/`.
 
@@ -632,7 +643,7 @@ classDiagram
     changeVehicle(...)
     retireVehicle(...)
     reactivateVehicle(...)
-    standingOf(vehicle) Standing
+    activeStateOf(vehicle) ActiveState
     activeVehicles() List
   }
   class Depot {
@@ -702,21 +713,21 @@ classDiagram
 ```
 
 - **Packages** (`core/fleet/domain/`): the root holds `FleetError`, `PlanUse`, `PlanUses`, `RosterDefault`,
-  `ShiftHours` and `Standing`; `register/` (10 files) holds `FleetRegister`, `Depot`, `Vehicle`, `Plate`,
+  `ShiftHours` and `ActiveState`; `register/` (10 files) holds `FleetRegister`, `Depot`, `Vehicle`, `Plate`,
   `Capacity`, `DepotHours`, `DepotName`, `VehicleName`; `driver/` (5) holds `Driver`, `DriverStatus`,
   `DriverName`, `WeeklyShifts`; `roster/` (9) holds `DayRoster`, `RosterEntry`, `Shift`, `RosterFill`, `Assignability`.
   The three aggregate packages import only the root.
 - **`Depot` and `Vehicle` are package-private classes.** Nothing outside `register/` can change one; the
   only way is through `FleetRegister`. ADR-118 names this as an example of package-private access that
   binds a root to its parts.
-- **Two kinds of fact come in.** `Standing` (active or not active) is what Access and the register say
+- **Two kinds of fact come in.** `ActiveState` (active or not active) is what Access and the register say
   about a driver or vehicle; `PlanUses` is what Planning says about plans that use a record. Both arrive as
   parameters.
 - **Events:** `DriverRetired`, raised by `Driver.retire`. `Driver.anonymize` and
   `anonymizeWithAccount` raise none; the second one is called from the listener for Access's
   `AccountAnonymized`.
-- **Start reading:** `Driver.java` (§4 above), then `FleetRegister.java` (427), then `DayRoster.java`
-  (506). Tests: `core-test/fleet/domain/driver/DriverTest`, `register/FleetRegisterTest`,
+- **Start reading:** `Driver.java` (§4 above), then `FleetRegister.java` (432), then `DayRoster.java`
+  (510). Tests: `core-test/fleet/domain/driver/DriverTest`, `register/FleetRegisterTest`,
   `roster/DayRosterTest`.
 
 ### 5.3 Customers & Orders
@@ -774,6 +785,7 @@ classDiagram
     FileHash hash
     FileEncoding encoding
     List rows
+    List rejectedRows
     State state
     preview(...)
     confirm(...)
@@ -810,6 +822,12 @@ classDiagram
     <<value>>
     List customers
     List orders
+    List rejected
+  }
+  class RejectedRow {
+    <<value>>
+    RowNumber row
+    RowErrors errors
   }
   Customer --> Location
   Order ..> Customer : CustomerId
@@ -818,24 +836,29 @@ classDiagram
   ImportBatch ..> ImportResult : confirm returns it
   ImportResult ..> Customer : new customers
   ImportResult ..> Order : new orders
+  ImportResult ..> RejectedRow : rows left out
+  ImportBatch ..> RejectedRow : keeps each one once confirmed
   OrderStatus ..> Order : derived, never stored
 ```
 
-- **Package:** one flat package, `core/orders/domain/` (40 files, the largest of the flat ones). Beyond
+- **Package:** one flat package, `core/orders/domain/` (42 files, the largest of the flat ones). Beyond
   the three roots: the personal-data values (`Address`, `ContactName`, `DriverNote`, `Floor`,
   `Apartment`, `EntranceCode`, `AccessDetails`, `Recipient`), `NormalizedAddress` and `CustomerMatch` for
   matching, `OrderDefaults` and `DailyWindow`, `ServiceArea` for the area test, and the import types
-  (`ImportLine`, `ImportRow`, `PreviewRow`, `ImportContext`, `ImportResult`).
+  (`ImportLine`, `ImportRow`, `PreviewRow`, `RejectedRow`, `ImportContext`, `ImportResult`).
 - **`OrderStatus` is derived, not stored.** It comes from the order's own `State`, a `Placement`
   (Planning's answer) and a `StopState` (Live Operations' answer). DL
   [§9.6](domain_layer_design.md#96-order-status-br-33-is-derived-not-stored) draws it.
-- **`ImportBatch.confirm` creates other aggregates.** It returns an `ImportResult` holding new
-  `Customer`s and `Order`s, which the use case saves with the batch in one transaction (DL
-  [§6.1](domain_layer_design.md#61-the-rule)). ImportBatch's lifecycle is DL
-  [§9.4](domain_layer_design.md#94-importbatch).
+- **`ImportBatch.confirm` creates other aggregates.** It returns an `ImportResult` holding the new
+  `Customer`s and `Order`s of the rows that pass, and a `RejectedRow` (a `RowNumber` and its
+  `RowErrors`) for each row it leaves out, which the use case saves with the batch in one transaction
+  (DL [§6.1](domain_layer_design.md#61-the-rule)). The batch keeps those rejected rows, and no row's
+  contents, as `rejectedRows()` ([ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)).
+  A file whose every row is rejected is refused with `NothingToImport` and stays *previewed*.
+  ImportBatch's lifecycle is DL [§9.4](domain_layer_design.md#94-importbatch).
 - **Events:** `OrderCancelled`, `OrderRescheduled` and `OrderPutBack`, all raised by `Order`.
 - **Start reading:** `Order.java` (689) with `OrderStatus.java` and `DateCapacity.java`, then
-  `Customer.java` (624), then `ImportBatch.java` (554). Tests: `core-test/orders/domain/` (`OrderTest`,
+  `Customer.java` (624), then `ImportBatch.java` (558). Tests: `core-test/orders/domain/` (`OrderTest`,
   `OrderStatusTest`, `CustomerTest`, `ImportBatchTest`, `CustomerMatchTest`, `NormalizedAddressTest`),
   with builders `OrderBuilder`, `CustomerBuilder`, `ImportBatchBuilder`.
 
@@ -878,7 +901,8 @@ access, not because of size. `SolveJob.queue` is a package-private static factor
 `Plan.requestReoptimization` call, so a job exists only with a plan that can hold it. And
 `ReoptimizationProposal.create` is a package-private static factory that only `SolveJob.succeed` calls,
 so a proposal exists only for a job that succeeded. Java's package-private access needs the three in one
-package, and ADR-118 forbids widening visibility to move a file. The package Javadoc says the same
+package, and ADR-118 forbids widening visibility to move a file. So the package stays whole past 30
+files, and is revisited once it passes 40 (ADR-177). The package Javadoc says the same
 (`core/planning/domain/plan/package-info.java`).
 
 ```mermaid
@@ -904,7 +928,7 @@ The solid arrows are Java calls. The dotted one is an event (§7). Only the opti
 `DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter`, run by `DomainPurityTest`).
 
 **What `Plan` holds.** Its fields are in `core/planning/domain/plan/Plan.java`, and the tables it is stored
-in are in [data-model.md](../data-model.md#planning-v8).
+in are in [data-model.md](../data-model.md#planning-v8-v15).
 
 ```mermaid
 classDiagram
@@ -998,7 +1022,7 @@ classDiagram
 
 | Role | Types in `core/planning/domain/solution/` |
 |---|---|
-| What a solve returns | `SolveResult`, `SolvedRoute`, `SolvedStop`, `StopPlan`, `StopTimes`, `RoutePlan`, `TravelLeg`, `RouteTimes`, `StopTiming` |
+| What a solve returns | `SolveResult`, `SolvedRoute`, `SolvedStop`, `StopPlan`, `StopTimes`, `RoutePlan`, `TravelLeg`, `RouteTimes`, `StopTiming`, `SolveStats` |
 | Gate types only the optimizer adapter builds | `ValidatedSolution`, `ValidationReport`, `Evaluation` |
 | What a re-optimization previews | `ReoptimizationResult`, `ObjectiveTerms`, `LateStop`, `DriverChange`, `VehicleWithdrawal`, `Withdrawal` |
 | Other | `Violation`, `SolveFailure` |
@@ -1011,8 +1035,8 @@ records), `DroppedOrder`, `ExcludedVehicle` and `ExclusionCause`, which `solutio
 - **Events** (`core/planning/events/`): `PlanPublished`, `PlanRevised`, `RouteHandedOver`, `PlanCancelled`
   from `Plan`; `SolveSucceeded`, `SolveFailed` from `SolveJob`. The package also holds the enums these
   events use: `Lane`, `RevisionCause`, `SolveFailureReason`, `WithdrawalCause`.
-- **Start reading:** `SolveJob.java` (704) and `ReoptimizationProposal.java` (566) first. Then `Plan.java`
-  (2,711 lines) by section: its source has banner comments (`// ---- Solving ----`), and its tests are split
+- **Start reading:** `SolveJob.java` (782) and `ReoptimizationProposal.java` (581) first. Then `Plan.java`
+  (2,718 lines) by section: its source has banner comments (`// ---- Solving ----`), and its tests are split
   by topic, so read a section beside its test. Tests: `core-test/planning/domain/plan/`
   (`PlanLifecycleTest`, `PlanSolvingTest`, `PlanEditingTest`, `PlanPublishingTest`, `PlanPublishedTest`,
   `PlanRoutesAndFactsTest`, `PlanSequenceTest`, `PlanQueriesTest`, `PlanPendingRevisionTest`,
@@ -1179,7 +1203,7 @@ classDiagram
   [§4.5](domain_layer_design.md#45-live-operations)).
 - **Events** (`core/liveops/events/`): `OutcomeRecorded` and `PutBackSuperseded` from `Delivery`;
   `RouteStarted` from `RouteRun.start`. Enums beside them: `OutcomeKind`, `RunStartCause`.
-- **Start reading:** `Alert.java` (329), `RouteRun.java` (427), then `Delivery.java` (811) with
+- **Start reading:** `Alert.java` (329), `RouteRun.java` (431), then `Delivery.java` (823) with
   `DeliveryInvariants.java`. Tests: `core-test/liveops/domain/alert/AlertTest`, `routerun/RouteRunTest`,
   `delivery/` (`DeliveryLifecycleTest`, `DeliveryReportsTest`, `DeliveryCorrectionTest`,
   `DeliveryRefusalsTest`, `DeliverySequenceTest`, `ArrivalProjectionTest`).
@@ -1285,8 +1309,8 @@ classDiagram
 - **`RatingRequest` has a status that is not stored.** `statusAt(now)` returns `OPEN`, `RATED` or
   `CLOSED`, and it is closed once 48 hours have passed (`ANSWER_WINDOW`).
 - **Event:** `RatingReceived`, raised by `RatingRequest.answer` (`core/messaging/events/`).
-- **Start reading:** `MessagingSettings.java` (146), `RatingRequest.java` (439), then `StopMessages.java`
-  (656). Tests: `core-test/messaging/domain/message/` (`StopMessagesTriggersTest`,
+- **Start reading:** `MessagingSettings.java` (146), `RatingRequest.java` (444), then `StopMessages.java`
+  (657). Tests: `core-test/messaging/domain/message/` (`StopMessagesTriggersTest`,
   `StopMessagesSendingTest`), `rating/` (`RatingRequestTest`, `ReplyTest`), `settings/`, and the root
   (`MessageTextTest`, `OptOutStatusTest`).
 
@@ -1346,7 +1370,7 @@ classDiagram
 
 - **Packages** (`core/reporting/domain/`, 20 files): the root (10) holds `ReportingError`, the two rate
   types and the input facts `StopResult` and `StopOutcome`; `baseline/` (10) holds `Baseline`, `Distance`, `DriverHours`, `WithdrawnFleet`, `Withdrawal`, `WithdrawalCause` and
-  `PlanStanding`, and uses the root one way
+  `PlanStatus`, and uses the root one way
   ([ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
 - **The rates are exact shares of two counts.** `PlannedOnTimeRate` (in the diagram) and `OnTimeRate`
   (the actual rate, from `StopResult`s) are each `Measured` with two integers, or `Unavailable`; only a
@@ -1354,14 +1378,15 @@ classDiagram
 - **`WithdrawalCause` here is Reporting's own copy**, mapped from Planning's `WithdrawalCause` event enum
   when `PlanRevised` is heard (§11).
 - **No events and no personal data.**
-- **Start reading:** `OnTimeRate.java` (87), then `baseline/Baseline.java` (401). Tests: `core-test/reporting/domain/`
+- **Start reading:** `OnTimeRate.java` (87), then `baseline/Baseline.java` (414). Tests: `core-test/reporting/domain/`
   (`OnTimeRateTest`, `PlannedOnTimeRateTest`, and in `baseline/`, `BaselineTest` and `WithdrawnFleetTest`).
 
 ### 5.8 Audit
 
 DL [§4.8](domain_layer_design.md#48-audit). The append-only audit trail. **It has no aggregate.** An
 `AuditRecord` is an immutable record (DL [§3.2](domain_layer_design.md#32-records)), written through the
-`AuditLog` port in the same transaction as the change it describes.
+`AuditLog` port: a success in the same transaction as the change it describes, a refusal once that
+transaction has rolled back ([ADR-149](../../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)).
 
 ```mermaid
 classDiagram
@@ -1406,7 +1431,7 @@ classDiagram
   `TraceId`, `AuditError`. Every field is an ID, a code, an enum, a number or an instant, never free text.
 - **Audit depends on nothing but the kernel.** It takes `AccountId` and `SessionId`, never an `Actor`
   (DL [§2.1](domain_layer_design.md#21-module-graph)). It raises no events.
-- **Start reading:** `AuditRecord.java` (94 lines). Tests: `core-test/audit/domain/` (`AuditRecordTest`,
+- **Start reading:** `AuditRecord.java` (128 lines). Tests: `core-test/audit/domain/` (`AuditRecordTest`,
   `AuditOutcomeTest`, `NamedRecordTest`).
 
 ### 5.9 Optimization (Python)
@@ -1734,10 +1759,14 @@ group. The arrows come from the `import` lines of each file in `optimizer/domain
 
 ## 9. How a use case will drive the domain
 
-Nothing runs this today. This sequence follows DL [§6.1](domain_layer_design.md#61-the-rule),
+The request path runs today: `PlanController` takes the call, and `RequestSolve` and
+`RequestSolveChange` are built and wired. The worker's half does not: `RunSolveJob`,
+`RunSolveJobChange`, `ApplySolveResult` and the rest are still declared. This sequence follows DL
+[§6.1](domain_layer_design.md#61-the-rule),
 [§6.2](domain_layer_design.md#62-commands) and [§6.3](domain_layer_design.md#63-outside-calls-happen-before-the-transaction)
-for the command "Request a solve" and shows the classes the code declares for it. **Everything outside
-`Plan`, `SolveJob` and the kernel is declared, not built.**
+for the command "Request a solve" and shows the classes the code has or declares for it. **Outside
+`Plan`, `SolveJob`, the kernel, `PlanController`, `RequestSolve` and `RequestSolveChange`, and the
+adapters they call (the repositories, `Seeds` and `LiveUpdates`), everything is declared, not built.**
 
 The use case is `RequestSolve` (`core/planning/application/service/plan/RequestSolve.java`), and its
 transaction is `RequestSolveChange` beside it. The lane's worker is `RunSolveJob`
@@ -1748,28 +1777,29 @@ outside any transaction, and its `Change` holds the transaction ([ADR-129](../..
 
 ```mermaid
 sequenceDiagram
-  participant Web as Web adapter (absent)
-  participant UC as RequestSolve (declared)
-  participant C as RequestSolveChange (declared)
+  participant Web as PlanController
+  participant UC as RequestSolve (built)
+  participant C as RequestSolveChange (built)
   participant Opt as RouteOptimizer (port)
   participant PR as PlanRepository
   participant JR as SolveJobRepository
+  participant PS as PlanningSettingsRepository
+  participant LU as LiveUpdates
   participant P as Plan
   participant J as SolveJob
   participant W as RunSolveJob (declared)
   participant WC as RunSolveJobChange (declared)
   participant L as ApplySolveResult (declared)
   Web->>UC: request(actor, plan, solver, limit, expected)
-  Note over UC,Opt: From M4: outside calls first, before any transaction (DL 6.3). M0 asks no list and runs OR-Tools
-  UC->>Opt: solvers()
-  Opt-->>UC: the solvers on offer
+  Note over UC,C: From M4: outside calls first, before any transaction (DL 6.3). Today RequestSolve asks the optimizer nothing, runs OR-Tools and refuses another named solver
   UC->>C: apply(...)
   Note over C,J: One transaction: one existing aggregate changes
-  C->>PR: get(plan)
-  PR-->>C: Plan, loaded whole
-  C->>C: StaleVersion.requireCurrent(Plan, id, plan.version(), expected)
-  C->>JR: capacityUnderLock(Lane.DAILY)
+  C->>JR: capacityUnderLock(Lane.DAILY), first, so a second request for the plan waits here
   JR-->>C: LaneCapacity
+  C->>PR: get(plan)
+  PR-->>C: Plan, loaded whole, as the lock's last holder left it
+  C->>C: StaleVersion.requireCurrent(Plan, id, plan.version(), expected)
+  C->>PS: current(), for the default limit when the request names none
   C->>P: requestSolve(jobId, solver, limit, seed, capacity, today, now)
   P->>J: queue(jobId, plan, DAILY, ...)
   J-->>P: SolveJob, queued
@@ -1779,6 +1809,7 @@ sequenceDiagram
   C->>JR: add(job)
   Note over C,JR: The audit record is written in this transaction
   C-->>UC: JobId, after the commit
+  UC->>LU: jobChanged, planChanged
   UC-->>Web: JobId
   Note over W,J: Later, in the daily lane's worker. Each phase is its own transaction in RunSolveJobChange
   W->>WC: claim(Lane.DAILY)
@@ -1838,8 +1869,8 @@ pull request closes each one. The ones below are the ones a reader is most likel
 | Orders | `Order.endPutBack`, and a put-back keeping the earlier attempt's date and window ([ADR-121](../../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md)) | `orders/application/service/order/EndSupersededPutBackService.java` | M8 |
 | Orders | A `Customer` method that changes the customer's fields; `Customer.activeDefaults()` | `orders/application/service/customer/ChangeCustomer.java`, `order/PlaceOrder.java` | M2 |
 | Orders | A method that copies an order to another date | `orders/application/service/order/CopyOrdersFromDate.java` | unscheduled |
-| Planning | A default solver of each kind in `PlanningSettings` | `planning/application/service/plan/RequestSolve.java` | M4 |
-| Planning | `SolveJob.succeed` and `fail` keep no objective and no stats, which NFR-11 records | `planning/application/port/out/solvejob/DailyAnswer.java`, `planning/application/service/solvejob/RunSolveJob.java` | M0 |
+| Planning | A default solver of each kind in `PlanningSettings`; until then `RequestSolve` runs OR-Tools and refuses another named solver | `planning/application/port/out/settings/SolversView.java`, `planning/application/service/plan/RequestSolveChange.java` | M4 |
+| Planning | A re-optimization's `SolveJob.succeed` keeps no stats, which NFR-11 records; a daily job keeps its objective and stats since #197 | `planning/application/service/solvejob/RunSolveJob.java` | M0 |
 | Planning | Retention periods in Planning's domain | `planning/application/service/EraseExpiredLocations.java` | M13 |
 | Access | `UserAccount.dropOldLinks`, and a method that voids every open link | `access/application/service/account/credentiallink/DropOldLinks.java`, `access/application/service/session/SecureAfterRestore.java` | M13 |
 | Access | `AccessError` codes for an unknown address and a wrong password, which the audit refusal needs (audit only: the answer stays one `SignInRefused`, NFR-145) | `access/application/service/session/SignIn.java` | M5 |
@@ -1863,7 +1894,7 @@ domain and `events/` packages finds.
 | `WithdrawalCause` | `planning/events/` and `reporting/domain/baseline/`: Reporting maps Planning's into its own |
 | `Withdrawal` | `planning/domain/solution/` and `reporting/domain/baseline/` |
 | `AccountAnonymized` | an event in `access/events/`, and an error record in `AccessError` |
-| `PlanStanding` | `orders/domain/Placement.java` (a nested enum) and `reporting/domain/baseline/PlanStanding.java` |
+| `PlanStatus` | `orders/domain/Placement.java` (a nested enum) and `reporting/domain/baseline/PlanStatus.java` |
 | `Published` | `Plan.Status.Published` and `BaselineCause.Published` |
 | `Capacity`, `Shift`, `TimeWindow`, `DepotHours` | the Fleet and kernel values, and records of the same name nested in Planning's `DropReason` |
 | `Delivered`, `Failed`, `Dropped` | variants of `Outcome`, `DispatcherOutcome`, `StopState`, `StopOutcome`, `ReportedOutcome`, `Placement`, `StopWhereabouts`, `MessageState` and `PlannedService` |
@@ -1872,7 +1903,7 @@ domain and `events/` packages finds.
 Two uniqueness rules are tested. `ErrorCodeUniquenessTest` fails when two error records derive the same
 code, except for three allow-listed codes that several modules share on purpose: `DATE_IN_PAST`,
 `RETENTION_NOT_OVER` and `NOT_AN_ACTIVE_DRIVER`. `EventNameUniquenessTest` fails when two events share a
-name. Both are in `core-test/architecture/`.
+name. Both are in `core-test/architecture/`, beside the shared helpers.
 
 ---
 
@@ -1896,8 +1927,8 @@ component `CLAUDE.md` files).
 | 9. Planning | `core/planning/domain/plan/SolveJob.java`, `ReoptimizationProposal.java`, then `Plan.java` by section | `planning/domain/plan/SolveJobTest`, `PlanLifecycleTest`, `PlanSequenceTest` |
 | 10. Messaging and reporting | `core/messaging/domain/rating/RatingRequest.java`, `reporting/domain/OnTimeRate.java`, `baseline/Baseline.java` | `messaging/domain/rating/RatingRequestTest`, `reporting/domain/baseline/BaselineTest` |
 | 11. The optimizer | `optimizer/domain/solution.py`, `problem_view.py`, `feasibility.py`, `problem.py`, `factory.py` | `optimizer-test/domain/test_problem.py`, `test_violation_catalogue.py` |
-| 12. The guards | The rules: `core-test/architecture/DomainPurityRules.java`, `DomainShapeRules.java`, `DomainPackageRules.java`, `ApplicationRules.java`, `PersistenceRules.java`, which `DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest` and `PersistenceTest` run over the production classes | `DomainPurityRulesTest`, `DomainShapeRulesTest`, `DomainPackageRulesTest`, `ApplicationRulesTest`, `PersistenceRulesTest`: each rule must flag its deliberately wrong fixture in `core-test/archfixture/` |
-| 13. What is next | `core/planning/application/service/plan/RequestSolve.java`, then `grep -rn "To Be Implemented." src/backend` | none: bodies throw |
+| 12. The guards | The rules: `core-test/architecture/domain/DomainPurityRules.java`, `DomainShapeRules.java`, `DomainPackageRules.java`, `architecture/application/ApplicationRules.java`, `architecture/PersistenceRules.java`, which `DomainPurityTest`, `DomainShapeTest`, `DomainPackageTest`, `ApplicationTest` and `PersistenceTest` run over the production classes | `DomainPurityRulesTest`, `DomainShapeRulesTest`, `DomainPackageRulesTest`, `ApplicationRulesTest`, `PersistenceRulesTest`: each rule must flag its deliberately wrong fixture in `core-test/archfixture/` |
+| 13. What is next | `core/planning/application/service/solvejob/RunSolveJob.java`, which runs the daily job `RequestSolve` queues and leaves the re-optimization's lane to build, then `grep -rn "To Be Implemented." src/backend` | the daily lane's: `SolveLaneWorkers` runs it |
 
 After step 4 you can read any other aggregate with the §4 pattern in hand. Step 9 is the longest: `Plan.java`
-is 2,711 lines, so read it by the banner comments and keep the matching test open.
+is 2,718 lines, so read it by the banner comments and keep the matching test open.

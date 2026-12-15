@@ -20,6 +20,7 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.OrderId;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
@@ -123,18 +124,26 @@ public class Order extends AggregateRoot implements PersonalData {
 
     private boolean leaveAtDoor;
 
-    private @Nullable ExternalReference reference;
+    @Column(name = "reference")
+    @PersonalColumn
+    private @Nullable ExternalReference externalReference;
 
+    @PersonalColumn
     private @Nullable ContactName recipientName;
 
+    @PersonalColumn
     private @Nullable PhoneNumber recipientPhone;
 
+    @PersonalColumn
     private @Nullable DriverNote note;
 
+    @PersonalColumn
     private @Nullable Floor floor;
 
+    @PersonalColumn
     private @Nullable Apartment apartment;
 
+    @PersonalColumn
     private @Nullable EntranceCode entranceCode;
 
     private Attempt attempt;
@@ -169,7 +178,7 @@ public class Order extends AggregateRoot implements PersonalData {
         this.serviceTime = serviceTime;
         this.priority = details.priority();
         this.leaveAtDoor = details.leaveAtDoor();
-        this.reference = details.reference().orElse(null);
+        this.externalReference = details.reference().orElse(null);
         receiveBy(details.recipient());
         this.note = details.note().orElse(null);
         accessBy(details.access());
@@ -296,7 +305,7 @@ public class Order extends AggregateRoot implements PersonalData {
             return Optional.of("the window lies off the order's date");
         }
         boolean holdsPersonalFields =
-                !recipient().equals(Recipient.NONE) || note != null || access().isGiven() || reference != null;
+                !recipient().equals(Recipient.NONE) || note != null || access().isGiven() || externalReference != null;
         if (anonymized && holdsPersonalFields) {
             return Optional.of("an anonymized order holds a personal field");
         }
@@ -461,7 +470,7 @@ public class Order extends AggregateRoot implements PersonalData {
         receiveBy(Recipient.NONE);
         note = null;
         accessBy(AccessDetails.NONE);
-        reference = null;
+        externalReference = null;
         anonymized = true;
         requireInvariants();
     }
@@ -490,7 +499,7 @@ public class Order extends AggregateRoot implements PersonalData {
         if (!newWindow.date().equals(to)) {
             throw new RuleViolation(new WindowNotOnDate(newWindow, to));
         }
-        List<OrdersError> problems = problemsJoining(target, Optional.of(id()), Optional.ofNullable(reference));
+        List<OrdersError> problems = problemsJoining(target, Optional.of(id()), Optional.ofNullable(externalReference));
         if (!problems.isEmpty()) {
             throw new RuleViolation(problems.get(0));
         }
@@ -556,7 +565,7 @@ public class Order extends AggregateRoot implements PersonalData {
      * @return the reference, or empty
      */
     public Optional<ExternalReference> reference() {
-        return Optional.ofNullable(reference);
+        return Optional.ofNullable(externalReference);
     }
 
     /**

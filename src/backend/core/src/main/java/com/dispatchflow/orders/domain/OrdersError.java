@@ -5,10 +5,12 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.TimeWindow;
 import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The refusals of the Customers &amp; Orders context (DL §4.3). Their fields become the response's
@@ -167,22 +169,96 @@ public sealed interface OrdersError extends DomainError {
     record NewCustomerNeedsNameAndPhone() implements OrdersError {}
 
     /**
-     * The summary of an import refused because rows have errors (FR-203, FR-204). Each row's error
-     * follows it as a {@link RowRefused}.
+     * The summary of a confirmation refused because no row of the import is valid, so it would
+     * import nothing (FR-203, FR-413, ADR-172). Each row's error follows it as a {@link RowRefused};
+     * an import with no row at all has none to list. An import with at least one valid row is never
+     * refused for its rejected rows: it imports the valid ones (FR-204).
      *
-     * @param rejectedRows how many rows have at least one error
+     * @param rejectedRows how many rows have at least one error, which is every row
      */
-    record ImportHasErrors(int rejectedRows) implements OrdersError {}
+    record NothingToImport(int rejectedRows) implements OrdersError {}
 
     /**
-     * One refusal of one import row, under an {@link ImportHasErrors} (FR-203). A row with several
-     * errors has one of these for each.
+     * One refusal of one import row, under a {@link NothingToImport} (FR-203, FR-413). A row with
+     * several errors has one of these for each.
      *
-     * @param row the row's number in the file
+     * @param row the row's number in the file (FR-412)
      * @param reason why the row is refused: a field's refusal as the reader found it, such as the
      *     kernel's {@code QuantityOutOfRange}, or a rule of this context
      */
     record RowRefused(RowNumber row, DomainError reason) implements OrdersError {}
+
+    /**
+     * An import row left a required column blank (FR-203; BR-50 for a required weight or volume). The
+     * column says which one, so the dispatcher fixes it; no cell text is kept.
+     *
+     * @param column the blank column
+     */
+    record FieldMissing(ImportColumn column) implements OrdersError {
+
+        /** Checks the column is given. */
+        public FieldMissing {
+            Objects.requireNonNull(column, "column");
+        }
+    }
+
+    /**
+     * An import row's column held text that is not the number, date, time or yes-or-no it needs
+     * (FR-203). The column says which one; the unreadable text is not kept.
+     *
+     * @param column the unreadable column
+     */
+    record FieldUnreadable(ImportColumn column) implements OrdersError {
+
+        /** Checks the column is given. */
+        public FieldUnreadable {
+            Objects.requireNonNull(column, "column");
+        }
+    }
+
+    /**
+     * An import row's column held a value its own rule refused (FR-203), such as a weight with too
+     * many decimals or a priority out of range. The column says which one and {@link FieldRefusal}
+     * which rule, so the response needs no kernel error type.
+     *
+     * @param column the refused column
+     * @param refusal the rule the column's value broke
+     */
+    record FieldRefused(ImportColumn column, FieldRefusal refusal) implements OrdersError {
+
+        /** Checks both parts are given. */
+        public FieldRefused {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(refusal, "refusal");
+        }
+    }
+
+    /**
+     * An import row whose cells do not line up with the header: {@code cells} differs from the
+     * header's {@code expected} width — fewer cells than the header, or a filled cell past its last
+     * column (FR-203, ADR-172 decision 11). The row's cells may have shifted, so none is read; the
+     * row is rejected by its number. Both counts leave the trailing blank cells a spreadsheet pads
+     * out (#141).
+     *
+     * @param cells the row's cell count
+     * @param expected the header's cell count
+     */
+    record RowWidthMismatch(int cells, int expected) implements OrdersError {
+
+        /**
+         * Checks the stored counts: a real mismatch has a non-negative cell count, at least one
+         * expected column, and the two differing — were they equal the row would line up (ADR-172).
+         *
+         * @throws StoredStateInvalid when a stored form has {@code cells < 0}, {@code expected < 1}
+         *     or {@code cells == expected}
+         */
+        public RowWidthMismatch {
+            if (cells < 0 || expected < 1 || cells == expected) {
+                throw new StoredStateInvalid(
+                        RowWidthMismatch.class, "a width mismatch has cells >= 0, expected >= 1 and the two differing");
+            }
+        }
+    }
 
     /** Confirming an import read as Windows-1255 without the dispatcher's explicit confirmation (FR-313). */
     record EncodingNotConfirmed() implements OrdersError {}

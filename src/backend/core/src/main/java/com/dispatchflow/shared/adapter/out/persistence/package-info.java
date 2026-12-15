@@ -14,6 +14,7 @@
 @EmbeddableInstantiatorRegistration(embeddableClass = TimeWindow.class, instantiator = TimeWindowInstantiator.class)
 @EmbeddableInstantiatorRegistration(embeddableClass = GeoPoint.class, instantiator = GeoPointInstantiator.class)
 @EmbeddableInstantiatorRegistration(embeddableClass = DaySeconds.class, instantiator = DaySecondsInstantiator.class)
+@NamedInterface("adapter.out.persistence")
 package com.dispatchflow.shared.adapter.out.persistence;
 
 import com.dispatchflow.shared.DaySeconds;
@@ -21,3 +22,4 @@ import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.TimeWindow;
 import org.hibernate.annotations.EmbeddableInstantiatorRegistration;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

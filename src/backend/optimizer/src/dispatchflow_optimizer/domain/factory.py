@@ -233,6 +233,7 @@ class ProblemFactory:
         fixed_vehicle_cost: float,
         door_window_rate: float,
         breaks_reserved: bool,
+        departure_allowance: float,
         removed_by_dispatcher: frozenset[int] = frozenset(),
     ) -> Problem:
         """Builds the problem of a daily solve.
@@ -267,6 +268,8 @@ class ProblemFactory:
             fixed_vehicle_cost: Seconds per vehicle used, 0 when disabled (FR-21).
             door_window_rate: The door-window rate (BR-120).
             breaks_reserved: Whether routes reserve time for breaks (FR-81, BR-105).
+            departure_allowance: Seconds from a shift's start to the earliest departure, for
+                loading (FR-67). Held apart from the shifts, never added to them (ADR-121).
             removed_by_dispatcher: Orders a dispatcher took off the current routes (FR-146), so
                 `explain_drop` gives that reason; a new solve may serve them again (BR-95).
 
@@ -312,6 +315,7 @@ class ProblemFactory:
             day_length=day_length,
             breaks_reserved=breaks_reserved,
             removed_by_dispatcher=removed_by_dispatcher,
+            departure_allowance=departure_allowance,
         )
 
     @staticmethod

@@ -5,6 +5,7 @@ import com.dispatchflow.planning.application.port.out.PlanningViews;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PlanId;
 import java.util.List;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class CustomerUsageService implements RecordUsage {
 
     private final PlanningViews views;

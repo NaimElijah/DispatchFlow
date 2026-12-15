@@ -18,6 +18,13 @@ requiredScripts:
   - format
   - format:check
 
+# openapi-typescript 7.13.0 names TypeScript 5 as its peer. It is frozen there and runs on the
+# workspace's TypeScript 6, generating types that type-check (ADR-161), so that one peer is
+# accepted here; `pnpm peers check` still names any other.
+peerDependencyRules:
+  allowedVersions:
+    openapi-typescript>typescript: '6'
+
 # pnpm refuses a version published less than a day ago. 1440 is pnpm's default, but written out it
 # also turns on minimumReleaseAgeStrict: when no version in range is a day old, pnpm doesn't fall
 # back to a younger one on its own. It fails, or in a terminal asks first, and writes a younger
@@ -33,8 +40,19 @@ trustPolicy: no-downgrade
 # brings them up to date.
 verifyDepsBeforeRun: error
 
-# Which dependencies may run their install scripts: true runs one, false skips it, and a dependency
-# that is not listed fails the install. fsevents is macOS-only, comes in through Vite, and ships its
-# binary in the tarball, so it needs no build.
-allowBuilds:
-  fsevents: false
+# What each dependency may do, the one place pnpm records it: `pnpm approve` and
+# `pnpm approve-builds` write here. A request not listed fails the install (a build) or waits for
+# `pnpm approve` (skills); `true` grants it and `false` refuses it.
+# - `build` runs a dependency's install script. fsevents is macOS-only, comes in through Vite, and
+#   ships its binary in the tarball, so it needs no build.
+# - `skills` links instruction files for AI coding agents. None may: they would steer anyone's
+#   agent in this repository from outside it (ADR-143).
+permissions:
+  fsevents:
+    build: false
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/react-table':
+    skills: false
+  '@tanstack/table-core':
+    skills: false

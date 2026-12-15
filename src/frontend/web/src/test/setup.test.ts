@@ -1,8 +1,10 @@
+import { notifications, notificationsStore } from '@mantine/notifications'
 import { render } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import { createElement, useEffect } from 'react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { endTest, server, takeUnhandledRequests } from './server.ts'
+import { checkNoStyleElements, removeStyleElements } from './styleCheck.ts'
 
 /** Renders nothing, and sends a request no handler answers when it unmounts. */
 function SendsOnUnmount() {
@@ -82,6 +84,21 @@ test('GivenAnOverride_WhenItsTestEnds_ThenSetupDropsItBeforeTheNextTest', () => 
   })
 })
 
+test('GivenTheTestsOwnZone_WhenRead_ThenItIsNeitherIsraelsNorUtc', () => {
+  // vite.config.ts sets it, so a date read in the computer's zone fails here as well as in Israel.
+  expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('America/New_York')
+})
+
+test('GivenANotificationShown_WhenItsTestEnds_ThenSetupClearsItBeforeTheNextTest', () => {
+  notifications.show({ message: 'Shown by this test' })
+  expect(notificationsStore.getState().notifications).toHaveLength(1)
+
+  onTestFinished(() => {
+    expect(notificationsStore.getState().notifications).toEqual([])
+    expect(notificationsStore.getState().queue).toEqual([])
+  })
+})
+
 test('GivenFakeTimersStillOn_WhenItsTestEnds_ThenSetupStillDropsItsOverride', () => {
   vi.useFakeTimers()
   server.use(http.get('/api/v1/override', () => HttpResponse.json({ answered: true })))
@@ -106,4 +123,36 @@ test.fails('GivenARequestTheTestDidNotAwait_WhenItsTestEnds_ThenSetupFailsThatTe
 
 test.fails('GivenARequestSentOnUnmount_WhenItsTestEnds_ThenSetupFailsThatTest', () => {
   render(createElement(SendsOnUnmount))
+})
+
+test('GivenAStyleElementInTheDocument_WhenTheStyleCheckRuns_ThenItThrowsNamingIt', () => {
+  const style = document.createElement('style')
+  style.dataset.mantineStyles = 'inline'
+  document.head.append(style)
+
+  expect(checkNoStyleElements).toThrow("1 <style> element(s) (inline), which ADR-069's")
+
+  removeStyleElements()
+  expect(document.querySelector('style')).toBeNull()
+})
+
+test.fails('GivenAComponentThatRendersAStyleElement_WhenItsTestEnds_ThenSetupFailsThatTest', () => {
+  render(createElement('style', null, 'p { color: red }'))
+})
+
+test.fails(
+  'GivenAStyleElementThatComesAndGoesWithinATest_WhenItsTestEnds_ThenSetupFailsThatTest',
+  () => {
+    const { unmount } = render(createElement('style', null, 'p { color: red }'))
+    unmount()
+  },
+)
+
+test('GivenAStyleElementAddedAndRemovedWithinATest_WhenTheStyleCheckRuns_ThenItThrowsNamingIt', () => {
+  const style = document.createElement('style')
+  style.dataset.mantineStyles = 'inline'
+  document.head.append(style)
+  style.remove()
+
+  expect(checkNoStyleElements).toThrow("1 <style> element(s) (inline), which ADR-069's")
 })

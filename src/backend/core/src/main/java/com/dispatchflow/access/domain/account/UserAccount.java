@@ -25,6 +25,7 @@ import com.dispatchflow.access.events.SessionsRevoked;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AggregateRoot;
 import com.dispatchflow.shared.IsraelDateTime;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.StoredLists;
@@ -113,11 +114,13 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     @Id
     private UUID id;
 
+    @PersonalColumn
     private @Nullable EmailAddress email;
 
     @Embedded
-    @AttributeOverride(name = "by", column = @Column(name = "email_set_by"))
-    @AttributeOverride(name = "at", column = @Column(name = "email_set_at"))
+    @AttributeOverride(name = "emailSetBy", column = @Column(name = "email_set_by"))
+    @AttributeOverride(name = "emailSetAt", column = @Column(name = "email_set_at"))
+    @PersonalColumn
     private @Nullable EmailSetByAnother emailSetByAnother;
 
     @ElementCollection
@@ -126,6 +129,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     @Column(name = "role")
     private Set<Role> roles = EnumSet.noneOf(Role.class);
 
+    @PersonalColumn
     private @Nullable PasswordHash passwordHash;
 
     @Enumerated(EnumType.STRING)
@@ -259,7 +263,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         if (emailSetByAnother != null && (anonymized || roles.contains(Role.ADMIN))) {
             return Optional.of("an email another account set belongs to an account that holds it and no Admin role");
         }
-        if (emailSetByAnother != null && emailSetByAnother.by().equals(id())) {
+        if (emailSetByAnother != null && emailSetByAnother.emailSetBy().equals(id())) {
             return Optional.of("the account that set an email is another account");
         }
         if (state() instanceof AccountState.Anonymized(Instant deactivated, Instant anonymizedTime)
@@ -348,7 +352,9 @@ public class UserAccount extends AggregateRoot implements PersonalData {
             activeAdmins.checkCanLose(id());
         }
         boolean promoted = !roles.contains(Role.ADMIN) && newRoles.contains(Role.ADMIN);
-        if (promoted && emailSetByAnother != null && emailSetByAnother.by().equals(by)) {
+        if (promoted
+                && emailSetByAnother != null
+                && emailSetByAnother.emailSetBy().equals(by)) {
             throw new RuleViolation(new EmailSetByAnotherAccount());
         }
         roles.retainAll(newRoles.roles());
@@ -843,8 +849,8 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * A form that names the account and its standing, and leaves out its address, its password
-     * hash and its links, which hold token hashes and perhaps a new address (NFR-19).
+     * A form that names the account, its roles and its state, and leaves out its address, its
+     * password hash and its links, which hold token hashes and perhaps a new address (NFR-19).
      *
      * @return the account without personal data or credentials
      */

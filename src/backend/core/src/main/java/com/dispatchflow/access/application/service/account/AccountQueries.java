@@ -7,6 +7,7 @@ import com.dispatchflow.access.application.port.out.MeView;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.application.NotFound;
 import java.util.List;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AccountQueries {
 
     private final AccessViews views;

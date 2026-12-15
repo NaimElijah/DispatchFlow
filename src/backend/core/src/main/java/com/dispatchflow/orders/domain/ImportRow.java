@@ -7,16 +7,16 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One row of an import file as the file reader parsed it (ADR-086): either every field read, or the
- * refusal of each field it could not read. The reader is the CSV import's adapter; this context
- * receives its rows and never reads bytes.
+ * One row of an import file as {@code ImportRowParser} parsed it (ADR-086): either every field read,
+ * or the refusal of each field it could not read. The parser is in the CSV import's adapter; this
+ * context receives its rows and never reads bytes.
  */
 public sealed interface ImportRow extends PersonalData {
 
     /**
-     * The row's number in the file.
+     * The row's number in the file, as a spreadsheet shows it.
      *
-     * @return the number, from 1
+     * @return the number, 2 or more: the header is row 1 (FR-412)
      */
     RowNumber number();
 

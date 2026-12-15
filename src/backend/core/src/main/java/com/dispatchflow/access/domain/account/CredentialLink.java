@@ -2,6 +2,7 @@ package com.dispatchflow.access.domain.account;
 
 import com.dispatchflow.access.domain.TokenHash;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.PersonalColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -30,10 +31,13 @@ public class CredentialLink {
     @Enumerated(EnumType.STRING)
     private LinkKind kind;
 
+    @PersonalColumn
     private @Nullable EmailAddress newEmail;
 
+    @PersonalColumn
     private @Nullable AccountId requestedBy;
 
+    @PersonalColumn
     private TokenHash tokenHash;
 
     private Instant issuedAt;

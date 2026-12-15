@@ -10,6 +10,8 @@
  * interfaces (DL §2.3 rule 1).
  */
 @NullMarked
+@NamedInterface("spi")
 package com.dispatchflow.orders.application.spi;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

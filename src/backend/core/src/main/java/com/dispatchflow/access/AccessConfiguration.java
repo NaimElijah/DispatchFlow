@@ -1,5 +1,8 @@
 package com.dispatchflow.access;
 
+import com.dispatchflow.access.application.service.account.AccountsService;
+import com.dispatchflow.access.application.service.account.SeedAccounts;
+import com.dispatchflow.access.application.service.account.SeedAccountsChange;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -10,7 +13,11 @@ import org.springframework.context.annotation.Import;
  * constructor, so none is written twice: no {@code @Bean} method and no scan. It stays
  * package-private and lists only this module's {@code application.service} classes ({@code
  * ApplicationRules} rule 15).
+ *
+ * <p>{@link SeedAccounts} is a bean under every profile, as the application layer may not hold a
+ * Spring condition; only its trigger, in {@code adapter.in.job}, exists under exactly {@code dev}
+ * or exactly {@code test} (ADR-133).
  */
 @Configuration(proxyBeanMethods = false)
-@Import({})
+@Import({AccountsService.class, SeedAccounts.class, SeedAccountsChange.class})
 class AccessConfiguration {}

@@ -119,7 +119,7 @@ public final class OptOutStatus implements PersonalData {
     }
 
     /**
-     * A form that names the phone's standing and hides the phone.
+     * A form that names the phone's opt-out status and hides the phone.
      *
      * @return the status without the phone
      */

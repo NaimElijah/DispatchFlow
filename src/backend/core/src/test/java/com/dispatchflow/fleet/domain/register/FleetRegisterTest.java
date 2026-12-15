@@ -18,6 +18,7 @@ import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.FleetError.DepotHasActiveVehicles;
 import com.dispatchflow.fleet.domain.FleetError.DepotInUse;
 import com.dispatchflow.fleet.domain.FleetError.DuplicatePlate;
@@ -29,7 +30,6 @@ import com.dispatchflow.fleet.domain.FleetError.VehicleInUse;
 import com.dispatchflow.fleet.domain.FleetError.VehicleNotActive;
 import com.dispatchflow.fleet.domain.PlanUse;
 import com.dispatchflow.fleet.domain.PlanUses;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.DomainError;
@@ -258,7 +258,7 @@ class FleetRegisterTest {
 
         assertThat(vehicleIn(register, NEW_VEHICLE))
                 .isEqualTo(new VehicleDescription(NEW_VEHICLE, details(99), Optional.empty()));
-        assertThat(register.standingOf(NEW_VEHICLE)).isEqualTo(Standing.ACTIVE);
+        assertThat(register.activeStateOf(NEW_VEHICLE)).isEqualTo(ActiveState.ACTIVE);
         assertThat(register.activeVehicles()).containsExactly(NEW_VEHICLE);
         assertThat(register.pendingEvents()).isEmpty();
     }
@@ -410,7 +410,7 @@ class FleetRegisterTest {
         register.addVehicle(
                 NEW_VEHICLE, new VehicleDetails(VehicleName.of("van 1"), Plate.of("P2"), VAN_CAPACITY, NORTH, NORTH));
 
-        assertThat(register.standingOf(NEW_VEHICLE)).isEqualTo(Standing.ACTIVE);
+        assertThat(register.activeStateOf(NEW_VEHICLE)).isEqualTo(ActiveState.ACTIVE);
     }
 
     @Test
@@ -419,7 +419,7 @@ class FleetRegisterTest {
 
         register.addVehicle(NEW_VEHICLE, details(1));
 
-        assertThat(register.standingOf(NEW_VEHICLE)).isEqualTo(Standing.ACTIVE);
+        assertThat(register.activeStateOf(NEW_VEHICLE)).isEqualTo(ActiveState.ACTIVE);
     }
 
     @Test
@@ -515,8 +515,8 @@ class FleetRegisterTest {
     }
 
     @Test
-    void GivenAVehicleIdNotInTheRegister_WhenItsStandingIsAsked_ThenItIsNotActive() {
-        assertThat(aRegister().build().standingOf(NEW_VEHICLE)).isEqualTo(Standing.NOT_ACTIVE);
+    void GivenAVehicleIdNotInTheRegister_WhenItsActiveStateIsAsked_ThenItIsNotActive() {
+        assertThat(aRegister().build().activeStateOf(NEW_VEHICLE)).isEqualTo(ActiveState.NOT_ACTIVE);
     }
 
     @Test
@@ -546,7 +546,7 @@ class FleetRegisterTest {
         register.retireVehicle(vehicleId(1), PlanUses.none(), TODAY, NOW);
 
         assertThat(vehicleIn(register, vehicleId(1)).retiredAt()).contains(NOW);
-        assertThat(register.standingOf(vehicleId(1))).isEqualTo(Standing.NOT_ACTIVE);
+        assertThat(register.activeStateOf(vehicleId(1))).isEqualTo(ActiveState.NOT_ACTIVE);
         assertThat(register.activeVehicles()).containsExactly(vehicleId(2));
         assertThat(register.pendingEvents()).isEmpty();
     }
@@ -587,7 +587,7 @@ class FleetRegisterTest {
 
         register.retireVehicle(vehicleId(1), uses, TODAY, NOW);
 
-        assertThat(register.standingOf(vehicleId(1))).isEqualTo(Standing.NOT_ACTIVE);
+        assertThat(register.activeStateOf(vehicleId(1))).isEqualTo(ActiveState.NOT_ACTIVE);
     }
 
     @Test
@@ -607,7 +607,7 @@ class FleetRegisterTest {
         register.reactivateVehicle(vehicleId(1));
 
         assertThat(vehicleIn(register, vehicleId(1)).retiredAt()).isEmpty();
-        assertThat(register.standingOf(vehicleId(1))).isEqualTo(Standing.ACTIVE);
+        assertThat(register.activeStateOf(vehicleId(1))).isEqualTo(ActiveState.ACTIVE);
     }
 
     @Test
@@ -730,24 +730,24 @@ class FleetRegisterTest {
                         RecordState.ACTIVE,
                         "change",
                         change,
-                        Expected.accepted(r -> assertThat(r.standingOf(one)).isEqualTo(Standing.ACTIVE))),
+                        Expected.accepted(r -> assertThat(r.activeStateOf(one)).isEqualTo(ActiveState.ACTIVE))),
                 Arguments.of(
                         RecordState.ACTIVE,
                         "retire",
                         retire,
-                        Expected.accepted(r -> assertThat(r.standingOf(one)).isEqualTo(Standing.NOT_ACTIVE))),
+                        Expected.accepted(r -> assertThat(r.activeStateOf(one)).isEqualTo(ActiveState.NOT_ACTIVE))),
                 Arguments.of(
                         RecordState.ACTIVE,
                         "reactivate",
                         reactivate,
-                        Expected.accepted(r -> assertThat(r.standingOf(one)).isEqualTo(Standing.ACTIVE))),
+                        Expected.accepted(r -> assertThat(r.activeStateOf(one)).isEqualTo(ActiveState.ACTIVE))),
                 Arguments.of(RecordState.RETIRED, "change", change, Expected.refused(new VehicleNotActive(one))),
                 Arguments.of(RecordState.RETIRED, "retire", retire, Expected.refused(new VehicleNotActive(one))),
                 Arguments.of(
                         RecordState.RETIRED,
                         "reactivate",
                         reactivate,
-                        Expected.accepted(r -> assertThat(r.standingOf(one)).isEqualTo(Standing.ACTIVE))));
+                        Expected.accepted(r -> assertThat(r.activeStateOf(one)).isEqualTo(ActiveState.ACTIVE))));
     }
 
     @ParameterizedTest(name = "{0} vehicle, {1}")
@@ -780,7 +780,7 @@ class FleetRegisterTest {
                         "add a vehicle there",
                         addVehicleThere,
                         Expected.accepted(
-                                r -> assertThat(r.standingOf(NEW_VEHICLE)).isEqualTo(Standing.ACTIVE))),
+                                r -> assertThat(r.activeStateOf(NEW_VEHICLE)).isEqualTo(ActiveState.ACTIVE))),
                 Arguments.of(RecordState.RETIRED, "change", change, Expected.refused(new UnknownDepot(EAST))),
                 Arguments.of(RecordState.RETIRED, "change hours", hours, Expected.refused(new UnknownDepot(EAST))),
                 Arguments.of(RecordState.RETIRED, "retire", retire, Expected.refused(new UnknownDepot(EAST))),

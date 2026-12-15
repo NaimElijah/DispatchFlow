@@ -4,8 +4,7 @@ DispatchFlow plans and re-plans daily delivery routes for one delivery company.
 `docs/requirements/requirements.md` states what it must do; `docs/architecture/` how it is built
 ([`tech_stack.md`][TS] and [`domain_layer/`][DL] hold the decided design, the rest describes what is
 built); `docs/ADRs/` why; [`docs/roadmap.md`][RM] when. Point across; never restate. Read the
-relevant parts before proposing work. Which document wins is the precedence rule under
-Documentation.
+relevant parts before proposing work. Documentation says which document wins.
 
 ## Layout
 
@@ -19,14 +18,13 @@ Documentation.
 | `contracts/` | Versioned OpenAPI contracts between the components |
 | `docs/` | Requirements, the decided design, the ADRs and the roadmap |
 | `tests/` | Tests that span components: `e2e/`, `load/` |
-| `infra/` | Deployment, OSRM configuration and, later, Terraform |
-| `logs/` | Local log output; git ignores its contents |
+| `infra/` | The dev stack and its checker, the map region's boundary, Terraform |
+| `logs/`, `data/` | Local logs, and the data `just data` builds and the benchmarks read; git ignores both |
 
 ## Where rules live
 
-A folder's `CLAUDE.md` loads once you read or edit a file in it or below ([ADR-018], [ADR-124]). The
-two side files (`src/backend`, `src/frontend`) hold what each side's components share; each
-component has one for its rules, gotchas and commands; `contracts/` and `docs/` have one each.
+A folder's `CLAUDE.md` loads once you read, write or edit a file in it or below ([ADR-018],
+[ADR-124]).
 
 - A rule goes in the narrowest `CLAUDE.md` whose folder holds every file it governs, and nowhere
   else.
@@ -36,43 +34,45 @@ component has one for its rules, gotchas and commands; `contracts/` and `docs/` 
 - No status notes, and no layout `ls` shows. A coming change is a directive. Where the tree still
   differs from an accepted decision, so that a rule would read as already true, one line says so,
   and the change that closes the gap deletes it.
-- Budgets: this file at most 200 lines and 12,000 characters, `core`'s under 200 lines,
+- Budgets: this file at most 200 lines and 12,500 characters, `core`'s under 200 lines,
   `optimizer`'s 150, every other 100. A rule that passes these tests is never cut to meet one.
 - Whoever reviews a `CLAUDE.md` change checks it against this section.
 
 ## Team agents
 
-`.claude/agents/` holds four subagents, available to everyone: `df-code-reviewer`,
+`.claude/agents/` holds four subagents, for everyone: `df-code-reviewer`,
 `df-security-reviewer`, `df-debugger` and `df-tester` ([ADR-020]). None of them commits or pushes.
-When an agent in the user's `~/.claude/agents/` does the same job as a team agent, use the user's
-agent first: their `code-reviewer` instead of `df-code-reviewer` ([ADR-022]). Use a team agent only
-for a job none of theirs covers, or when the user names it. Never give a personal agent a `df-`
+An agent in the user's `~/.claude/agents/` comes before a team agent that does the same job: their
+`code-reviewer` before `df-code-reviewer` ([ADR-022]). Use a team agent only for a job none of
+theirs covers, or when the user names it. Never give a personal agent a `df-`
 name: Claude Code would load the team agent in its place.
 
 ## Team skills
 
-`.claude/skills/` holds three skills for the branch workflow, available to everyone ([ADR-025]).
-Only a person can start one, by typing its command.
+`.claude/skills/` holds three skills for the branch workflow, for everyone ([ADR-025]).
+Only a person starts one, by typing its command.
 
 | Command | Use it to |
 |---|---|
 | `/finished-work-on-branch-and-making-pr-to-dev` | Commit finished work, merge the latest `dev`, check the commits for secrets, run `just check`, push, and open a pull request into `dev` |
-| `/sync-with-dev` | Merge the latest `dev` into your branch in the middle of work, review the merge and fix what the review finds |
+| `/sync-with-dev` | Merge the latest `dev` into your branch mid-work, review the merge and fix what the review finds |
 | `/fix-pr-feedback` | Act on the review comments on your pull request, push, and reply to them |
 
 The finish skill runs no agent review: if you want one, run it before you type the command
-([ADR-122]). Each skill's own file says what else it does.
+([ADR-122]).
 
 ## Commands
 
-The root `justfile` is the only entry point, and CI runs the same recipes. `just` lists them.
+The root `justfile` is the only entry point; CI runs the same recipes. `just` lists them.
 
-- `just setup`: install every component's dependencies.
-- `just check`: everything CI checks. Run it before every push.
+- `mise install`, then `just setup`: the pinned tools, the git hooks and each component's packages.
+- `just check`: everything CI checks but a pull request's title. Run it before every push.
 - `just format`: reformat every component.
 - `just <component>-check`: one component's checks (`core`, `optimizer`, `research`, `web`,
-  `mobile`, `contracts`).
+  `mobile`, `contracts`, `infra`).
 - `just <component>-run`: start `core`, `optimizer`, `web` or `mobile`.
+- `just dev`: the whole stack in Docker, watching until Ctrl+C; `just dev-down` stops it, and
+  `just db-reset` wipes its database, the one every checkout and worktree shares.
 
 ## How we work
 
@@ -101,8 +101,7 @@ The root `justfile` is the only entry point, and CI runs the same recipes. `just
 - Every bug fix starts with a failing test that reproduces it. Cover failure paths: invalid input,
   timeouts, partial failure, empty and boundary cases.
 - Deterministic always: inject the clock, seed the randomness, no `sleep`, no real network.
-- Real dependencies in containers (Testcontainers) for things we do not own; mock only our own
-  ports.
+- Real dependencies in containers (Testcontainers) for what we don't own; mock only our own ports.
 - Never weaken, skip or delete a test to make code pass.
 
 ## Engineering judgment
@@ -114,7 +113,7 @@ The root `justfile` is the only entry point, and CI runs the same recipes. `just
 - Every date, time window, shift and schedule is Israel local time, `Asia/Jerusalem`. No person or
   device has a zone of its own ([ADR-088]).
 - Record every architectural decision, including a decision not to adopt something, as an ADR in
-  `docs/ADRs/`, with the trigger that would make us revisit it.
+  `docs/ADRs/`, with the trigger to revisit it.
 - Dependencies point one way: domain logic never imports frameworks, I/O or transport types, but
   for the persistence annotations [ADR-126] allows.
   Adapters depend on the core, never the reverse. No cyclic dependencies.
@@ -123,15 +122,15 @@ The root `justfile` is the only entry point, and CI runs the same recipes. `just
   milestone at which [TS] adopts it. Nothing is adopted earlier ([TS §1][TS-1], rule 3).
 - Use the words of [DL §17][DL-17] in code, screens and new text, and avoid its "words not used".
   The existing text of `requirements.md` keeps its other wording until it is aligned with the
-  domain document, and a new link copies the row's existing gloss.
+  domain document.
 
 ## Security
 
-- Secrets never enter the repo, logs, error messages or shell history. They live in `.env`
-  files, which git ignores; commit a `.env.example` with the keys and no values.
+- Secrets never enter the repo, logs, error messages or shell history. They live in
+  git-ignored `.env` files; commit a `.env.example` with the keys and no values.
 - Never log credentials, tokens or personal data.
 - Company and personal data stay in Israel ([NFR-209]). Code sends them to no outside service
-  hosted elsewhere unless [NFR-262] lists it as an accepted exception, and every outside service
+  hosted elsewhere unless [NFR-262] accepts it as an exception, and every outside service
   that receives company data is named in the data inventory (NFR-217). Fonts and map tiles load
   from our own host, and error reports go to our own GlitchTip.
 - Parameterised queries only. Never build a query, command or path by concatenating input.
@@ -142,12 +141,15 @@ The root `justfile` is the only entry point, and CI runs the same recipes. `just
 ## Git
 
 - `main` is production. `dev` is development: branch off it for new work, and open every pull
-  request back into it. `dev` reaches `main` through a merge commit, never a squash.
+  request back into it. `dev` reaches `main` through a merge commit (`gh pr merge <N> --merge
+  --admin`), never a squash or a rebase: GitHub's contribution graphs count only commits on
+  `main`, and only a merge commit brings every author's commits there unchanged ([ADR-191]).
 - Branch names: `type/short-kebab-description`, for example `feat/order-csv-import`.
-- Conventional Commits: `type(scope): imperative subject`, under 72 characters. The body
-  explains why and references the issue or ADR.
-- A pull request is squash-merged, so its title is the commit: write it as a Conventional
-  Commit. Fill in the template, and link the issue with `Closes #N`.
+- Conventional Commits: `type(scope): imperative subject`, under 72 characters (commitlint).
+  The body explains why and references the issue or ADR.
+- A pull request is squash-merged, so its title is the commit, and GitHub adds ` (#N)` to it:
+  write it as a Conventional Commit of about 64 characters at most (`pr-title.yml`). Fill in the
+  template, and link the issue with `Closes #N`.
 - One logical change per commit. Never mix a refactor with a behaviour change, or formatting
   with logic.
 - Never commit a broken build: `just check` passes first. The one exception: the team skills that
@@ -191,5 +193,6 @@ The root `justfile` is the only entry point, and CI runs the same recipes. `just
 [ADR-124]: ../docs/ADRs/ADR-124-a-claude-md-holds-only-what-a-session-would-otherwise-get-wrong.md
 [ADR-125]: ../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
 [ADR-126]: ../docs/ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
+[ADR-191]: ../docs/ADRs/ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md
 [NFR-209]: ../docs/requirements/requirements.md#nfr-209
 [NFR-262]: ../docs/requirements/requirements.md#nfr-262

@@ -126,7 +126,7 @@ final class OrderBuilder {
                 ORDER, CUSTOMER, details(), OrdersTestData.DEFAULTS, emptyDate(date), date.value(), lastChangedAt);
         while (order.attempt().compareTo(attempt) < 0) {
             order.putBack(
-                    new Placement.Dropped(order.attempt(), Placement.PlanStanding.IN_FORCE),
+                    new Placement.Dropped(order.attempt(), Placement.PlanStatus.IN_FORCE),
                     NO_FACT,
                     order.window(),
                     emptyDate(date),

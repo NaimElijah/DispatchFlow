@@ -144,7 +144,7 @@ class PlanRefusalsTest {
                         () -> aPlan().published(),
                         (plan, e, today) -> plan.handOver(
                                 routeId(plan, V1),
-                                new DriverStanding(D3, true, true),
+                                new NewDriver(D3, true, true),
                                 Optional.empty(),
                                 false,
                                 DISPATCHER,
@@ -224,7 +224,7 @@ class PlanRefusalsTest {
                                 () -> aPlan().published(),
                                 (plan, e, today) -> plan.handOver(
                                         routeId(plan, V1),
-                                        new DriverStanding(D3, true, true),
+                                        new NewDriver(D3, true, true),
                                         Optional.of(e),
                                         false,
                                         DISPATCHER,
@@ -259,7 +259,7 @@ class PlanRefusalsTest {
                 plan,
                 () -> plan.handOver(
                         routeId(plan, V1),
-                        new DriverStanding(D3, true, true),
+                        new NewDriver(D3, true, true),
                         Optional.of(oldDriver),
                         false,
                         DISPATCHER,
@@ -334,7 +334,7 @@ class PlanRefusalsTest {
         assertPlanRefused(
                 plan,
                 () -> plan.handOver(
-                        v1, new DriverStanding(D1, true, true), Optional.empty(), false, DISPATCHER, TODAY, LATER),
+                        v1, new NewDriver(D1, true, true), Optional.empty(), false, DISPATCHER, TODAY, LATER),
                 new DriverAlreadyHasRoute(D1, v1));
     }
 

@@ -4,8 +4,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMember;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
@@ -14,23 +17,32 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.lang.annotation.Annotation;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The rules on where a transaction starts (ADR-129), built for a root package. {@code
- * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the fixtures
- * under {@code archfixture.theta} that prove each rule fires. A module's services are the classes
- * of its {@code application.service} packages, so a module added later is covered without editing a
- * rule.
+ * The rules on where a transaction starts (ADR-129), on how a listener names itself to the event
+ * registry (ADR-166), and on the level a transaction reads at (ADR-178, ADR-179), built for a root
+ * package. {@code com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture}
+ * checks the fixtures under {@code archfixture.theta} that prove each rule fires. A module's services
+ * are the classes of its {@code application.service} packages, so a module added later is covered
+ * without editing a rule.
  */
 final class TransactionRules {
 
@@ -64,8 +76,17 @@ final class TransactionRules {
     /** The port every changing use case writes its audit record through (NFR-23). */
     static final String AUDIT_LOG = "AuditLog";
 
+    /** Audit's helper that runs an attempt and records the refusal that leaves it (ADR-150). */
+    static final String REFUSALS = "Refusals";
+
     /** The suffix of the class that holds a two-class use case's transaction (ADR-129 decision 3). */
     static final String CHANGE_SUFFIX = "Change";
+
+    /** The suffix of a query port, the port a module's views are read through (ADR-120). */
+    static final String VIEWS_PORT_SUFFIX = "Views";
+
+    /** The package that ends every module's outgoing ports. */
+    private static final String OUTGOING_PORTS = ".application.port.out";
 
     private TransactionRules() {}
 
@@ -145,10 +166,11 @@ final class TransactionRules {
      *   <li>an outside-call port;
      *   <li>a port that stores nothing, {@link #STORELESS_PORTS};
      *   <li>another service;
-     *   <li>an {@code api} or {@code spi} other than {@code AuditLog}.
+     *   <li>an {@code api} or {@code spi}, {@code AuditLog} included.
      * </ul>
-     * Each of those opens its own transaction, or needs none. A repository, a query port or the audit
-     * log here would read or write with no transaction.
+     * Each of those opens its own transaction, or needs none. A repository or a query port here
+     * would read or write with no transaction. The audit log may be held to record a refusal once
+     * the {@code Change} has rolled back, and rule 9 keeps a success off it (ADR-149 decision 3).
      */
     static ArchRule aServiceWithoutATransactionTouchesNoData(String root) {
         return classes()
@@ -195,6 +217,218 @@ final class TransactionRules {
                 .because("ADR-129 decision 7: a listener has no transaction of its own");
     }
 
+    /**
+     * Rule 11: every transactional event listener names a stable ID of its own, on its {@code
+     * TransactionalEventListener} or on Spring Modulith's {@code ApplicationModuleListener}, and no two
+     * share one. The event publication registry stores each publication with its listener's ID and
+     * finds the listener by that ID alone (ADR-166). Spring's default ID is the method's signature, so
+     * renaming the method or moving its class would leave every incomplete publication with no
+     * listener to deliver it to; and two listeners under one ID would complete or resubmit each
+     * other's publications. A listener whose ID changes ships a migration that rewrites its incomplete
+     * rows. A listener declared on an abstract class, an interface or a class another extends is
+     * flagged too: Spring registers it once for each bean that inherits it, all under its one ID
+     * (ADR-168).
+     */
+    static ArchRule everyListenerNamesAUniqueStableId(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(new ArchCondition<JavaClass>("name a unique, stable ID on each transactional event listener") {
+                    private final Map<String, List<String>> listenersById = new TreeMap<>();
+
+                    @Override
+                    public void init(Collection<JavaClass> allObjectsToTest) {
+                        listenersById.clear();
+                    }
+
+                    @Override
+                    public void check(JavaClass item, ConditionEvents events) {
+                        boolean inherited = item.isInterface()
+                                || item.getModifiers().contains(JavaModifier.ABSTRACT)
+                                || !item.getSubclasses().isEmpty();
+                        item.getMethods().stream()
+                                .filter(method -> carries(method, TransactionalEventListener.class))
+                                .forEach(method -> {
+                                    if (inherited) {
+                                        events.add(SimpleConditionEvent.violated(
+                                                method,
+                                                method.getFullName()
+                                                        + " is declared on a type other beans inherit, so each"
+                                                        + " listens under one ID"));
+                                    }
+                                    idOf(method)
+                                            .ifPresentOrElse(
+                                                    id -> listenersById
+                                                            .computeIfAbsent(id, key -> new ArrayList<>())
+                                                            .add(method.getFullName()),
+                                                    () -> events.add(SimpleConditionEvent.violated(
+                                                            method,
+                                                            method.getFullName()
+                                                                    + " listens after a commit under no stable ID")));
+                                });
+                    }
+
+                    @Override
+                    public void finish(ConditionEvents events) {
+                        listenersById.forEach((id, listeners) -> {
+                            if (listeners.size() > 1) {
+                                events.add(SimpleConditionEvent.violated(
+                                        id, "listeners " + listeners + " share the ID " + id));
+                            }
+                        });
+                    }
+                })
+                .because("ADR-166: the registry finds a publication's listener by the ID it stored");
+    }
+
+    /** The non-blank ID a listener names on the annotation it carries, if any. */
+    private static Optional<String> idOf(JavaMethod method) {
+        return method.tryGetAnnotationOfType(TransactionalEventListener.class)
+                .map(TransactionalEventListener::id)
+                .or(() -> method.tryGetAnnotationOfType(ApplicationModuleListener.class)
+                        .map(ApplicationModuleListener::id))
+                .filter(id -> !id.isBlank());
+    }
+
+    /**
+     * Rule 9: only a transactional service records a success, so the record commits with its change
+     * or not at all (NFR-23, ADR-149 decision 3). A call to {@code AuditLog.succeeded}, or a
+     * reference to it, sits in a class of a module's {@code application.service} packages that
+     * carries {@code @Transactional} itself, at the default propagation, and in no method of it that
+     * is read-only or names another propagation: a read-only transaction never flushes, so its record
+     * would be lost. A class nested in a service, a lambda included, counts as the service, so a
+     * success handed to work that runs later is for review. The rule reads the method that makes the
+     * call, so a read-only method that reaches the call through a helper of its own passes it; at
+     * runtime {@code JpaAuditRecords.append} then refuses the read-only transaction, loudly. A
+     * service with no transaction, an adapter or the call wrapper records only a refusal, after
+     * every transaction of the call has ended.
+     */
+    static ArchRule successIsRecordedOnlyInATransactionalService(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(new ArchCondition<JavaClass>("record a success only inside a transactional service") {
+                    @Override
+                    public void check(JavaClass item, ConditionEvents events) {
+                        JavaClass outermost = outermost(item);
+                        boolean transactional = isService(root, outermost) && opensAReadWriteTransaction(outermost);
+                        auditAccesses(item, "succeeded")
+                                .filter(access -> !transactional || !keepsTheClassTransaction(access.getOrigin()))
+                                .forEach(access -> events.add(SimpleConditionEvent.violated(
+                                        access,
+                                        access.getDescription()
+                                                + " records a success outside a read-write transaction of a"
+                                                + " service; move it into the " + CHANGE_SUFFIX
+                                                + " that holds the change")));
+                    }
+                })
+                .because("ADR-149 decision 3: a success commits with its change");
+    }
+
+    /**
+     * Rule 10: no transactional class records a refusal, but one of {@code committedHere}, and none
+     * runs work through Audit's {@code Refusals}, so a refusal is recorded after its change has
+     * rolled back and never lost with it (NFR-23, ADR-129 decision 5, ADR-149 decisions 1 and 2,
+     * ADR-150 decision 5). A one-class service that can refuse splits instead, and its use case
+     * records the refusal through the helper. The exceptions are the {@code Change}s that answer a
+     * refusal without letting it leave, so their transaction commits, carrying the record and only
+     * what the refusal itself must store: their names are listed, and a {@code Change} joins the
+     * list only by that test, in review. The helper rethrows the refusal, which rolls its record
+     * back, so the list never excuses it. A method that carries {@code @Transactional} itself counts
+     * as a transactional class, and the list never excuses it either: a listed {@code Change}'s
+     * read-only read can't record a refusal. The rule reads a class's own calls: a module's own
+     * intermediary that records for a transactional caller is left to review.
+     */
+    static ArchRule refusalIsNeverRecordedInsideATransaction(String root, Set<String> committedHere) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(new ArchCondition<JavaClass>("record a refusal only outside any transaction") {
+                    @Override
+                    public void check(JavaClass item, ConditionEvents events) {
+                        JavaClass outermost = outermost(item);
+                        boolean classTransaction = carries(outermost, Transactional.class);
+                        boolean listed = committedHere.contains(outermost.getSimpleName());
+                        Stream<JavaCodeUnitAccess<?>> direct = auditAccesses(item, "refused")
+                                .filter(access -> (classTransaction && !listed) || inATransactionalMethod(access));
+                        Stream<JavaCodeUnitAccess<?>> helper = helperAccesses(item)
+                                .filter(access -> classTransaction || inATransactionalMethod(access));
+                        Stream.concat(direct, helper)
+                                .forEach(access -> events.add(SimpleConditionEvent.violated(
+                                        access,
+                                        access.getDescription()
+                                                + " records a refusal inside a transaction the refusal rolls"
+                                                + " back; record it in the use case, after its "
+                                                + CHANGE_SUFFIX + " has refused")));
+                    }
+                })
+                .because("ADR-149 decision 1 and ADR-150 decision 5: a refusal is recorded once its change"
+                        + " has rolled back");
+    }
+
+    /**
+     * The {@code Change}s whose transaction commits a refused attempt's record on purpose, because
+     * no refusal leaves them, and each alone knows the account or session its record names (ADR-149
+     * decision 2, ADR-150 decision 5): the recovery request that answers every address alike and
+     * stores nothing beside its record, and the refresh whose refusal revokes the session, which
+     * commits with its record or not at all.
+     */
+    static final Set<String> REFUSALS_COMMITTED_IN_THEIR_CHANGE =
+            Set.of("RequestPasswordRecoveryChange", "RefreshSessionChange");
+
+    /** The calls and method references from {@code item} to this method of the audit log. */
+    private static Stream<JavaCodeUnitAccess<?>> auditAccesses(JavaClass item, String method) {
+        return Stream.<JavaCodeUnitAccess<?>>concat(
+                        item.getMethodCallsFromSelf().stream(), item.getMethodReferencesFromSelf().stream())
+                .filter(access -> access.getName().equals(method) && isTheAuditLog(access.getTargetOwner()));
+    }
+
+    /** Whether the access sits in a method that carries {@code @Transactional} itself. */
+    private static boolean inATransactionalMethod(JavaCodeUnitAccess<?> access) {
+        return carries(access.getOrigin(), Transactional.class);
+    }
+
+    /** The calls and method references from {@code item} to Audit's {@code Refusals} helper. */
+    private static Stream<JavaCodeUnitAccess<?>> helperAccesses(JavaClass item) {
+        return Stream.<JavaCodeUnitAccess<?>>concat(
+                        item.getMethodCallsFromSelf().stream(), item.getMethodReferencesFromSelf().stream())
+                .filter(access -> access.getTargetOwner().getSimpleName().equals(REFUSALS)
+                        && access.getTargetOwner().getPackageName().endsWith(".application.api"));
+    }
+
+    private static boolean isTheAuditLog(JavaClass owner) {
+        return owner.getSimpleName().equals(AUDIT_LOG)
+                || owner.getAllRawInterfaces().stream()
+                        .anyMatch(type -> type.getSimpleName().equals(AUDIT_LOG));
+    }
+
+    /** Whether the class carries {@code @Transactional} at the default propagation, not read-only. */
+    private static boolean opensAReadWriteTransaction(JavaClass type) {
+        return carries(type, Transactional.class)
+                && type.tryGetAnnotationOfType(Transactional.class)
+                        .map(TransactionRules::readWriteAtTheDefaultPropagation)
+                        .orElse(true);
+    }
+
+    /** Whether a method keeps its class's transaction: it names no read-only one and no other propagation. */
+    private static boolean keepsTheClassTransaction(JavaCodeUnit method) {
+        return method.tryGetAnnotationOfType(Transactional.class)
+                .map(TransactionRules::readWriteAtTheDefaultPropagation)
+                .orElse(true);
+    }
+
+    private static boolean readWriteAtTheDefaultPropagation(Transactional transactional) {
+        return !transactional.readOnly() && transactional.propagation() == Propagation.REQUIRED;
+    }
+
+    private static JavaClass outermost(JavaClass item) {
+        JavaClass outermost = item;
+        while (outermost.getEnclosingClass().isPresent()) {
+            outermost = outermost.getEnclosingClass().get();
+        }
+        return outermost;
+    }
+
     private static boolean carries(CanBeAnnotated element, Class<? extends Annotation> type) {
         return element.isAnnotatedWith(type) || element.isMetaAnnotatedWith(type);
     }
@@ -239,9 +473,6 @@ final class TransactionRules {
         String name = type.getSimpleName();
         if (OUTSIDE_CALL_PORTS.contains(name) || STORELESS_PORTS.contains(name)) {
             return true;
-        }
-        if (name.equals(AUDIT_LOG)) {
-            return false;
         }
         if (isService(root, type) || inServices(root, type)) {
             return true;
@@ -341,6 +572,81 @@ final class TransactionRules {
                     }
                 })
                 .because("ADR-129 decision 4: a changing service is never read-only");
+    }
+
+    /**
+     * Rule 12: a view reads one copy of the data, and a write reads at the login's level. In a service
+     * that holds a query port, each read-only {@code @Transactional}, on the class or on a method, asks
+     * for REPEATABLE READ, so every query of one view sees the same snapshot, whatever commits in
+     * between. Any other read-only one asks for REPEATABLE READ, where its reads must agree, or for
+     * nothing: it takes no row or advisory lock, so either is safe. SERIALIZABLE buys nothing while the
+     * writes run at READ COMMITTED, and a named READ COMMITTED only costs round trips. A read-write one
+     * names no level, so it keeps the login's READ COMMITTED, which "lock, then read" needs: at
+     * REPEATABLE READ a write would read the copy from before its lock. A method's annotation replaces the class's whole
+     * rather than merging with it, so each is checked (ADR-178 decision 5, ADR-179, ADR-162 decision
+     * 6).
+     */
+    static ArchRule aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .should(
+                        new ArchCondition<JavaClass>(
+                                "ask for REPEATABLE READ in a view's read-only transaction, for it or nothing in any"
+                                        + " other read-only one and for no level in a write, if it is a service") {
+                            @Override
+                            public void check(JavaClass item, ConditionEvents events) {
+                                if (!isService(root, item)) {
+                                    return;
+                                }
+                                boolean readsViews = holdsAViewsPort(item);
+                                item.tryGetAnnotationOfType(Transactional.class)
+                                        .ifPresent(transactional -> flagAnIsolationLevelOtherThanItsReadsNeed(
+                                                item, item.getName(), transactional, readsViews, events));
+                                item.getMethods()
+                                        .forEach(method -> method.tryGetAnnotationOfType(Transactional.class)
+                                                .ifPresent(transactional -> flagAnIsolationLevelOtherThanItsReadsNeed(
+                                                        method,
+                                                        method.getFullName(),
+                                                        transactional,
+                                                        readsViews,
+                                                        events)));
+                            }
+                        })
+                .because("ADR-178 decision 5 and ADR-179: a view's queries read one copy of the data, and a"
+                        + " write keeps ADR-162's pin");
+    }
+
+    private static void flagAnIsolationLevelOtherThanItsReadsNeed(
+            Object annotated, String name, Transactional transactional, boolean readsViews, ConditionEvents events) {
+        Isolation level = transactional.isolation();
+        if (transactional.readOnly() && readsViews) {
+            if (level != Isolation.REPEATABLE_READ) {
+                events.add(SimpleConditionEvent.violated(
+                        annotated, name + " reads a view at " + level + ", not " + Isolation.REPEATABLE_READ));
+            }
+        } else if (transactional.readOnly()) {
+            if (level != Isolation.DEFAULT && level != Isolation.REPEATABLE_READ) {
+                events.add(SimpleConditionEvent.violated(
+                        annotated,
+                        name + " reads at " + level + ", not " + Isolation.REPEATABLE_READ + " or the login's level ("
+                                + Isolation.DEFAULT + ")"));
+            }
+        } else if (level != Isolation.DEFAULT) {
+            events.add(SimpleConditionEvent.violated(
+                    annotated, name + " writes at " + level + ", not the login's level (" + Isolation.DEFAULT + ")"));
+        }
+    }
+
+    /**
+     * Whether a class holds a query port: a type named {@code *Views} in an {@code
+     * application.port.out} package (ADR-120).
+     */
+    static boolean holdsAViewsPort(JavaClass item) {
+        return instanceFields(item)
+                .map(JavaField::getRawType)
+                .anyMatch(type -> type.getSimpleName().endsWith(VIEWS_PORT_SUFFIX)
+                        && type.getPackageName().endsWith(OUTGOING_PORTS));
     }
 
     /**

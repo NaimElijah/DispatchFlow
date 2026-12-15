@@ -9,7 +9,8 @@ versioned, loaded and saved, and how the stored state is tested is in [ADR-126][
 file does not restate them. Where this file and a migration differ, the migration wins.
 
 Every module has tables: `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning`
-and `reporting`, 72 in all.
+and `reporting`, 73 in all. A ninth schema, `events`, holds the one table that belongs to no module,
+Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 ## Conventions
 
@@ -17,7 +18,8 @@ and `reporting`, 72 in all.
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9):
+([ADR-127][ADR-127], decision 9), `V14` later adds one more to `orders`, and `V15` changes
+`planning`'s solve job:
 
 | Version | File | Module |
 |---|---|---|
@@ -30,14 +32,28 @@ named after its package. Each module then adds its tables in one migration of it
 | `V8` | `V8__planning.sql` | `planning` |
 | `V9` | `V9__reporting.sql` | `reporting` |
 | `V10` | `V10__list_positions_start_at_0.sql` | every module's list tables |
+| `V11` | `V11__app_role_grants.sql` | what `app` may do on every module's tables |
+| `V12` | `V12__audit_purge.sql` | `audit`: the purge function and its cutoff |
+| `V13` | `V13__event_publication.sql` | `events`: the schema and Spring Modulith's event publication table |
+| `V14` | `V14__import_rejected_rows.sql` | `orders`: a confirmed import's rejected rows |
+| `V15` | `V15__solve_job_objective_and_stats.sql` | `planning`: a solve job's objective and stats, one unfinished daily job per plan, and a duplicate index dropped |
 
-Every number from `V1` to `V10` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V15` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
+`ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
+PostgreSQL's own, the fixture's and `events` belongs to no module.
 
-- **No grants yet.** No migration has a `GRANT`, because [ADR-041][ADR-041]'s roles do not exist
-  ([ADR-127][ADR-127], decision 8). The core reads and writes as the one database user. The change
-  that adds the roles and the `migrate` step grants `app` what it needs on every table made before
-  it.
+- **Grants.** Flyway runs as `dispatchflow_owner`, which owns every schema and table, and the core
+  connects as `app`, which owns none ([ADR-041][ADR-041], [ADR-145][ADR-145]). `V11` grants `app`
+  `USAGE` on the eight schemas and, on each table, only what its adapter runs: all four of `SELECT`,
+  `INSERT`, `UPDATE` and `DELETE` where rows change and go, no `DELETE` where none is ever deleted,
+  no `UPDATE` where rows are only added and removed, `SELECT` and `INSERT` where they are appended
+  once, `SELECT` and `INSERT` on the audit trail's two tables, and `INSERT` alone on a published
+  plan's revisions. Each later migration grants on the schemas and tables it creates
+  ([ADR-127][ADR-127], decision 8), as `V13` does on `events` and `V14` does on `orders.import_rejected_row`
+  (`SELECT` and `INSERT`), and `DatabaseRolesIT` fails on a table that grants `app` nothing or more than its
+  rows, on a function open to every role, on a function `app` may execute other than the audit
+  purge, and on a schema `app` may create in ([ADR-146][ADR-146], [ADR-149][ADR-149]).
 - **`ddl-auto=validate`.** At startup Hibernate checks every mapping against the migrated schema and
   never changes it (`application.properties`). It checks that each mapped table and column exists
   with a compatible type, not constraints or nullability, so the integration tests are what check
@@ -79,8 +95,15 @@ Every table is one of four kinds, and its kind decides its key.
 
 ### Types and constraints
 
-- **Enums** are `text` with a `CHECK … IN (…)` constraint named `<table>_<column>_known`, stored by
-  name ([ADR-126][ADR-126]).
+- **Enums** are `text`, stored by name ([ADR-126][ADR-126]), with a `CHECK … IN (…)` constraint
+  whose name starts with its table and ends in `_known`. Most are `<table>_<column>_known`
+  (`plan_drop_reason_known`). Some drop a word the table and column share (`baseline_outcome_known`,
+  `route_lock_known`), though `delivery_outcome_outcome_known` keeps it, and a CHECK on two columns
+  is named for both (`plan_redo_locks_known`). `EnumChecksIT` holds each `_known` CHECK to the
+  constants of the enum its column stores, each column that stores an enum to having one, and every
+  other CHECK, partial index and default to naming only those constants, as
+  `plan_drop_pin_has_one_target` names `'PIN_NOT_HONOURED'` ([ADR-180][ADR-180],
+  [ADR-183][ADR-183]).
 - **A state with data** is a `state` or `kind` column beside nullable columns, and a `CHECK` per
   state says which columns each state fills (for example `user_account_state_times`). The migration
   is the second line of defence: the `@PostLoad` check on the root is the first.
@@ -114,14 +137,31 @@ Every table is one of four kinds, and its kind decides its key.
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
-  `FOR UPDATE SKIP LOCKED`.
+  `FOR UPDATE SKIP LOCKED` and no lane lock: the lane's lock guards its count of queued jobs and
+  which plans hold one, and a claim only moves a job from queued to started on the same plan, so a
+  request that races it reads the lane no emptier than it is ([ADR-187][ADR-187]). Each reads
+  after its lock, which sees the rows committed while it
+  waited only under READ COMMITTED, so every connection pins that level in its login options,
+  which no role's or database's setting overrides. A read-only transaction, which takes no row or
+  advisory lock, may ask for REPEATABLE READ instead, and a view's does; Spring, or Hikari where
+  Spring could not, sets the level back after it ([ADR-178][ADR-178], [ADR-179][ADR-179]). A
+  transaction takes its advisory lock before any row lock of the records it guards, so it never
+  deadlocks over an advisory lock. One that takes two keys takes them in one fixed order, by key
+  text: the import preview takes one per date in ascending date order, which is that key-text order
+  ([ADR-162][ADR-162] decision 6).
 
 ### Choices worth knowing
 
 - **An import row's errors are JSON text.** `orders.import_row.errors` holds a list of `DomainError`
   records through `RowErrorsConverter`, which admits only records under `com.dispatchflow`
   ([ADR-127][ADR-127], decision 7). It is the only JSON in the schemas, and an unreadable row's
-  `field_errors` column uses the same converter. Every other value is relational.
+  `field_errors` column and a confirmed import's `import_rejected_row.errors` use the same
+  converter. Every other value is relational. Because `import_rejected_row` is never deleted,
+  renaming or moving an error record an import can raise, its enclosing interface or one of its
+  components, kernel records included, needs a migration that rewrites `import_rejected_row.errors`
+  too, for as long as the table exists ([ADR-172][ADR-172]).
+  `RowErrorsConverterTest.GivenTheStoredFormOfAnErrorAnImportKeeps_WhenRead_ThenItIsThatError`
+  pins the stored form of every such error and fails the build until the migration is written.
 - **A session's contact times are a set.** `access.session_contact` is keyed by the session and the
   instant, with no position, so a contact is one inserted row and a drop deletes only the old ones
   ([ADR-127][ADR-127], decision 10).
@@ -137,7 +177,7 @@ Every table is one of four kinds, and its kind decides its key.
 - **A child that moves between parents is owned by the root.** A plan's stops move between its routes
   and keep their IDs, so `Plan` holds every stop in one collection of its own that alone creates and
   deletes them, and a route's list only says which stops it serves
-  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8).
+  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8-v15).
 - **A date the adapter writes after the insert.** `liveops.route_run.delivery_date` and
   `liveops.alert.delivery_date` are columns the aggregates do not map ([ADR-127][ADR-127],
   decision 12). See [`liveops`](#liveops-v5).
@@ -146,6 +186,8 @@ Every table is one of four kinds, and its kind decides its key.
 - **State no entity maps.** `reporting.baseline.outcome` is a column its default writes and the key
   `baseline_settles_its_plan` reads, and `messaging.counted_answer` is a table only native SQL
   writes and reads ([ADR-128][ADR-128], decision 2). Neither holds personal data.
+  `PersonalColumnsIT` fails on a column of a module schema that no entity maps and these choices
+  don't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
   `ddl-auto=validate` and `just core-schema-draft` don't see them or the two dates above, so a
   migration drafted from the mapping must keep them.
 
@@ -211,7 +253,7 @@ What the constraints enforce:
 - **Deletion.** An account is anonymized in place, never deleted, so its children have no cascade.
   A session is deleted 30 days after it ends, and its tokens and contacts go with it.
 
-### `audit` (V3)
+### `audit` (V3, V12)
 
 The append-only audit trail ([§4.8](domain_layer/domain_layer_design.md#48-audit),
 [ADR-110][ADR-110]). It holds only IDs, codes, enums, numbers and instants.
@@ -236,11 +278,27 @@ erDiagram
   `PHONE`.
 - `audit_record_refused_has_code`: a `REFUSED` record has an `error_code`, and no other does.
 - `audit_record_named_record_kind_known` lists the 14 kinds a record may name.
-- `audit_record_at` serves the purge of records older than a year. No purge function exists yet,
-  so `JpaAuditRecords.purgeExpired` throws `UnsupportedOperationException`, and no `INSERT`-and-
-  `SELECT`-only grant exists yet either, although [tech stack §6.3](tech_stack.md#63-persistence)
-  decides one.
-  Both come with [ADR-041][ADR-041]'s roles and the `migrate` step.
+- `audit_record_at` serves the purge of records older than a year.
+- `app` may only insert and read both tables (`V11`, [ADR-041][ADR-041]), so the core can neither
+  change nor delete a record.
+
+Two functions of `V12`, both owned by `dispatchflow_owner`, are the only way a record is deleted
+([ADR-041][ADR-041], [ADR-075][ADR-075], [ADR-149][ADR-149]):
+
+| Function | Does | Who may run it |
+|---|---|---|
+| `audit.purge_expired_records()` | Deletes every record made before `audit.retention_cutoff(now())`, its named records by cascade, and returns how many records it deleted. It takes no date, runs with its owner's rights (`SECURITY DEFINER`) and a `search_path` fixed to `pg_catalog, pg_temp`, and its cutoff, a `STABLE` expression, lets it read `audit_record_at` | `app`, and no other role but the owner |
+| `audit.retention_cutoff(asked_at)` | The instant before which a record is past its year: the same `Asia/Jerusalem` local time a year earlier, which `AuditRecord.retentionCutoff` computes too. A year before 29 February is 28 February. A local time the clocks skipped or repeated stands for the earlier of its two instants, so no record goes before its year is up. `STABLE`, with a SQL-standard body | The owner alone, so only the purge calls it |
+
+- Nothing calls the purge yet: `JpaAuditRecords.purgeExpired` and `PurgeExpiredAuditRecords`
+  throw `UnsupportedOperationException` until the nightly retention run calls it at 03:00
+  ([ADR-121][ADR-121], decision 9).
+- `AuditTrailGuaranteesIT` proves both guarantees as `app`: an `UPDATE` or `DELETE` on either table
+  is refused with SQLSTATE `42501`, the purge keeps a record exactly at its cutoff and deletes one
+  a microsecond older, and another role may run neither function. It also compares the database's
+  cutoff with the domain's at every clock change and leap day up to 2036.
+- `app` may insert, so the trail is append-only, not unforgeable: a compromised core could add a
+  backdated record or a named record ([ADR-149][ADR-149], Risk).
 
 ### `fleet` (V4)
 
@@ -458,7 +516,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7)
+### `orders` (V7, V14)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -469,6 +527,7 @@ names its customer by ID only.
 erDiagram
     customer ||--o{ customer_address_flag : "is flagged"
     import_batch ||--o{ import_row : "previews"
+    import_batch ||--o{ import_rejected_row : "keeps once confirmed"
     customer {
         uuid id PK
         text normalized_address "stored beside address"
@@ -485,6 +544,11 @@ erDiagram
         text kind
         text errors "JSON text"
     }
+    import_rejected_row {
+        integer position
+        integer row_number
+        text errors "JSON text"
+    }
 ```
 
 | Table | Holds | Key |
@@ -494,6 +558,7 @@ erDiagram
 | `customer_order` | An order: customer, date, window, weight, volume, service time, priority, recipient and access details, attempt, state. `order` is reserved in PostgreSQL | `id` |
 | `import_batch` | An uploaded file: its hash, encoding (`UTF_8` or `WINDOWS_1255`), preview time, state | `id` |
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
+| `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
   the others have one. `customer_location_point_whole` has latitude and longitude both null or both
@@ -514,6 +579,13 @@ erDiagram
   volume, priority and leave-at-door flag. `import_row_unreadable_has_no_line`: an `UNREADABLE` row
   has none of the line's 18 columns, and it has `field_errors`
   (`import_row_unreadable_has_field_errors`).
+- **A rejected row's number.** `import_rejected_row_number_after_header`: `row_number >= 2`, the
+  header being row 1 and a data row 2 or more (FR-412). `import_rejected_row_not_negative`:
+  `position` is 0 or more, as `V10` makes every list's. The table holds no personal value, only
+  IDs, dates and codes (an `AmbiguousAddress` holds customer IDs), as the event publication table
+  holds. A customer ID stops pointing to anyone once the customer is anonymized (NFR-260), so a
+  confirmed batch keeps the table while it keeps none of `import_row`'s contents (FR-414, FR-417,
+  [ADR-172][ADR-172]).
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
   (`customer_order_uncancelled_by_date`), the hourly sweep of open previews
@@ -523,7 +595,7 @@ erDiagram
   reference are null, which `customer_order_anonymized_holds_nothing` enforces, as the load check
   does.
 
-### `planning` (V8)
+### `planning` (V8, V15)
 
 The aggregates `SolveJob`, `ReoptimizationProposal`, `PlanningSettings` and `Plan`, and a plan's
 revisions ([§4.4](domain_layer/domain_layer_design.md#44-planning)). Jobs, proposals, settings,
@@ -560,9 +632,11 @@ erDiagram
     plan_revision ||--o{ plan_revision_stop : "holds"
     solve_job {
         uuid id PK
-        uuid plan_id "no foreign key"
+        uuid plan_id "no foreign key; one unfinished daily job each"
         text lane
         text phase
+        bigint objective_travel "one of seven terms"
+        text solver_version "one of four stats"
     }
     plan {
         uuid id PK
@@ -590,7 +664,7 @@ erDiagram
 
 | Table | Holds | Key |
 |---|---|---|
-| `solve_job` | A call to the optimizer: plan, lane (`DAILY` or `REOPTIMIZATION`), solver, solve limit, seed, basis revision, phase with the times each phase keeps, a failed job's reason | `id`, the `JobId` |
+| `solve_job` | A call to the optimizer: plan, lane (`DAILY` or `REOPTIMIZATION`), solver, solve limit, seed, basis revision, phase with the times each phase keeps, a failed job's reason, a succeeded daily job's seven objective terms, and the search's stats: the solver's version, the budget reached and the search time | `id`, the `JobId` |
 | `solve_job_violation`, `solve_job_route`, `solve_job_stop`, `solve_job_drop`, `solve_job_excluded_vehicle` | A job's failure violations, and a succeeded daily job's routes, stops, drops and excluded vehicles. Value rows | A deferred unique on `(solve_job_id, position)`. A stop's is also unique on `(solve_job_id, route_position, stop_position)` |
 | `reoptimization_proposal` | A re-optimization's result waiting for a dispatcher: plan, job, basis, the seven objective terms, state and who declined it | `id`, the `ProposalId` |
 | `reoptimization_proposal_route`, `_stop`, `_drop`, `_excluded_vehicle`, `_withdrawal`, `_late_stop`, `_vehicle_without_position`, `_driver_change`, `_changed_order`, `_goods_hand_over` | A proposal's routes, stops, drops, excluded vehicles, withdrawals, late stops, vehicles without a position, driver changes, and each change's orders and goods handed over. Value rows | A deferred unique on `(proposal_id, position)`. A stop's is also unique on `(proposal_id, route_position, stop_position)` |
@@ -612,12 +686,26 @@ erDiagram
   with the `REOPTIMIZATION` lane only. A failed job's violations are present exactly for a rejection
   or an unhonoured lock, which the job's load check enforces, because a `CHECK` cannot read the job's
   row.
+- **A job's objective and stats** (NFR-11, [ADR-187][ADR-187]). The seven `objective_*` columns are
+  all or none (`solve_job_objective_whole`), and so are the stats, `solver_version`,
+  `reached_counted`, `reached_count` and `search_time` (`solve_job_stats_whole`).
+  `solve_job_reached_counted_known` lists `ITERATIONS` and `SOLUTIONS`, and the count and the search
+  time are not negative; the terms may be any whole number, as a proposal's are. Which phase holds
+  them is checked here and by the job's load check: only a succeeded daily job has an objective
+  (`solve_job_objective_only_when_daily_succeeded`), it has stats
+  (`solve_job_succeeded_daily_has_stats`), and no job has stats before it ends
+  (`solve_job_stats_only_once_ended`); a failed job has them when the optimizer answered. So a
+  re-optimization's stats need no migration.
 - **One re-optimization per plan.** `solve_job_one_reoptimization_per_plan` is a partial unique
   index on `plan_id`, where the lane is `REOPTIMIZATION` and the phase is `QUEUED`, `BUILDING_MATRIX`
   or `RUNNING` (BR-38). The lane's advisory lock comes first, so the index is the backstop: the
   adapter answers its violation, by name, with `ReoptimizationAlreadyRunning`, and lets any other
   violation through. `solve_job_unfinished` serves the worker's claim, the lane's queue and the
   watchdog.
+- **One daily job per plan.** `solve_job_one_daily_per_plan` is the same partial unique index for
+  the `DAILY` lane. The plan's status already keeps a plan to one unfinished daily job, and the
+  lane's lock orders the requests, so the adapter lets its violation through as the bug it would
+  be.
 - **A proposal's state.** `reoptimization_proposal_declined_by_whom` and
   `reoptimization_proposal_declined_when`: a `DECLINED` proposal has `declined_by` and
   `declined_at`, and a `READY` one has neither.
@@ -666,8 +754,10 @@ erDiagram
 - **Settings.** `planning_settings_enabled_cost_has_duration`: `fixed_vehicle_cost_per_vehicle` is
   set exactly when `fixed_vehicle_cost` is `ON`. The morning and evening peaks are a start, an end
   and a factor each, beside an off-peak factor.
-- **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job, `planned_stop_by_plan`
-  the plan's load, and `route_not_yet_checked` the re-check job (FR-395).
+- **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job,
+  `planned_stop_order_once`'s index, which leads with `plan_id`, the plan's load of its stops, and
+  `route_not_yet_checked` the re-check job (FR-395). `V15` dropped `planned_stop_by_plan`, which
+  only duplicated it.
 - **Not built yet.** `SolveJobRepository`'s two blanking methods throw `UnsupportedOperationException`
   until M13, because nothing stores a job's input yet. `unfinishedOn` reads a job's date through its
   plan, in the plan table, since a job keeps no date of its own.
@@ -725,18 +815,48 @@ it store the baseline. A refusal has a cause, and only a refusal does
   `SHIFT_RAN_OUT`, and `baseline_outcome_refusal_cause_known` lists `SOLVER_FAILED`,
   `NO_SOLUTION_WITHIN_BUDGET` and `VALIDATOR_REJECTED`.
 
+### `events` (V13)
+
+Spring Modulith's JDBC event publication registry ([ADR-064][ADR-064], [ADR-166][ADR-166]). Each
+event a change publishes is stored here in the change's own transaction, once for every listener
+bound to the commit, and stays incomplete until that listener returns. It belongs to no module, so
+it has a schema of its own, which `spring.modulith.events.jdbc.schema` names.
+
+| Table | Holds | Key |
+|---|---|---|
+| `event_publication` | One publication: the listener's ID, the event's type and its JSON, when it was published and completed, its state (`PUBLISHED`, `PROCESSING`, `COMPLETED`, `FAILED` or `RESUBMITTED`), its attempts, and when it was last resubmitted | An `id` Spring Modulith draws |
+
+- **Modulith's schema, not ours.** The columns and indexes copy Modulith 2.1.3's V2 PostgreSQL
+  schema, so they follow its conventions: `status` and `completion_attempts` may be null, nothing
+  checks `status`'s values, and there is no `version`. Modulith's own schema initialization is off,
+  so `V13` is the table's only source.
+- `event_publication_event_type_ours`, the one constraint beyond Modulith's schema: `event_type`
+  names one of the core's classes, since the registry deserializes a stored event into it.
+- A hash index on `serialized_event` serves completing a publication by its event, and one on
+  `completion_date` the purge.
+- `app` may read, insert, update and delete it (`V13`): the registry writes each state change, and
+  the kernel's `EventPublicationRetries` deletes the completed publications older than 7 days. It
+  resubmits each failed one every minute, at most 5 times; at startup Modulith delivers every
+  incomplete one again but one left mid-resubmission.
+- Every event the core publishes today is a `DomainEvent`, whose fields `DomainShapeRules` holds to
+  IDs, kernel values that aren't personal, enums, instants and numbers ([ADR-064][ADR-064]), so the
+  table holds no personal data.
+
 ## Where the stored state is tested
 
 Each module has integration tests against the PostgreSQL container, in its `adapter/out/persistence`
 folder under `src/test/java/com/dispatchflow/`. Where a root has a stored state to check, they save
 a valid aggregate, damage one stored value with SQL, and load it again. They expect
 `StoredStateInvalid` or, where a `CHECK` already forbids the value, that the database refuses the
-write ([ADR-127][ADR-127], decision 1).
+write ([ADR-127][ADR-127], decision 1). The adapters run as `app`, so passing proves its grants;
+the damage runs as `dispatchflow_owner`, so a refusal comes from the schema, except a damage the
+load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decision 8).
+`DatabaseRolesIT` tests the roles themselves.
 
 | Module | Integration tests |
 |---|---|
 | `access` | `UserAccountPersistenceIT`, `SessionPersistenceIT`, `CompanyProfilePersistenceIT` |
-| `audit` | `AuditRecordsPersistenceIT` |
+| `audit` | `AuditRecordsPersistenceIT`, `AuditTrailGuaranteesIT` (the append-only trail and its purge) |
 | `fleet` | `DriverPersistenceIT`, `FleetRegisterPersistenceIT`, `DayRosterPersistenceIT` |
 | `liveops` | `DeliveryPersistenceIT`, `RouteRunPersistenceIT`, `AlertPersistenceIT`, `PositionLogPersistenceIT` |
 | `messaging` | `StopMessagesPersistenceIT`, `RatingRequestPersistenceIT`, `MessagingSettingsPersistenceIT`, `ReplyLogPersistenceIT`, `OptOutListPersistenceIT` |
@@ -744,18 +864,34 @@ write ([ADR-127][ADR-127], decision 1).
 | `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`) |
 | `reporting` | `BaselinePersistenceIT` |
 | `shared` (the kernel's adapter) | `VersionedSaveIT` (the save helper, the kernel's values and instantiators), `ListPositionsIT` (every list table refuses a negative position, [ADR-128][ADR-128], decision 4) |
+| `events` | `EventPublicationRegistryIT` (a publication commits and rolls back with a JPA change, the table comes from `V13` and matches Modulith's bundled schema, and an event type outside the core is refused), `EventPublicationRetriesIT` (the kernel job's resubmissions, their limit, a full batch of capped publications starving none, and the purge, in `shared/adapter/in/schedule`) |
 
 The test helpers they share are in [code-structure.md](code-structure.md#srcbackendcore).
 
 [ADR-041]: ../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md
 [ADR-057]: ../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
 [ADR-061]: ../ADRs/ADR-061-capacity-is-weight-and-volume.md
+[ADR-064]: ../ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
+[ADR-075]: ../ADRs/ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md
 [ADR-088]: ../ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-108]: ../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
 [ADR-109]: ../ADRs/ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md
 [ADR-107]: ../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-110]: ../ADRs/ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md
+[ADR-121]: ../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md
 [ADR-125]: ../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
 [ADR-126]: ../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
 [ADR-127]: ../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md
 [ADR-128]: ../ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md
+[ADR-145]: ../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md
+[ADR-146]: ../ADRs/ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md
+[ADR-149]: ../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md
+[ADR-162]: ../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md
+[ADR-166]: ../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md
+[ADR-172]: ../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
+[ADR-178]: ../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md
+[ADR-179]: ../ADRs/ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md
+[ADR-180]: ../ADRs/ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md
+[ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
+[ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
+[ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md

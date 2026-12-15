@@ -12,13 +12,6 @@ declares ^3.25.76. This entry matches the ID for every zod in the lockfile, so a
 uses must be declared and 4.6.6 or later (ADR-095)."""
 
 [[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2027-01-31
-reason = """deepmerge 4.3.1 reaches us only through build and test tooling (@expo/config,
-jest-config), never the app bundle, and merges only our own config objects. No fixed version
-exists (ADR-095)."""
-
-[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-01-31
 reason = """minimatch 3.1.5, 9.0.9 and 10.2.6 reach us only through build, lint and test tooling,
@@ -30,9 +23,38 @@ The only fix is minimatch 11.0.1 or later, which those packages do not accept (A
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = 2027-01-31
-reason = """glob 10.5.0 and 13.0.6 reach us only through build and test tooling, for example
-@expo/cli and jest, never an app bundle. The flaw needs a caller that aborts a walk. The one live
-caller is the TypeScript check in @expo/cli (AbortSignal.timeout(5000)), which expo start and
-expo run reach only when tsconfig.json is missing, and we commit one. If it ever ran, its pattern
-is fixed and it walks only the developer's own project. The only fix is glob 14.0.2 or later, which
-those packages do not accept (ADR-023)."""
+reason = """glob 10.5.0 is dev-only and reaches us only through test-exclude 7.0.2 under Jest,
+never an app bundle. The flaw needs a caller that aborts a walk, and test-exclude passes cwd,
+nodir, dot, posix and ignore, never a signal. @expo/cli 58.1.21 no longer uses glob, and the
+top-level glob 13.0.7 is fixed. The first fix for 10.5.0 is 13.0.7, which test-exclude does not
+accept: it declares ^10.4.1 (ADR-023, ADR-163)."""
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-01-31
+reason = """glob 13.0.7 is dev-only and reaches us only through Jest (@jest/reporters, jest-config
+and jest-runtime 30.5.2), never an app bundle. The flaw is in ignore patterns, and none of their
+three glob calls passes an ignore option or includeChildMatches: false. glob 10.5.0 and 7.2.3 are
+outside the advisory's range. The only fix is glob 14.0.6 or later, which Jest does not accept: it
+declares ^13.0.6, and 13.0.7, the last 13.x, still has the flaw (ADR-163)."""
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-01-31
+reason = """minimatch 9.0.9 and 10.2.6 reach us only through build, lint and test tooling
+(@expo/fingerprint, glob, test-exclude and typescript-estree), never an app bundle. The flaw hits
+patterns that embed literal text, through minimatch.escape() or escaped by hand. No package in the
+tree calls escape(), and every pattern comes from the repository itself. 3.1.5 is outside the
+advisory's range. The only fix is minimatch 11.0.8 or later, which those packages do not accept
+(ADR-163)."""
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-31
+reason = """glob 7.2.3, 10.5.0 and 13.0.7 are dev-only, never an app bundle: 13.0.7 through
+Jest 30.5.2, 10.5.0 through the test-exclude 7.0.2 copies under it, and 7.2.3 through test-exclude
+6.0.0 under babel-jest 29.7.0, which @react-native/jest-preset declares. The advisory's range starts
+at 0, but the code it describes, which pastes the root path into an ignore pattern, is only in glob
+14.0.0 to 14.0.5, and none of these copies holds it. The only fix is glob 14.0.6 or later, which
+none of their parents accepts (^13.0.6, ^10.4.1, ^7.1.4). A glob 14.0.0 to 14.0.5 in this lockfile
+must be fixed at once, not hidden by this entry (ADR-176)."""

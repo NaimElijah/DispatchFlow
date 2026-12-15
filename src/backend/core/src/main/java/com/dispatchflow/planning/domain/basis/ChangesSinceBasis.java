@@ -17,7 +17,7 @@ import java.util.List;
  * @param changedOrders orders changed since the basis
  * @param changedVehicles vehicles changed in the fleet since the basis
  * @param changedDrivers drivers whose roster entry changed since the basis
- * @param standing each vehicle's BR-20 standing now (BR-64)
+ * @param vehiclesAsSolved whether each vehicle is still as solved (BR-20) now (BR-64)
  */
 public record ChangesSinceBasis(
         List<StopId> reportedStops,
@@ -25,7 +25,7 @@ public record ChangesSinceBasis(
         List<OrderId> changedOrders,
         List<VehicleId> changedVehicles,
         List<AccountId> changedDrivers,
-        List<VehicleStanding> standing) {
+        List<VehicleAsSolved> vehiclesAsSolved) {
 
     /** Copies the lists. */
     public ChangesSinceBasis {
@@ -34,6 +34,6 @@ public record ChangesSinceBasis(
         changedOrders = List.copyOf(changedOrders);
         changedVehicles = List.copyOf(changedVehicles);
         changedDrivers = List.copyOf(changedDrivers);
-        standing = List.copyOf(standing);
+        vehiclesAsSolved = List.copyOf(vehiclesAsSolved);
     }
 }

@@ -73,8 +73,8 @@ public class HandOverRouteChange {
     }
 
     /**
-     * Hands the route over, with the new driver's standing read here and the evaluation read before
-     * the transaction.
+     * Hands the route over, with whether the new driver is active and available read here and the
+     * evaluation read before the transaction.
      *
      * <p>To Be Implemented.
      *

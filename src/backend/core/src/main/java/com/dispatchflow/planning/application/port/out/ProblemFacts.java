@@ -31,8 +31,6 @@ import java.util.Optional;
  * the stored matrix; the optimizer adapter turns it into the {@code optimization-api} request, and the
  * Python {@code ProblemFactory} applies every rule (DL §10.2, ADR-050).
  *
- * <p>To Be Implemented.
- *
  * @param date the delivery date
  * @param orders the date's uncancelled orders, each once, at their current attempt (BR-22, FR-258);
  *     for a re-optimization, also every order on the current revision's routes that the date's
@@ -48,7 +46,7 @@ import java.util.Optional;
  *     to that route's vehicle, whatever their availability, because the optimizer requires a driver
  *     for every vehicle (ADR-105, ADR-112). An evaluation never refuses a problem for BR-20: the
  *     calling use case checks the roster itself, through the domain's {@code RouteStaffing} or
- *     {@code DriverStanding}
+ *     {@code NewDriver}
  * @param travel the travel model's settings, and the configured values every solve takes (FR-321,
  *     FR-322, FR-227, FR-21, FR-67, BR-120, FR-81, ADR-121)
  * @param matrix the base travel matrix over every distinct location of the orders and depots
@@ -141,8 +139,6 @@ public record ProblemFacts(
      * One depot, with its opening hours (FR-129, FR-195). Its location is a place a person may be
      * found at, so it prints redacted, as Fleet's {@code DepotFact} does.
      *
-     * <p>To Be Implemented.
-     *
      * @param depot the depot
      * @param location where it is, or empty, so its vehicles are left out (FR-197)
      * @param hours its opening hours, or empty when it sets none
@@ -170,8 +166,6 @@ public record ProblemFacts(
     /**
      * A depot's opening hours, as Israel wall-clock times on the date (FR-129, ADR-088).
      *
-     * <p>To Be Implemented.
-     *
      * @param opens when routes may first leave
      * @param closes when routes must be back
      */
@@ -186,8 +180,6 @@ public record ProblemFacts(
 
     /**
      * One vehicle of the request (FR-05, BR-05).
-     *
-     * <p>To Be Implemented.
      *
      * @param vehicle the vehicle
      * @param weightCapacity the most kilograms it carries
@@ -212,8 +204,6 @@ public record ProblemFacts(
      * One driver of the request: their shift on the date and the vehicle they drive (FR-54, BR-06).
      * The validator judges a route's shift by its vehicle's rostered driver (ADR-112), so an
      * evaluation gives each layout route's driver that route's vehicle.
-     *
-     * <p>To Be Implemented.
      *
      * @param driver the driver's account
      * @param shift their shift on the date

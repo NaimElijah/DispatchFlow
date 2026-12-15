@@ -8,6 +8,7 @@ import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.GeocodeRequests;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
 import com.dispatchflow.orders.application.port.out.OrderRepository;
+import com.dispatchflow.orders.domain.RejectedRow;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
@@ -22,13 +23,15 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A dispatcher confirms an import preview within its hour (FR-204, FR-399, ADR-086): the use case
- * reads the {@code ImportContext} again, because customers, references and capacity may have
- * changed since the preview, and calls {@code ImportBatch.confirm}. Every row is checked again,
- * and any error imports nothing (FR-204). In one transaction it saves the batch, adds every new
- * customer and order the confirmation returns (DL §6.1 point 1), and, once geocoding is built,
- * writes a geocoding request for each new customer (FR-12, FR-311). A Windows-1255 file needs the
- * dispatcher's confirmation of the decoded preview (FR-313).
+ * A dispatcher confirms an import preview within its hour (FR-204, FR-399, ADR-086, ADR-172): the
+ * use case reads the {@code ImportContext} again, because customers, references and capacity may
+ * have changed since the preview, and calls {@code ImportBatch.confirm}. Every row is checked again:
+ * each valid row imports, and each other row is left out and listed by its number with its reasons
+ * (FR-204, FR-412), which the confirmed batch keeps (FR-414); a confirmation with no valid row is
+ * refused (FR-413). In one transaction it saves the batch, adds every new customer and order the
+ * confirmation returns (DL §6.1 point 1), and, once geocoding is built, writes a geocoding request
+ * for each new customer (FR-12, FR-311). A Windows-1255 file needs the dispatcher's confirmation of
+ * the decoded preview (FR-313).
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).
@@ -87,13 +90,16 @@ public class ConfirmOrderImport {
      * @param batch the import
      * @param encodingConfirmed whether the dispatcher confirmed the decoded preview (FR-313)
      * @param expected the version of the preview the dispatcher confirmed (BR-76)
-     * @return the orders and the customers the import created
+     * @return the orders and the customers the import created, and each rejected row's number and
+     *     reasons
      * @throws NotFound when no import has the ID
      * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
-     *     ImportExpired}, then with {@code EncodingNotConfirmed} (FR-313)
-     * @throws RuleViolations with the summary {@code ImportHasErrors} and a {@code RowRefused} for
-     *     each error of each row, in row order (FR-203, FR-204)
+     *     ImportExpired}, then with {@code EncodingNotConfirmed} (FR-313), then with {@code
+     *     NothingToImport} for an import with no row (FR-413)
+     * @throws RuleViolations with the summary {@code NothingToImport} and a {@code RowRefused} for
+     *     each error of each row, in row order, when no row is valid; nothing is imported and the
+     *     preview stays as it was (FR-203, FR-413)
      * @throws StaleVersion when the import changed since {@code expected}
      */
     public ImportOutcome confirm(Actor actor, ImportBatchId batch, boolean encodingConfirmed, Version expected) {
@@ -101,20 +107,23 @@ public class ConfirmOrderImport {
     }
 
     /**
-     * What a confirmed import created, by ID only, so it holds no personal data (FR-204).
+     * What a confirmed import created, by ID only, and what it left out, by row number and reasons,
+     * so it holds no personal value: IDs, dates and codes only (FR-204, ADR-172).
      *
      * <p>To Be Implemented.
      *
-     * @param orders the new orders, in row order
-     * @param newCustomers the customers the import created, in the order of their first rows
-     *     (FR-311)
+     * @param orders the new orders, one per row that imported, in row order
+     * @param newCustomers the customers the import created, in the order of their first rows that
+     *     imported (FR-311)
+     * @param rejected each rejected row's number and reasons, in row order (FR-204, FR-414)
      */
-    public record ImportOutcome(List<OrderId> orders, List<CustomerId> newCustomers) {
+    public record ImportOutcome(List<OrderId> orders, List<CustomerId> newCustomers, List<RejectedRow> rejected) {
 
         /** Copies the lists. */
         public ImportOutcome {
             orders = List.copyOf(orders);
             newCustomers = List.copyOf(newCustomers);
+            rejected = List.copyOf(rejected);
         }
     }
 }

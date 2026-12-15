@@ -5,6 +5,7 @@ import com.dispatchflow.messaging.application.port.out.MessagingViews;
 import com.dispatchflow.messaging.application.port.out.RatingsView;
 import com.dispatchflow.planning.application.api.PublishedRoutes;
 import com.dispatchflow.shared.DeliveryDate;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented. Rows: FR-360, FR-381.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class RatingQueries {
 
     private final MessagingViews views;

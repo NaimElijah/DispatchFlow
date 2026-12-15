@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * The roster's answer to whether a driver can take a vehicle on a date, which Planning asks before
  * it hands a route over (FR-302, DL §4.2). Fleet builds it from {@code DayRoster.checkAssignable},
- * given the driver's standing, and changes nothing (DL §2.3 rule 1).
+ * given whether the driver is active, and changes nothing (DL §2.3 rule 1).
  *
  * <p>To Be Implemented.
  */
@@ -18,7 +18,7 @@ public sealed interface AssignabilityFact {
      * <p>To Be Implemented.
      */
     enum Reason {
-        /** The driver's standing is not active: the account or the driver record (ADR-062). */
+        /** The driver is not active, by the account or by the driver record (ADR-062). */
         NOT_AN_ACTIVE_DRIVER,
         /** The driver has no shift on the date's roster. */
         DRIVER_NOT_ROSTERED,

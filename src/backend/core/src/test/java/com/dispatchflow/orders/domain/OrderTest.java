@@ -37,7 +37,7 @@ import com.dispatchflow.orders.domain.OrdersError.OrderAnonymized;
 import com.dispatchflow.orders.domain.OrdersError.RetentionNotOver;
 import com.dispatchflow.orders.domain.OrdersError.StopAlreadyHasFact;
 import com.dispatchflow.orders.domain.OrdersError.WindowNotOnDate;
-import com.dispatchflow.orders.domain.Placement.PlanStanding;
+import com.dispatchflow.orders.domain.Placement.PlanStatus;
 import com.dispatchflow.orders.events.OrderCancelled;
 import com.dispatchflow.orders.events.OrderPutBack;
 import com.dispatchflow.orders.events.OrderRescheduled;
@@ -69,7 +69,7 @@ class OrderTest {
 
     private static final StopState NO_FACT = new StopState.NoFact();
     private static final Placement NOT_PLACED = new Placement.NotPlaced();
-    private static final Placement DROPPED_IN_FORCE = new Placement.Dropped(Attempt.FIRST, PlanStanding.IN_FORCE);
+    private static final Placement DROPPED_IN_FORCE = new Placement.Dropped(Attempt.FIRST, PlanStatus.IN_FORCE);
     private static final StopState FAILED_FIRST = new StopState.Failed(Attempt.FIRST);
 
     /** A refused call leaves the order and its pending events as they were. */
@@ -404,7 +404,7 @@ class OrderTest {
             Order order = anOrder().build();
 
             order.putBack(
-                    new Placement.Planned(Attempt.FIRST, PlanStanding.IN_FORCE),
+                    new Placement.Planned(Attempt.FIRST, PlanStatus.IN_FORCE),
                     FAILED_FIRST,
                     tenToNoon(NEXT_WEEK),
                     emptyDate(NEXT_WEEK),
@@ -448,7 +448,7 @@ class OrderTest {
             Order order = anOrder().atAttempt(2).build();
 
             order.putBack(
-                    new Placement.Dropped(Attempt.of(2), PlanStanding.IN_FORCE),
+                    new Placement.Dropped(Attempt.of(2), PlanStatus.IN_FORCE),
                     NO_FACT,
                     tenToNoon(NEXT_WEEK),
                     emptyDate(NEXT_WEEK),
@@ -525,14 +525,14 @@ class OrderTest {
         static Stream<Arguments> statusesThatAreNotPutBack() {
             return Stream.of(
                     Arguments.of(
-                            new Placement.Planned(Attempt.FIRST, PlanStanding.IN_FORCE), NO_FACT, OrderStatus.PLANNED),
+                            new Placement.Planned(Attempt.FIRST, PlanStatus.IN_FORCE), NO_FACT, OrderStatus.PLANNED),
                     Arguments.of(NOT_PLACED, NO_FACT, OrderStatus.UNPLANNED),
                     Arguments.of(
-                            new Placement.Planned(Attempt.FIRST, PlanStanding.IN_FORCE),
+                            new Placement.Planned(Attempt.FIRST, PlanStatus.IN_FORCE),
                             new StopState.Delivered(Attempt.FIRST),
                             OrderStatus.DELIVERED),
                     Arguments.of(
-                            new Placement.Dropped(Attempt.FIRST, PlanStanding.CANCELLED),
+                            new Placement.Dropped(Attempt.FIRST, PlanStatus.CANCELLED),
                             NO_FACT,
                             OrderStatus.UNPLANNED));
         }

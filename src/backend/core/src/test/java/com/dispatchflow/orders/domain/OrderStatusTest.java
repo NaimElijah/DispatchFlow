@@ -4,7 +4,7 @@ import static com.dispatchflow.orders.domain.OrderBuilder.anOrder;
 import static com.dispatchflow.orders.domain.OrdersTestData.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dispatchflow.orders.domain.Placement.PlanStanding;
+import com.dispatchflow.orders.domain.Placement.PlanStatus;
 import com.dispatchflow.shared.Attempt;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,8 +24,8 @@ class OrderStatusTest {
         Order active = anOrder().build();
         Order cancelled = anOrder().cancelledAt(NOW).build();
         Order putBack = anOrder().atAttempt(2).build();
-        Placement planned = new Placement.Planned(FIRST, PlanStanding.IN_FORCE);
-        Placement dropped = new Placement.Dropped(FIRST, PlanStanding.IN_FORCE);
+        Placement planned = new Placement.Planned(FIRST, PlanStatus.IN_FORCE);
+        Placement dropped = new Placement.Dropped(FIRST, PlanStatus.IN_FORCE);
         StopState noFact = new StopState.NoFact();
         return Stream.of(
                 Arguments.of("on no plan", active, new Placement.NotPlaced(), noFact, OrderStatus.UNPLANNED),
@@ -45,19 +45,19 @@ class OrderStatusTest {
                 Arguments.of(
                         "on an abandoned plan",
                         active,
-                        new Placement.Planned(FIRST, PlanStanding.ABANDONED),
+                        new Placement.Planned(FIRST, PlanStatus.ABANDONED),
                         noFact,
                         OrderStatus.UNPLANNED),
                 Arguments.of(
                         "on a cancelled plan",
                         active,
-                        new Placement.Planned(FIRST, PlanStanding.CANCELLED),
+                        new Placement.Planned(FIRST, PlanStatus.CANCELLED),
                         noFact,
                         OrderStatus.UNPLANNED),
                 Arguments.of(
                         "dropped by a cancelled plan",
                         active,
-                        new Placement.Dropped(FIRST, PlanStanding.CANCELLED),
+                        new Placement.Dropped(FIRST, PlanStatus.CANCELLED),
                         noFact,
                         OrderStatus.UNPLANNED),
                 Arguments.of(
@@ -69,7 +69,7 @@ class OrderStatusTest {
                 Arguments.of(
                         "put back and planned again",
                         putBack,
-                        new Placement.Planned(SECOND, PlanStanding.IN_FORCE),
+                        new Placement.Planned(SECOND, PlanStatus.IN_FORCE),
                         new StopState.Failed(FIRST),
                         OrderStatus.PLANNED));
     }

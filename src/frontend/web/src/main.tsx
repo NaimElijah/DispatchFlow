@@ -1,14 +1,28 @@
+import '@mantine/core/styles.css'
+import '@mantine/dates/styles.css'
+import '@mantine/notifications/styles.css'
+import '@fontsource-variable/heebo'
+import './styles/theme.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App.tsx'
+import { App } from './App.tsx'
+import { browserStorage, createLanguageSetting } from './lib/languageSetting.ts'
+import { createQueryClient } from './lib/queryClient.ts'
+import { createI18n } from './i18n.ts'
+import { createAppRouter } from './router.ts'
 
 const root = document.getElementById('root')
 if (root === null) {
   throw new Error('index.html has no element with id "root" to render the web app into')
 }
 
+const languageSetting = createLanguageSetting(browserStorage())
+const i18n = createI18n(languageSetting.read())
+const queryClient = createQueryClient()
+const router = createAppRouter({ queryClient, now: () => new Date(), languageSetting })
+
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <App router={router} i18n={i18n} queryClient={queryClient} />
   </StrictMode>,
 )

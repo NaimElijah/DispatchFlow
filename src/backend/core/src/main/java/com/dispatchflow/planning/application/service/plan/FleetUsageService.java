@@ -8,6 +8,7 @@ import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.VehicleId;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class FleetUsageService implements RecordUsage {
 
     private final PlanningViews views;

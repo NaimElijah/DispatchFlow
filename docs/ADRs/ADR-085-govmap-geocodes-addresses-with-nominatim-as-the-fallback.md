@@ -1,6 +1,6 @@
 # ADR-085: GovMap geocodes addresses, and self-hosted Nominatim replaces it only if GovMap's terms fail
 
-- **Status:** Accepted; amended by ADR-121 and ADR-139
+- **Status:** Accepted; amended by ADR-121, ADR-139 and ADR-173
 - **Date:** 2026-11-13
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-130: Every folder the design draws is declared ahead, empty and documented
 
-- **Status:** Accepted; extended by ADR-140; amended by ADR-131, ADR-132 and ADR-133
+- **Status:** Accepted; extended by ADR-140 and ADR-166; amended by ADR-131, ADR-132, ADR-133 and ADR-173
 - **Date:** 2026-11-24
 
 ## Context

@@ -11,6 +11,7 @@ import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.PessimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
@@ -34,6 +35,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * contract. A 500 for an exception that is no race, such as a lock wait wrapped in another
  * exception or a race after a commit, is logged at ERROR with the whole exception on purpose, as
  * {@code UnexpectedErrorHandler} does: it is a bug or an incident, and its stack trace tells which.
+ *
+ * <p>A refusal answers as one only when it is the exception thrown. Spring matches a handler by the
+ * thrown type and then by each of its causes, and binds the cause it matched to the handler's
+ * parameter, so each handler here also takes the exception thrown. A refusal that is only the cause
+ * of another exception, such as Audit's refusal of a malformed part, which {@code AuditLogService}
+ * rethrows as a bug (ADR-149 decision 1), answers 500 at ERROR, never the refusal's status and code.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.KERNEL)
@@ -41,8 +48,7 @@ class KernelErrorHandler {
 
     /**
      * The refusal codes that answer another status than 422, because a client must act
-     * differently: sign in again (401), or give the password or stop asking (403). {@code
-     * SESSION_REVOKED} stays 422 until #170 maps it with the access token's refusals. A test checks
+     * differently: sign in again (401), or give the password or stop asking (403). A test checks
      * that a module declares each code.
      */
     static final Map<String, HttpStatus> OVERRIDES = Map.of(
@@ -50,6 +56,15 @@ class KernelErrorHandler {
             "NOT_YOUR_ROUTE", HttpStatus.FORBIDDEN,
             "STOP_NOT_ON_YOUR_ROUTE", HttpStatus.FORBIDDEN,
             "REFRESH_REFUSED", HttpStatus.UNAUTHORIZED);
+
+    /**
+     * The refusal codes answered 401 under another code: {@code SESSION_REVOKED} answers the one
+     * code of a refused access token, {@link Problems#ACCESS_TOKEN_REFUSED}, with empty params, so
+     * a revoked session looks like any refused token (ADR-140 decisions 5 and 7). The use case's
+     * own audit record keeps {@code SESSION_REVOKED}, and so does the log line. A test checks that
+     * a module declares each code.
+     */
+    static final Set<String> ANSWERED_AS_A_REFUSED_TOKEN = Set.of("SESSION_REVOKED");
 
     private static final HttpStatus REFUSED = HttpStatus.UNPROCESSABLE_CONTENT;
     private static final String CODE = "code";
@@ -59,8 +74,14 @@ class KernelErrorHandler {
     private static final Logger log = LoggerFactory.getLogger(KernelErrorHandler.class);
 
     @ExceptionHandler(RuleViolation.class)
-    ResponseEntity<ProblemDetail> refused(RuleViolation violation) {
+    ResponseEntity<ProblemDetail> refused(Exception thrown, RuleViolation violation) {
+        if (thrown != violation) {
+            return unexpected(thrown);
+        }
         String code = violation.error().code();
+        if (ANSWERED_AS_A_REFUSED_TOKEN.contains(code)) {
+            return refusedToken(code);
+        }
         HttpStatus status = OVERRIDES.getOrDefault(code, REFUSED);
         logRefusal(status, code);
         if (status == HttpStatus.UNAUTHORIZED) {
@@ -70,8 +91,14 @@ class KernelErrorHandler {
     }
 
     @ExceptionHandler(RuleViolations.class)
-    ResponseEntity<ProblemDetail> refused(RuleViolations violations) {
+    ResponseEntity<ProblemDetail> refused(Exception thrown, RuleViolations violations) {
+        if (thrown != violations) {
+            return unexpected(thrown);
+        }
         String code = violations.summary().code();
+        if (ANSWERED_AS_A_REFUSED_TOKEN.contains(code)) {
+            return refusedToken(code);
+        }
         HttpStatus status = OVERRIDES.getOrDefault(code, REFUSED);
         logRefusal(status, code);
         if (status == HttpStatus.UNAUTHORIZED) {
@@ -81,7 +108,10 @@ class KernelErrorHandler {
     }
 
     @ExceptionHandler(NotFound.class)
-    ResponseEntity<ProblemDetail> notFound(NotFound missing) {
+    ResponseEntity<ProblemDetail> notFound(Exception thrown, NotFound missing) {
+        if (thrown != missing) {
+            return unexpected(thrown);
+        }
         logRefusal(HttpStatus.NOT_FOUND, missing.code());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Problems.of(
@@ -140,6 +170,11 @@ class KernelErrorHandler {
         log.error("Unhandled exception while serving a request", thrown);
         return ResponseEntity.internalServerError()
                 .body(Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR));
+    }
+
+    private static ResponseEntity<ProblemDetail> refusedToken(String code) {
+        logRefusal(HttpStatus.UNAUTHORIZED, code);
+        return Problems.unauthorized(Problems.ACCESS_TOKEN_REFUSED);
     }
 
     private static void logRefusal(HttpStatus status, String code) {

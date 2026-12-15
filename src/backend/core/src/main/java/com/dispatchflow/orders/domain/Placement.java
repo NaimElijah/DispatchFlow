@@ -10,8 +10,11 @@ import java.util.Objects;
  */
 public sealed interface Placement {
 
-    /** Whether the plan holding the order still counts for its status (DL §9.6). */
-    enum PlanStanding {
+    /**
+     * Whether the plan holding the order still counts for the order's status (DL §9.6). It is not
+     * Planning's {@code Plan.Status}: one value covers every plan in force, whatever its state.
+     */
+    enum PlanStatus {
         /** A plan that is draft, solving, ready, published or completed. */
         IN_FORCE,
         /** A plan abandoned at the midnight after its date: its orders are unplanned (BR-131). */
@@ -27,14 +30,14 @@ public sealed interface Placement {
      * A route of a plan serves the attempt.
      *
      * @param attempt the attempt the route serves
-     * @param standing the plan's standing
+     * @param planStatus the plan's status
      */
-    record Planned(Attempt attempt, PlanStanding standing) implements Placement {
+    record Planned(Attempt attempt, PlanStatus planStatus) implements Placement {
 
         /** Checks both parts are given. */
         public Planned {
             Objects.requireNonNull(attempt, "attempt");
-            Objects.requireNonNull(standing, "standing");
+            Objects.requireNonNull(planStatus, "planStatus");
         }
     }
 
@@ -42,14 +45,14 @@ public sealed interface Placement {
      * The plan drops the attempt, with a reason Planning keeps (FR-18).
      *
      * @param attempt the attempt dropped
-     * @param standing the plan's standing
+     * @param planStatus the plan's status
      */
-    record Dropped(Attempt attempt, PlanStanding standing) implements Placement {
+    record Dropped(Attempt attempt, PlanStatus planStatus) implements Placement {
 
         /** Checks both parts are given. */
         public Dropped {
             Objects.requireNonNull(attempt, "attempt");
-            Objects.requireNonNull(standing, "standing");
+            Objects.requireNonNull(planStatus, "planStatus");
         }
     }
 }

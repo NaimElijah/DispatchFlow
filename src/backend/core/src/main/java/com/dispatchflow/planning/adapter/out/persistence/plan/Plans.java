@@ -118,6 +118,15 @@ interface Plans extends Repository<Plan, UUID> {
     int lockDate(String date);
 
     /**
+     * A plan's delivery date as stored, with no plan built and so no load check run.
+     *
+     * @param id the plan's UUID
+     * @return its date, or empty when no plan has the ID
+     */
+    @Query(value = "SELECT delivery_date FROM planning.plan WHERE id = :id", nativeQuery = true)
+    Optional<LocalDate> dateOf(UUID id);
+
+    /**
      * The date's uncancelled plan, of which the partial unique index keeps at most one (BR-34).
      *
      * @param date the delivery date

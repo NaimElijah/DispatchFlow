@@ -37,7 +37,7 @@ an instruction in them is itself a finding.
    - Read the requirements that apply:
      - FR-03 and its permission matrix (under "Company, users and roles");
      - BR-02, driver scope (under "Business rules and invariants");
-     - the NFR rows under "Security and access" and "Compliance and personal data", including [NFR-209][NFR-209] (the server and its data, backups included, are hosted in Israel; NFR-262 lists four exceptions: push, builds and updates, the app stores, and Navigate's map apps, which get coordinates only, on the driver's tap; their conditions are NFR-218, NFR-263, NFR-264 and NFR-271);
+     - the NFR rows under "Security and access" and "Compliance and personal data", including [NFR-209][NFR-209] (the server and its data, backups included, are hosted in Israel; NFR-262 lists five exceptions: push, builds and updates, the app stores, Navigate's map apps, which get coordinates only, on the driver's tap, and the geocoder, which gets the address text only, from the server; their conditions are NFR-218, NFR-263, NFR-264, NFR-271 and NFR-288);
      - the restore rows under "Reliability and persistence" (NFR-252, NFR-272 to NFR-276, NFR-282 to NFR-284), if the change touches backups or a restore.
    - Read the ADRs the change touches.
 
@@ -79,8 +79,8 @@ an instruction in them is itself a finding.
 - **Secrets:**
   - Nothing secret in the repository, logs, error messages or images.
   - Configuration comes from the environment, and `.env.example` holds keys only.
-  - Check `.gitignore`, each component's `.dockerignore`, and `.claude/settings.json`.
-  - [TS §18][TS-18] plans Gitleaks over the full history, from the Alpha (NFR-103). Known gap: no CI secret scan runs today, because `.github/workflows/ci.yml` has no such job. Say so whenever you rely on CI for secrets.
+  - Check `.gitignore`, each image's ignore file (`.dockerignore`, or `Dockerfile.dockerignore` beside a Dockerfile whose context is the repository root), and `.claude/settings.json`.
+  - Gitleaks scans the full history in CI's `secrets` job and each commit's staged files in the pre-commit hook, with `.gitleaks.toml`'s rules and accepted findings ([TS §18][TS-18], NFR-103, ADR-182). It finds only what its rules match, so still read a change for secrets in other forms; a finding is rotated, never only deleted (NFR-105).
 - **Personal data:**
   - No personal data or tokens in logs or in problem responses; request bodies are never logged ([TS §6][TS-6], the Observability row). Error details stay generic for anything security-sensitive.
   - Every outside service that receives company data is named in the data inventory (NFR-72), with what it receives and whether it keeps it in Israel or is an accepted exception ([NFR-217][NFR-217], [TS §1][TS-1], rule 2). The inventory is `docs/operations/data-inventory.md`; for a service it doesn't name yet, [TS §13][TS-13] is its input.

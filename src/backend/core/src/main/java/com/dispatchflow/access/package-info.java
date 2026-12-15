@@ -4,6 +4,8 @@
  * the packages below ({@code ApplicationRules} rule 15, ADR-140 decision 10).
  */
 @NullMarked
+@ApplicationModule(allowedDependencies = {"shared", "shared :: *", "audit :: api"})
 package com.dispatchflow.access;
 
 import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.ApplicationModule;

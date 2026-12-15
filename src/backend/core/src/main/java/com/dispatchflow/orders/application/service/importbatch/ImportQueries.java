@@ -6,6 +6,7 @@ import com.dispatchflow.orders.application.port.out.ImportTemplateView;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.application.NotFound;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ImportQueries {
 
     private final OrdersViews views;
@@ -30,8 +31,9 @@ public class ImportQueries {
     }
 
     /**
-     * A preview with every row and every error (FR-203, FR-204), its encoding (FR-313) and when it
-     * expires (FR-399).
+     * A preview with every row and every error, and how many rows the preview's check rejected
+     * (FR-203, FR-204), its encoding (FR-313) and when it expires (FR-399). Confirming checks every
+     * row again (ADR-172 decision 2).
      *
      * <p>To Be Implemented.
      *

@@ -5,6 +5,7 @@ import com.dispatchflow.orders.application.api.RecipientContacts;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.shared.OrderId;
 import java.util.List;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class RecipientContactsService implements RecipientContacts {
 
     private final OrdersViews views;

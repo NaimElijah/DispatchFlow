@@ -1,11 +1,18 @@
 package com.dispatchflow.web;
 
+import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.shared.adapter.in.web.HandlerOrder;
 import com.dispatchflow.shared.adapter.in.web.ProblemItem;
 import com.dispatchflow.shared.adapter.in.web.ProblemItem.Place;
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
+import com.dispatchflow.shared.application.Clock;
+import com.dispatchflow.web.security.Caller;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -17,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
@@ -24,6 +32,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.multipart.MultipartException;
@@ -42,19 +51,36 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *       refuses its parameters; never with no item, and with at most its first {@link
  *       Problems#MAX_ITEMS};
  *   <li>413 {@code BODY_TOO_LARGE} for a body, an upload or a form body over its limit;
+ *   <li>401 {@code ACCESS_TOKEN_REFUSED}, with exactly {@code WWW-Authenticate: Bearer}, for a 401 of
+ *       Spring's own, such as a {@code ResponseStatusException};
  *   <li>404 {@code NO_SUCH_OPERATION}, 405, 406 and 415, each with a code of its own;
  *   <li>503 {@code TRY_AGAIN_LATER} for a timed-out asynchronous request, and 500 {@code
- *       UNEXPECTED_ERROR} for Spring's own server errors;
+ *       UNEXPECTED_ERROR} for Spring's own server errors, a converter's failure to read or write a
+ *       type among them;
  *   <li>500 {@code UNEXPECTED_ERROR} for a status the contract doesn't list, such as the 410 of a
  *       {@code ResponseStatusException}: only a bug makes one.
  * </ul>
  *
  * <p>It runs before the kernel's handler ({@link HandlerOrder#CONTRACT}), so a converter's
  * exception that wraps a refusal still answers 400. A 400 or a 413 is logged at WARN with its codes
- * and where each failed (a cut pointer, a parameter or the whole request), the first {@link
- * Problems#MAX_ITEMS} of them and their count; a 503 at WARN; a
- * 404, 405, 406 or 415 at INFO; and a 500 at ERROR. A refusal's line never carries a value nor the
- * exception's message.
+ * and where each failed (a cut pointer, a parameter, the whole request, or for a key the client typed,
+ * the object holding it), the first {@link Problems#MAX_ITEMS} of them and their count; a 503 at
+ * WARN; a 401, 404, 405, 406 or 415 at INFO; and a 500 at ERROR. A refusal's line never carries a
+ * value, a key the client typed or the exception's message. The line for Spring's own 500, and the
+ * one for a status the contract doesn't list, carry the exception as a {@link ValueFreeException},
+ * each type and frame of its chain and no message, since Spring's messages quote what they failed
+ * on; Spring's own line for a response already committed is given that stand-in too (NFR-19,
+ * ADR-170).
+ *
+ * <p>A changing call it refuses before its handler runs leaves one refused audit record, with the
+ * answer's code and no records, written once every transaction of the call has ended (NFR-23,
+ * ADR-150 decision 4). That holds for a 4xx of the request's own dispatch whose caller the access
+ * interceptor kept, under {@code /api}, whose method may change something, and whose handler
+ * the call wrapper hadn't started: a 406 for an answer the handler already produced writes no
+ * second record. A failed write answers 500 at ERROR, with the failure, the refusal's code and its
+ * exception's type, never that exception, whose message can quote a refused value: an exception
+ * thrown here would leave only Spring's WARN line, and Spring would then answer the original
+ * exception itself.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.CONTRACT)
@@ -71,7 +97,26 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     private static final String WHOLE_BODY = "";
     // How the log line names an item that has neither a pointer nor a parameter.
     private static final String WHOLE_REQUEST = "the whole request";
-    private static final String PARAMETERS_REFUSED = "Tomcat refused the request's parameters";
+    // The items whose pointer ends in a key the client typed, which may be a name or a phone: the
+    // log line names the object holding the key instead (ADR-165, NFR-19).
+    private static final Set<String> CLIENTS_OWN_KEYS = Set.of(WebCodes.UNKNOWN_PROPERTY, WebCodes.DUPLICATE_PROPERTY);
+    private static final String KEY_WITHIN = "a key within ";
+    private static final String THE_BODY = "the body";
+    private static final char POINTER_STEP = '/';
+
+    private final AuditLog auditLog;
+    private final Clock clock;
+
+    /**
+     * Creates the handler.
+     *
+     * @param auditLog where a refused changing call's record is written
+     * @param clock the time each refused record carries
+     */
+    ContractErrorHandler(AuditLog auditLog, Clock clock) {
+        this.auditLog = auditLog;
+        this.clock = clock;
+    }
 
     /**
      * Answers a body over {@link BodySizeLimit#MAX_BODY_BYTES} that {@link BodySizeLimit} refused
@@ -92,9 +137,9 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
      * Tomcat's own 413 answers 413, and every other code answers 400 for the whole request. One
      * thrown outside Spring MVC, as by a servlet filter, reaches {@code TraceIdFilter} instead.
      *
-     * <p>Its message quotes the parameter's name and value, so Spring is given a stand-in of the
-     * same type with a message of its own: Spring's line for a response already committed quotes
-     * the exception it is given, and the refusal's own line names only the type.
+     * <p>Its message quotes the parameter's name and value. The refusal's line names only its type,
+     * and Spring's line for a response already committed is given a stand-in, as every exception
+     * here is ({@link #handleExceptionInternal}).
      */
     @ExceptionHandler(InvalidParameterException.class)
     @Nullable
@@ -102,9 +147,7 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         HttpStatus status = unreadable.getErrorCode() == HttpStatus.CONTENT_TOO_LARGE.value()
                 ? HttpStatus.CONTENT_TOO_LARGE
                 : HttpStatus.BAD_REQUEST;
-        InvalidParameterException valueFree =
-                new InvalidParameterException(PARAMETERS_REFUSED, unreadable.getErrorCode());
-        return handleExceptionInternal(valueFree, null, new HttpHeaders(), status, request);
+        return handleExceptionInternal(unreadable, null, new HttpHeaders(), status, request);
     }
 
     /** Answers a multipart body that can't be parsed; one over its limits answers 413 instead. */
@@ -115,33 +158,93 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
+     * Answers a converter's failure that is neither an unreadable body nor an unwritable answer,
+     * which Spring's own handler leaves out, such as Jackson's error for a type it refuses to write,
+     * with 500. Jackson's message names the answer's reference chain, a map's keys included, so it is
+     * logged as Spring's other server errors are (ADR-170). Spring binds the exception thrown to the
+     * parameter, so an exception of no other handler's whose cause is such a failure is answered the
+     * same way and logged by its own type.
+     */
+    @ExceptionHandler(HttpMessageConversionException.class)
+    @Nullable
+    ResponseEntity<Object> unconvertible(Exception thrown, WebRequest request) {
+        return handleExceptionInternal(thrown, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
+    }
+
+    /**
      * Replaces the body Spring chose with the contract's, and keeps Spring's headers and its check
      * for a response already committed. A body over its limit that a converter wrapped answers 413,
-     * whatever status Spring chose, and a status the contract doesn't list answers 500.
+     * whatever status Spring chose, and a status the contract doesn't list answers 500. A changing
+     * call refused before its handler starts first leaves its refused audit record, and answers 500
+     * when that write fails, as the class Javadoc says.
+     *
+     * <p>Spring is handed the exception's {@link ValueFreeException}: given a body, its base handler
+     * reads the exception only to write its line for a response already committed, which quotes it
+     * whole (ADR-170).
      */
     @Override
     protected @Nullable ResponseEntity<Object> handleExceptionInternal(
             Exception thrown, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         HttpStatusCode chosen = ContractBreaks.isBodyTooLarge(thrown) ? HttpStatus.CONTENT_TOO_LARGE : status;
         Optional<String> listed = WebCodes.forStatus(chosen.value());
+        ValueFreeException valueFree = ValueFreeException.of(thrown);
         if (listed.isEmpty()) {
             log.atError()
                     .addKeyValue(STATUS, chosen.value())
-                    .setCause(thrown)
+                    .addKeyValue(EXCEPTION, thrown.getClass().getSimpleName())
+                    .setCause(valueFree)
                     .log("Spring MVC chose a status the contract doesn't list");
             return super.handleExceptionInternal(
-                    thrown,
+                    valueFree,
                     Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR),
                     headers,
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     request);
         }
         String code = listed.get();
+        try {
+            recordTheRefusal(chosen, code, request);
+        } catch (RuntimeException failed) {
+            // The line names the refusal's type and code, never the exception itself: Spring's
+            // messages quote the values it refused, such as a field's rejected value (NFR-19).
+            log.atError()
+                    .addKeyValue(STATUS, chosen.value())
+                    .addKeyValue(CODE, code)
+                    .addKeyValue(EXCEPTION, thrown.getClass().getSimpleName())
+                    .setCause(failed)
+                    .log("The refused audit record of a call that breaks the contract couldn't be written");
+            return super.handleExceptionInternal(
+                    valueFree,
+                    Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR),
+                    new HttpHeaders(),
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    request);
+        }
         boolean invalid = chosen.value() == HttpStatus.BAD_REQUEST.value();
         List<ProblemItem> items = invalid ? itemsOf(thrown) : List.of();
         ProblemDetail problem = invalid ? Problems.invalidRequest(items) : Problems.of(chosen, code);
-        log(thrown, chosen, code, items);
-        return super.handleExceptionInternal(thrown, problem, withRetryAfter(headers, chosen), chosen, request);
+        log(thrown, valueFree, chosen, code, items);
+        return super.handleExceptionInternal(valueFree, problem, withHeadersOf(headers, chosen), chosen, request);
+    }
+
+    /**
+     * Writes the refused record of a changing call refused before its handler ran, as the class
+     * Javadoc says, and nothing for any other answer.
+     */
+    private void recordTheRefusal(HttpStatusCode status, String code, WebRequest request) {
+        if (!status.is4xxClientError() || !(request instanceof ServletWebRequest servlet)) {
+            return;
+        }
+        HttpServletRequest http = servlet.getRequest();
+        if (http.getDispatcherType() != DispatcherType.REQUEST
+                || !Caller.mayChange(http)
+                || CallWrapper.handlerStarted(http)) {
+            return;
+        }
+        Optional<Caller> caller = Caller.of(http);
+        if (caller.isPresent()) {
+            auditLog.refused(caller.get().call(), clock.now(), List.of(), code);
+        }
     }
 
     /** The failing items of a 400, never none: the whole request when the exception names none. */
@@ -169,22 +272,37 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         };
     }
 
-    private static HttpHeaders withRetryAfter(HttpHeaders headers, HttpStatusCode status) {
-        if (status.value() != HttpStatus.SERVICE_UNAVAILABLE.value()) {
+    /** Spring's headers, with {@code Retry-After} on a 503 and the bare challenge on a 401. */
+    private static HttpHeaders withHeadersOf(HttpHeaders headers, HttpStatusCode status) {
+        int value = status.value();
+        if (value != HttpStatus.SERVICE_UNAVAILABLE.value() && value != HttpStatus.UNAUTHORIZED.value()) {
             return headers;
         }
         HttpHeaders answered = new HttpHeaders();
         answered.addAll(headers);
-        answered.set(HttpHeaders.RETRY_AFTER, String.valueOf(Race.RETRY_AFTER_SECONDS));
+        if (value == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+            answered.set(HttpHeaders.RETRY_AFTER, String.valueOf(Race.RETRY_AFTER_SECONDS));
+        } else {
+            answered.set(HttpHeaders.WWW_AUTHENTICATE, Problems.BEARER_CHALLENGE);
+        }
         return answered;
     }
 
-    private static void log(Exception thrown, HttpStatusCode status, String code, List<ProblemItem> items) {
+    private static void log(
+            Exception thrown,
+            ValueFreeException valueFree,
+            HttpStatusCode status,
+            String code,
+            List<ProblemItem> items) {
         int value = status.value();
         if (value == HttpStatus.SERVICE_UNAVAILABLE.value()) {
             log.atWarn().addKeyValue(CODE, code).log("An asynchronous request timed out");
         } else if (status.is5xxServerError()) {
-            log.error("Spring MVC failed while serving a request", thrown);
+            log.atError()
+                    .addKeyValue(STATUS, value)
+                    .addKeyValue(EXCEPTION, thrown.getClass().getSimpleName())
+                    .setCause(valueFree)
+                    .log("Spring MVC failed while serving a request");
         } else if (value == HttpStatus.BAD_REQUEST.value() || value == HttpStatus.CONTENT_TOO_LARGE.value()) {
             log.atWarn()
                     .addKeyValue(STATUS, value)
@@ -208,7 +326,7 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
 
     /**
      * An item's code and where it failed, its cut pointer, its parameter or the whole request:
-     * never a value.
+     * never a value, and never a key the client typed.
      */
     private static String describe(ProblemItem item) {
         ProblemItem.Parameter parameter = item.parameter();
@@ -216,11 +334,23 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         String place;
         if (parameter != null) {
             place = parameter.name() + " in " + parameter.in().wireName();
+        } else if (pointer != null && CLIENTS_OWN_KEYS.contains(item.code())) {
+            place = keyWithin(pointer);
         } else if (pointer != null) {
             place = pointer;
         } else {
             place = WHOLE_REQUEST;
         }
         return item.code() + " at " + place;
+    }
+
+    /**
+     * Where a key the client chose sits, without the key. The answer's pointer ends in the key, or,
+     * when it was cut, in an ancestor of it; either way the key lies within what is left once the
+     * last token goes.
+     */
+    private static String keyWithin(String pointer) {
+        String object = pointer.substring(0, Math.max(pointer.lastIndexOf(POINTER_STEP), 0));
+        return KEY_WITHIN + (object.isEmpty() ? THE_BODY : object);
     }
 }

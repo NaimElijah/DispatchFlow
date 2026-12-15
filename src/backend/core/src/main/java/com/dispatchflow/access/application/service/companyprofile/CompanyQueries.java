@@ -4,6 +4,7 @@ import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.port.out.AccessViews;
 import com.dispatchflow.access.application.port.out.CompanyView;
 import java.util.Optional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class CompanyQueries {
 
     private final AccessViews views;

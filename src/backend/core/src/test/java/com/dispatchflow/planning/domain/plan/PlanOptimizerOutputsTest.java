@@ -69,7 +69,7 @@ import org.junit.jupiter.api.Test;
  */
 class PlanOptimizerOutputsTest {
 
-    private static final DriverStanding D3_STANDS = new DriverStanding(D3, true, true);
+    private static final NewDriver D3_NEW_DRIVER = new NewDriver(D3, true, true);
     private static final List<ExcludedVehicle> V3_HAS_NO_DEPOT =
             List.of(new ExcludedVehicle(V3, ExclusionCause.DEPOT_WITHOUT_LOCATION));
 
@@ -136,7 +136,7 @@ class PlanOptimizerOutputsTest {
                 .returningAt(88_200)
                 .build();
 
-        plan.handOver(v1, D3_STANDS, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
+        plan.handOver(v1, D3_NEW_DRIVER, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
 
         assertThat(routeOf(plan, V1).confirmedReturn()).contains(at(88_200));
     }

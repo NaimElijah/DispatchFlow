@@ -3,12 +3,13 @@ package com.dispatchflow.fleet.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.fleet.application.port.out.DayRosterRepository;
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.RosterDefault;
 import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.Standing;
 import com.dispatchflow.fleet.domain.roster.Availability;
 import com.dispatchflow.fleet.domain.roster.DayRoster;
 import com.dispatchflow.fleet.domain.roster.RosterDescription;
@@ -73,6 +74,10 @@ class DayRosterPersistenceIT {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    @DatabaseOwner
+    private JdbcClient owner;
+
     // --- round trips
 
     /** The states the round trip covers, reached through commands. */
@@ -100,22 +105,22 @@ class DayRosterPersistenceIT {
                 case EMPTY -> {}
                 case A_DRIVER_IN_EACH_STATE -> {
                     roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE);
-                    roster.changeShift(OMER, EARLY, Standing.ACTIVE);
-                    roster.changeShift(NOA, DAY, Standing.ACTIVE);
+                    roster.changeShift(OMER, EARLY, ActiveState.ACTIVE);
+                    roster.changeShift(NOA, DAY, ActiveState.ACTIVE);
                     roster.markDriverUnavailable(NOA);
                 }
                 case NO_VEHICLE_AND_A_VEHICLE -> {
-                    roster.changeShift(DANA, DAY, Standing.ACTIVE);
+                    roster.changeShift(DANA, DAY, ActiveState.ACTIVE);
                     roster.unassign(DANA);
                     roster.fill(List.of(working(OMER, V2)), ALL_ACTIVE);
                 }
                 case UNAVAILABLE_VEHICLES -> {
                     roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE);
-                    roster.markVehicleUnavailable(V3, Standing.ACTIVE);
-                    roster.markVehicleUnavailable(V1, Standing.ACTIVE);
+                    roster.markVehicleUnavailable(V3, ActiveState.ACTIVE);
+                    roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
                 }
                 case ON_THE_DAY_THE_CLOCKS_GO_FORWARD -> roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE);
-                case ON_THE_DAY_THE_CLOCKS_GO_BACK -> roster.changeShift(DANA, DAY, Standing.ACTIVE);
+                case ON_THE_DAY_THE_CLOCKS_GO_BACK -> roster.changeShift(DANA, DAY, ActiveState.ACTIVE);
             }
             repository.add(roster);
             return roster;
@@ -142,10 +147,10 @@ class DayRosterPersistenceIT {
         int n = 8;
         transactions.inTransaction(() -> {
             DayRoster first = DayRoster.open(rosterId(n), dayOf(n));
-            first.changeShift(DANA, DAY, Standing.ACTIVE);
+            first.changeShift(DANA, DAY, ActiveState.ACTIVE);
             repository.add(first);
             DayRoster next = DayRoster.open(rosterId(100 + n), dayAfter(dayOf(n)));
-            next.changeShift(OMER, EARLY, Standing.ACTIVE);
+            next.changeShift(OMER, EARLY, ActiveState.ACTIVE);
             repository.add(next);
         });
 
@@ -165,13 +170,13 @@ class DayRosterPersistenceIT {
 
         transactions.inTransaction(() -> {
             DayRoster roster = repository.get(dayOf(n)).orElseThrow();
-            roster.changeShift(DANA, DAY, Standing.ACTIVE);
+            roster.changeShift(DANA, DAY, ActiveState.ACTIVE);
             repository.save(roster);
         });
         long withDana = storedVersion(n);
         transactions.inTransaction(() -> {
             DayRoster roster = repository.get(dayOf(n)).orElseThrow();
-            roster.markVehicleUnavailable(V2, Standing.ACTIVE);
+            roster.markVehicleUnavailable(V2, ActiveState.ACTIVE);
             repository.save(roster);
         });
 
@@ -185,12 +190,12 @@ class DayRosterPersistenceIT {
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(rosterId(n), date);
             roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE);
-            roster.changeShift(OMER, EARLY, Standing.ACTIVE);
+            roster.changeShift(OMER, EARLY, ActiveState.ACTIVE);
             roster.unassign(OMER);
-            roster.changeShift(NOA, DAY, Standing.ACTIVE);
-            roster.markVehicleUnavailable(V1, Standing.ACTIVE);
-            roster.markVehicleUnavailable(V2, Standing.ACTIVE);
-            roster.markVehicleUnavailable(V3, Standing.ACTIVE);
+            roster.changeShift(NOA, DAY, ActiveState.ACTIVE);
+            roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
+            roster.markVehicleUnavailable(V2, ActiveState.ACTIVE);
+            roster.markVehicleUnavailable(V3, ActiveState.ACTIVE);
             repository.add(roster);
         });
 
@@ -222,10 +227,10 @@ class DayRosterPersistenceIT {
                     DayRoster mine = repository.get(dayOf(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
                         DayRoster theirs = repository.get(dayOf(n)).orElseThrow();
-                        theirs.changeShift(DANA, DAY, Standing.ACTIVE);
+                        theirs.changeShift(DANA, DAY, ActiveState.ACTIVE);
                         repository.save(theirs);
                     });
-                    mine.markVehicleUnavailable(V1, Standing.ACTIVE);
+                    mine.markVehicleUnavailable(V1, ActiveState.ACTIVE);
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
@@ -247,10 +252,10 @@ class DayRosterPersistenceIT {
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     DayRoster mine = DayRoster.open(rosterId(n), dayOf(n));
-                    mine.changeShift(DANA, DAY, Standing.ACTIVE);
+                    mine.changeShift(DANA, DAY, ActiveState.ACTIVE);
                     transactions.inANewTransaction(() -> {
                         DayRoster theirs = DayRoster.open(rosterId(100 + n), dayOf(n));
-                        theirs.changeShift(OMER, EARLY, Standing.ACTIVE);
+                        theirs.changeShift(OMER, EARLY, ActiveState.ACTIVE);
                         repository.add(theirs);
                     });
                     repository.add(mine);
@@ -299,7 +304,7 @@ class DayRosterPersistenceIT {
             String detail, int n, Damage damage, String subject) {
         transactions.inTransaction(() -> repository.add(twoDriversAndTwoUnavailableVehicles(n, dayOf(n))));
 
-        damage.apply(new Rows(jdbc, n));
+        damage.apply(new Rows(owner, n));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(dayOf(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
@@ -313,7 +318,7 @@ class DayRosterPersistenceIT {
         int n = 1_005;
         transactions.inTransaction(() -> repository.add(twoDriversAndTwoUnavailableVehicles(n, NEXT_SPRING_FORWARD)));
 
-        new Rows(jdbc, n).updateEntry(0, "starts_at = '02:30'");
+        new Rows(owner, n).updateEntry(0, "starts_at = '02:30'");
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(NEXT_SPRING_FORWARD)))
                 .isInstanceOfSatisfying(
@@ -342,7 +347,7 @@ class DayRosterPersistenceIT {
     void GivenAStoredRoster_WhenARowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, int n, Damage damage) {
         transactions.inTransaction(() -> repository.add(twoDriversAndTwoUnavailableVehicles(n, dayOf(n))));
-        Rows rows = new Rows(jdbc, n);
+        Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(transactions.inTransaction(() -> repository.get(dayOf(n)))).isPresent();
@@ -398,13 +403,13 @@ class DayRosterPersistenceIT {
     private static DayRoster twoDriversAndTwoUnavailableVehicles(int n, DeliveryDate date) {
         DayRoster roster = DayRoster.open(rosterId(n), date);
         roster.fill(List.of(working(DANA, V1), working(OMER, V2)), ALL_ACTIVE);
-        roster.markVehicleUnavailable(V1, Standing.ACTIVE);
-        roster.markVehicleUnavailable(V2, Standing.ACTIVE);
+        roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
+        roster.markVehicleUnavailable(V2, ActiveState.ACTIVE);
         return roster;
     }
 
     private static RosterDefault working(AccountId driver, VehicleId vehicle) {
-        return RosterDefault.working(driver, DAY, vehicle, Standing.ACTIVE);
+        return RosterDefault.working(driver, DAY, vehicle, ActiveState.ACTIVE);
     }
 
     // --- keys, dates and stored values

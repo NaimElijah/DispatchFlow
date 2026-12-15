@@ -897,7 +897,7 @@ public class Plan extends AggregateRoot {
      * unavailable one, the route is not yet checked (FR-395, ADR-058).
      *
      * @param route the route
-     * @param standing the new driver's standing
+     * @param newDriver the new driver, and whether they are an active driver and available
      * @param evaluation the validator's judgement of the plan after the hand-over, if it could be read
      * @param breakConfirmed whether the dispatcher confirmed a broken shift
      * @param by who hands it over
@@ -909,7 +909,7 @@ public class Plan extends AggregateRoot {
      */
     public void handOver(
             RouteId route,
-            DriverStanding standing,
+            NewDriver newDriver,
             Optional<Evaluation> evaluation,
             boolean breakConfirmed,
             AccountId by,
@@ -918,13 +918,13 @@ public class Plan extends AggregateRoot {
         requirePublished();
         requireNotPast(today);
         Route handed = route(route);
-        AccountId driver = standing.driver();
+        AccountId driver = newDriver.driver();
         PlanLayout after = handingOver(route, driver);
         evaluation.ifPresent(this::requireCurrent);
-        if (!standing.activeDriver()) {
+        if (!newDriver.activeDriver()) {
             throw new RuleViolation(new NotAnActiveDriver(driver));
         }
-        if (!standing.available()) {
+        if (!newDriver.available()) {
             throw new RuleViolation(new DriverNotAvailable(driver));
         }
         List<Violation> nextViolations = violations();
@@ -2634,9 +2634,9 @@ public class Plan extends AggregateRoot {
             if (proposal.withdraws(route.vehicle())) {
                 continue;
             }
-            boolean meets = changes.standing().stream()
-                    .anyMatch(standing -> standing.vehicle().equals(route.vehicle()) && standing.meetsBr20());
-            if (!meets) {
+            boolean stillAsSolved = changes.vehiclesAsSolved().stream()
+                    .anyMatch(asSolved -> asSolved.vehicle().equals(route.vehicle()) && asSolved.stillAsSolved());
+            if (!stillAsSolved) {
                 unavailable.add(route.vehicle());
             }
         }

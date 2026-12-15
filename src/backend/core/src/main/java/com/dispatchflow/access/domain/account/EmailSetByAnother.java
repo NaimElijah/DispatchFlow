@@ -14,15 +14,15 @@ import java.util.Objects;
  * are present, so Hibernate builds it through its canonical constructor, and the migration's {@code
  * CHECK} keeps its two columns both present or both absent.
  *
- * @param by the account that asked for the change, never the account whose address it set
- * @param at when the address took effect
+ * @param emailSetBy the account that asked for the change, never the account whose address it set
+ * @param emailSetAt when the address took effect
  */
 @Embeddable
-public record EmailSetByAnother(AccountId by, Instant at) {
+public record EmailSetByAnother(AccountId emailSetBy, Instant emailSetAt) {
 
     /** Checks both parts are present. */
     public EmailSetByAnother {
-        Objects.requireNonNull(by, "by");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(emailSetBy, "emailSetBy");
+        Objects.requireNonNull(emailSetAt, "emailSetAt");
     }
 }

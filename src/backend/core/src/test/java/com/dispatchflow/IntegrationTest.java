@@ -7,6 +7,8 @@ import java.lang.annotation.Target;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.modulith.test.EnableScenarios;
+import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Marks an integration test: the whole application against a real PostgreSQL container, driven
@@ -14,12 +16,41 @@ import org.springframework.context.annotation.Import;
  * cached Spring context and one container instead of starting their own, but for one that needs a
  * real Tomcat, which takes {@link TomcatIntegrationTest} and its context.
  *
- * <p>It turns the scheduled jobs off, so none runs against the shared database mid-test. #165 or
- * #170, whichever adds the {@code test} profile first, moves this property into it.
+ * <p>The core connects as {@code app}, so every adapter call runs on the grants the migrations give
+ * it, and Flyway runs as the owner ({@link TestcontainersConfiguration}, ADR-145). A test that must
+ * write a row the core can't takes the {@link DatabaseOwner} {@code JdbcClient}.
+ *
+ * <p>It activates the {@code test} profile alone, whose {@code application-test.properties} turns
+ * Flyway on, turns the scheduled jobs off, so none runs against the shared database mid-test, and
+ * lets the stand-in session act as the seeded Dispatcher (ADR-140 decision 4, ADR-146 decision 4).
+ * So every call under {@code /api/v1} is signed in as that Dispatcher, which {@link
+ * #STAND_IN_DISPATCHER} pins against an exported variable. A test that needs another
+ * role calls its use case with {@link TestActors}. Should several {@code *IT}s need the stand-in to
+ * act as another entry, they share one meta-annotation that sets {@code
+ * dispatchflow.stand-in.account}, never a {@code @TestPropertySource} each, which would start a
+ * context and a container per class.
+ *
+ * <p>A test method may take Spring Modulith's {@code Scenario}, through which an event test
+ * publishes or stimulates and waits for its outcome, never sleeping (ADR-166). {@code
+ * EnableScenarios} only adds a parameter resolver, so the context stays the shared one. The
+ * scenario's {@code publish} and its {@code stimulate} taking a {@code Runnable} or a {@code Supplier}
+ * run in a new transaction of the context's one {@code TransactionTemplate}, which Spring Boot makes
+ * because the owner's pool has no transaction manager of its own; {@code stimulate((tx, events) ->
+ * ...)} runs outside one, as a scheduled job or an incoming call does.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = SchedulingConfiguration.SCHEDULING_ENABLED + "=false")
+@SpringBootTest(properties = IntegrationTest.STAND_IN_DISPATCHER)
 @AutoConfigureMockMvc
+@ActiveProfiles(StandInProfiles.TEST)
 @Import(TestcontainersConfiguration.class)
-public @interface IntegrationTest {}
+@EnableScenarios
+public @interface IntegrationTest {
+
+    /**
+     * The stand-in's entry, set where it outranks the environment, so a {@code
+     * DISPATCHFLOW_STANDIN_ACCOUNT} a developer exported for {@code just core-run} never makes the
+     * suite run as another role. A meta-annotation for another entry sets its own.
+     */
+    String STAND_IN_DISPATCHER = "dispatchflow.stand-in.account=dispatcher";
+}

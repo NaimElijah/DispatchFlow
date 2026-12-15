@@ -15,6 +15,7 @@ import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.application.NotFound;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>To Be Implemented.
  */
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class RouteQueriesChange {
 
     private final PlanningViews views;
@@ -61,7 +62,6 @@ public class RouteQueriesChange {
      * @return the route, its index for its colour and label (FR-148), and its points in driving order
      * @throws NotFound when no plan holds the route, or the actor may not see it
      */
-    @Transactional(readOnly = true)
     public Waypoints waypoints(Actor actor, RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }

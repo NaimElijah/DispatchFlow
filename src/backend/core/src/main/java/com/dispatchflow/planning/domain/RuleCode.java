@@ -9,8 +9,9 @@ import java.util.regex.Pattern;
  * The rule a violation breaks, as the optimizer names it: a requirement row's ID such as {@code
  * BR-03} or {@code FR-91} (BR-16, BR-57). It is opaque, because the rules exist once, in the Python
  * validator (BR-42): Planning compares codes and shows them. It knows the two a hand-over reads,
- * {@link #SHIFTS} and {@link #BREAK_RESERVE} (FR-304), and the one it reports itself, {@link #LOCKS}
- * (FR-238).
+ * {@link #SHIFTS} and {@link #BREAK_RESERVE} (FR-304), and the three it reports itself: {@link
+ * #LOCKS} (FR-238), and {@link #ORDER_ONCE} and {@link #ONE_ROUTE_EACH} for a result no plan could
+ * hold (ADR-112).
  *
  * @param value the row ID
  */
@@ -33,6 +34,18 @@ public record RuleCode(String value) {
      * ADR-105, ADR-112).
      */
     public static final RuleCode LOCKS = new RuleCode("FR-147");
+
+    /**
+     * BR-07, an order served once: the rule a daily job's worker reports when a validated result
+     * serves an order twice, which no plan can hold (ADR-112).
+     */
+    public static final RuleCode ORDER_ONCE = new RuleCode("BR-07");
+
+    /**
+     * BR-39, one route per vehicle and per driver: the rule a daily job's worker reports when a
+     * validated result gives a vehicle or a driver two routes (ADR-112).
+     */
+    public static final RuleCode ONE_ROUTE_EACH = new RuleCode("BR-39");
 
     /**
      * Checks the code.

@@ -64,7 +64,7 @@ import com.dispatchflow.planning.domain.PlanningError.VehicleUnavailable;
 import com.dispatchflow.planning.domain.RevisionNo;
 import com.dispatchflow.planning.domain.SolveLimit;
 import com.dispatchflow.planning.domain.basis.ChangesSinceBasis;
-import com.dispatchflow.planning.domain.basis.VehicleStanding;
+import com.dispatchflow.planning.domain.basis.VehicleAsSolved;
 import com.dispatchflow.planning.domain.drop.DropReason;
 import com.dispatchflow.planning.domain.drop.DroppedOrder;
 import com.dispatchflow.planning.domain.reconciliation.LateFact;
@@ -100,7 +100,7 @@ import org.junit.jupiter.api.Test;
 
 class PlanPublishedTest {
 
-    private static final DriverStanding D3_STANDS = new DriverStanding(D3, true, true);
+    private static final NewDriver D3_NEW_DRIVER = new NewDriver(D3, true, true);
 
     // ---- accept ---------------------------------------------------------------------------------
 
@@ -210,7 +210,7 @@ class PlanPublishedTest {
     @Test
     void GivenARevisionSinceTheBasis_WhenAccepted_ThenProposalOutdated() {
         Plan published = aPlan().published();
-        published.handOver(routeId(published, V1), D3_STANDS, Optional.empty(), false, DISPATCHER, TODAY, LATER);
+        published.handOver(routeId(published, V1), D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER);
         Plan plan = asSaved(published);
 
         assertPlanRefused(
@@ -230,7 +230,7 @@ class PlanPublishedTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                noChanges(V1, V2).standing());
+                noChanges(V1, V2).vehiclesAsSolved());
 
         assertPlanRefused(
                 plan,
@@ -248,7 +248,7 @@ class PlanPublishedTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                noChanges(V1, V2).standing());
+                noChanges(V1, V2).vehiclesAsSolved());
 
         plan.accept(standardProposal(), reported, freshIds(700), DISPATCHER, TODAY, LATER);
 
@@ -265,7 +265,7 @@ class PlanPublishedTest {
                 List.of(O3),
                 List.of(V2, V3),
                 List.of(D1),
-                noChanges(V1, V2).standing());
+                noChanges(V1, V2).vehiclesAsSolved());
 
         assertPlanRefused(
                 plan,
@@ -283,7 +283,7 @@ class PlanPublishedTest {
     void GivenVehiclesThatNoLongerMeetBr20_WhenAccepted_ThenVehicleUnavailable() {
         Plan plan = aPlan().published();
         ChangesSinceBasis changes = new ChangesSinceBasis(
-                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(new VehicleStanding(V1, false)));
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(new VehicleAsSolved(V1, false)));
 
         assertPlanRefused(
                 plan,
@@ -316,7 +316,7 @@ class PlanPublishedTest {
         Plan plan = aPlan().published();
         RouteId v1 = routeId(plan, V1);
 
-        plan.handOver(v1, D3_STANDS, Optional.empty(), false, DISPATCHER, TODAY, LATER);
+        plan.handOver(v1, D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER);
 
         assertThat(routeOf(plan, V1).driver()).isEqualTo(D3);
         assertThat(routeOf(plan, V1).check()).isEqualTo(CheckState.NOT_YET_CHECKED);
@@ -352,7 +352,7 @@ class PlanPublishedTest {
 
         plan.handOver(
                 v1,
-                D3_STANDS,
+                D3_NEW_DRIVER,
                 Optional.of(evaluationOf(plan).handingOver(v1, D3).build()),
                 false,
                 DISPATCHER,
@@ -368,7 +368,8 @@ class PlanPublishedTest {
         Plan plan = aPlan().published();
         RouteId v1 = routeId(plan, V1);
 
-        plan.handOver(v1, D3_STANDS, Optional.of(evaluationOf(plan).unavailable()), false, DISPATCHER, TODAY, LATER);
+        plan.handOver(
+                v1, D3_NEW_DRIVER, Optional.of(evaluationOf(plan).unavailable()), false, DISPATCHER, TODAY, LATER);
 
         assertThat(routeOf(plan, V1).check()).isEqualTo(CheckState.NOT_YET_CHECKED);
     }
@@ -384,7 +385,7 @@ class PlanPublishedTest {
 
         assertPlanRefused(
                 plan,
-                () -> plan.handOver(v1, D3_STANDS, Optional.of(breaks), false, DISPATCHER, TODAY, LATER),
+                () -> plan.handOver(v1, D3_NEW_DRIVER, Optional.of(breaks), false, DISPATCHER, TODAY, LATER),
                 new BreakNotConfirmed(v1, D3));
     }
 
@@ -397,7 +398,7 @@ class PlanPublishedTest {
                 .withViolation(violation("BR-105", v1))
                 .build();
 
-        plan.handOver(v1, D3_STANDS, Optional.of(reserve), false, DISPATCHER, TODAY, LATER);
+        plan.handOver(v1, D3_NEW_DRIVER, Optional.of(reserve), false, DISPATCHER, TODAY, LATER);
 
         assertThat(routeOf(plan, V1).driver()).isEqualTo(D3);
         assertThat(plan.violations()).containsExactly(violation("BR-105", v1));
@@ -417,7 +418,7 @@ class PlanPublishedTest {
                 .returningAt(70_000)
                 .build();
 
-        plan.handOver(v1, D3_STANDS, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
+        plan.handOver(v1, D3_NEW_DRIVER, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
 
         assertThat(plan.violations()).containsExactly(violation("BR-105", v2), violation("BR-03", v1));
     }
@@ -432,7 +433,7 @@ class PlanPublishedTest {
                 .returningAt(70_000)
                 .build();
 
-        plan.handOver(v1, D3_STANDS, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
+        plan.handOver(v1, D3_NEW_DRIVER, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
 
         assertThat(routeOf(plan, V1).confirmedReturn()).contains(PlanningFixtures.at(70_000));
         assertThat(plan.violations()).isEmpty();
@@ -446,7 +447,7 @@ class PlanPublishedTest {
                 plan,
                 () -> plan.handOver(
                         routeId(plan, V1),
-                        new DriverStanding(D3, false, true),
+                        new NewDriver(D3, false, true),
                         Optional.empty(),
                         false,
                         DISPATCHER,
@@ -463,7 +464,7 @@ class PlanPublishedTest {
                 plan,
                 () -> plan.handOver(
                         routeId(plan, V1),
-                        new DriverStanding(D3, true, false),
+                        new NewDriver(D3, true, false),
                         Optional.empty(),
                         false,
                         DISPATCHER,
@@ -481,7 +482,7 @@ class PlanPublishedTest {
                 plan,
                 () -> plan.handOver(
                         routeId(plan, V1),
-                        new DriverStanding(D2, true, true),
+                        new NewDriver(D2, true, true),
                         Optional.empty(),
                         false,
                         DISPATCHER,
@@ -512,7 +513,7 @@ class PlanPublishedTest {
 
         assertPlanRefused(
                 plan,
-                () -> plan.handOver(withdrawn, D3_STANDS, Optional.empty(), false, DISPATCHER, TODAY, LATER),
+                () -> plan.handOver(withdrawn, D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER),
                 new RouteWithdrawn(withdrawn));
     }
 
@@ -523,7 +524,7 @@ class PlanPublishedTest {
 
         assertPlanRefused(
                 plan,
-                () -> plan.handOver(unknown, D3_STANDS, Optional.empty(), false, DISPATCHER, TODAY, LATER),
+                () -> plan.handOver(unknown, D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER),
                 new RouteNotInPlan(unknown));
     }
 
@@ -534,7 +535,8 @@ class PlanPublishedTest {
 
         assertPlanRefused(
                 plan,
-                () -> plan.handOver(routeId(plan, V1), D3_STANDS, Optional.of(old), false, DISPATCHER, TODAY, LATER),
+                () -> plan.handOver(
+                        routeId(plan, V1), D3_NEW_DRIVER, Optional.of(old), false, DISPATCHER, TODAY, LATER),
                 new StaleEvaluation(Version.of(0), plan.version()));
     }
 
@@ -746,7 +748,7 @@ class PlanPublishedTest {
     @Test
     void GivenAnUncheckedRoute_WhenTheRecheckJobRecordsItsCheck_ThenItIsCheckedWithNoRevision() {
         Plan handed = aPlan().published();
-        handed.handOver(routeId(handed, V1), D3_STANDS, Optional.empty(), false, DISPATCHER, TODAY, LATER);
+        handed.handOver(routeId(handed, V1), D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER);
         Plan plan = asSaved(handed);
         RouteId v1 = routeId(plan, V1);
         Violation shift = violation("BR-06", v1);

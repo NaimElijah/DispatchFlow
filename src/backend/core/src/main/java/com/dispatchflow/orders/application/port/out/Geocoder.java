@@ -5,10 +5,11 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * The outside geocoding service, which turns an address into coordinates (FR-12, TS §6.4). GovMap
- * serves it, with Nominatim only if GovMap's terms fail (ADR-085). The adapter keeps the cache
- * that stops one address being looked up again, within the provider's terms (FR-13, NFR-17), and
- * records each entry's last use, so an entry unused for a year can be deleted (NFR-259, ADR-075).
+ * The outside geocoding service, which turns an address into coordinates (FR-12, TS §6.4). Esri's
+ * ArcGIS geocoding service serves it in stored mode, with self-hosted Nominatim as the fallback
+ * from the pilot (ADR-085, ADR-173). The adapter keeps the cache that stops one address being
+ * looked up again, within the provider's terms (FR-13, NFR-17), and records each entry's last
+ * use, so an entry unused for a year can be deleted (NFR-259, ADR-075).
  *
  * <p>A use case calls it before its transaction opens (DL §6.3), so no transaction waits on HTTP.
  * It answers the point and the match's quality only; the distance to the nearest road is {@code

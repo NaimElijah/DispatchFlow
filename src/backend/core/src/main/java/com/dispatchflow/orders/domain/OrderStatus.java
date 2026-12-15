@@ -71,14 +71,14 @@ public enum OrderStatus {
         }
         return switch (placement) {
             case Placement.Planned planned ->
-                counts(planned.attempt(), planned.standing(), current) ? PLANNED : UNPLANNED;
+                counts(planned.attempt(), planned.planStatus(), current) ? PLANNED : UNPLANNED;
             case Placement.Dropped dropped ->
-                counts(dropped.attempt(), dropped.standing(), current) ? DROPPED : UNPLANNED;
+                counts(dropped.attempt(), dropped.planStatus(), current) ? DROPPED : UNPLANNED;
             case Placement.NotPlaced notPlaced -> UNPLANNED;
         };
     }
 
-    private static boolean counts(Attempt placed, Placement.PlanStanding standing, Attempt current) {
-        return placed.equals(current) && standing == Placement.PlanStanding.IN_FORCE;
+    private static boolean counts(Attempt placed, Placement.PlanStatus planStatus, Attempt current) {
+        return placed.equals(current) && planStatus == Placement.PlanStatus.IN_FORCE;
     }
 }

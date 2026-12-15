@@ -13,6 +13,7 @@ import java.util.List;
  * @param hash the uploaded file's hash
  * @param encoding how the file was decoded
  * @param rows its rows with their errors; empty once confirmed, discarded or expired
+ * @param rejectedRows each rejected row's number and reasons; empty unless confirmed
  * @param previewedAt when the preview was made
  * @param state previewed, confirmed, discarded or expired
  */
@@ -21,6 +22,7 @@ public record ImportBatchDescription(
         FileHash hash,
         FileEncoding encoding,
         List<PreviewRow> rows,
+        List<RejectedRow> rejectedRows,
         Instant previewedAt,
         ImportBatch.State state) {
 
@@ -32,6 +34,12 @@ public record ImportBatchDescription(
      */
     public static ImportBatchDescription of(ImportBatch batch) {
         return new ImportBatchDescription(
-                batch.id(), batch.hash(), batch.encoding(), batch.rows(), batch.previewedAt(), batch.state());
+                batch.id(),
+                batch.hash(),
+                batch.encoding(),
+                batch.rows(),
+                batch.rejectedRows(),
+                batch.previewedAt(),
+                batch.state());
     }
 }

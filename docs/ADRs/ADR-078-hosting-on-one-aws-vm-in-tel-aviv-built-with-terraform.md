@@ -1,6 +1,6 @@
 # ADR-078: DispatchFlow runs on one AWS VM in Tel Aviv, built with Terraform and capped at ₪550 a month
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-173
 - **Date:** 2026-11-14
 
 ## Context

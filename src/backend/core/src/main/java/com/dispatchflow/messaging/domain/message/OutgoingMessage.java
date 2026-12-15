@@ -4,8 +4,10 @@ import com.dispatchflow.messaging.domain.MessageText;
 import com.dispatchflow.messaging.domain.OutgoingMessageId;
 import com.dispatchflow.messaging.domain.QuarterHour;
 import com.dispatchflow.messaging.domain.message.MessageState.DropCause;
+import com.dispatchflow.shared.PersonalColumn;
 import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.PhoneNumber;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -50,9 +52,12 @@ public class OutgoingMessage implements PersonalData {
 
     private int sequence;
 
+    @PersonalColumn
     private PhoneNumber phone;
 
-    private MessageText text;
+    @Column(name = "text")
+    @PersonalColumn
+    private MessageText messageText;
 
     private @Nullable QuarterHour arrivalSent;
 
@@ -101,7 +106,7 @@ public class OutgoingMessage implements PersonalData {
         this.type = Objects.requireNonNull(type, "type");
         this.sequence = sequence;
         this.phone = Objects.requireNonNull(phone, "phone");
-        this.text = Objects.requireNonNull(text, "text");
+        this.messageText = Objects.requireNonNull(text, "text");
         this.arrivalSent = Objects.requireNonNull(arrivalSent, "arrivalSent").orElse(null);
         this.asksForRating = asksForRating;
         this.triggeredAt = Objects.requireNonNull(triggeredAt, "triggeredAt");
@@ -150,7 +155,7 @@ public class OutgoingMessage implements PersonalData {
      * @return the text
      */
     public MessageText text() {
-        return text;
+        return messageText;
     }
 
     /**
