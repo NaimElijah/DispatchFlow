@@ -3,6 +3,7 @@ import { Title } from '@mantine/core'
 import { getRouteApi } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { BaseMap } from '../../components/map/BaseMap.tsx'
 import { usePageTitle } from '../../components/usePageTitle.ts'
 import type { PlanDate } from './planDate.ts'
 import classes from './PlanPage.module.css'
@@ -20,8 +21,8 @@ function PlanDateText({ date, children }: { date: PlanDate; children?: ReactNode
 }
 
 /**
- * One delivery date's plan. Its heading names the date; below it, an area that fills the rest of
- * the screen holds the map (#174) and, later, the planning screen (#225).
+ * One delivery date's plan. Its heading names the date; below it, the map fills the rest of the
+ * screen, and later shares it with the planning screen (#225).
  */
 export function PlanPage() {
   const { date } = planRouteApi.useParams()
@@ -39,7 +40,9 @@ export function PlanPage() {
           components={{ date: <PlanDateText date={date} /> }}
         />
       </Title>
-      <div className={classes.mapArea} />
+      <div className={classes.mapArea}>
+        <BaseMap />
+      </div>
     </div>
   )
 }

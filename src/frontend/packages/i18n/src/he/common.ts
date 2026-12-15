@@ -29,4 +29,14 @@ export const common: Strings<typeof english> = {
     nextDecade: 'העשור הבא',
     previousDecade: 'העשור הקודם',
   },
+  map: {
+    name: 'מפה',
+    zoomIn: 'התקרבות',
+    zoomOut: 'התרחקות',
+    resetNorth: 'גרירה מסובבת את המפה, לחיצה מחזירה את הצפון למעלה',
+    toggleAttribution: 'הצגה או הסתרה של קרדיט המפה',
+    marker: 'סמן במפה',
+    closePopup: 'סגירת החלון הקופץ',
+    poweredByEsri: 'Powered by Esri',
+  },
 }

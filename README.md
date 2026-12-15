@@ -213,7 +213,7 @@ adapters depend on the domain.
 The core calls no other component yet, and no screen calls the core. Today the optimizer answers
 its liveness probe, and holds an OR-Tools solver for daily capacity that nothing calls yet; the core its health probe and the client API's first three operations, `openPlan`,
 `requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so), with a client of the core generated from the contract that no page
+once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
 calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the audit log, Planning's two
 use cases and placing a customer's location are built.
@@ -410,7 +410,7 @@ src/
   backend/optimizer/   optimization service (FastAPI)
   frontend/web/        web app (React + Vite)
   frontend/mobile/     phone app (Expo)
-  frontend/packages/   shared TypeScript packages: eslint-config, tsconfig, i18n, formatters, schemas and api-client, and one placeholder
+  frontend/packages/   shared TypeScript packages: eslint-config, tsconfig, i18n, formatters, schemas, map-style and api-client
   research/            benchmarks, simulation, order generator; never deployed
 contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/

@@ -31,7 +31,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   `changeOrigin`, rewrite `Host` or `Sec-Fetch-Site`, or turn `server.cors` back on: the stand-in
   signs in only what the browser sent (ADR-148). `just infra-check` proves all three (ADR-151, ADR-152).
 - The map loads its tiles, fonts and sprites from `/map/` on the app's own origin, which the same
-  proxy sends to the tiles service; `just data` builds them.
+  proxy sends to the tiles service; `just data` builds them. Draw every map with `BaseMap` (ESLint).
 - Writing HTML into the page fails ESLint, `dangerouslySetInnerHTML` and `innerHTML` included:
   translations are not HTML-escaped. Render text as text, or markup through `Trans`.
 - **No `<style>` element** (`setup.ts` fails the test that adds one; ADR-069's policy refuses it):
@@ -74,6 +74,8 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
 - jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
   accessibility tree in tests: query its options and days by their text or label.
 - A lint test at a path no file has lints through `src/test/lintAs.ts`: typed ESLint can't read it.
+- Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`: add a stand-in there for each
+  component you import, such as `Source`. Never call `setRTLTextPlugin` (ADR-189).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
 ## Commands
@@ -86,7 +88,7 @@ so the pinned Node and pnpm run.
 | `just web-check`                                     | The client's types, then ESLint, Prettier check, Vitest, `tsc -b` and `vite build` |
 | `just web-format`                                    | Prettier                                                                           |
 | `just web-run`                                       | Vite dev server, which sends no Content Security Policy                            |
-| `pnpm run build && pnpm run preview`                 | The production build, served under ADR-069's policy, on `:4173`                    |
+| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy, on `:4173`; no map worker until #187  |
 | `mise exec -- pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
 
 `web-check` and `web-format` run each script in this app and in every shared package that has it.

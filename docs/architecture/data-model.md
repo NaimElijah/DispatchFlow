@@ -148,7 +148,8 @@ Every table is one of four kinds, and its kind decides its key.
   Spring could not, sets the level back after it ([ADR-178][ADR-178], [ADR-179][ADR-179]). A
   transaction takes its advisory lock before any row lock of the records it guards, so it never
   deadlocks over an advisory lock. One that takes two keys takes them in one fixed order, by key
-  text; none does yet ([ADR-162][ADR-162]).
+  text: the import preview takes one per date in ascending date order, which is that key-text order
+  ([ADR-162][ADR-162] decision 6).
 
 ### Choices worth knowing
 
@@ -177,7 +178,7 @@ Every table is one of four kinds, and its kind decides its key.
 - **A child that moves between parents is owned by the root.** A plan's stops move between its routes
   and keep their IDs, so `Plan` holds every stop in one collection of its own that alone creates and
   deletes them, and a route's list only says which stops it serves
-  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8).
+  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8-v15).
 - **A date the adapter writes after the insert.** `liveops.route_run.delivery_date` and
   `liveops.alert.delivery_date` are columns the aggregates do not map ([ADR-127][ADR-127],
   decision 12). See [`liveops`](#liveops-v5).

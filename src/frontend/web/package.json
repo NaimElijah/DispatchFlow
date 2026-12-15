@@ -16,6 +16,7 @@
     "@dispatchflow/api-client": "workspace:*",
     "@dispatchflow/formatters": "workspace:*",
     "@dispatchflow/i18n": "workspace:*",
+    "@dispatchflow/map-style": "workspace:*",
     "@dispatchflow/schemas": "workspace:*",
     "@fontsource-variable/heebo": "5.3.1",
     "@hookform/resolvers": "7.0.12",
@@ -29,10 +30,13 @@
     "dayjs": "1.11.23",
     "i18next": "27.2.11",
     "libphonenumber-js": "1.13.18",
+    "maplibre-gl": "6.22.0",
+    "pmtiles": "4.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.93.0",
     "react-i18next": "18.0.3",
+    "react-map-gl": "8.1.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
