@@ -51,12 +51,14 @@ def a_day_to_an_end_depot(
     return day
 
 
-def a_costlier_vehicle(day: DayBuilder) -> int:
-    """A vehicle from a depot at 50 to one at -1,000: it reaches the line's orders sooner, but its
-    route costs more than one from the depot at 0 and back."""
-    near = day.depot(50)
-    far = day.depot(-1_000)
-    return day.vehicle(start_depot=near, end_depot=far)
+def a_fallback_vehicle(day: DayBuilder, at: float = -50) -> int:
+    """A vehicle with no bound, from a depot at `at` and back, added before the one a test bounds.
+
+    The first solution gives a single order to the vehicle added last, unless its bounds forbid it
+    (checked by removing them). So when a test bounds that one, its answer shows the bound held.
+    """
+    depot = day.depot(at)
+    return day.vehicle(start_depot=depot, end_depot=depot)
 
 
 def routes_of(result: SearchResult) -> dict[int, tuple[int, ...]]:
@@ -145,11 +147,10 @@ def test_given_a_depot_opening_after_an_early_window_when_solved_then_the_open_d
 
 def test_given_the_starting_buckets_and_buffer_when_solved_then_the_retimed_routes_pass() -> None:
     # FR-321's peaks at 1.3 and FR-227's 10 % buffer: the validator re-times each peak leg at 1.43
-    # times its base duration. The first vehicle's round trip to the order is 2,000 s on base
-    # durations, inside its 2,200 s shift, but 2,860 s re-timed. The second's costs more, from a
-    # depot 300 s further away, and its shift lasts all day. A search on base durations takes the
-    # cheaper first vehicle, which the validator then finds back late; one on the upper bound
-    # (FR-322, ADR-048) must take the second.
+    # times its base duration. The bound vehicle's round trip to the order is 2,000 s on base
+    # durations, inside its 2,200 s shift, but 2,860 s re-timed. A search on base durations gives
+    # it the order, which the validator then finds back late; one on the upper bound (FR-322,
+    # ADR-048) must give the order to the fallback, whose shift lasts all day.
     travel = TravelTimeModel(
         buckets=(
             TravelBucket(7 * HOUR, 9.5 * HOUR, 1.3),
@@ -160,8 +161,8 @@ def test_given_the_starting_buckets_and_buffer_when_solved_then_the_retimed_rout
     )
     day = DayBuilder(travel=travel)
     farther = day.depot(-300)
-    day.vehicle(shift=(7 * HOUR, 7 * HOUR + 2_200))
     all_day = day.vehicle(shift=(7 * HOUR, DAY), start_depot=farther, end_depot=farther)
+    day.vehicle(shift=(7 * HOUR, 7 * HOUR + 2_200))
     day.order(1_000)
     problem = day.build()
 
@@ -201,10 +202,9 @@ def test_given_an_end_depot_closing_before_the_round_trip_ends_when_solved_then_
     None
 ):
     day = DayBuilder()
-    day.depot_hours(closes=150)
-    day.vehicle()
-    behind = day.depot(-50)
-    other = day.vehicle(start_depot=behind, end_depot=behind)
+    closes_early = day.depot(0, closes=150)
+    other = a_fallback_vehicle(day)
+    day.vehicle(end_depot=closes_early)
     order = day.order(100)
     problem = day.build()
 
@@ -228,15 +228,14 @@ def test_given_a_service_that_makes_the_cheaper_order_miss_a_window_when_solved_
     assert_accepted(problem, result.solution)
 
 
-def test_given_a_departure_allowance_that_makes_the_cheaper_vehicle_late_when_solved_then_the_other_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+def test_given_a_departure_allowance_that_makes_a_vehicle_late_when_solved_then_another_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
-    # The first vehicle leaves at 250 and reaches the order at 350; the other leaves at 100, from
-    # 100 s further away, and reaches it at 300.
+    # The bound vehicle leaves at 250 and reaches the order at 350, past its window; at 150, with no
+    # allowance, it would be in time.
     day = DayBuilder(departure_allowance=100)
+    other = a_fallback_vehicle(day)
     day.vehicle(shift=(150, DAY))
-    behind = day.depot(-100)
-    other = day.vehicle(start_depot=behind, end_depot=behind)
     order = day.order(100, window=(0, 320))
     problem = day.build()
 
@@ -249,9 +248,10 @@ def test_given_a_departure_allowance_that_makes_the_cheaper_vehicle_late_when_so
 def test_given_a_window_closing_half_a_second_before_the_arrival_when_solved_then_another_vehicle_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
+    # The bound vehicle arrives at 101; the fallback, from 50, at 51.
     day = DayBuilder()
+    other = a_fallback_vehicle(day, at=50)
     day.vehicle()
-    other = a_costlier_vehicle(day)
     order = day.order(101, window=(0, 100.5))
     problem = day.build()
 
@@ -279,8 +279,8 @@ def test_given_a_shift_starting_half_a_second_late_when_solved_then_another_vehi
     None
 ):
     day = DayBuilder()
+    other = a_fallback_vehicle(day, at=50)
     day.vehicle(shift=(0.5, DAY))
-    other = a_costlier_vehicle(day)
     order = day.order(100, window=(0, 100))
     problem = day.build()
 
@@ -294,8 +294,8 @@ def test_given_a_shift_ending_half_a_second_before_the_round_trip_returns_when_s
     None
 ):
     day = DayBuilder()
+    other = a_fallback_vehicle(day)
     day.vehicle(shift=(0, 199.5))
-    other = a_costlier_vehicle(day)
     order = day.order(100)
     problem = day.build()
 
@@ -332,15 +332,14 @@ def test_given_a_25_hour_date_and_a_window_in_its_last_hour_when_solved_then_ser
     assert_accepted(problem, result.solution)
 
 
-def test_given_a_door_order_the_cheaper_vehicle_reaches_after_its_window_when_solved_then_the_other_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
+def test_given_a_door_order_a_vehicle_reaches_after_its_window_when_solved_then_another_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
     # ADR-188: a door window is hard in the model, though the validator would only charge it.
     day = DayBuilder()
+    # The bound vehicle arrives at 200; the fallback, from 100, at 100.
+    other = a_fallback_vehicle(day, at=100)
     day.vehicle()
-    near = day.depot(100)
-    far = day.depot(-1_000)
-    other = day.vehicle(start_depot=near, end_depot=far)
     order = day.order(200, window=(0, 150), door=True)
     problem = day.build()
 
