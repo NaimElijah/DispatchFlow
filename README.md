@@ -30,8 +30,8 @@ enterprise-scale fleets.
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
-> not built, beyond the audit log and Planning's `openPlan` and `requestSolve`, which the core
-> serves and no screen calls yet, so the other persistence adapters have no caller yet and no
+> not built, beyond the audit log, Planning's `openPlan` and `requestSolve` and Customers & Orders'
+> `placeCustomerLocation`, which the core serves and no screen calls yet, so the other persistence adapters have no caller yet and no
 > planning capability can be used from the apps.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
@@ -214,14 +214,15 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core calls no other component yet, and no screen calls the core. Today the optimizer answers
-its liveness probe; the core its health probe and the client API's first two operations, `openPlan`
-and `requestSolve`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so), with a client of the core generated from the contract that no page
+its liveness probe, and holds an OR-Tools solver for daily capacity that nothing calls yet; the core its health probe and the client API's first three operations, `openPlan`,
+`requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
 calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
-built and tested; their application layers are declared, and only the audit log and Planning's two
-use cases are built.
+built and tested; their application layers are declared, and only the audit log, Planning's two
+use cases and placing a customer's location are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL. Only the audit log,
-which every changing call will write through, and Planning's two use cases call one.
+which every changing call will write through, Planning's two use cases and placing a customer's
+location call one.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 
@@ -246,9 +247,9 @@ progress to the web app over server-sent events
 
 | Layer | Technology | Version | Why |
 |---|---|---|---|
-| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.3, version from the Spring Boot parent, 2.1.3; 9.0.44, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
+| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.3, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
 | Database | PostgreSQL 18.7; Flyway (version from the Spring Boot parent) | 18.7 | Relational data with real constraints; versioned SQL migrations |
-| Optimizer | Python, FastAPI, NumPy | 3.14, 0.162, 2.5.4 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
+| Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
 | Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
 | Phone app | React Native, Expo | 0.88, SDK 58 | One codebase for iOS and Android, for every role |
 | Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps) | 3.1, 2.72; 7.27, 7.13 | Each side is built against the contract, not against the other side |
@@ -296,10 +297,13 @@ Under `dev`, the core also stores the seeded accounts in whatever database it co
 `dev` core at a database whose accounts you keep.
 Keep the two in separate files, so the core never gets the owner's password: with the image that
 `src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
-`docker run --env-file core.env <image>`. With a jar that `./mvnw package` builds, load each file in
+`docker run --env-file core.env <image>`. The image holds no service-area boundary, so add
+`-v <repo>/infra/osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro` to that run and set
+`DISPATCHFLOW_SERVICEAREA_BOUNDARY=/app/service-area/beer-sheva.geojson` in `core.env`, as
+`infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #178, #191, #198, #196, and #208 or #209), the core starts only under the `dev` or
+are built (#193, #178, #191, #198 and #196), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -316,6 +320,7 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_LATENESSRATE` | The cost of a minute late, as a multiple of a minute's travel (BR-115) | `5` | No |
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
+| `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
 
 The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
 empty hides its default and stops the start, so leave one unset rather than empty
@@ -384,7 +389,7 @@ comments. The rules apply to people and to coding assistants alike.
 |---|---|---|
 | Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, and `openPlan` and `requestSolve` answer through the generated interface | `just core-check` |
-| Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
+| Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
 | Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
@@ -408,7 +413,7 @@ src/
   backend/optimizer/   optimization service (FastAPI)
   frontend/web/        web app (React + Vite)
   frontend/mobile/     phone app (Expo)
-  frontend/packages/   shared TypeScript packages: eslint-config, tsconfig, i18n, formatters, schemas and api-client, and one placeholder
+  frontend/packages/   shared TypeScript packages: eslint-config, tsconfig, i18n, formatters, schemas, map-style and api-client
   research/            benchmarks, simulation, order generator; never deployed
 contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/
@@ -478,7 +483,8 @@ rules, the domains of `access`, `audit`, `fleet`, `liveops`, `messaging`, `order
 `reporting`, the core's persistence (Flyway migrations, mapped aggregates and a PostgreSQL adapter
 for each of those eight modules, with the two database roles and the `migrate` command that applies
 the migrations), and the optimizer's domain for daily solves and re-optimizations
-(the validator, the objective and the drop reasons). The application layer is declared ahead too, in the core and in
+(the validator, the objective and the drop reasons). The optimizer's OR-Tools solver routes a daily
+problem within each vehicle's capacity, with no time or pins yet, and nothing calls it yet. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
 do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.
 

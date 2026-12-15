@@ -33,10 +33,75 @@ servers:
 security:
   - accessToken: []
 tags:
+  - name: orders-customers
+    description: >-
+      The company's customers (Customers & Orders): place a customer's location by hand.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): open one, and request its solve.
 paths:
+  /customers/{customerId}/location:
+    put:
+      operationId: placeCustomerLocation
+      summary: Place a customer's location by hand
+      description: >-
+        Places the customer's location at a point a dispatcher chose on the map, to fix a wrong
+        match or to give a location to an address geocoding found nothing for (FR-14, FR-218). The
+        point wins over every later geocoding answer (BR-13), serves all the customer's future
+        orders (FR-215) and clears the address's flags (FR-217). It must lie inside the service
+        area (FR-320). `If-Match` carries the customer's `ETag`.
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceCustomerLocationRequest'
+      responses:
+        '204':
+          description: >-
+            The location is placed and the flags are cleared. The customer's version moved, and the
+            new `ETag` is the one its next change sends.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the location:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it is never changed again (BR-98). | `customer`, its ID |
+            | `CUSTOMER_RETIRED` | The customer is retired, so it is never changed again (BR-43). | `customer`, its ID |
+            | `OUTSIDE_SERVICE_AREA` | The point lies outside the service area (FR-320). | none |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /plans:
     post:
       operationId: openPlan
@@ -179,6 +244,13 @@ components:
         presented token is refused, and the stand-in session of a development or test core signs
         calls in, as the API's description says.
   parameters:
+    CustomerId:
+      name: customerId
+      in: path
+      required: true
+      description: The customer's ID.
+      schema:
+        $ref: '#/components/schemas/CustomerId'
     PlanId:
       name: planId
       in: path
@@ -463,6 +535,29 @@ components:
             - query
             - header
             - cookie
+    CustomerId:
+      type: string
+      format: uuid
+    PlaceCustomerLocationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - latitude
+        - longitude
+      description: >-
+        A point in WGS 84 degrees. The contract checks both ranges, so a point off the globe answers
+        400 with a `TOO_SMALL` or `TOO_LARGE` item, and only the service area refuses one (ADR-160).
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
     PlanId:
       type: string
       format: uuid

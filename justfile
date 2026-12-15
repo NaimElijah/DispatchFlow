@@ -45,6 +45,9 @@ infra_tools := "uv run --project src/backend/optimizer --locked --only-dev"
 # until January as that file's images are (ADR-047): its sh, wget and tar run the steps the
 # pmtiles image can't, as it has no shell. The hashes guard the sources, not that image: its own
 # sha256sum runs the checks, so the steps trust the Caddy tag, as the tiles service already does.
+# The tiles' build and the fonts and sprite commit pair with @protomaps/basemaps, pinned at 5.7.2 in
+# src/frontend/packages/map-style/package.json, whose layers read their fields, font stacks and
+# sprite names: a bump of either side checks the other.
 pmtiles_image := "protomaps/go-pmtiles:v1.31.2@sha256:06574f01f55a78f78f887bc7ebf729a5c093c0d6e17d9876300cfcb0758b59d3"
 protomaps_build := "20260811"
 israel_tiles_sha256 := "f0c0d38f8473a029be9fd8212c9fb1db5d8c6600335bf9142e1366562fc8f359"

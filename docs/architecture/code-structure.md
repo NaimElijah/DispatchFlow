@@ -38,7 +38,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
-| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas` and `api-client` are workspace packages, and one placeholder folder, `map-style`, has no `package.json` yet |
+| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
 | `src/research/` | Benchmarks, simulation and the order generator: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
@@ -82,8 +82,9 @@ build dependency that exists today.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares Planning's two operations,
-  `openPlan` and `requestSolve`, which `core` serves, and `contracts/optimization-api/v1` declares
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
+  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
+  `core` serves, and `contracts/optimization-api/v1` declares
   one: `GET /health/liveness`. `core` has no client for the optimization API yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
@@ -164,8 +165,8 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, the core's one controller of the
-                                   client API
+                                   PlanController in in/web/, one of the core's two
+                                   controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
                                    event
@@ -293,8 +294,10 @@ src/backend/core/
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
                                    register and roster a solve's tests read
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read, and the stand-ins' tests under
-                                   adapter/out/
+                                   orders a solve's tests read, application/port/out/ the in-memory
+                                   customer, order and import-batch fakes the use cases' tests use,
+                                   adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
+                                   tests under adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
                                    PlanControllerIT, adapter/in/job/ the solve worker's tests,
@@ -364,8 +367,9 @@ src/backend/core/
                                    status named in a CHECK, a partial index and an unmapped
                                    copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
-    import/                        table-a1.csv, the ARD's Table A.1 as a file, which
-                                   OrderFileReaderTest reads (#141)
+    import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
+                                   which OrderFileReaderTest and ImportRowParserTest read (#141,
+                                   #183)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -390,15 +394,17 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals` and Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
-`SolveRequestAssembler`'s daily request, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
+`SolveRequestAssembler`'s daily request, and Orders' `PlaceCustomerLocation` and
+`ServiceAreaCheckService`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
-`SolveRequestAssembler` and their `Change`s, and Access's `AccountsService` and `SeedAccounts`,
-with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, and
+`ServiceAreaCheckService`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -418,8 +424,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 48 of them are still
-empty, 46 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 47 of them are still
+empty, 45 in the eight modules and 2 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
@@ -429,9 +435,10 @@ the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve
 stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
 `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213), and the stand-ins `OrdersViewsStandIn` in
-`out/persistence` and `ServiceAreasStandIn` in `out/roaddata`.
+and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
+file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
+`out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+boundary from a GeoJSON file at startup.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -516,15 +523,18 @@ src/backend/optimizer/
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)
     adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
-    adapters/outbound/solvers/     one package per solver, each declared, empty
-      ortools/                     the OR-Tools adapter
-      alns/                        the DispatchFlow solver
-      nearest_neighbour/           the baseline's solver, which the registry does not hold
+    adapters/outbound/solvers/     one package per solver
+      ortools/                     solver.py: the OR-Tools solver, routing within capacity only
+      alns/                        declared, empty: the DispatchFlow solver
+      nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
+                                   not hold
     adapters/outbound/clock/       declared, empty: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
     adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
                                    lines.py and uvicorn_call.py
+    adapters/outbound/solvers/ortools/
+                                   test_solver.py: capacity, rounding, arcs, routes, budgets
     test_dependency_boundary.py
 ```
 
@@ -536,7 +546,8 @@ Accepted).
 puts the solvers under `adapters/outbound/solvers/`, and [ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) declares them there.
 `nearest_neighbour` is the baseline's solver, which the registry does not hold
 ([ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
-P16). No solver implements the port yet.
+P16). The OR-Tools solver implements the port, routing within capacity only; the other two are
+declared, empty.
 
 ```mermaid
 flowchart TD
@@ -607,7 +618,8 @@ src/frontend/web/
     components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
-                         map/, the map's (#174, empty until then)
+                         map/, BaseMap, the map every screen draws on, and loadMapLibre, which
+                         loads MapLibre once and sets up its tiles protocol and worker
     lib/                 the code no layer owns: the language setting, the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
                          answer reader of every call (coreCalls.ts), the one client of the core
@@ -615,13 +627,15 @@ src/frontend/web/
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check, the tests of the lint rules and the linter they share (lintAs.ts),
-                         and the example form
+                         the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
+                         as every test sees them, with drawnMaps.ts, the props of each map drawn
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
 a feature parents its routes on the shell's `shellRoute`, the shell imports no feature, no feature
 imports another, nothing below `src/` imports the modules that assemble the app, and only tests
-import `src/test/`. `eslint.config.js` refuses each static import that breaks these, and
+import `src/test/`. Only `components/map/` imports react-map-gl's `Map` or MapLibre itself, so every
+map goes through `BaseMap`. `eslint.config.js` refuses each static import that breaks these, and
 `src/test/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
@@ -648,21 +662,20 @@ and the zod entry in
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).
 
-The two apps share no code. `src/frontend/packages/` holds seven folders. Six are workspace
-packages that only the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
+The two apps share no code. `src/frontend/packages/` holds seven workspace packages, which only
+the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
 ESLint 10 flat configs), `tsconfig` (`@dispatchflow/tsconfig`, the `base`, `app` and `node`
 presets), `i18n` (`@dispatchflow/i18n`, the English and Hebrew strings as TypeScript, one
 namespace per area in `src/en/` and `src/he/`, with `common` for the shared components and
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
-building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)) and `api-client`
+building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
+(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. The other one, `map-style`, is a
-placeholder: a folder is not a package until the ticket that first puts code in it adds its
-`package.json` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md),
-[ADR-130][ADR-130]). `contracts/client-api/v1` declares two operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares three operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
@@ -720,7 +733,7 @@ Four sets of rules are checked automatically today:
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,
   Starlette, Uvicorn, Pydantic, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing` or
-  `subprocess`; the layers
+  `subprocess`; only the OR-Tools solver adapter imports OR-Tools; the layers
   point one way; and the product never imports PyVRP. In the
   domain, ruff's `TID251` also bans `numpy.random`, `datetime64`, `timedelta64`, `numpy.load`,
   `fromfile`, `loadtxt` and `importlib.import_module`, and `PTH123`, `T20`, `S102` and `S307` ban

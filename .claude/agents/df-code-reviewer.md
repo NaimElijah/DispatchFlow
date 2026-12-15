@@ -57,7 +57,7 @@ report findings.
   - An error that crosses `api` is an `api` type, since no domain object crosses a boundary ([DL §2.3][DL-23], rule 1). Inside a module, every refusal is a named error of the module's sealed type, with a stable code that the web adapter puts in the problem response ([DL §3.8][DL-38]).
   - Outbound adapters implement ports the inside declares, and an adapter reaches another only through a port ([TS §2.1][TS-21]).
   - No Lombok ([TS §6][TS-6]).
-- **Layering in the optimizer:** `domain` imports no `fastapi`, `pydantic`, `ortools`, `pyvrp`, `numba`, `structlog` or `logging`, and `application` nothing from FastAPI, Starlette, Uvicorn, Pydantic, `pydantic_settings`, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing`, `subprocess`, `logging` or `structlog`. The solver worker and `adapters/inbound/logs.py` import no `adapters.inbound.http`, FastAPI, Starlette, Uvicorn, Pydantic or `pydantic_settings` (ADR-164). Nothing in the product imports `pyvrp` (FR-286). Every solver implements the one `Solver` port (ADR-004; [ADR-044], Accepted, fixes it as `solve(problem, start, budget, seed)`, with `Problem` alone judging; `Problem` with `validate`, `cost` and `explain_drop` is in the tree, and the `Solver` port is declared, with no implementation; [ADR-120] makes `solve` return a `SearchResult`, which amends ADR-044).
+- **Layering in the optimizer:** `domain` imports no `fastapi`, `pydantic`, `ortools`, `pyvrp`, `numba`, `structlog` or `logging`, and `application` nothing from FastAPI, Starlette, Uvicorn, Pydantic, `pydantic_settings`, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing`, `subprocess`, `logging` or `structlog`. The solver worker and `adapters/inbound/logs.py` import no `adapters.inbound.http`, FastAPI, Starlette, Uvicorn, Pydantic or `pydantic_settings` (ADR-164). Nothing in the product imports `pyvrp` (FR-286). Every solver implements the one `Solver` port (ADR-004; [ADR-044], Accepted, fixes it as `solve(problem, start, budget, seed)`, with `Problem` alone judging; `Problem` with `validate`, `cost` and `explain_drop` is in the tree, and the `Solver` port is declared, implemented by the OR-Tools solver alone, for daily capacity, and called by nothing yet ([ADR-184]); [ADR-120] makes `solve` return a `SearchResult`, which amends ADR-044).
 - **Contracts (ADR-006):**
   - An API change updates `contracts/` in the same change.
   - The client API is served under `/api/v1`.
@@ -113,6 +113,7 @@ No praise, and no restating what the code does. End with:
 [ADR-128]: ../../docs/ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md
 [ADR-129]: ../../docs/ADRs/ADR-129-transactions-start-only-in-the-service-layer.md
 [ADR-044]: ../../docs/ADRs/ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md
+[ADR-184]: ../../docs/ADRs/ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md
 [ADR-063]: ../../docs/ADRs/ADR-063-a-transaction-changes-one-aggregate-and-every-rule-has-one-owner.md
 [ADR-064]: ../../docs/ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
 [ADR-068]: ../../docs/ADRs/ADR-068-every-web-handler-is-authorized-by-role-from-the-contract.md

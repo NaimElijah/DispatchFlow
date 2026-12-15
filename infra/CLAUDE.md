@@ -19,7 +19,8 @@
   unchanged file: add the key to `check_dev_stack.py`'s lists with the rule that reads it
   ([ADR-167]).
 - A changed `osrm/beer-sheva.geojson` changes the map's cut: take `israel_tiles_sha256` in the
-  justfile again from a clean `just data` run, in the same change.
+  justfile again from a clean `just data` run, in the same change. The core reads it too, as the
+  service area (FR-320), so it also changes which hand-placed locations the core accepts.
 - A moved `geofabrik_extract` needs `israel_extract_sha256` retaken from the new download in the
   same change; the pin moves once in the Alpha, to 270101, between 12 and 30 January ([ADR-185]).
   The `osrm` service loads its files at start, so restart it after `just data`.
