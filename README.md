@@ -128,7 +128,7 @@ without its roles, so run `just db-reset` before `just dev` again.
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
 
 `just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
-also while `data/osrm/` holds no road network, and
+also while `data/osrm/` holds no road network or one prepared from other pins, and
 `just db-reset` does once you've answered its question. Every checkout and worktree of the
 repository runs the same stack and database, so `just db-reset` in any of them deletes it.
 
@@ -137,8 +137,10 @@ laptop also reaches on 127.0.0.1:8080, and `/map/` to the tiles service, which t
 on 127.0.0.1:8090. The tiles service serves what `just data` built in the checkout that ran
 `just dev`: run it once in each checkout before its first `just dev`, or every `/map/` file
 answers 404. OSRM answers on 127.0.0.1:5000 (`table`, `route` and `nearest`) from the road
-network `just data` prepared; it loads it at start, so restart the `osrm` service after a new
-`just data`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
+network `just data` prepared; a Mac whose AirPlay Receiver holds port 5000 sets
+`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`. OSRM loads the road network at start, so after a new
+`just data`, which prints this command at its end, restart it:
+`docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data restart osrm`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
 untested. `just dev` starts the tiles and osrm services under the `data` profile, and
 `just infra-check` doesn't, because their files are git-ignored (ADR-152). The
 optimizer is on 127.0.0.1:8081, and PostgreSQL on 127.0.0.1:5432. A laptop that runs a PostgreSQL
@@ -417,7 +419,7 @@ src/
   research/            benchmarks, simulation, order generator; never deployed
 contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/
-infra/                 road-network data (osrm/), deployment (deploy/) and, from M13, terraform/
+infra/                 the map's boundary and the osmium image (osrm/), deployment (deploy/) and, from M13, terraform/
 data/                  built map, routing and benchmark data; git ignores its contents
 logs/                  local runs' JSON logs; git ignores its contents
 docs/                  requirements, architecture and design, ADRs, the roadmap, presentations

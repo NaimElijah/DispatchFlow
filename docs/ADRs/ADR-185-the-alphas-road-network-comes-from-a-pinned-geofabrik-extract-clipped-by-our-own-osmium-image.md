@@ -7,7 +7,8 @@
 
 [TS §9][TS-9]'s *Road data* row takes Geofabrik's Israel and Palestine extract, "refreshed
 monthly", and its *Data tools* row clips it with osmium-tool. #168 prepares the development stack's
-copy for OSRM with `just data`. No monthly refresh exists yet, for the road data or the tiles
+copy for OSRM with `just data`, which [ADR-042] gives the stack's data to, and serves it with the
+`osrm` service under the `data` profile, which [ADR-152] keeps out of `just infra-check`. No monthly refresh exists yet, for the road data or the tiles
 ([ADR-158]).
 
 What #168 found on Geofabrik's download server on 2026-12-09:
@@ -40,7 +41,8 @@ Decided on 2026-12-09, on #168.
    `latest` are never pinned. Each pin has a shape check in `_data-pins`.
 2. **A failed download or a wrong hash stops `just data`** with a message that names the pin to
    move, and leaves `data/osrm/` as it was. A download that passed is kept in `data/osm/` and isn't
-   fetched again while its hash holds. `data/osrm/BUILD`, written last, records the extract's
+   fetched again while its hash holds, and so is the clip, as `data/osm/beer-sheva.osm.pbf`, which
+   the demo's addresses are checked against (#179, #159). `data/osrm/BUILD`, written last, records the extract's
    date and hash, and the pull request that moves the pin states the date.
 3. **The pin stays at 261201 through the Alpha:** the hackathon on 29 December and the demos on
    5 and 12 January. It is 42 days old on 12 January. Moving it mid-Alpha would change travel times
@@ -54,7 +56,9 @@ Decided on 2026-12-09, on #168.
    `debian:trixie-20261123-slim`, a dated tag rather than the moving `trixie-slim` until digest
    pins arrive in January ([ADR-047]). Debian keeps a stable release's version fixed, so a replaced
    package fails the build loudly and the pin moves. `just data` builds the image, tagged with that
-   version so that a bump builds a new one, and runs it through `data_container`.
+   version so that a bump builds a new one, and runs it through `data_container`. osmium-tool is
+   GPL-3.0-or-later, which [ADR-074] allows as an unmodified, separate container: this is Debian's
+   unmodified package, in a container of its own, run only on a laptop and shipped nowhere.
 6. **OSRM prepares the clip** with its official image, `osrm_image` in the `justfile`, on its tag
    until January ([ADR-047]): `osrm-extract` with the car profile, then `osrm-contract`. The
    `osrm` service in `compose.dev.yaml` runs the same image, and `just infra-check` fails until the
@@ -64,8 +68,11 @@ No accepted ADR covers the road data's download, so this ADR changes none.
 
 ## Consequences
 
-- **Easy:** every laptop, and the Alpha's demos, routes on the same roads, checked by hash, and a
-  clean clone can always build them while Geofabrik keeps the pinned extract.
+- **Easy:** every laptop, and the Alpha's demos, routes on the same roads, and a clean clone can
+  always build them while Geofabrik keeps the pinned extract. The hash guards the download only:
+  the OSRM image that prepares and serves the files, the osmium image's Debian base and the Caddy
+  image that checks the hash are on their tags until January ([ADR-047]), so the steps trust those
+  tags.
 - **Easy:** a second `just data` reuses the checked download instead of fetching 117 MB again.
 - **Hard:** the roads are those of 1 December 2026 until the pin moves, and the move in January is
   a hand-made change that only this ADR and the `justfile`'s comment remind anyone of.
@@ -102,12 +109,17 @@ Measured on 2026-12-11 on a Windows laptop, against [ADR-078]'s 2.5 GB budget fo
 
 - The monthly refresh job arrives before the pilot ([ADR-158] describes it): the pin then gives way
   to that job's own copy.
+- 270101 turns 60 days old, on 2 March 2027, and no monthly refresh or warning exists yet
+  ([NFR-129]). Decide whether the pin moves again or the warning is built first.
 - Geofabrik stops keeping first-of-January extracts.
 - osmium-tool gets an official image.
 
 [ADR-019]: ADR-019-container-images-run-as-non-root.md
+[ADR-042]: ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md
 [ADR-047]: ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md
+[ADR-074]: ADR-074-dependency-licences-checked-against-an-allow-list.md
 [ADR-078]: ADR-078-hosting-on-one-aws-vm-in-tel-aviv-built-with-terraform.md
+[ADR-152]: ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md
 [ADR-158]: ADR-158-the-alphas-tiles-come-from-a-pinned-protomaps-build-checked-by-hash.md
 [NFR-129]: ../requirements/requirements.md#nfr-129
 [NFR-208]: ../requirements/requirements.md#nfr-208
