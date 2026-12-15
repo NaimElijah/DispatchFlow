@@ -23,8 +23,22 @@ dependencies = [
 requires = ["uv_build>=0.12.7,<0.13.0"]
 build-backend = "uv_build"
 
+# datamodel-codegen reads this table: `just optimizer-gen` and the image's gen stage name only the
+# input and the output (ADR-190).
+[tool.datamodel-codegen]
+input-file-type = "openapi"
+output-model-type = "pydantic_v2.BaseModel"
+target-python-version = "3.14"
+snake-case-field = true
+use-annotated = true
+use-standard-collections = true
+use-union-operator = true
+disable-timestamp = true
+formatters = ["builtin"]
+
 [dependency-groups]
 dev = [
+    "datamodel-code-generator>=0.112.0",
     "httpx2>=2.16.0",
     "hypothesis>=6.170.15",
     "import-linter>=2.16",
@@ -42,6 +56,8 @@ exclude-newer-package = { grimp = "2026-11-13T00:00:00Z" }
 
 [tool.ruff]
 line-length = 100
+# Generated from the contract (ADR-190): its format and docstrings are the generator's.
+extend-exclude = ["src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py"]
 
 [tool.ruff.lint]
 # PTH123 (open), T20 (print), S102 (exec), S307 (eval) and TID251 hold the domain only: see
@@ -227,6 +243,18 @@ forbidden_modules = [
 
 # FR-286: PyVRP is the study's reference solver and never enters the product, so no part of the
 # service imports it. tests/test_dependency_boundary.py keeps it out of the environment and lock.
+[[tool.importlinter.contracts]]
+name = "Only the HTTP adapter imports the models generated from the contract"
+type = "forbidden"
+source_modules = [
+    "dispatchflow_optimizer.domain",
+    "dispatchflow_optimizer.application",
+    "dispatchflow_optimizer.adapters.outbound",
+    "dispatchflow_optimizer.adapters.inbound.worker",
+    "dispatchflow_optimizer.adapters.inbound.logs",
+]
+forbidden_modules = ["dispatchflow_optimizer.adapters.inbound.http.generated"]
+
 [[tool.importlinter.contracts]]
 name = "The product imports no PyVRP"
 type = "forbidden"

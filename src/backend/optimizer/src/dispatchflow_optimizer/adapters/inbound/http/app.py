@@ -1,25 +1,11 @@
 """The FastAPI application that serves the optimization API."""
 
-from enum import StrEnum
-
 from fastapi import FastAPI
-from pydantic import BaseModel
 
+from dispatchflow_optimizer.adapters.inbound.http.generated.models import Probe, Status
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
 from dispatchflow_optimizer.adapters.inbound.http.trace import TraceMiddleware
 from dispatchflow_optimizer.adapters.inbound.logs import configure_logging
-
-
-class ProbeStatus(StrEnum):
-    """What a health probe reports."""
-
-    UP = "UP"
-
-
-class Probe(BaseModel):
-    """A health probe's answer."""
-
-    status: ProbeStatus
 
 
 def create_app() -> FastAPI:
@@ -44,6 +30,6 @@ def create_app() -> FastAPI:
 
     @app.get("/health/liveness")
     def liveness() -> Probe:
-        return Probe(status=ProbeStatus.UP)
+        return Probe(status=Status.up)
 
     return app

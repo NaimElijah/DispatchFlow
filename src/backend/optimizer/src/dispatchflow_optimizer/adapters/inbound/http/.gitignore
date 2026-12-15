@@ -1,0 +1,3 @@
+# The models datamodel-codegen writes from the contract before every check and image build,
+# never committed (ADR-190).
+generated/models.py

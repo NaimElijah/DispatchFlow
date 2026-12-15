@@ -96,10 +96,11 @@ check: core-check optimizer-check research-check web-check mobile-check contract
 format: core-format optimizer-format research-format web-format mobile-format infra-format
 
 # Regenerate the code built from the contracts, which is never committed: the core's interfaces and
-# models, which every core build generates too, and the apps' client types, which web-setup and
-# web-check generate too (ADR-043, ADR-160, ADR-161).
+# models, which every core build generates too, the apps' client types, which web-setup and
+# web-check generate too, and the optimizer's models, which optimizer-setup, optimizer-check and
+# optimizer-run generate too (ADR-043, ADR-160, ADR-161, ADR-190).
 [doc("Regenerate the code built from the contracts")]
-gen: core-gen web-gen
+gen: core-gen web-gen optimizer-gen
 
 # --- backend/core: Java 25, Spring Boot, Maven ---
 
@@ -143,12 +144,18 @@ core-schema-draft:
 # --- backend/optimizer: Python, FastAPI, uv ---
 
 [working-directory('src/backend/optimizer')]
-optimizer-setup:
+optimizer-setup: && optimizer-gen
     uv sync --locked
 
-# Format check, lint, strict type check, import-linter and tests.
+# Generate the optimization API's Pydantic models from the contract into the HTTP adapter, never
+# committed; pyproject.toml's [tool.datamodel-codegen] holds the options (ADR-190).
 [working-directory('src/backend/optimizer')]
-optimizer-check:
+optimizer-gen:
+    uv run --locked datamodel-codegen --input ../../../contracts/optimization-api/v1/openapi.yaml --output src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+
+# Generate the models first, then format check, lint, strict type check, import-linter and tests.
+[working-directory('src/backend/optimizer')]
+optimizer-check: optimizer-gen
     uv run --locked ruff format --check .
     uv run --locked ruff check .
     uv run --locked mypy src tests
@@ -166,7 +173,7 @@ optimizer-format:
 [working-directory('src/backend/optimizer')]
 [env("DISPATCHFLOW_LOG_FORMAT", "console")]
 [env("DISPATCHFLOW_LOG_FILE", justfile_directory() / "logs" / "optimizer.log")]
-optimizer-run:
+optimizer-run: optimizer-gen
     uv run --locked uvicorn dispatchflow_optimizer.adapters.inbound.http.app:create_app --factory --reload
 
 # --- research: Python, uv; never deployed ---
