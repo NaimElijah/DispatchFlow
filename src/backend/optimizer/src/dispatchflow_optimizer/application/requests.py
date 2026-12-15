@@ -56,8 +56,9 @@ class DailyInputs:
         door_window_rate: The door-window rate, from the core's configuration (BR-120, ADR-121).
         breaks_reserved: Whether routes reserve time for breaks, from the core's configuration
             (FR-81, BR-105, ADR-121).
-        departure_allowance: Seconds from a shift's start to the earliest departure, from the
-            core's configuration, never folded into the shifts (FR-67, ADR-121).
+        departure_allowance: Seconds from a shift's start to the earliest departure, from
+            Planning's settings (ADR-101 decision 12, FR-183), never folded into the shifts (FR-67,
+            ADR-121).
         removed_by_dispatcher: Orders a dispatcher took off the current routes (FR-146).
     """
 

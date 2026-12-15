@@ -97,7 +97,8 @@ class Problem:
             `explain_drop` can give that reason. The validator does not enforce it: a new solve
             may serve them again (BR-95).
         departure_allowance: Seconds from a shift's start to a daily route's earliest departure,
-            for loading (FR-67); 0 in a re-optimization, whose start times already hold it. Kept
+            for loading (FR-67). 0 in a re-optimization, which takes no allowance yet (FR-67,
+            ADR-121; see `requests.py`): its start times already hold the loading time. Kept
             apart from the shifts, so BR-105's 6-hour threshold reads the shift as rostered
             (ADR-121).
         reoptimization: The re-optimization's context, or None for a daily solve.
@@ -108,7 +109,7 @@ class Problem:
             shift lies outside the date, an exclusion or a pays-to-leave flag disagrees with the
             matrices, a stop that pays to leave has a drop penalty below the moved-stop cost, a
             re-optimization's state appears without its context, or the departure allowance is
-            negative or not finite.
+            negative, not finite, or other than 0 in a re-optimization.
     """
 
     orders: Orders
@@ -142,6 +143,10 @@ class Problem:
         if not (math.isfinite(allowance) and allowance >= 0):
             raise InvalidProblemError(
                 f"departure_allowance must be zero or more and finite: {allowance}"
+            )
+        if self.reoptimization is not None and allowance != 0:
+            raise InvalidProblemError(
+                f"departure_allowance must be 0 in a re-optimization: {allowance}"
             )
         object.__setattr__(self, "departure_allowance", allowance)
         if not isinstance(self.breaks_reserved, bool | np.bool_):

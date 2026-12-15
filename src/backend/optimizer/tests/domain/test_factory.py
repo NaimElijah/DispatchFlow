@@ -537,7 +537,7 @@ def test_given_inputs_no_problem_can_hold_when_built_then_refused(
 
 
 @pytest.mark.parametrize("allowance", [-1.0, -math.inf, math.inf, math.nan])
-def test_given_a_negative_departure_allowance_when_built_then_invalid_problem_error(
+def test_given_a_negative_or_non_finite_departure_allowance_when_built_then_invalid_problem_error(
     allowance: float,
 ) -> None:
     with pytest.raises(InvalidProblemError, match="departure_allowance"):
