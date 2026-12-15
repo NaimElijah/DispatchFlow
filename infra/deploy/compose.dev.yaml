@@ -1,6 +1,6 @@
 # The development stack on one laptop (ADR-042, as ADR-151 amends it): PostgreSQL, the one-shot
-# migrate step, the core, the optimizer, the map's tiles and the web app's dev server, each with a
-# health check.
+# migrate step, the core, the optimizer, the map's tiles, OSRM's road network and the web app's dev
+# server, each with a health check.
 #
 #   cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 #   just dev        # up --build --wait, print the addresses, then watch
@@ -311,7 +311,8 @@ services:
     # nobody: the image runs as root otherwise, and port 5000 needs no privilege.
     user: "65534:65534"
     # A plan's matrix is up to 216 locations (NFR-57, TS §9), past OSRM's default table limit of
-    # 100, so the limit is 256.
+    # 100, so the limit is 256 rather than exactly 216: a limit at 216 would refuse every plan the
+    # day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
     command:
       - osrm-routed
       - --algorithm
@@ -319,10 +320,16 @@ services:
       - --max-table-size
       - "256"
       - /data/beer-sheva.osrm
+    # OSRM writes every request, every coordinate in it, to its log unless this variable exists,
+    # whatever its value (NFR-19).
+    environment:
+      DISABLE_ACCESS_LOGGING: "1"
     volumes:
       - ../../data/osrm:/data:ro
     ports:
-      - 127.0.0.1:5000:5000
+      # macOS's AirPlay Receiver listens on 5000, so a laptop where it does sets another host port
+      # in .env.
+      - 127.0.0.1:${DISPATCHFLOW_OSRM_HOST_PORT:-5000}:5000
     # The image has no curl or wget, so bash asks OSRM itself to snap a point in Be'er Sheva: an
     # answer of Ok means the road network is loaded and served.
     healthcheck:
