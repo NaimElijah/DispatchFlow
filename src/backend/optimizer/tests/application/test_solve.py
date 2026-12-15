@@ -57,6 +57,7 @@ def inputs(day: DayBuilder) -> DailyInputs:
         fixed_vehicle_cost=day.fixed_vehicle_cost,
         door_window_rate=day.door_window_rate,
         breaks_reserved=day.breaks_reserved,
+        departure_allowance=day.departure_allowance,
         removed_by_dispatcher=frozenset(day.removed_by_dispatcher),
     )
 
@@ -131,6 +132,7 @@ def test_given_every_input_away_from_its_default_when_run_then_each_reaches_the_
         door_window_rate=2.5,
         breaks_reserved=True,
         removed_by_dispatcher={1},
+        departure_allowance=900,
     )
     day.vehicle()
     day.order(100)
@@ -148,6 +150,7 @@ def test_given_every_input_away_from_its_default_when_run_then_each_reaches_the_
     assert received.penalties == expected.penalties
     assert received.breaks_reserved == expected.breaks_reserved
     assert received.removed_by_dispatcher == expected.removed_by_dispatcher
+    assert received.departure_allowance == expected.departure_allowance == 900
 
 
 def test_given_a_fake_infeasible_solver_when_run_then_rejected_with_every_violation() -> None:

@@ -13,10 +13,10 @@ How DispatchFlow is built, as it is today. What it must do is in
 > persistence adapter each. The web plumbing is built: the `Clock` and `IdGenerator` adapters,
 > `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs with their
 > scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built,
-> its OR-Tools solver routes a daily problem within capacity, and its `Solve` use case judges what
-> a solver returns, though no route calls it yet.
-> The web app's shell is built: its routes, layout, languages and Settings page; no screen of it
-> calls the API. Its shared form, refusal and table pieces are built
+> its OR-Tools solver routes a daily problem within capacity and time, and its `Solve` use case
+> judges what a solver returns, though no route calls it yet.
+> The web app's shell is built: its routes, layout, languages and Settings page; no screen
+> of it calls the API. Its shared form, refusal and table pieces are built
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
@@ -40,8 +40,8 @@ will meet. The core is meant to be the system of record, with PostgreSQL as its 
 only client of the optimizer ([ADR-002](../ADRs/ADR-002-core-backend-and-separate-optimization-service.md)).
 Today the core and the optimizer each start and answer a health probe, and the core's persistence
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
-daily problem within capacity, called by its `Solve` use case, which no route calls yet. No
-component calls another.
+daily problem within capacity and time, called by its `Solve` use case, which no route calls yet.
+No component calls another.
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,7 @@ today.
 | Component | Is | Does today |
 |---|---|---|
 | `core` (`src/backend/core`) | Spring Boot 4.1.3, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan`, `requestSolve` and `placeCustomerLocation` under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's OSRM, #191's stored matrices, #198's optimizer client and #196's order views (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
-| `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes within capacity only; `Solve` calls the solver, and no route calls `Solve` yet. Logs each request in one JSON line carrying its trace ID |
+| `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes a daily problem within capacity and time; `Solve` calls the solver, and no route calls `Solve` yet. Logs each request in one JSON line carrying its trace ID |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.22 through react-map-gl 8.1, and pmtiles 4.5 | Renders its shell: a header, the navigation, and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, fleet and settings, with not-found and error pages. It is in English, or in Hebrew right to left once its Settings page says so. The planning page shows its date over a map of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)); every page but planning and settings says it is not built yet, and no page calls the API ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces, which no screen uses yet, are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment, and imports neither yet: `tests/test_environment.py` only checks that both can be found. `benchmark/`, `simulation/` and `generator/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
@@ -121,7 +121,7 @@ tests use their tables. The `@Entity` classes under `archfixture/` are deliberat
 for the mapping rules, and no schema maps them; `MappedColumnsTest` builds a metamodel of those in
 `archfixture/mappedcolumns/`, with no database.
 `optimizer`'s `adapters/outbound/solvers/ortools` holds the OR-Tools solver, which routes within
-capacity only. `adapters/outbound/clock` holds the
+capacity and time. `adapters/outbound/clock` holds the
 `Stopwatch` that times a solve, and `application` the built `Solve` use case and solver registry.
 Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, and its
 `adapters/inbound/worker` are declared, empty packages; its `domain`

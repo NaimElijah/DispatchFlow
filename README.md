@@ -211,7 +211,7 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core calls no other component yet, and no screen calls the core. Today the optimizer answers
-its liveness probe, and holds an OR-Tools solver for daily capacity and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first three operations, `openPlan`,
+its liveness probe, and holds an OR-Tools solver for daily capacity and time and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first three operations, `openPlan`,
 `requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
 calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
@@ -481,7 +481,7 @@ rules, the domains of `access`, `audit`, `fleet`, `liveops`, `messaging`, `order
 for each of those eight modules, with the two database roles and the `migrate` command that applies
 the migrations), and the optimizer's domain for daily solves and re-optimizations
 (the validator, the objective and the drop reasons). The optimizer's OR-Tools solver routes a daily
-problem within each vehicle's capacity, with no time or pins yet. The optimizer's `Solve` use case calls it and judges
+problem within capacity and time, with no pins yet. The optimizer's `Solve` use case calls it and judges
 what it returns, and no route calls `Solve` yet. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
 do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.

@@ -21,7 +21,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-031](ADR-031-sms-through-an-israeli-provider-for-recipient-messages.md) | Messages to recipients go by SMS through an Israeli provider, from a two-way virtual number | Accepted |
 | [ADR-108](ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md) | Messaging appends opt-ins to the opt-out history, holds its fixed wording, and cuts comments to 500 characters | Accepted; extended by ADR-121; amended by ADR-117 |
 | [ADR-117](ADR-117-each-outgoing-message-keeps-the-phone-it-goes-to.md) | Each outgoing message keeps the phone it goes to, and the opt-out word is read from a reply's first 500 code points | Accepted |
-| [ADR-032](ADR-032-leave-at-door-windows-are-preferences.md) | A leave-at-door order's time window is a preference, priced into the objective | Accepted; extended by ADR-048; amended by ADR-100 |
+| [ADR-032](ADR-032-leave-at-door-windows-are-preferences.md) | A leave-at-door order's time window is a preference, priced into the objective | Accepted; extended by ADR-048; amended by ADR-100 and ADR-188 |
 | [ADR-035](ADR-035-both-apps-serve-every-role.md) | Both apps serve Admins, Dispatchers and Drivers | Accepted; extended by ADR-076 and ADR-083; amended by ADR-037, ADR-039 and ADR-123 |
 | [ADR-036](ADR-036-one-account-per-person-signed-in-by-email.md) | Each person has one account, signed in with their email, holding one or more roles | Accepted; extended by ADR-069; amended by ADR-045 |
 | [ADR-040](ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) | The core is a Spring Modulith monolith with one module per bounded context, checked in CI | Accepted; extended by ADR-097, ADR-118, ADR-120, ADR-130, ADR-140 and ADR-166; amended by ADR-126 and ADR-166 |
@@ -74,9 +74,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-044](ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md) | The solver port takes a start, a budget and a seed, and `Problem` alone judges a solution | Accepted; extended by ADR-050 and ADR-099; extended and amended by ADR-184; amended by ADR-105, ADR-120 and ADR-121 |
 | [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted |
 | [ADR-045](ADR-045-generation-counters-revoke-tokens.md) | Generation counters on the user and the session revoke tokens | Accepted; extended by ADR-131; amended by ADR-104 |
-| [ADR-048](ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md) | Travel times come from time-of-day buckets and a buffer, with no live traffic | Accepted; amended by ADR-098 |
+| [ADR-048](ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md) | Travel times come from time-of-day buckets and a buffer, with no live traffic | Accepted; amended by ADR-098 and ADR-188 |
 | [ADR-098](ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) | The validator works in double precision, compares limits within 1e-6, and rounds only product travel times | Accepted |
 | [ADR-099](ADR-099-a-route-may-carry-the-starts-its-solver-claims.md) | A route may carry the service starts its solver claims, and the validator checks them | Accepted |
+| [ADR-188](ADR-188-the-alphas-or-tools-solver-treats-every-time-window-as-hard.md) | The Alpha's OR-Tools solver treats every time window as hard | Accepted |
 | [ADR-049](ADR-049-drop-penalty-unit-k-scaled-by-priority.md) | An order's drop penalty is K times 6 minus its priority, with K = 5L + 2T + F + 1 | Accepted; amended by ADR-100 and ADR-105 |
 | [ADR-100](ADR-100-k-covers-door-windows-outside-a-shift-and-no-vehicle-is-a-drop-reason.md) | K's L covers door windows outside a shift, and *no vehicle available* is a drop reason | Accepted; amended by ADR-105 |
 | [ADR-050](ADR-050-re-optimization-conventions-live-only-in-the-python-problem-factory.md) | Re-optimization conventions live only in the Python problem factory | Accepted; extended by ADR-105 |
@@ -622,7 +623,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > limit becomes OR-Tools' `time_limit` in milliseconds, rounded up; a solution limit becomes its
 > `solution_limit`, and `reached` counts the solutions found; an iteration limit is refused, and
 > the seed isn't read. The CP-SAT fallback is off, so `reached` replays on every day, and a day
-> whose loads cheapest insertion can't pack fails at once until drops arrive (#176). A solution limit may never be reached on a hard day, so tests, the regression
+> whose loads the first heuristic can't pack fails at once until drops arrive (#176). A solution limit may never be reached on a hard day, so tests, the regression
 > gate and studies use days the search finishes on, and the service relies on the backstop that
 > kills a solve past its limit (#189). One test, the adapter's time-limit path, runs under a 0.1 s
 > limit and asserts only that the result is accepted and replays under its `reached`. It extends
@@ -645,6 +646,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > adapters get stand-ins, the optimizer's answering *optimizer unavailable*, and the four api
 > services the request needs are wired while their bodies still throw. Each job keeps its objective
 > and stats. It extends ADR-051, ADR-121, ADR-133 and ADR-162, and amends ADR-140 and ADR-170.
+>
+> ADR-188, on 2026-12-11, keeps every time window hard in the Alpha's OR-Tools solver (#166),
+> leave-at-door orders included: no soft upper bound and no penalty for time outside a window. A
+> door order is then served only inside its window, and once drops arrive (#176) one that fits only
+> outside it is dropped, reported as *displaced* or *shift*. The validator and `requirements.md` are
+> unchanged: BR-119 and BR-121 are Version 1.0's rules, since the ARD puts door orders after the
+> Alpha, though its Table A.1 can import one. It amends ADR-032 and ADR-048 for the Alpha only.
 >
 > ADR-189, on 2026-12-13, amends ADR-084 and ADR-089 after #174: MapLibre 6.22.0 reorders right-to-left
 > text itself and deprecates `setRTLTextPlugin`, and `@mapbox/mapbox-gl-rtl-text` 1.0.0 no longer

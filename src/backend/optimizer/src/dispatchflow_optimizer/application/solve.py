@@ -105,6 +105,7 @@ class Solve:
             fixed_vehicle_cost=inputs.fixed_vehicle_cost,
             door_window_rate=inputs.door_window_rate,
             breaks_reserved=inputs.breaks_reserved,
+            departure_allowance=inputs.departure_allowance,
             removed_by_dispatcher=inputs.removed_by_dispatcher,
         )
         solver = self._solvers.get(request.solver)
