@@ -51,10 +51,14 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
 - its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
   down, each within `LOAD_SLACK` of a whole unit, so a load within a gram or a millilitre per order of a
   capacity may be refused;
-- it serves every routable order or raises `SearchFailedError`. OR-Tools' CP-SAT fallback is off,
-  so a day whose loads or windows the first heuristic can't fit fails at once, even when a route
-  exists, until drops arrive (#176). A day with no usable vehicle drops every order without building a
-  model, since OR-Tools aborts the process on one;
+- it serves every routable order or raises `SearchFailedError`. Its first heuristic is path
+  cheapest arc, which missed no day that a planted plan serves, where cheapest insertion missed some
+  (#373's review). OR-Tools' CP-SAT fallback is off, so a day whose loads or windows the first
+  heuristic can't fit fails at once, even when a route exists, until drops arrive (#176). So does a
+  day with an order whose window holds no whole second of the date, and a day with routable orders
+  but no vehicle whose empty route fits its time bounds. A day with no usable vehicle drops every
+  order without building a model, since OR-Tools aborts the process on one, and so does a day with
+  no workable vehicle and no routable order;
 - it refuses a re-optimization's problem, and a warm start, with "To Be Implemented."
   ([ADR-132](../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md));
 - its search is guided local search on one thread, which reads no seed, and it refuses an

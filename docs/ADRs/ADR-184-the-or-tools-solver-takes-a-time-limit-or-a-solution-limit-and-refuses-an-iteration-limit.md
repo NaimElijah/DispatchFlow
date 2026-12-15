@@ -87,8 +87,9 @@ Decided on 2026-12-09, from #357's review, item 5.
 - **Hard:**
   - a caller can't ask OR-Tools for "N iterations", as it can ask the DispatchFlow solver
     ([NFR-175]);
-  - a day whose loads pack only in a way cheapest insertion misses gets no solution from OR-Tools
-    until drops arrive (#176), where CP-SAT used to find one on small days;
+  - a day whose loads pack only in a way the first heuristic misses gets no solution from OR-Tools
+    until drops arrive (#176), where CP-SAT used to find one on small days. The first heuristic was
+    cheapest insertion, and is path cheapest arc since #373's review, which missed fewer;
   - whoever writes a property test or picks the gate's instances must keep the days small enough
     for the search to finish. Nothing in the solver checks it;
   - the one timed test needs its day's first solution within 0.1 seconds. If none comes in time,
