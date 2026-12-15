@@ -88,7 +88,7 @@ An arrow means *depends on*. The sources for each box:
 - **Declared, not built** ([ADR-119](../../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
   Each module's `application/` holds the use cases, ports and module APIs as signatures with Javadoc.
   A body that would do work throws `UnsupportedOperationException("To Be Implemented.")`. At this commit
-  there are 384 such bodies in 274 files under `core/`, and 7 `NotImplementedError("To Be Implemented.")`
+  there are 384 such bodies in 274 files under `core/`, and 4 `NotImplementedError("To Be Implemented.")`
   in `optimizer/application/`. Two of the 384 are the blanking methods of Planning's solve-job adapter. `grep -rn "To Be Implemented." src/backend` lists the remaining work.
   The two kernel errors in `shared/application/` (`NotFound`, `StaleVersion`) are complete classes; its
   three ports (`Clock`, `IdGenerator`, `ProcessedEvents`) are interfaces. `Clock` and `IdGenerator`
@@ -117,7 +117,8 @@ An arrow means *depends on*. The sources for each box:
   Persistence's `@Converter`, and the kernel's values, every aggregate and `AggregateRoot` carry its
   mapping annotations ([ADR-126](../../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). The optimizer's adapters are the liveness probe in
   `optimizer/adapters/inbound/http/app.py` and the OR-Tools solver in
-  `optimizer/adapters/outbound/solvers/ortools/`; its `alns` and `nearest_neighbour` packages are
+  `optimizer/adapters/outbound/solvers/ortools/`, and the stopwatch in
+  `optimizer/adapters/outbound/clock/`; its `alns` and `nearest_neighbour` packages are
   declared, empty.
 
 **Dependency direction.** Dependencies point inwards, as DL [§13](domain_layer_design.md#13-inside-each-module-hexagon)
