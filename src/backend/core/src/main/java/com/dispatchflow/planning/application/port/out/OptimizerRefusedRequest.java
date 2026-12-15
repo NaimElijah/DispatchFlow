@@ -1,6 +1,7 @@
 package com.dispatchflow.planning.application.port.out;
 
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * The optimization service refused the core's request: it names a solver the optimizer doesn't hold,
@@ -8,11 +9,15 @@ import java.util.Objects;
  * (ADR-004, ADR-044, ADR-050). It is a defect of the request the core built, or a race with a
  * redeploy that dropped a solver, never an outage and never a domain refusal, so it is no {@code
  * DomainError} and fails loudly. Its message holds the optimizer's code only, never the request's
- * orders or places (NFR-19).
+ * orders or places (NFR-19), and the code is refused unless it is one, in capitals and underscores
+ * as the optimizer's codes are, so a value the optimizer echoed never reaches a log line through it.
  *
  * <p>To Be Implemented.
  */
 public final class OptimizerRefusedRequest extends RuntimeException {
+
+    /** A code as the optimizer's contract writes one, such as {@code SOLVER_FAILED}. */
+    private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
     private final String code;
 
@@ -20,10 +25,19 @@ public final class OptimizerRefusedRequest extends RuntimeException {
      * Creates the error.
      *
      * @param code the optimizer's refusal code, as its contract names it
+     * @throws IllegalArgumentException when the code is not one: a capital, then up to 63 capitals,
+     *     digits and underscores; the value is not repeated
      */
     public OptimizerRefusedRequest(String code) {
-        super("the optimizer refused the request with " + Objects.requireNonNull(code, "code"));
+        super("the optimizer refused the request with " + checked(code));
         this.code = code;
+    }
+
+    private static String checked(String code) {
+        if (!CODE.matcher(Objects.requireNonNull(code, "code")).matches()) {
+            throw new IllegalArgumentException("the optimizer's refusal code is not a code");
+        }
+        return code;
     }
 
     /**

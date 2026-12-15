@@ -37,6 +37,9 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles service's image is
   the root justfile's caddy_image, which `just data` runs;
+- each default the core's environment gives a setting of the core's application.properties is
+  that file's value, since Compose always passes it and the core never reads the file's own, and
+  every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
 - mise.toml's pins match their copies (ADR-182): its Node major is the web image's, its pnpm the
   frontend's packageManager, and its uv the one the optimizer's image copies;
 - the root justfile runs `just dev` under the project `dispatchflow`, named with -p, so a
@@ -104,6 +107,7 @@ JUSTFILE = REPOSITORY / "justfile"
 MISE_TOML = REPOSITORY / "mise.toml"
 FRONTEND_PACKAGE = REPOSITORY / "src/frontend/package.json"
 OPTIMIZER_DOCKERFILE = REPOSITORY / "src/backend/optimizer/Dockerfile"
+CORE_PROPERTIES = REPOSITORY / "src/backend/core/src/main/resources/application.properties"
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
 # The project the static checks resolve the file under, which starts nothing: a default network
@@ -262,6 +266,12 @@ VARIABLE = re.compile(
 )
 DEFAULT_OPERATORS = ("-", ":-")
 LISTED_KEY = re.compile(r"^([A-Z0-9_]+)=", re.MULTILINE)
+# A setting of a .properties file, `key=value`; a comment line starts with # and matches nothing.
+PROPERTY_LINE = re.compile(r"^(?P<key>[a-z][a-z0-9.-]*)=(?P<value>.*)$", re.MULTILINE)
+# A service's environment value that is only a variable with a default, ${KEY:-default}.
+DEFAULTED_VARIABLE = re.compile(r"^\$\{(?P<key>[A-Z0-9_]+):?-(?P<default>[^}]*)\}$")
+# The core's variables that copy a setting of its application.properties, which each must bind.
+COPIED_SETTINGS_PREFIX = "DISPATCHFLOW_SOLVE_"
 
 # Where the tests' PostgreSQL tag, the tests' server command, the web image's Node major and the
 # justfile's Caddy image are written.
@@ -396,6 +406,7 @@ class Sources:
     optimizer_dockerfile_text: str
     justfile_text: str
     caddyfile_text: str
+    core_properties_text: str
 
 
 def main(arguments: list[str]) -> int:
@@ -506,6 +517,7 @@ def check_static(environment: dict[str, str]) -> None:
         optimizer_dockerfile_text=read(OPTIMIZER_DOCKERFILE),
         justfile_text=read(JUSTFILE),
         caddyfile_text=read(TILES_CADDYFILE),
+        core_properties_text=read(CORE_PROPERTIES),
     )
     problems = static_problems(
         compose_configuration(environment, interpolate=True),
@@ -570,6 +582,7 @@ def static_problems(
         *unlisted_keys(keys, sources.env_example_text),
         *unmapped_secrets(keys),
         *tag_problems(resolved, sources.testcontainers_text),
+        *core_default_problems(written, sources.core_properties_text),
         *toolchain_pin_problems(
             sources.mise_text,
             sources.dockerfile_text,
@@ -1246,6 +1259,56 @@ def tag_problems(configuration: Configuration, testcontainers_text: str) -> list
         problems.append(
             f"the stack runs {stack_postgres} but the tests {found}: bump both together"
         )
+    return problems
+
+
+def environment_name(property_key: str) -> str:
+    """The environment variable Spring Boot binds to a property, `a.b-c` to `A_BC`.
+
+    Dots become underscores, dashes are dropped, and the rest is upper case.
+    """
+    return property_key.replace(".", "_").replace("-", "").upper()
+
+
+def core_default_problems(written: Configuration, core_properties_text: str) -> list[str]:
+    """Each default the core's environment gives that the core's application.properties sets apart.
+
+    Compose always passes such a variable, so a core under `just dev` never reads the file's own
+    value, and a change to one copy alone would leave the stack and the tests apart (ADR-187
+    decision 7). A DISPATCHFLOW_SOLVE_ variable that binds no property there is named too: it
+    would bind nothing, as one spelled with the property's dashes as underscores does.
+
+    Args:
+        written: the file as written, which still shows each variable's default.
+        core_properties_text: the core's application.properties.
+
+    Returns:
+        The problems, one for each variable, in the order of their names.
+    """
+    properties = {
+        environment_name(found.group("key")): (found.group("key"), found.group("value").strip())
+        for found in PROPERTY_LINE.finditer(core_properties_text)
+    }
+    environment = written["services"].get("core", {}).get("environment") or {}
+    if isinstance(environment, list):
+        environment = dict(entry.split("=", 1) for entry in environment if "=" in entry)
+    problems = []
+    for name, value in sorted(environment.items()):
+        defaulted = DEFAULTED_VARIABLE.match(value or "")
+        if defaulted is None or defaulted.group("key") != name:
+            continue
+        bound = properties.get(name)
+        if bound is None:
+            if name.startswith(COPIED_SETTINGS_PREFIX):
+                problems.append(f"core's {name} binds no property of application.properties")
+            continue
+        key, setting = bound
+        default = defaulted.group("default")
+        if default != setting:
+            problems.append(
+                f"core's {name} defaults to {default} but application.properties sets "
+                f"{key}={setting}: change both together"
+            )
     return problems
 
 

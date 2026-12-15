@@ -68,8 +68,8 @@ Cover each one that the change touches. The sources say how:
   - pytest; names `test_given_x_when_y_then_z`; tests mirror the package path.
   - HTTP through `TestClient(create_app())`, which needs `httpx2`.
   - Use Hypothesis property tests (`tests/domain/properties.py`): every generated instance's solution passes the validator. They run from a recorded seed ([NFR-82][NFR-82]).
-  - Once the DispatchFlow solver exists, a property test checks that the same input, seed and iteration budget give the same solution in separate processes ([NFR-174][NFR-174]). No solver exists yet, so no such test does.
-  - Solver and property tests run on iteration or solution budgets, never wall-clock limits ([NFR-82][NFR-82], [NFR-175][NFR-175]). The Solvers row of [TS §17.1][TS-171] cites NFR-170 to NFR-174: cover each one the change touches.
+  - Once the DispatchFlow solver exists, a property test checks that the same input, seed and iteration budget give the same solution in separate processes ([NFR-174][NFR-174]). No DispatchFlow solver exists yet, so no such test does.
+  - Solver and property tests run on iteration or solution budgets, never wall-clock limits ([NFR-82][NFR-82], [NFR-175][NFR-175]). The one exception is the OR-Tools adapter's time-limit test, which asserts only that its result is accepted and replays under its `reached` (ADR-184). The Solvers row of [TS §17.1][TS-171] cites NFR-170 to NFR-174: cover each one the change touches.
 - **`src/frontend/web`:** Vitest with Testing Library in jsdom. Tests sit next to the code as `*.test.tsx` and query by role, label or text. MSW answers API calls ([TS §17.1][TS-171]): `src/test/setup.ts` fails any request no handler answers, happy paths go in `src/test/handlers.ts`, and a test overrides an answer with `server.use()`, never its own `setupServer`.
 - **`src/frontend/mobile`:** Jest through `jest-expo`, with React Native Testing Library; `toBeOnTheScreen()`. In React Native Testing Library 14, `render`, `rerender`, `unmount`, `renderHook`, `act` and every `fireEvent` call return a promise: `await` each, as `App.test.tsx` does with `render`.
 - **End to end:** `tests/e2e` is a placeholder, and no end-to-end tool is configured. [TS §17.1][TS-171] decides on Playwright, which [ADR-123][ADR-123] (Accepted) keeps in `tests/e2e/`. Don't add it without the team. When it exists, the tests run under the `e2e` profile ([NFR-175][NFR-175], [TS §17.1][TS-171]): a controllable clock, solves under an iteration budget, fake push, SMS and email, a fixed OSRM extract and no outside network. The profile's own tests are in the failure list above.
@@ -81,7 +81,7 @@ Format only the test files you wrote, never the whole component, because a compo
 - `pnpm exec prettier --write <file>` (TypeScript in the web app and the shared packages), `npx prettier --write <file>` (the phone app);
 - `./mvnw spotless:apply -DspotlessFiles=<path regex>` (Java).
 
-Run each from the component's folder: `src/backend/core` for `./mvnw` (`.\mvnw.cmd` in PowerShell), and the app or project folder for `uv`, `pnpm` and `npx`. Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first.
+Run each from the component's folder: `src/backend/core` for `./mvnw` (`mvnw.cmd` on Windows, Git Bash included), and the app or project folder for `uv`, `pnpm` and `npx`. Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first.
 
 Then run the component's checks (`just <component>-check`, or the commands in its `CLAUDE.md`).
 

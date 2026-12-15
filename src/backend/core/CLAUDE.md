@@ -85,8 +85,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   ([ADR-166]), `ApplicationRules` 23 holds an `spi` to its arrows, and 9 to 12 keep adapters apart
   and shared ones off modules ([ADR-130]). A module owns its schema; no SQL reads another's.
 - An unbuilt body here throws `UnsupportedOperationException("To Be Implemented.")`. Building one
-  adds its adapter and its `Change` to the `@Import` of its module's package-private root
-  `<Module>Configuration` (no `@Bean`, no scan: `ApplicationRules` 15), and deletes the tag.
+  adds the use case and its `Change` to its `<Module>Configuration`'s `@Import` (no `@Bean`:
+  `ApplicationRules` 15) and deletes the tag; its adapter is a `@Component` the scan finds.
 - A use case follows [TS §6.2], [ADR-063], [ADR-064] and [ADR-129]:
   - A use case is one class, or two when a `<UseCase>Change` holds its transaction, as one that can
     refuse must: it changes one aggregate after its outside calls, records success in that
@@ -99,8 +99,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
     its own stable `id` for the registry (`TransactionRules` 11). Renaming an event class or an
     `id`, or changing an event's serialized fields or constructor checks, needs a migration of the
     incomplete registry rows ([ADR-166], ADR-168). A job is `@Scheduled` (`SchedulingConfiguration`,
-    no `@Enable*`), or at startup an `ApplicationRunner`. Jobs are off in tests, so an IT calls the
-    job's method, and `SchedulingConfigurationTest` checks the schedule.
+    no `@Enable*`), or at startup an `ApplicationRunner`, such as the solve worker (ADR-187). Tests
+    turn off both but the seed; an IT calls the method. `SchedulingConfigurationTest` checks it.
 - Every handler under `/api` is checked in `web.security`'s interceptor once it is chosen, before
   the body is validated: no principal answers 401 `ACCESS_TOKEN_REFUSED`. It has no role check yet
   and lets any principal through, so no access token is accepted until the role check's 403, from

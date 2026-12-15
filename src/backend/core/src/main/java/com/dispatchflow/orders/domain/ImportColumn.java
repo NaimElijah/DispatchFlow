@@ -8,7 +8,7 @@ import java.util.Locale;
  * alias table maps every accepted header, English or Hebrew, to a column (FR-84), so the domain
  * names a column and the adapter knows its spellings.
  *
- * <p>#183's row errors name the column they refuse with a value of this enum.
+ * <p>The import's row errors name the column they refuse with a value of this enum.
  */
 public enum ImportColumn {
     /** The customer's name (FR-08, FR-59). */

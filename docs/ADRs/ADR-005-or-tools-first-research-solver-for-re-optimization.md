@@ -1,6 +1,6 @@
 # ADR-005: OR-Tools first, with our own solver as a measured research track aimed at re-optimization
 
-- **Status:** Accepted; extended by ADR-029; amended by ADR-091
+- **Status:** Accepted; extended by ADR-029 and ADR-184; amended by ADR-091
 - **Date:** 2026-10-27
 - **Research track owner:** Naim Elijah
 

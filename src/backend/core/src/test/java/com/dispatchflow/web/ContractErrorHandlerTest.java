@@ -10,6 +10,7 @@ import com.dispatchflow.orders.domain.OrdersError;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletResponse;

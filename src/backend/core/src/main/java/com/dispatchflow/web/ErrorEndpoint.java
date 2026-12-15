@@ -1,6 +1,7 @@
 package com.dispatchflow.web;
 
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import jakarta.servlet.RequestDispatcher;
 import java.util.List;
 import java.util.Optional;

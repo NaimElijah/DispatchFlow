@@ -1,4 +1,4 @@
-package com.dispatchflow.web;
+package com.dispatchflow.shared.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

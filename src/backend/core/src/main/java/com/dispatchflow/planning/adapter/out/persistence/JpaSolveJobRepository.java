@@ -27,7 +27,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>The partial unique index on a plan's queued or started re-optimization backs BR-38 when two
  * requests race past the lane's lock: {@code add} answers its violation with {@link
- * ReoptimizationAlreadyRunning}, and lets every other constraint violation through.
+ * ReoptimizationAlreadyRunning}, and lets every other constraint violation through. That includes
+ * the index on a plan's queued or started daily job: the plan's status keeps a plan to one, and
+ * the lane's lock orders the requests, so its violation is a bug, never a refusal (ADR-187).
  */
 @Component
 class JpaSolveJobRepository implements SolveJobRepository {
