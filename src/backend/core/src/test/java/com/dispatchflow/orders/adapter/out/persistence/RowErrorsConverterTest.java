@@ -4,16 +4,22 @@ import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.orders.domain.FieldRefusal;
+import com.dispatchflow.orders.domain.ImportColumn;
 import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
+import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
+import com.dispatchflow.orders.domain.OrdersError.FieldRefused;
+import com.dispatchflow.orders.domain.OrdersError.FieldUnreadable;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
 import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.NonPositiveServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
+import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
 import com.dispatchflow.orders.domain.OrdersError.WindowNotOnDate;
 import com.dispatchflow.orders.domain.RowErrors;
 import com.dispatchflow.orders.domain.RowNumber;
@@ -87,7 +93,11 @@ class RowErrorsConverterTest {
                         new NonPositiveQuantity(Measure.WEIGHT),
                         new QuantityOutOfRange(Measure.VOLUME),
                         new PriorityOutOfRange(9),
-                        new NonPositiveServiceTime(0))
+                        new NonPositiveServiceTime(0),
+                        new FieldMissing(ImportColumn.ADDRESS),
+                        new FieldUnreadable(ImportColumn.DATE),
+                        new FieldRefused(ImportColumn.WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE),
+                        new RowWidthMismatch(3, 12))
                 .map(Arguments::of);
     }
 
@@ -183,7 +193,23 @@ class RowErrorsConverterTest {
             entry(
                     NonPositiveServiceTime.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NonPositiveServiceTime\",\"value\":"
-                            + "{\"seconds\":0}}]"));
+                            + "{\"seconds\":0}}]"),
+            entry(
+                    FieldMissing.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldMissing\",\"value\":"
+                            + "{\"column\":\"ADDRESS\"}}]"),
+            entry(
+                    FieldUnreadable.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldUnreadable\",\"value\":"
+                            + "{\"column\":\"DATE\"}}]"),
+            entry(
+                    FieldRefused.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldRefused\",\"value\":"
+                            + "{\"column\":\"WEIGHT_KG\",\"refusal\":\"QUANTITY_OUT_OF_RANGE\"}}]"),
+            entry(
+                    RowWidthMismatch.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$RowWidthMismatch\",\"value\":"
+                            + "{\"cells\":3,\"expected\":12}}]"));
 
     /**
      * Each error in {@link #previewErrors()} beside its pinned stored form.
@@ -329,6 +355,10 @@ class RowErrorsConverterTest {
                         + "\"value\":{\"date\":{\"value\":\"2027-06-16\"},\"limit\":200,\"extra\":1}}]",
                 "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateFull\","
                         + "\"value\":{\"date\":{\"value\":\"June\"},\"limit\":200}}]",
+                // A RowWidthMismatch whose counts are equal: the compact constructor refuses it, so
+                // a damaged stored form never loads as a valid reason (ADR-172).
+                "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$RowWidthMismatch\","
+                        + "\"value\":{\"cells\":12,\"expected\":12}}]",
                 "[] []"
             })
     void GivenAStoredTextNotInTheConvertersForm_WhenReadBack_ThenStoredStateInvalid(String stored) {
@@ -358,6 +388,71 @@ class RowErrorsConverterTest {
 
         assertThat(declared).isNotNull();
         assertThat(declared.autoApply()).isTrue();
+    }
+
+    /**
+     * Every {@link ImportColumn}'s stored name, pinned. A {@code FieldMissing}, {@code
+     * FieldUnreadable} or {@code FieldRefused} stores its column by this name in {@code
+     * orders.import_rejected_row.errors} for good, so renaming a constant — {@code SERVICE_MIN} is
+     * also the template's header — would stop every kept row that holds it from loading. The map's
+     * keys are checked against {@code values()}, so a new column with no pinned name fails here
+     * (ADR-172, Consequences).
+     */
+    private static final Map<ImportColumn, String> COLUMN_NAMES = Map.ofEntries(
+            entry(ImportColumn.CUSTOMER_NAME, "CUSTOMER_NAME"),
+            entry(ImportColumn.ADDRESS, "ADDRESS"),
+            entry(ImportColumn.PHONE, "PHONE"),
+            entry(ImportColumn.DATE, "DATE"),
+            entry(ImportColumn.WINDOW_START, "WINDOW_START"),
+            entry(ImportColumn.WINDOW_END, "WINDOW_END"),
+            entry(ImportColumn.WEIGHT_KG, "WEIGHT_KG"),
+            entry(ImportColumn.VOLUME_L, "VOLUME_L"),
+            entry(ImportColumn.SERVICE_MIN, "SERVICE_MIN"),
+            entry(ImportColumn.PRIORITY, "PRIORITY"),
+            entry(ImportColumn.LEAVE_AT_DOOR, "LEAVE_AT_DOOR"),
+            entry(ImportColumn.REFERENCE, "REFERENCE"),
+            entry(ImportColumn.DELIVERY_NOTE, "DELIVERY_NOTE"),
+            entry(ImportColumn.FLOOR, "FLOOR"),
+            entry(ImportColumn.APARTMENT, "APARTMENT"),
+            entry(ImportColumn.ENTRANCE_CODE, "ENTRANCE_CODE"),
+            entry(ImportColumn.RECIPIENT_NAME, "RECIPIENT_NAME"),
+            entry(ImportColumn.RECIPIENT_PHONE, "RECIPIENT_PHONE"));
+
+    /** Every {@link FieldRefusal}'s stored name, pinned for the same reason as {@link #COLUMN_NAMES}. */
+    private static final Map<FieldRefusal, String> REFUSAL_NAMES = Map.ofEntries(
+            entry(FieldRefusal.BLANK_ADDRESS, "BLANK_ADDRESS"),
+            entry(FieldRefusal.BLANK_CONTACT_NAME, "BLANK_CONTACT_NAME"),
+            entry(FieldRefusal.INVALID_PHONE_NUMBER, "INVALID_PHONE_NUMBER"),
+            entry(FieldRefusal.TEXT_TOO_LONG, "TEXT_TOO_LONG"),
+            entry(FieldRefusal.TEXT_HAS_FORBIDDEN_CHARACTERS, "TEXT_HAS_FORBIDDEN_CHARACTERS"),
+            entry(FieldRefusal.DATE_OUT_OF_RANGE, "DATE_OUT_OF_RANGE"),
+            entry(FieldRefusal.INVALID_TIME_WINDOW, "INVALID_TIME_WINDOW"),
+            entry(FieldRefusal.NONEXISTENT_LOCAL_TIME, "NONEXISTENT_LOCAL_TIME"),
+            entry(FieldRefusal.NON_POSITIVE_QUANTITY, "NON_POSITIVE_QUANTITY"),
+            entry(FieldRefusal.QUANTITY_OUT_OF_RANGE, "QUANTITY_OUT_OF_RANGE"),
+            entry(FieldRefusal.PRIORITY_OUT_OF_RANGE, "PRIORITY_OUT_OF_RANGE"),
+            entry(FieldRefusal.NON_POSITIVE_SERVICE_TIME, "NON_POSITIVE_SERVICE_TIME"));
+
+    @Test
+    void GivenEveryImportColumn_WhenStoredInAFieldMissing_ThenItsPinnedNameRoundTrips() {
+        assertThat(COLUMN_NAMES.keySet()).containsExactlyInAnyOrder(ImportColumn.values());
+        for (ImportColumn column : ImportColumn.values()) {
+            RowErrors errors = new RowErrors(List.of(new FieldMissing(column)));
+            String stored = converter.convertToDatabaseColumn(errors);
+            assertThat(stored).contains("\"column\":\"" + COLUMN_NAMES.get(column) + "\"");
+            assertThat(converter.convertToEntityAttribute(stored)).isEqualTo(errors);
+        }
+    }
+
+    @Test
+    void GivenEveryFieldRefusal_WhenStoredInAFieldRefused_ThenItsPinnedNameRoundTrips() {
+        assertThat(REFUSAL_NAMES.keySet()).containsExactlyInAnyOrder(FieldRefusal.values());
+        for (FieldRefusal refusal : FieldRefusal.values()) {
+            RowErrors errors = new RowErrors(List.of(new FieldRefused(ImportColumn.WEIGHT_KG, refusal)));
+            String stored = converter.convertToDatabaseColumn(errors);
+            assertThat(stored).contains("\"refusal\":\"" + REFUSAL_NAMES.get(refusal) + "\"");
+            assertThat(converter.convertToEntityAttribute(stored)).isEqualTo(errors);
+        }
     }
 
     private static CustomerId customer(int n) {

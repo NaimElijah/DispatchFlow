@@ -81,7 +81,7 @@ Format only the test files you wrote, never the whole component, because a compo
 - `pnpm exec prettier --write <file>` (TypeScript in the web app and the shared packages), `npx prettier --write <file>` (the phone app);
 - `./mvnw spotless:apply -DspotlessFiles=<path regex>` (Java).
 
-Run each from the component's folder: `src/backend/core` for `./mvnw` (`.\mvnw.cmd` in PowerShell), and the app or project folder for `uv`, `pnpm` and `npx`. Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first.
+Run each from the component's folder: `src/backend/core` for `./mvnw` (`mvnw.cmd` on Windows, Git Bash included), and the app or project folder for `uv`, `pnpm` and `npx`. Prefix each with `mise exec --`, as `just` does, so the pinned tools run: on Windows a Java, Node or Python installed for every user otherwise comes first.
 
 Then run the component's checks (`just <component>-check`, or the commands in its `CLAUDE.md`).
 
