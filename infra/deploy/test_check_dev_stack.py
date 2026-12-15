@@ -37,11 +37,10 @@ FRONTEND_ON_PNPM_12_23 = '{"name": "dispatchflow-frontend", "packageManager": "p
 OPTIMIZER_ON_UV_0_12_7 = (
     "FROM python:3.14-slim AS base\nCOPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /bin/uv\n"
 )
-JUSTFILE_ON_PINS = (
-    'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\n'
-    'osrm_image := "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"\n'
-)
 OSRM_IMAGE = "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
+JUSTFILE_ON_PINS = (
+    f'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\nosrm_image := "{OSRM_IMAGE}"\n'
+)
 SAFE_CADDYFILE = """\
 {
 \tadmin off
@@ -546,6 +545,13 @@ def test_given_the_data_services_on_the_justfiles_pins_when_checked_then_none_is
             JUSTFILE_ON_PINS.replace("osrm_image", "# gone"),
             "no osrm_image",
         ),
+        (
+            "osrm",
+            "osrm_image",
+            OSRM_IMAGE,
+            JUSTFILE_ON_PINS.replace("osrm_image :=", "# osrm_image :="),
+            "no osrm_image",
+        ),
         ("osrm", "osrm_image", None, JUSTFILE_ON_PINS, OSRM_IMAGE),
     ],
 )
@@ -562,6 +568,27 @@ def test_given_a_data_image_apart_from_the_justfiles_pin_when_checked_then_it_is
     assert check.data_image_pin_problems(configuration, justfile_text) == [
         f"the {service} service runs {image} but the justfile's {variable} is {found}: "
         "bump both together"
+    ]
+
+
+def test_given_a_stack_without_the_osrm_service_when_the_data_images_are_checked_then_osrm_is_named() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    configuration = services(tiles={"image": "caddy:2.11.9-alpine"})
+
+    assert check.data_image_pin_problems(configuration, JUSTFILE_ON_PINS) == [
+        f"the stack has no osrm service, which runs the justfile's osrm_image, {OSRM_IMAGE}"
+    ]
+
+
+def test_given_both_data_images_apart_from_their_pins_when_checked_then_each_is_named() -> None:
+    configuration = services(tiles={"image": "caddy:2.11.10-alpine"}, osrm={"image": "osrm:old"})
+
+    assert check.data_image_pin_problems(configuration, JUSTFILE_ON_PINS) == [
+        "the tiles service runs caddy:2.11.10-alpine but the justfile's caddy_image is "
+        "caddy:2.11.9-alpine: bump both together",
+        f"the osrm service runs osrm:old but the justfile's osrm_image is {OSRM_IMAGE}: "
+        "bump both together",
     ]
 
 

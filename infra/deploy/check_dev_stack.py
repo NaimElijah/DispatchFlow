@@ -1371,13 +1371,18 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
 
     Returns:
         One problem per service whose two copies differ, so a bump of one fails until the other
-        follows.
+        follows, and one per service the stack lacks.
     """
     problems = []
     for service, variable in DATA_IMAGE_PINS:
-        stack_image = configuration["services"].get(service, {}).get("image")
         pinned = re.search(rf'^{variable} := "(?P<image>[^"]+)"', justfile_text, re.MULTILINE)
         found = pinned.group("image") if pinned else f"no {variable}"
+        if service not in configuration["services"]:
+            problems.append(
+                f"the stack has no {service} service, which runs the justfile's {variable}, {found}"
+            )
+            continue
+        stack_image = configuration["services"][service].get("image")
         if pinned is None or stack_image != found:
             problems.append(
                 f"the {service} service runs {stack_image} but the justfile's {variable} is "
