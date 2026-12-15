@@ -95,6 +95,29 @@ const literalCorePath = {
     "Write a coreClient call's path as the contract's own string literal: a path built from input can reach another operation (ADR-162).",
 }
 
+const MAP_MESSAGE =
+  "Draw a map through components/map/BaseMap: it alone sets up MapLibre's tiles protocol and worker and shows the credits OpenStreetMap and Esri ask for (NFR-18, NFR-289). Source, Layer and useMap stay free."
+
+/** MapLibre itself, which only `components/map/` loads and sets up; its types stay free. */
+const toMapLibre = {
+  regex: '^maplibre-gl(/|$)',
+  allowTypeImports: true,
+  message: MAP_MESSAGE,
+}
+
+/** react-map-gl's `Map`, which draws no tiles and no credits unless `BaseMap` sets them up. */
+const toMapComponent = {
+  regex: '^(react-map-gl|@vis\\.gl/react-maplibre)(/|$)',
+  importNames: ['Map', 'default'],
+  message: MAP_MESSAGE,
+}
+
+/** Both, refused everywhere but `components/map/` and the tests. */
+const toMaps = [toMapLibre, toMapComponent]
+
+/** The folder of the one map the app draws on, `BaseMap`, which may load MapLibre. */
+const MAP_FOLDER = 'src/components/map/**'
+
 const toTestCode = {
   regex: '(^|/)test(/|$)',
   message: 'Test code stays out of the app: only a test file imports src/test/ (ADR-144).',
@@ -154,7 +177,7 @@ export default defineConfig([
   // replaces it for the files it names.
   restrict(
     ['src/**/*.{ts,tsx}'],
-    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, ...toMaps],
     ['src/test/**', CORE_CLIENT_FILE],
   ),
   // reactVite's HTML sinks stay: no-restricted-syntax takes one list, and this one replaces it.
@@ -171,16 +194,31 @@ export default defineConfig([
         toDayjs,
         toZod,
         toFetchFromCore,
+        ...toMaps,
         toFolders(FEATURES.filter((other) => other !== feature)),
       ],
     ),
   ),
   restrict(
     ['src/routes/**'],
-    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, toFolders(['features'])],
+    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, ...toMaps, toFolders(['features'])],
   ),
   restrict(
     ['src/components/**'],
+    [
+      toAppModules,
+      toTestCode,
+      toDayjs,
+      toZod,
+      toFetchFromCore,
+      ...toMaps,
+      toFolders(['features', 'routes']),
+    ],
+    [MAP_FOLDER],
+  ),
+  // The one map, which loads MapLibre and draws react-map-gl's Map.
+  restrict(
+    [MAP_FOLDER],
     [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, toFolders(['features', 'routes'])],
   ),
   restrict(
@@ -191,6 +229,7 @@ export default defineConfig([
       toDayjs,
       toZod,
       toFetchFromCore,
+      ...toMaps,
       toFolders(['features', 'routes', 'components']),
     ],
     [CORE_CLIENT_FILE],
@@ -198,11 +237,22 @@ export default defineConfig([
   // The one client sends through fetchFromCore.
   restrict(
     [CORE_CLIENT_FILE],
-    [toAppModules, toTestCode, toDayjs, toZod, toFolders(['features', 'routes', 'components'])],
+    [
+      toAppModules,
+      toTestCode,
+      toDayjs,
+      toZod,
+      ...toMaps,
+      toFolders(['features', 'routes', 'components']),
+    ],
   ),
-  restrict(['src/*.{ts,tsx}'], [toTestCode, toDayjs, toZod, toFetchFromCore], [DAYJS_LOCALE_FILE]),
+  restrict(
+    ['src/*.{ts,tsx}'],
+    [toTestCode, toDayjs, toZod, toFetchFromCore, ...toMaps],
+    [DAYJS_LOCALE_FILE],
+  ),
   // The one file that may load Day.js still takes Zod only from @dispatchflow/schemas.
-  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toFetchFromCore]),
+  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toFetchFromCore, ...toMaps]),
   // The tests' own helpers, which no other block covers; the test files themselves stay free.
-  restrict(['src/test/**'], [toDayjs, toZod]),
+  restrict(['src/test/**'], [toDayjs, toZod, ...toMaps]),
 ])
