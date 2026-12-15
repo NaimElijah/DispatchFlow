@@ -5,10 +5,10 @@ has no default (ADR-004). A `Budget` ends the search: a time limit, an iteration
 solution limit, so a test never runs on the wall clock (NFR-82, NFR-175). The `Stopwatch` times
 the search for the response's stats, so the use cases read no clock of their own.
 
-A request the service cannot run, because it names an unknown solver or a budget its solver cannot
-honour, raises `UnknownSolverError` or `UnsupportedBudgetError`, which propagate out of the use
-case. A search that ran and returned no solution raises `SearchFailedError` with its
-`SearchFailure`, which the use case answers as `Failed` (ADR-004).
+A request the service cannot run, because it names an unknown solver, or a budget its solver cannot
+honour or too short to search in, raises `UnknownSolverError` or `UnsupportedBudgetError`, which
+propagate out of the use case. A search that ran and returned no solution raises
+`SearchFailedError` with its `SearchFailure`, which the use case answers as `Failed` (ADR-004).
 """
 
 from collections.abc import Sequence
@@ -25,7 +25,9 @@ class TimeLimit:
     """A budget that ends the search after a number of seconds (ADR-044, BR-75).
 
     Attributes:
-        seconds: How long the search may run, from its start, after the matrix is built.
+        seconds: How long the search may run, from its start, after the matrix is built. In a
+            daily solve the judging of its solution runs inside a request's limit too, so the
+            solver gets less (ADR-051).
     """
 
     seconds: float
@@ -66,10 +68,12 @@ class UnknownSolverError(LookupError):
 
 
 class UnsupportedBudgetError(ValueError):
-    """A request gives a budget of a kind its solver cannot honour (ADR-044).
+    """A request gives a budget its solver cannot honour (ADR-044, ADR-051).
 
-    It is a refused request, not a failed search: it propagates out of the use case. The message
-    names the solver and the budget's kind, never the problem's contents.
+    Either its kind, such as an iteration limit for a solver that counts none, or a time limit too
+    short to leave any search time once the judging's allowance is kept. It is a refused request,
+    not a failed search: it propagates out of the use case. The message names the solver and the
+    budget, never the problem's contents.
     """
 
 
@@ -167,8 +171,8 @@ class SolverRegistry:
             solvers: Every solver a request may choose, each under its own name.
 
         Raises:
-            ValueError: If two solvers share a name. No document says which would answer a request
-                for it, so the registry refuses the pair rather than pick one.
+            ValueError: If two solvers share a name, since a name must choose exactly one solver
+                (ADR-004).
         """
         by_name: dict[str, Solver] = {}
         for solver in solvers:

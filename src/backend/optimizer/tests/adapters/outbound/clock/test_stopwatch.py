@@ -1,5 +1,8 @@
 """The stopwatch adapter times a lap on the clock it is given (NFR-175)."""
 
+import inspect
+import time
+
 from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
 from dispatchflow_optimizer.application.ports import Stopwatch
 
@@ -31,7 +34,8 @@ def test_given_two_laps_when_read_then_each_runs_from_its_own_start() -> None:
     assert first.elapsed() == 10.0
 
 
-def test_given_no_clock_when_built_then_it_reads_the_monotonic_clock() -> None:
-    lap = MonotonicStopwatch().start()
+def test_given_no_clock_when_built_then_it_reads_the_performance_counter() -> None:
+    # time.time would pass a check on the lap's sign, but can step back when the system clock moves.
+    default = inspect.signature(MonotonicStopwatch).parameters["clock"].default
 
-    assert lap.elapsed() >= 0.0
+    assert default is time.perf_counter

@@ -27,14 +27,20 @@ from dispatchflow_optimizer.application.requests import DailyRequest
 from dispatchflow_optimizer.domain.factory import ProblemFactory
 
 VALIDATION_ALLOWANCE_SECONDS: Final = 0.5
-"""The part of a time limit kept for judging the solution, so the solve stays inside the limit
-(ADR-051, NFR-119, TS §7.2).
+"""The part of a time limit kept for what runs outside the search, so the solve stays inside the
+limit (ADR-051, TS §7.2).
 
-Set from one measurement on 2026-12-11, of `validate`, `cost` and every `explain_drop` on a
-`DayBuilder` day of 200 orders and 15 vehicles, 50 runs on a developer's Windows laptop. With every
-order served they took 4 ms at most. With every order dropped, the worst case since each drop is
-explained, they took 250 ms at the median and 293 ms at most, so 0.5 s leaves about 1.7 times that.
-#190 measures it again on the realistic day.
+It covers the judging, `validate`, `cost` and every `explain_drop`, and the time a solver spends
+outside its own limit: OR-Tools builds its model before its limit starts. Measured on 2026-12-11 on
+a developer's Windows laptop, on 200 orders and 15 vehicles:
+
+- the judging took 4 ms at most with every order served, and 293 ms at most with every order
+  dropped, the worst case, since each drop is explained;
+- OR-Tools ran past its limit by 0.09 to 0.19 s.
+
+Together that is up to about 0.48 s, so 0.5 s leaves about 0.02 s on a quiet machine, and a busy
+one can pass the limit. It must stay under 1 second, the contract's smallest time limit, or `Solve`
+would refuse a request the contract allows. #190 times the whole `Solve.run` on the realistic day.
 """
 
 
@@ -58,17 +64,17 @@ class Solve:
         The solver searches from no warm start under the request's budget and seed. Its solution
         is judged by `Problem.validate` and scored by `Problem.cost`, never by the solver itself,
         and each unserved order gets its reason from `Problem.explain_drop` (BR-09, BR-15, BR-42,
-        FR-144). The validator runs inside the request's limit (ADR-051, TS §7.2), as NFR-119 asks
-        of the re-optimization's. The solver's `SearchResult.reached` goes into the stats (NFR-13),
-        and the problem's vehicle exclusions into `Solved.excluded` (FR-197).
+        FR-144). The validator runs inside the request's limit (ADR-051, TS §7.2). The solver's
+        `SearchResult.reached` goes into the stats (NFR-13), and the problem's vehicle exclusions
+        into `Solved.excluded` (FR-197).
 
         It catches the `SearchFailedError` the solver raises, failing or finding no solution
         within its budget, and answers `Failed` with its kind; no other solver is tried in its
         place (ADR-004).
 
-        A time limit reaches the solver less `VALIDATION_ALLOWANCE_SECONDS`, and the stats carry
-        that shorter limit, the one the solver searched under; a solution or iteration limit
-        reaches it unchanged.
+        A time limit reaches the solver less `VALIDATION_ALLOWANCE_SECONDS`; a solution or
+        iteration limit reaches it unchanged. The stats carry the request's budget as it was sent,
+        and time the search alone.
 
         Args:
             request: The date's inputs, and the solver, budget and seed.
@@ -102,24 +108,27 @@ class Solve:
             removed_by_dispatcher=inputs.removed_by_dispatcher,
         )
         solver = self._solvers.get(request.solver)
-        budget = _search_budget(request.budget)
-        lap = self._stopwatch.start()
+        budget = _search_budget(request.budget, solver.name)
 
-        def stats(reached: IterationLimit | SolutionLimit | None) -> SolveStats:
+        def stats(
+            search_seconds: float, reached: IterationLimit | SolutionLimit | None
+        ) -> SolveStats:
             return SolveStats(
                 solver=solver.name,
                 version=solver.version,
                 seed=request.seed,
-                budget=budget,
-                search_seconds=lap.elapsed(),
+                budget=request.budget,
+                search_seconds=search_seconds,
                 reached=reached,
             )
 
+        # The lap is read before `stats` runs, so the solver's version lookup isn't timed.
+        lap = self._stopwatch.start()
         try:
             result = solver.solve(problem, None, budget, request.seed)
         except SearchFailedError as error:
-            return Failed(kind=error.kind, error=str(error), stats=stats(None))
-        searched = stats(result.reached)
+            return Failed(kind=error.kind, error=str(error), stats=stats(lap.elapsed(), None))
+        searched = stats(lap.elapsed(), result.reached)
         report = problem.validate(result.solution)
         if not report.accepted:
             return Rejected(report=report, stats=searched)
@@ -140,13 +149,13 @@ class Solve:
         )
 
 
-def _search_budget(budget: Budget) -> Budget:
+def _search_budget(budget: Budget, solver: str) -> Budget:
     """The budget the solver gets: a time limit less the validation allowance, else unchanged."""
     if not isinstance(budget, TimeLimit):
         return budget
     if budget.seconds <= VALIDATION_ALLOWANCE_SECONDS:
         raise UnsupportedBudgetError(
-            f"a time limit of {budget.seconds} s leaves no time to search after the "
+            f"{solver} gets no time to search in a time limit of {budget.seconds} s, after the "
             f"{VALIDATION_ALLOWANCE_SECONDS} s kept for validation"
         )
     return TimeLimit(budget.seconds - VALIDATION_ALLOWANCE_SECONDS)

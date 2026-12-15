@@ -32,7 +32,8 @@ class SolveStats:
         solver: The solver's name.
         version: The solver's version.
         seed: The seed it searched with.
-        budget: The budget it searched under.
+        budget: The request's budget, as it was sent. A time limit reached the solver less
+            `VALIDATION_ALLOWANCE_SECONDS`, which this leaves out, so the budget replays as sent.
         search_seconds: How long the search ran, by the stopwatch.
         reached: The budget that replays the search, the iterations or the solutions it reached,
             from its `SearchResult` (ADR-004, NFR-13, NFR-115); None in a `Failed` outcome, whose
