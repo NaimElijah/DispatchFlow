@@ -60,14 +60,18 @@ caddy_image := "caddy:2.11.9-alpine"
 # moves once, after 12 January and before 30 January, to 270101 (ADR-185). The download is checked
 # against its SHA-256, retaken in the same change as a moved date. osmium-tool has no official
 # image, so infra/osrm/Dockerfile builds one from Debian's package at osmium_tool, and tags it with
-# that version. OSRM's image is on its tag until January (ADR-047).
+# that version; a Docker tag can't hold Debian's + or ~, so each becomes _ there. OSRM's image is on
+# its tag until January (ADR-047).
 geofabrik_extract := "261201"
 israel_extract_sha256 := "4d219e40f9b9e13d4cfdbec88ad6761e270ac6f64042503b4071d49a40258704"
 osmium_tool := "1.18.0-1"
+osmium_image_tag := replace_regex(osmium_tool, '[^A-Za-z0-9_.-]', '_')
 osrm_image := "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
 # `just data`'s containers fetch and unpack files from outside, so they run as nobody, holding no
 # capability and unable to gain one, as the stack's own services do (ADR-019).
 data_container := "--rm --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges:true"
+# The steps that fetch nothing run with no network at all.
+data_offline := data_container + " --network none"
 
 # List every recipe.
 default:
@@ -270,8 +274,8 @@ contracts-check:
 # The stack's project is `dispatchflow`, the file's own name, so every checkout and worktree of the
 # repository runs the one stack and its one database (ADR-156). It is named with -p, so a
 # COMPOSE_PROJECT_NAME in infra/deploy/.env can't move the stack onto another project's network,
-# where that project's containers would reach the core (ADR-169). The `data` profile is where the
-# services whose files git ignores join, tiles (#152) and then osrm (#168); `just infra-check`
+# where that project's containers would reach the core (ADR-169). The `data` profile holds the
+# services whose files git ignores, tiles (#152) and osrm (#168); `just infra-check`
 # starts none of them, and check_dev_stack.py's DEV_PROFILES holds the same name.
 dev_stack := "docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data"
 dev_env := justfile_directory() / "infra/deploy/.env"
@@ -312,9 +316,13 @@ db-reset: _dev-env
     {{ dev_stack }} down --volumes
 
 # On a clean clone data/osrm/ holds no road network, so the osrm service would never turn healthy and
-# `up --wait` would fail with no hint. BUILD is written last, after every step of `just data` passed.
+# `up --wait` would fail with no hint. BUILD is written last, after every step of `just data` passed,
+# and names the extract and the OSRM image that prepared the files: after either pin moves, the
+# files on disk are stale, and every laptop must route on the same roads (ADR-185).
+osrm_build_file := justfile_directory() / "data/osrm/BUILD"
+
 _dev-data:
-    @{{ if path_exists(justfile_directory() / "data/osrm/BUILD") == "true" { "" } else { error("data/osrm/ holds no road network: run just data first, which downloads and prepares it") } }}
+    @{{ if path_exists(osrm_build_file) != "true" { error("data/osrm/ holds no road network: run just data first, which downloads and prepares it") } else if read(osrm_build_file) !~ ('(?m)^geofabrik-extract=israel-and-palestine-' + geofabrik_extract + '\.osm\.pbf\r?$') { error("data/osrm/ was prepared from another geofabrik_extract: run just data again, then restart osrm") } else if read(osrm_build_file) !~ ('(?m)^osrm-image=' + replace(osrm_image, '.', '\.') + '\r?$') { error("data/osrm/ was prepared by another osrm_image: run just data again, then restart osrm") } else { "" } }}
 
 # Every Compose command reads infra/deploy/.env's passwords, so stop with the fix before Compose
 # stops with its own message.
@@ -344,8 +352,9 @@ infra-format:
 # so the recipe is the same on Windows and macOS (NFR-208). Needs Docker Desktop and the network. A
 # native Linux Docker is untested: its bind mount keeps the host's owner, so the containers' user,
 # nobody, may be unable to write to data/, and the first step then fails before it writes anything.
-# Each step writes .part files, and only the last swaps them in, after every check passed, so a
-# failed run leaves the served files and their BUILD as they were. The cut goes to data/tiles-cut/,
+# Steps 1-3 write .part files, and only step 3 swaps them in, after every check passed, so a failure
+# there leaves the served tiles and their BUILD as they were. A failure in steps 4-8 leaves
+# data/osrm/ as it was, but keeps the tiles step 3 already swapped in. The cut goes to data/tiles-cut/,
 # which the service doesn't serve, and its step mounts nothing else, so an unchecked cut is never
 # served and the pmtiles image can't reach the files beside it.
 #   1. Remove a failed run's .part files, make the two folders if they are missing, fetch the
@@ -357,25 +366,30 @@ infra-format:
 #      move is a rename.
 # Then the road network, which OSRM prepares in data/osrm-build/ and step 8 moves into data/osrm/:
 #   4. Build the osmium image, which Docker caches.
-#   5. Empty data/osrm-build/, then download the pinned extract into data/osm/ and check its hash,
-#      unless the file there already has it; a failed download or hash removes the download, and
-#      names the pin to move. A checked download replaces any older one.
+#   5. Empty data/osrm-build/ and remove any extract's .part file, then download the pinned extract
+#      into data/osm/ and check its hash, unless the file there already has it; a failed download
+#      or hash removes the download, and names the pin to move. A checked download replaces any
+#      older extract of Israel and Palestine, and leaves every other file in data/osm/.
 #   6. Clip it to infra/osrm/beer-sheva.geojson with osmium.
 #   7. Prepare the clip for contraction hierarchies with OSRM's car profile, in two steps.
-#   8. Replace data/osrm/'s files with the prepared ones, and write BUILD last. A running osrm
-#      service keeps what it loaded until it restarts.
+#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, which the demo's addresses are checked
+#      against (#179, #159), replace data/osrm/'s files with the prepared ones, and write BUILD
+#      last. A running osrm service keeps what it loaded until it restarts, so the recipe ends
+#      with the command that restarts it.
+# Steps 6 to 8 fetch nothing, so they run with no network.
 # A hash that doesn't match is printed, so a pin that moved on purpose can be retaken from it.
 [doc("Build the map's tiles and OSRM's road network into data/, from sources checked by hash")]
 data: _data-pins
     docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; rm -rf /data/tiles/fonts.part /data/tiles/sprites.part /data/tiles-cut/israel.pmtiles.part; mkdir -p /data/tiles /data/tiles-cut; wget -q -O /tmp/assets.tar.gz https://codeload.github.com/protomaps/basemaps-assets/tar.gz/{{ basemaps_assets_commit }}; h=$(sha256sum /tmp/assets.tar.gz | cut -c1-64); [ $h = {{ basemaps_assets_sha256 }} ] || { echo the fonts archive has sha256 $h, not basemaps_assets_sha256: a moved commit needs it retaken >&2; exit 1; }; tar -xzf /tmp/assets.tar.gz -C /tmp; mkdir /data/tiles/sprites.part; cp -RL /tmp/basemaps-assets-{{ basemaps_assets_commit }}/fonts /data/tiles/fonts.part; cp -L /tmp/basemaps-assets-{{ basemaps_assets_commit }}/sprites/v4/light* /data/tiles/sprites.part/'
     docker run {{ data_container }} -v "{{ justfile_directory() }}/infra/osrm:/region:ro" -v "{{ justfile_directory() }}/data/tiles-cut:/cut" {{ pmtiles_image }} extract https://build.protomaps.com/{{ protomaps_build }}.pmtiles /cut/israel.pmtiles.part --region=/region/beer-sheva.geojson --quiet
     docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; h=$(sha256sum /data/tiles-cut/israel.pmtiles.part | cut -c1-64); [ $h = {{ israel_tiles_sha256 }} ] || { rm -rf /data/tiles/fonts.part /data/tiles/sprites.part /data/tiles-cut/israel.pmtiles.part; echo the cut tiles have sha256 $h, not israel_tiles_sha256: a moved build, boundary or pmtiles image needs it retaken >&2; exit 1; }; rm -rf /data/tiles/fonts /data/tiles/sprites; mv /data/tiles/fonts.part /data/tiles/fonts; mv /data/tiles/sprites.part /data/tiles/sprites; mv /data/tiles-cut/israel.pmtiles.part /data/tiles/israel.pmtiles; printf protomaps-build={{ protomaps_build }}\\nisrael-tiles-sha256={{ israel_tiles_sha256 }}\\nbasemaps-assets={{ basemaps_assets_commit }}\\nbasemaps-assets-sha256={{ basemaps_assets_sha256 }}\\nsprites-licence=MIT,derived-from-tangrams/icons\\nfonts-licence=OFL-1.1,see-fonts/OFL.txt\\n > /data/tiles/BUILD'
-    docker build -q -t dispatchflow-osmium:{{ osmium_tool }} --build-arg OSMIUM_TOOL={{ osmium_tool }} "{{ justfile_directory() }}/infra/osrm"
-    docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; rm -rf /data/osrm-build; mkdir -p /data/osm /data/osrm /data/osrm-build; f=/data/osm/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf; if [ -f $f ] && [ $(sha256sum $f | cut -c1-64) = {{ israel_extract_sha256 }} ]; then exit 0; fi; rm -f $f.part; wget -q -O $f.part https://download.geofabrik.de/asia/israel-and-palestine/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf || { rm -f $f.part; echo the download of geofabrik_extract {{ geofabrik_extract }} failed: Geofabrik may no longer keep it, so move the pin to a kept first-of-month extract and retake israel_extract_sha256 >&2; exit 1; }; h=$(sha256sum $f.part | cut -c1-64); [ $h = {{ israel_extract_sha256 }} ] || { rm -f $f.part; echo the extract has sha256 $h, not israel_extract_sha256: a moved geofabrik_extract needs it retaken >&2; exit 1; }; find /data/osm -name "*.osm.pbf" ! -path $f -delete; mv $f.part $f'
-    docker run {{ data_container }} -v "{{ justfile_directory() }}/infra/osrm:/region:ro" -v "{{ justfile_directory() }}/data/osm:/osm:ro" -v "{{ justfile_directory() }}/data/osrm-build:/build" dispatchflow-osmium:{{ osmium_tool }} extract --polygon /region/beer-sheva.geojson --no-progress -o /build/beer-sheva.osm.pbf /osm/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf
-    docker run {{ data_container }} -v "{{ justfile_directory() }}/data/osrm-build:/build" {{ osrm_image }} osrm-extract -p /opt/car.lua /build/beer-sheva.osm.pbf
-    docker run {{ data_container }} -v "{{ justfile_directory() }}/data/osrm-build:/build" {{ osrm_image }} osrm-contract /build/beer-sheva.osrm
-    docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; rm /data/osrm-build/beer-sheva.osm.pbf; find /data/osrm -mindepth 1 -delete; mv /data/osrm-build/* /data/osrm/; rmdir /data/osrm-build; printf geofabrik-extract=israel-and-palestine-{{ geofabrik_extract }}.osm.pbf\\nisrael-extract-sha256={{ israel_extract_sha256 }}\\nboundary=infra/osrm/beer-sheva.geojson\\nosmium-tool={{ osmium_tool }}\\nosrm-image={{ osrm_image }}\\nprofile=car\\nalgorithm=ch\\nlicence=ODbL-1.0,OpenStreetMap-contributors\\n > /data/osrm/BUILD'
+    docker build -q -t dispatchflow-osmium:{{ osmium_image_tag }} --build-arg OSMIUM_TOOL={{ osmium_tool }} "{{ justfile_directory() }}/infra/osrm"
+    docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; rm -rf /data/osrm-build; mkdir -p /data/osm /data/osrm /data/osrm-build; find /data/osm -name israel-and-palestine-\*.osm.pbf.part -delete; f=/data/osm/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf; if [ -f $f ] && [ $(sha256sum $f | cut -c1-64) = {{ israel_extract_sha256 }} ]; then exit 0; fi; wget -q -O $f.part https://download.geofabrik.de/asia/israel-and-palestine/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf || { rm -f $f.part; echo the download of geofabrik_extract {{ geofabrik_extract }} failed: if the error above is a 404, Geofabrik no longer keeps it, so move the pin to a kept first-of-month extract and retake israel_extract_sha256 >&2; exit 1; }; h=$(sha256sum $f.part | cut -c1-64); [ $h = {{ israel_extract_sha256 }} ] || { rm -f $f.part; echo the extract has sha256 $h, not israel_extract_sha256: a moved geofabrik_extract needs it retaken >&2; exit 1; }; find /data/osm -name israel-and-palestine-\*.osm.pbf ! -path $f -delete; mv $f.part $f'
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/infra/osrm:/region:ro" -v "{{ justfile_directory() }}/data/osm:/osm:ro" -v "{{ justfile_directory() }}/data/osrm-build:/build" dispatchflow-osmium:{{ osmium_image_tag }} extract --polygon /region/beer-sheva.geojson --no-progress -o /build/beer-sheva.osm.pbf /osm/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/data/osrm-build:/build" {{ osrm_image }} osrm-extract -p /opt/car.lua /build/beer-sheva.osm.pbf
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/data/osrm-build:/build" {{ osrm_image }} osrm-contract /build/beer-sheva.osrm
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; mv /data/osrm-build/beer-sheva.osm.pbf /data/osm/beer-sheva.osm.pbf; find /data/osrm -mindepth 1 -delete; mv /data/osrm-build/* /data/osrm/; rmdir /data/osrm-build; printf geofabrik-extract=israel-and-palestine-{{ geofabrik_extract }}.osm.pbf\\nisrael-extract-sha256={{ israel_extract_sha256 }}\\nboundary=infra/osrm/beer-sheva.geojson\\nosmium-tool={{ osmium_tool }}\\nosrm-image={{ osrm_image }}\\nprofile=car\\nalgorithm=ch\\nlicence=ODbL-1.0,OpenStreetMap-contributors\\n > /data/osrm/BUILD'
+    @echo "Restart osrm to load the new road network: {{ dev_stack }} restart osrm"
 
 # The pins are pasted into the steps' shell commands, and `just name=value data` overrides them, so
 # each must match its own shape before any step runs. This catches a mistyped override; it guards
