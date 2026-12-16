@@ -23,10 +23,12 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `OpenPlan` and `RequestSolve`, each with its `Change`, `RunSolveJob` with its `Change`, which the
 > daily lane's worker runs, and the daily request of `SolveRequestAssembler` and its `Change`,
 > and Access's `AccountsService`, which
-> answers whether accounts may drive and lists the active Driver accounts, and `SeedAccounts`, with
+> answers whether accounts may drive and lists the active Driver accounts, `SeedAccounts`, with
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`,
-> and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, and `ServiceAreaCheckService`:
-> every other body that would do work throws,
+> and `CompanyService`, which answers the company's profile from the one row the migration creates,
+> and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, `ServiceAreaCheckService`, and
+> `PreviewOrderImport`, which checks an uploaded order file's rows and keeps it as an hour-long
+> preview: every other body that would do work throws,
 > and `core` serves three operations of the client API, `openPlan`, `requestSolve` and
 > `placeCustomerLocation`, which no screen calls yet. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
@@ -77,7 +79,7 @@ and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
 `V15` records a solve job's objective and stats
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)),
 and `V16` inserts the company profile's one row, so every database has it from the first boot
-([ADR-188](../ADRs/ADR-188-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)). The 20 aggregate roots are
+([ADR-190](../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)). The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -167,8 +169,9 @@ transaction, and completes it when that listener returns; no production listener
 of `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning` and `reporting` are
 built ahead of their milestones, with the `events` packages of the six modules that raise events
 (not `audit` or `reporting`), and no use case calls them yet but Planning's `OpenPlan`,
-`RequestSolve`, `RunSolveJob` and `SolveRequestAssembler`'s daily request, and Access's
-`AccountsService` and `SeedAccounts`.
+`RequestSolve`, `RunSolveJob` and `SolveRequestAssembler`'s daily request, Access's
+`AccountsService`, `SeedAccounts` and `CompanyService`, and Customers & Orders' `PreviewOrderImport`
+and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values.
 
 Each core module also has an `application` package, and the kernel has `shared/application`. They
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
@@ -179,8 +182,10 @@ through, and its `Refusals` helper, Planning's `OpenPlan` and `RequestSolve` wit
 daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`, and
 Access's `AccountsService`, the `Accounts`
 answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a startup trigger
-calls, and Customers & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController`
-serves, and `ServiceAreaCheckService`. `RequestSolve` offers OR-Tools alone and asks
+calls, and `CompanyService`, which answers the company profile the migration creates, and Customers
+& Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
+`ServiceAreaCheckService`, and `PreviewOrderImport`, which checks an uploaded order file and keeps
+it as a preview. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
@@ -194,9 +199,9 @@ Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
 `AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`,
 `RequestSolveChange`, `RunSolveJob`, `RunSolveJobChange`, `SolveRequestAssembler` and
-`SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts` and
-`SeedAccountsChange`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
-`PlaceCustomerLocationChange` and `ServiceAreaCheckService`. A use case and its `Change` join it in the
+`SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
+`SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
+`PlaceCustomerLocationChange`, `ServiceAreaCheckService` and `PreviewOrderImport`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService`, and `LiveOpsConfiguration`
@@ -204,8 +209,9 @@ decision 10), but for the classes a built use case needs whole: `FleetConfigurat
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
-`SeedAccountsChange` call the user-account repository, and `PlaceCustomerLocationChange` the
-customer repository: no other use case calls a persistence adapter. A success's record joins its
+`SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
+repository, `PlaceCustomerLocationChange` the customer repository, and `PreviewOrderImport` the
+import-batch, customer and order repositories: no other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
 whose transaction can refuse is two classes, and each one-class skeleton that can refuse splits as
 its body is built ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)). Who writes it:

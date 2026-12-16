@@ -1,6 +1,6 @@
 # ADR-121: The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs
 
-- **Status:** Accepted; extended by ADR-131, ADR-136, ADR-140 and ADR-187; amended by ADR-126, ADR-132, ADR-139 and ADR-188
+- **Status:** Accepted; extended by ADR-131, ADR-136, ADR-140 and ADR-187; amended by ADR-126, ADR-132, ADR-139 and ADR-190
 - **Date:** 2026-11-15
 
 ## Context

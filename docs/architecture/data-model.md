@@ -255,7 +255,7 @@ What the constraints enforce:
   A session is deleted 30 days after it ends, and its tokens and contacts go with it.
 - **The company profile's one row.** A migration seeds the single `company_profile` row (V16) at
   version 0, under the constant key `company_profile_one_row` pins, so every database has the
-  profile from the first boot and no code creates it ([ADR-188][ADR-188]). It starts as
+  profile from the first boot and no code creates it ([ADR-190][ADR-190]). It starts as
   `DispatchFlow`, in Hebrew, with a default window of 08:00–20:00 and no default service time until
   FR-89 is built.
 
@@ -901,4 +901,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
 [ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
-[ADR-188]: ../ADRs/ADR-188-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md
+[ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md

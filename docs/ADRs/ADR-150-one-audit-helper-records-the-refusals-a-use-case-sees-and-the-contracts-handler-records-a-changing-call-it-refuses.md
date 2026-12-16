@@ -1,6 +1,6 @@
 # ADR-150: One Audit helper records the refusals a use case sees, and the contract's handler records a changing call it refuses
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-190
 - **Date:** 2026-11-27
 
 ## Context
