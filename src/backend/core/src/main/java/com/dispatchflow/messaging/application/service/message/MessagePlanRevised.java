@@ -1,6 +1,5 @@
 package com.dispatchflow.messaging.application.service.message;
 
-import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.liveops.application.api.ArrivalProjections;
 import com.dispatchflow.orders.application.api.RecipientContacts;
@@ -29,9 +28,6 @@ import com.dispatchflow.shared.application.StaleVersion;
  *
  * <p>Delivery is at least once (ADR-064); each message goes at most once per stop (NFR-191), so a
  * repeat adds nothing and it records no {@code ProcessedEvents} pair.
- *
- * <p>Access's {@link Company#profile()} is empty before the first Admin sets the company up. With no
- * profile there is no sender name, so the trigger adds no message and changes nothing.
  *
  * <p>It makes no outside call and opens no transaction of its own: {@link
  * MessagePlanRevisedChange#stopsOf} reads the changed routes, the arrivals, the progress and the
