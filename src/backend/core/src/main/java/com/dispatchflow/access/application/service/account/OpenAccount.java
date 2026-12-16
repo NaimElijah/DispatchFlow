@@ -1,7 +1,6 @@
 package com.dispatchflow.access.application.service.account;
 
 import com.dispatchflow.access.application.api.Actor;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.access.application.port.out.EmailSender;
 import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.access.domain.account.RoleSet;
@@ -11,9 +10,9 @@ import com.dispatchflow.shared.RuleViolation;
 /**
  * An Admin opens a user's account with one or more roles (FR-02, FR-293), and it gets a
  * set-password link at its address, its only way to a first password (FR-294). It starts in the
- * company's default language, which the use case reads from the company profile (FR-182); with no
- * profile set up yet, it throws {@code CompanyNotSetUp}. An address another account holds is
- * refused (BR-45). Every active Admin is emailed when it opens with the Admin role (FR-389): the
+ * company's default language, which the use case reads from the company profile (FR-182); the
+ * migration creates the one profile, so there is always one to read (#182). An address another
+ * account holds is refused (BR-45). Every active Admin is emailed when it opens with the Admin role (FR-389): the
  * use case reads them through {@code UserAccountRepository.activeAdminRecipients} and sends {@code
  * EmailSender.sendAdminNotice}.
  *
@@ -58,8 +57,6 @@ public final class OpenAccount {
      *     EmailInUse} when an account holds the address (BR-45); {@code StepUpRequired} when the
      *     acting session gave its password more than 5 minutes ago, or {@code SessionRevoked} when
      *     it is revoked (NFR-214)
-     * @throws CompanyNotSetUp when no Admin has set up the company profile yet, so there is no
-     *     default language (FR-182)
      */
     public AccountId open(Actor actor, EmailAddress email, RoleSet roles) {
         throw new UnsupportedOperationException("To Be Implemented.");

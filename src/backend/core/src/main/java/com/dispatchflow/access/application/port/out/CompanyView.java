@@ -13,11 +13,9 @@ import java.util.Optional;
  * language, and what a new customer starts with. The dispatch phone is Messaging's setting
  * (placement P7).
  *
- * <p>A view exists only once the profile does. Before an Admin first saves the settings there is no
- * view, so there is no version to send: that first save sends {@code If-None-Match: *}, which the
- * web adapter passes to {@code ChangeCompanyProfile} as an empty expected version, "no profile
- * yet".
- * Every later save sends {@code If-Match} with this view's version.
+ * <p>The migration creates the one profile (#182), so there is always a view to show. Every save
+ * sends {@code If-Match} with this view's version; the screen changes the profile, it does not
+ * create it.
  *
  * <p>To Be Implemented.
  *
@@ -26,8 +24,7 @@ import java.util.Optional;
  * @param defaultWindow the time window a new customer starts with (FR-125)
  * @param defaultServiceTime the service duration a new customer starts with; empty until an Admin
  *     sets one (FR-184)
- * @param version the profile's version, which every save after the first sends back as {@code
- *     If-Match} (BR-76)
+ * @param version the profile's version, which every save sends back as {@code If-Match} (BR-76)
  */
 public record CompanyView(
         CompanyName name,

@@ -1,6 +1,5 @@
 package com.dispatchflow.access.application.service.account;
 
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.access.application.port.out.EmailSender;
 import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.audit.application.api.CallContext;
@@ -15,7 +14,7 @@ import com.dispatchflow.shared.RuleViolation;
  * EmailSender.sendAdminNotice}.
  *
  * <p>The new Admin starts in the company's default language, which the step reads from the company
- * profile (FR-182); with no profile set up yet, it throws {@code CompanyNotSetUp}.
+ * profile (FR-182); the migration creates the one profile, so there is always one to read (#182).
  *
  * <p>The step reads the address at a prompt that does not echo it (FR-393), and its audit record
  * holds the account ID only (FR-409).
@@ -52,8 +51,6 @@ public final class CreateAdminOnWrittenRequest {
      * @return the new account's ID
      * @throws RuleViolation with Access's {@code EmailInUse} when an account holds the address
      *     (BR-45)
-     * @throws CompanyNotSetUp when no Admin has set up the company profile yet, so there is no
-     *     default language (FR-182)
      */
     public AccountId create(EmailAddress email, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

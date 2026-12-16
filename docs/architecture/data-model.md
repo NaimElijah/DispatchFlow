@@ -18,8 +18,8 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9), `V14` later adds one more to `orders`, and `V15` changes
-`planning`'s solve job:
+([ADR-127][ADR-127], decision 9), `V14` later adds one more to `orders`, `V15` changes
+`planning`'s solve job, and `V16` seeds `access`'s company profile:
 
 | Version | File | Module |
 |---|---|---|
@@ -37,8 +37,9 @@ named after its package. Each module then adds its tables in one migration of it
 | `V13` | `V13__event_publication.sql` | `events`: the schema and Spring Modulith's event publication table |
 | `V14` | `V14__import_rejected_rows.sql` | `orders`: a confirmed import's rejected rows |
 | `V15` | `V15__solve_job_objective_and_stats.sql` | `planning`: a solve job's objective and stats, one unfinished daily job per plan, and a duplicate index dropped |
+| `V16` | `V16__access_company_profile_row.sql` | `access`: the company's one profile row |
 
-Every number from `V1` to `V15` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V16` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -193,7 +194,7 @@ Every table is one of four kinds, and its kind decides its key.
 
 ## Schemas
 
-### `access` (V2)
+### `access` (V2, V16)
 
 The aggregates `UserAccount`, `Session` and `CompanyProfile`
 ([§4.1](domain_layer/domain_layer_design.md#41-access)).
@@ -252,6 +253,11 @@ What the constraints enforce:
   (`credential_link_token_hash`, `refresh_token_token_hash`), because each lookup expects one row.
 - **Deletion.** An account is anonymized in place, never deleted, so its children have no cascade.
   A session is deleted 30 days after it ends, and its tokens and contacts go with it.
+- **The company profile's one row.** A migration seeds the single `company_profile` row (V16) at
+  version 0, under the constant key `company_profile_one_row` pins, so every database has the
+  profile from the first boot and no code creates it ([ADR-190][ADR-190]). It starts as
+  `DispatchFlow`, in Hebrew, with a default window of 08:00–20:00 and no default service time until
+  FR-89 is built.
 
 ### `audit` (V3, V12)
 
@@ -895,3 +901,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
 [ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
+[ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md

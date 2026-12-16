@@ -10,17 +10,20 @@ import java.util.Optional;
 public interface CompanyProfileRepository {
 
     /**
-     * The company's profile.
+     * The company's one profile. The migration creates it (#182), so it is present in every
+     * environment; a read that finds none is damaged state, which {@code CompanyService} treats as a
+     * defect, not a refusal.
      *
-     * @return the profile, or empty before it is created
+     * @return the one profile, or empty when no row is stored under its key
      */
     Optional<CompanyProfile> get();
 
     /**
-     * Stores the profile the first time an Admin saves the company's settings (FR-125).
+     * Stores a profile under the one key, as a first save. The migration creates the one profile
+     * (#182), so no production code calls this; tests use it to store a profile of their own.
      *
-     * @param profile the new profile, never saved
-     * @throws StaleVersion when a profile was stored after {@link #get} read none (BR-76)
+     * @param profile the new profile, never saved before
+     * @throws StaleVersion when a profile is already stored under the one key (BR-76)
      */
     void add(CompanyProfile profile);
 
