@@ -170,6 +170,11 @@ Every table is one of four kinds, and its kind decides its key.
   address, so that `candidatesAt` finds a match by index. It holds the result of the normalization
   rules of the day it was set. If those rules change, every stored value goes stale and an import
   would miss matches until a migration recomputes the column.
+- **The customer search is backed by trigram indexes.** V17 enables `pg_trgm` and adds GIN
+  trigram indexes on `orders.customer`'s `name`, `normalized_address` and the phone with its
+  non-digits removed, so the dispatcher's substring search (`ILIKE '%text%'`, FR-134, FR-398, #196)
+  does not scan the table. `pg_trgm` is a trusted extension, so `dispatchflow_owner` creates it
+  without a superuser ([ADR-145][ADR-145]).
 - **Records through adapter entities.** The records of
   [domain layer design §3.2](domain_layer/domain_layer_design.md#32-records) stay free of
   annotations, and an `@Immutable` entity in the adapter stores each: `audit.audit_record`,
