@@ -156,7 +156,8 @@ class Solver(Protocol):
             replays the search: the iterations or the solutions it reached.
 
         Raises:
-            UnsupportedBudgetError: If it cannot honour the budget's kind, before it searches.
+            UnsupportedBudgetError: If it cannot honour the budget's kind or value, before it
+                searches.
             SearchFailedError: If it fails, or finds no solution within its budget, with the kind.
         """
 
