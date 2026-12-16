@@ -35,11 +35,131 @@ security:
 tags:
   - name: orders-customers
     description: >-
-      The company's customers (Customers & Orders): place a customer's location by hand.
+      The company's customers (Customers & Orders): register a customer, find customers, and place a
+      customer's location by hand.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): open one, and request its solve.
 paths:
+  /customers:
+    post:
+      operationId: registerCustomer
+      summary: Register a customer
+      description: >-
+        Creates a customer with a name, a contact phone, an address, standing notes for drivers and
+        a default delivery window (FR-08, FR-59, FR-125). A default service time needs a window,
+        because the defaults carry one. Without `defaults`, the customer takes the company's
+        (FR-125, ADR-104). The customer has no location until geocoding answers (FR-12), so its
+        address shows as flagged until then.
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCustomerRequest'
+      responses:
+        '201':
+          description: >-
+            The customer is registered. `Location` is its path, and the `ETag` is the version its
+            next change sends as `If-Match`.
+          headers:
+            Location:
+              description: The new customer's path, `/api/v1/customers/{customerId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredCustomer'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: |-
+            A value the form sent was refused (ADR-106, FR-377):
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | none |
+            | `BLANK_ADDRESS` | The address is blank once trimmed (FR-08). | none |
+            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `kind` and `limit` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a control or bidi character (ADR-106). | `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | none |
+            | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-49). | none |
+            | `NONEXISTENT_LOCAL_TIME` | A window end falls in the spring-forward hour that does not exist (ADR-088). | none |
+            | `NON_POSITIVE_SERVICE_TIME` | The service time is zero or negative. | none |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+    get:
+      operationId: searchCustomers
+      summary: Find customers
+      description: >-
+        Finds customers whose name, phone or address contains the text, retired ones included and
+        anonymized ones never, ordered by name (FR-134, FR-259, FR-398). `more` is true when more
+        matched than `limit`, so the dispatcher types more to narrow it.
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: text
+          in: query
+          required: true
+          description: >-
+            What the dispatcher typed, matched against the name, the phone in any form it is typed,
+            and the normalized address (FR-398).
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          required: true
+          description: The most customers to answer, 1 to 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The customers found, ordered by name, with `more` set when the list was cut at `limit`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerSearchResult'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /customers/{customerId}/location:
     put:
       operationId: placeCustomerLocation
@@ -538,6 +658,107 @@ components:
     CustomerId:
       type: string
       format: uuid
+    RegisterCustomerRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - phone
+        - address
+      description: >-
+        A new customer (FR-08, FR-59). The name, phone and address are checked by the domain, not
+        the contract, so a blank or over-long value, a bad phone or forbidden characters answer 422,
+        not 400 (ADR-106, FR-377).
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        note:
+          type: string
+          description: Standing notes drivers see at every stop for this customer (FR-08).
+        defaults:
+          $ref: '#/components/schemas/CustomerDefaults'
+    CustomerDefaults:
+      type: object
+      additionalProperties: false
+      required:
+        - window
+      description: >-
+        A customer's default delivery window, and with it an optional service time. A service time
+        sent without a window is refused as a malformed body, because the defaults carry a window
+        (OrderDefaults).
+      properties:
+        window:
+          $ref: '#/components/schemas/DailyWindow'
+        serviceTimeMinutes:
+          type: integer
+          minimum: 1
+          description: How long a stop at this customer takes, in whole minutes (FR-184).
+    DailyWindow:
+      type: object
+      additionalProperties: false
+      required:
+        - opens
+        - closes
+      description: >-
+        A delivery window that holds on every date, as local times of day in Israel (ADR-088,
+        ADR-155). Its start must be before its end (BR-49).
+      properties:
+        opens:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        closes:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    LocalTimeOfDay:
+      type: string
+      pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      description: A time of day as local `HH:mm` in Israel, 24-hour (ADR-088, ADR-155).
+    RegisteredCustomer:
+      type: object
+      required:
+        - customerId
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+    CustomerSearchResult:
+      type: object
+      required:
+        - customers
+        - more
+      description: The customers a search found, ordered by name (FR-134).
+      properties:
+        customers:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerSummary'
+        more:
+          type: boolean
+          description: True when more customers matched than `limit`, so the list was cut.
+    CustomerSummary:
+      type: object
+      required:
+        - customerId
+        - name
+        - phone
+        - address
+        - retired
+      description: One customer in a search result (FR-134, FR-259).
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        name:
+          type: string
+        phone:
+          type: string
+          description: The contact phone in E.164 form.
+        address:
+          type: string
+          description: The address as the dispatcher typed it.
+        retired:
+          type: boolean
+          description: True for a retired customer, shown but never chosen for a new order (BR-43).
     PlaceCustomerLocationRequest:
       type: object
       additionalProperties: false
