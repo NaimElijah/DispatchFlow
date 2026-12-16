@@ -37,7 +37,7 @@ function labelFields(style: StyleSpecification): string[] {
   )
 }
 
-/** The basemap package's own layers, in the style's source and flavour: what the style starts from. */
+/** The basemap package's own layers, in the style's source and flavour. */
 function basemapIn(language: Language): LayerSpecification[] {
   return layers('protomaps', namedFlavor('light'), { lang: language })
 }

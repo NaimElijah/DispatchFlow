@@ -26,8 +26,9 @@ const ATTRIBUTION =
 const POIS_LAYER = 'pois'
 
 // The pinned sprite has an icon for every kind the pois layer draws but this one, so a town hall
-// would show no icon and MapLibre would warn on each tile. It borrows the building icon until the
-// sprite pinned at basemaps_assets_commit has a townhall icon; then delete the swap (#385).
+// would show no icon, and MapLibre would log that the image could not be loaded. It borrows the
+// building icon until the sprite pinned at basemaps_assets_commit has a townhall icon; then delete
+// the swap (#385).
 /** The place kind the pinned sprite has no icon for. */
 const TOWN_HALL_KIND = 'townhall'
 /** The sprite's icon a town hall shows instead. */
@@ -89,7 +90,8 @@ export function withTownHallIcon(basemapLayers: LayerSpecification[]): LayerSpec
  *
  * @throws RangeError when `glyphsUrl` lacks `{fontstack}` or `{range}`, since MapLibre would then
  *   ask for one file for every label and draw none
- * @throws Error when the basemap has no symbol layer named `pois`, whose icons this changes
+ * @throws Error when the basemap has no symbol layer named `pois`, whose icons this changes, or
+ *   that layer's icon is neither a name nor an expression
  */
 export function buildMapStyle({
   language,
