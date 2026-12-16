@@ -82,6 +82,8 @@ def solomon_problem(instance: dict[str, Any]) -> Problem:
         fixed_vehicle_cost=0.0,
         door_window_rate=DEFAULT_DOOR_WINDOW_RATE,
         breaks_reserved=False,
+        # Solomon's routes leave when the depot opens, with no time to load.
+        departure_allowance=0.0,
     )
 
 

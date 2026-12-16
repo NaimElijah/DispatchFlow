@@ -113,7 +113,7 @@ Or start the whole stack, each service in its container, every port on `127.0.0.
 
 ```bash
 cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
-just data                                         # once per checkout: the map's files for Be'er Sheva, into data/tiles/ (about 22 MB)
+just data                                         # once per checkout: Be'er Sheva's map into data/tiles/ and road network into data/osrm/ (about 150 MB with the download)
 just dev                                          # build, start, wait until healthy, then watch
 ```
 
@@ -127,7 +127,8 @@ without its roles, so run `just db-reset` before `just dev` again.
 | `just dev-down` | Stops the stack and removes its containers; the database stays for the next `just dev`. Stop the watch first |
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
 
-`just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, and
+`just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
+also while `data/osrm/` holds no road network or one prepared from other pins, and
 `just db-reset` does once you've answered its question. Every checkout and worktree of the
 repository runs the same stack and database, so `just db-reset` in any of them deletes it.
 
@@ -135,9 +136,13 @@ The web app is on http://localhost:5173, and proxies `/api/` to the stack's core
 laptop also reaches on 127.0.0.1:8080, and `/map/` to the tiles service, which the laptop reaches
 on 127.0.0.1:8090. The tiles service serves what `just data` built in the checkout that ran
 `just dev`: run it once in each checkout before its first `just dev`, or every `/map/` file
-answers 404. `just data` needs Docker Desktop, on Windows or
-macOS; a native Linux Docker is untested. `just dev` starts the tiles service under the
-`data` profile, and `just infra-check` doesn't, because its files are git-ignored (ADR-152). The
+answers 404. OSRM answers on 127.0.0.1:5000 (`table`, `route` and `nearest`) from the road
+network `just data` prepared; a Mac whose AirPlay Receiver holds port 5000 sets
+`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`. OSRM loads the road network at start, so after a new
+`just data`, which prints this command at its end, restart it:
+`docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data restart osrm`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
+untested. `just dev` starts the tiles and osrm services under the `data` profile, and
+`just infra-check` doesn't, because their files are git-ignored (ADR-152). The
 optimizer is on 127.0.0.1:8081, and PostgreSQL on 127.0.0.1:5432. A laptop that runs a PostgreSQL
 of its own on 5432 sets
 `DISPATCHFLOW_POSTGRES_HOST_PORT` in that `.env`. While `just dev` watches, an edit to the web app
@@ -211,7 +216,7 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core calls no other component yet, and no screen calls the core. Today the optimizer answers
-its liveness probe, and holds an OR-Tools solver for daily capacity that nothing calls yet; the core its health probe and the client API's first three operations, `openPlan`,
+its liveness probe, and holds an OR-Tools solver for daily capacity and time and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first three operations, `openPlan`,
 `requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
 calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
@@ -342,7 +347,9 @@ back into `dev`. Pull requests are squash-merged, so the title is the commit: wr
 [Conventional Commit](https://www.conventionalcommits.org/), `type(scope): imperative subject`, of
 about 64 characters at most, since GitHub adds ` (#N)` to it.
 Fill in the template and link the issue with `Closes #N`. `dev` reaches `main` through a merge
-commit, never a squash.
+commit, never a squash or a rebase: GitHub's contribution graphs count only commits on `main`, and
+only a merge commit brings every author's commits there unchanged
+([ADR-191](docs/ADRs/ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md)).
 
 **Every component has the same verbs:**
 
@@ -386,7 +393,7 @@ comments. The rules apply to people and to coding assistants alike.
 |---|---|---|
 | Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, and `openPlan` and `requestSolve` answer through the generated interface | `just core-check` |
-| Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
+| Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the `Solve` use case and solver registry on fake solvers, the stopwatch, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
 | Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
@@ -414,7 +421,7 @@ src/
   research/            benchmarks, simulation, order generator; never deployed
 contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/
-infra/                 road-network data (osrm/), deployment (deploy/) and, from M13, terraform/
+infra/                 the map's boundary and the osmium image (osrm/), deployment (deploy/) and, from M13, terraform/
 data/                  built map, routing and benchmark data; git ignores its contents
 logs/                  local runs' JSON logs; git ignores its contents
 docs/                  requirements, architecture and design, ADRs, the roadmap, presentations
@@ -481,7 +488,8 @@ rules, the domains of `access`, `audit`, `fleet`, `liveops`, `messaging`, `order
 for each of those eight modules, with the two database roles and the `migrate` command that applies
 the migrations), and the optimizer's domain for daily solves and re-optimizations
 (the validator, the objective and the drop reasons). The optimizer's OR-Tools solver routes a daily
-problem within each vehicle's capacity, with no time or pins yet, and nothing calls it yet. The application layer is declared ahead too, in the core and in
+problem within capacity and time, with no pins yet. The optimizer's `Solve` use case calls it and judges
+what it returns, and no route calls `Solve` yet. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
 do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.
 
