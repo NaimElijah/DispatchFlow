@@ -48,7 +48,7 @@ public class CompanyService implements Company {
                 companyLanguageOf(profile.language()),
                 window.opens(),
                 window.closes(),
-                profile.defaultServiceTime().map(service -> Duration.ofSeconds(service.seconds())));
+                profile.defaultServiceTime().map(serviceTime -> Duration.ofSeconds(serviceTime.seconds())));
     }
 
     /** Maps the domain's language to the one other modules read, so a new constant fails to compile. */

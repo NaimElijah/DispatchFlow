@@ -3,7 +3,6 @@ package com.dispatchflow.access.application.service.companyprofile;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.port.out.AccessViews;
 import com.dispatchflow.access.application.port.out.CompanyView;
-import java.util.Optional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,7 +41,7 @@ public class CompanyQueries {
      * @return the company's details; the migration creates the profile, so a built query always
      *     answers it
      */
-    public Optional<CompanyView> details(Actor actor) {
+    public CompanyView details(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

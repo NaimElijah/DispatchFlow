@@ -65,8 +65,8 @@ public class CompanyProfile extends AggregateRoot {
 
     /**
      * Builds a profile in memory. The migration creates the one production profile (#182), so no
-     * production code calls this; only a test that deletes the migrated row uses it to put one
-     * back. A default service duration is set later, where FR-89 is built (FR-184).
+     * production code calls this; tests use it to build a profile of their own. A default service
+     * duration is set later, where FR-89 is built (FR-184).
      *
      * @param name the company's name
      * @param language the default interface language

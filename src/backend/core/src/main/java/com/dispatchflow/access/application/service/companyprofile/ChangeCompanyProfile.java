@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * NFR-227). The step-up check is not built yet.
  *
  * <p><b>It changes the stored profile.</b> The migration creates the one profile (#182), so this
- * use case only changes it: it reads the stored profile and saves the command's name, language and
+ * use case only changes it: it reads the stored profile and applies the command's name, language and
  * window, sets the service time when one is given, and saves it. Each save sends {@code If-Match}
  * with the version the caller read (#182).
  *
