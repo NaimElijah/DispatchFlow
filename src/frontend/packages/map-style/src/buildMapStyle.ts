@@ -51,12 +51,12 @@ export interface MapStyleOptions {
 /**
  * Gives town halls the {@link TOWN_HALL_ICON}, wrapping the icon expression the basemap package
  * gives rather than copying it, so a later version's changes to it still come through. Every other
- * layer is returned as it is.
+ * layer is returned as it is. Exported for its tests only: the package's index leaves it out.
  *
  * @throws Error when no symbol layer is named {@link POIS_LAYER}, or its icon is neither a name nor
  *   an expression, so a basemap version that changes either fails a test instead of only the map
  */
-function withTownHallIcon(basemapLayers: LayerSpecification[]): LayerSpecification[] {
+export function withTownHallIcon(basemapLayers: LayerSpecification[]): LayerSpecification[] {
   const pois = basemapLayers.find((layer) => layer.id === POIS_LAYER)
   if (pois?.type !== 'symbol') {
     throw new Error(`The basemap has no symbol layer named ${POIS_LAYER}`)
