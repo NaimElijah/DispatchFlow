@@ -12,11 +12,7 @@ import pytest
 from hypothesis import given, seed
 from hypothesis import strategies as st
 
-from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import (
-    GRAMS_PER_KILOGRAM,
-    MILLILITRES_PER_LITRE,
-    OrToolsSolver,
-)
+from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
 from dispatchflow_optimizer.application.ports import (
     Budget,
     IterationLimit,
@@ -35,6 +31,9 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 
 BUDGET = SolutionLimit(100)
 SEED = 7
+# The tests state their own units, so a wrong conversion in the adapter can't pass with its own.
+GRAMS_PER_KILOGRAM = 1_000
+MILLILITRES_PER_LITRE = 1_000
 
 
 def solve(problem: Problem) -> SearchResult:
