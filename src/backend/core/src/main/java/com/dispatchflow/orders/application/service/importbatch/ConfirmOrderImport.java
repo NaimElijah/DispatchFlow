@@ -2,7 +2,6 @@ package com.dispatchflow.orders.application.service.importbatch;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.GeocodeRequests;
@@ -93,7 +92,6 @@ public class ConfirmOrderImport {
      * @return the orders and the customers the import created, and each rejected row's number and
      *     reasons
      * @throws NotFound when no import has the ID
-     * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
      *     ImportExpired}, then with {@code EncodingNotConfirmed} (FR-313), then with {@code
      *     NothingToImport} for an import with no row (FR-413)

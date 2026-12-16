@@ -20,7 +20,7 @@ interface CompanyProfiles extends Repository<CompanyProfile, UUID> {
      * Loads the profile.
      *
      * @param key {@link CompanyProfile#KEY}
-     * @return the profile, or empty before it was first stored
+     * @return the profile, or empty when no row is stored under the key
      */
     Optional<CompanyProfile> findById(UUID key);
 }

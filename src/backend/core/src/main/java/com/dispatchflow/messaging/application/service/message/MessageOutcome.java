@@ -27,9 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Delivery is at least once (ADR-064); a stop gets one of the two at most, so it records no
  * {@code ProcessedEvents} pair.
  *
- * <p>Access's {@link Company#profile()} is empty before the first Admin sets the company up. With no
- * profile there is no sender name, so the trigger adds no message and changes nothing.
- *
  * <p>To Be Implemented. Rows: FR-355, FR-356, FR-374.
  */
 @Transactional
