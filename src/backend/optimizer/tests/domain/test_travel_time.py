@@ -110,6 +110,21 @@ def test_given_buckets_out_of_order_in_a_list_when_built_then_held_sorted_in_a_t
         ),
         pytest.param((), 1.0, "0.1", r"^buffer must be a number: '0.1'$", id="text buffer"),
         pytest.param((), 1.0, math.inf, "buffer", id="infinite buffer"),
+        pytest.param(
+            (),
+            4.5e16,
+            0.0,
+            r"^off_peak_factor must be above 0 and at most 5 \(BR-138\): 4\.5e\+16$",
+            id="an off-peak factor whose route overflows int64",
+        ),
+        pytest.param((), 5.000001, 0.0, "BR-138", id="off-peak factor just above 5"),
+        pytest.param(
+            (),
+            1.0,
+            1.000001,
+            r"^buffer must be from 0 to 1 \(BR-138\): 1\.000001$",
+            id="buffer just above 1",
+        ),
         pytest.param(("bucket",), 1.0, 0.0, "buckets", id="not a bucket"),
         pytest.param(
             None,
@@ -142,6 +157,13 @@ def test_given_overlapping_buckets_or_bad_values_when_model_built_then_refused(
         pytest.param(0, math.inf, 1.3, "end after", id="endless"),
         pytest.param(0, 10, 0.0, "factor", id="zero factor"),
         pytest.param(0, 10, math.inf, "factor", id="infinite factor"),
+        pytest.param(
+            0,
+            10,
+            5.000001,
+            r"^bucket factor must be above 0 and at most 5 \(BR-138\): 5\.000001$",
+            id="factor just above 5",
+        ),
         pytest.param("0", 10, 1.3, r"^bucket start must be a number: '0'$", id="text start"),
         pytest.param(0, True, 1.3, r"^bucket end must be a number: True$", id="bool end"),
         pytest.param(0, 10, "x", r"^bucket factor must be a number: 'x'$", id="text factor"),
@@ -209,15 +231,22 @@ def test_given_any_buckets_when_factor_read_then_the_containing_buckets_factor(
 
 
 @pytest.mark.parametrize("kind", ["buffered", "unbuffered", "upper_bound", "largest_unbuffered"])
-def test_given_a_factor_whose_product_overflows_when_timed_then_refused(kind: str) -> None:
-    model = TravelTimeModel(buckets=(), off_peak_factor=1e308, buffer=0.5)
+def test_given_a_base_whose_product_overflows_when_timed_then_refused(kind: str) -> None:
+    model = TravelTimeModel(buckets=(), off_peak_factor=5, buffer=1)
     timed = getattr(model, kind)
-    arguments = (10.0, 0.0) if kind in ("buffered", "unbuffered") else (10.0,)
+    arguments = (1e308, 0.0) if kind in ("buffered", "unbuffered") else (1e308,)
 
     with pytest.raises(
-        InvalidProblemError, match=r"^a travel time of 10\.0 base seconds is past a float: factor "
+        InvalidProblemError,
+        match=r"^a travel time of 1e\+308 base seconds is past a float: factor ",
     ):
         timed(*arguments)
+
+
+def test_given_the_largest_factors_and_buffer_when_built_then_accepted() -> None:
+    model = TravelTimeModel(buckets=(TravelBucket(0, 10, 5),), off_peak_factor=5, buffer=1)
+
+    assert model.upper_bound(100.0) == 1_000.0
 
 
 def test_given_number_types_when_built_then_held_as_floats() -> None:
