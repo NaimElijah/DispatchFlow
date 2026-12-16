@@ -97,7 +97,9 @@ pythonpath = ["."]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
 
 # TS §2.1 and §2.2, ADR-040: the domain stays free of frameworks, transport and solver packages,
-# and dependencies point inward only.
+# and dependencies point inward only. OR-Tools installs absl-py, immutabledict, pandas and protobuf
+# (imported as `google`), and pandas python-dateutil, so each is listed too: being installed, any
+# of them would otherwise import cleanly (#371).
 [tool.importlinter]
 root_packages = ["dispatchflow_optimizer"]
 include_external_packages = true
@@ -107,11 +109,16 @@ name = "The domain imports no framework, transport, solver, settings or telemetr
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer.domain"]
 forbidden_modules = [
+    "absl",
     "alns",
+    "dateutil",
     "fastapi",
+    "google",
+    "immutabledict",
     "numba",
     "opentelemetry",
     "ortools",
+    "pandas",
     "pydantic",
     "pydantic_settings",
     "pyvrp",
@@ -185,19 +192,24 @@ forbidden_modules = ["dispatchflow_optimizer.domain.problem"]
 # application: `multiprocessing`, `concurrent` and `subprocess`. grimp records the standard
 # library as external packages, so `concurrent` catches concurrent.futures. The application logs
 # nothing, so neither `logging` nor structlog: the adapters log from its outcomes and its errors
-# (ADR-164).
+# (ADR-164). The packages OR-Tools brings in are banned as in the domain's first contract.
 [[tool.importlinter.contracts]]
 name = "The application imports no FastAPI, Pydantic, logging, solver library or process model"
 type = "forbidden"
 source_modules = ["dispatchflow_optimizer.application"]
 forbidden_modules = [
+    "absl",
     "alns",
     "concurrent",
+    "dateutil",
     "fastapi",
+    "google",
+    "immutabledict",
     "logging",
     "multiprocessing",
     "numba",
     "ortools",
+    "pandas",
     "pydantic",
     "pydantic_settings",
     "starlette",
