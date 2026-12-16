@@ -21,8 +21,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -35,11 +37,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * company's profile the migration creates (#182), its version, the save another Admin wins, and the
  * stored values its converters and instantiator refuse.
  *
- * <p>There is one row for the whole database, which the migration inserts (V16). Each test clears it
- * first so it owns the row's lifecycle, then puts the migrated row back afterwards, so no later
- * {@code *IT} finds the table empty.
+ * <p>There is one row for the whole database, which the migration inserts (V16). A non-static
+ * {@code @BeforeAll} reads that row whole before any test clears it; each test then clears it so it
+ * owns the row's lifecycle, and the row is restored from that snapshot afterwards, so no later
+ * {@code *IT} finds the table empty or holding a value the migration never stored.
  */
 @IntegrationTest
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CompanyProfilePersistenceIT {
 
     private static final CompanyName NAME = new CompanyName("מהיר משלוחים");
@@ -83,6 +87,37 @@ class CompanyProfilePersistenceIT {
                     profile.defaultWindow(),
                     profile.defaultServiceTime());
         }
+    }
+
+    /** The migration's one row (V16), read whole before any test clears it, to assert and to restore. */
+    private MigratedRow migratedRow;
+
+    /** The raw columns of the migrated row, as PostgreSQL stores them. */
+    private record MigratedRow(
+            UUID id,
+            long version,
+            String name,
+            String language,
+            LocalTime windowOpens,
+            LocalTime windowCloses,
+            Long serviceTime) {}
+
+    @BeforeAll
+    void captureMigratedRow() {
+        migratedRow = owner.sql("""
+                        SELECT id, version, name, language,
+                               default_window_opens, default_window_closes, default_service_time
+                        FROM access.company_profile
+                        """)
+                .query((rs, row) -> new MigratedRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getLong("version"),
+                        rs.getString("name"),
+                        rs.getString("language"),
+                        rs.getObject("default_window_opens", LocalTime.class),
+                        rs.getObject("default_window_closes", LocalTime.class),
+                        rs.getObject("default_service_time", Long.class)))
+                .single();
     }
 
     @BeforeEach
@@ -194,7 +229,7 @@ class CompanyProfilePersistenceIT {
     }
 
     @Test
-    void GivenAnotherAdminStoredTheFirstProfile_WhenItIsAdded_ThenStaleVersionAndTheFirstStands() {
+    void GivenTwoAddsRaceOnTheEmptyTable_WhenTheLaterOneAdds_ThenStaleVersionAndTheFirstStands() {
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     CompanyProfile mine = CompanyProfile.create(NAME, Language.HEBREW, NINE_TO_FIVE);
                     transactions.inANewTransaction(
@@ -263,13 +298,22 @@ class CompanyProfilePersistenceIT {
                 .single();
     }
 
-    /** Inserts the migration's one row (V16), so a cleared table matches a fresh deploy again. */
+    /** Restores the migration's captured row (V16), so a cleared table matches a fresh deploy again. */
     private void insertMigratedRow() {
         owner.sql("""
                         INSERT INTO access.company_profile
                             (id, version, name, language,
                              default_window_opens, default_window_closes, default_service_time)
-                        VALUES (?, 0, 'DispatchFlow', 'HEBREW', '08:00', '20:00', NULL)
-                        """).param(CompanyProfile.KEY).update();
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """)
+                .params(
+                        migratedRow.id(),
+                        migratedRow.version(),
+                        migratedRow.name(),
+                        migratedRow.language(),
+                        migratedRow.windowOpens(),
+                        migratedRow.windowCloses(),
+                        migratedRow.serviceTime())
+                .update();
     }
 }

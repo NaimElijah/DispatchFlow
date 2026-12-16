@@ -41,9 +41,15 @@ class CompanyServiceTest {
     void GivenAProfileWithoutAServiceTime_WhenRead_ThenTheFactsHaveNone() {
         profiles.store(CompanyProfile.create(NAME, Language.HEBREW, EIGHT_TO_EIGHT));
 
+        assertThat(service.profile().defaultServiceTime()).isEmpty();
+    }
+
+    @Test
+    void GivenAStoredProfile_WhenRead_ThenTheFactsCarryItsNameAndWindow() {
+        profiles.store(CompanyProfile.create(NAME, Language.HEBREW, EIGHT_TO_EIGHT));
+
         CompanyFacts facts = service.profile();
 
-        assertThat(facts.defaultServiceTime()).isEmpty();
         assertThat(facts.name()).isEqualTo("DispatchFlow");
         assertThat(facts.defaultWindowOpens()).isEqualTo(LocalTime.of(8, 0));
         assertThat(facts.defaultWindowCloses()).isEqualTo(LocalTime.of(20, 0));
