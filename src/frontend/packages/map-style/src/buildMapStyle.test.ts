@@ -1,5 +1,5 @@
 import type { Language } from '@dispatchflow/i18n'
-import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
+import { createExpression, type StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
 import { describe, expect, test } from 'vitest'
 import { buildMapStyle } from './buildMapStyle.ts'
 
@@ -21,6 +21,22 @@ function labelFields(style: StyleSpecification): string[] {
       ? [JSON.stringify(layer.layout['text-field'])]
       : [],
   )
+}
+
+/**
+ * The icon the places-of-interest layer gives a place of a kind, evaluated as MapLibre evaluates
+ * it, so a test checks the icon and not how the expression is written.
+ */
+function iconOf(kind: string): unknown {
+  const pois = styleIn('en').layers.find((layer) => layer.id === 'pois')
+  if (pois?.type !== 'symbol') {
+    throw new Error('The style has no symbol layer named pois')
+  }
+  const parsed = createExpression(pois.layout?.['icon-image'], 'icon-image')
+  if (parsed.result !== 'success') {
+    throw new Error(`The pois layer's icon-image doesn't parse: ${JSON.stringify(parsed.value)}`)
+  }
+  return parsed.value.evaluate({ zoom: 16 }, { type: 'Point', properties: { kind } })
 }
 
 describe('buildMapStyle', () => {
@@ -71,6 +87,18 @@ describe('buildMapStyle', () => {
 
     expect(style.glyphs).toBe(`${ORIGIN}/map/fonts/{fontstack}/{range}.pbf`)
     expect(style.sprite).toBe(`${ORIGIN}/map/sprites/light`)
+  })
+
+  test('GivenATownHall_WhenBuildingTheStyle_ThenItTakesTheBuildingIcon', () => {
+    expect(iconOf('townhall')).toBe('building')
+  })
+
+  test('GivenAStation_WhenBuildingTheStyle_ThenItKeepsTheTrainStationIcon', () => {
+    expect(iconOf('station')).toBe('train_station')
+  })
+
+  test('GivenASchool_WhenBuildingTheStyle_ThenItKeepsItsOwnIcon', () => {
+    expect(iconOf('school')).toBe('school')
   })
 
   test('GivenAGlyphsUrlWithoutItsPlaceholders_WhenBuildingTheStyle_ThenItIsRefused', () => {
