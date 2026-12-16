@@ -1,0 +1,136 @@
+package com.dispatchflow.orders.application.service.customer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.dispatchflow.TestActors;
+import com.dispatchflow.access.application.api.Actor;
+import com.dispatchflow.orders.application.api.OrderChanges;
+import com.dispatchflow.orders.application.api.OrderFact;
+import com.dispatchflow.orders.application.api.RecipientContactFact;
+import com.dispatchflow.orders.application.api.StopOrderFact;
+import com.dispatchflow.orders.application.port.out.CustomerSummary;
+import com.dispatchflow.orders.application.port.out.CustomerView;
+import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
+import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
+import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.OrderDetail;
+import com.dispatchflow.orders.application.port.out.OrderRow;
+import com.dispatchflow.orders.application.port.out.OrdersViews;
+import com.dispatchflow.orders.application.port.out.customer.CustomerList;
+import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.domain.Customer;
+import com.dispatchflow.orders.domain.NormalizedAddress;
+import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.ImportBatchId;
+import com.dispatchflow.shared.OrderId;
+import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.application.Clock;
+import com.dispatchflow.shared.application.FixedClock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link CustomerQueries#search} over a fake {@link OrdersViews} (FR-134): it asks for one more
+ * than the limit, so an extra match sets {@code more} and the extra one is dropped from the answer.
+ */
+class CustomerQueriesTest {
+
+    private static final long ID_PREFIX = 0x0190a5e200007000L;
+    private static final PhoneNumber PHONE = PhoneNumber.parse("052-345-6780");
+    private static final Address ADDRESS = Address.of("הנביאים 10, ירושלים");
+
+    private final Actor dispatcher = TestActors.dispatcher();
+    private final Clock clock = new FixedClock(Instant.parse("2027-06-15T06:00:00Z"), LocalDate.of(2027, 6, 15));
+
+    @Test
+    void GivenFiftyOneMatches_WhenSearchedWithLimit50_ThenFiftyComeBackWithMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(51)), clock);
+
+        CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
+
+        assertThat(found.customers()).hasSize(CustomerQueries.MAX_SEARCH_RESULTS);
+        assertThat(found.more()).isTrue();
+    }
+
+    private static List<CustomerSummary> summaries(int count) {
+        return IntStream.rangeClosed(1, count)
+                .mapToObj(n -> new CustomerSummary(
+                        CustomerId.of(new java.util.UUID(ID_PREFIX, n)),
+                        ContactName.of("לקוח " + n),
+                        PHONE,
+                        ADDRESS,
+                        new Customer.State.Active()))
+                .toList();
+    }
+
+    /** An {@link OrdersViews} that answers a search with the first {@code limit} of its customers. */
+    private record MatchingCustomers(List<CustomerSummary> all) implements OrdersViews {
+
+        @Override
+        public List<CustomerSummary> customersMatching(String text, int limit) {
+            return all.subList(0, Math.min(limit, all.size()));
+        }
+
+        @Override
+        public List<OrderFact> uncancelledOn(DeliveryDate date) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public OrderChanges changesSince(DeliveryDate date, Instant since) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CustomerSummary> likelyDuplicatesOf(
+                PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<FlaggedCustomer> flaggedCustomers() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public GeocodingBacklog geocodingBacklog(LocalDate today) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<OrderRow> ordersOn(DeliveryDate date) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<OrderDetail> order(OrderId order) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+            throw new UnsupportedOperationException();
+        }
+    }
+}
