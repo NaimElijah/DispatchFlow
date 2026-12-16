@@ -232,6 +232,68 @@ class CustomerControllerIT {
         assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo(HttpHeaders.IF_MATCH);
     }
 
+    @Test
+    void GivenAnInvalidPhone_WhenRegisterCustomer_ThenInvalidPhoneNumber() {
+        MvcTestResult result = postCustomer(registerBody("QXBADPHONE חנות", "not-a-phone", "רחוב 9, תל אביב"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_PHONE_NUMBER");
+    }
+
+    @Test
+    void GivenAServiceTimeWithNoWindow_WhenRegisterCustomer_ThenTheBodyIsRefused() {
+        String body = "{\"name\":\"QXNOWIN חנות\",\"phone\":\"+972521230000\","
+                + "\"address\":\"רחוב 9, תל אביב\",\"defaults\":{\"serviceTimeMinutes\":10}}";
+
+        MvcTestResult result = postCustomer(body);
+
+        // The defaults carry a window, so a service time without one is a malformed body (400).
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("REQUIRED");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/window");
+    }
+
+    @Test
+    void GivenALimitOf51_WhenSearched_ThenTheContractRefusesIt() {
+        MvcTestResult result = searchCustomers("חנות", 51);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+    }
+
+    @Test
+    void GivenAnAddressTypedWithAnAbbreviation_WhenSearched_ThenTheCustomerIsFound() {
+        MvcTestResult registered = postCustomer(registerBody("QXABBR חנות", "052-765-4322", "רח' QXABBR 7, תל אביב"));
+        assertThat(registered).hasStatus(HttpStatus.CREATED);
+        String id = read(registered, "$.customerId");
+
+        MvcTestResult found = searchCustomers("רחוב QXABBR", 50);
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(readList(found, "$.customers[*].customerId")).contains(id);
+    }
+
+    private MvcTestResult postCustomer(String body) {
+        return mvc.post()
+                .uri("/api/v1/customers")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private MvcTestResult searchCustomers(String text, int limit) {
+        return mvc.get()
+                .uri("/api/v1/customers?text={text}&limit={limit}", text, limit)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    private static String registerBody(String name, String phone, String address) {
+        return "{\"name\":\"" + name + "\",\"phone\":\"" + phone + "\",\"address\":\"" + address + "\"}";
+    }
+
     /** Sends the apps' {@code Accept}, as the first operation with no success body must (ADR-162). */
     private MvcTestResult put(String customer, String ifMatch, double latitude, double longitude) {
         return mvc.put()
@@ -300,6 +362,15 @@ class CustomerControllerIT {
 
     /** One string of an answer's JSON body. */
     private static String read(MvcTestResult result, String path) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), path);
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
+    /** The strings a multi-result JSON path reads from an answer's body. */
+    private static List<String> readList(MvcTestResult result, String path) {
         try {
             return JsonPath.read(result.getResponse().getContentAsString(), path);
         } catch (UnsupportedEncodingException unreadable) {
