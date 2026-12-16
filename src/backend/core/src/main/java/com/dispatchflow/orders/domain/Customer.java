@@ -100,6 +100,39 @@ public class Customer extends AggregateRoot implements PersonalData {
                 Objects.requireNonNull(at, "at");
             }
         }
+
+        /**
+         * Rebuilds a stored state from its columns (ADR-178 decision 3), which {@link
+         * Customer#state()} also uses. Only the module's domain and its persistence adapter call it.
+         *
+         * @param kind the stored {@code state} column: {@code ACTIVE}, {@code RETIRED} or {@code
+         *     ANONYMIZED}
+         * @param since the stored {@code state_since}: null for an active customer, the time the
+         *     state began for a retired or anonymized one
+         * @return the state
+         * @throws StoredStateInvalid when the kind is unknown, or {@code since} is missing for a
+         *     retired or anonymized customer or present for an active one
+         */
+        static State ofStored(String kind, @Nullable Instant since) {
+            return switch (kind) {
+                case "ACTIVE" -> {
+                    if (since != null) {
+                        throw new StoredStateInvalid(Customer.class, "an active customer has no state_since");
+                    }
+                    yield new Active();
+                }
+                case "RETIRED" -> new Retired(sinceOf(since, kind));
+                case "ANONYMIZED" -> new Anonymized(sinceOf(since, kind));
+                default -> throw new StoredStateInvalid(Customer.class, "unknown customer state: " + kind);
+            };
+        }
+
+        private static Instant sinceOf(@Nullable Instant since, String kind) {
+            if (since == null) {
+                throw new StoredStateInvalid(Customer.class, "a " + kind + " customer has its state_since");
+            }
+            return since;
+        }
     }
 
     /** Which {@link Location} a customer has. */
@@ -566,14 +599,7 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @return the state
      */
     public State state() {
-        return switch (state) {
-            case ACTIVE -> new State.Active();
-            case RETIRED ->
-                new State.Retired(Objects.requireNonNull(stateSince, "a retired customer has its retirement time"));
-            case ANONYMIZED ->
-                new State.Anonymized(
-                        Objects.requireNonNull(stateSince, "an anonymized customer has its anonymization time"));
-        };
+        return State.ofStored(state.name(), stateSince);
     }
 
     /**

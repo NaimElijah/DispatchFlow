@@ -1,6 +1,5 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
-import com.dispatchflow.StandInOnly;
 import com.dispatchflow.orders.application.api.OrderChanges;
 import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.orders.application.api.RecipientContactFact;
@@ -22,24 +21,45 @@ import com.dispatchflow.shared.PhoneNumber;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * Stands in for {@link OrdersViews} until #196's read adapter answers from Customers &amp; Orders'
- * tables and replaces it (ADR-140 decision 10, ADR-178, ADR-187 decision 8). It is wired only because
- * {@code OrdersForDateService}, which a daily solve's request asks, takes it; that service's bodies
- * still throw until #211 builds them, and every read here throws too.
- *
- * <p>It exists only where the stand-in session does, exactly {@code dev} or exactly {@code test}
- * ({@link StandInOnly}), so a deployment that still lacks the real adapter fails at startup.
+ * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
+ * tables, without loading aggregates. So far it finds customers for the search and duplicate
+ * warning (FR-134); the rest is still to build, so every other read throws {@code To Be
+ * Implemented.} as its signature does, and {@code OrdersForDateService} and #213 build theirs
+ * without touching this class.
  */
 @Component
-@StandInOnly
-final class OrdersViewsStandIn implements OrdersViews {
+class JpaOrdersViews implements OrdersViews {
 
-    /** Why every read throws, naming the ticket that builds the views. */
-    static final String NOT_BUILT = "Customers & Orders' views are not built until #196";
+    private static final String NOT_BUILT = "To Be Implemented.";
+
+    private final CustomerSummaries customers;
+
+    JpaOrdersViews(CustomerSummaries customers) {
+        this.customers = Objects.requireNonNull(customers, "customers");
+    }
+
+    @Override
+    public List<CustomerSummary> customersMatching(String text, int limit) {
+        return customers.search(text, NormalizedAddress.ofSearchText(text), digitsOf(text), limit).stream()
+                .map(StoredCustomerSummary::toSummary)
+                .toList();
+    }
+
+    /**
+     * The text's digits for the phone match, empty when it holds none. A leading zero is dropped, so
+     * a number typed in the Israeli national form ({@code 052-…}) matches the stored E.164 form,
+     * which drops that zero and prepends the country code ({@code +97252…}); a number typed with the
+     * country code already matches as its digits.
+     */
+    private static String digitsOf(String text) {
+        String digits = text.replaceAll("[^0-9]", "");
+        return digits.startsWith("0") ? digits.substring(1) : digits;
+    }
 
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
@@ -58,11 +78,6 @@ final class OrdersViewsStandIn implements OrdersViews {
 
     @Override
     public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
-        throw new UnsupportedOperationException(NOT_BUILT);
-    }
-
-    @Override
-    public List<CustomerSummary> customersMatching(String text, int limit) {
         throw new UnsupportedOperationException(NOT_BUILT);
     }
 
