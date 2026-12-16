@@ -56,8 +56,8 @@ export interface MapStyleOptions {
  * @throws Error when no symbol layer is named {@link POIS_LAYER}, or its icon is neither a name nor
  *   an expression, so a basemap version that changes either fails a test instead of only the map
  */
-function withTownHallIcon(basemap: LayerSpecification[]): LayerSpecification[] {
-  const pois = basemap.find((layer) => layer.id === POIS_LAYER)
+function withTownHallIcon(basemapLayers: LayerSpecification[]): LayerSpecification[] {
+  const pois = basemapLayers.find((layer) => layer.id === POIS_LAYER)
   if (pois?.type !== 'symbol') {
     throw new Error(`The basemap has no symbol layer named ${POIS_LAYER}`)
   }
@@ -73,7 +73,7 @@ function withTownHallIcon(basemap: LayerSpecification[]): LayerSpecification[] {
     TOWN_HALL_ICON,
     icon,
   ]
-  return basemap.map((layer) =>
+  return basemapLayers.map((layer) =>
     layer === pois
       ? { ...pois, layout: { ...pois.layout, 'icon-image': iconWithTownHall } }
       : layer,
