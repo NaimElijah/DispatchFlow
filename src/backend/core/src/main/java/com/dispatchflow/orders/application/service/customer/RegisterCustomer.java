@@ -3,7 +3,6 @@ package com.dispatchflow.orders.application.service.customer;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.access.application.api.CompanyFacts;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
@@ -81,8 +80,6 @@ public class RegisterCustomer {
      * @param actor the dispatcher
      * @param command what the form gives
      * @return the new customer's ID and the version its first entity tag carries
-     * @throws CompanyNotSetUp when the form gives no defaults and no Admin has set the company
-     *     profile up yet
      */
     public Registered register(Actor actor, Command command) {
         Instant now = clock.now();
@@ -114,12 +111,12 @@ public class RegisterCustomer {
 
     /**
      * The company's default window and service time, for a form that sends none (FR-125, ADR-104).
+     * The migration creates the one profile (#182), so this reads it with no absence to handle.
      *
      * @return the company's defaults
-     * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      */
     private OrderDefaults companyDefaults() {
-        CompanyFacts facts = company.profile().orElseThrow(CompanyNotSetUp::new);
+        CompanyFacts facts = company.profile();
         return new OrderDefaults(
                 DailyWindow.of(facts.defaultWindowOpens(), facts.defaultWindowCloses()),
                 facts.defaultServiceTime().map(duration -> ServiceTime.ofSeconds(duration.toSeconds())));

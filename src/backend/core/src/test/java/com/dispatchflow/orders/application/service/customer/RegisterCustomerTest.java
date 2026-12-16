@@ -60,7 +60,7 @@ class RegisterCustomerTest {
 
     private final Actor dispatcher = TestActors.dispatcher();
     private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
-    private final Company company = () -> Optional.of(FACTS);
+    private final Company company = () -> FACTS;
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
 
     private RegisterCustomer registerCustomer() {

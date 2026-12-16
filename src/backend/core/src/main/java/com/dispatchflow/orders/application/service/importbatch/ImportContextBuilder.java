@@ -2,7 +2,6 @@ package com.dispatchflow.orders.application.service.importbatch;
 
 import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.access.application.api.CompanyFacts;
-import com.dispatchflow.access.application.api.CompanyNotSetUp;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.OrderRepository;
 import com.dispatchflow.orders.domain.CustomerMatch;
@@ -39,7 +38,6 @@ final class ImportContextBuilder {
      * @param orders where orders are kept, for each date's capacity
      * @param company Access's company profile, for a new customer's defaults
      * @return the context the rows are checked against
-     * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      */
     static ImportContext from(
             List<ImportRow> rows, CustomerRepository customers, OrderRepository orders, Company company) {
@@ -67,10 +65,9 @@ final class ImportContextBuilder {
      *
      * @param company Access's company profile
      * @return the company's defaults
-     * @throws CompanyNotSetUp when no Admin has set the company profile up yet
      */
     static OrderDefaults companyDefaults(Company company) {
-        CompanyFacts facts = company.profile().orElseThrow(CompanyNotSetUp::new);
+        CompanyFacts facts = company.profile();
         return new OrderDefaults(
                 DailyWindow.of(facts.defaultWindowOpens(), facts.defaultWindowCloses()),
                 facts.defaultServiceTime().map(duration -> ServiceTime.ofSeconds(duration.toSeconds())));

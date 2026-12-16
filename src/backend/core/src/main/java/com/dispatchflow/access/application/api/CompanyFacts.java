@@ -11,8 +11,6 @@ import java.util.Optional;
  * Messaging makes its {@code CompanyName} and {@code MessageLanguage} from the name and the
  * language.
  *
- * <p>To Be Implemented.
- *
  * @param name the company's name, normalized, at most 19 UTF-16 units (FR-382)
  * @param language the default interface language (FR-182)
  * @param defaultWindowOpens when a new customer's default window opens, on no particular date
