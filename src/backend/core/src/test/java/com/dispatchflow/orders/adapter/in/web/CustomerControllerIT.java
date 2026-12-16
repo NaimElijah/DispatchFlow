@@ -16,6 +16,7 @@ import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.GeocodeResult;
 import com.dispatchflow.orders.domain.InUse;
 import com.dispatchflow.orders.domain.Location;
+import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.ServiceTime;
@@ -27,9 +28,11 @@ import java.io.UnsupportedEncodingException;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,12 +46,14 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The customer operations of the generated {@code OrdersCustomersApi}, so far placing a customer's
- * location by hand, as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva
- * boundary (#209): the contract's validation, the statuses and headers, and what the call stores.
+ * location by hand (#209) and listing the flagged customers (#219), as the stand-in Dispatcher,
+ * against PostgreSQL and the committed Be'er Sheva boundary: the contract's validation, the
+ * statuses and headers, and what the call stores or answers.
  *
  * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX}, since the database is
  * shared and never cleaned. Each is registered and then flagged {@code NO_MATCH}, as one geocoding
- * found nothing for, the case this operation exists for (FR-218).
+ * found nothing for, the case placing exists for (FR-218). The list holds every test's customers,
+ * so a listing test reads only its own out of it.
  */
 @IntegrationTest
 class CustomerControllerIT {
@@ -232,6 +237,83 @@ class CustomerControllerIT {
         assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo(HttpHeaders.IF_MATCH);
     }
 
+    @Test
+    void GivenACustomerGeocodingFoundNothingFor_WhenListingTheFlagged_Then200WithItsFlagAndETagButNoLocation() {
+        CustomerId customer = aFlaggedCustomer(21);
+
+        MvcTestResult result = listFlagged();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        Map<String, Object> listed = listedIn(result, customer);
+        assertThat(listed)
+                .containsEntry("name", "Customer 21")
+                .containsEntry("address", "רגר 21, באר שבע")
+                .containsEntry("flags", List.of("NO_MATCH"))
+                .containsEntry("etag", "\"0\"")
+                .doesNotContainKey("location");
+    }
+
+    @Test
+    void GivenACustomerGeocodedOutsideTheArea_WhenListingTheFlagged_ThenItCarriesItsPointAndBothFlags() {
+        CustomerId customer = aCustomerGeocodedOutsideTheArea(22);
+
+        Map<String, Object> listed = listedIn(listFlagged(), customer);
+
+        assertThat(listed.get("location"))
+                .isEqualTo(Map.of(
+                        "latitude", CustomerBuilder.OUTSIDE.latitude(),
+                        "longitude", CustomerBuilder.OUTSIDE.longitude()));
+        assertThat(listed.get("flags"))
+                .asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactlyInAnyOrder("PARTIAL_MATCH", "OUTSIDE_SERVICE_AREA");
+    }
+
+    @Test
+    void GivenTheListedETag_WhenPuttingTheLocation_Then204AndTheCustomerLeavesTheList() {
+        CustomerId customer = aFlaggedCustomer(23);
+        String listedETag = (String) listedIn(listFlagged(), customer).get("etag");
+
+        MvcTestResult placed =
+                put(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+
+        // The list's tag is the one #220's screen sends back, and a hand-placed location has no flag.
+        assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
+    }
+
+    @Test
+    void GivenARetiredFlaggedCustomer_WhenListingTheFlagged_ThenItIsLeftOut() {
+        CustomerId customer = aFlaggedCustomer(24, true);
+
+        assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
+    }
+
+    private MvcTestResult listFlagged() {
+        return mvc.get()
+                .uri("/api/v1/customers/flagged")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    /** The one entry of the list that is the customer's, refused unless there is exactly one. */
+    private static Map<String, Object> listedIn(MvcTestResult result, CustomerId customer) {
+        List<Map<String, Object>> entries = listedEntriesOf(result, customer);
+        assertThat(entries).hasSize(1);
+        return entries.getFirst();
+    }
+
+    /** The entries of the list that are the customer's. */
+    private static List<Map<String, Object>> listedEntriesOf(MvcTestResult result, CustomerId customer) {
+        try {
+            return JsonPath.read(
+                    result.getResponse().getContentAsString(),
+                    "$.customers[?(@.customerId == '" + customer.value() + "')]");
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
     /** Sends the apps' {@code Accept}, as the first operation with no success body must (ADR-162). */
     private MvcTestResult put(String customer, String ifMatch, double latitude, double longitude) {
         return mvc.put()
@@ -257,28 +339,49 @@ class CustomerControllerIT {
      * before storing it, which makes its version 1.
      */
     private CustomerId aFlaggedCustomer(int n, boolean retired) {
-        CustomerId id = CustomerId.of(new UUID(KEY_PREFIX, n));
-        Address address = Address.of("רגר " + n + ", באר שבע");
-        Customer customer = Customer.register(
-                id,
+        Customer customer = registered(n);
+        customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(addressOf(n))), CustomerBuilder.AREA);
+        transactions.inTransaction(() -> customers.add(customer));
+        if (retired) {
+            transactions.inTransaction(() -> {
+                Customer stored = customers.get(customer.id()).orElseThrow();
+                stored.retire(InUse.NONE, CREATED.plusSeconds(60));
+                customers.save(stored);
+            });
+        }
+        return customer.id();
+    }
+
+    /**
+     * Registers a customer and records that geocoding placed it only partly, outside the geocoding's
+     * test area, so it carries two flags and a point, at version 0.
+     */
+    private CustomerId aCustomerGeocodedOutsideTheArea(int n) {
+        Customer customer = registered(n);
+        customer.recordGeocode(
+                new GeocodeResult.Found(
+                        NormalizedAddress.of(addressOf(n)), CustomerBuilder.OUTSIDE, MatchQuality.PARTIAL, 12.5),
+                CustomerBuilder.AREA);
+        transactions.inTransaction(() -> customers.add(customer));
+        return customer.id();
+    }
+
+    private static Address addressOf(int n) {
+        return Address.of("רגר " + n + ", באר שבע");
+    }
+
+    /** Customer {@code n}, registered with no location yet and not stored. */
+    private static Customer registered(int n) {
+        return Customer.register(
+                CustomerId.of(new UUID(KEY_PREFIX, n)),
                 ContactName.of("Customer " + n),
                 PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n)),
-                address,
+                addressOf(n),
                 DriverNote.of("הכניסה מהחצר"),
                 new OrderDefaults(
                         DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)),
                         Optional.of(ServiceTime.ofSeconds(300))),
                 CREATED);
-        customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address)), CustomerBuilder.AREA);
-        transactions.inTransaction(() -> customers.add(customer));
-        if (retired) {
-            transactions.inTransaction(() -> {
-                Customer stored = customers.get(id).orElseThrow();
-                stored.retire(InUse.NONE, CREATED.plusSeconds(60));
-                customers.save(stored);
-            });
-        }
-        return id;
     }
 
     /** The customer's stored location and flags, read inside a transaction of their own. */

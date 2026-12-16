@@ -99,13 +99,12 @@ public class CustomerQueries {
      * the service area, or far from a road (FR-63). The map shows them apart from routed stops
      * (FR-149), and no flag stops a solve (FR-216).
      *
-     * <p>To Be Implemented.
-     *
-     * @param actor the dispatcher
-     * @return the flagged customers
+     * @param actor the dispatcher, authorized by role from the operation, so the list depends on no
+     *     one's data
+     * @return the flagged customers, each once, ordered by name, as the view answers them
      */
     public FlaggedAddresses flagged(Actor actor) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return new FlaggedAddresses(views.flaggedCustomers());
     }
 
     /**

@@ -180,13 +180,14 @@ through, and its `Refusals` helper, Planning's `OpenPlan` and `RequestSolve` wit
 daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`, and
 Access's `AccountsService`, the `Accounts`
 answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a startup trigger
-calls, and Customers & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController`
-serves, and `ServiceAreaCheckService`. `RequestSolve` offers OR-Tools alone and asks
+calls, and Customers & Orders' `PlaceCustomerLocation` with its `Change` and `CustomerQueries`, whose
+flagged customers alone are built, which `CustomerController` serves, and `ServiceAreaCheckService`. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
 `TravelTimesStandIn` fails as the road network being down, `StoredMatricesStandIn` keeps nothing,
-`RouteOptimizerStandIn` answers *optimizer unavailable*, and `OrdersViewsStandIn` throws; the tests
+and `RouteOptimizerStandIn` answers *optimizer unavailable*. Orders' views are `JpaOrdersViews`, whose
+unbuilt reads throw, the daily request's orders among them; the tests
 and `just core-run` get a primary straight-line `TravelTimes` of their own
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). The service area has no stand-in: under every profile, Orders'
 `BoundaryFileServiceAreas` reads it once, at startup, from the GeoJSON boundary that
