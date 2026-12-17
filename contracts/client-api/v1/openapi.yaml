@@ -33,6 +33,12 @@ servers:
 security:
   - accessToken: []
 tags:
+  - name: fleet-depots
+    description: >-
+      The company's depots (Fleet): add one, and change its details or its opening hours.
+  - name: fleet-register
+    description: >-
+      The fleet register (Fleet): read every depot and vehicle, active or retired.
   - name: orders-customers
     description: >-
       The company's customers (Customers & Orders): place a customer's location by hand.
@@ -232,6 +238,248 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/register:
+    get:
+      operationId: getFleetRegister
+      summary: Read the fleet register
+      description: >-
+        The company's one fleet register: every depot and vehicle, active or retired (FR-56,
+        FR-193). A retired record is shown so it can be read, and is not offered for a new plan
+        (FR-193, BR-43). The `ETag` is sent only once the register has been stored, so the first
+        change sends `If-None-Match: *` and every later one `If-Match` (BR-76).
+      tags:
+        - fleet-register
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The fleet register.
+          headers:
+            ETag:
+              description: >-
+                The register's version, as a strong entity tag, `"<version>"`, sent only once the
+                register has been stored; left out before its first depot or vehicle (BR-76,
+                ADR-057, ADR-157).
+              required: false
+              schema:
+                type: string
+                pattern: '^"(0|[1-9][0-9]{0,17})"$'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetRegister'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/depots:
+    post:
+      operationId: addDepot
+      summary: Add a depot
+      description: >-
+        Adds a depot, which may have no location yet, and may have opening hours that routes keep to
+        (FR-04, FR-129, FR-197, BR-46). A location is set by coordinates only; by address waits for
+        geocoding (FR-130). Before the register has ever been stored the call sends `If-None-Match:
+        *`; once it exists, the call sends the register's `ETag` as `If-Match` (BR-76, ADR-157).
+      tags:
+        - fleet-depots
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: >-
+            The register's `ETag`, exactly as the core sent it, when the register has been stored:
+            one strong tag (BR-76, ADR-057, ADR-157). A wildcard, a weak tag or a list answers 400
+            `WRONG_FORMAT`; one that is no longer current answers 412 `STALE_VERSION`. Send this or
+            `If-None-Match`, never both, and never neither.
+          schema:
+            type: string
+            pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: >-
+            Exactly `*`, sent in place of `If-Match` when the register has never been stored, so the
+            add creates it (ADR-057, ADR-157). If the register already exists it answers 412
+            `STALE_VERSION`, which is never retried.
+          schema:
+            type: string
+            const: '*'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDepotRequest'
+      responses:
+        '201':
+          description: The depot is added, and the register is at its new version.
+          headers:
+            Location:
+              description: The new depot's path, `/api/v1/fleet/depots/{depotId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedDepot'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the depot:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (BR-124, ADR-106). | empty |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `kind` |
+            | `INVALID_DEPOT_HOURS` | The closing time is not after the opening time (FR-129, BR-46). | `opens`, `closes` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/depots/{depotId}:
+    put:
+      operationId: changeDepot
+      summary: Change a depot
+      description: >-
+        Renames an active depot and sets or clears its location (FR-04, FR-130, FR-197). Leaving the
+        coordinates out clears the location. `If-Match` carries the register's `ETag` (BR-76).
+      tags:
+        - fleet-depots
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/DepotId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDepotRequest'
+      responses:
+        '204':
+          description: The depot is changed, and the register is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `UNKNOWN_DEPOT` | No active depot has the ID (FR-193, BR-43). | `depot`, its ID |
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (BR-124, ADR-106). | empty |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `kind` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/depots/{depotId}/hours:
+    put:
+      operationId: changeDepotHours
+      summary: Change a depot's opening hours
+      description: >-
+        Sets or clears an active depot's opening hours, one opening and one closing time for every
+        date (FR-129, BR-46, ADR-103). Leaving the hours out clears them. `If-Match` carries the
+        register's `ETag` (BR-76).
+      tags:
+        - fleet-depots
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/DepotId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDepotHoursRequest'
+      responses:
+        '204':
+          description: The hours are changed, and the register is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `UNKNOWN_DEPOT` | No active depot has the ID (FR-193, BR-43). | `depot`, its ID |
+            | `INVALID_DEPOT_HOURS` | The closing time is not after the opening time (FR-129, BR-46). | `opens`, `closes` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
 components:
   securitySchemes:
     accessToken:
@@ -258,6 +506,13 @@ components:
       description: The plan's ID.
       schema:
         $ref: '#/components/schemas/PlanId'
+    DepotId:
+      name: depotId
+      in: path
+      required: true
+      description: The depot's ID.
+      schema:
+        $ref: '#/components/schemas/DepotId'
     IfMatch:
       name: If-Match
       in: header
@@ -602,3 +857,176 @@ components:
       properties:
         jobId:
           $ref: '#/components/schemas/JobId'
+    DepotId:
+      type: string
+      format: uuid
+    VehicleId:
+      type: string
+      format: uuid
+    LocalTimeOfDay:
+      type: string
+      pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      description: >-
+        A time of day in Israel, `HH:mm`, that holds on every date (ADR-088, ADR-103, ADR-155). It
+        is a wall-clock time, not a moment, so it carries no date and no zone.
+    DepotHours:
+      type: object
+      additionalProperties: false
+      required:
+        - opens
+        - closes
+      description: >-
+        A depot's opening hours: one opening and one closing time that apply on every delivery date
+        (FR-129, BR-46, ADR-103). The domain refuses hours whose closing time is not after the
+        opening time with `INVALID_DEPOT_HOURS`.
+      properties:
+        opens:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        closes:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    AddDepotRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      dependentRequired:
+        latitude:
+          - longitude
+        longitude:
+          - latitude
+      description: >-
+        A depot's name, an optional location as WGS 84 degrees, and optional opening hours. The name
+        is left for the domain to bound, which counts it after normalizing (ADR-106), so a blank or
+        over-long name answers 422, not 400. A location needs both coordinates or neither.
+      properties:
+        name:
+          type: string
+          description: The depot's name; the domain checks it is neither blank nor over-long (ADR-106).
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+    ChangeDepotRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      dependentRequired:
+        latitude:
+          - longitude
+        longitude:
+          - latitude
+      description: >-
+        A depot's new name, and an optional location as WGS 84 degrees. Leaving both coordinates out
+        clears the location (FR-130). A location needs both coordinates or neither.
+      properties:
+        name:
+          type: string
+          description: The depot's name; the domain checks it is neither blank nor over-long (ADR-106).
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    ChangeDepotHoursRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        A depot's new opening hours. Leaving the hours out clears them (FR-129).
+      properties:
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+    AddedDepot:
+      type: object
+      required:
+        - depotId
+      properties:
+        depotId:
+          $ref: '#/components/schemas/DepotId'
+    FleetRegister:
+      type: object
+      required:
+        - depots
+        - vehicles
+      description: >-
+        The fleet register as its screen shows it: every depot and vehicle, active or retired
+        (FR-56, FR-193). Its version travels as the `ETag`, sent only once the register is stored.
+      properties:
+        depots:
+          type: array
+          description: Every depot, in the order they were added.
+          items:
+            $ref: '#/components/schemas/DepotView'
+        vehicles:
+          type: array
+          description: Every vehicle, in the order they were added.
+          items:
+            $ref: '#/components/schemas/VehicleView'
+    DepotView:
+      type: object
+      required:
+        - depotId
+        - name
+        - active
+      description: One depot as the register screen shows it (FR-04, FR-129, FR-197).
+      properties:
+        depotId:
+          $ref: '#/components/schemas/DepotId'
+        name:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+        active:
+          type: boolean
+          description: Whether the depot is active; a retired one stays on past plans (FR-193, BR-43).
+    VehicleView:
+      type: object
+      required:
+        - vehicleId
+        - name
+        - plate
+        - capacityKg
+        - capacityLitres
+        - startDepotId
+        - endDepotId
+        - active
+      description: One vehicle as the register screen shows it (FR-05, FR-131, FR-198).
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+        name:
+          type: string
+        plate:
+          type: string
+        capacityKg:
+          type: number
+          description: The load the vehicle carries, in kilograms, to at most 2 decimals (ADR-061).
+        capacityLitres:
+          type: number
+          description: The volume the vehicle carries, in litres, to at most 2 decimals (ADR-061).
+        startDepotId:
+          $ref: '#/components/schemas/DepotId'
+        endDepotId:
+          $ref: '#/components/schemas/DepotId'
+        active:
+          type: boolean
+          description: Whether the vehicle is active, so a new plan may use it (FR-56, FR-193).

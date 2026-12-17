@@ -68,8 +68,10 @@ today.
 | `osrm` (the development stack's service, in `infra/deploy/compose.dev.yaml`) | OSRM 26.11.0, car profile, contraction hierarchies | Answers `table`, `route` and `nearest` on Be'er Sheva's roads on 127.0.0.1:5000, or the host port `DISPATCHFLOW_OSRM_HOST_PORT` sets, with no access log, from what `just data` prepares in `data/osrm/`, with tables of up to 256 locations; nothing calls it yet, and the core's `out/osrm` holds stand-ins |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment, and imports neither yet: `tests/test_environment.py` only checks that both can be found. `benchmark/`, `simulation/` and `generator/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
 
-`core`'s two controllers serve the client API's three operations: Planning's `PlanController`
-`openPlan` and `requestSolve`, and Customers & Orders' `CustomerController` `placeCustomerLocation`.
+`core`'s four controllers serve the client API's seven operations: Planning's `PlanController`
+`openPlan` and `requestSolve`, Customers & Orders' `CustomerController` `placeCustomerLocation`, and
+Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`) and
+`FleetRegisterController` (`getFleetRegister`).
 
 `core`'s `src/main/resources/db/migration/` holds sixteen Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
@@ -191,7 +193,10 @@ answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a st
 calls, and `CompanyService`, which answers the company profile the migration creates, and Customers
 & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
 `ServiceAreaCheckService`, and `PreviewOrderImport`, which checks an uploaded order file and keeps
-it as a preview. `RequestSolve` offers OR-Tools alone and asks
+it as a preview. Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`,
+which `FleetDepotController` serves, and `FleetQueries`, whose `register` reads the register through
+the `JpaFleetViews` adapter (ADR-178) for `FleetRegisterController`; its `drivers`, and the driver
+and roster use cases, wait for #201 and #210. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
