@@ -88,6 +88,18 @@ export const problems: Strings<typeof english> = {
       text: 'זה אינו מספר טלפון תקין.',
       nextStep: 'יש להזין את המספר המלא עם הקידומת, למשל 050-123-4567.',
     },
+    INVALID_DAILY_WINDOW: {
+      text: 'חלון המשלוח מסתיים לפני שהוא מתחיל.',
+      nextStep: 'יש לבחור שעת סיום מאוחרת משעת ההתחלה.',
+    },
+    BLANK_CONTACT_NAME: {
+      text: 'יש להזין שם לקוח.',
+      nextStep: 'יש להזין את שם הלקוח ולשמור שוב.',
+    },
+    BLANK_ADDRESS: {
+      text: 'יש להזין כתובת לקוח.',
+      nextStep: 'יש להזין את כתובת הלקוח ולשמור שוב.',
+    },
     NON_POSITIVE_QUANTITY: {
       text: 'הכמות חייבת להיות גדולה מאפס.',
       nextStep: 'יש להזין כמות גדולה מאפס.',

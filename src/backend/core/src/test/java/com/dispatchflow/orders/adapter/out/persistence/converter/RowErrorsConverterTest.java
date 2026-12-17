@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.converter;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;

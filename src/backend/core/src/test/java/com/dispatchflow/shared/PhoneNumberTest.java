@@ -106,6 +106,18 @@ class PhoneNumberTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"052-765-4321", "+972 52 765 4321", "00972-52-765-4321", "972527654321"})
+    void GivenANumberInAnyForm_WhenItsSearchDigitsAreTaken_ThenTheyAreAnchoredToTheCountryCode(String typed) {
+        assertThat(PhoneNumber.searchDigitsOf(typed)).isEqualTo("972527654321");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"הרצל 7", "office", "רחוב 5", ""})
+    void GivenATextWithALetterOrNoDigit_WhenItsSearchDigitsAreTaken_ThenEmpty(String typed) {
+        assertThat(PhoneNumber.searchDigitsOf(typed)).isEmpty();
+    }
+
+    @ParameterizedTest
     @ValueSource(
             strings = {"0523456789", "+0523456789", "+972 52 345 6789", "+1", "+1234567890123456", "", "+97252345678a"})
     void GivenStoredTextThatIsNotE164_WhenLoaded_ThenStoredStateInvalid(String text) {

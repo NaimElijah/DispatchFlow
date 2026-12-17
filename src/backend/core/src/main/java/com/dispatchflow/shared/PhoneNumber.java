@@ -80,6 +80,40 @@ public final class PhoneNumber implements PersonalData {
     }
 
     /**
+     * The digits a customer search matches against the stored E.164 phone (FR-134), anchored to the
+     * country code so a typed number finds its own customer and not a longer number that contains
+     * it. It owns how a typed number maps to E.164's digits (ADR-063), beside {@link #parse}.
+     *
+     * <p>A text that holds a letter is never a phone search, so a name or address search that
+     * happens to hold a digit does not match every phone; it answers the empty string. Otherwise it
+     * keeps the digits and anchors them to Israel's country code: a leading {@code 00972} or {@code
+     * +972} becomes {@code 972}, and a leading national {@code 0} becomes {@code 972}. So {@code
+     * 052-765-4321}, {@code +972 52 765 4321} and {@code 00972-52-765-4321} all give {@code
+     * 972527654321}, which the stored {@code +972527654321} contains.
+     *
+     * @param typed the search text as the dispatcher typed it
+     * @return the digits to match, anchored to the country code, or empty when the text holds a
+     *     letter or no digit
+     */
+    public static String searchDigitsOf(String typed) {
+        Objects.requireNonNull(typed, "typed");
+        if (typed.codePoints().anyMatch(Character::isLetter)) {
+            return "";
+        }
+        String digits = typed.replaceAll("\\D", "");
+        if (digits.startsWith("00972")) {
+            return digits.substring(2);
+        }
+        if (digits.isEmpty() || digits.startsWith("972")) {
+            return digits;
+        }
+        if (digits.startsWith("0")) {
+            return "972" + digits.substring(1);
+        }
+        return digits;
+    }
+
+    /**
      * The number in E.164 form.
      *
      * @return the number, such as {@code +972523456789}

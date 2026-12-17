@@ -170,6 +170,10 @@ Every table is one of four kinds, and its kind decides its key.
   address, so that `candidatesAt` finds a match by index. It holds the result of the normalization
   rules of the day it was set. If those rules change, every stored value goes stale and an import
   would miss matches until a migration recomputes the column.
+- **The customer search scans the table.** The dispatcher's substring search runs `ILIKE`/`LIKE`
+  over `orders.customer` by name, normalized address and E.164 phone (FR-134, FR-398, #196), with
+  no index of its own: at a pilot's scale the scan is well under the budget, and `pg_trgm` is not
+  adopted ([ADR-192][ADR-192]).
 - **Records through adapter entities.** The records of
   [domain layer design §3.2](domain_layer/domain_layer_design.md#32-records) stay free of
   annotations, and an `@Immutable` entity in the adapter stores each: `audit.audit_record`,
@@ -902,3 +906,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
 [ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
 [ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md
+[ADR-192]: ../ADRs/ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md

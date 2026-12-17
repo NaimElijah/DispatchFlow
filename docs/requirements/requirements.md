@@ -191,7 +191,7 @@ route included.
 
 | ID | Requirement | Priority | Size | Enforced by |
 |---|---|---|---|---|
-| FR-08 | A dispatcher can create customers, each with an address, coordinates, a default time window, and notes that drivers see. | Must |  |  |
+| FR-08 | A dispatcher can create customers, each with an address, coordinates, a default time window, and notes that drivers see. | Must |  | `RegisterCustomerTest`, `CustomerControllerIT` (the form creates a customer with its own default window or the company's and its driver notes; its coordinates come later from geocoding or #209) |
 | FR-09 | A dispatcher can enter an order through a form: customer, date, time window (defaulting to the customer's), weight and volume demand, service duration and priority (1 to 5). | Must |  |  |
 | FR-10 | A dispatcher can import a day's orders from a CSV file. ([ADR-086]: CSV order import) | Must |  |  |
 | FR-203 | The order import validates every row and reports every rejected row with its reason. | Must |  | `ImportRowParserTest`, `PreviewOrderImportTest`, `ImportBatchTest` (each field refuses on its own, and the preview keeps every row's reasons; the upload response is #213) |
@@ -213,7 +213,7 @@ route included.
 | FR-317 | A change to an order while its plan is solving refuses publishing, as [BR-71] (orders placed after the solve request refuse publishing) does. | Must |  |  |
 | FR-58 | A dispatcher can cancel an order until its current stop is marked *arrived* or has an outcome ([BR-92]: no order change after arrival). | Must |  |  |
 | FR-207 | On a published plan, a cancelled order's stop leaves the driver's route at once, the rest of the route stays as it is, and no optimization runs. | Must |  |  |
-| FR-59 | A customer has a name and a contact phone. | Must |  |  |
+| FR-59 | A customer has a name and a contact phone. | Must |  | `RegisterCustomerTest`, `CustomerControllerIT` (the form takes a name and a contact phone, which the search answers) |
 | FR-208 | A driver can call a customer's contact phone from a stop. | Must |  |  |
 | FR-60 | An import resolves each row to exactly one customer. | Must |  |  |
 | FR-310 | A row matches a customer on normalized address text ([FR-398]: normalized address text for matching). | Must |  | `NormalizedAddressTest` and `CustomerPersistenceIT` (an address normalizes to the one text a row is matched on); `PreviewOrderImportTest` (a row's normalized address finds its candidates through `CustomerMatch`) |
@@ -243,7 +243,7 @@ route included.
 | FR-113 | An order can have several time windows. (Would change [BR-03]: service starts inside the time window, [BR-35]: valid time window and service duration.) | Could |  |  |
 | FR-116 | Another system can send orders to DispatchFlow through an API, a revisit trigger of [ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md) (versioned OpenAPI contracts). | Could |  |  |
 | FR-214 | An outside system sending orders needs a credential beyond the access token of [NFR-01] (access token on every call). | Could |  |  |
-| FR-134 | A dispatcher can search and filter customers by name, phone and address. | Should |  |  |
+| FR-134 | A dispatcher can search and filter customers by name, phone and address. | Should |  | `OrdersViewsPersistenceIT`, `CustomerQueriesTest`, `CustomerControllerIT` (the search matches the name, the phone in any form and the normalized address, leaves anonymized customers out, orders by name then ID, and sets `more` past the limit) |
 | FR-212 | A dispatcher is warned before saving a customer that is likely to duplicate an existing one, with the same phone or a matching address. | Should |  |  |
 | FR-135 | An order can carry its own delivery note, beside the customer's standing notes ([FR-08]: create customers). The driver sees both at the stop, each labelled. | Should |  |  |
 | FR-136 | An order can carry a package count. The driver sees it at the stop and on the loading list ([FR-153]: loading list). | Could |  |  |
@@ -476,7 +476,7 @@ route included.
 | FR-357 | A reply received at most 48 hours after the SMS provider accepted the rating request rates that delivery when it is a rating ([FR-376]: what counts as a rating); only the first rating counts. | Must |  |  |
 | FR-376 | A rating is a whole number from 1 to 10, in Western digits with no leading zero, at the start of the reply after spaces are trimmed, and followed by neither a digit nor a decimal point and a digit. | Must |  |  |
 | FR-371 | A reply answers the latest rating request sent to its phone, with phones compared in the form that [FR-377] (phones stored in one form) stores them in. | Must |  |  |
-| FR-377 | Phones on customers and orders are checked when entered or imported and stored in international form (E.164); a phone that is not a valid number is refused with that reason. | Must |  |  |
+| FR-377 | Phones on customers and orders are checked when entered or imported and stored in international form (E.164); a phone that is not a valid number is refused with that reason. | Must |  | `PhoneNumberTest`, `CustomerControllerIT`, `ImportRowParserTest` (`PhoneNumber` stores the E.164 form, and the form and the import refuse an invalid phone with `INVALID_PHONE_NUMBER`) |
 | FR-378 | Messages go only to Israeli mobile numbers; a stop whose phone is another kind gets none, and the dispatcher sees why. | Must |  |  |
 | FR-358 | A rating gets one thank-you message, and later replies about that delivery get no answer, except as [FR-363] (opting out of messages) says. | Must |  |  |
 | FR-359 | Within the 48 hours and before a delivery is rated, the first reply that is neither a rating nor an opt-out gets one message repeating the format; later ones get no answer. | Must |  |  |
@@ -769,7 +769,7 @@ Rules are grouped by subject.
 | <a id="nfr-223"></a>NFR-223 | Emails that carry a link token have link and open tracking turned off. Priority: Must. |  |  |
 | <a id="nfr-224"></a>NFR-224 | Only setting the password, or confirming the email, spends a token; a newer link of a kind voids older ones of that kind, and an email or password change, a deactivation or ending a user's sessions voids every unspent link. Priority: Must. |  |  |
 | <a id="nfr-92"></a>NFR-92 | Every refusal of a refresh token looks the same. |  |  |
-| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records); `PlaceCustomerLocationTest`, `CustomerControllerIT` (`placeCustomerLocation`'s records) |
+| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records); `PlaceCustomerLocationTest`, `CustomerControllerIT` (`placeCustomerLocation`'s records); `RegisterCustomerTest`, `CustomerControllerIT` (`registerCustomer`'s success and refusal records) |
 | <a id="nfr-229"></a>NFR-229 | AWS Systems Manager (SSM) records who opened each session on the VM and when (CloudTrail), and records no session stream, so the reads made inside a session are not audited. |  |  |
 | <a id="nfr-265"></a>NFR-265 | Every human account that can deploy or release the app, at AWS, GitHub, Expo, Apple, Google, Mend and the domain's registrar, requires a second sign-in factor. Priority: Must. |  |  |
 | <a id="nfr-93"></a>NFR-93 | An audit record holds when, the acting user and session when known, the app and its version as the client declares them, the operation, the records it names, its outcome and its trace id. |  | `AuditRecordTest`, `AuditLogServiceTest`, `AuditRecordsPersistenceIT`, `AggregateRecordsTest` and `CallRetryTest` (a race's record), `PlanControllerIT` (the client a call declares); the apps' side: `@dispatchflow/api-client`'s `client.test.ts` |

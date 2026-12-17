@@ -1,8 +1,11 @@
 package com.dispatchflow.orders;
 
 import com.dispatchflow.orders.application.service.ServiceAreaCheckService;
+import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocationChange;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomerChange;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
 import org.springframework.context.annotation.Configuration;
@@ -19,13 +22,20 @@ import org.springframework.context.annotation.Import;
  * <p>{@code OrdersForDateService} is wired before its body is built, because Planning's daily solve
  * takes it (ADR-187 decision 9): its body still throws, and #211 builds it without touching this
  * list. {@code ServiceAreaCheckService} was wired early for the same reason, and #209 built it.
+ *
+ * <p>{@code CustomerQueries} is wired for its {@code search}, which #196 builds; its other reads
+ * ({@code show}, {@code likelyDuplicates}, {@code flagged} and {@code geocodingBacklog}) still
+ * throw until their tickets build them, #219 the flagged customers among them.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
+    CustomerQueries.class,
     OrdersForDateService.class,
     PlaceCustomerLocation.class,
     PlaceCustomerLocationChange.class,
     PreviewOrderImport.class,
+    RegisterCustomer.class,
+    RegisterCustomerChange.class,
     ServiceAreaCheckService.class
 })
 class OrdersConfiguration {}
