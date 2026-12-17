@@ -33,7 +33,8 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                            c.phone AS phone,
                            c.address AS address,
                            c.state AS state,
-                           c.state_since AS "stateSince"
+                           c.state_since AS "stateSince",
+                           c.created_at AS "createdAt"
                     FROM orders.customer c
                     WHERE c.state <> 'ANONYMIZED'
                       AND (c.name ILIKE '%' || :nameLike || '%' ESCAPE '\\'
