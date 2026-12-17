@@ -14,8 +14,6 @@ public interface FleetViews {
     /**
      * The register, retired records included (FR-56, FR-193).
      *
-     * <p>To Be Implemented.
-     *
      * @return every depot and vehicle, with none and no version before the register is first
      *     stored
      */

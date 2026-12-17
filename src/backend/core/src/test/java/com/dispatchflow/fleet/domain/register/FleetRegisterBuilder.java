@@ -44,7 +44,7 @@ public final class FleetRegisterBuilder {
 
     private FleetRegisterBuilder() {}
 
-    static FleetRegisterBuilder aRegister() {
+    public static FleetRegisterBuilder aRegister() {
         return new FleetRegisterBuilder().withDepot(activeDepot(NORTH, "North")).withDepot(activeDepot(SOUTH, "South"));
     }
 
@@ -112,7 +112,7 @@ public final class FleetRegisterBuilder {
      * @return the register, saved at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the builder describes
      */
-    FleetRegister build() {
+    public FleetRegister build() {
         FleetRegister register = FleetRegister.empty();
         depots.forEach(depot -> register.addDepot(depot.id(), depot.name(), depot.location(), depot.hours()));
         for (VehicleDescription vehicle : vehicles) {

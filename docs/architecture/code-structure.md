@@ -165,7 +165,7 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, one of the core's two
+                                   PlanController in in/web/, one of the core's four
                                    controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
@@ -440,7 +440,10 @@ stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerS
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
 `out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
-boundary from a GeoJSON file at startup.
+boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
+`FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the register's read adapter,
+whose `register` reads the depots and vehicles without loading the aggregate (ADR-178) and whose
+`drivers` and `roster` wait for #201 and #210.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
