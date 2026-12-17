@@ -233,11 +233,14 @@ class CustomerControllerIT {
     }
 
     @Test
-    void GivenAnInvalidPhone_WhenRegisterCustomer_ThenInvalidPhoneNumber() {
+    void GivenAnInvalidPhone_WhenRegisterCustomer_ThenInvalidPhoneNumberAndNoCustomerStored() {
         MvcTestResult result = postCustomer(registerBody("QXBADPHONE חנות", "not-a-phone", "רחוב 9, תל אביב"));
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("INVALID_PHONE_NUMBER");
+        // The refused registration stored no customer.
+        assertThat(readList(searchCustomers("QXBADPHONE", 50), "$.customers[*].customerId"))
+                .isEmpty();
     }
 
     @Test
@@ -263,15 +266,74 @@ class CustomerControllerIT {
     }
 
     @Test
-    void GivenAnAddressTypedWithAnAbbreviation_WhenSearched_ThenTheCustomerIsFound() {
-        MvcTestResult registered = postCustomer(registerBody("QXABBR חנות", "052-765-4322", "רח' QXABBR 7, תל אביב"));
+    void GivenAnAddressWrittenInFull_WhenSearchedWithItsAbbreviation_ThenTheCustomerIsFound() {
+        MvcTestResult registered = postCustomer(registerBody("QXABBR חנות", "052-765-4322", "רחוב QXABBR 7, תל אביב"));
         assertThat(registered).hasStatus(HttpStatus.CREATED);
         String id = read(registered, "$.customerId");
 
-        MvcTestResult found = searchCustomers("רחוב QXABBR", 50);
+        // Stored in full "רחוב", searched by its abbreviation "רח'": the normalized form they share.
+        MvcTestResult found = searchCustomers("רח' QXABBR", 50);
 
         assertThat(found).hasStatus(HttpStatus.OK);
-        assertThat(readList(found, "$.customers[*].customerId")).contains(id);
+        assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
+    }
+
+    @Test
+    void GivenANulInTheText_WhenSearched_Then400() {
+        MvcTestResult result = searchCustomers("QX\u0000NUL", 50);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+    }
+
+    @Test
+    void GivenABlankName_WhenRegisterCustomer_Then422BlankContactName() {
+        MvcTestResult result = postCustomer(registerBody("   ", "052-765-4330", "רחוב 9, תל אביב"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.code")).isEqualTo("BLANK_CONTACT_NAME");
+    }
+
+    @Test
+    void GivenAWindowThatEndsBeforeItStarts_WhenRegisterCustomer_Then422InvalidDailyWindow() {
+        String body = "{\"name\":\"QXWINDOW חנות\",\"phone\":\"052-765-4331\",\"address\":\"רחוב 9, תל אביב\","
+                + "\"defaults\":{\"window\":{\"start\":\"18:00\",\"end\":\"08:00\"}}}";
+
+        MvcTestResult result = postCustomer(body);
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_DAILY_WINDOW");
+    }
+
+    @Test
+    void GivenAFormWithDefaultsAndANote_WhenRegisterCustomer_Then201WithLocationAndETagAndTheStoredCustomer() {
+        String body = "{\"name\":\"QXFULL חנות\",\"phone\":\"052-765-4321\",\"address\":\"רחוב אלנבי 1, תל אביב\","
+                + "\"note\":\"קוד בניין 1234\","
+                + "\"defaults\":{\"window\":{\"start\":\"08:00\",\"end\":\"20:00\"},\"serviceTimeMinutes\":10}}";
+
+        MvcTestResult registered = postCustomer(body);
+
+        assertThat(registered).hasStatus(HttpStatus.CREATED);
+        String id = read(registered, "$.customerId");
+        assertThat(registered).headers().hasValue(HttpHeaders.LOCATION, "/api/v1/customers/" + id);
+        assertThat(registered).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+        assertThat(registered).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        CustomerId customer = CustomerId.of(UUID.fromString(id));
+        assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED");
+        transactions.inTransaction(() -> {
+            Customer stored = customers.get(customer).orElseThrow();
+            // The form's window and a 10-minute service time of 600 seconds, not the company's.
+            assertThat(stored.orderDefaults())
+                    .isEqualTo(new OrderDefaults(
+                            DailyWindow.of(LocalTime.of(8, 0), LocalTime.of(20, 0)),
+                            Optional.of(ServiceTime.ofSeconds(600))));
+            assertThat(stored.note()).contains(DriverNote.of("קוד בניין 1234").orElseThrow());
+        });
+
+        // The 201's entity tag is usable: it guards the next change through.
+        MvcTestResult located = put(id, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        assertThat(located).hasStatus(HttpStatus.NO_CONTENT);
     }
 
     private MvcTestResult postCustomer(String body) {

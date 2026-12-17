@@ -32,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -54,14 +55,36 @@ class CustomerQueriesTest {
 
         CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
 
-        assertThat(found.customers()).hasSize(CustomerQueries.MAX_SEARCH_RESULTS);
         assertThat(found.more()).isTrue();
+        // The first 50 come back, not rows 2 to 51: the extra one is dropped from the end.
+        assertThat(found.customers())
+                .containsExactlyElementsOf(summaries(51).subList(0, CustomerQueries.MAX_SEARCH_RESULTS));
+    }
+
+    @Test
+    void GivenExactlyFiftyMatches_WhenSearchedWithLimit50_ThenFiftyComeBackWithoutMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(50)), clock);
+
+        CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
+
+        assertThat(found.customers()).hasSize(CustomerQueries.MAX_SEARCH_RESULTS);
+        assertThat(found.more()).isFalse();
+    }
+
+    @Test
+    void GivenNoMatch_WhenSearched_ThenAnEmptyListWithoutMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(List.of()), clock);
+
+        CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
+
+        assertThat(found.customers()).isEmpty();
+        assertThat(found.more()).isFalse();
     }
 
     private static List<CustomerSummary> summaries(int count) {
         return IntStream.rangeClosed(1, count)
                 .mapToObj(n -> new CustomerSummary(
-                        CustomerId.of(new java.util.UUID(ID_PREFIX, n)),
+                        CustomerId.of(new UUID(ID_PREFIX, n)),
                         ContactName.of("לקוח " + n),
                         PHONE,
                         ADDRESS,
