@@ -268,12 +268,13 @@ class CustomerControllerIT {
 
     @Test
     void GivenAnAddressWrittenInFull_WhenSearchedWithItsAbbreviation_ThenTheCustomerIsFound() {
-        MvcTestResult registered = postCustomer(registerBody("QXABBR חנות", "052-765-4322", "רחוב QXABBR 7, תל אביב"));
+        MvcTestResult registered =
+                postCustomer(registerBody("QXFULLADDR חנות", "052-765-4322", "רחוב QXFULLADDR 7, תל אביב"));
         assertThat(registered).hasStatus(HttpStatus.CREATED);
         String id = read(registered, "$.customerId");
 
         // Stored in full "רחוב", searched by its abbreviation "רח'": the normalized form they share.
-        MvcTestResult found = searchCustomers("רח' QXABBR", 50);
+        MvcTestResult found = searchCustomers("רח' QXFULLADDR", 50);
 
         assertThat(found).hasStatus(HttpStatus.OK);
         assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
