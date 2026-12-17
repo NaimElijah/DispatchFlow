@@ -4,8 +4,9 @@
  * schema, with the auto-applied converters of Orders' single-column values and the JSON converter
  * of an import row's errors (ADR-127 decision 7).
  *
- * <p>It will also implement the ports ADR-130 decision 4 gives it, which no class implements yet:
- * {@code OrdersViews} and {@code GeocodeRequests}.
+ * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search so
+ * far (ADR-178), and {@code GeocodeRequestsStandIn}, the stand-in for {@code GeocodeRequests} until
+ * #208 builds the geocoding outbox.
  *
  * <p>Hibernate reads the registration below when it scans this package, so a customer's {@code
  * DailyWindow}, whose constructor checks a rule, is rebuilt through {@code

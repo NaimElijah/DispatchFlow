@@ -50,8 +50,6 @@ public class CustomerQueries {
      * Finds customers by name, phone or address (FR-134), so the dispatcher also finds an order by
      * its customer (FR-259).
      *
-     * <p>To Be Implemented.
-     *
      * @param actor the dispatcher
      * @param text what the dispatcher typed
      * @param limit the most customers to answer, from 1 to {@value #MAX_SEARCH_RESULTS}; the web

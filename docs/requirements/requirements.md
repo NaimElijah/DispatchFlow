@@ -243,7 +243,7 @@ route included.
 | FR-113 | An order can have several time windows. (Would change [BR-03]: service starts inside the time window, [BR-35]: valid time window and service duration.) | Could |  |  |
 | FR-116 | Another system can send orders to DispatchFlow through an API, a revisit trigger of [ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md) (versioned OpenAPI contracts). | Could |  |  |
 | FR-214 | An outside system sending orders needs a credential beyond the access token of [NFR-01] (access token on every call). | Could |  |  |
-| FR-134 | A dispatcher can search and filter customers by name, phone and address. | Should |  | `JpaOrdersViewsIT`, `CustomerQueriesTest`, `CustomerControllerIT` (the search matches the name, the phone's digits in any form and the normalized address, leaves anonymized customers out, orders by name, and sets `more` past the limit) |
+| FR-134 | A dispatcher can search and filter customers by name, phone and address. | Should |  | `OrdersViewsPersistenceIT`, `CustomerQueriesTest`, `CustomerControllerIT` (the search matches the name, the phone in any form and the normalized address, leaves anonymized customers out, orders by name then ID, and sets `more` past the limit) |
 | FR-212 | A dispatcher is warned before saving a customer that is likely to duplicate an existing one, with the same phone or a matching address. | Should |  |  |
 | FR-135 | An order can carry its own delivery note, beside the customer's standing notes ([FR-08]: create customers). The driver sees both at the stop, each labelled. | Should |  |  |
 | FR-136 | An order can carry a package count. The driver sees it at the stop and on the loading list ([FR-153]: loading list). | Could |  |  |

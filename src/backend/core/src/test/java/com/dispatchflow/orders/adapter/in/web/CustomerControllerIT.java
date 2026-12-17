@@ -42,13 +42,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * The customer operations of the generated {@code OrdersCustomersApi}, so far placing a customer's
- * location by hand, as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva
- * boundary (#209): the contract's validation, the statuses and headers, and what the call stores.
+ * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
+ * searching customers, and placing a customer's location by hand — as the stand-in Dispatcher,
+ * against PostgreSQL and the committed Be'er Sheva boundary (#209): the contract's validation, the
+ * statuses and headers, and what the calls store.
  *
- * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX}, since the database is
- * shared and never cleaned. Each is registered and then flagged {@code NO_MATCH}, as one geocoding
- * found nothing for, the case this operation exists for (FR-218).
+ * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
+ * alone carries, since the database is shared and never cleaned. A location test's customer is
+ * registered and then flagged {@code NO_MATCH}, as one geocoding found nothing for (FR-218).
  */
 @IntegrationTest
 class CustomerControllerIT {

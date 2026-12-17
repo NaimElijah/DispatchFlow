@@ -27,9 +27,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
- * tables, without loading aggregates. So far it finds customers for the search and duplicate
- * warning (FR-134); the rest is still to build, so every other read throws {@code To Be
- * Implemented.} as its signature does, and {@code OrdersForDateService} and #213 build theirs
+ * tables, without loading aggregates. So far it finds customers for the search (FR-134); the rest
+ * is still to build, so every other read throws {@code To Be Implemented.} as its signature does.
+ * #219 adds {@code flaggedCustomers} here, and {@code OrdersForDateService} and #213 build theirs
  * without touching this class.
  */
 @Component
