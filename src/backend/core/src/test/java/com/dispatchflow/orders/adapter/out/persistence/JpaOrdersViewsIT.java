@@ -26,9 +26,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * {@link JpaOrdersViews#customersMatching} against PostgreSQL and the V17 trigram indexes (FR-134,
- * FR-398, #196): the native query matches a name or a phone's digits, leaves anonymized customers
- * out, and {@link com.dispatchflow.orders.domain.Customer.State#ofStored} rebuilds each one's state.
+ * {@link JpaOrdersViews#customersMatching} against PostgreSQL (FR-134, FR-398, #196): the native
+ * query scans the table (ADR-192) and matches a name or a phone's digits, leaves anonymized
+ * customers out, and {@link com.dispatchflow.orders.domain.Customer.State#ofStored} rebuilds each
+ * one's state.
  * The database is shared and never cleaned, so each test seeds customers of its own under {@link
  * #KEY_PREFIX} and searches a token only they carry.
  */

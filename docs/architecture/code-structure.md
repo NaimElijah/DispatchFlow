@@ -249,8 +249,7 @@ src/backend/core/
                                    event publication table (data-model.md, ADR-166); V14 adds
                                    orders.import_rejected_row (ADR-172); V15 adds a solve job's
                                    objective and stats (ADR-187); V16 inserts the one
-                                   access.company_profile row (ADR-190); V17 adds the customer
-                                   search's trigram indexes (pg_trgm, #196)
+                                   access.company_profile row (ADR-190)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
