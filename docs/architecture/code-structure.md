@@ -408,7 +408,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
 `SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `CustomerQueries`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes

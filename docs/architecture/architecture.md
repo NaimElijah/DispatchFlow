@@ -198,7 +198,8 @@ no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` dra
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
 `TravelTimesStandIn` fails as the road network being down, `StoredMatricesStandIn` keeps nothing,
-`RouteOptimizerStandIn` answers *optimizer unavailable*; the tests
+`RouteOptimizerStandIn` answers *optimizer unavailable*, and `GeocodeRequestsStandIn` keeps no
+geocoding request until #208 builds the outbox; the tests
 and `just core-run` get a primary straight-line `TravelTimes` of their own
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). The service area has no stand-in: under every profile, Orders'
 `BoundaryFileServiceAreas` reads it once, at startup, from the GeoJSON boundary that
@@ -440,6 +441,17 @@ are tested, each inside its own component:
   and writes the success's audit record. The controller answers 204 with the new `ETag`. A refusal,
   such as `OUTSIDE_SERVICE_AREA`, answers 422, its record written once the transaction has rolled
   back. `CustomerControllerIT` and `PlaceCustomerLocationTest` test it in the same two ways.
+- A call to `registerCustomer` or `searchCustomers`: the same filter, session and interceptor run.
+  For `registerCustomer`, `CustomerController` passes the form's name, phone, address, note and
+  window to `RegisterCustomer` as plain values, which runs `RegisterCustomerChange` through
+  `Refusals`: one transaction builds those values — so a blank name, an invalid phone or an
+  inverted window is refused with its code and recorded — takes the company's defaults when the
+  form sends none, stores the customer and writes the success record; the controller answers 201
+  with the new `ETag`. `searchCustomers` reads through `CustomerQueries`, whose search asks
+  `JpaOrdersViews` for one more customer than the limit and scans `orders.customer` by name, E.164
+  phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
+  `RegisterCustomerTest`, `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and
+  `CustomerControllerIT` test them.
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,
