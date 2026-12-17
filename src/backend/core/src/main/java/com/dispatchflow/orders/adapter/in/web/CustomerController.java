@@ -6,16 +6,10 @@ import com.dispatchflow.orders.application.port.out.customer.CustomerList;
 import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
-import com.dispatchflow.orders.domain.Address;
-import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.application.service.customer.RegisteredCustomer;
 import com.dispatchflow.orders.domain.Customer;
-import com.dispatchflow.orders.domain.DailyWindow;
-import com.dispatchflow.orders.domain.DriverNote;
-import com.dispatchflow.orders.domain.OrderDefaults;
-import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
-import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersCustomersApi;
@@ -43,11 +37,11 @@ import org.springframework.web.util.UriComponentsBuilder;
  * location by hand (FR-14, FR-218, FR-320). It maps the contract's types to the use cases' and
  * back, and decides nothing.
  *
- * <p>Registering builds the customer's name, phone, address, note and default window from the form
- * at the boundary (FR-377). Each is a value only the domain refuses, so a bad one throws a {@code
- * RuleViolation} that {@code KernelErrorHandler} answers 422 with its code, such as {@code
- * INVALID_PHONE_NUMBER}; a service time sent without a window is refused by the contract as a
- * malformed body. The use case takes the built values and records only its success.
+ * <p>Registering passes the form's name, phone, address, note and default window to the use case as
+ * plain values: each is a value only the domain can refuse, so the use case builds it inside its
+ * recorded attempt, where a bad one — an invalid phone, a blank or over-long text, or an inverted
+ * window — is refused with its code and leaves an audit record (FR-377, ADR-160 decision 8). The
+ * window's two wall-clock times the contract has already checked, so this parses them here.
  *
  * <p>A customer's version travels as a strong entity tag, {@code "<version>"}: a register's 201 and
  * a place's 204 send the new one, and the next change sends it back as {@code If-Match} (ADR-057,
@@ -67,7 +61,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 class CustomerController implements OrdersCustomersApi {
 
     private static final String CUSTOMER_PATH = ClientApi.BASE_PATH + "/customers/{customerId}";
-    private static final int SECONDS_PER_MINUTE = 60;
     private static final String QUOTE = "\"";
 
     private final RegisterCustomer registerCustomer;
@@ -89,12 +82,12 @@ class CustomerController implements OrdersCustomersApi {
             @Nullable String xApp,
             @Nullable String xAppVersion) {
         RegisterCustomer.Command command = new RegisterCustomer.Command(
-                ContactName.of(registerCustomerRequestDto.name()),
-                PhoneNumber.parse(registerCustomerRequestDto.phone()),
-                Address.of(registerCustomerRequestDto.address()),
-                Optional.ofNullable(registerCustomerRequestDto.note()).flatMap(DriverNote::of),
-                Optional.ofNullable(registerCustomerRequestDto.defaults()).map(CustomerController::defaultsOf));
-        RegisterCustomer.Registered registered = registerCustomer.register(CurrentActor.get(), command);
+                registerCustomerRequestDto.name(),
+                registerCustomerRequestDto.phone(),
+                registerCustomerRequestDto.address(),
+                Optional.ofNullable(registerCustomerRequestDto.note()),
+                Optional.ofNullable(registerCustomerRequestDto.defaults()).map(CustomerController::proposedDefaultsOf));
+        RegisteredCustomer registered = registerCustomer.register(CurrentActor.get(), command);
         UUID customer = registered.customer().value();
         return ResponseEntity.created(path(customer))
                 .eTag(entityTag(registered.version()))
@@ -124,13 +117,16 @@ class CustomerController implements OrdersCustomersApi {
         return ResponseEntity.noContent().eTag(entityTag(placed)).build();
     }
 
-    /** The company's default window and service time a form sends, built at the boundary. */
-    private static OrderDefaults defaultsOf(CustomerDefaultsDto defaults) {
+    /**
+     * The form's default window and service time, as plain values the use case builds; the window's
+     * two wall-clock times the contract's {@code HH:mm} pattern has already checked.
+     */
+    private static RegisterCustomer.ProposedDefaults proposedDefaultsOf(CustomerDefaultsDto defaults) {
         DailyWindowDto window = defaults.window();
-        return new OrderDefaults(
-                DailyWindow.of(LocalTime.parse(window.opens()), LocalTime.parse(window.closes())),
-                Optional.ofNullable(defaults.serviceTimeMinutes())
-                        .map(minutes -> ServiceTime.ofSeconds((long) minutes * SECONDS_PER_MINUTE)));
+        return new RegisterCustomer.ProposedDefaults(
+                LocalTime.parse(window.opens()),
+                LocalTime.parse(window.closes()),
+                Optional.ofNullable(defaults.serviceTimeMinutes()));
     }
 
     /** One found customer as the contract carries it; an anonymized one is never in the list. */
