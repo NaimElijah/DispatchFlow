@@ -12,16 +12,20 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
 
     /**
      * The customers whose name, phone or address contains the text, retired ones included and
-     * anonymized ones never, ordered by name (FR-134, FR-398). The phone matches on its digits, so a
-     * number typed with spaces, dashes, a leading zero or {@code +972} finds the stored E.164 form;
-     * the name and address match as typed, the address against its normalized text.
+     * anonymized ones never, ordered by name then ID (FR-134, FR-398). The phone matches the stored
+     * E.164 form on its country-anchored digits; the address matches its normalized text; the name
+     * matches the text as typed, with {@code \}, {@code %} and {@code _} escaped so a wildcard in
+     * the text is a literal. An empty phone or normalized text matches no customer, so a text of
+     * digits only, or of punctuation only, does not match everyone.
      *
-     * @param text the search text, matched against the name and, as ILIKE, the normalized address
-     * @param normalizedText the search text in {@code NormalizedAddress} form, for the address match
-     * @param phoneDigits the search text's digits only, empty when it holds none, for the phone match
+     * @param nameLike the search text with its {@code LIKE} wildcards escaped, for the name match
+     * @param normalizedText the search text in normalized form, empty when it holds no letter or
+     *     digit, for the address match
+     * @param phoneDigits the search text's country-anchored digits, empty when it holds a letter or
+     *     no digit, for the phone match
      * @param limit the most rows to read, which the use case sets to one more than it answers
-     * @return one {@link StoredCustomerSummary} per matching customer, ordered by name, at most
-     *     {@code limit}
+     * @return one {@link StoredCustomerSummary} per matching customer, ordered by name then ID, at
+     *     most {@code limit}
      */
     @Query(value = """
                     SELECT c.id AS id,
@@ -32,15 +36,16 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                            c.state_since AS "stateSince"
                     FROM orders.customer c
                     WHERE c.state <> 'ANONYMIZED'
-                      AND (c.name ILIKE '%' || :text || '%'
-                           OR c.normalized_address ILIKE '%' || :normalizedText || '%'
+                      AND (c.name ILIKE '%' || :nameLike || '%' ESCAPE '\\'
+                           OR (:normalizedText <> ''
+                               AND c.normalized_address ILIKE '%' || :normalizedText || '%')
                            OR (:phoneDigits <> ''
-                               AND regexp_replace(c.phone, '\\D', '', 'g') LIKE '%' || :phoneDigits || '%'))
-                    ORDER BY c.name
+                               AND c.phone LIKE '%' || :phoneDigits || '%'))
+                    ORDER BY c.name, c.id
                     LIMIT :limit
                     """, nativeQuery = true)
     List<StoredCustomerSummary> search(
-            @Param("text") String text,
+            @Param("nameLike") String nameLike,
             @Param("normalizedText") String normalizedText,
             @Param("phoneDigits") String phoneDigits,
             @Param("limit") int limit);

@@ -45,20 +45,25 @@ class JpaOrdersViews implements OrdersViews {
 
     @Override
     public List<CustomerSummary> customersMatching(String text, int limit) {
-        return customers.search(text, NormalizedAddress.ofSearchText(text), digitsOf(text), limit).stream()
+        String trimmed = text.strip();
+        return customers
+                .search(
+                        escapeLike(trimmed),
+                        NormalizedAddress.searchTextOf(trimmed),
+                        PhoneNumber.searchDigitsOf(trimmed),
+                        limit)
+                .stream()
                 .map(StoredCustomerSummary::toSummary)
                 .toList();
     }
 
     /**
-     * The text's digits for the phone match, empty when it holds none. A leading zero is dropped, so
-     * a number typed in the Israeli national form ({@code 052-…}) matches the stored E.164 form,
-     * which drops that zero and prepends the country code ({@code +97252…}); a number typed with the
-     * country code already matches as its digits.
+     * Escapes {@code LIKE}'s wildcards so a {@code \}, {@code %} or {@code _} in the search text
+     * matches itself in the name, rather than standing for any run of characters or any one
+     * character. The query names {@code \} as its escape, so the backslash is doubled first.
      */
-    private static String digitsOf(String text) {
-        String digits = text.replaceAll("[^0-9]", "");
-        return digits.startsWith("0") ? digits.substring(1) : digits;
+    private static String escapeLike(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     @Override

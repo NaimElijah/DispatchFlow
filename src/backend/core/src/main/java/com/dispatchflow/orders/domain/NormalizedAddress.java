@@ -103,7 +103,7 @@ public final class NormalizedAddress implements PersonalData {
      * @param typed the search term as the dispatcher typed it
      * @return its normalized text, possibly empty
      */
-    public static String ofSearchText(String typed) {
+    public static String searchTextOf(String typed) {
         return normalize(typed);
     }
 
