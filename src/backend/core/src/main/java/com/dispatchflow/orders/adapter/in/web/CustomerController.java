@@ -124,8 +124,8 @@ class CustomerController implements OrdersCustomersApi {
     private static RegisterCustomer.ProposedDefaults proposedDefaultsOf(CustomerDefaultsDto defaults) {
         DailyWindowDto window = defaults.window();
         return new RegisterCustomer.ProposedDefaults(
-                LocalTime.parse(window.opens()),
-                LocalTime.parse(window.closes()),
+                LocalTime.parse(window.start()),
+                LocalTime.parse(window.end()),
                 Optional.ofNullable(defaults.serviceTimeMinutes()));
     }
 

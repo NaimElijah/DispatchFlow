@@ -95,6 +95,18 @@ export const problems = {
       text: 'This is not a valid phone number.',
       nextStep: 'Enter the full number with its area code, such as 050-123-4567.',
     },
+    INVALID_DAILY_WINDOW: {
+      text: 'The delivery window ends before it starts.',
+      nextStep: 'Choose an end time later than the start time.',
+    },
+    BLANK_CONTACT_NAME: {
+      text: 'A customer name is needed.',
+      nextStep: "Enter the customer's name, then save again.",
+    },
+    BLANK_ADDRESS: {
+      text: 'A customer address is needed.',
+      nextStep: "Enter the customer's address, then save again.",
+    },
     NON_POSITIVE_QUANTITY: {
       text: 'The amount must be more than zero.',
       nextStep: 'Enter an amount greater than zero.',

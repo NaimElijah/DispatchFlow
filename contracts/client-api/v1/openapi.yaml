@@ -95,12 +95,10 @@ paths:
             |---|---|---|
             | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | none |
             | `BLANK_ADDRESS` | The address is blank once trimmed (FR-08). | none |
-            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `kind` and `limit` |
+            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
             | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a control or bidi character (ADR-106). | `kind` |
             | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | none |
-            | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-49). | none |
-            | `NONEXISTENT_LOCAL_TIME` | A window end falls in the spring-forward hour that does not exist (ADR-088). | none |
-            | `NON_POSITIVE_SERVICE_TIME` | The service time is zero or negative. | none |
+            | `INVALID_DAILY_WINDOW` | The window's start is not before its end (BR-49). | `start` and `end` |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -128,10 +126,13 @@ paths:
           required: true
           description: >-
             What the dispatcher typed, matched against the name, the phone in any form it is typed,
-            and the normalized address (FR-398).
+            and the normalized address (FR-398). It holds at least one non-space character and no
+            control character, and is capped at the address length (ADR-106), so a blank text, or
+            one holding a NUL, answers 400.
           schema:
             type: string
-            minLength: 1
+            maxLength: 200
+            pattern: '^[^\u0000-\u001f\u007f]*\S[^\u0000-\u001f\u007f]*$'
         - name: limit
           in: query
           required: true
@@ -696,20 +697,25 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
-          description: How long a stop at this customer takes, in whole minutes (FR-184).
+          description: >-
+            How long a stop at this customer takes, in whole minutes (FR-89). A value below 1
+            answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME` could, so no client meets
+            that code.
     DailyWindow:
       type: object
       additionalProperties: false
       required:
-        - opens
-        - closes
+        - start
+        - end
       description: >-
         A delivery window that holds on every date, as local times of day in Israel (ADR-088,
-        ADR-155). Its start must be before its end (BR-49).
+        ADR-155). Its start must be before its end (BR-49). The two ends are `start` and `end`, the
+        names `DailyWindow`, the kernel's `TimeWindow`, the stored columns and the web app's shared
+        window schema use; a form may still label them "opens" and "closes".
       properties:
-        opens:
+        start:
           $ref: '#/components/schemas/LocalTimeOfDay'
-        closes:
+        end:
           $ref: '#/components/schemas/LocalTimeOfDay'
     LocalTimeOfDay:
       type: string
