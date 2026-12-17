@@ -1,8 +1,8 @@
 /**
  * Orders' persistence adapter (ADR-126, ADR-127): the JPA implementations of the repositories of
  * {@code Customer}, {@code Order} and {@code ImportBatch}, over the tables of the {@code orders}
- * schema, with the auto-applied converters of Orders' single-column values and the JSON converter
- * of an import row's errors (ADR-127 decision 7).
+ * schema; its auto-applied converters of Orders' single-column values and of an import row's errors
+ * live in the {@code converter} subpackage (ADR-125, ADR-127 decision 7).
  *
  * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search so
  * far (ADR-178), and {@code GeocodeRequestsStandIn}, the stand-in for {@code GeocodeRequests} until

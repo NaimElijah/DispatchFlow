@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.Apartment;
 import com.dispatchflow.orders.domain.ContactName;
-import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.EntranceCode;
 import com.dispatchflow.orders.domain.ExternalReference;
@@ -16,23 +15,17 @@ import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.StoredStateInvalid;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
-import java.time.LocalTime;
 import java.util.stream.Stream;
-import org.hibernate.metamodel.spi.ValueAccess;
-import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Orders' single-column converters and its one instantiator: each value's column, its null, and
- * the stored values its type refuses. {@link RowErrorsConverterTest} covers the JSON column.
+ * Orders' single-column converters: each value's column, its null, and the stored values its type
+ * refuses. {@link RowErrorsConverterTest} covers the JSON column, and {@code
+ * DailyWindowInstantiatorTest} the one embeddable instantiator.
  */
 class OrdersConvertersTest {
-
-    private static final LocalTime NINE = LocalTime.of(9, 0);
-    private static final LocalTime FIVE_PM = LocalTime.of(17, 0);
 
     /** Each converter with a value and the column value it stores. */
     static Stream<Arguments> conversions() {
@@ -101,30 +94,5 @@ class OrdersConvertersTest {
 
         assertThat(declared).isNotNull();
         assertThat(declared.autoApply()).isTrue();
-    }
-
-    /** Stored values in the alphabetical order of the attributes' names, as Hibernate hands them. */
-    private static ValueAccess stored(@Nullable Object... values) {
-        return () -> values;
-    }
-
-    @Test
-    void GivenAStoredDailyWindow_WhenRebuilt_ThenItIsTheWindowStored() {
-        assertThat(new DailyWindowInstantiator().instantiate(stored(FIVE_PM, NINE)))
-                .isEqualTo(DailyWindow.of(NINE, FIVE_PM));
-    }
-
-    @Test
-    void GivenAStoredDailyWindowThatEndsBeforeItStarts_WhenRebuilt_ThenStoredStateInvalidNamesIt() {
-        assertThatThrownBy(() -> new DailyWindowInstantiator().instantiate(stored(NINE, FIVE_PM)))
-                .isInstanceOfSatisfying(
-                        StoredStateInvalid.class,
-                        invalid -> assertThat(invalid.subject()).isEqualTo("DailyWindow"));
-    }
-
-    @Test
-    void GivenAStoredDailyWindowMissingItsEnd_WhenRebuilt_ThenStoredStateInvalid() {
-        assertThatThrownBy(() -> new DailyWindowInstantiator().instantiate(stored(null, NINE)))
-                .isInstanceOf(StoredStateInvalid.class);
     }
 }

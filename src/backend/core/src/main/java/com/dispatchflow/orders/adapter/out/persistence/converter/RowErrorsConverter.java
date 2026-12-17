@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.converter;
 
 import com.dispatchflow.orders.domain.RowErrors;
 import com.dispatchflow.shared.DomainError;
