@@ -143,3 +143,144 @@ def test_given_an_error_nobody_expects_when_served_by_uvicorn_then_no_line_holds
 
     captured = capsys.readouterr()
     assert "31.25" not in captured.out + captured.err
+
+
+def items(response: Response) -> list[dict[str, Any]]:
+    """Checks a 400's Problem and returns its failing items."""
+    assert response.status_code == 400, response.text
+    assert response.headers["content-type"] == PROBLEM_JSON
+    body: dict[str, Any] = response.json()
+    assert {key: body[key] for key in ("type", "title", "status", "code", "params", "traceId")} == {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "params": {},
+        "traceId": TRACE_ID,
+    }
+    found: list[dict[str, Any]] = body["errors"]
+    return found
+
+
+def test_given_a_request_missing_a_field_when_posted_then_400_invalid_request_naming_the_field() -> (  # noqa: E501 -- the issue's Given/When/Then name
+    None
+):
+    body = daily_body()
+    del body["inputs"]["orders"][0]["priority"]
+
+    response = send("POST", "/v1/solve", body)
+
+    assert items(response) == [{"code": "REQUIRED", "pointer": "/inputs/orders/0/priority"}]
+
+
+def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
+    """The default day's body with the value at `path` replaced."""
+    body = daily_body()
+    parent: Any = body
+    for step in path[:-1]:
+        parent = parent[step]
+    parent[path[-1]] = value
+    return body
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        pytest.param(
+            broken(["inputs", "unknown"], 1),
+            {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/unknown"},
+            id="unknown property",
+        ),
+        pytest.param(
+            broken(["seed"], "seven"), {"code": "WRONG_TYPE", "pointer": "/seed"}, id="wrong type"
+        ),
+        pytest.param(
+            broken(["inputs", "orders", 0, "priority"], 9),
+            {"code": "TOO_LARGE", "pointer": "/inputs/orders/0/priority", "params": {"value": 5}},
+            id="too large",
+        ),
+        pytest.param(
+            broken(["inputs", "orders", 0, "weightKilograms"], 0),
+            {
+                "code": "TOO_SMALL",
+                "pointer": "/inputs/orders/0/weightKilograms",
+                "params": {"value": 0.0},
+            },
+            id="too small",
+        ),
+        pytest.param(
+            broken(["budget"], {"kind": "SOLUTION_LIMIT", "solutions": 0}),
+            {"code": "TOO_SMALL", "pointer": "/budget/solutions", "params": {"value": 1}},
+            id="under a discriminator",
+        ),
+        pytest.param(
+            broken(["inputs", "orders", 0, "pin"], {"kind": "TO_VEHICLE"}),
+            {"code": "REQUIRED", "pointer": "/inputs/orders/0/pin/vehicleIndex"},
+            id="missing under a discriminator",
+        ),
+        pytest.param(
+            broken(["inputs", "orders", 0, "pin"], {"kind": "NOWHERE"}),
+            {"code": "INVALID_VALUE", "pointer": "/inputs/orders/0/pin"},
+            id="unknown kind",
+        ),
+        pytest.param(
+            broken(["inputs", "dayLengthSeconds"], 5),
+            {"code": "INVALID_VALUE", "pointer": "/inputs/dayLengthSeconds"},
+            id="not one of the values",
+        ),
+        pytest.param(
+            broken(["inputs", "a/b~c"], 1),
+            {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/a~1b~0c"},
+            id="escaped pointer",
+        ),
+        pytest.param(
+            broken(["inputs", "k" * 200], 1),
+            {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs"},
+            id="pointer cut to its ancestor",
+        ),
+    ],
+)
+def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_item_code(
+    body: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    assert items(send("POST", "/v1/solve", body)) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [
+        pytest.param(b"{not json", "UNREADABLE_BODY", id="not json"),
+        pytest.param(b"[1]", "WRONG_TYPE", id="array"),
+        pytest.param(b"", "REQUIRED", id="empty"),
+    ],
+)
+def test_given_a_body_that_is_no_request_when_posted_then_400_at_the_whole_body(
+    content: bytes, code: str
+) -> None:
+    with TestClient(create_app()) as client:
+        response = client.post(
+            "/v1/solve",
+            content=content,
+            headers={"content-type": "application/json", **TRACEPARENT},
+        )
+
+    assert items(response) == [{"code": code, "pointer": ""}]
+
+
+def test_given_a_refused_value_when_posted_then_the_answer_never_quotes_it() -> None:
+    # NFR-19: a refused value may be a customer's place, so only where it failed is sent.
+    response = send("POST", "/v1/solve", broken(["seed"], "Herzl St 12, Be'er Sheva"))
+
+    assert items(response) == [{"code": "WRONG_TYPE", "pointer": "/seed"}]
+    assert "Herzl" not in response.text
+
+
+def test_given_more_than_a_hundred_failures_when_posted_then_the_first_hundred_are_named() -> None:
+    body = daily_body(orders=[order() for _ in range(101)])
+    for each in body["inputs"]["orders"]:
+        del each["priority"]
+
+    found = items(send("POST", "/v1/solve", body))
+
+    assert len(found) == 100
+    assert found[-1] == {"code": "REQUIRED", "pointer": "/inputs/orders/99/priority"}

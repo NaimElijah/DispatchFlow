@@ -11,13 +11,15 @@ answering, so the server would log the error again with its message. So a route 
 error into `UnexpectedError`, and the outermost catch-all is only for an error outside a route.
 """
 
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
-from typing import Final
+from typing import Any, Final
 
 import pydantic
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
@@ -28,6 +30,36 @@ from dispatchflow_optimizer.domain.solution import InvalidSolutionError
 
 PROBLEM_JSON: Final = "application/problem+json"
 UNEXPECTED_ERROR: Final = "UNEXPECTED_ERROR"
+INVALID_REQUEST: Final = "INVALID_REQUEST"
+
+MAX_ITEMS: Final = 100
+"""A 400 names at most this many failing items (the contract's `errors.maxItems`)."""
+
+MAX_POINTER: Final = 128
+"""An item's pointer is cut to its deepest ancestor within this many characters (the contract)."""
+
+ITEM_CODES: Final[Mapping[str, str]] = {
+    "missing": "REQUIRED",
+    "extra_forbidden": "UNKNOWN_PROPERTY",
+    "greater_than": "TOO_SMALL",
+    "greater_than_equal": "TOO_SMALL",
+    "less_than": "TOO_LARGE",
+    "less_than_equal": "TOO_LARGE",
+    "string_pattern_mismatch": "WRONG_FORMAT",
+    "json_invalid": "UNREADABLE_BODY",
+    "model_attributes_type": "WRONG_TYPE",
+}
+"""Pydantic's error types as the core's item codes, so both services name a failure alike. A
+type ending in `_type` or `_parsing` is `WRONG_TYPE`, and any other `INVALID_VALUE`."""
+
+BOUNDS: Final = ("gt", "ge", "lt", "le")
+"""The bounds a failure's context may give: the contract's own, never the refused value. Each
+goes out as `value`, Bean Validation's name for it, as the core sends it."""
+
+_TAG: Final = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
+# Pydantic puts a discriminated union's tag, such as TO_VEHICLE, in the location; the body has
+# no such key, and the contract's keys are camelCase, so an upper-case step is a tag.
+_BODY: Final = "body"
 
 _log = structlog.stdlib.get_logger(__name__)
 
@@ -77,6 +109,7 @@ def problem_response(
     code: str,
     params: Mapping[str, object] | None = None,
     headers: Mapping[str, str] | None = None,
+    errors: Sequence[Mapping[str, object]] | None = None,
 ) -> JSONResponse:
     """Answers a Problem with the request's trace ID.
 
@@ -85,11 +118,12 @@ def problem_response(
         code: The contract's code.
         params: The values the code needs; empty when None.
         headers: Headers the status needs, such as a 405's `Allow`.
+        errors: A 400's failing items; the member is left out when None.
 
     Returns:
         The `application/problem+json` answer.
     """
-    body = {
+    body: dict[str, object] = {
         "type": "about:blank",
         "title": status.phrase,
         "status": status.value,
@@ -98,6 +132,8 @@ def problem_response(
         # Outside a request nothing is bound; the answer still needs an ID to report.
         "traceId": bound_trace_id() or fresh_trace_id(),
     }
+    if errors is not None:
+        body["errors"] = list(errors)
     return JSONResponse(body, status_code=status, headers=headers, media_type=PROBLEM_JSON)
 
 
@@ -107,6 +143,7 @@ def add_problem_handlers(app: FastAPI) -> None:
     Args:
         app: The application to register the handlers on.
     """
+    app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(RefusedRequestError, _refused)
     app.add_exception_handler(HTTPException, _http)
     # Our own defects: a solution of the wrong shape, a time that isn't whole, an answer that
@@ -114,6 +151,49 @@ def add_problem_handlers(app: FastAPI) -> None:
     for defect in (InvalidSolutionError, NotWholeError, pydantic.ValidationError, UnexpectedError):
         app.add_exception_handler(defect, _unexpected)
     app.add_exception_handler(Exception, _unexpected)
+
+
+async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, RequestValidationError):
+        raise TypeError(f"the 400 handler got a {type(error).__name__}") from error
+    # FastAPI answers 422 with its own shape; the contract's is a 400 naming each failing item
+    # by where it failed and never its value (#156's review, item 16).
+    found: list[dict[str, Any]] = []
+    for failure in error.errors():
+        item = _item(failure)
+        if item not in found:
+            found.append(item)
+    return problem_response(HTTPStatus.BAD_REQUEST, INVALID_REQUEST, errors=found[:MAX_ITEMS])
+
+
+def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
+    kind = str(failure["type"])
+    code = ITEM_CODES.get(kind) or (
+        "WRONG_TYPE" if kind.endswith(("_type", "_parsing")) else "INVALID_VALUE"
+    )
+    # Invalid JSON is located by a character's position, which is no key of the body.
+    steps = () if code == "UNREADABLE_BODY" else _steps(failure["loc"])
+    item: dict[str, Any] = {"code": code, "pointer": _pointer(steps)}
+    context = failure.get("ctx") or {}
+    bounds = [context[bound] for bound in BOUNDS if bound in context]
+    if bounds:
+        item["params"] = {"value": bounds[0]}
+    return item
+
+
+def _steps(location: Sequence[str | int]) -> list[str]:
+    inside = location[1:] if location and location[0] == _BODY else location
+    return [str(step) for step in inside if not (isinstance(step, str) and _TAG.fullmatch(step))]
+
+
+def _pointer(steps: Iterable[str]) -> str:
+    pointer = ""
+    for step in steps:
+        longer = pointer + "/" + step.replace("~", "~0").replace("/", "~1")
+        if len(longer) > MAX_POINTER:
+            break
+        pointer = longer
+    return pointer
 
 
 async def _refused(request: Request, error: Exception) -> JSONResponse:
