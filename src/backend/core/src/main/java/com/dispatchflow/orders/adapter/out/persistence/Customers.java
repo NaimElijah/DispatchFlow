@@ -41,6 +41,23 @@ interface Customers extends Repository<Customer, UUID> {
     List<Customer> activeAt(String normalizedAddress);
 
     /**
+     * One row for each flag of each active customer, without loading a customer: a customer with no
+     * flag has no row (FR-63, FR-217).
+     *
+     * @return the rows, ordered by the customer's name, then its ID, so each customer's rows are
+     *     together
+     */
+    @Query("""
+            select new com.dispatchflow.orders.adapter.out.persistence.FlaggedCustomerRow(
+                c.id, c.name, c.address, cast(c.locationKind as String), c.locationPoint, c.matchQuality,
+                c.storedVersion, f)
+            from Customer c join c.addressFlags f
+            where c.state = ACTIVE
+            order by c.name, c.id
+            """)
+    List<FlaggedCustomerRow> flaggedRows();
+
+    /**
      * The latest delivery date of any of a customer's orders, cancelled ones included.
      *
      * @param customer the customer's UUID

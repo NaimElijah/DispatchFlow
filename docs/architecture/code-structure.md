@@ -438,8 +438,8 @@ stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerS
 `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
-`out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+file reader and row parser (the operations' controllers wait for #213), `out/persistence`'s
+`JpaOrdersViews`, the module's read adapter, of which only the flagged customers are built, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup.
 The names follow two rules:
 
