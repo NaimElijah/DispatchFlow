@@ -32,12 +32,23 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code contracts/optimization-api/v1} gives for {@code POST /v1/solve} are read by the generated
  * models, each answer as the kind it names, with the mapper the client sends and reads with. So a
  * generator upgrade or a contract change that breaks them fails here, before a real solve meets it.
- * The tests run from the core's folder, as {@code just core-check} and CI run them.
+ * They find the contract from the core's folder, which Maven's Surefire names in {@value
+ * #MAVEN_BASEDIR}, so they hold whatever folder the build starts in.
  */
 class OptimizationApiExamplesTest {
 
-    private static final Path CONTRACT = Path.of("../../../contracts/optimization-api/v1/openapi.yaml");
+    /** The system property Surefire sets to the module's folder. */
+    private static final String MAVEN_BASEDIR = "basedir";
+
+    private static final String CONTRACT_FROM_THE_CORE = "../../../contracts/optimization-api/v1/openapi.yaml";
     private static final JsonMapper CLIENT_MAPPER = OptimizerJson.mapper();
+
+    /** Every example of a 200 answer, and the outcome kind it names. */
+    private static final Map<String, Class<? extends SolveOutcome>> ANSWER_EXAMPLES = Map.of(
+            "solved", Solved.class,
+            "solvedWithADrop", Solved.class,
+            "rejected", Rejected.class,
+            "failed", Failed.class);
 
     @Test
     void GivenTheRequestExample_WhenReadAndWrittenBack_ThenItIsTheSameRequestWithItsBudgetsKind() throws Exception {
@@ -62,13 +73,15 @@ class OptimizationApiExamplesTest {
         assertThat(CLIENT_MAPPER.readTree(written).has("pin")).isFalse();
     }
 
-    static Stream<Arguments> answerExamples() throws IOException {
+    static Stream<Arguments> answerExamples() {
+        return ANSWER_EXAMPLES.entrySet().stream().map(example -> Arguments.of(example.getKey(), example.getValue()));
+    }
+
+    @Test
+    void GivenTheContractsAnswerExamples_WhenListed_ThenTheyAreExactlyTheOnesTheseTestsRead() throws Exception {
         Map<String, Object> examples = at(solve(), "responses", "200", "content", "application/json", "examples");
-        return Stream.of(
-                        Arguments.of("solved", Solved.class),
-                        Arguments.of("rejected", Rejected.class),
-                        Arguments.of("failed", Failed.class))
-                .peek(kind -> assertThat(examples).containsKey((String) kind.get()[0]));
+
+        assertThat(examples.keySet()).containsExactlyInAnyOrderElementsOf(ANSWER_EXAMPLES.keySet());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -78,6 +91,18 @@ class OptimizationApiExamplesTest {
                 json(at(solve(), "responses", "200", "content", "application/json", "examples", name, "value"));
 
         assertThat(CLIENT_MAPPER.readValue(example, SolveOutcome.class)).isInstanceOf(kind);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("answerExamples")
+    void GivenAnAnswerExample_WhenReadAndWrittenBack_ThenItIsTheSameAnswer(String name, Class<?> kind)
+            throws Exception {
+        String example =
+                json(at(solve(), "responses", "200", "content", "application/json", "examples", name, "value"));
+
+        SolveOutcome answer = CLIENT_MAPPER.readValue(example, SolveOutcome.class);
+
+        JSONAssert.assertEquals(example, CLIENT_MAPPER.writeValueAsString(answer), JSONCompareMode.STRICT);
     }
 
     @Test
@@ -98,10 +123,26 @@ class OptimizationApiExamplesTest {
     }
 
     private static Map<String, Object> solve() throws IOException {
-        try (Reader contract = Files.newBufferedReader(CONTRACT, StandardCharsets.UTF_8)) {
+        try (Reader contract = Files.newBufferedReader(contract(), StandardCharsets.UTF_8)) {
             Map<String, Object> document = new Yaml().load(contract);
             return at(document, "paths", "/v1/solve", "post");
         }
+    }
+
+    /** The contract's file, found from the core's folder as Maven names it. */
+    private static Path contract() {
+        String basedir = System.getProperty(MAVEN_BASEDIR);
+        assertThat(basedir)
+                .as(
+                        "the system property %s, which Maven's Surefire sets to src/backend/core; outside Maven, set it"
+                                + " to that folder",
+                        MAVEN_BASEDIR)
+                .isNotNull();
+        Path contract = Path.of(basedir).resolve(CONTRACT_FROM_THE_CORE).normalize();
+        assertThat(contract)
+                .as("the optimization API's contract, %s from %s", CONTRACT_FROM_THE_CORE, basedir)
+                .isRegularFile();
+        return contract;
     }
 
     /** The value at a path of keys in the contract's YAML, which the test's own constants name. */
