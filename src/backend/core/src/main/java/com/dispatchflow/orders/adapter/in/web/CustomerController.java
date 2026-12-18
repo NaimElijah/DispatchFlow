@@ -12,7 +12,7 @@ import com.dispatchflow.shared.adapter.in.web.api.OrdersCustomersApi;
 import com.dispatchflow.shared.adapter.in.web.model.AddressFlagDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomerDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomersDto;
-import com.dispatchflow.shared.adapter.in.web.model.LocationPointDto;
+import com.dispatchflow.shared.adapter.in.web.model.GeoPointDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceCustomerLocationRequestDto;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -89,7 +89,7 @@ class CustomerController implements OrdersCustomersApi {
                 flagged.address().text(),
                 flagged.location()
                         .point()
-                        .map(point -> new LocationPointDto(point.latitude(), point.longitude()))
+                        .map(point -> new GeoPointDto(point.latitude(), point.longitude()))
                         .orElse(null),
                 flagsOf(flagged.flags()),
                 entityTag(flagged.version()));
