@@ -1,4 +1,4 @@
-# ADR-191: The optimizer answers through its response models, without orjson
+# ADR-196: The optimizer answers through its response models, without orjson
 
 - **Status:** Proposed
 - **Date:** 2026-12-15
@@ -12,7 +12,7 @@ when FastAPI encoded an answer with `jsonable_encoder` and the standard library'
 The optimizer pins FastAPI 0.165.2. Its `fastapi/responses.py` marks `ORJSONResponse` and
 `UJSONResponse` deprecated, with this reason: FastAPI "now serializes data directly to JSON bytes
 via Pydantic when a return type or response model is set". Pydantic's serializer is written in
-Rust. #177's `POST /v1/solve` answers with a model generated from the contract ([ADR-190]), so it
+Rust. #177's `POST /v1/solve` answers with a model generated from the contract ([ADR-195]), so it
 takes that path.
 
 ## Decision
@@ -42,5 +42,5 @@ This changes no accepted ADR: orjson was decided only in [TS §7].
   matters (NFR-06).
 - FastAPI removes the direct Pydantic path, or restores a faster custom response.
 
-[ADR-190]: ADR-190-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md
+[ADR-195]: ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md
 [TS §7]: ../architecture/tech_stack.md#7-optimization-service-python

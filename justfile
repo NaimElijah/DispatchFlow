@@ -114,7 +114,7 @@ format: core-format optimizer-format research-format web-format mobile-format in
 # Regenerate the code built from the contracts, which is never committed: the core's interfaces and
 # models, which every core build generates too, the apps' client types, which web-setup and
 # web-check generate too, and the optimizer's models, which optimizer-setup, optimizer-check and
-# optimizer-run generate too (ADR-043, ADR-160, ADR-161, ADR-190).
+# optimizer-run generate too (ADR-043, ADR-160, ADR-161, ADR-195).
 [doc("Regenerate the code built from the contracts")]
 gen: core-gen web-gen optimizer-gen
 
@@ -164,7 +164,7 @@ optimizer-setup: && optimizer-gen
     uv sync --locked
 
 # Generate the optimization API's Pydantic models from the contract into the HTTP adapter, never
-# committed; pyproject.toml's [tool.datamodel-codegen] holds the options (ADR-190).
+# committed; pyproject.toml's [tool.datamodel-codegen] holds the options (ADR-195).
 [working-directory('src/backend/optimizer')]
 optimizer-gen:
     uv run --locked datamodel-codegen --input ../../../contracts/optimization-api/v1/openapi.yaml --output src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py

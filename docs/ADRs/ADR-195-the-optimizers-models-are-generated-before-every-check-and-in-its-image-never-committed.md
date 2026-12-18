@@ -1,4 +1,4 @@
-# ADR-190: The optimizer's models are generated before every check and in its image, never committed
+# ADR-195: The optimizer's models are generated before every check and in its image, never committed
 
 - **Status:** Proposed; would extend ADR-043
 - **Date:** 2026-12-15

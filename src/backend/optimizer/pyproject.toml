@@ -24,7 +24,7 @@ requires = ["uv_build>=0.12.7,<0.13.0"]
 build-backend = "uv_build"
 
 # datamodel-codegen reads this table: `just optimizer-gen` and the image's gen stage name only the
-# input and the output (ADR-190).
+# input and the output (ADR-195).
 [tool.datamodel-codegen]
 input-file-type = "openapi"
 output-model-type = "pydantic_v2.BaseModel"
@@ -56,7 +56,7 @@ exclude-newer-package = { grimp = "2026-11-13T00:00:00Z" }
 
 [tool.ruff]
 line-length = 100
-# Generated from the contract (ADR-190): its format and docstrings are the generator's.
+# Generated from the contract (ADR-195): its format and docstrings are the generator's.
 extend-exclude = ["src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py"]
 
 [tool.ruff.lint]
