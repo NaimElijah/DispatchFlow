@@ -47,11 +47,10 @@ public interface AccessViews {
      *
      * <p>To Be Implemented.
      *
-     * @return the details with the profile's version, which every save after the first sends as
-     *     {@code If-Match}; or empty before the profile exists, when the first save sends {@code
-     *     If-None-Match: *}
+     * @return the details with the profile's version, which every save sends as {@code If-Match};
+     *     the migration creates the profile (#182), so a built view always answers it
      */
-    Optional<CompanyView> company();
+    CompanyView company();
 
     /**
      * How many active accounts hold the Admin role, for FR-299's warning (BR-19). It takes no lock:

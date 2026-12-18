@@ -3,6 +3,7 @@ package com.dispatchflow.access;
 import com.dispatchflow.access.application.service.account.AccountsService;
 import com.dispatchflow.access.application.service.account.SeedAccounts;
 import com.dispatchflow.access.application.service.account.SeedAccountsChange;
+import com.dispatchflow.access.application.service.companyprofile.CompanyService;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -19,5 +20,5 @@ import org.springframework.context.annotation.Import;
  * or exactly {@code test} (ADR-133).
  */
 @Configuration(proxyBeanMethods = false)
-@Import({AccountsService.class, SeedAccounts.class, SeedAccountsChange.class})
+@Import({AccountsService.class, SeedAccounts.class, SeedAccountsChange.class, CompanyService.class})
 class AccessConfiguration {}

@@ -1,6 +1,5 @@
 package com.dispatchflow.messaging.application.service.message;
 
-import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.liveops.application.api.ArrivalProjections;
 import com.dispatchflow.orders.application.api.RecipientContacts;
@@ -15,9 +14,6 @@ import com.dispatchflow.shared.application.Clock;
  * domain's {@code ArrivalFacts} and {@code ProjectedArrival} (DL §2.3 rule 1); the stops' orders come
  * from Planning's {@link PublishedRoutes}, their phones from {@link RecipientContacts} in one call
  * for the day's orders. Each stop changes in a transaction of its own, with the audit record.
- *
- * <p>Access's {@link Company#profile()} is empty before the first Admin sets the company up. With no
- * profile there is no sender name, so the run adds no message and answers 0.
  *
  * <p>It makes no outside call and opens no transaction of its own: {@link
  * ProjectArrivalsChange#stopsOn} reads the projections, the routes and the phones in a read-only

@@ -299,10 +299,10 @@ def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_no_solution_
     assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
 
 
-def test_given_a_small_day_the_first_heuristic_cannot_pack_when_solved_then_no_solution() -> None:
-    # {1, 4} and {2, 3} fit the two vehicles, but cheapest insertion fills the first with 1 + 2 and
-    # strands the 3 and 4 kg. A small day gets no CP-SAT rescue, as a day of 20 nodes or more never
-    # does, so it fails at once until drops arrive (#176, ADR-184).
+def test_given_a_day_cheapest_insertion_cannot_pack_when_solved_then_every_order_served() -> None:
+    # {1, 4} and {2, 3} fit the two vehicles, but cheapest insertion filled the first with 1 + 2 and
+    # stranded the 3 and 4 kg; a small day gets no CP-SAT rescue (ADR-184). Path cheapest arc packs
+    # it (#373's review, T1).
     day = DayBuilder()
     day.vehicle(weight=5, volume=None)
     day.vehicle(weight=5, volume=None)
@@ -310,17 +310,19 @@ def test_given_a_small_day_the_first_heuristic_cannot_pack_when_solved_then_no_s
         day.order(at, weight=weight, volume=0)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    result = solve(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert served(result.solution) == {0, 1, 2, 3}
+    assert_accepted(problem, result.solution)
 
 
-def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_no_solution() -> None:
+def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_every_order_served() -> (
+    None
+):
     # A packing fits: the second vehicle takes the two 11 g orders, and the first the rest, 60 g and
     # 4 ml. Each capacity is a planted load plus the largest order, room enough in one dimension but
-    # not in two: insertion leaves one vehicle short on weight and the other short on volume, so an
-    # order fits neither (#357's review, item 19). It fails until drops arrive (#176).
+    # not in two: cheapest insertion left one vehicle short on weight and the other short on volume,
+    # so an order fit neither (#357's review, item 19). Path cheapest arc packs it (#373's review).
     day = DayBuilder()
     day.vehicle(weight=0.071, volume=0.007)
     day.vehicle(weight=0.033, volume=0.003)
@@ -330,10 +332,10 @@ def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_no_solut
         day.order(at, weight=weight / GRAMS_PER_KILOGRAM, volume=volume / MILLILITRES_PER_LITRE)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    result = solve(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert served(result.solution) == set(range(len(grams)))
+    assert_accepted(problem, result.solution)
 
 
 def a_line_to_an_end_depot() -> DayBuilder:
@@ -370,7 +372,9 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
     day.no_road(day.location_of(near), day.location_of(far))
     problem = day.build()
 
-    result = solve(problem)
+    # The time dimension forbids the pair, so the first solution is the only one, and the search
+    # would never count a second (ADR-184).
+    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
 
     assert [route.stops for route in result.solution.routes] == [(far, near)]
     assert_accepted(problem, result.solution)

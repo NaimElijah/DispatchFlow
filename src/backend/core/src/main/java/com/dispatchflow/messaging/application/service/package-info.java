@@ -11,8 +11,7 @@
  * Company} (the name and language), the {@code MessagingSettings}, and the phone's {@code
  * OptOutStatus}, and the {@code RecipientPhone} from Customers &amp; Orders' {@code
  * RecipientContacts} through {@code RecipientPhone.choose} (FR-348, FR-349). Settings no Admin has
- * set yet mean messages are off, so a trigger adds nothing (FR-350); so does a company with no
- * profile yet, which gives no sender name.
+ * set yet mean messages are off, so a trigger adds nothing (FR-350).
  */
 @NullMarked
 package com.dispatchflow.messaging.application.service;

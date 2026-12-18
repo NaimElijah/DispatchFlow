@@ -13,10 +13,10 @@ How DispatchFlow is built, as it is today. What it must do is in
 > persistence adapter each. The web plumbing is built: the `Clock` and `IdGenerator` adapters,
 > `web`'s trace-ID filter, error handlers, call wrapper and error endpoint, the JSON logs with their
 > scrubber, and `SchedulingConfiguration`. The optimizer's JSON logs and its trace ID are built,
-> its OR-Tools solver routes a daily problem within capacity, and its `Solve` use case judges what
-> a solver returns, though no route calls it yet.
-> The web app's shell is built: its routes, layout, languages and Settings page; no screen of it
-> calls the API. Its shared form, refusal and table pieces are built
+> its OR-Tools solver routes a daily problem within capacity and time, and its `Solve` use case
+> judges what a solver returns, though no route calls it yet.
+> The web app's shell is built: its routes, layout, languages and Settings page; no screen
+> of it calls the API. Its shared form, refusal and table pieces are built
 > too, and its client of the core, generated from the contract, but no screen uses them yet. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
@@ -24,10 +24,12 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `OpenPlan` and `RequestSolve`, each with its `Change`, `RunSolveJob` with its `Change`, which the
 > daily lane's worker runs, and the daily request of `SolveRequestAssembler` and its `Change`,
 > and Access's `AccountsService`, which
-> answers whether accounts may drive and lists the active Driver accounts, and `SeedAccounts`, with
+> answers whether accounts may drive and lists the active Driver accounts, `SeedAccounts`, with
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`,
-> and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, and `ServiceAreaCheckService`,
-> and the optimizer's `Solve` and solver registry: every other body that would do work throws,
+> and `CompanyService`, which answers the company's profile from the one row the migration creates,
+> and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, `ServiceAreaCheckService`, and
+> `PreviewOrderImport`, which checks an uploaded order file's rows and keeps it as an hour-long
+> preview, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves three operations of the client API, `openPlan`, `requestSolve` and
 > `placeCustomerLocation`, which no screen calls yet. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
@@ -40,8 +42,8 @@ will meet. The core is meant to be the system of record, with PostgreSQL as its 
 only client of the optimizer ([ADR-002](../ADRs/ADR-002-core-backend-and-separate-optimization-service.md)).
 Today the core and the optimizer each start and answer a health probe, and the core's persistence
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
-daily problem within capacity, called by its `Solve` use case, which no route calls yet. No
-component calls another.
+daily problem within capacity and time, called by its `Solve` use case, which no route calls yet.
+No component calls another.
 
 ```mermaid
 flowchart LR
@@ -60,22 +62,27 @@ today.
 | Component | Is | Does today |
 |---|---|---|
 | `core` (`src/backend/core`) | Spring Boot 4.1.3, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan`, `requestSolve` and `placeCustomerLocation` under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's OSRM, #191's stored matrices, #198's optimizer client and #196's order views (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
-| `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes within capacity only; `Solve` calls the solver, and no route calls `Solve` yet. Logs each request in one JSON line carrying its trace ID |
+| `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes a daily problem within capacity and time; `Solve` calls the solver, and no route calls `Solve` yet. Logs each request in one JSON line carrying its trace ID |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.22 through react-map-gl 8.1, and pmtiles 4.5 | Renders its shell: a header, the navigation, and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, fleet and settings, with not-found and error pages. It is in English, or in Hebrew right to left once its Settings page says so. The planning page shows its date over a map of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)); every page but planning and settings says it is not built yet, and no page calls the API ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces, which no screen uses yet, are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
+| `osrm` (the development stack's service, in `infra/deploy/compose.dev.yaml`) | OSRM 26.11.0, car profile, contraction hierarchies | Answers `table`, `route` and `nearest` on Be'er Sheva's roads on 127.0.0.1:5000, or the host port `DISPATCHFLOW_OSRM_HOST_PORT` sets, with no access log, from what `just data` prepares in `data/osrm/`, with tables of up to 256 locations; nothing calls it yet, and the core's `out/osrm` holds stand-ins |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment, and imports neither yet: `tests/test_environment.py` only checks that both can be found. `benchmark/`, `simulation/` and `generator/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
 
 `core`'s two controllers serve the client API's three operations: Planning's `PlanController`
 `openPlan` and `requestSolve`, and Customers & Orders' `CustomerController` `placeCustomerLocation`.
 
-`core`'s `src/main/resources/db/migration/` holds fourteen Flyway migrations:
+`core`'s `src/main/resources/db/migration/` holds sixteen Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
 negative position in every stored list, `V11` grants `app` what each adapter runs, and `V12` adds
 the audit trail's purge function and its cutoff, owned by `dispatchflow_owner`, of which `app` may
 run the purge alone, and `V13` creates the `events` schema with Spring Modulith's event
 publication table ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md), [data-model.md](data-model.md)),
 and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
-([ADR-172](../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)). The 20 aggregate roots are
+([ADR-172](../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)),
+`V15` records a solve job's objective and stats
+([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)),
+and `V16` inserts the company profile's one row, so every database has it from the first boot
+([ADR-190](../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)). The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -121,7 +128,7 @@ tests use their tables. The `@Entity` classes under `archfixture/` are deliberat
 for the mapping rules, and no schema maps them; `MappedColumnsTest` builds a metamodel of those in
 `archfixture/mappedcolumns/`, with no database.
 `optimizer`'s `adapters/outbound/solvers/ortools` holds the OR-Tools solver, which routes within
-capacity only. `adapters/outbound/clock` holds the
+capacity and time. `adapters/outbound/clock` holds the
 `Stopwatch` that times a solve, and `application` the built `Solve` use case and solver registry.
 Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, and its
 `adapters/inbound/worker` are declared, empty packages; its `domain`
@@ -168,8 +175,9 @@ transaction, and completes it when that listener returns; no production listener
 of `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning` and `reporting` are
 built ahead of their milestones, with the `events` packages of the six modules that raise events
 (not `audit` or `reporting`), and no use case calls them yet but Planning's `OpenPlan`,
-`RequestSolve`, `RunSolveJob` and `SolveRequestAssembler`'s daily request, and Access's
-`AccountsService` and `SeedAccounts`.
+`RequestSolve`, `RunSolveJob` and `SolveRequestAssembler`'s daily request, Access's
+`AccountsService`, `SeedAccounts` and `CompanyService`, and Customers & Orders' `PreviewOrderImport`
+and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values.
 
 Each core module also has an `application` package, and the kernel has `shared/application`. They
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
@@ -180,8 +188,10 @@ through, and its `Refusals` helper, Planning's `OpenPlan` and `RequestSolve` wit
 daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`, and
 Access's `AccountsService`, the `Accounts`
 answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a startup trigger
-calls, and Customers & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController`
-serves, and `ServiceAreaCheckService`. `RequestSolve` offers OR-Tools alone and asks
+calls, and `CompanyService`, which answers the company profile the migration creates, and Customers
+& Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
+`ServiceAreaCheckService`, and `PreviewOrderImport`, which checks an uploaded order file and keeps
+it as a preview. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
@@ -195,9 +205,9 @@ Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
 `AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`,
 `RequestSolveChange`, `RunSolveJob`, `RunSolveJobChange`, `SolveRequestAssembler` and
-`SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts` and
-`SeedAccountsChange`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
-`PlaceCustomerLocationChange` and `ServiceAreaCheckService`. A use case and its `Change` join it in the
+`SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
+`SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
+`PlaceCustomerLocationChange`, `ServiceAreaCheckService` and `PreviewOrderImport`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService`, and `LiveOpsConfiguration`
@@ -205,8 +215,9 @@ decision 10), but for the classes a built use case needs whole: `FleetConfigurat
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
-`SeedAccountsChange` call the user-account repository, and `PlaceCustomerLocationChange` the
-customer repository: no other use case calls a persistence adapter. A success's record joins its
+`SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
+repository, `PlaceCustomerLocationChange` the customer repository, and `PreviewOrderImport` the
+import-batch, customer and order repositories: no other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
 whose transaction can refuse is two classes, and each one-class skeleton that can refuse splits as
 its body is built ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)). Who writes it:
@@ -490,27 +501,38 @@ calls exist.
 | OR-Tools 9.15 | `optimizer` | The product's solver, run in-process by its adapter, `adapters/outbound/solvers/ortools/`; the only module that imports it. An Apache 2.0 licence |
 | PyVRP | `research` | A reference solver for benchmarks. Never installed in `optimizer` |
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `tiles` service; `just data` | Serves `data/tiles/` and answers the PMTiles reader's range requests ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)). Its shell, `wget` and `tar` run the `just data` steps the pmtiles image can't. Apache License 2.0 |
+| OSRM 26.11.0 (`ghcr.io/project-osrm/osrm-backend:26.11.0-debian`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `osrm` service; `just data` | Prepares the road network with its car profile and serves travel times and routes. A BSD 2-clause licence |
+| osmium-tool 1.18.0-1 (Debian trixie's package, in `infra/osrm/Dockerfile`: [ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)) | `just data` | Clips Geofabrik's extract to `infra/osrm/beer-sheva.geojson`. A GPL-3.0-or-later licence; it runs only on the laptop, and nothing ships it |
+| Geofabrik's Israel and Palestine extract of 1 December 2026 (pinned with its hash: [ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)) | `just data`, for OSRM | The road network, from OpenStreetMap under ODbL 1.0 |
 | go-pmtiles 1.31.2 (`protomaps/go-pmtiles`, pinned by digest) | `just data` | Cuts Be'er Sheva's tiles from the pinned Protomaps build. A BSD 3-clause licence |
 | Protomaps basemap build 20260811 (basemap 4.15.1, pinned with its hash: [ADR-158](../ADRs/ADR-158-the-alphas-tiles-come-from-a-pinned-protomaps-build-checked-by-hash.md)) and `protomaps/basemaps-assets` at a pinned commit | `just data`, for the web app's map | The tiles are an ODbL Produced Work of OpenStreetMap, which must be credited (NFR-18). The fonts are Noto, under the SIL Open Font License 1.1; the sprite is derived from the MIT-licensed `tangrams/icons` |
 
-No other outside service is called at run time. `just data` downloads, on each run, from two sources
-outside Israel, and sends them no company or personal data: the tiles it cuts from the pinned Protomaps build
-(`build.protomaps.com`) and the archive of the pinned commit of `protomaps/basemaps-assets`
-(GitHub), each checked against its SHA-256. `core` and `optimizer` each have a `Dockerfile`, and neither
+No other outside service is called at run time. `just data` downloads from three sources outside
+Israel, and sends them no company or personal data: on each run, the tiles it cuts from the pinned
+Protomaps build (`build.protomaps.com`) and the archive of the pinned commit of
+`protomaps/basemaps-assets` (GitHub), and, until a checked copy is in `data/osm/`, the pinned
+Geofabrik extract (`download.geofabrik.de`), each checked against its SHA-256. `core` and `optimizer` each have a `Dockerfile`, and neither
 runs as root ([ADR-019](../ADRs/ADR-019-container-images-run-as-non-root.md)). The core's image is
 built from the repository's root, so the build sees the client API's contract, which the interfaces
 are generated from; `src/backend/core/Dockerfile.dockerignore` lets in only `src/backend/core/` and
 `contracts/client-api/v1/`.
 `infra/deploy/compose.dev.yaml` runs PostgreSQL, the `migrate` step, the core under the `dev`
 profile, the optimizer, the `tiles` service (Caddy 2.11.9, serving the map's files from
-`data/tiles/`, under the `data` Compose profile, which `just infra-check` doesn't start: [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md))
+`data/tiles/`) and the `osrm` service (OSRM 26.11.0, serving `data/osrm/`), both under the `data`
+Compose profile, which `just infra-check` doesn't start ([ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)),
 and the web app's dev server (`src/frontend/web/Dockerfile.dev`) on a laptop,
 each service with only its own credentials and every port bound to `127.0.0.1`. The web app's
 `vite.config.ts` proxies `/api/` to the core, keeping the browser's `Host` and `Sec-Fetch-Site`,
 and `/map/` to the `tiles` service with the prefix removed. `just data` builds the map's files:
 Be'er Sheva's tiles, cut with the `pmtiles` CLI from a pinned Protomaps build to
 `infra/osrm/beer-sheva.geojson`, and the style's fonts and sprite from a pinned commit of
-`protomaps/basemaps-assets`.
+`protomaps/basemaps-assets`. It then prepares the road network: the pinned Geofabrik extract,
+checked by hash, clipped to the same boundary with osmium-tool and prepared by OSRM for contraction
+hierarchies into `data/osrm/`, with a `BUILD` file naming its sources
+([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)).
+The clip stays in `data/osm/beer-sheva.osm.pbf`, beside the checked extract. `just dev` stops,
+naming `just data`, while `data/osrm/` holds no road network, or one whose `BUILD` names another
+extract or OSRM image than the `justfile`'s pins.
 `just dev` starts the stack, the `data` profile included, and waits until every service is healthy
 and the migrate step has finished, then Compose Watch copies edits into the web app and the
 optimizer; `just dev-down` stops it, and `just db-reset` also deletes its database, the stack's

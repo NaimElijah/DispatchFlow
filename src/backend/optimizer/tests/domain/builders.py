@@ -54,6 +54,7 @@ class DayBuilder:
     door_window_rate: float = DEFAULT_DOOR_WINDOW_RATE
     breaks_reserved: bool = False
     removed_by_dispatcher: set[int] = field(default_factory=set)
+    departure_allowance: float = 0.0
 
     def location(self, at: float, *, reachable: bool = True) -> int:
         self.points.append(at)
@@ -166,6 +167,7 @@ class DayBuilder:
             door_window_rate=self.door_window_rate,
             breaks_reserved=self.breaks_reserved,
             removed_by_dispatcher=frozenset(self.removed_by_dispatcher),
+            departure_allowance=self.departure_allowance,
         )
 
 

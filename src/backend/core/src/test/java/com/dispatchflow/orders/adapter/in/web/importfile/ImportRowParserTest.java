@@ -57,9 +57,6 @@ class ImportRowParserTest {
     /** A zero-width space: {@code strip} leaves it, but a name or address trims it to empty (ADR-111). */
     private static final String INVISIBLE = "\u200B";
 
-    /** A left-to-right embedding: a bidi control no text kind accepts (ADR-106). */
-    private static final String FORBIDDEN = "\u202A";
-
     private final ImportRowParser parser = new ImportRowParser();
 
     @Test
@@ -264,7 +261,7 @@ class ImportRowParserTest {
                         new FieldRefused(ImportColumn.REFERENCE, FieldRefusal.TEXT_TOO_LONG)),
                 refusal(
                         ImportColumn.REFERENCE,
-                        "R",
+                        "R\u0007",
                         new FieldRefused(ImportColumn.REFERENCE, FieldRefusal.TEXT_HAS_FORBIDDEN_CHARACTERS)),
                 refusal(DATE, "01/01/0000", new FieldRefused(DATE, FieldRefusal.DATE_OUT_OF_RANGE)),
                 refusalWindow(

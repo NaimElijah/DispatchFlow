@@ -96,7 +96,7 @@ class PreviewOrderImportTest {
     private final InMemoryImportBatchRepository imports = new InMemoryImportBatchRepository();
     private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
     private final InMemoryOrderRepository orders = new InMemoryOrderRepository();
-    private final Company company = () -> Optional.of(FACTS);
+    private final Company company = () -> FACTS;
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
 
     private PreviewOrderImport previewOrderImport() {

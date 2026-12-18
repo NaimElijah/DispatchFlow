@@ -92,6 +92,13 @@ def claimed_start_ignores_service() -> tuple[Problem, Solution]:
     return a_day().build(), served_in_order(0, 1, planned=(100, 200))
 
 
+def claimed_start_ignores_the_departure_allowance() -> tuple[Problem, Solution]:
+    # The route leaves 30 s after the shift starts, so order 0 starts at 130, not 100.
+    day = a_day()
+    day.departure_allowance = 30
+    return day.build(), served_in_order(0, 1, planned=(100, 240))
+
+
 def claimed_start_ignores_travel() -> tuple[Problem, Solution]:
     # The claim serves order 0 at 0, as if the depot were at its door.
     return a_day().build(), served_in_order(0, 1, planned=(0, 210))
@@ -500,6 +507,10 @@ CATALOGUE: dict[str, tuple[Case, frozenset[RuleId]]] = {
     ),
     "BR-04 claimed start ignores service": (claimed_start_ignores_service, frozenset({R.BR_04})),
     "BR-04 claimed start ignores travel": (claimed_start_ignores_travel, frozenset({R.BR_04})),
+    "BR-04 claimed start ignores the departure allowance": (
+        claimed_start_ignores_the_departure_allowance,
+        frozenset({R.BR_04}),
+    ),
     "BR-05 by weight": (overweight, frozenset({R.BR_05})),
     "BR-05 by volume": (over_volume, frozenset({R.BR_05})),
     "BR-06 back after shift": (back_after_shift, frozenset({R.BR_06})),
@@ -1010,6 +1021,45 @@ def test_given_a_depot_opening_after_shift_start_when_timed_then_route_leaves_at
 
     assert report.accepted
     assert report.timings[0].leaves_at == 50
+
+
+def test_given_a_departure_allowance_when_timed_then_the_route_leaves_that_late() -> None:
+    day = DayBuilder(departure_allowance=600)
+    day.vehicle(shift=(1_000, 20_000))
+    day.order(100)
+
+    report = day.build().validate(served_in_order(0))
+
+    assert report.accepted
+    assert report.timings[0].leaves_at == 1_600
+
+
+def test_given_an_allowance_ending_before_the_depot_opens_when_timed_then_leaves_at_opening() -> (
+    None
+):
+    day = DayBuilder(departure_allowance=60)
+    day.depot_hours(opens=500)
+    day.vehicle()
+    day.order(100)
+
+    report = day.build().validate(served_in_order(0))
+
+    assert report.timings[0].leaves_at == 500
+
+
+def test_given_an_allowance_and_a_six_hour_shift_when_timed_then_the_break_is_still_reserved() -> (
+    None
+):
+    # ADR-121: the allowance moves the departure, never the shift, so a 6-hour shift still
+    # reserves its 45 minutes (BR-105) and a return in them breaks it.
+    six_hours = 6 * 3_600.0
+    day = DayBuilder(departure_allowance=600, breaks_reserved=True)
+    day.vehicle(shift=(0, six_hours))
+    day.order(six_hours / 2 - 400)
+
+    report = day.build().validate(served_in_order(0))
+
+    assert {violation.rule for violation in report.violations} == {RuleId.BR_105}
 
 
 # --- NFR-194: leave-at-door stops, in an instance that also has binding windows ---
