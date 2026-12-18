@@ -196,7 +196,8 @@ flowchart LR
   ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md); the conventions are in
   [ADR-120](docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)), and its built adapters store each module's aggregates in its own PostgreSQL schema
   ([data model](docs/architecture/data-model.md)), and the kernel's give the clock, new IDs,
-  the error bodies and the event registry's retry job; its other adapter packages are declared, empty
+  the error bodies, the event registry's retry job and the client of the optimizer's
+  `POST /v1/solve`, which Planning's adapter wraps; its other adapter packages are declared, empty
   ([ADR-130](docs/ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). A folder that passes
   20 files splits wherever four of its files can move, a domain by aggregate
   ([ADR-118](docs/ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
@@ -215,7 +216,8 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core calls no other component yet, and no screen calls the core. Today the optimizer answers
+The core's optimizer client calls the optimizer's `POST /v1/solve`, which the optimizer doesn't serve
+yet (#177), and no screen calls the core. Today the optimizer answers
 its liveness probe, and holds an OR-Tools solver for daily capacity and time and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first three operations, `openPlan`,
 `requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
@@ -254,8 +256,8 @@ progress to the web app over server-sent events
 | Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
 | Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
 | Phone app | React Native, Expo | 0.88, SDK 58 | One codebase for iOS and Android, for every role |
-| Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps) | 3.1, 2.72; 7.27, 7.13 | Each side is built against the contract, not against the other side |
-| Tests | JUnit + Testcontainers, ArchUnit, Spring Modulith's test support, pytest + Hypothesis, vrplib, import-linter, Vitest, MSW, user-event, Jest | ArchUnit 1.5.1, Hypothesis 6.170, vrplib 2.2.0, import-linter 2.16, MSW 3.0, user-event 14.6 | Real PostgreSQL in tests, never an in-memory stand-in; ArchUnit, import-linter and ruff keep each domain pure, and Spring Modulith's `verify()` keeps the core's modules apart; vrplib reads the Solomon instances the validator is checked against |
+| Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps) | 3.1, 2.72; 7.28, 7.13 | Each side is built against the contract, not against the other side |
+| Tests | JUnit + Testcontainers, ArchUnit, Spring Modulith's test support, WireMock, pytest + Hypothesis, vrplib, import-linter, Vitest, MSW, user-event, Jest | ArchUnit 1.5.1, WireMock 3.13.3, Hypothesis 6.170, vrplib 2.2.0, import-linter 2.16, MSW 3.0, user-event 14.6 | Real PostgreSQL in tests, never an in-memory stand-in; WireMock stubs the optimizer on loopback; ArchUnit, import-linter and ruff keep each domain pure, and Spring Modulith's `verify()` keeps the core's modules apart; vrplib reads the Solomon instances the validator is checked against |
 | Tooling | mise, just, uv, pnpm (web app), npm (phone app), lefthook, commitlint, Gitleaks, OSV-Scanner | 2026.12, 1.59, 0.12, 12.23, 11, 2.3, 21.3, 8.30, 2.7 | One file of tool versions for every laptop and CI; one command set locally and in CI; each commit checked before it is made; one audit across every ecosystem |
 
 TypeScript is held at 6.0 because typescript-eslint does not support 7 yet
@@ -305,7 +307,7 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #178, #191, #198 and #196), the core starts only under the `dev` or
+are built (#193, #178, #191 and #196), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -322,11 +324,20 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_LATENESSRATE` | The cost of a minute late, as a multiple of a minute's travel (BR-115) | `5` | No |
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
+| `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
+| `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
 | `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
 
 The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
 empty hides its default and stops the start, so leave one unset rather than empty
 ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
+
+The optimizer's address has no default. `just dev` sets `http://optimizer:8000` for its core, and
+`just core-run` reads `http://localhost:8000`, where `just optimizer-run` listens, from
+`src/backend/core/src/test/resources/core-run.properties`; a variable you export for that run
+overrides it. The optimizer doesn't serve `POST /v1/solve` yet (#177), so a solve that reaches it
+ends as *optimizer unavailable*
+([ADR-195](docs/ADRs/ADR-195-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md)).
 
 The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
 and `just optimizer-run` sets the first two:
@@ -367,7 +378,9 @@ and `just infra-format` cover the development stack in `infra/deploy`, which `ju
 `just dev-down` and `just db-reset` run, and whose map files `just data` builds. `just gen`
 regenerates the code built from the contracts, which is never committed: the core's interfaces and
 models, which every core build writes into `src/backend/core/target/generated-sources/openapi` too,
-and the apps' client types, which `just web-setup` and `just web-check` write into
+its optimizer client, which every core build writes into
+`src/backend/core/target/generated-sources/optimization-api` too, and the apps' client types, which
+`just web-setup` and `just web-check` write into
 `src/frontend/packages/api-client/src/generated` too.
 
 **Adding a feature end to end:** start from the requirement it delivers in

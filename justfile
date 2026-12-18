@@ -112,8 +112,8 @@ check: core-check optimizer-check research-check web-check mobile-check contract
 format: core-format optimizer-format research-format web-format mobile-format infra-format
 
 # Regenerate the code built from the contracts, which is never committed: the core's interfaces and
-# models, which every core build generates too, and the apps' client types, which web-setup and
-# web-check generate too (ADR-043, ADR-160, ADR-161).
+# models and its optimizer client, which every core build generates too, and the apps' client types,
+# which web-setup and web-check generate too (ADR-043, ADR-160, ADR-161).
 [doc("Regenerate the code built from the contracts")]
 gen: core-gen web-gen
 
@@ -285,8 +285,8 @@ dev_env := justfile_directory() / "infra/deploy/.env"
 # finished, print where each one listens, then watch: an edit to the web app, the shared web packages
 # or the optimizer reloads in its container (ADR-151, ADR-156). Ctrl+C stops only the watch, which
 # just then reports as a failed recipe, and leaves the stack running; a change to the core, or to
-# the client API's contract in contracts/client-api/v1/, needs Ctrl+C and `just dev` again. Needs
-# Docker.
+# the client API's contract in contracts/client-api/v1/ or the optimization API's in
+# contracts/optimization-api/v1/, needs Ctrl+C and `just dev` again. Needs Docker.
 [doc("Start the whole development stack, healthy, then reload edits until Ctrl+C")]
 dev: _dev-env _dev-data
     {{ dev_stack }} up --build --wait

@@ -102,8 +102,9 @@ src/backend/core/
   pom.xml, mvnw, mvnw.cmd, .mvn/   Maven and its wrapper
   CLAUDE.md                        the rules for this folder
   Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so the build
-                                   sees contracts/client-api/v1 (ADR-160); the ignore file binds
-                                   this image only
+                                   sees contracts/client-api/v1 (ADR-160) and
+                                   contracts/optimization-api/v1; the ignore file binds this
+                                   image only
   .env.example                     the database connection keys, app's, with no values
   src/main/java/com/dispatchflow/
     DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` or
@@ -250,7 +251,9 @@ src/backend/core/
                                    event publication table (data-model.md, ADR-166); V14 adds
                                    orders.import_rejected_row (ADR-172); V15 adds a solve job's
                                    objective and stats (ADR-187); V16 inserts the one
-                                   access.company_profile row (ADR-190)
+                                   access.company_profile row (ADR-190); V17 keeps a job's seed
+                                   within 0 to 2,147,483,647; V18 lets a job's stats come with
+                                   or without a replay count
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -708,13 +711,15 @@ Unit and integration tests stay inside their component, where each tool looks fo
 calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
 for load tests.
 
-The rule is that each side of a contract is tested against it ([NFR-162]). No test does that
-yet.
+The rule is that each side of a contract is tested against it ([NFR-162]). Only the core's side
+of the optimization API is so far: `OptimizationApiExamplesTest` reads and writes the contract's
+`POST /v1/solve` examples through the generated client.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
 `just gen` generates the code built from the contracts, which is never committed: the core's
-interfaces and models, which every core build writes too, and the apps' client types, which
+interfaces and models and its optimizer client, which every core build writes too, and the apps'
+client types, which
 `just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
 
 ## Dependency rules

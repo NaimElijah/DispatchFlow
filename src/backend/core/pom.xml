@@ -227,7 +227,7 @@
 			</plugin>
 			<!-- The client API's Spring MVC interfaces and models, generated from the contract at every
 			     build into target/generated-sources and never committed (ADR-043, ADR-140 decision 2,
-			     ADR-160). `just gen` runs this execution alone. -->
+			     ADR-160). `just gen` runs this execution and the optimizer client's below. -->
 			<plugin>
 				<groupId>org.openapitools</groupId>
 				<artifactId>openapi-generator-maven-plugin</artifactId>

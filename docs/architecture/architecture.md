@@ -52,13 +52,14 @@ No other component calls another.
 flowchart LR
     web["web"] -.->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
-    core -.->|"optimization API"| optimizer["optimizer"]
+    core -->|"optimization API: solve, not served yet (#177)"| optimizer["optimizer"]
     core -->|"JDBC"| pg[("PostgreSQL")]
     research["research"] -->|"path dependency"| optimizer
 ```
 
 A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists
-today.
+today: the core's call to the optimizer's `solve` is in the code, though the optimizer doesn't
+serve it yet.
 
 ## Components
 
@@ -74,7 +75,7 @@ today.
 `core`'s two controllers serve the client API's three operations: Planning's `PlanController`
 `openPlan` and `requestSolve`, and Customers & Orders' `CustomerController` `placeCustomerLocation`.
 
-`core`'s `src/main/resources/db/migration/` holds sixteen Flyway migrations:
+`core`'s `src/main/resources/db/migration/` holds eighteen Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
 negative position in every stored list, `V11` grants `app` what each adapter runs, and `V12` adds
 the audit trail's purge function and its cutoff, owned by `dispatchflow_owner`, of which `app` may
@@ -84,8 +85,10 @@ and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
 ([ADR-172](../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md)),
 `V15` records a solve job's objective and stats
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)),
-and `V16` inserts the company profile's one row, so every database has it from the first boot
-([ADR-190](../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)). The 20 aggregate roots are
+`V16` inserts the company profile's one row, so every database has it from the first boot
+([ADR-190](../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)),
+`V17` keeps a job's seed within 0 to 2,147,483,647, and `V18` lets a job's stats come with or
+without a replay count. The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -165,7 +168,8 @@ tag and a `…Dto` class per schema, written into `target/generated-sources/open
 and never committed ([ADR-160](../ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md)).
 Each of the two packages has a hand-written `package-info`, which marks it `@NullMarked` and names
 it a Spring Modulith interface of the kernel ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) decision 6).
-`just gen` runs that generation, with the apps' client's, which `just web-gen` runs on its own.
+`just gen` runs that generation and the optimizer client's, with the apps' client's, which
+`just web-gen` runs on its own.
 `@RequiresCapability` will join them.
 `shared/adapter/out/sse` is declared, empty: it will hold the registry of open event streams.
 `shared/adapter/in/schedule` holds `EventPublicationRetries`, which resubmits every minute each
@@ -206,8 +210,7 @@ and `just core-run` get a primary straight-line `TravelTimes` of their own
 `BoundaryFileServiceAreas` reads it once, at startup, from the GeoJSON boundary that
 `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names, by default the committed Be'er Sheva clip (FR-320).
 Nor has the optimizer: Planning's `OptimizerRouteOptimizer` asks it to solve a day under every
-profile, at the address `DISPATCHFLOW_OPTIMIZER_BASEURL` gives, which the core can't start without
-(#198).
+profile, at the address `DISPATCHFLOW_OPTIMIZER_BASEURL` gives, which the core can't start without.
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
 `AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`,
@@ -452,8 +455,9 @@ are tested, each inside its own component:
   matrix between them only when the plan's stored one doesn't serve; a date with no orders fails
   the job before it is asked. `searchStarted` commits the start of the search, from which the
   limit runs (BR-75); the optimizer is called outside any transaction, through
-  `OptimizerRouteOptimizer`, which sends the date by position, waits the limit plus a 30-second
-  grace, never retries, and maps the answer, or its absence, to a result or a reason (ADR-051); and
+  `OptimizerRouteOptimizer`, which sends the date by position, waits the limit plus
+  `dispatchflow.optimizer.grace`, 30 seconds unless set, never retries, and maps the answer, or
+  its absence, to a result or a reason (ADR-051); and
   `endDaily` checks the
   plan's locks, keeps the result with its objective and stats or fails the job with its reason,
   saves the job and only then stores the matrix (ADR-128). Each commit tells `LiveUpdates`, and
@@ -525,9 +529,10 @@ Protomaps build (`build.protomaps.com`) and the archive of the pinned commit of
 `protomaps/basemaps-assets` (GitHub), and, until a checked copy is in `data/osm/`, the pinned
 Geofabrik extract (`download.geofabrik.de`), each checked against its SHA-256. `core` and `optimizer` each have a `Dockerfile`, and neither
 runs as root ([ADR-019](../ADRs/ADR-019-container-images-run-as-non-root.md)). The core's image is
-built from the repository's root, so the build sees the client API's contract, which the interfaces
-are generated from; `src/backend/core/Dockerfile.dockerignore` lets in only `src/backend/core/` and
-`contracts/client-api/v1/`.
+built from the repository's root, so the build sees the two contracts the core generates from, the
+client API's, for its interfaces, and the optimization API's, for its optimizer client;
+`src/backend/core/Dockerfile.dockerignore` lets in only `src/backend/core/`,
+`contracts/client-api/v1/` and `contracts/optimization-api/v1/`.
 `infra/deploy/compose.dev.yaml` runs PostgreSQL, the `migrate` step, the core under the `dev`
 profile, the optimizer, the `tiles` service (Caddy 2.11.9, serving the map's files from
 `data/tiles/`) and the `osrm` service (OSRM 26.11.0, serving `data/osrm/`), both under the `data`
