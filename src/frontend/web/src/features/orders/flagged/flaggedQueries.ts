@@ -31,7 +31,8 @@ export function useFlaggedCustomers() {
       const result = await coreClient.GET('/customers/flagged')
       // openapi-fetch's Readable type maps only mutable arrays as arrays, and the client's types
       // are generated immutable, so it types the list as an object whose methods are `{}`. The body
-      // is the contract's FlaggedCustomers all the same, so it is read as one.
+      // is the contract's FlaggedCustomers all the same, so it is read as one, until #407 types
+      // list answers as arrays in the client.
       return answerOf(result as SendResult<FlaggedCustomers>)
     },
     select: ({ data }): readonly FlaggedCustomer[] => {
