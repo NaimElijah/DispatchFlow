@@ -28,6 +28,7 @@ from dispatchflow_optimizer.application.ports import (
     TimeLimit,
     UnsupportedBudgetError,
 )
+from dispatchflow_optimizer.domain.drops import Capacity, Displaced, DropReason
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
 from tests.domain.builders import DayBuilder, LiveDay
@@ -50,6 +51,16 @@ def served(solution: Solution) -> set[int]:
 def assert_accepted(problem: Problem, solution: Solution) -> None:
     report = problem.validate(solution)
     assert report.accepted, report.violations
+
+
+def solved_and_accepted(problem: Problem) -> Solution:
+    solution = solve(problem).solution
+    assert_accepted(problem, solution)
+    return solution
+
+
+def reasons(problem: Problem, solution: Solution) -> dict[int, DropReason]:
+    return {order: problem.explain_drop(order, solution) for order in solution.dropped}
 
 
 def test_given_the_solver_when_asked_its_name_and_version_then_ortools_and_the_installed_one() -> (
@@ -207,9 +218,7 @@ def test_given_a_reoptimization_problem_when_solved_then_refused_as_not_built() 
         OrToolsSolver().solve(problem, None, BUDGET, SEED)
 
 
-def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_within_budget() -> (
-    None
-):
+def test_given_a_load_a_milligram_over_capacity_when_solved_then_one_order_displaced() -> None:
     # 0.299999 kg is 299.999 g. Adding the validator's 1 mg tolerance before flooring made it
     # 300 g, so OR-Tools packed 0.1 + 0.2 kg, which the validator then refused as BR-05.
     day = DayBuilder()
@@ -218,38 +227,35 @@ def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_wit
     day.order(200, weight=0.2)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert list(reasons(problem, solution).values()) == [Displaced()]
 
 
-def test_given_a_load_a_gram_over_capacity_when_solved_then_no_solution_within_budget() -> None:
+def test_given_a_load_a_gram_over_capacity_when_solved_then_dropped_for_capacity() -> None:
     # Catches a capacity rounded up, or off by 1 or 10 g.
     day = DayBuilder()
     day.vehicle(weight=1.0, volume=10)
-    day.order(100, weight=1.001)
+    order = day.order(100, weight=1.001)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert reasons(problem, solution) == {order: Capacity(1.001, 1.0, 1.0, 10.0)}
 
 
-def test_given_fractional_grams_over_capacity_when_solved_then_no_solution_within_budget() -> None:
+def test_given_fractional_grams_over_capacity_when_solved_then_not_every_order_served() -> None:
     # 3 x 0.4 g is 1.2 g on a 1 g vehicle. Each demand rounds up to 1 g; rounded down or to the
-    # nearest gram, each would be 0 g and all three would fit.
+    # nearest gram, each would be 0 g, all three would be packed, and the validator would refuse.
     day = DayBuilder()
     day.vehicle(weight=0.001, volume=10)
     for at in (100, 200, 300):
         day.order(at, weight=0.000_4, volume=0.1)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert solution.dropped
 
 
 def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equal_load_served() -> (
@@ -268,35 +274,29 @@ def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equa
     assert_accepted(problem, result.solution)
 
 
-def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_within_budget() -> (
-    None
-):
+def test_given_more_load_than_the_fleet_carries_when_solved_then_one_order_displaced() -> None:
+    # Until drops (#176) this day failed whole; now the order that doesn't fit is dropped.
     day = DayBuilder()
     day.vehicle(weight=100, volume=1_000)
     day.order(100, weight=60)
     day.order(200, weight=60)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
-    assert "ortools" in str(failure.value)
+    assert list(reasons(problem, solution).values()) == [Displaced()]
 
 
-def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_no_solution_within_budget() -> (
-    None
-):
+def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_dropped_for_capacity() -> None:
     # Catches a volume capacity rounded up, or off by a millilitre, which weight alone can't show.
     day = DayBuilder()
     day.vehicle(weight=100, volume=1.0)
-    day.order(100, weight=1, volume=1.001)
+    order = day.order(100, weight=1, volume=1.001)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert reasons(problem, solution) == {order: Capacity(1.0, 1.001, 100.0, 1.0)}
 
 
 def test_given_a_day_cheapest_insertion_cannot_pack_when_solved_then_every_order_served() -> None:
@@ -372,9 +372,8 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
     day.no_road(day.location_of(near), day.location_of(far))
     problem = day.build()
 
-    # The time dimension forbids the pair, so the first solution is the only one, and the search
-    # would never count a second (ADR-184).
-    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+    # Past the first solution, which with drops may leave `near` out rather than reorder (#176).
+    result = solve(problem)
 
     assert [route.stops for route in result.solution.routes] == [(far, near)]
     assert_accepted(problem, result.solution)
@@ -691,17 +690,12 @@ def capacity_at(load: float, orders: int, largest: float, margin: str) -> float:
 @PROPERTY_SETTINGS
 @seed(PROPERTY_SEED)
 @given(drawn=days_at_capacity())
-def test_given_any_day_at_capacity_when_solved_then_a_solution_is_accepted_or_none_found(
+def test_given_any_day_at_capacity_when_solved_then_its_solution_is_accepted(
     drawn: tuple[Problem, bool],
 ) -> None:
     problem, every_vehicle_roomy = drawn
 
-    try:
-        result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
-    except SearchFailedError as error:
-        assert not every_vehicle_roomy, "a day whose planted packing fits found no solution"
-        assert error.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
-        return
+    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
 
     if every_vehicle_roomy:
         assert served(result.solution) == set(range(len(problem.orders.exclusion)))
