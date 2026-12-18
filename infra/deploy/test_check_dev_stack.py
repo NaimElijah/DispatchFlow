@@ -91,6 +91,7 @@ CORE_SOLVE_PROPERTIES = (
     "# The solve's configured values.\n"
     "dispatchflow.solve.door-window-rate=5\n"
     "dispatchflow.solve.moved-stop-cost=5m\n"
+    "dispatchflow.optimizer.grace=30s\n"
 )
 
 
@@ -101,6 +102,8 @@ def test_given_the_properties_defaults_when_the_core_is_checked_then_none_is_nam
             core_environment(
                 DISPATCHFLOW_SOLVE_DOORWINDOWRATE="${DISPATCHFLOW_SOLVE_DOORWINDOWRATE:-5}",
                 DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}",
+                DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}",
+                DISPATCHFLOW_OPTIMIZER_BASEURL="${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}",
                 DISPATCHFLOW_STANDIN_ACCOUNT="${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}",
                 SPRING_DATASOURCE_USERNAME="app",
             ),
@@ -134,6 +137,30 @@ def test_given_a_solve_variable_no_property_binds_when_the_core_is_checked_then_
         ),
         CORE_SOLVE_PROPERTIES,
     ) == ["core's DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE binds no property of application.properties"]
+
+
+def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_it_is_named() -> (
+    None
+):
+    """A misspelled grace binds nothing, so the core would keep the file's 30 seconds unseen."""
+    assert check.core_default_problems(
+        core_environment(
+            DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS="${DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS:-30}"
+        ),
+        CORE_SOLVE_PROPERTIES,
+    ) == ["core's DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS binds no property of application.properties"]
+
+
+def test_given_a_grace_apart_from_the_properties_when_the_core_is_checked_then_it_is_named() -> (
+    None
+):
+    assert check.core_default_problems(
+        core_environment(DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-45s}"),
+        CORE_SOLVE_PROPERTIES,
+    ) == [
+        "core's DISPATCHFLOW_OPTIMIZER_GRACE defaults to 45s but application.properties sets "
+        "dispatchflow.optimizer.grace=30s: change both together"
+    ]
 
 
 def postgres_stack(**settings: Any) -> check.Configuration:
