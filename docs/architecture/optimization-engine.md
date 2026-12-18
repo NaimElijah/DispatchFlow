@@ -1,6 +1,8 @@
 # DispatchFlow — Optimization engine
 
-`src/backend/optimizer` serves one operation, `GET /health/liveness`. Its `domain` package holds the
+`src/backend/optimizer` serves two operations, `GET /health/liveness` and `POST /v1/solve`, which
+runs a daily solve in the request's own thread (see [The solve endpoint](#the-solve-endpoint)). Its
+`domain` package holds the
 domain for daily solves and re-optimizations ([code-structure.md](code-structure.md#srcbackendoptimizer)):
 - `Problem`, with `validate` (the feasibility validator), `cost` (the objective, a `Cost` of seven
   terms, of which `orphaned_stops` and `moved_stops` are the route-stability cost the objective
@@ -30,7 +32,7 @@ A request the service can't run raises `UnknownSolverError` or `UnsupportedBudge
 that returns no solution raises `SearchFailedError` with its `SearchFailure`, which the use case
 answers as `Failed`.
 
-`Solve` and the `SolverRegistry` are built, though no HTTP route runs them yet:
+`Solve` and the `SolverRegistry` are built, and `POST /v1/solve` runs them:
 
 - the registry finds a solver by name, with no default, and refuses two solvers of one name when
   it is built;
@@ -46,6 +48,36 @@ answers as `Failed`.
 - `adapters/outbound/clock`'s `MonotonicStopwatch` times the search on `time.perf_counter`.
 
 Every other body that would do work raises `NotImplementedError("To Be Implemented.")`.
+
+## The solve endpoint
+
+`adapters/inbound/http` serves `contracts/optimization-api/v1` through the models
+`just optimizer-gen` writes
+([ADR-195](../ADRs/ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md)):
+
+- `mapping.py` turns a `DailyRequest` into the application's request. It decodes each matrix from
+  base64 little-endian `int32`, reading −1 as no road, and a matrix of the wrong size raises
+  `InvalidProblemError`;
+- `responses.py` turns the outcome into a `SolveOutcome`: `SOLVED` with its routes, unserved orders
+  and excluded vehicles, `REJECTED` with its violations, or `FAILED` with its reason. Every time it
+  sends is whole seconds, and a time that isn't raises `NotWholeError`;
+- `problems.py` answers every error as the contract's `Problem`, `application/problem+json` with a
+  `code` and the request's trace ID:
+
+  | Status | `code` | When |
+  |---|---|---|
+  | 400 | `INVALID_REQUEST` | The body breaks the contract. `errors` names each failing item, at most 100, by the core's item codes and a JSON Pointer, with a bound as `params.value` and never the refused value |
+  | 422 | `UNKNOWN_SOLVER`, `UNSUPPORTED_BUDGET`, `INVALID_PROBLEM` | The registry holds no such solver, the solver can't honour the budget, or the problem is malformed |
+  | 404, 405 | `NOT_FOUND`, `METHOD_NOT_ALLOWED` | No route serves the path or the method |
+  | 500 | `UNEXPECTED_ERROR` | A defect: a solution of the wrong shape, a time that isn't whole, or any other error |
+
+  No answer quotes the problem's contents, and a 500 is logged by the error's type alone (NFR-19,
+  [ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
+  The route turns any error it didn't expect into one a handler inside the app answers, because
+  Starlette's outermost handler re-raises and uvicorn would log the error again with its message.
+
+The solve runs in the HTTP process with no worker, lane or kill deadline yet: #189 adds them, and
+with them 503 `LANE_NOT_READY` and 504 `SOLVE_TIMEOUT`.
 [ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes the
 validator's numbers.
 

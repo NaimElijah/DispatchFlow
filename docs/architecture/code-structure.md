@@ -85,8 +85,8 @@ build dependency that exists today.
 - Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
   Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
   `core` serves, and `contracts/optimization-api/v1` declares two: `GET /health/liveness` and
-  `POST /v1/solve`. `optimizer` serves only the first, and `core` has no client for the
-  optimization API yet.
+  `POST /v1/solve`. `optimizer` serves both, and `core` has no client for the optimization API
+  yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -522,7 +522,9 @@ src/backend/optimizer/
     application/                   declared ahead (ADR-119): the Solver port, the registry, the
                                    requests and outcomes, and five use cases; Solve and the
                                    registry are built
-    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
+    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness
+                                   and POST /v1/solve; mapping.py and responses.py, the contract's
+                                   request and answer; problems.py, every error as a Problem;
                                    settings.py, the logging's settings; trace.py, each request's
                                    trace ID and its one line (ADR-164); generated/, whose
                                    models.py `just optimizer-gen` writes from the contract and git
