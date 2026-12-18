@@ -1,5 +1,5 @@
 -- A failed answer's stats have no count to replay the search by, since the search returned nothing
--- (#156, #198), so a job keeps its stats with or without one (ADR-196). V15 required all four stats
+-- (#156, #198), so a job keeps its stats with or without one (ADR-198). V15 required all four stats
 -- columns together; now the solver version and the search time go together, and the replay count's
 -- two columns go together and only with them. A job that kept a solution, a succeeded daily job, or
 -- refused one, a validator's rejection or an unhonoured lock, keeps its count, so the solution can be

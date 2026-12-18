@@ -337,7 +337,7 @@ The optimizer's address has no default. `just dev` sets `http://optimizer:8000` 
 `src/backend/core/src/test/resources/core-run.properties`; a variable you export for that run
 overrides it. The optimizer doesn't serve `POST /v1/solve` yet (#177), so a solve that reaches it
 ends as *optimizer unavailable*
-([ADR-195](docs/ADRs/ADR-195-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md)).
+([ADR-197](docs/ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md)).
 
 The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
 and `just optimizer-run` sets the first two:

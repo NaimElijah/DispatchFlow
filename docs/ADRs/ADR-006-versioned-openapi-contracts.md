@@ -1,6 +1,6 @@
 # ADR-006: Every API between components is a versioned OpenAPI contract, written first
 
-- **Status:** Accepted; extended by ADR-026 and ADR-043; amended by ADR-037, ADR-123, ADR-159 and ADR-195
+- **Status:** Accepted; extended by ADR-026 and ADR-043; amended by ADR-037, ADR-123, ADR-159 and ADR-197
 - **Date:** 2026-10-30
 
 ## Context

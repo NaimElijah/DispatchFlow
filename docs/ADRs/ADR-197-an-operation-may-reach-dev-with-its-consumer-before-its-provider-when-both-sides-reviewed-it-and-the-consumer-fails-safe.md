@@ -1,4 +1,4 @@
-# ADR-195: An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe
+# ADR-197: An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe
 
 - **Status:** Accepted
 - **Date:** 2026-12-18

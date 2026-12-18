@@ -1,6 +1,6 @@
 # ADR-094: Each pull request's contract check compares against its base branch
 
-- **Status:** Accepted; amended by ADR-195
+- **Status:** Accepted; amended by ADR-197
 - **Date:** 2026-11-14
 
 ## Context

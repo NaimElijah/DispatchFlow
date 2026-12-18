@@ -45,7 +45,7 @@ Today the core and the optimizer each start and answer a health probe, and the c
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
 daily problem within capacity and time, called by its `Solve` use case, which no route calls yet.
 The core's optimizer client calls the optimizer's `POST /v1/solve`, which the optimizer doesn't
-serve yet (#177), so a solve that gets that far ends as *optimizer unavailable* ([ADR-195](../ADRs/ADR-195-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md)).
+serve yet (#177), so a solve that gets that far ends as *optimizer unavailable* ([ADR-197](../ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md)).
 No other component calls another.
 
 ```mermaid
@@ -383,7 +383,7 @@ Components meet only at the two contracts under `contracts/`
   `getLiveness`, which is `GET /health/liveness`, and `solve`, which is `POST /v1/solve`. `solve`
   takes one date's problem, with its matrix as base64 `int32`, and answers *solved*, *rejected* or
   *failed*. `core` calls `solve` through its generated client; `optimizer` doesn't serve it yet
-  (#177), which [ADR-195](../ADRs/ADR-195-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) allows while the core fails safe.
+  (#177), which [ADR-197](../ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) allows while the core fails safe.
 
 `@dispatchflow/api-client` holds the apps' one HTTP client: openapi-fetch over the types
 openapi-typescript generates from `client-api`

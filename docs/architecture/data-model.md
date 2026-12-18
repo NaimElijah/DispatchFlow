@@ -708,7 +708,7 @@ erDiagram
   stats (`solve_job_succeeded_daily_has_stats`) with their count, so its solution can be replayed
   (`solve_job_succeeded_daily_has_reached`, NFR-13), as does a job that refused a solution, a
   validator's rejection or an unhonoured lock (`solve_job_refused_solution_has_reached`,
-  [ADR-196][ADR-196]), and no job has stats before it ends
+  [ADR-198][ADR-198]), and no job has stats before it ends
   (`solve_job_stats_only_once_ended`); a failed job has them when the optimizer answered. So a
   re-optimization's stats need no migration.
 - **One re-optimization per plan.** `solve_job_one_reoptimization_per_plan` is a partial unique
@@ -910,5 +910,5 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
 [ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
-[ADR-196]: ../ADRs/ADR-196-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
+[ADR-198]: ../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
 [ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md

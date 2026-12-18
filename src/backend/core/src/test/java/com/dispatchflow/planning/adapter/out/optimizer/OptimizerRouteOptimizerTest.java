@@ -514,7 +514,7 @@ class OptimizerRouteOptimizerTest {
     @ParameterizedTest
     @ValueSource(ints = {404, 500})
     void GivenAStatusTheContractDoesNotAnswerSolveWith_WhenSolve_ThenOptimizerUnavailable(int status) {
-        // A 404 is what an optimizer that doesn't serve the operation yet answers (ADR-195).
+        // A 404 is what an optimizer that doesn't serve the operation yet answers (ADR-197).
         answer(aResponse().withStatus(status).withBody(ANSWER_TEXT));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());

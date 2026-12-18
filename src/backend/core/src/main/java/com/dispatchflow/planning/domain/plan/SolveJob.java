@@ -511,7 +511,7 @@ public class SolveJob extends AggregateRoot {
      * @param now when it failed
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, or {@link InvalidSolveStats}
      *     when a failure that refused a solution, which lists violations, comes with stats that have
-     *     no count to replay its search by (NFR-13, ADR-196)
+     *     no count to replay its search by (NFR-13, ADR-198)
      */
     public void fail(SolveFailure failure, Optional<SolveStats> stats, Instant now) {
         Objects.requireNonNull(stats, "stats");

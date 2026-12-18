@@ -1,4 +1,4 @@
-# ADR-196: The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count
+# ADR-198: The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count
 
 - **Status:** Accepted
 - **Date:** 2026-12-18

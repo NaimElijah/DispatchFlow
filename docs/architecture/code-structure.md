@@ -86,7 +86,7 @@ build dependency that exists today.
   Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
   `core` serves, and `contracts/optimization-api/v1` declares two: `GET /health/liveness` and
   `POST /v1/solve`. `optimizer` serves only the first, and `core` calls the second through the
-  client it generates at every build (#198, ADR-195).
+  client it generates at every build (#198, ADR-197).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
