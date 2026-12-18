@@ -34,9 +34,9 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   API's interfaces and models, with their validation, at every build (`just gen`, [ADR-160]), and
   the apps' client types come from `just web-gen`, which `just web-setup`, `just web-check` and
   `just gen` run ([ADR-161]): after a contract change, run `just gen`. A consumer gets its
-  generator with the first operation it calls ([ADR-159]). The optimization API
-  has none yet, and its health-check models are hand-written: its next operation adds the
-  generator to the provider.
+  generator with the first operation it calls ([ADR-159]). The core generates its optimizer client
+  at every build too (`just gen`); the optimizer's health-check models are still hand-written, and
+  the first operation it serves adds the provider's generator.
 - Every `client-api` operation follows the conventions in `client-api/CLAUDE.md`.
 - The optimizer API is stateless: each call carries the whole problem. The travel-time matrix is
   base64 little-endian `int32` over distinct locations ([ADR-052](../docs/ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md)).

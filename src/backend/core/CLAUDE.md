@@ -75,7 +75,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
   refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160). It passes
   `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21;
-  tests use `TestActors`). `just core-gen` writes the interfaces and `Dto`s into `target/`.
+  tests use `TestActors`). `just core-gen` writes the interfaces and `Dto`s, and the optimizer client, into `target/`.
   Changing use cases call their port's `save` or `add`, which publish events; fakes call
   `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body

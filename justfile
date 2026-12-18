@@ -132,13 +132,13 @@ core-check:
 core-format:
     {{ mvnw }} -B -ntp spotless:apply
 
-# Generate the core's Spring interfaces and models from the client API's contract into
-# target/generated-sources, running the generator's execution alone, so an unformatted file
-# elsewhere doesn't stop it.
-[doc("Generate the core's interfaces and models from the client API's contract")]
+# Generate the core's Spring interfaces and models from the client API's contract, and its optimizer
+# client from the optimization API's, into target/generated-sources, running the generator's two
+# executions alone, so an unformatted file elsewhere doesn't stop them.
+[doc("Generate the core's interfaces and models, and its optimizer client, from the two contracts")]
 [working-directory('src/backend/core')]
 core-gen:
-    {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api
+    {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api org.openapitools:openapi-generator-maven-plugin:generate@optimization-api
 
 # Start the core backend on 127.0.0.1:8080, under the dev profile, against a throwaway PostgreSQL
 # container. Needs Docker. The console is readable text with each request's trace ID, and the JSON

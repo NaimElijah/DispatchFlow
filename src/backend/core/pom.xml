@@ -266,6 +266,45 @@
 							</configOptions>
 						</configuration>
 					</execution>
+					<!-- The optimizer client: the optimization API's models, its Solve API and the RestClient
+					     support code, generated at every build into their own folder, since each execution
+					     cleans its output (ADR-043, ADR-130 decision 5, TS §6). The support code goes into
+					     the declared package itself, and the api and model subpackages carry hand-written
+					     package-info files, as the client API's do (ADR-166 decision 6). `just gen` runs it. -->
+					<execution>
+						<id>optimization-api</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<configuration>
+							<inputSpec>${project.basedir}/../../../contracts/optimization-api/v1/openapi.yaml</inputSpec>
+							<generatorName>java</generatorName>
+							<library>restclient</library>
+							<output>${project.build.directory}/generated-sources/optimization-api</output>
+							<invokerPackage>com.dispatchflow.shared.adapter.out.optimizer</invokerPackage>
+							<apiPackage>com.dispatchflow.shared.adapter.out.optimizer.api</apiPackage>
+							<modelPackage>com.dispatchflow.shared.adapter.out.optimizer.model</modelPackage>
+							<cleanupOutput>true</cleanupOutput>
+							<!-- Only the support code the client compiles against: no build files for another
+							     tool, and no package-info, which the hand-written ones replace. -->
+							<supportingFilesToGenerate>ApiClient.java,ExceptionProvider.java,JavaTimeFormatter.java,RFC3339DateFormat.java,ServerConfiguration.java,ServerVariable.java,StringUtil.java,Authentication.java,ApiKeyAuth.java,HttpBasicAuth.java,HttpBearerAuth.java</supportingFilesToGenerate>
+							<generateApiTests>false</generateApiTests>
+							<generateModelTests>false</generateModelTests>
+							<generateApiDocumentation>false</generateApiDocumentation>
+							<generateModelDocumentation>false</generateModelDocumentation>
+							<configOptions>
+								<useJackson3>true</useJackson3>
+								<useSpringBoot4>true</useSpringBoot4>
+								<useJakartaEe>true</useJakartaEe>
+								<useJspecify>true</useJspecify>
+								<openApiNullable>false</openApiNullable>
+								<useOneOfInterfaces>true</useOneOfInterfaces>
+								<annotationLibrary>none</annotationLibrary>
+								<documentationProvider>none</documentationProvider>
+								<hideGenerationTimestamp>true</hideGenerationTimestamp>
+							</configOptions>
+						</configuration>
+					</execution>
 				</executions>
 			</plugin>
 			<!-- Surefire runs *Test classes; Failsafe runs *IT classes, the ones that need Docker. -->
