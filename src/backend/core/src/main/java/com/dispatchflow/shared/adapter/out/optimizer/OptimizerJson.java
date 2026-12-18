@@ -1,6 +1,7 @@
 package com.dispatchflow.shared.adapter.out.optimizer;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -13,6 +14,9 @@ import tools.jackson.databind.json.JsonMapper;
  * The generated mapper's default writes {@code null}, which the contract's closed request objects
  * refuse for an optional field ({@code "pin": null} is no pin kind), so this mapper's default leaves
  * it out instead.
+ *
+ * <p>It writes a decimal plainly, {@code 10} and never {@code 1E+1}: the core keeps factors, rates and
+ * quantities in their normal form, which drops trailing zeros into an exponent.
  */
 public final class OptimizerJson {
 
@@ -22,11 +26,13 @@ public final class OptimizerJson {
      * Creates the mapper.
      *
      * @return a new mapper, as the generated client's but leaving out an optional field with no value
+     *     and writing every decimal plainly
      */
     public static JsonMapper mapper() {
         return ApiClient.createDefaultMapper(null)
                 .rebuild()
                 .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
+                .enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN)
                 .build();
     }
 }

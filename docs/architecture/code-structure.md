@@ -85,8 +85,8 @@ build dependency that exists today.
 - Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
   Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
   `core` serves, and `contracts/optimization-api/v1` declares two: `GET /health/liveness` and
-  `POST /v1/solve`. `optimizer` serves only the first, and `core` has no client for the
-  optimization API yet.
+  `POST /v1/solve`. `optimizer` serves only the first, and `core` calls the second through the
+  client it generates at every build (#198, ADR-195).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -133,8 +133,9 @@ src/backend/core/
                                    kernel
       adapter/out/clock/           SystemClock, the adapter of Clock
       adapter/out/uuid/            UuidV7Generator, the adapter of IdGenerator (uuid-creator)
-      adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
-                                   which Planning's and Reporting's optimizer adapters wrap
+      adapter/out/optimizer/       the client generated from optimization-api at every build
+                                   into target/, and OptimizerJson, the mapper it sends with;
+                                   Planning's optimizer adapter wraps it, and Reporting's will
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
                                    TraceIds, which makes a fresh trace ID, ValueFreeException,
                                    which stands in for an exception on a log line, every type
@@ -427,16 +428,17 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 47 of them are still
-empty, 45 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 46 of them are still
+empty, 45 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
-generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
+generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
+`auth`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
-`out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+`out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
-the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve path's
-stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
-`out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
+`OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
+address and grace (#198), and the solve path's stand-ins, `out/osrm`'s `TravelTimesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in

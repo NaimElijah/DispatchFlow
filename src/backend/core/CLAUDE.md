@@ -75,7 +75,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
   refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160). It passes
   `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21;
-  tests use `TestActors`). `just core-gen` writes the interfaces and `Dto`s, and the optimizer client, into `target/`.
+  tests use `TestActors`). `just core-gen` writes these and the optimizer client to `target/`.
   Changing use cases call their port's `save` or `add`, which publish events; fakes call
   `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
@@ -141,8 +141,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
   A personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`),
   and its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
-- Build the optimizer adapter over plain synchronous HTTP, its client timeout the solve limit plus
-  30 seconds, from configuration so a test sets it in milliseconds ([TS §6.5], ADR-051).
+- The optimizer adapter is plain synchronous HTTP, never retried, its timeout the solve's limit plus
+  the configured grace, milliseconds in a test ([TS §6.5], ADR-051; `OptimizerRouteOptimizerTest`).
 - Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance
   or code marker cut with the word after it, by POST form, the key in `Authorization: Bearer`,
   logging neither; `real` mode sends only synthetic and public addresses until Q-42, NFR-148 and
