@@ -221,7 +221,10 @@ services:
   optimizer:
     <<: *hardening
     build:
-      context: ../../src/backend/optimizer
+      # The repository's root, so the image generates its models from the contract (ADR-195);
+      # Dockerfile.dockerignore beside the Dockerfile keeps the rest out.
+      context: ../..
+      dockerfile: src/backend/optimizer/Dockerfile
       # The dev stage, whose src/ dispatchflow owns, so Compose Watch can delete and rename in it.
       target: dev
     # The image's own command, reloading on a change under src/ alone, not the whole virtualenv.
@@ -258,6 +261,10 @@ services:
           target: /app/src
           ignore:
             - "**/__pycache__"
+            # The image generated its own; a laptop's may come from another contract.
+            - dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+        - action: rebuild
+          path: ../../contracts/optimization-api/v1
         - action: rebuild
           path: ../../src/backend/optimizer/uv.lock
         - action: rebuild
