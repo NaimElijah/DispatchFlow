@@ -20,6 +20,9 @@
 		<argLine>-Duser.timezone=Asia/Jerusalem</argLine>
 		<java.version>25</java.version>
 		<archunit.version>1.5.1</archunit.version>
+		<!-- The standalone jar: it shades its own Jetty 11 and Jackson 2, which Boot's BOM would otherwise
+		     re-version under WireMock (#198). -->
+		<wiremock.version>3.13.3</wiremock.version>
 		<commons-csv.version>1.14.1</commons-csv.version>
 		<jts.version>1.20.0</jts.version>
 		<libphonenumber.version>9.0.45</libphonenumber.version>
@@ -145,6 +148,14 @@
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit</artifactId>
 			<version>${archunit.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<!-- Adapter tests against a stub HTTP server on loopback: canned answers, a delay past the
+		     client's timeout, a dropped connection (TS §18, ADR-051). -->
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>${wiremock.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
