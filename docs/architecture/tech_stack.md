@@ -828,7 +828,7 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | i18next, react-i18next | 27.x, 18.x; MIT | Read from npm on 25 November 2026. Both need Node 22 or later; i18next publishes without provenance, so its exact pin and pnpm's one-day release age stand in |
 | MapLibre GL JS, react-map-gl | 6.22.0, released 10 December 2026, BSD-3-Clause; 8.1.3, released 2 September 2026, MIT | Read from npm on 14 December 2026. Both publish with provenance |
 | pmtiles, `@protomaps/basemaps` | 4.5.0, released 10 August 2026; 5.7.2, released 10 March 2026; both BSD-3-Clause | Read from npm on 14 December 2026. Each has a single maintainer and publishes without provenance, so the exact pins and pnpm's one-day release age stand in. The basemaps version pairs with the tiles' build and the fonts and sprite commit that `justfile` pins |
-| `@maplibre/maplibre-gl-style-spec` | 27.2.0, released 8 December 2026; ISC | Read from npm on 14 December 2026. Types for `@dispatchflow/map-style`'s style, and its expression evaluator and validator in that package's tests; publishes with provenance |
+| `@maplibre/maplibre-gl-style-spec` | 27.4.0, released 13 December 2026; ISC | Read from npm on 18 December 2026. Types for `@dispatchflow/map-style`'s style, and its expression evaluator and validator in that package's tests; publishes with provenance |
 | Playwright | 1.65.x | |
 | Expo SDK | 58 (React Native 0.88) | |
 | @maplibre/maplibre-react-native | 11.5.x | Requires Expo 54 or later |
