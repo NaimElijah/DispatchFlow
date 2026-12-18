@@ -1,6 +1,6 @@
 # DispatchFlow — Roadmap
 
-**Updated:** 14 November 2026. Dates move; this file moves with them.
+**Updated:** 18 December 2026. Dates move; this file moves with them.
 
 When each part of DispatchFlow is built, and what must be done by each date. What the system must do is
 in the [requirements](requirements/requirements.md); the domain model is in the
@@ -72,7 +72,6 @@ Four people, four lanes. A lane has one owner, and the others help. The team fil
 | M3 | Travel times | 23–29 Nov | The OSRM adapter, the matrix builder with deduplicated locations, unreachable points, route shapes | A 216-point matrix in under 5 s on a laptop (NFR-57); unreachable points detected; OSRM's memory measured against the 16 GB VM (ADR-078) |
 | M4 | Solve jobs and the planning workspace | 30 Nov–13 Dec | The `solve_job` queue, one worker per lane (ADR-051), the queue watchdog, event resubmission; progress over the event stream; map, timeline and table with one shared selection | A solve requested in the browser finishes without a reload; a core killed mid-solve leaves the plan *draft* or *ready* |
 | M5 | Publish, drive, report | 7–20 Dec | Publishing checks in BR-72's order, plan revisions (ADR-059); driver screens in the browser, online only, with a signature as proof; `Delivery` and `RouteRun`; live status on the dispatcher's screen; the daily summary and the baseline comparison | The demo script ([4.3](#43-demo-script)) runs end to end, under Playwright in CI and by hand. The CI minutes are decided from the real run times ([TS §22](architecture/tech_stack.md#22-open-decisions)) |
-| — | Freeze | 21–28 Dec | Bug fixes only; the demo rehearsed twice; the ADD drafted | A full rehearsal on a clean laptop |
 | — | Hackathon | 29 Dec | The Alpha, shown | — |
 | — | Iteration 1 | 30 Dec–5 Jan | The ADD; the usability-study plan, with its dry run on the demo day's data by 4 Jan ([study plan](research/usability/study-plan.md)) | Submitted; the dry run's findings filed on the screens' tickets |
 | — | Usability round 1 | 13–19 Jan | The study's first round, on the Alpha ([study plan](research/usability/study-plan.md), FR-48) | Its results published, and its findings filed |
