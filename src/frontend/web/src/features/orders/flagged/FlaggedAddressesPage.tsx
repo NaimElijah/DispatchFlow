@@ -34,8 +34,8 @@ function isFlagFilter(value: string): value is FlagFilter {
   )
 }
 
-/** Whether a customer passes the filter. */
-function passes(customer: FlaggedCustomer, filter: FlagFilter): boolean {
+/** Whether the filter shows a customer. */
+function isShownBy(customer: FlaggedCustomer, filter: FlagFilter): boolean {
   if (filter === 'any') {
     return true
   }
@@ -102,7 +102,7 @@ export function FlaggedAddressesPage() {
     )
   }
 
-  const shown = flagged.data.filter((customer) => passes(customer, filter))
+  const shown = flagged.data.filter((customer) => isShownBy(customer, filter))
   return (
     <PageFrame title={t('flagged.title')}>
       <Group align="end">
