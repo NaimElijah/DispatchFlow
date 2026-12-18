@@ -31,10 +31,10 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   ([TS §1][TS-1], rule 5; [ADR-043]). Nobody edits generated code. The core generates the client
   API's interfaces and models, with their validation, at every build (`just gen`, [ADR-160]), and
   the apps' client types come from `just web-gen`, which `just web-setup`, `just web-check` and
-  `just gen` run ([ADR-161]): after a contract change, run `just gen`. A consumer gets its
-  generator with the first operation it calls ([ADR-159]). The optimization API
-  has none yet, and its health-check models are hand-written: its next operation adds the
-  generator to the provider.
+  `just gen` run ([ADR-161]): after a contract change, run `just gen`. The optimizer's models come
+  from `just optimizer-gen`, which its setup, check and run and `just gen` run ([ADR-195]). A
+  consumer gets its generator with the first operation it calls ([ADR-159]): the core's
+  optimization API client comes with #198.
 - Every `client-api` operation follows the conventions in `client-api/CLAUDE.md`.
 - The optimizer API is stateless: each call carries the whole problem. The travel-time matrix is
   base64 little-endian `int32` over distinct locations ([ADR-052](../docs/ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md)).
@@ -58,3 +58,4 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 [ADR-161]: ../docs/ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md
 [NFR-134]: ../docs/requirements/requirements.md#nfr-134
 [TS-1]: ../docs/architecture/tech_stack.md#1-what-decides-close-calls
+[ADR-195]: ../docs/ADRs/ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md

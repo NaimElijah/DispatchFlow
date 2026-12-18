@@ -508,7 +508,9 @@ is accepted.
 
 ```text
 src/backend/optimizer/
-  pyproject.toml, uv.lock, Dockerfile, .dockerignore
+  pyproject.toml, uv.lock           pyproject.toml also holds datamodel-codegen's options (ADR-195)
+  Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so its gen
+                                   stage sees the contract
   CLAUDE.md                        the rules for this folder
   src/dispatchflow_optimizer/
     __init__.py                    the package marker; every package below has one
@@ -522,7 +524,9 @@ src/backend/optimizer/
                                    registry are built
     adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
                                    settings.py, the logging's settings; trace.py, each request's
-                                   trace ID and its one line (ADR-164)
+                                   trace ID and its one line (ADR-164); generated/, whose
+                                   models.py `just optimizer-gen` writes from the contract and git
+                                   ignores (ADR-195)
     adapters/inbound/logs.py       the JSON logs in the core's fields and the trace ID's binding,
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)

@@ -26,7 +26,7 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   `ProblemView`, never `problem` ([ADR-113]). OR-Tools types stay in its solver adapter ([ADR-001]).
   The full lists are `pyproject.toml`'s import-linter contracts and ruff bans, run by
   `just optimizer-check`.
-- Only the HTTP adapter uses the Pydantic models generated from the contract.
+- Only the HTTP adapter imports the models `just optimizer-gen` writes (import-linter; ADR-195).
 - `Problem` owns `validate`, `cost` and `explain_drop` ([TS §7.1]). `validate` is the one definition
   of feasibility, and `cost` is the one objective. It charges route stability through two terms, and
   leaves out an unroutable stay-on stop, which FR-256 counts and [ADR-105] charges nothing. `drops`
