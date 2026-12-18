@@ -841,6 +841,13 @@ class SolveJobPersistenceIT {
                         rows -> rows.update("solve_job", "reached_counted = NULL, reached_count = NULL")),
                 Arguments.of("a reached count without the stats", 1227, Scenario.DAILY_FAILED_IN_THE_QUEUE, (Damage)
                         rows -> rows.update("solve_job", "reached_counted = 'SOLUTIONS', reached_count = 1")),
+                // Each of these three breaks one of V18's CHECKs and no other.
+                Arguments.of("a search time without the solver's version", 1228, Scenario.DAILY_SOLVER_FAILED, (Damage)
+                        rows -> rows.update("solve_job", "solver_version = NULL")),
+                Arguments.of("what a count counts without the count", 1229, Scenario.DAILY_SOLVER_FAILED, (Damage)
+                        rows -> rows.update("solve_job", "reached_counted = 'SOLUTIONS'")),
+                Arguments.of("a rejection's stats without their count", 1230, Scenario.DAILY_REJECTED, (Damage)
+                        rows -> rows.update("solve_job", "reached_counted = NULL, reached_count = NULL")),
                 Arguments.of("a succeeded daily job without its objective", 1022, Scenario.DAILY_SUCCEEDED, (Damage)
                         rows -> rows.update("solve_job", NO_OBJECTIVE)),
                 Arguments.of("an objective on a job still running", 1023, Scenario.DAILY_RUNNING, (Damage)

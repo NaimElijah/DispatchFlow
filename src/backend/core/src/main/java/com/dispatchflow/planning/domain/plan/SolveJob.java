@@ -172,6 +172,8 @@ public class SolveJob extends AggregateRoot {
             "a result belongs to a succeeded daily job, and only to one";
     private static final String TIMES_IN_ORDER = "the phase's times are out of order";
     private static final String VIOLATIONS_ONLY_WHEN_FAILED = "violations belong to a failed job";
+    private static final String SOLUTION_KEEPS_ITS_REPLAY_COUNT =
+            "a job that kept or refused a solution keeps the count that replays its search";
 
     /** Which {@link Phase} a job is in. */
     private enum PhaseKind {
@@ -301,10 +303,12 @@ public class SolveJob extends AggregateRoot {
             if ((reachedCounted == null) != (reachedCount == null)) {
                 throw new StoredStateInvalid(SolveStats.class, "a replay count is stored whole or not at all");
             }
-            Optional<SolveStats.Reached> reached = reachedCounted == null || reachedCount == null
-                    ? Optional.empty()
-                    : Optional.of(new SolveStats.Reached(reachedCounted, reachedCount));
-            return new SolveStats(solverVersion, reached, searchTime);
+            return StoredStateInvalid.whileRestoring(SolveStats.class, () -> {
+                Optional<SolveStats.Reached> reached = reachedCounted == null || reachedCount == null
+                        ? Optional.empty()
+                        : Optional.of(new SolveStats.Reached(reachedCounted, reachedCount));
+                return new SolveStats(solverVersion, reached, searchTime);
+            });
         }
     }
 
@@ -505,11 +509,19 @@ public class SolveJob extends AggregateRoot {
      * @param failure why
      * @param stats how the search ran up to the failure; empty when no answer came
      * @param now when it failed
-     * @throws RuleViolation with {@link JobAlreadyEnded} once ended
+     * @throws RuleViolation with {@link JobAlreadyEnded} once ended, or {@link InvalidSolveStats}
+     *     when a failure that refused a solution, which lists violations, comes with stats that have
+     *     no count to replay its search by (NFR-13, ADR-196)
      */
     public void fail(SolveFailure failure, Optional<SolveStats> stats, Instant now) {
         Objects.requireNonNull(stats, "stats");
         requireNotEnded();
+        // A failure that lists violations refused a solution, which the count replays (NFR-13).
+        if (!failure.violations().isEmpty()
+                && stats.isPresent()
+                && stats.get().reached().isEmpty()) {
+            throw new RuleViolation(new InvalidSolveStats());
+        }
         endFailed(failure, stats, atOrAfterLatest(now));
         requireInvariants();
     }
@@ -801,6 +813,9 @@ public class SolveJob extends AggregateRoot {
         }
         if (phase != PhaseKind.FAILED && !failureViolations.isEmpty()) {
             return Optional.of(VIOLATIONS_ONLY_WHEN_FAILED);
+        }
+        if (stats != null && stats.reachedCount == null && (keepsResult() || !failureViolations.isEmpty())) {
+            return Optional.of(SOLUTION_KEEPS_ITS_REPLAY_COUNT);
         }
         if (!timesInOrder(requestedAt, phase())) {
             return Optional.of(TIMES_IN_ORDER);

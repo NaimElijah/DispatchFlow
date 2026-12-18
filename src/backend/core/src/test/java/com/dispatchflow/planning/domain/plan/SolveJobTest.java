@@ -158,6 +158,17 @@ class SolveJobTest {
     }
 
     @Test
+    void GivenARefusedSolutionsStatsWithNoReachedCount_WhenTheJobFails_ThenInvalidSolveStats() {
+        SolveJob job = aJob().running();
+        SolveFailure rejected = SolveFailure.rejected(List.of(Violation.onOrder(RuleCode.ORDER_ONCE, O1)));
+
+        assertRefused(
+                () -> job.fail(rejected, Optional.of(statsWithoutAReachedCount()), NOW.plusSeconds(60)),
+                new InvalidSolveStats());
+        assertThat(job.phase()).isInstanceOf(SolveJob.Phase.Running.class);
+    }
+
+    @Test
     void GivenStatsWithNoReachedCount_WhenADailyJobSucceeds_ThenInvalidSolveStats() {
         SolveJob job = aJob().running();
 

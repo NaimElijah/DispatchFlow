@@ -53,7 +53,9 @@ class PlanningConvertersTest {
                 Arguments.of(new RevisionNoConverter(), 0, "RevisionNo"),
                 Arguments.of(new RuleCodeConverter(), "BR05", "RuleCode"),
                 Arguments.of(new BufferConverter(), new BigDecimal("-0.1"), "Buffer"),
+                Arguments.of(new BufferConverter(), new BigDecimal("100.01"), "Buffer"),
                 Arguments.of(new TravelFactorConverter(), BigDecimal.ZERO, "TravelFactor"),
+                Arguments.of(new TravelFactorConverter(), new BigDecimal("5.01"), "TravelFactor"),
                 Arguments.of(new DepartureAllowanceConverter(), -1, "DepartureAllowance"),
                 Arguments.of(new RouteIndexConverter(), 0, "RouteIndex"),
                 Arguments.of(new RouteIndexConverter(), 31, "RouteIndex"));
