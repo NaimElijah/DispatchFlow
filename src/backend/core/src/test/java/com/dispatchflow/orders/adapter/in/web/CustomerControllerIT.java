@@ -60,6 +60,8 @@ class CustomerControllerIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_706c_6163L;
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
+    private static final OrderDefaults DEFAULTS = new OrderDefaults(
+            DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
 
     /** Be'er Sheva's central bus station, inside the committed boundary. */
     private static final GeoPoint BEER_SHEVA = GeoPoint.of(31.2433, 34.7965);
@@ -266,7 +268,45 @@ class CustomerControllerIT {
                         "longitude", CustomerBuilder.OUTSIDE.longitude()));
         assertThat(listed.get("flags"))
                 .asInstanceOf(InstanceOfAssertFactories.LIST)
-                .containsExactlyInAnyOrder("PARTIAL_MATCH", "OUTSIDE_SERVICE_AREA");
+                .containsExactly("PARTIAL_MATCH", "OUTSIDE_SERVICE_AREA");
+    }
+
+    @Test
+    void GivenACustomerAnImportCreated_WhenListingTheFlagged_ThenItCarriesTheImportFlagAndNoLocation() {
+        int n = 25;
+        Customer customer = CustomerBuilder.registeredFromImport(
+                CustomerId.of(new UUID(KEY_PREFIX, n)),
+                ContactName.of("Customer " + n),
+                phoneOf(n),
+                addressOf(n),
+                DEFAULTS,
+                CREATED);
+        transactions.inTransaction(() -> customers.add(customer));
+
+        Map<String, Object> listed = listedIn(listFlagged(), customer.id());
+
+        assertThat(listed).containsEntry("flags", List.of("CREATED_BY_IMPORT")).doesNotContainKey("location");
+    }
+
+    @Test
+    void
+            GivenACustomerGeocodedAmbiguouslyFarFromARoad_WhenListingTheFlagged_ThenItCarriesAmbiguousMatchAndFarFromRoad() {
+        int n = 26;
+        Customer customer = registered(n);
+        customer.recordGeocode(
+                new GeocodeResult.Found(
+                        NormalizedAddress.of(addressOf(n)),
+                        CustomerBuilder.INSIDE,
+                        MatchQuality.AMBIGUOUS,
+                        Customer.FAR_FROM_ROAD_METRES + 1),
+                CustomerBuilder.AREA);
+        transactions.inTransaction(() -> customers.add(customer));
+
+        Map<String, Object> listed = listedIn(listFlagged(), customer.id());
+
+        assertThat(listed.get("flags"))
+                .asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactly("AMBIGUOUS_MATCH", "FAR_FROM_ROAD");
     }
 
     @Test
@@ -375,13 +415,15 @@ class CustomerControllerIT {
         return Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
                 ContactName.of("Customer " + n),
-                PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n)),
+                phoneOf(n),
                 addressOf(n),
                 DriverNote.of("הכניסה מהחצר"),
-                new OrderDefaults(
-                        DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)),
-                        Optional.of(ServiceTime.ofSeconds(300))),
+                DEFAULTS,
                 CREATED);
+    }
+
+    private static PhoneNumber phoneOf(int n) {
+        return PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n));
     }
 
     /** The customer's stored location and flags, read inside a transaction of their own. */

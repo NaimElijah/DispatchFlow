@@ -62,14 +62,15 @@ class CustomerQueriesTest {
     }
 
     @Test
-    void GivenTwoFlaggedCustomers_WhenListing_ThenBothAreReturnedByName() {
-        FlaggedCustomer avi = aFlaggedCustomer("Avi", AddressFlag.NO_MATCH);
+    void GivenTwoFlaggedCustomersOutOfNameOrder_WhenListing_ThenBothComeInTheViewsOrder() {
         FlaggedCustomer dana = aFlaggedCustomer("Dana", AddressFlag.PARTIAL_MATCH);
+        FlaggedCustomer avi = aFlaggedCustomer("Avi", AddressFlag.NO_MATCH);
 
+        // The view orders the list; the use case neither sorts it again nor reverses it.
         List<FlaggedCustomer> listed =
-                queriesOver(List.of(avi, dana)).flagged(TestActors.dispatcher()).customers();
+                queriesOver(List.of(dana, avi)).flagged(TestActors.dispatcher()).customers();
 
-        assertThat(listed).containsExactly(avi, dana);
+        assertThat(listed).containsExactly(dana, avi);
     }
 
     @Test

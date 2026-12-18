@@ -12,6 +12,7 @@ import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
+import com.dispatchflow.orders.domain.CustomerBuilder;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.GeocodeResult;
@@ -124,9 +125,11 @@ class OrdersViewsPersistenceIT {
             return customer;
         });
 
-        assertThat(flaggedAmong(n))
-                .singleElement()
-                .satisfies(flagged -> assertThat(flagged.version()).isEqualTo(Version.of(1)));
+        assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
+            assertThat(flagged.version()).isEqualTo(Version.of(1));
+            assertThat(flagged.location()).isEqualTo(new Location.Geocoded(OUTSIDE, MatchQuality.PARTIAL));
+            assertThat(flagged.flags()).containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+        });
     }
 
     @Test
@@ -138,6 +141,49 @@ class OrdersViewsPersistenceIT {
         assertThat(flaggedAmong(5, 41))
                 .extracting(FlaggedCustomer::customer)
                 .containsExactly(customer(41), customer(5));
+    }
+
+    @Test
+    void GivenThreeFlaggedCustomersWhoseNamesSortApartFromTheirKeysAndAddresses_WhenListing_ThenTheyAreOrderedByName() {
+        // By key the order is 10, 11, 12, by address 10, 12, 11, and by a HashMap of their keys
+        // 12, 10, 11: only the names give 11, 12, 10.
+        added(notFound(registered(10, "Gal", "אחד העם 1, תל אביב")));
+        added(notFound(registered(11, "Avi", "גורדון 1, תל אביב")));
+        added(notFound(registered(12, "Dana", "בלפור 1, תל אביב")));
+
+        assertThat(flaggedAmong(10, 11, 12))
+                .extracting(FlaggedCustomer::customer)
+                .containsExactly(customer(11), customer(12), customer(10));
+    }
+
+    @Test
+    void GivenTwoFlaggedCustomersWithOneName_WhenListing_ThenTheLowerIdComesFirstEachWithBothItsFlags() {
+        added(geocodedOutsideAndPartly(registered(14, "Noa", "ויצמן 14, תל אביב")));
+        added(geocodedOutsideAndPartly(registered(13, "Noa", "ויצמן 13, תל אביב")));
+
+        assertThat(flaggedAmong(13, 14))
+                .satisfiesExactly(
+                        first -> {
+                            assertThat(first.customer()).isEqualTo(customer(13));
+                            assertThat(first.flags())
+                                    .containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+                        },
+                        second -> {
+                            assertThat(second.customer()).isEqualTo(customer(14));
+                            assertThat(second.flags())
+                                    .containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+                        });
+    }
+
+    @Test
+    void GivenACustomerAnImportCreated_WhenListing_ThenItComesBackWithNoLocationAndTheImportFlag() {
+        int n = 15;
+        added(CustomerBuilder.registeredFromImport(customer(n), name(n), phone(n), address(n), DEFAULTS, CREATED));
+
+        assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
+            assertThat(flagged.location()).isEqualTo(new Location.Missing());
+            assertThat(flagged.flags()).containsExactly(AddressFlag.CREATED_BY_IMPORT);
+        });
     }
 
     @Test
@@ -196,21 +242,43 @@ class OrdersViewsPersistenceIT {
     }
 
     private static Customer registered(int n) {
+        return registered(n, name(n).text(), address(n).text());
+    }
+
+    /** Customer {@code n} under a name and address of the test's choosing. */
+    private static Customer registered(int n, String name, String address) {
         return Customer.register(
-                customer(n), name(n), phone(n), address(n), DriverNote.of("הכניסה מהחצר " + n), DEFAULTS, CREATED);
+                customer(n),
+                ContactName.of(name),
+                phone(n),
+                Address.of(address),
+                DriverNote.of("הכניסה מהחצר " + n),
+                DEFAULTS,
+                CREATED);
     }
 
     /** Geocoded outside the service area with a partial match, so it carries two flags. */
     private static Customer geocodedOutsideAndPartly(int n) {
-        Customer customer = registered(n);
+        return geocodedOutsideAndPartly(registered(n));
+    }
+
+    private static Customer geocodedOutsideAndPartly(Customer customer) {
         customer.recordGeocode(
-                new GeocodeResult.Found(NormalizedAddress.of(address(n)), OUTSIDE, MatchQuality.PARTIAL, 12.5), AREA);
+                new GeocodeResult.Found(
+                        NormalizedAddress.of(customer.address().orElseThrow()), OUTSIDE, MatchQuality.PARTIAL, 12.5),
+                AREA);
         return customer;
     }
 
     private static Customer notFound(int n) {
-        Customer customer = registered(n);
-        customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address(n))), AREA);
+        return notFound(registered(n));
+    }
+
+    private static Customer notFound(Customer customer) {
+        customer.recordGeocode(
+                new GeocodeResult.NotFound(
+                        NormalizedAddress.of(customer.address().orElseThrow())),
+                AREA);
         return customer;
     }
 
@@ -233,9 +301,9 @@ class OrdersViewsPersistenceIT {
         return ContactName.of("Customer " + n);
     }
 
-    /** An Israeli mobile number of its own for each {@code n}, apart from other tests' numbers. */
+    /** An Israeli mobile number of its own for each {@code n}, in a band no other test uses. */
     private static PhoneNumber phone(int n) {
-        return PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n));
+        return PhoneNumber.ofStored("+97252%07d".formatted(6_000_000 + n));
     }
 
     private static Address address(int n) {
