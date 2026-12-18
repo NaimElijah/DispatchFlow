@@ -89,7 +89,12 @@ class SolveJobPersistenceIT {
     private static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
     // A rejected answer's stats count solutions, so both constants of Counted are stored.
     private static final SolveStats SOLUTIONS_REACHED = new SolveStats(
-            "ortools 9.15.6755", new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, 3), Duration.ofMillis(2_500));
+            "ortools 9.15.6755",
+            Optional.of(new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, 3)),
+            Duration.ofMillis(2_500));
+    // A failed answer's stats have no count to replay the search by (#156).
+    private static final SolveStats NOTHING_REACHED =
+            new SolveStats("ortools 9.15.6755", Optional.empty(), Duration.ofMillis(4_000));
 
     @Autowired
     private SolveJobRepository repository;
@@ -127,6 +132,7 @@ class SolveJobPersistenceIT {
         DAILY_RUNNING,
         DAILY_SUCCEEDED,
         DAILY_REJECTED,
+        DAILY_SOLVER_FAILED,
         DAILY_FAILED_IN_THE_QUEUE,
         REOPTIMIZATION_QUEUED,
         REOPTIMIZATION_RUNNING,
@@ -155,6 +161,9 @@ class SolveJobPersistenceIT {
                 case DAILY_SUCCEEDED -> running.succeed(everyKindOfSolution(), anObjective(), someStats(), ENDED);
                 case DAILY_REJECTED ->
                     running.fail(SolveFailure.rejected(violations()), Optional.of(SOLUTIONS_REACHED), ENDED);
+                case DAILY_SOLVER_FAILED ->
+                    running.fail(
+                            SolveFailure.of(SolveFailureReason.SOLVER_FAILED), Optional.of(NOTHING_REACHED), ENDED);
                 case REOPTIMIZATION_SUCCEEDED ->
                     running.succeed(
                             ProposalId.of(uuid(9_301)), everyKindOfReoptimization(everyKindOfSolution(), ENDED), ENDED);
@@ -828,6 +837,10 @@ class SolveJobPersistenceIT {
                         rows -> rows.update("solve_job", "seed = -1")),
                 Arguments.of("a seed past the largest int", 1225, Scenario.DAILY_QUEUED, (Damage)
                         rows -> rows.update("solve_job", "seed = 2147483648")),
+                Arguments.of("a succeeded daily job without its reached count", 1226, Scenario.DAILY_SUCCEEDED, (Damage)
+                        rows -> rows.update("solve_job", "reached_counted = NULL, reached_count = NULL")),
+                Arguments.of("a reached count without the stats", 1227, Scenario.DAILY_FAILED_IN_THE_QUEUE, (Damage)
+                        rows -> rows.update("solve_job", "reached_counted = 'SOLUTIONS', reached_count = 1")),
                 Arguments.of("a succeeded daily job without its objective", 1022, Scenario.DAILY_SUCCEEDED, (Damage)
                         rows -> rows.update("solve_job", NO_OBJECTIVE)),
                 Arguments.of("an objective on a job still running", 1023, Scenario.DAILY_RUNNING, (Damage)

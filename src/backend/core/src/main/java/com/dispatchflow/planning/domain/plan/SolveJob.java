@@ -2,6 +2,7 @@ package com.dispatchflow.planning.domain.plan;
 
 import com.dispatchflow.planning.domain.PlanningError;
 import com.dispatchflow.planning.domain.PlanningError.CapacityForAnotherLane;
+import com.dispatchflow.planning.domain.PlanningError.InvalidSolveStats;
 import com.dispatchflow.planning.domain.PlanningError.JobAlreadyEnded;
 import com.dispatchflow.planning.domain.PlanningError.JobNotBuildingMatrix;
 import com.dispatchflow.planning.domain.PlanningError.JobNotQueued;
@@ -34,6 +35,7 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -255,11 +257,56 @@ public class SolveJob extends AggregateRoot {
     private @Nullable ObjectiveTerms resultObjective;
 
     @Embedded
-    @AttributeOverride(name = "solverVersion", column = @Column(name = "solver_version"))
-    @AttributeOverride(name = "reached.counted", column = @Column(name = "reached_counted"))
-    @AttributeOverride(name = "reached.count", column = @Column(name = "reached_count"))
-    @AttributeOverride(name = "searchTime", column = @Column(name = "search_time"))
-    private @Nullable SolveStats stats;
+    private @Nullable StoredStats stats;
+
+    /**
+     * The columns a job's {@link SolveStats} are stored in. The stats' replay count is optional, which
+     * an embeddable record can't hold, so its two parts are nullable columns, set together or not at
+     * all (V18), and {@link #stats()} builds the record every caller sees. This class exists only for
+     * Hibernate.
+     */
+    @Embeddable
+    private static class StoredStats {
+
+        @Column(name = "solver_version")
+        private String solverVersion;
+
+        @Enumerated(EnumType.STRING)
+        @Column(name = "reached_counted")
+        private SolveStats.@Nullable Counted reachedCounted;
+
+        @Column(name = "reached_count")
+        private @Nullable Long reachedCount;
+
+        @Column(name = "search_time")
+        private Duration searchTime;
+
+        /** For Hibernate, which sets the fields from the stored row. */
+        protected StoredStats() {}
+
+        private StoredStats(SolveStats stats) {
+            this.solverVersion = stats.solverVersion();
+            this.reachedCounted =
+                    stats.reached().map(SolveStats.Reached::counted).orElse(null);
+            this.reachedCount = stats.reached().map(SolveStats.Reached::count).orElse(null);
+            this.searchTime = stats.searchTime();
+        }
+
+        /**
+         * The stats these columns store.
+         *
+         * @throws StoredStateInvalid when only one part of the replay count is stored
+         */
+        private SolveStats stats() {
+            if ((reachedCounted == null) != (reachedCount == null)) {
+                throw new StoredStateInvalid(SolveStats.class, "a replay count is stored whole or not at all");
+            }
+            Optional<SolveStats.Reached> reached = reachedCounted == null || reachedCount == null
+                    ? Optional.empty()
+                    : Optional.of(new SolveStats.Reached(reachedCounted, reachedCount));
+            return new SolveStats(solverVersion, reached, searchTime);
+        }
+    }
 
     /** For Hibernate, which sets the fields from the stored rows and then runs {@link #checkStored}. */
     protected SolveJob() {}
@@ -390,7 +437,8 @@ public class SolveJob extends AggregateRoot {
      * @param stats how the search ran
      * @param now when it ended
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, {@link ResultForAnotherLane} for a
-     *     re-optimization, {@link JobNotRunning} when its search is not running, or {@link
+     *     re-optimization, {@link JobNotRunning} when its search is not running, {@link
+     *     InvalidSolveStats} when the stats have no count to replay the search by (NFR-13), or {@link
      *     PlanningError.OrderAlreadyInPlan} (BR-07), {@link PlanningError.VehicleRoutedTwice} or {@link
      *     PlanningError.DriverRoutedTwice} (BR-39) for a solution no plan could hold
      */
@@ -398,6 +446,9 @@ public class SolveJob extends AggregateRoot {
         requireNotEnded();
         requireLane(Lane.DAILY);
         Phase.Running running = requireRunning();
+        if (stats.reached().isEmpty()) {
+            throw new RuleViolation(new InvalidSolveStats());
+        }
         Optional<PlanningError> broken = SolutionShape.brokenBy(solution.routes(), solution.dropped(), List.of());
         if (broken.isPresent()) {
             throw new RuleViolation(broken.get());
@@ -524,7 +575,8 @@ public class SolveJob extends AggregateRoot {
                 resultDropped.stream().map(StoredDroppedOrder::droppedOrder).toList(),
                 resultExcluded,
                 Objects.requireNonNull(resultObjective, "a succeeded daily job keeps its objective"),
-                Objects.requireNonNull(stats, "a succeeded daily job keeps its stats")));
+                Objects.requireNonNull(stats, "a succeeded daily job keeps its stats")
+                        .stats()));
     }
 
     /**
@@ -599,7 +651,7 @@ public class SolveJob extends AggregateRoot {
                                 failureViolations.stream()
                                         .map(StoredViolation::violation)
                                         .toList()),
-                        Optional.ofNullable(stats),
+                        Optional.ofNullable(stats).map(StoredStats::stats),
                         stored(endedAt));
         };
     }
@@ -639,7 +691,7 @@ public class SolveJob extends AggregateRoot {
                 endedAt = failed.endedAt();
                 failureReason = failed.failure().reason();
                 failed.failure().violations().stream().map(StoredViolation::new).forEach(failureViolations::add);
-                stats = failed.stats().orElse(null);
+                stats = failed.stats().map(StoredStats::new).orElse(null);
             }
         }
     }
@@ -653,7 +705,7 @@ public class SolveJob extends AggregateRoot {
         kept.dropped().stream().map(StoredDroppedOrder::new).forEach(resultDropped::add);
         resultExcluded.addAll(kept.excluded());
         resultObjective = kept.objective();
-        stats = kept.stats();
+        stats = new StoredStats(kept.stats());
     }
 
     private boolean keepsResult() {

@@ -692,14 +692,19 @@ erDiagram
   with the `REOPTIMIZATION` lane only. A failed job's violations are present exactly for a rejection
   or an unhonoured lock, which the job's load check enforces, because a `CHECK` cannot read the job's
   row.
+- **A job's seed** is 0 to 2,147,483,647, the range the optimization API takes
+  (`solve_job_seed_in_range`, V17).
 - **A job's objective and stats** (NFR-11, [ADR-187][ADR-187]). The seven `objective_*` columns are
-  all or none (`solve_job_objective_whole`), and so are the stats, `solver_version`,
-  `reached_counted`, `reached_count` and `search_time` (`solve_job_stats_whole`).
-  `solve_job_reached_counted_known` lists `ITERATIONS` and `SOLUTIONS`, and the count and the search
-  time are not negative; the terms may be any whole number, as a proposal's are. Which phase holds
-  them is checked here and by the job's load check: only a succeeded daily job has an objective
-  (`solve_job_objective_only_when_daily_succeeded`), it has stats
-  (`solve_job_succeeded_daily_has_stats`), and no job has stats before it ends
+  all or none (`solve_job_objective_whole`). The stats' `solver_version` and `search_time` go
+  together (`solve_job_stats_whole`), and their replay count, `reached_counted` and
+  `reached_count`, goes together (`solve_job_reached_whole`) and only with them
+  (`solve_job_reached_only_with_stats`): a failed answer's stats have no count, since its search
+  returned nothing (V18). `solve_job_reached_counted_known` lists `ITERATIONS` and `SOLUTIONS`, and
+  the count and the search time are not negative; the terms may be any whole number, as a
+  proposal's are. Which phase holds them is checked here and by the job's load check: only a
+  succeeded daily job has an objective (`solve_job_objective_only_when_daily_succeeded`), it has
+  stats (`solve_job_succeeded_daily_has_stats`) with their count, so its solution can be replayed
+  (`solve_job_succeeded_daily_has_reached`, NFR-13), and no job has stats before it ends
   (`solve_job_stats_only_once_ended`); a failed job has them when the optimizer answered. So a
   re-optimization's stats need no migration.
 - **One re-optimization per plan.** `solve_job_one_reoptimization_per_plan` is a partial unique
