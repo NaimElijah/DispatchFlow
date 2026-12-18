@@ -38,12 +38,20 @@ gets whatever the provider's server answers for a path it doesn't know, here Fas
 Decided on 18 December 2026.
 
 1. **An operation may reach `dev` with its consumer before its provider,** when all three hold:
-   - the provider's owner and the consumer's owner have both reviewed the operation;
+   - the provider's owner and the consumer's owner have both reviewed the operation, and the pull
+     request links that review, an issue comment or a pull request review;
    - the consumer fails safe while no provider serves it: it maps the missing operation to a
      failure it already handles, never to a crash or a wrong result, and a test shows it;
    - the pull request names the provider's ticket that is still to come.
-2. **Until a provider serves the operation, it may change in place,** with no `v2/` folder: nothing
-   serves it, and nothing deployed depends on it. The pull request that changes it updates every
+
+   Today only the optimization API, whose one consumer is the core, can meet the second
+   condition. The client API can't: `ApplicationRules` rule 22 fails the core's build for a generated
+   interface no controller serves, and the core answers an unknown `/api` path 401
+   `ACCESS_TOKEN_REFUSED`, which a web app reads as signed out, not as a safe failure. Its operations
+   stay under [ADR-159] decision 1.
+2. **Until a provider serves the operation, it may change in place,** with no `v2/` folder, though
+   [ADR-006], [ADR-094] and [ADR-159] decision 2 give every breaking change one: nothing serves it,
+   and nothing deployed depends on it. The pull request that changes it updates every
    consumer that calls it, as ADR-159 decision 1 already requires. Once a provider serves it,
    `contracts/CLAUDE.md`'s rule on breaking changes applies as before.
 3. **The provider's pull request then serves the operation as the contract says,** and brings the
@@ -55,7 +63,8 @@ Decided on 18 December 2026.
      together, and #177 with #189 serve it later;
    - `POST /v1/evaluate` (#194) and the core's adapter for it (#216) may follow the same rule.
 
-This amends ADR-159 decision 1. The rest of ADR-159 stands.
+This amends [ADR-159] decisions 1 and 2, and, for an operation no provider serves yet, the
+major-version rule of [ADR-006] and [ADR-094]. The rest of each stands.
 
 ## Consequences
 
@@ -93,6 +102,10 @@ This amends ADR-159 decision 1. The rest of ADR-159 stands.
 
 ## Revisit when
 
+- **The provider's ticket the pull request names closes, or misses its milestone, without serving
+  the operation.** The operation would stay unserved for good, and its consumer's safe failure would
+  read, on screen, as an outage.
+
 - **The first deployed environment.** An operation must not reach a deployed `main` unserved, so
   the promotion checks that every operation has its provider.
 - **A consumer outside this repository calls a contract.** This is ADR-159's own trigger: such a
@@ -100,6 +113,7 @@ This amends ADR-159 decision 1. The rest of ADR-159 stands.
 - **`oasdiff` runs on every pull request** ([ADR-094]). Check whether it can tell an unserved
   operation from a served one.
 
+[ADR-006]: ADR-006-versioned-openapi-contracts.md
 [ADR-051]: ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md
 [ADR-094]: ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md
 [ADR-159]: ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md

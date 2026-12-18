@@ -20,11 +20,11 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 - A request that breaks the contract is refused by validation generated from it, on both servers.
   Never hand-write a second check. A rule the contract cannot state, such as the limit on a day's
   orders (BR-101), stays with the domain ([ADR-073]).
-- A breaking change gets a new major version in its own folder (`v2/`), next to `v1/`. Breaking
-  changes include removing or renaming an operation or field, changing a type, making a request
-  field required or a response field optional, changing the status a code answers with, and a new
-  enum value or `oneOf` kind in a response, except `Problem.code`. Adding an optional field or an
-  operation isn't.
+- A breaking change gets a new major version in its own folder (`v2/`), next to `v1/`, but for an
+  operation no provider serves yet ([ADR-195]). Breaking changes include removing or renaming an
+  operation or field, changing a type, making a request field required or a response field
+  optional, changing the status a code answers with, and a new enum value or `oneOf` kind in a
+  response, except `Problem.code`. Adding an optional field or an operation isn't.
 - `oasdiff` checks each pull request against its base branch for breaking changes, from January: a
   pull request into `dev` against `dev`, and `dev` into `main` against `main`, which holds what is
   released ([NFR-134]; [ADR-043], [ADR-094]). Until then, the reviewer catches them.
