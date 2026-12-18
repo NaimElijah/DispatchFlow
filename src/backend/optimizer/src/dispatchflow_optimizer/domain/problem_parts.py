@@ -39,17 +39,22 @@ held to the same magnitude in seconds (ADR-100)."""
 class Pin:
     """An order fixed to one vehicle or one driver before a solve (FR-91).
 
+    A pin whose target the request left out, such as a driver off that day, names neither: no
+    vehicle in the problem can honour it, so the order is dropped (FR-228, ADR-121 P18).
+
     Attributes:
         vehicle: The pinned vehicle's index, or None for a driver pin.
         driver: The pinned driver's index, or None for a vehicle pin.
+        target_sent: False for a pin whose target the request left out.
 
     Raises:
-        InvalidProblemError: Unless exactly one of the two is a non-negative index, if one is no
-            number, or if a whole number lies outside int64.
+        InvalidProblemError: Unless exactly one of the two is a non-negative index, or neither for
+            a target not sent; if one is no number, or if a whole number lies outside int64.
     """
 
     vehicle: int | None = None
     driver: int | None = None
+    target_sent: bool = True
 
     def __post_init__(self) -> None:
         """Refuses a pin to neither, to both, to a negative index, or past int64."""
@@ -64,6 +69,13 @@ class Pin:
             if isinstance(target, numbers.Integral) and not in_int64(int(target)):
                 raise InvalidProblemError(f"a pin's {name} is outside the int64 range")
         targets = [target for target in (self.vehicle, self.driver) if target is not None]
+        if not self.target_sent:
+            if targets:
+                raise InvalidProblemError(
+                    "a pin whose target was not sent names no vehicle or driver: "
+                    f"vehicle={self.vehicle}, driver={self.driver}"
+                )
+            return
         if len(targets) != 1 or targets[0] < 0:
             raise InvalidProblemError(
                 "a pin names exactly one vehicle or driver, as a non-negative index: "
@@ -86,6 +98,10 @@ class Orders:
         leave_at_door: True for a leave-at-door order, whose window is a preference (BR-119).
         pinned_vehicle: The vehicle the order is pinned to, or -1 (FR-91).
         pinned_driver: The driver the order is pinned to, or -1 (FR-91).
+        pin_target_not_sent: True for an order pinned to a vehicle or driver the request left out
+            (FR-228); its pinned vehicle and driver are -1.
+        outside_service_area: True for an order the core flagged outside the service area
+            (FR-320, ADR-139 decision 6).
         exclusion: Why each order is kept out of the search, or None for a routable order.
 
     Raises:
@@ -102,6 +118,8 @@ class Orders:
     leave_at_door: npt.NDArray[np.bool_]
     pinned_vehicle: npt.NDArray[np.int64]
     pinned_driver: npt.NDArray[np.int64]
+    pin_target_not_sent: npt.NDArray[np.bool_]
+    outside_service_area: npt.NDArray[np.bool_]
     exclusion: tuple[OrderExclusion | None, ...]
 
     def __post_init__(self) -> None:
@@ -110,7 +128,8 @@ class Orders:
             set_column(self, "orders", name, np.int64)
         for name in ("weight_kg", "volume_l", "service_s", "window_start", "window_end"):
             set_column(self, "orders", name, np.float64)
-        set_column(self, "orders", "leave_at_door", np.bool_)
+        for name in ("leave_at_door", "pin_target_not_sent", "outside_service_area"):
+            set_column(self, "orders", name, np.bool_)
         object.__setattr__(self, "exclusion", tuple(self.exclusion))
         require_lengths(
             "orders",
@@ -124,6 +143,8 @@ class Orders:
             leave_at_door=self.leave_at_door,
             pinned_vehicle=self.pinned_vehicle,
             pinned_driver=self.pinned_driver,
+            pin_target_not_sent=self.pin_target_not_sent,
+            outside_service_area=self.outside_service_area,
             exclusion=self.exclusion,
         )
         for name in ("weight_kg", "volume_l", "service_s"):
@@ -164,6 +185,11 @@ class Orders:
             (self.pinned_vehicle != NO_INDEX) & (self.pinned_driver != NO_INDEX),
             lambda i: f"orders[{i}] is pinned to a vehicle and a driver; a pin names one",
         )
+        refuse_first(
+            self.pin_target_not_sent
+            & ((self.pinned_vehicle != NO_INDEX) | (self.pinned_driver != NO_INDEX)),
+            lambda i: f"orders[{i}] is pinned to a target not sent and to a vehicle or driver",
+        )
         for order, exclusion in enumerate(self.exclusion):
             if (self.location[order] == NO_INDEX) != (exclusion is OrderExclusion.MISSING_LOCATION):
                 raise InvalidProblemError(
@@ -171,6 +197,20 @@ class Orders:
                     f"{self.location[order]}: an order lacks a location exactly when excluded "
                     "for it"
                 )
+            self._require_flag_matches(order, exclusion)
+
+    def _require_flag_matches(self, order: int, exclusion: OrderExclusion | None) -> None:
+        # The flags rank after a missing location, and an unreachable one ranks before a pin, so
+        # only these combinations contradict; whether the roads reach the order, `Problem` judges.
+        outside = bool(self.outside_service_area[order])
+        unsent = bool(self.pin_target_not_sent[order])
+        if (exclusion is None and (outside or unsent)) or (
+            exclusion is OrderExclusion.PIN_TARGET_NOT_SENT and (outside or not unsent)
+        ):
+            raise InvalidProblemError(
+                f"orders.exclusion[{order}] is {exclusion}, but orders.outside_service_area"
+                f"[{order}] is {outside} and orders.pin_target_not_sent[{order}] is {unsent}"
+            )
 
     def __len__(self) -> int:
         """The number of orders on the date."""
@@ -182,6 +222,8 @@ class Orders:
 
     def pin(self, order: int) -> Pin | None:
         """The order's pin, or None when it has none."""
+        if self.pin_target_not_sent[order]:
+            return Pin(target_sent=False)
         vehicle = int(self.pinned_vehicle[order])
         driver = int(self.pinned_driver[order])
         if vehicle != NO_INDEX:
