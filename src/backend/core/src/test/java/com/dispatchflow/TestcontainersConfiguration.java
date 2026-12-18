@@ -10,7 +10,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -22,19 +21,11 @@ import org.testcontainers.utility.MountableFile;
  * TestDispatchFlowApplication} turn Flyway on in the core's JVM, on a pool of its own connected as
  * {@code dispatchflow_owner}: one of the two exceptions ADR-145 makes to the migrate step, for the
  * tests and {@code just core-run} alone (ADR-146 decision 4). It also brings the tests' travel times,
- * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197), and points the
- * optimizer client at {@code just optimizer-run} (#198).
+ * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197).
  */
 @TestConfiguration(proxyBeanMethods = false)
 @Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class})
 public class TestcontainersConfiguration {
-
-    /**
-     * Where {@code just optimizer-run} listens. The main configuration gives no address, so a
-     * deployment must, and a test resource named {@code application.properties} would hide the main
-     * one, so the tests and {@code just core-run} get theirs here (#198).
-     */
-    private static final String LOCAL_OPTIMIZER = "http://localhost:8000";
 
     /** compose.dev.yaml's tag; {@code just infra-check} fails when the two differ (ADR-152). */
     private static final DockerImageName POSTGRES_IMAGE = DockerImageName.parse("postgres:18.7");
@@ -130,16 +121,5 @@ public class TestcontainersConfiguration {
     @DatabaseOwner
     JdbcClient ownerJdbcClient(@DatabaseOwner DataSource ownerDataSource) {
         return JdbcClient.create(ownerDataSource);
-    }
-
-    /**
-     * Points the core's optimizer client at {@link #LOCAL_OPTIMIZER}, as {@code
-     * dispatchflow.optimizer.base-url} (#198).
-     *
-     * @return the registrar
-     */
-    @Bean
-    DynamicPropertyRegistrar optimizerBaseUrl() {
-        return properties -> properties.add("dispatchflow.optimizer.base-url", () -> LOCAL_OPTIMIZER);
     }
 }
