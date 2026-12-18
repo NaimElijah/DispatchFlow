@@ -456,8 +456,17 @@ public sealed interface PlanningError extends DomainError {
     /** A travel-time factor of zero or less (FR-321). */
     record NonPositiveTravelFactor() implements PlanningError {}
 
+    /**
+     * A travel-time factor above 5, BR-138's limit: beyond anything calibration should find, and a
+     * typo such as 13 for 1.3 (FR-321).
+     */
+    record TravelFactorTooHigh() implements PlanningError {}
+
     /** A travel-time buffer below zero (FR-227). */
     record NegativeBuffer() implements PlanningError {}
+
+    /** A travel-time buffer above 100%, BR-138's limit (FR-227). */
+    record BufferTooHigh() implements PlanningError {}
 
     /** A fixed vehicle cost, when on, of zero or less (FR-21). */
     record NonPositiveFixedVehicleCost() implements PlanningError {}
