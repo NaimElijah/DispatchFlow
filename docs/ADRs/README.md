@@ -68,7 +68,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
 | [ADR-157](ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md) | An `If-Match` is exactly one strong tag the core sent, and the proxy leaves the API's tags alone | Accepted |
-| [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted |
+| [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted; amended by ADR-195 |
+| [ADR-195](ADR-195-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) | An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe | Accepted |
 | [ADR-160](ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md) | The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix | Accepted; amended by ADR-162 and ADR-166 |
 | [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
 | [ADR-162](ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) | The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED | Accepted; extended by ADR-178, ADR-179 and ADR-187 |
@@ -681,5 +682,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > and only a merge commit brings every author's own commits there, each on the date it carries. The
 > promotion runs `gh pr merge <N> --merge --admin` and never falls back to a squash. The root
 > `CLAUDE.md` may hold 12,500 characters, up from ADR-124's 12,000, to fit the rule.
+>
+> ADR-195, on 2026-12-18, amends ADR-159 decision 1: an operation may reach `dev` with its consumer
+> before its provider, when both owners reviewed it, the consumer fails safe while no provider
+> serves it, and the pull request names the provider's ticket still to come. Until a provider serves
+> it, the operation may change in place, and the pull request that changes it updates its
+> consumers. `POST /v1/solve` is the first use (#156, #198; #177 and #189 serve it later), and
+> `POST /v1/evaluate` (#194, #216) may follow.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

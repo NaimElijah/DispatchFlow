@@ -15,6 +15,8 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 - Contract first. Change the contract before the code. The contract change, the provider and
   every consumer that calls an operation it adds or changes go in the same pull request; a
   consumer that calls none changes nothing, but its generated code must still build ([ADR-159]).
+  A reviewed operation may reach `dev` with its consumer first, if the consumer fails safe while no
+  provider serves it; until one does, it changes in place, with its consumers ([ADR-195]).
 - A request that breaks the contract is refused by validation generated from it, on both servers.
   Never hand-write a second check. A rule the contract cannot state, such as the limit on a day's
   orders (BR-101), stays with the domain ([ADR-073]).
@@ -56,5 +58,6 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 [ADR-159]: ../docs/ADRs/ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md
 [ADR-160]: ../docs/ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md
 [ADR-161]: ../docs/ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md
+[ADR-195]: ../docs/ADRs/ADR-195-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md
 [NFR-134]: ../docs/requirements/requirements.md#nfr-134
 [TS-1]: ../docs/architecture/tech_stack.md#1-what-decides-close-calls
