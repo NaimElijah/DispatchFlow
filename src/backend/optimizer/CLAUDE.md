@@ -99,8 +99,8 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   NFR-175), but for the OR-Tools time-limit test, which asserts only what `reached` replays
   ([ADR-184]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
   search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
-- OR-Tools refuses iteration budgets, may never pass its first solution on tight windows, and fails
-  at once on a day it can't serve whole: test it at small limits on easy days, else at 1 solution.
+- OR-Tools refuses iteration budgets and drops what doesn't fit. Test it at `SolutionLimit(10)` to
+  serve every order, or at 1 to test what the first solution chooses (ADR-194).
 - The violation catalogue (`tests/domain/test_violation_catalogue.py`) holds one case per way each
   rule breaks, asserting the exact set of `RuleId`s reported (NFR-169), re-optimization rules
   included (`LiveDay`, in `tests/domain/builders.py`). A new `RuleId` needs a case, or the coverage

@@ -52,7 +52,7 @@ validator's numbers.
 One solver implements the port: `OrToolsSolver`, in `adapters/outbound/solvers/ortools/`, on
 OR-Tools 9.15 ([ADR-005](../ADRs/ADR-005-or-tools-first-research-solver-for-re-optimization.md)).
 It routes a daily problem's routable orders within each usable vehicle's weight and volume capacity
-(BR-05) and within time, and models no pin yet:
+(BR-05) and within time, and drops what doesn't fit:
 
 - its arc cost is the search's upper bound on travel, in whole seconds rounded up, and a pair with
   no road costs more than the longest date, so the time dimension forbids it;
@@ -68,19 +68,22 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
 - its two capacity dimensions are in grams and millilitres, with demands rounded up and capacities
   down, each within `LOAD_SLACK` of a whole unit, so a load within a gram or a millilitre per order of a
   capacity may be refused;
-- it serves every routable order or raises `SearchFailedError`. Its first heuristic is path
-  cheapest arc, which missed no day that a planted plan serves, where cheapest insertion missed some
-  (#373's review). OR-Tools' CP-SAT fallback is off, so a day whose loads or windows the first
-  heuristic can't fit fails at once, even when a route exists, until drops arrive (#176). So does a
-  day with an order whose window holds no whole second of the date, and a day with routable orders
-  but no vehicle whose empty route fits its time bounds. A day with no usable vehicle drops every
-  order without building a model, since OR-Tools aborts the process on one, and so does a day with
-  no workable vehicle and no routable order;
+- each routable order is optional at the drop penalty the problem holds for it, rounded up, and
+  each vehicle used costs the fixed cost (FR-21), on the arc costs' scale of seconds. A pinned
+  order may ride only a vehicle that honours its pin, or be dropped (FR-91). The solution lists as
+  dropped every order on no route, and `explain_drop` gives each its reason (#176). An order whose
+  window holds no whole second of the date stays out of the model and is dropped. A day with no
+  usable vehicle, or none whose empty route fits its time bounds, drops every order without
+  building a model, since OR-Tools aborts the process on a model with no vehicle;
+- its first heuristic is path cheapest arc. With every order droppable, its first solution may
+  leave out an order that fits (140 of 2,000 planted days), and ten solutions served them all.
+  OR-Tools' CP-SAT fallback is off;
 - it refuses a re-optimization's problem, and a warm start, with "To Be Implemented."
   ([ADR-132](../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md));
 - its search is guided local search on one thread, which reads no seed, and it refuses an
-  iteration budget. A solution limit on a hard day may never be reached; on a day of tight windows
-  the first solution is often the only feasible one.
+  iteration budget. With drops it never runs out of moves, so it also stops after 10,000 failures
+  without a new solution, under either budget, and returns its best solution so far
+  ([ADR-194](../ADRs/ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md), proposed).
 
 An import-linter contract keeps OR-Tools in that adapter. `alns` and `nearest_neighbour` are
 declared, empty ([ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)).
