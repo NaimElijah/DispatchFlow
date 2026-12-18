@@ -1,6 +1,4 @@
-import base64
 import math
-from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -18,15 +16,10 @@ from dispatchflow_optimizer.domain.errors import InvalidProblemError
 from dispatchflow_optimizer.domain.factory import DepotSpec, DriverSpec, OrderSpec, VehicleSpec
 from dispatchflow_optimizer.domain.problem import Pin
 from dispatchflow_optimizer.domain.travel_time import TravelBucket, TravelTimeModel
+from tests.adapters.inbound.http.solve_bodies import NO_ROAD, matrix
 
-NO_ROAD = -1
 DURATIONS = [[0, 600], [700, 0]]
 DISTANCES = [[0, 5_000], [6_000, 0]]
-
-
-def matrix(rows: Sequence[Sequence[int]]) -> str:
-    """The contract's encoding: little-endian int32, row by row, in base64 (ADR-052)."""
-    return base64.b64encode(np.array(rows, dtype="<i4").tobytes()).decode("ascii")
 
 
 def order(**overrides: object) -> dict[str, object]:
