@@ -12,7 +12,7 @@
 
 ## What and why
 
-DispatchFlow is built for one delivery company. Planning routes by hand, in spreadsheets or in the
+DispatchFlow is built for one delivery company currently. Planning routes by hand, in spreadsheets or in the
 dispatcher's head costs extra kilometres and missed delivery windows, with no way to adapt when a
 vehicle breaks down at 10:00. DispatchFlow assigns the day's
 orders to vehicles and orders each route so that deliveries land in their time windows and no
