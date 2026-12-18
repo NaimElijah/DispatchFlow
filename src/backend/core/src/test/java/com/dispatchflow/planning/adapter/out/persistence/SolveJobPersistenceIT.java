@@ -824,6 +824,10 @@ class SolveJobPersistenceIT {
                         rows -> rows.update("solve_job", "reached_count = -1")),
                 Arguments.of("a negative search time", 1223, Scenario.DAILY_REJECTED, (Damage)
                         rows -> rows.update("solve_job", "search_time = -1")),
+                Arguments.of("a negative seed", 1224, Scenario.DAILY_QUEUED, (Damage)
+                        rows -> rows.update("solve_job", "seed = -1")),
+                Arguments.of("a seed past the largest int", 1225, Scenario.DAILY_QUEUED, (Damage)
+                        rows -> rows.update("solve_job", "seed = 2147483648")),
                 Arguments.of("a succeeded daily job without its objective", 1022, Scenario.DAILY_SUCCEEDED, (Damage)
                         rows -> rows.update("solve_job", NO_OBJECTIVE)),
                 Arguments.of("an objective on a job still running", 1023, Scenario.DAILY_RUNNING, (Damage)

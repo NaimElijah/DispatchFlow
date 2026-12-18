@@ -31,7 +31,7 @@ class PlanningConvertersTest {
                 Arguments.of(new SolverNameConverter(), SolverName.OR_TOOLS, "ortools"),
                 // The limit's nanoseconds, as every duration is stored.
                 Arguments.of(new SolveLimitConverter(), SolveLimit.REOPTIMIZATION, 20_000_000_000L),
-                Arguments.of(new SeedConverter(), Seed.of(-7), -7L),
+                Arguments.of(new SeedConverter(), Seed.of(7), 7L),
                 Arguments.of(new RevisionNoConverter(), RevisionNo.of(3), 3),
                 Arguments.of(new RuleCodeConverter(), RuleCode.LOCKS, "FR-147"),
                 Arguments.of(new BufferConverter(), Buffer.percent(new BigDecimal("12.5")), new BigDecimal("12.5")),
@@ -48,6 +48,8 @@ class PlanningConvertersTest {
                 Arguments.of(new SolveLimitConverter(), Duration.ofSeconds(61).toNanos(), "SolveLimit"),
                 Arguments.of(
                         new SolveLimitConverter(), Duration.ofMillis(20_500).toNanos(), "SolveLimit"),
+                Arguments.of(new SeedConverter(), -1L, "Seed"),
+                Arguments.of(new SeedConverter(), 2_147_483_648L, "Seed"),
                 Arguments.of(new RevisionNoConverter(), 0, "RevisionNo"),
                 Arguments.of(new RuleCodeConverter(), "BR05", "RuleCode"),
                 Arguments.of(new BufferConverter(), new BigDecimal("-0.1"), "Buffer"),

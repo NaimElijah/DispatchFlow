@@ -429,6 +429,13 @@ public sealed interface PlanningError extends DomainError {
      */
     record SolveLimitOutOfRange(long seconds) implements PlanningError {}
 
+    /**
+     * A seed outside 0 to 2,147,483,647, the range the optimization API takes: OR-Tools' seed is an
+     * {@code int32}, and numpy refuses a negative one (NFR-13, ADR-112). Seeds are drawn, never
+     * typed, so meeting it is a defect.
+     */
+    record SeedOutOfRange() implements PlanningError {}
+
     /** A stop's times out of order, or on different dates (ADR-101). */
     record InvalidStopTimes() implements PlanningError {}
 
