@@ -31,9 +31,6 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 HOUR = 3_600.0
 BREAK_RESERVE = 45 * 60.0
 FIRST_SOLUTION = SolutionLimit(1)
-LATE_SLACK = 1_800.0
-"""The least a planted window or shift runs past its planted time, so the first heuristic, which
-inserts one order at a time, finds a plan (ADR-184). With none, windows a second wide defeat it."""
 
 
 def solve(problem: Problem) -> SearchResult:
@@ -464,8 +461,9 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
     """
     travel = draw(travel_models())
     day = DayBuilder(travel=travel)
+    # From 0, so a window may close at the very second of its planted arrival.
     early = st.floats(min_value=0, max_value=3_000, allow_nan=False)
-    late = st.floats(min_value=LATE_SLACK, max_value=LATE_SLACK + 3_000, allow_nan=False)
+    late = st.floats(min_value=0, max_value=3_000, allow_nan=False)
     for _ in range(draw(st.integers(min_value=1, max_value=3))):
         start = draw(st.floats(min_value=0, max_value=30_000, allow_nan=False))
         clock = float(math.ceil(start))

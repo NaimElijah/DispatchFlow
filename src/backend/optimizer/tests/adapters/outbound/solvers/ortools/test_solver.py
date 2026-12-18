@@ -12,11 +12,7 @@ import pytest
 from hypothesis import given, seed
 from hypothesis import strategies as st
 
-from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import (
-    GRAMS_PER_KILOGRAM,
-    MILLILITRES_PER_LITRE,
-    OrToolsSolver,
-)
+from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
 from dispatchflow_optimizer.application.ports import (
     Budget,
     IterationLimit,
@@ -35,6 +31,9 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 
 BUDGET = SolutionLimit(100)
 SEED = 7
+# The tests state their own units, so a wrong conversion in the adapter can't pass with its own.
+GRAMS_PER_KILOGRAM = 1_000
+MILLILITRES_PER_LITRE = 1_000
 
 
 def solve(problem: Problem) -> SearchResult:
@@ -151,6 +150,8 @@ def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -
         TimeLimit(-1),
         TimeLimit(1e300),
         TimeLimit(1e306),
+        # Within the range check, but its milliseconds round to 2**63: only in_int64 refuses it.
+        TimeLimit((2**63 - 1) / 1_000),
         SolutionLimit(0),
         SolutionLimit(-1),
         SolutionLimit(2**63),
@@ -216,6 +217,21 @@ def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_wit
     day.vehicle(weight=0.299_999, volume=10)
     day.order(100, weight=0.1)
     day.order(200, weight=0.2)
+    problem = day.build()
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(problem)
+
+    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+
+
+def test_given_a_load_a_thousandth_of_a_millilitre_over_when_solved_then_no_solution() -> None:
+    # The volume twin of the milligram test: 0.299999 l is 299.999 ml, so adding the
+    # validator's tolerance before flooring would make it 300 ml and pack 0.1 + 0.2 l.
+    day = DayBuilder()
+    day.vehicle(weight=10, volume=0.299_999)
+    day.order(100, volume=0.1)
+    day.order(200, volume=0.2)
     problem = day.build()
 
     with pytest.raises(SearchFailedError) as failure:

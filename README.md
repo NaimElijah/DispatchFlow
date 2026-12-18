@@ -31,8 +31,9 @@ enterprise-scale fleets.
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
 > not built, beyond the audit log, Planning's `openPlan` and `requestSolve` and Customers & Orders'
-> `placeCustomerLocation`, which the core serves and no screen calls yet, so the other persistence adapters have no caller yet and no
-> planning capability can be used from the apps.
+> `placeCustomerLocation`, which the core serves and no screen calls yet, and the optimizer's `Solve`
+> use case and its solver registry, which no route calls yet. So the other persistence adapters have
+> no caller yet and no planning capability can be used from the apps.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 

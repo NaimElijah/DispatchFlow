@@ -28,6 +28,7 @@ from dispatchflow_optimizer.application.ports import (
 from dispatchflow_optimizer.domain.feasibility import earliest_departure, shift_return_limit
 from dispatchflow_optimizer.domain.indices import in_int64
 from dispatchflow_optimizer.domain.problem import Problem
+from dispatchflow_optimizer.domain.rules import LIMIT_TOLERANCE
 from dispatchflow_optimizer.domain.solution import Route, Solution
 
 NAME: Final = "ortools"
@@ -55,14 +56,18 @@ drops arrive (#176), a miss fails the whole day.
 GRAMS_PER_KILOGRAM: Final = 1_000
 MILLILITRES_PER_LITRE: Final = 1_000
 
-LOAD_SLACK: Final = 1e-6
+DEMANDS_PER_TOLERANCE: Final = 1_000
+"""How many demands rounded down by `LOAD_SLACK` it takes to pass `LIMIT_TOLERANCE`."""
+
+LOAD_SLACK: Final = LIMIT_TOLERANCE * GRAMS_PER_KILOGRAM / DEMANDS_PER_TOLERANCE
 """How far a load may sit off a whole gram or millilitre and still round to it, in grams or
 millilitres.
 
 It absorbs only the binary representation error of a decimal value. A demand of 0.1 + 0.2 kg is
 300.00000000000006 g and rounds up to 300, not 301; a capacity of 1.001 kg is 1000.9999999999999 g
 and rounds down to 1,001, not 1,000. It is a thousandth of `LIMIT_TOLERANCE`, which is in kilograms
-and litres, so even a thousand demands rounded down never add up to a load the validator refuses. A
+and litres, so even a thousand demands rounded down never add up to a load the validator refuses;
+grams per kilogram and millilitres per litre are both 1,000, so one slack serves both. A
 capacity gets no more than this: the validator's tolerance added before flooring could lift it to
 the next whole gram, and the search would then pack a load the validator refuses as BR-05.
 """
