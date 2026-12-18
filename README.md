@@ -31,7 +31,8 @@ enterprise-scale fleets.
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
 > not built, beyond the audit log, Planning's `openPlan` and `requestSolve` and Customers & Orders'
-> `placeCustomerLocation`, which the core serves and no screen calls yet, so the other persistence adapters have no caller yet and no
+> `placeCustomerLocation`, which the core serves, and the list of flagged addresses, which the core
+> serves and the web app shows, so the other persistence adapters have no caller yet and no
 > planning capability can be used from the apps.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
@@ -215,11 +216,12 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core calls no other component yet, and no screen calls the core. Today the optimizer answers
-its liveness probe, and holds an OR-Tools solver for daily capacity and time and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first three operations, `openPlan`,
-`requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
-calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
+The core calls no other component yet, and one screen calls the core: the list of flagged
+addresses. Today the optimizer answers
+its liveness probe, and holds an OR-Tools solver for daily capacity and time and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first four operations, `openPlan`,
+`requestSolve`, `placeCustomerLocation` and `listFlaggedCustomers`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), and the list of flagged addresses, which reads through a client of the core generated from
+the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the audit log, Planning's two
 use cases and placing a customer's location are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL. Only the audit log,

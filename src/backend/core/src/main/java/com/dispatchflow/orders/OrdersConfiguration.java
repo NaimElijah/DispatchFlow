@@ -21,8 +21,9 @@ import org.springframework.context.annotation.Import;
  * takes it (ADR-187 decision 9): its body still throws, and #211 builds it without touching this
  * list. {@code ServiceAreaCheckService} was wired early for the same reason, and #209 built it.
  *
- * <p>{@code CustomerQueries} is wired once {@code flagged} is built (#219), because the customer
- * controller serves it; its other reads still throw, and the pull requests that build them leave
+ * <p>{@code CustomerQueries} is wired once {@code flagged}, the first of its bodies an adapter
+ * calls, is built (#219), because the customer controller serves it (ADR-194). Its other reads
+ * still throw, no adapter calls them until the ticket that builds them, and those tickets leave
  * this list as it is.
  */
 @Configuration(proxyBeanMethods = false)

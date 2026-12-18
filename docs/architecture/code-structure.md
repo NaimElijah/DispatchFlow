@@ -82,9 +82,9 @@ build dependency that exists today.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
-  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
-  `core` serves, and `contracts/optimization-api/v1` declares
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares four operations,
+  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation` and
+  `listFlaggedCustomers`, which `core` serves, and `contracts/optimization-api/v1` declares
   one: `GET /health/liveness`. `core` has no client for the optimization API yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
@@ -406,13 +406,16 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
 `SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, and `PreviewOrderImport`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `CustomerQueries`'s `flagged`, `ServiceAreaCheckService`, and `PreviewOrderImport`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
 a built use case needs whole, which join it before their bodies are built: Fleet's
 `FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
-Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9);
+Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
+and the query services wired once the first body an adapter calls is built, whose other bodies
+still throw: Customers & Orders' `CustomerQueries`, of which only `flagged` is built (ADR-194, which
+#399 writes);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
@@ -468,7 +471,9 @@ sit below `web`, so every module's controllers and `sse` adapter reach them with
 Each of the eight modules has an
 `adapter/out/persistence/` package ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). A module's package holds:
 
-- the `Jpa…` classes, which implement the module's repository and record ports;
+- the `Jpa…` classes, which implement the module's repository and record ports, and
+  `Jpa<Module>Views`, the module's query-port adapter, which reads through the root's Spring Data
+  interface into package-private `…Row` records (`JpaOrdersViews`, `FlaggedCustomerRow`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
@@ -620,7 +625,8 @@ src/frontend/web/
     routes/              the shell: the root route, shellRoute and its layout, /, the not-found
                          route and page, the error page
     features/<context>/  each area's pages and its routes.ts; access/ holds the Settings page,
-                         planning/ the /plans and /plans/$date routes and their dates
+                         planning/ the /plans and /plans/$date routes and their dates, orders/
+                         the flagged-addresses list and its query
     components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
@@ -681,7 +687,7 @@ with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares three operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares four operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built

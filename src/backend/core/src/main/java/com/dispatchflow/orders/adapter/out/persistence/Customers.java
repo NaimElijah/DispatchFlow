@@ -10,7 +10,10 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/** The Spring Data interface behind {@link JpaCustomerRepository}. */
+/**
+ * The Spring Data interface behind {@link JpaCustomerRepository}, through which {@link
+ * JpaOrdersViews} also reads its views' rows.
+ */
 interface Customers extends Repository<Customer, UUID> {
 
     /**

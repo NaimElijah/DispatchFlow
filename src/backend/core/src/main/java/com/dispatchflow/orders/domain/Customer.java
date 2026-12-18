@@ -536,6 +536,7 @@ public class Customer extends AggregateRoot implements PersonalData {
      * Where the customer is.
      *
      * @return its location
+     * @throws StoredStateInvalid when the stored columns fit no location
      */
     public Location location() {
         return Location.ofStored(locationKind.name(), locationPoint, matchQuality);

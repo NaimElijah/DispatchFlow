@@ -20,7 +20,7 @@ export const flaggedCustomersQueryKey = ['customers', 'flagged'] as const
 
 /**
  * Reads the active customers whose address is flagged, by name (FR-63). Names, addresses and points
- * are personal data, so they stay in TanStack Query's memory only (NFR-269) and are never logged.
+ * are personal data, so they stay in TanStack Query's memory only (NFR-230) and are never logged.
  *
  * @throws Error, as the query's error, when a success comes with no body
  */
