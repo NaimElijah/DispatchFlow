@@ -84,8 +84,9 @@ build dependency that exists today.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
 - Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
   Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
-  `core` serves, and `contracts/optimization-api/v1` declares
-  one: `GET /health/liveness`. `core` has no client for the optimization API yet.
+  `core` serves, and `contracts/optimization-api/v1` declares two: `GET /health/liveness` and
+  `POST /v1/solve`. `optimizer` serves only the first, and `core` calls the second through the
+  client it generates at every build (#198, ADR-197).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -101,8 +102,9 @@ src/backend/core/
   pom.xml, mvnw, mvnw.cmd, .mvn/   Maven and its wrapper
   CLAUDE.md                        the rules for this folder
   Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so the build
-                                   sees contracts/client-api/v1 (ADR-160); the ignore file binds
-                                   this image only
+                                   sees contracts/client-api/v1 (ADR-160) and
+                                   contracts/optimization-api/v1; the ignore file binds this
+                                   image only
   .env.example                     the database connection keys, app's, with no values
   src/main/java/com/dispatchflow/
     DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` or
@@ -132,8 +134,9 @@ src/backend/core/
                                    kernel
       adapter/out/clock/           SystemClock, the adapter of Clock
       adapter/out/uuid/            UuidV7Generator, the adapter of IdGenerator (uuid-creator)
-      adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
-                                   which Planning's and Reporting's optimizer adapters wrap
+      adapter/out/optimizer/       the client generated from optimization-api at every build
+                                   into target/, and OptimizerJson, the mapper it sends with;
+                                   Planning's optimizer adapter wraps it, and Reporting's will
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
                                    TraceIds, which makes a fresh trace ID, ValueFreeException,
                                    which stands in for an exception on a log line, every type
@@ -248,7 +251,9 @@ src/backend/core/
                                    event publication table (data-model.md, ADR-166); V14 adds
                                    orders.import_rejected_row (ADR-172); V15 adds a solve job's
                                    objective and stats (ADR-187); V16 inserts the one
-                                   access.company_profile row (ADR-190)
+                                   access.company_profile row (ADR-190); V17 keeps a job's seed
+                                   within 0 to 2,147,483,647; V18 lets a job's stats come with
+                                   or without a replay count
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -426,16 +431,17 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 47 of them are still
-empty, 45 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 46 of them are still
+empty, 45 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
-generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
+generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
+`auth`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
-`out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+`out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
-the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve path's
-stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
-`out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
+`OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
+address and grace (#198), and the solve path's stand-ins, `out/osrm`'s `TravelTimesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
@@ -705,13 +711,15 @@ Unit and integration tests stay inside their component, where each tool looks fo
 calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
 for load tests.
 
-The rule is that each side of a contract is tested against it ([NFR-162]). No test does that
-yet.
+The rule is that each side of a contract is tested against it ([NFR-162]). Only the core's side
+of the optimization API is so far: `OptimizationApiExamplesTest` reads and writes the contract's
+`POST /v1/solve` examples through the generated client.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
 `just gen` generates the code built from the contracts, which is never committed: the core's
-interfaces and models, which every core build writes too, and the apps' client types, which
+interfaces and models and its optimizer client, which every core build writes too, and the apps'
+client types, which
 `just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
 
 ## Dependency rules

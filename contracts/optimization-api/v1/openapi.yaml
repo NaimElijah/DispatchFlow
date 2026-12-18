@@ -9,6 +9,9 @@ info:
 servers:
   - url: /
     description: Relative to wherever the optimizer is deployed.
+tags:
+  - name: Solve
+    description: Solving a date's routes.
 paths:
   /health/liveness:
     get:
@@ -23,7 +26,230 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Probe'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+
+  /v1/solve:
+    post:
+      operationId: solve
+      tags: [Solve]
+      summary: Solve one date's routes
+      description: >
+        Solves one date with the named solver, within the budget, and judges the result with the
+        validator. Times are seconds since the date's local midnight in Asia/Jerusalem (ADR-088).
+        Every index refers to a position in the request's lists.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyRequest'
+            examples:
+              oneOrder:
+                summary: One depot, one vehicle, one order, two locations
+                value:
+                  solver: ortools
+                  seed: 42
+                  budget: { kind: TIME_LIMIT, seconds: 45 }
+                  inputs:
+                    matrix:
+                      locationCount: 2
+                      durations: AAAAAKQBAACaAQAAAAAAAA==
+                      distances: AAAAAKwNAABIDQAAAAAAAA==
+                    depots:
+                      - { locationIndex: 0, hours: { opens: 25200, closes: 72000 } }
+                    drivers:
+                      - { shiftStart: 28800, shiftEnd: 57600 }
+                    vehicles:
+                      - startDepotIndex: 0
+                        endDepotIndex: 0
+                        weightCapacityKilograms: 800
+                        volumeCapacityLitres: 6000
+                        driverIndex: 0
+                    orders:
+                      - locationIndex: 1
+                        weightKilograms: 12.5
+                        volumeLitres: 40
+                        serviceSeconds: 300
+                        windowStart: 36000
+                        windowEnd: 43200
+                        priority: 3
+                        leaveAtDoor: false
+                        outsideServiceArea: false
+                    orderIndexesRemovedByDispatcher: []
+                    travel:
+                      offPeakFactor: 1.0
+                      bufferFraction: 0.1
+                      buckets:
+                        - { start: 25200, end: 32400, factor: 1.4 }
+                    dayLengthSeconds: 86400
+                    fixedVehicleCostSeconds: 0
+                    doorWindowRate: 1.0
+                    breaksReserved: false
+                    departureAllowanceSeconds: 600
+      responses:
+        '200':
+          description: The search ran. Its outcome is solved, rejected or failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SolveOutcome'
+              examples:
+                solved:
+                  summary: The order is served. Illustrative times, not computed from the request example.
+                  value:
+                    kind: SOLVED
+                    routes:
+                      - vehicleIndex: 0
+                        driverIndex: 0
+                        stops:
+                          - orderIndex: 0
+                            arrival: 36420
+                            start: 36420
+                            departure: 36720
+                            legIn: { seconds: 420, metres: 3500 }
+                        leavesAt: 36000
+                        returnsAt: 37130
+                        legToEnd: { seconds: 410, metres: 3400 }
+                    drops: []
+                    excludedVehicles: []
+                    cost:
+                      travel: 830
+                      drops: 0
+                      doorWindow: 0
+                      fixedVehicles: 0
+                      lateness: 0
+                      orphanedStops: 0
+                      movedStops: 0
+                      total: 830
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+                      reached: { kind: SOLUTION_LIMIT, solutions: 37 }
+                solvedWithADrop:
+                  summary: The order is dropped, and the van's route has no stops. Illustrative values.
+                  value:
+                    kind: SOLVED
+                    routes:
+                      - vehicleIndex: 0
+                        driverIndex: 0
+                        stops: []
+                        leavesAt: null
+                        returnsAt: null
+                        legToEnd: null
+                    drops:
+                      - orderIndex: 0
+                        reason: { kind: TIME_WINDOW, windowEnd: 43200, earliestArrival: 43500 }
+                    excludedVehicles: []
+                    cost:
+                      travel: 0
+                      drops: 3000
+                      doorWindow: 0
+                      fixedVehicles: 0
+                      lateness: 0
+                      orphanedStops: 0
+                      movedStops: 0
+                      total: 3000
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+                      reached: { kind: SOLUTION_LIMIT, solutions: 37 }
+                rejected:
+                  summary: The solver overloaded the van. Illustrative values.
+                  value:
+                    kind: REJECTED
+                    violations:
+                      - { rule: BR-05, vehicleIndex: 0, kilograms: 12.5 }
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+                      reached: { kind: SOLUTION_LIMIT, solutions: 37 }
+                failed:
+                  summary: The search found nothing within its budget.
+                  value:
+                    kind: FAILED
+                    failureReason: NO_SOLUTION_WITHIN_BUDGET
+                    message: ortools found no solution within its budget.
+                    stats:
+                      solver: ortools
+                      version: '9.15'
+                      seed: 42
+                      budget: { kind: TIME_LIMIT, seconds: 45 }
+                      searchSeconds: 45.0
+        '400':
+          description: >
+            INVALID_REQUEST: the body breaks this contract. `errors` names each failing field by
+            its location and a code, never its value. The core turns it into
+            OptimizerRefusedRequest (ADR-121, P16).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/InvalidRequestProblem'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+                params: {}
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - { code: TOO_SMALL, pointer: /budget/seconds, params: { minimum: 1 } }
+        '422':
+          description: >
+            The body is well formed but refused: UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or
+            INVALID_PROBLEM. The core turns it into OptimizerRefusedRequest (ADR-121, P16).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unprocessable Content
+                status: 422
+                code: UNKNOWN_SOLVER
+                params: { solver: gurobi }
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '503':
+          description: >
+            LANE_NOT_READY: the lane is still running a job, restarting its worker, or starting.
+            The core's timeout starts when it sends and the optimizer's at its search start (BR-75),
+            so after an overrun the core may send the next job early. The core reads it as the
+            optimizer being unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '504':
+          description: >
+            SOLVE_TIMEOUT: under a time limit, the search passed its limit by 30 seconds and was
+            stopped (ADR-051). A solution or iteration budget, which only tests send, has no such
+            backstop. The core reads it as an overrun.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+
 components:
+  responses:
+    UnexpectedProblem:
+      description: UNEXPECTED_ERROR on a 500, or any other problem.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
   schemas:
     Probe:
       type: object
@@ -34,3 +260,735 @@ components:
           type: string
           enum:
             - UP
+
+    # ---------------------------------------------------------------- the request
+
+    DaySeconds:
+      description: >
+        A time of day: whole seconds since the date's local midnight in Asia/Jerusalem (ADR-088).
+        The date is 23, 24 or 25 hours long, so a time is not limited to 86,400.
+      type: integer
+      format: int64
+      minimum: 0
+
+    DailyRequest:
+      description: A daily solve, and the solver, budget and seed to solve it with.
+      type: object
+      additionalProperties: false
+      required: [solver, seed, budget, inputs]
+      properties:
+        solver:
+          type: string
+          description: The solver's name. There is no default (ADR-004).
+        seed:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: >
+            The seed, so the solve can be replayed (ADR-005). 0 to 2,147,483,647: numpy refuses a
+            negative seed, and OR-Tools' random_seed is int32.
+        budget:
+          $ref: '#/components/schemas/Budget'
+        inputs:
+          $ref: '#/components/schemas/DailyInputs'
+
+    Budget:
+      description: What ends the search (ADR-044). The core sends a time limit; tests do not.
+      oneOf:
+        - $ref: '#/components/schemas/TimeLimit'
+        - $ref: '#/components/schemas/IterationLimit'
+        - $ref: '#/components/schemas/SolutionLimit'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TIME_LIMIT: '#/components/schemas/TimeLimit'
+          ITERATION_LIMIT: '#/components/schemas/IterationLimit'
+          SOLUTION_LIMIT: '#/components/schemas/SolutionLimit'
+    TimeLimit:
+      type: object
+      additionalProperties: false
+      required: [kind, seconds]
+      properties:
+        kind: { type: string, const: TIME_LIMIT }
+        seconds:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 60
+          description: The search's limit; at most 60 seconds (NFR-06).
+    IterationLimit:
+      type: object
+      additionalProperties: false
+      required: [kind, iterations]
+      properties:
+        kind: { type: string, const: ITERATION_LIMIT }
+        iterations: { type: integer, minimum: 1 }
+    SolutionLimit:
+      type: object
+      additionalProperties: false
+      required: [kind, solutions]
+      properties:
+        kind: { type: string, const: SOLUTION_LIMIT }
+        solutions: { type: integer, minimum: 1 }
+
+    DailyInputs:
+      description: Everything about the date that the solve needs.
+      type: object
+      additionalProperties: false
+      required:
+        - matrix
+        - orders
+        - depots
+        - vehicles
+        - drivers
+        - orderIndexesRemovedByDispatcher
+        - travel
+        - dayLengthSeconds
+        - fixedVehicleCostSeconds
+        - doorWindowRate
+        - breaksReserved
+        - departureAllowanceSeconds
+      properties:
+        matrix:
+          $ref: '#/components/schemas/TravelMatrix'
+        orders:
+          type: array
+          items: { $ref: '#/components/schemas/OrderSpec' }
+        depots:
+          type: array
+          items: { $ref: '#/components/schemas/DepotSpec' }
+        vehicles:
+          type: array
+          items: { $ref: '#/components/schemas/VehicleSpec' }
+        drivers:
+          type: array
+          items: { $ref: '#/components/schemas/DriverSpec' }
+        orderIndexesRemovedByDispatcher:
+          type: array
+          description: >
+            Indexes of the orders a dispatcher took off the routes (FR-146). The solve may serve
+            them again (BR-95, BR-60); one it leaves unserved is dropped as REMOVED_BY_DISPATCHER.
+          uniqueItems: true
+          items: { type: integer, minimum: 0 }
+        travel:
+          $ref: '#/components/schemas/TravelTimeModel'
+        dayLengthSeconds:
+          type: integer
+          format: int64
+          enum: [82800, 86400, 90000]
+          description: The date's length in seconds, 23, 24 or 25 hours (ADR-088).
+        fixedVehicleCostSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds charged per vehicle used; 0 when disabled (FR-21).
+        doorWindowRate:
+          type: number
+          minimum: 0
+          description: Seconds of objective per second a door stop is served outside its window (BR-120).
+        breaksReserved:
+          type: boolean
+          description: Whether routes reserve time for breaks (FR-81, BR-105).
+        departureAllowanceSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Seconds from a driver's shift start to the earliest departure from the depot, for
+            loading (FR-67). The core converts its minutes and never folds the allowance into the
+            shift (ADR-121, decision 2).
+
+    TravelMatrix:
+      description: >
+        Base travel times and distances between every pair of distinct locations (ADR-052): base64
+        of little-endian int32, row-major, locationCount by locationCount, diagonal included. Row
+        i, column j is the trip from i to j. Each string decodes to exactly 4 x locationCount²
+        bytes. The diagonal is 0, and -1 means no road: it appears only for that, and at the same
+        pairs in both strings. Anything else is refused with 422 INVALID_PROBLEM. A count of 0
+        means no depot and no order has coordinates, and every order is dropped as
+        MISSING_LOCATION.
+      type: object
+      additionalProperties: false
+      required: [locationCount, durations, distances]
+      properties:
+        locationCount: { type: integer, minimum: 0 }
+        durations: { type: string, contentEncoding: base64, description: Seconds. }
+        distances: { type: string, contentEncoding: base64, description: Metres. }
+
+    TravelTimeModel:
+      description: The time-of-day factors and the buffer (ADR-048). Only the optimizer applies them.
+      type: object
+      additionalProperties: false
+      required: [buckets, offPeakFactor, bufferFraction]
+      properties:
+        buckets:
+          type: array
+          items: { $ref: '#/components/schemas/TravelBucket' }
+        offPeakFactor: { type: number, exclusiveMinimum: 0 }
+        bufferFraction:
+          type: number
+          minimum: 0
+          description: >
+            The safety margin as a fraction of the factored travel time, so 0.1 is 10% (FR-227).
+            The core holds a percent and converts it.
+    TravelBucket:
+      description: >
+        A time-of-day factor. A bucket includes its start and excludes its end (FR-408); a leg takes
+        the factor of the bucket it departs in (FR-400).
+      type: object
+      additionalProperties: false
+      required: [start, end, factor]
+      properties:
+        start: { $ref: '#/components/schemas/DaySeconds' }
+        end: { $ref: '#/components/schemas/DaySeconds' }
+        factor: { type: number, exclusiveMinimum: 0 }
+
+    OrderSpec:
+      description: One order of the date.
+      type: object
+      additionalProperties: false
+      required:
+        - locationIndex
+        - weightKilograms
+        - volumeLitres
+        - serviceSeconds
+        - windowStart
+        - windowEnd
+        - priority
+        - leaveAtDoor
+        - outsideServiceArea
+      properties:
+        locationIndex:
+          type: [integer, 'null']
+          minimum: 0
+          description: Its row in the matrix; null when its customer has no coordinates.
+        weightKilograms: { type: number, exclusiveMinimum: 0 }
+        volumeLitres: { type: number, exclusiveMinimum: 0 }
+        serviceSeconds: { type: integer, format: int64, minimum: 1 }
+        windowStart: { $ref: '#/components/schemas/DaySeconds' }
+        windowEnd: { $ref: '#/components/schemas/DaySeconds' }
+        priority: { type: integer, minimum: 1, maximum: 5, description: 1 is the highest. }
+        leaveAtDoor: { type: boolean, description: Whether it may be left at the door (FR-364). }
+        outsideServiceArea:
+          type: boolean
+          description: >
+            Whether its location lies outside the company's service area (ADR-139). Required, so
+            a sender that forgets it is refused rather than read as inside.
+        pin:
+          $ref: '#/components/schemas/Pin'
+
+    Pin:
+      description: >
+        The order is fixed to one vehicle or one driver (FR-91). TARGET_NOT_SENT pins it to a
+        vehicle or driver the request leaves out, such as a driver who is off that day (ADR-121,
+        P18); the order is then dropped as PIN_NOT_HONOURED (FR-228). The list is closed for v1
+        (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/PinToVehicle'
+        - $ref: '#/components/schemas/PinToDriver'
+        - $ref: '#/components/schemas/PinTargetNotSent'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TO_VEHICLE: '#/components/schemas/PinToVehicle'
+          TO_DRIVER: '#/components/schemas/PinToDriver'
+          TARGET_NOT_SENT: '#/components/schemas/PinTargetNotSent'
+    PinToVehicle:
+      type: object
+      additionalProperties: false
+      required: [kind, vehicleIndex]
+      properties:
+        kind: { type: string, const: TO_VEHICLE }
+        vehicleIndex: { type: integer, minimum: 0, description: Index in vehicles. }
+    PinToDriver:
+      type: object
+      additionalProperties: false
+      required: [kind, driverIndex]
+      properties:
+        kind: { type: string, const: TO_DRIVER }
+        driverIndex: { type: integer, minimum: 0, description: Index in drivers. }
+    PinTargetNotSent:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, const: TARGET_NOT_SENT }
+
+    DepotSpec:
+      type: object
+      additionalProperties: false
+      required: [locationIndex]
+      properties:
+        locationIndex:
+          type: [integer, 'null']
+          minimum: 0
+          description: Its row in the matrix; null when it has no coordinates (FR-197).
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+
+    DepotHours:
+      description: When the depot opens and closes. A depot sent without hours has none.
+      type: object
+      additionalProperties: false
+      required: [opens, closes]
+      properties:
+        opens: { $ref: '#/components/schemas/DaySeconds' }
+        closes: { $ref: '#/components/schemas/DaySeconds' }
+
+    VehicleSpec:
+      type: object
+      additionalProperties: false
+      required: [startDepotIndex, endDepotIndex, weightCapacityKilograms, volumeCapacityLitres, driverIndex]
+      properties:
+        startDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
+        endDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
+        weightCapacityKilograms: { type: number, exclusiveMinimum: 0 }
+        volumeCapacityLitres: { type: number, exclusiveMinimum: 0, description: Every vehicle has one (BR-50). }
+        driverIndex: { type: integer, minimum: 0, description: "Index in drivers, from the roster." }
+
+    DriverSpec:
+      type: object
+      additionalProperties: false
+      required: [shiftStart, shiftEnd]
+      properties:
+        shiftStart: { $ref: '#/components/schemas/DaySeconds' }
+        shiftEnd: { $ref: '#/components/schemas/DaySeconds' }
+
+    # ---------------------------------------------------------------- the answer
+
+    SolveOutcome:
+      description: The search's outcome. `kind` names it; the list is closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/Solved'
+        - $ref: '#/components/schemas/Rejected'
+        - $ref: '#/components/schemas/Failed'
+      discriminator:
+        propertyName: kind
+        mapping:
+          SOLVED: '#/components/schemas/Solved'
+          REJECTED: '#/components/schemas/Rejected'
+          FAILED: '#/components/schemas/Failed'
+
+    Solved:
+      description: Routes the validator accepted (BR-15).
+      type: object
+      required: [kind, routes, drops, excludedVehicles, cost, stats]
+      properties:
+        kind: { type: string, const: SOLVED }
+        routes:
+          type: array
+          items: { $ref: '#/components/schemas/Route' }
+        drops:
+          type: array
+          description: Every order no route serves, each once.
+          items: { $ref: '#/components/schemas/Drop' }
+        excludedVehicles:
+          type: array
+          items: { $ref: '#/components/schemas/ExcludedVehicle' }
+        cost:
+          $ref: '#/components/schemas/Cost'
+        stats:
+          $ref: '#/components/schemas/SolveStats'
+
+    Rejected:
+      description: The solver's routes broke rules; nothing may be shown (BR-57).
+      type: object
+      required: [kind, violations, stats]
+      properties:
+        kind: { type: string, const: REJECTED }
+        violations:
+          type: array
+          items: { $ref: '#/components/schemas/Violation' }
+        stats:
+          $ref: '#/components/schemas/SolveStats'
+
+    Failed:
+      description: The search returned no solution.
+      type: object
+      required: [kind, failureReason, message, stats]
+      properties:
+        kind: { type: string, const: FAILED }
+        failureReason:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+          description: >
+            Why the search returned nothing. Today SOLVER_FAILED or NO_SOLUTION_WITHIN_BUDGET; the
+            list is open, so a client handles a value it does not know (ADR-155).
+        message: { type: string, description: "Names the solver, never the problem's contents." }
+        stats:
+          $ref: '#/components/schemas/SolveStats'
+
+    Route:
+      description: >
+        One vehicle's route, timed by the validator (ADR-113). A route with no stops is sent too,
+        with leavesAt, returnsAt and legToEnd null: it is not driven (ADR-112, point 6).
+      type: object
+      required: [vehicleIndex, driverIndex, stops, leavesAt, returnsAt, legToEnd]
+      properties:
+        vehicleIndex: { type: integer, description: Index in the request's vehicles. }
+        driverIndex: { type: integer, description: Index in the request's drivers. }
+        stops:
+          type: array
+          description: The stops in the order they are served.
+          items: { $ref: '#/components/schemas/Stop' }
+        leavesAt:
+          description: When the route leaves its start depot; null for a route with no stops.
+          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
+        returnsAt:
+          description: When the route reaches its end depot; null for a route with no stops.
+          anyOf: [{ $ref: '#/components/schemas/DaySeconds' }, { type: 'null' }]
+        legToEnd:
+          description: The leg from the last stop to the end depot; null for a route with no stops.
+          anyOf: [{ $ref: '#/components/schemas/Leg' }, { type: 'null' }]
+
+    Stop:
+      description: One order served on a route, with the validator's times for it.
+      type: object
+      required: [orderIndex, arrival, start, departure, legIn]
+      properties:
+        orderIndex: { type: integer, description: Index in the request's orders. }
+        arrival:
+          description: When the vehicle reaches the stop.
+          $ref: '#/components/schemas/DaySeconds'
+        start:
+          description: When service starts; later than arrival when the vehicle waits for the window.
+          $ref: '#/components/schemas/DaySeconds'
+        departure:
+          description: When the vehicle leaves the stop.
+          $ref: '#/components/schemas/DaySeconds'
+        legIn:
+          description: The leg into the stop, from the depot or the stop before it.
+          $ref: '#/components/schemas/Leg'
+
+    Leg:
+      description: One drive between two places on a route.
+      type: object
+      required: [seconds, metres]
+      properties:
+        seconds:
+          type: integer
+          format: int64
+          description: Buffered travel seconds (ADR-048).
+        metres: { type: integer, format: int64 }
+
+    Drop:
+      description: An order no route serves, with its reason and the fact behind it (FR-144, FR-223).
+      type: object
+      required: [orderIndex, reason]
+      properties:
+        orderIndex: { type: integer, description: Index in the request's orders. }
+        reason:
+          $ref: '#/components/schemas/DropReason'
+
+    DropReason:
+      description: >
+        Why the order is dropped, named as in the client API. `kind` names it; the list is closed
+        for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/DropMissingLocation'
+        - $ref: '#/components/schemas/DropNoVehicleAvailable'
+        - $ref: '#/components/schemas/DropUnreachableLocation'
+        - $ref: '#/components/schemas/DropRemovedByDispatcher'
+        - $ref: '#/components/schemas/DropPinNotHonoured'
+        - $ref: '#/components/schemas/DropCapacity'
+        - $ref: '#/components/schemas/DropTimeWindow'
+        - $ref: '#/components/schemas/DropShift'
+        - $ref: '#/components/schemas/DropDepotHours'
+        - $ref: '#/components/schemas/DropVehicleLimit'
+        - $ref: '#/components/schemas/DropDisplaced'
+      discriminator:
+        propertyName: kind
+        mapping:
+          MISSING_LOCATION: '#/components/schemas/DropMissingLocation'
+          NO_VEHICLE_AVAILABLE: '#/components/schemas/DropNoVehicleAvailable'
+          UNREACHABLE_LOCATION: '#/components/schemas/DropUnreachableLocation'
+          REMOVED_BY_DISPATCHER: '#/components/schemas/DropRemovedByDispatcher'
+          PIN_NOT_HONOURED: '#/components/schemas/DropPinNotHonoured'
+          CAPACITY: '#/components/schemas/DropCapacity'
+          TIME_WINDOW: '#/components/schemas/DropTimeWindow'
+          SHIFT: '#/components/schemas/DropShift'
+          DEPOT_HOURS: '#/components/schemas/DropDepotHours'
+          VEHICLE_LIMIT: '#/components/schemas/DropVehicleLimit'
+          DISPLACED: '#/components/schemas/DropDisplaced'
+    DropMissingLocation:
+      description: The order's customer has no coordinates (BR-14).
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: MISSING_LOCATION }
+    DropNoVehicleAvailable:
+      description: "No vehicle can drive a route on the date; its fact is the excluded vehicles (FR-197, FR-223)."
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: NO_VEHICLE_AVAILABLE }
+    DropUnreachableLocation:
+      description: No usable vehicle can reach the order by road and return to its end depot (FR-66).
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: UNREACHABLE_LOCATION }
+    DropRemovedByDispatcher:
+      description: A dispatcher took the order's stop off its route (FR-146).
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: REMOVED_BY_DISPATCHER }
+    DropPinNotHonoured:
+      description: The order's pin cannot be honoured (FR-228).
+      type: object
+      required: [kind, pin, targetOut]
+      properties:
+        kind: { type: string, const: PIN_NOT_HONOURED }
+        pin:
+          $ref: '#/components/schemas/DroppedPin'
+        targetOut:
+          type: boolean
+          description: >
+            True when the pinned vehicle or driver drives no route in the solve, false when it
+            cannot serve the order even alone.
+    DroppedPin:
+      description: >
+        The pin an order was dropped under, as the request sent it. TARGET_NOT_SENT means the
+        target was not in the request; the core fills it in from its own pins. The list is closed
+        for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/DroppedPinToVehicle'
+        - $ref: '#/components/schemas/DroppedPinToDriver'
+        - $ref: '#/components/schemas/DroppedPinTargetNotSent'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TO_VEHICLE: '#/components/schemas/DroppedPinToVehicle'
+          TO_DRIVER: '#/components/schemas/DroppedPinToDriver'
+          TARGET_NOT_SENT: '#/components/schemas/DroppedPinTargetNotSent'
+    DroppedPinToVehicle:
+      type: object
+      required: [kind, vehicleIndex]
+      properties:
+        kind: { type: string, const: TO_VEHICLE }
+        vehicleIndex: { type: integer, description: Index in the request's vehicles. }
+    DroppedPinToDriver:
+      type: object
+      required: [kind, driverIndex]
+      properties:
+        kind: { type: string, const: TO_DRIVER }
+        driverIndex: { type: integer, description: Index in the request's drivers. }
+    DroppedPinTargetNotSent:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: TARGET_NOT_SENT }
+    DropCapacity:
+      description: "No vehicle that can reach the order can carry it, even alone (FR-223)."
+      type: object
+      required: [kind, weightKilograms, volumeLitres, largestWeightCapacityKilograms, largestVolumeCapacityLitres]
+      properties:
+        kind: { type: string, const: CAPACITY }
+        weightKilograms: { type: number }
+        volumeLitres: { type: number }
+        largestWeightCapacityKilograms: { type: number }
+        largestVolumeCapacityLitres: { type: number }
+    DropTimeWindow:
+      description: "The earliest arrival any vehicle that can carry the order can make is after its window; never for a leave-at-door order (BR-121)."
+      type: object
+      required: [kind, windowEnd, earliestArrival]
+      properties:
+        kind: { type: string, const: TIME_WINDOW }
+        windowEnd: { $ref: '#/components/schemas/DaySeconds' }
+        earliestArrival: { $ref: '#/components/schemas/DaySeconds' }
+    DropShift:
+      description: Depot to order to depot fits no vehicle's rostered driver's shift (BR-06, BR-105, BR-119).
+      type: object
+      required: [kind, latestReturn, earliestReturn]
+      properties:
+        kind: { type: string, const: SHIFT }
+        latestReturn: { $ref: '#/components/schemas/DaySeconds' }
+        earliestReturn: { $ref: '#/components/schemas/DaySeconds' }
+    DropDepotHours:
+      description: Depot to order to depot does not fit before the end depot closes (FR-195, BR-46).
+      type: object
+      required: [kind, depotCloses, earliestReturn]
+      properties:
+        kind: { type: string, const: DEPOT_HOURS }
+        depotCloses: { $ref: '#/components/schemas/DaySeconds' }
+        earliestReturn: { $ref: '#/components/schemas/DaySeconds' }
+    DropVehicleLimit:
+      description: A vehicle limit prevents serving the order (FR-133, FR-201). The optimizer does not produce it yet.
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: VEHICLE_LIMIT }
+    DropDisplaced:
+      description: "The order would fit alone, and other orders took its place (Q-51: no single cause)."
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: DISPLACED }
+
+    ExcludedVehicle:
+      description: A vehicle that can drive no route in this solve (FR-197).
+      type: object
+      required: [vehicleIndex, cause]
+      properties:
+        vehicleIndex: { type: integer, description: Index in the request's vehicles. }
+        cause:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+          description: >
+            Why it is out. The list is open, so a client handles a value it does not know
+            (ADR-155). Today DEPOT_WITHOUT_LOCATION, NO_ROAD_BETWEEN_DEPOTS, VEHICLE_UNAVAILABLE,
+            NO_DRIVER, SHIFT_RAN_OUT, ROUTE_FINISHED or WITHDRAWN; a daily solve gives the first
+            two.
+
+    Violation:
+      description: >
+        One broken rule, what it concerns and by how much (BR-16, BR-57). A route-level rule names
+        its vehicle, or its driver for BR-39.
+      type: object
+      required: [rule]
+      properties:
+        rule:
+          type: string
+          pattern: '^[A-Z]{2,3}-[0-9]{1,4}$'
+          description: "The requirement's row ID, such as BR-05."
+        orderIndex: { type: integer, description: "The order concerned, if one is." }
+        vehicleIndex: { type: integer, description: "The vehicle concerned, if one is." }
+        driverIndex: { type: integer, description: "The driver concerned, if one is." }
+        seconds:
+          type: integer
+          format: int64
+          description: By how many seconds a time limit is passed, for a time rule.
+        kilograms: { type: number, description: By how many kilograms the weight capacity is passed (BR-05). }
+        litres: { type: number, description: By how many litres the volume capacity is passed (BR-05). }
+
+    Cost:
+      description: >
+        The objective's terms, each in seconds and 0 or more, and their total, which is their sum
+        (ADR-113). lateness, orphanedStops and movedStops are 0 in a daily solve.
+      type: object
+      required: [travel, drops, doorWindow, fixedVehicles, lateness, orphanedStops, movedStops, total]
+      properties:
+        travel: { type: number, description: "Travel of every leg, per bucket and without the buffer (FR-402)." }
+        drops: { type: number, description: "The drop penalty of every unserved order (BR-54, BR-126)." }
+        doorWindow: { type: number, description: The door-window rate times the seconds door stops spend outside their windows (BR-120). }
+        fixedVehicles: { type: number, description: The fixed vehicle cost times the vehicles used (FR-21). }
+        lateness: { type: number, description: "Seconds hard-window stops are served late, times the lateness rate (BR-107, BR-115)." }
+        orphanedStops: { type: number, description: "The moved-stop cost times the stops whose vehicle is out (BR-106, BR-115)." }
+        movedStops: { type: number, description: "The moved-stop cost times the stops dropped from the vehicle they stay on (BR-115, FR-256)." }
+        total: { type: number }
+
+    SolveStats:
+      description: How the solve ran, so it can be replayed (ADR-121, P17).
+      type: object
+      required: [solver, version, seed, budget, searchSeconds]
+      properties:
+        solver: { type: string }
+        version: { type: string }
+        seed: { type: integer, format: int32, minimum: 0, maximum: 2147483647 }
+        budget: { $ref: '#/components/schemas/BudgetUsed' }
+        searchSeconds: { type: number }
+        reached:
+          description: >
+            The iteration or solution count that replays the search. Present on solved and rejected
+            answers, absent on a failed answer.
+          oneOf:
+            - $ref: '#/components/schemas/IterationLimitUsed'
+            - $ref: '#/components/schemas/SolutionLimitUsed'
+          discriminator:
+            propertyName: kind
+            mapping:
+              ITERATION_LIMIT: '#/components/schemas/IterationLimitUsed'
+              SOLUTION_LIMIT: '#/components/schemas/SolutionLimitUsed'
+
+    BudgetUsed:
+      description: The budget the search ran with, as the request sent it. The list is closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/TimeLimitUsed'
+        - $ref: '#/components/schemas/IterationLimitUsed'
+        - $ref: '#/components/schemas/SolutionLimitUsed'
+      discriminator:
+        propertyName: kind
+        mapping:
+          TIME_LIMIT: '#/components/schemas/TimeLimitUsed'
+          ITERATION_LIMIT: '#/components/schemas/IterationLimitUsed'
+          SOLUTION_LIMIT: '#/components/schemas/SolutionLimitUsed'
+    TimeLimitUsed:
+      type: object
+      required: [kind, seconds]
+      properties:
+        kind: { type: string, const: TIME_LIMIT }
+        seconds: { type: integer, format: int64 }
+    IterationLimitUsed:
+      type: object
+      required: [kind, iterations]
+      properties:
+        kind: { type: string, const: ITERATION_LIMIT }
+        iterations: { type: integer }
+    SolutionLimitUsed:
+      type: object
+      required: [kind, solutions]
+      properties:
+        kind: { type: string, const: SOLUTION_LIMIT }
+        solutions: { type: integer }
+
+    # ---------------------------------------------------------------- errors
+
+    Problem:
+      description: >
+        An error in RFC 9457's shape, as the client API gives it (ADR-043, ADR-073). `type` is
+        always about:blank, so `title` is the status's own phrase, and `code` names the problem.
+        `code` is a string, never an enum, so a new code is not a breaking change. Each status
+        lists its codes.
+      type: object
+      required: [type, title, status, code, params, traceId]
+      properties:
+        type: { type: string, format: uri-reference, const: about:blank }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
+          description: >
+            The values the code needs, such as an unknown solver's name; never the problem's
+            contents or personal data. Empty when the code needs none.
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: The request's W3C trace-id, from its traceparent. Give it when reporting the error.
+        errors:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: On a 400, the failing items, at most 100; absent otherwise.
+          items:
+            $ref: '#/components/schemas/ProblemItem'
+
+    InvalidRequestProblem:
+      description: A 400's problem, which always names its failing items.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - required: [errors]
+
+    ProblemItem:
+      description: One failing item of a 400. It says where it failed and never the value.
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        pointer:
+          type: string
+          maxLength: 128
+          description: >
+            An RFC 6901 JSON Pointer into the request body, cut to its deepest ancestor within 128
+            characters; empty for the whole body.
+        params:
+          type: object
+          additionalProperties: true
+          description: The values the item's code needs, such as a constraint's bounds; never the value.
