@@ -219,10 +219,9 @@ public record ProblemFacts(
      *
      * <p>The optimizer applies the departure allowance. The core sends it as it is and never folds
      * it into the shift times, so the Python {@code ProblemFactory} alone decides how a route's
-     * start and its planned times take it (ADR-050, ADR-121). The factory has no input for it yet:
-     * a domain gap that the solve queue closes, for the daily solve and the re-optimization.
-     *
-     * <p>To Be Implemented.
+     * start and its planned times take it (ADR-050, ADR-121). The core sends it as the contract's
+     * {@code departureAllowanceSeconds} (#198); the factory takes it once the optimizer serves the
+     * solve (#177).
      *
      * @param buckets the travel-time buckets and their factors
      * @param buffer the travel-time buffer
