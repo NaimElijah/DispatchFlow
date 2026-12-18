@@ -2,14 +2,23 @@ package com.dispatchflow.planning.adapter.out.optimizer;
 
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.D1;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.D2;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.DEPOT;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.FALL_BACK;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.O1;
-import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.O2;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.O3;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.OFF_DUTY;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.ORDINARY_DAY;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.SPRING_FORWARD;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.V1;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.V2;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withDepots;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withDrivers;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withMatrix;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withOrders;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withTravel;
+import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withVehicles;
+import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.SOLVED;
+import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.failed;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
@@ -20,40 +29,35 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.planning.application.port.out.OptimizerRefusedRequest;
+import com.dispatchflow.planning.application.port.out.ProblemFacts;
+import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.planning.application.port.out.solvejob.DailyAnswer;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveRequest;
 import com.dispatchflow.planning.domain.PinTarget;
-import com.dispatchflow.planning.domain.RuleCode;
 import com.dispatchflow.planning.domain.SolveLimit;
-import com.dispatchflow.planning.domain.SolveTime;
 import com.dispatchflow.planning.domain.drop.DropReason;
-import com.dispatchflow.planning.domain.drop.DroppedOrder;
-import com.dispatchflow.planning.domain.solution.ObjectiveTerms;
-import com.dispatchflow.planning.domain.solution.RoutePlan;
+import com.dispatchflow.planning.domain.plan.Pin;
+import com.dispatchflow.planning.domain.settings.FixedVehicleCost;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
-import com.dispatchflow.planning.domain.solution.SolveStats;
-import com.dispatchflow.planning.domain.solution.SolvedRoute;
-import com.dispatchflow.planning.domain.solution.SolvedStop;
-import com.dispatchflow.planning.domain.solution.StopPlan;
-import com.dispatchflow.planning.domain.solution.StopTimes;
-import com.dispatchflow.planning.domain.solution.TravelLeg;
-import com.dispatchflow.planning.domain.solution.Violation;
 import com.dispatchflow.planning.events.SolveFailureReason;
-import com.dispatchflow.shared.Attempt;
-import com.dispatchflow.shared.DaySeconds;
-import com.dispatchflow.shared.Volume;
-import com.dispatchflow.shared.Weight;
+import com.dispatchflow.shared.DepotId;
+import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.OrderId;
+import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import com.dispatchflow.shared.adapter.out.optimizer.OptimizerJson;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -61,22 +65,36 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.slf4j.MDC;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Planning's optimizer adapter against a stub optimizer on loopback (#198): what it sends for a daily
- * solve, and what it makes of each answer, status and failure the contract and ADR-051 name. No
+ * solve, and what it makes of each status, transport failure and oversized answer the contract and
+ * ADR-051 name. {@link OptimizerAnswerMappingTest} covers what it makes of each answer's contents. No
  * Spring context and no database. The stub answers in the contract's own shapes.
+ *
+ * <p>Not covered: a connection that takes longer than {@link OptimizerRouteOptimizer#CONNECT_TIMEOUT}
+ * to open. Loopback either accepts or refuses a connection at once, so no test here can make one hang
+ * deterministically; the branch that reads an {@code HttpConnectTimeoutException} as unreachable,
+ * before the {@code HttpTimeoutException} it extends, is checked by review alone.
  */
 class OptimizerRouteOptimizerTest {
 
@@ -86,10 +104,24 @@ class OptimizerRouteOptimizerTest {
     /** A grace in milliseconds, so the timeout test waits the 5-second limit and no more (ADR-051). */
     private static final String SHORT_GRACE = "200ms";
 
+    /** The shortest limit a daily solve takes. */
+    private static final SolveLimit SHORTEST = SolveLimit.daily(Duration.ofSeconds(5));
+
+    /** Longer than {@link #SHORTEST} plus {@link #SHORT_GRACE}, so an answer this late overran. */
+    private static final int PAST_THE_TIMEOUT_MILLIS = 7_000;
+
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     /** Text an answer carries that no log line may repeat (NFR-19). */
     private static final String ANSWER_TEXT = "Rehov Herzl 7, entrance code 4411";
+
+    /** A Java type's binary name, which is all a value-free exception's message holds. */
+    private static final String TYPE_NAME = "[A-Za-z_$][\\w$]*(\\.[A-Za-z_$][\\w$]*)*";
+
+    private static final DepotId DEPOT_NOT_SENT = DepotId.of(new UUID(0, 19));
+    private static final VehicleId VEHICLE_NOT_SENT = VehicleId.of(new UUID(0, 29));
+    private static final OrderId ORDER_NOT_SENT = OrderId.of(new UUID(0, 49));
+    private static final GeoPoint PLACE_NOT_IN_THE_MATRIX = GeoPoint.of(31.2840, 34.8230);
 
     @RegisterExtension
     static final WireMockExtension optimizer = WireMockExtension.newInstance()
@@ -102,6 +134,12 @@ class OptimizerRouteOptimizerTest {
     @AfterEach
     void clearTheTraceId() {
         MDC.remove(Problems.TRACE_ID);
+    }
+
+    @AfterEach
+    void clearTheInterrupt() {
+        // A test that interrupts its thread clears it itself; this keeps a failed one from leaking it.
+        Thread.interrupted();
     }
 
     // ---------------------------------------------------------------------------- the request
@@ -137,9 +175,9 @@ class OptimizerRouteOptimizerTest {
                     "depots": [{"locationIndex": 0, "hours": {"opens": 25200, "closes": 72000}}],
                     "vehicles": [
                       {"startDepotIndex": 0, "endDepotIndex": 0, "weightCapacityKilograms": 800,
-                       "volumeCapacityLitres": 6000, "driverIndex": 0},
+                       "volumeCapacityLitres": 6000, "driverIndex": 1},
                       {"startDepotIndex": 0, "endDepotIndex": 0, "weightCapacityKilograms": 500,
-                       "volumeCapacityLitres": 4000, "driverIndex": 1}
+                       "volumeCapacityLitres": 4000, "driverIndex": 0}
                     ],
                     "drivers": [{"shiftStart": 28800, "shiftEnd": 57600}, {"shiftStart": 32400, "shiftEnd": 61200}],
                     "orderIndexesRemovedByDispatcher": [2],
@@ -195,7 +233,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenAClockChangeDay_WhenSent_ThenTimesAreElapsedSecondsOfA23HourDay() throws Exception {
-        answer(okJson(SOLVED.replace("36000", "32400")));
+        answer(okJson(SOLVED));
 
         adapter().solve(DailyRequests.on(SPRING_FORWARD, DailyRequests.LIMIT));
 
@@ -207,65 +245,16 @@ class OptimizerRouteOptimizerTest {
                 .isEqualTo(21_600);
     }
 
-    // ---------------------------------------------------------------------------- the answers
-
     @Test
-    void GivenASolvedAnswer_WhenSolve_ThenSolvedWithItsRoutesDropsAndStats() {
+    void GivenAFallBackDay_WhenSent_ThenTimesAreElapsedSecondsOfA25HourDay() throws Exception {
         answer(okJson(SOLVED));
 
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+        adapter().solve(DailyRequests.on(FALL_BACK, DailyRequests.LIMIT));
 
-        assertThat(answer).isInstanceOfSatisfying(DailyAnswer.Solved.class, solved -> {
-            assertThat(solved.solution().routes())
-                    .containsExactly(
-                            new SolvedRoute(
-                                    V1,
-                                    D1,
-                                    Optional.of(new RoutePlan(
-                                            time(36_000), time(37_130), TravelLeg.of(Duration.ofSeconds(410), 3_400))),
-                                    List.of(new SolvedStop(
-                                            O1,
-                                            Attempt.of(1),
-                                            new StopPlan(
-                                                    StopTimes.of(time(36_420), time(36_420), time(36_720)),
-                                                    TravelLeg.of(Duration.ofSeconds(420), 3_500))))),
-                            new SolvedRoute(V2, D2, Optional.empty(), List.of()));
-            assertThat(solved.solution().dropped())
-                    .containsExactly(
-                            new DroppedOrder(
-                                    O2,
-                                    Attempt.of(2),
-                                    new DropReason.PinNotHonoured(new PinTarget.ToDriver(OFF_DUTY), true)),
-                            new DroppedOrder(O3, Attempt.of(1), new DropReason.MissingLocation()));
-            assertThat(solved.solution().excluded()).isEmpty();
-            assertThat(solved.objective())
-                    .isEqualTo(new ObjectiveTerms(
-                            Duration.ofSeconds(830),
-                            Duration.ofMillis(7_200_500),
-                            Duration.ZERO,
-                            Duration.ZERO,
-                            Duration.ZERO,
-                            Duration.ZERO,
-                            Duration.ZERO));
-            assertThat(solved.stats())
-                    .isEqualTo(new SolveStats(
-                            "9.15.6755",
-                            Optional.of(new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, 17)),
-                            Duration.ofMillis(44_250)));
-        });
-    }
-
-    @Test
-    void GivenAnIdleVehicle_WhenSolve_ThenItsRouteHasNoPlan() {
-        answer(okJson(SOLVED));
-
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
-
-        assertThat(answer)
-                .isInstanceOfSatisfying(
-                        DailyAnswer.Solved.class,
-                        solved -> assertThat(solved.solution().routes().get(1))
-                                .isEqualTo(new SolvedRoute(V2, D2, Optional.empty(), List.of())));
+        JsonNode inputs = sent().get("inputs");
+        assertThat(inputs.get("dayLengthSeconds").asLong()).isEqualTo(90_000);
+        // 10:00 comes 11 hours after midnight once 02:00 has gone back to 01:00 (ADR-088).
+        assertThat(inputs.get("orders").get(0).get("windowStart").asLong()).isEqualTo(39_600);
     }
 
     @Test
@@ -289,189 +278,185 @@ class OptimizerRouteOptimizerTest {
     }
 
     @Test
-    void GivenACapacityDrop_WhenMapped_ThenItsFactKeepsWeightAndLargestCapacity() {
-        answer(okJson(SOLVED.replace("""
-                {"kind": "MISSING_LOCATION"}""", """
-                {"kind": "CAPACITY", "weightKilograms": 1, "volumeLitres": 2,
-                 "largestWeightCapacityKilograms": 800, "largestVolumeCapacityLitres": 6000}""")));
+    void GivenAPinToARosteredDriver_WhenSent_ThenItIsToThatDriverByTheDriversPosition() throws Exception {
+        // D1 is the first driver, and drives the second vehicle: its position is 0 whichever list is read.
+        answer(okJson(SOLVED));
 
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+        adapter().solve(DailyRequests.withPins(List.of(new Pin(O1, new PinTarget.ToDriver(D1)))));
 
-        assertThat(answer)
-                .isInstanceOfSatisfying(
-                        DailyAnswer.Solved.class,
-                        solved -> assertThat(solved.solution().dropped().get(1).reason())
-                                .isEqualTo(new DropReason.Capacity(
-                                        Weight.kilograms(new BigDecimal("1")),
-                                        Volume.litres(new BigDecimal("2")),
-                                        Weight.kilograms(new BigDecimal("800")),
-                                        Volume.litres(new BigDecimal("6000")))));
+        JSONAssert.assertEquals(
+                "{\"kind\": \"TO_DRIVER\", \"driverIndex\": 0}",
+                sent().get("inputs").get("orders").get(0).get("pin").toString(),
+                JSONCompareMode.STRICT);
     }
 
     @Test
-    void GivenTimedDrops_WhenMapped_ThenEachKeepsItsLimitAndEarliestTime() {
-        answer(okJson(SOLVED.replace("""
-                {"kind": "MISSING_LOCATION"}""", """
-                {"kind": "SHIFT", "latestReturn": 57600, "earliestReturn": 58200}""")));
+    void GivenAPinToAVehicleNotInTheRequest_WhenSent_ThenItsTargetIsNotSent() throws Exception {
+        answer(okJson(SOLVED));
 
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+        adapter().solve(DailyRequests.withPins(List.of(new Pin(O1, new PinTarget.ToVehicle(VEHICLE_NOT_SENT)))));
 
-        assertThat(answer)
-                .isInstanceOfSatisfying(
-                        DailyAnswer.Solved.class,
-                        solved -> assertThat(solved.solution().dropped().get(1).reason())
-                                .isEqualTo(new DropReason.Shift(DaySeconds.of(ORDINARY_DAY, 57_600), time(58_200))));
+        JSONAssert.assertEquals(
+                "{\"kind\": \"TARGET_NOT_SENT\"}",
+                sent().get("inputs").get("orders").get(0).get("pin").toString(),
+                JSONCompareMode.STRICT);
     }
 
     @Test
-    void GivenViolations_WhenSolve_ThenValidatorRejectedWithEveryViolation() {
-        answer(okJson("""
-                {"kind": "REJECTED",
-                 "violations": [
-                   {"rule": "BR-05", "vehicleIndex": 0, "kilograms": 2.5},
-                   {"rule": "BR-06", "driverIndex": 1, "seconds": 600},
-                   {"rule": "BR-07", "orderIndex": 0}
-                 ],
-                 "stats": {"solver": "ortools", "version": "9.15.6755", "seed": 4242,
-                           "budget": {"kind": "TIME_LIMIT", "seconds": 45}, "searchSeconds": 45,
-                           "reached": {"kind": "ITERATION_LIMIT", "iterations": 1200}}}
-                """));
+    void GivenAFixedVehicleCost_WhenSent_ThenItIsItsSeconds() throws Exception {
+        answer(okJson(SOLVED));
+        SolveRequest withCost = DailyRequests.withFacts(facts -> withTravel(
+                facts,
+                new ProblemFacts.TravelModel(
+                        facts.travel().buckets(),
+                        facts.travel().buffer(),
+                        new FixedVehicleCost.On(Duration.ofMinutes(30)),
+                        facts.travel().departureAllowance(),
+                        facts.travel().doorWindowRate(),
+                        facts.travel().breaksReserved())));
 
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+        adapter().solve(withCost);
 
-        assertThat(answer)
-                .isEqualTo(new DailyAnswer.Failed(
-                        SolveFailure.rejected(List.of(
-                                new Violation(
-                                        RuleCode.of("BR-05"),
-                                        Optional.empty(),
-                                        Optional.empty(),
-                                        Optional.of(V1),
-                                        Optional.empty(),
-                                        Optional.empty(),
-                                        Optional.of(new BigDecimal("2.5")),
-                                        Optional.empty()),
-                                new Violation(
-                                        RuleCode.of("BR-06"),
-                                        Optional.empty(),
-                                        Optional.empty(),
-                                        Optional.empty(),
-                                        Optional.of(D2),
-                                        Optional.of(Duration.ofSeconds(600)),
-                                        Optional.empty(),
-                                        Optional.empty()),
-                                Violation.onOrder(RuleCode.ORDER_ONCE, O1))),
-                        Optional.of(new SolveStats(
-                                "9.15.6755",
-                                Optional.of(new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 1_200)),
-                                Duration.ofSeconds(45)))));
+        assertThat(sent().get("inputs").get("fixedVehicleCostSeconds").asLong()).isEqualTo(1_800);
     }
 
     @Test
-    void GivenNoSolutionWithinBudget_WhenSolve_ThenFailedWithThatReason() {
-        answer(okJson(failed("NO_SOLUTION_WITHIN_BUDGET")));
+    void GivenADepotWithoutHours_WhenSent_ThenItHasNoHours() throws Exception {
+        answer(okJson(SOLVED));
+        SolveRequest withoutHours = DailyRequests.withFacts(facts -> withDepots(
+                facts,
+                List.of(new ProblemFacts.Depot(DEPOT, facts.depots().getFirst().location(), Optional.empty()))));
 
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+        adapter().solve(withoutHours);
 
-        assertThat(answer)
-                .isEqualTo(new DailyAnswer.Failed(
-                        SolveFailure.of(SolveFailureReason.NO_SOLUTION_WITHIN_BUDGET),
-                        Optional.of(new SolveStats("9.15.6755", Optional.empty(), Duration.ofSeconds(45)))));
+        JsonNode depot = sent().get("inputs").get("depots").get(0);
+        assertThat(depot.has("hours")).as("the depot %s has hours", depot).isFalse();
+        assertThat(depot.get("locationIndex").asInt()).isZero();
     }
 
-    @Test
-    void GivenTheSolverFailed_WhenSolve_ThenFailedWithThatReasonAndNeverAsRejected() {
-        answer(okJson(failed("SOLVER_FAILED")));
-
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
-
-        assertThat(answer)
-                .isInstanceOfSatisfying(
-                        DailyAnswer.Failed.class,
-                        failed -> assertThat(failed.failure())
-                                .isEqualTo(SolveFailure.of(SolveFailureReason.SOLVER_FAILED)));
+    /**
+     * One row for each defect of a request's assembly that the request mapper refuses to send (its
+     * {@code map}'s Javadoc), each built so that it alone is wrong.
+     */
+    static Stream<Arguments> requestsItCantSendWhole() {
+        return Stream.of(
+                Arguments.of(
+                        "a vehicle with no driver rostered to it",
+                        DailyRequests.withFacts(facts -> withDrivers(
+                                facts,
+                                List.of(
+                                        facts.drivers().get(0),
+                                        new ProblemFacts.Driver(
+                                                D2, facts.drivers().get(1).shift(), Optional.empty()))))),
+                Arguments.of(
+                        "two drivers rostered to one vehicle",
+                        DailyRequests.withFacts(facts -> withDrivers(
+                                facts,
+                                List.of(
+                                        facts.drivers().get(0),
+                                        new ProblemFacts.Driver(
+                                                D2, facts.drivers().get(1).shift(), Optional.of(V2)))))),
+                Arguments.of(
+                        "a vehicle that starts at a depot the request lacks",
+                        DailyRequests.withFacts(facts -> withVehicles(
+                                facts,
+                                List.of(
+                                        vehicleBetween(facts.vehicles().get(0), DEPOT_NOT_SENT, DEPOT),
+                                        facts.vehicles().get(1))))),
+                Arguments.of(
+                        "a vehicle that ends at a depot the request lacks",
+                        DailyRequests.withFacts(facts -> withVehicles(
+                                facts,
+                                List.of(
+                                        vehicleBetween(facts.vehicles().get(0), DEPOT, DEPOT_NOT_SENT),
+                                        facts.vehicles().get(1))))),
+                Arguments.of(
+                        "an order at a location the matrix lacks",
+                        DailyRequests.withFacts(facts -> withOrders(
+                                facts,
+                                List.of(
+                                        orderAt(facts.orders().get(0), PLACE_NOT_IN_THE_MATRIX),
+                                        facts.orders().get(1),
+                                        facts.orders().get(2))))),
+                Arguments.of(
+                        "a depot at a location the matrix lacks",
+                        DailyRequests.withFacts(facts -> withDepots(
+                                facts,
+                                List.of(new ProblemFacts.Depot(
+                                        DEPOT,
+                                        Optional.of(PLACE_NOT_IN_THE_MATRIX),
+                                        facts.depots().getFirst().hours()))))),
+                Arguments.of(
+                        "a matrix with fewer seconds than its locations squared",
+                        DailyRequests.withFacts(facts -> withMatrix(
+                                facts,
+                                new TravelMatrix(
+                                        facts.matrix().locations(),
+                                        facts.matrix().seconds().subList(0, 8),
+                                        facts.matrix().metres())))),
+                Arguments.of(
+                        "a matrix with fewer metres than its locations squared",
+                        DailyRequests.withFacts(facts -> withMatrix(
+                                facts,
+                                new TravelMatrix(
+                                        facts.matrix().locations(),
+                                        facts.matrix().seconds(),
+                                        facts.matrix().metres().subList(0, 8))))),
+                Arguments.of(
+                        "a dispatcher's drop of an order the request lacks",
+                        DailyRequests.withRemovedByDispatcher(List.of(O3, ORDER_NOT_SENT))),
+                Arguments.of(
+                        "an order with two pins",
+                        DailyRequests.withPins(List.of(
+                                new Pin(O1, new PinTarget.ToVehicle(V1)), new Pin(O1, new PinTarget.ToDriver(D1))))),
+                Arguments.of(
+                        "a location listed twice",
+                        DailyRequests.withFacts(facts -> withMatrix(facts, withALocationTwice(facts.matrix())))),
+                Arguments.of(
+                        "a depot listed twice",
+                        DailyRequests.withFacts(facts -> withDepots(
+                                facts,
+                                List.of(
+                                        facts.depots().getFirst(),
+                                        facts.depots().getFirst())))),
+                Arguments.of(
+                        "a vehicle listed twice",
+                        DailyRequests.withFacts(facts -> withVehicles(
+                                facts,
+                                List.of(
+                                        facts.vehicles().get(0),
+                                        facts.vehicles().get(1),
+                                        facts.vehicles().get(0))))),
+                Arguments.of(
+                        "a driver listed twice",
+                        DailyRequests.withFacts(facts -> withDrivers(
+                                facts,
+                                List.of(
+                                        facts.drivers().get(0),
+                                        facts.drivers().get(1),
+                                        new ProblemFacts.Driver(
+                                                D1, facts.drivers().get(0).shift(), Optional.empty()))))),
+                Arguments.of(
+                        "an order listed twice",
+                        DailyRequests.withFacts(facts -> withOrders(
+                                facts,
+                                List.of(
+                                        facts.orders().get(0),
+                                        facts.orders().get(1),
+                                        facts.orders().get(2),
+                                        facts.orders().get(0))))));
     }
 
-    // ---------------------------------------------------------------------------- answers it can't map
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("requestsItCantSendWhole")
+    void GivenARequestItCantSendWhole_WhenSolve_ThenIllegalStateExceptionAndNothingIsSent(
+            String defect, SolveRequest request) {
+        answer(okJson(SOLVED));
 
-    @Test
-    void GivenAnUnknownExclusionCause_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace(
-                "\"excludedVehicles\": []",
-                "\"excludedVehicles\": [{\"vehicleIndex\": 1, \"cause\": \"WENT_FISHING\"}]")));
-
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
-
-        assertThat(answer).isEqualTo(unavailable());
-        assertThat(logs.at(Level.ERROR))
-                .singleElement()
-                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
-                        .containsEntry("reason", UnknownAnswer.UNKNOWN_VALUE)
-                        .containsEntry("subject", "WENT_FISHING"));
-    }
-
-    @Test
-    void GivenAnUnknownFailureReason_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(failed("OUT_OF_MEMORY")));
-
-        assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
-    }
-
-    @Test
-    void GivenAnIndexOutsideTheRequest_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace("\"vehicleIndex\": 1", "\"vehicleIndex\": 7")));
-
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
-
-        assertThat(answer).isEqualTo(unavailable());
-        assertThat(logs.at(Level.ERROR))
-                .singleElement()
-                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
-                        .containsEntry("reason", UnknownAnswer.INDEX_OUT_OF_RANGE)
-                        .containsEntry("subject", "vehicleIndex"));
-    }
-
-    @Test
-    void GivenASolvedAnswerWithoutItsReachedCount_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace(", \"reached\": {\"kind\": \"SOLUTION_LIMIT\", \"solutions\": 17}", "")));
-
-        assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
-    }
-
-    @Test
-    void GivenAnUnknownDropKind_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace("MISSING_LOCATION", "ABDUCTED_BY_ALIENS")));
-
-        assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
-    }
-
-    @Test
-    void GivenAnIdleRouteWithTimes_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace("\"stops\": [], \"leavesAt\": null", "\"stops\": [], \"leavesAt\": 36000")));
-
-        assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
-    }
-
-    @Test
-    void GivenAStopTheDomainRefuses_WhenSolve_ThenOptimizerUnavailable() {
-        // Served before it is reached: StopTimes refuses it.
-        answer(okJson(SOLVED.replace("\"start\": 36420", "\"start\": 36000")));
-
-        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
-
-        assertThat(answer).isEqualTo(unavailable());
-        assertThat(logs.at(Level.ERROR))
-                .singleElement()
-                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
-                        .containsEntry("reason", UnknownAnswer.VALUE_REFUSED)
-                        .containsEntry("subject", "INVALID_STOP_TIMES"));
-    }
-
-    @Test
-    void GivenABodyThatIsNoOutcome_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson("{\"routes\": \"" + ANSWER_TEXT + "\"}"));
-
-        assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
+        assertThatThrownBy(() -> adapter().solve(request))
+                .as("solving a request with %s", defect)
+                .isInstanceOf(IllegalStateException.class);
+        optimizer.verify(0, postRequestedFor(urlEqualTo(SOLVE)));
     }
 
     // ---------------------------------------------------------------------------- refusals and outages
@@ -535,6 +520,79 @@ class OptimizerRouteOptimizerTest {
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
 
+    /** A status below 400 other than 200, which carries no answer to a solve whatever its body. */
+    static Stream<Arguments> statusesThatAreNoAnswer() {
+        return Stream.of(
+                Arguments.of(204, aResponse().withStatus(204)),
+                Arguments.of(202, okJson(SOLVED).withStatus(202)),
+                Arguments.of(302, aResponse().withStatus(302).withHeader("Location", SOLVE)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("statusesThatAreNoAnswer")
+    void GivenAStatusThatIsNoAnswerToASolve_WhenSolve_ThenOptimizerUnavailableAsNotServed(
+            int status, ResponseDefinitionBuilder response) {
+        answer(response);
+
+        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+
+        assertThat(answer).isEqualTo(unavailable());
+        optimizer.verify(1, postRequestedFor(urlEqualTo(SOLVE)));
+        assertThat(logs.events()).singleElement().satisfies(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.WARN);
+            assertThat(CapturedLogs.keyValues(line))
+                    .containsEntry("reason", OptimizerRouteOptimizer.NOT_SERVED)
+                    .containsEntry("status", status);
+        });
+    }
+
+    @ParameterizedTest(name = "a body of \"{0}\"")
+    @ValueSource(strings = {"", "null"})
+    void GivenA200WithNoOutcome_WhenSolve_ThenOptimizerUnavailableAsMalformed(String body) {
+        answer(okJson(body));
+
+        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+
+        assertThat(answer).isEqualTo(unavailable());
+        assertThat(logs.events()).singleElement().satisfies(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(CapturedLogs.keyValues(line))
+                    .containsEntry("reason", UnknownAnswer.MALFORMED)
+                    .containsEntry("subject", "body");
+        });
+    }
+
+    @Test
+    void GivenASolvedAnswerLongerThanTheLimit_WhenSolve_ThenOptimizerUnavailableAsTooLarge() {
+        // A field the core ignores, so only the answer's length keeps it from being read as solved.
+        answer(okJson("{\"padding\": \"" + "x".repeat(Math.toIntExact(AnswerSizeLimit.LARGEST_ANSWER_BYTES)) + "\", "
+                + SOLVED.substring(1)));
+
+        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+
+        assertThat(answer).isEqualTo(unavailable());
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
+                        .containsEntry("reason", UnknownAnswer.TOO_LARGE)
+                        .containsEntry("subject", "body"));
+    }
+
+    @Test
+    void GivenARefusalLongerThanTheLimit_WhenSolve_ThenOptimizerUnavailableAndNotRefused() {
+        // Its code comes first, so only the answer's length keeps it from being read as a refusal.
+        answer(aResponse()
+                .withStatus(422)
+                .withHeader("Content-Type", PROBLEM_JSON)
+                .withBody("{\"code\": \"UNKNOWN_SOLVER\", \"type\": \"about:blank\", \"status\": 422, \"params\": {},"
+                        + " \"traceId\": \"" + TRACE_ID + "\", \"title\": \""
+                        + "x".repeat(Math.toIntExact(AnswerSizeLimit.LARGEST_ANSWER_BYTES)) + "\"}"));
+
+        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+
+        assertThat(answer).isEqualTo(unavailable());
+    }
+
     @Test
     void GivenTheOptimizerIsDown_WhenSolve_ThenOptimizerUnavailable() throws IOException {
         String nobodyListens = "http://127.0.0.1:" + freePort();
@@ -544,7 +602,8 @@ class OptimizerRouteOptimizerTest {
         assertThat(answer).isEqualTo(unavailable());
         assertThat(logs.at(Level.WARN))
                 .singleElement()
-                .satisfies(line -> assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", "UNREACHABLE"));
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
+                        .containsEntry("reason", OptimizerRouteOptimizer.UNREACHABLE));
     }
 
     @Test
@@ -557,13 +616,51 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAnAnswerPastTheTimeout_WhenSolve_ThenOverranAndNoRetry() {
         // The timeout is the limit plus the grace: 5 seconds and 200 milliseconds here.
-        answer(okJson(SOLVED).withFixedDelay(7_000));
-        SolveRequest shortest = DailyRequests.on(ORDINARY_DAY, SolveLimit.daily(Duration.ofSeconds(5)));
+        answer(okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        SolveRequest shortest = DailyRequests.on(ORDINARY_DAY, SHORTEST);
 
         DailyAnswer answer = adapter().solve(shortest);
 
         assertThat(answer).isEqualTo(failedWithoutStats(SolveFailureReason.OVERRAN));
         optimizer.verify(1, postRequestedFor(urlEqualTo(SOLVE)));
+    }
+
+    @Test
+    void GivenAnAnswerAfterTheLimitButWithinTheGrace_WhenSolve_ThenSolved() {
+        // 5.6 seconds is past the 5-second limit, and within it plus the 2-second grace (ADR-051).
+        answer(okJson(SOLVED).withFixedDelay(5_600));
+        SolveRequest shortest = DailyRequests.on(ORDINARY_DAY, SHORTEST);
+
+        DailyAnswer answer = adapter(optimizer.baseUrl(), "2s").solve(shortest);
+
+        assertThat(answer).isInstanceOf(DailyAnswer.Solved.class);
+    }
+
+    @Test
+    void GivenAnInterruptedThread_WhenSolve_ThenResourceAccessExceptionAndTheThreadStaysInterrupted() {
+        // The answer is late, so the call is still waiting when it meets the interrupt.
+        answer(okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        OptimizerRouteOptimizer adapter = adapter();
+        SolveRequest request = DailyRequests.ordinaryDay();
+
+        Thread.currentThread().interrupt();
+        Throwable thrown = catchThrowable(() -> adapter.solve(request));
+        boolean stillInterrupted = Thread.interrupted();
+
+        assertThat(thrown).isInstanceOf(ResourceAccessException.class);
+        assertThat(stillInterrupted).as("the thread is still interrupted").isTrue();
+        assertThat(logs.events())
+                .as("the lines logged for the core's own shutdown")
+                .isEmpty();
+    }
+
+    @Test
+    void GivenASolve_WhenSent_ThenItAsksForNoCompressedAnswer() {
+        answer(okJson(SOLVED));
+
+        adapter().solve(DailyRequests.ordinaryDay());
+
+        optimizer.verify(postRequestedFor(urlEqualTo(SOLVE)).withHeader("Accept-Encoding", absent()));
     }
 
     // ---------------------------------------------------------------------------- logs and traces
@@ -593,6 +690,61 @@ class OptimizerRouteOptimizerTest {
                 .allSatisfy(line -> assertThat(CapturedLogs.textsOf(line)).noneMatch(text -> text.contains("Herzl")));
     }
 
+    /**
+     * A failure for each path that has an exception to log: no connection, a broken one, no answer in
+     * time, an answer that isn't the contract's, one it can't map, and a refusal with no code. A
+     * {@code null} answer means nobody listens.
+     */
+    static Stream<Arguments> failuresWithAnException() {
+        return Stream.of(
+                Arguments.of(OptimizerRouteOptimizer.UNREACHABLE, null, Level.WARN, ResourceAccessException.class),
+                Arguments.of(
+                        OptimizerRouteOptimizer.CONNECTION_LOST,
+                        aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
+                        Level.WARN,
+                        ResourceAccessException.class),
+                Arguments.of(
+                        OptimizerRouteOptimizer.PAST_THE_TIMEOUT,
+                        okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS),
+                        Level.WARN,
+                        ResourceAccessException.class),
+                Arguments.of(
+                        "an answer that isn't the contract's",
+                        okJson("{\"routes\": \"" + ANSWER_TEXT + "\"}"),
+                        Level.ERROR,
+                        RestClientException.class),
+                Arguments.of(
+                        "an answer it can't map", okJson(failed("OUT_OF_MEMORY")), Level.ERROR, UnknownAnswer.class),
+                Arguments.of(
+                        "a refusal with no code",
+                        aResponse().withStatus(422).withBody(ANSWER_TEXT),
+                        Level.ERROR,
+                        RestClientResponseException.class));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failuresWithAnException")
+    void GivenAFailureWithAnException_WhenSolve_ThenItsLineCarriesTheExceptionsTypesAndNoMessage(
+            String failure, @Nullable ResponseDefinitionBuilder response, Level level, Class<?> thrown)
+            throws Exception {
+        String baseUrl = optimizer.baseUrl();
+        if (response == null) {
+            baseUrl = "http://127.0.0.1:" + freePort();
+        } else {
+            answer(response);
+        }
+
+        adapter(baseUrl, SHORT_GRACE).solve(DailyRequests.on(ORDINARY_DAY, SHORTEST));
+
+        assertThat(logs.events())
+                .as("the lines logged for %s", failure)
+                .singleElement()
+                .satisfies(line -> {
+                    assertThat(line.getLevel()).isEqualTo(level);
+                    assertValueFree(line, thrown);
+                });
+    }
+
     @Test
     void GivenATraceIdInTheMdc_WhenSolve_ThenTheTraceparentCarriesIt() {
         answer(okJson(SOLVED));
@@ -615,33 +767,54 @@ class OptimizerRouteOptimizerTest {
 
     // ---------------------------------------------------------------------------- fixtures
 
-    /** A solved answer to {@link DailyRequests#ordinaryDay()}: O1 on V1, V2 idle, O2 and O3 dropped. */
-    private static final String SOLVED = """
-            {"kind": "SOLVED",
-             "routes": [
-               {"vehicleIndex": 0, "driverIndex": 0,
-                "stops": [{"orderIndex": 0, "arrival": 36420, "start": 36420, "departure": 36720,
-                           "legIn": {"seconds": 420, "metres": 3500}}],
-                "leavesAt": 36000, "returnsAt": 37130, "legToEnd": {"seconds": 410, "metres": 3400}},
-               {"vehicleIndex": 1, "driverIndex": 1, "stops": [], "leavesAt": null, "returnsAt": null, "legToEnd": null}
-             ],
-             "drops": [
-               {"orderIndex": 1, "reason": {"kind": "PIN_NOT_HONOURED", "pin": {"kind": "TARGET_NOT_SENT"}, "targetOut": true}},
-               {"orderIndex": 2, "reason": {"kind": "MISSING_LOCATION"}}
-             ],
-             "excludedVehicles": [],
-             "cost": {"travel": 830, "drops": 7200.5, "doorWindow": 0, "fixedVehicles": 0, "lateness": 0,
-                      "orphanedStops": 0, "movedStops": 0, "total": 8030.5},
-             "stats": {"solver": "ortools", "version": "9.15.6755", "seed": 4242,
-                       "budget": {"kind": "TIME_LIMIT", "seconds": 45}, "searchSeconds": 44.25, "reached": {"kind": "SOLUTION_LIMIT", "solutions": 17}}}
-            """;
+    /**
+     * The line's exception is a {@link ValueFreeException} chain whose head names a type of {@code
+     * thrown}, and each of whose messages is a type's name and nothing the exception's own message
+     * said (NFR-19).
+     */
+    private static void assertValueFree(ILoggingEvent line, Class<?> thrown) throws ClassNotFoundException {
+        IThrowableProxy cause = line.getThrowableProxy();
+        assertThat(cause).as("the line's exception").isNotNull();
+        for (IThrowableProxy level = cause; level != null; level = level.getCause()) {
+            assertThat(level.getClassName()).isEqualTo(ValueFreeException.class.getName());
+            assertThat(level.getMessage())
+                    .as("the message of the exception standing in for one")
+                    .matches(TYPE_NAME);
+        }
+        assertThat(thrown.isAssignableFrom(Class.forName(cause.getMessage())))
+                .as("%s is a %s", cause.getMessage(), thrown.getName())
+                .isTrue();
+    }
 
-    private static String failed(String reason) {
-        return """
-                {"kind": "FAILED", "failureReason": "%s", "message": "ortools found nothing",
-                 "stats": {"solver": "ortools", "version": "9.15.6755", "seed": 4242,
-                           "budget": {"kind": "TIME_LIMIT", "seconds": 45}, "searchSeconds": 45}}
-                """.replace("%s", reason);
+    private static ProblemFacts.Vehicle vehicleBetween(ProblemFacts.Vehicle vehicle, DepotId start, DepotId end) {
+        return new ProblemFacts.Vehicle(
+                vehicle.vehicle(), vehicle.weightCapacity(), vehicle.volumeCapacity(), start, end);
+    }
+
+    private static ProblemFacts.Order orderAt(ProblemFacts.Order order, GeoPoint location) {
+        return new ProblemFacts.Order(
+                order.order(),
+                order.attempt(),
+                Optional.of(location),
+                order.outsideServiceArea(),
+                order.window(),
+                order.weight(),
+                order.volume(),
+                order.serviceTime(),
+                order.priority(),
+                order.leaveAtDoor());
+    }
+
+    /** The matrix with its second location listed again at the end, its size still its locations squared. */
+    private static TravelMatrix withALocationTwice(TravelMatrix matrix) {
+        List<GeoPoint> locations = Stream.concat(
+                        matrix.locations().stream(),
+                        Stream.of(matrix.locations().get(1)))
+                .toList();
+        List<Integer> cells = IntStream.range(0, locations.size() * locations.size())
+                .mapToObj(cell -> 0)
+                .toList();
+        return new TravelMatrix(locations, cells, cells);
     }
 
     private static ResponseDefinitionBuilder problem(int status, String code) {
@@ -682,10 +855,6 @@ class OptimizerRouteOptimizerTest {
                 .toList();
     }
 
-    private static SolveTime time(long seconds) {
-        return SolveTime.of(ORDINARY_DAY, seconds);
-    }
-
     private static DailyAnswer unavailable() {
         return failedWithoutStats(SolveFailureReason.OPTIMIZER_UNAVAILABLE);
     }
@@ -694,7 +863,10 @@ class OptimizerRouteOptimizerTest {
         return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.empty());
     }
 
-    /** A port nothing listens on: one the system just handed out and took back. */
+    /**
+     * A port nothing listens on: one the system just handed out and took back. Another process could
+     * bind it before the test connects; on loopback, in the instant between, that race is accepted.
+     */
     private static int freePort() throws IOException {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();

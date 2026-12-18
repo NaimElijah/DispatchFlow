@@ -33,6 +33,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * One daily solve that meets every rule the optimizer adapter's request follows (#198), on an
@@ -40,7 +41,8 @@ import java.util.UUID;
  *
  * <ul>
  *   <li>one depot with opening hours, at the matrix's first location;
- *   <li>two vehicles, each rostered to its own driver;
+ *   <li>two vehicles, {@link #V1} driven by {@link #D2} and {@link #V2} by {@link #D1}, so a driver's
+ *       position is never its vehicle's, and a roster mapped by the wrong index fails (ADR-105);
  *   <li>{@link #O1}, inside the service area and pinned to {@link #V1}, which the request holds;
  *   <li>{@link #O2}, flagged outside the service area, at its second attempt, and pinned to {@link
  *       #OFF_DUTY}, a driver the request leaves out;
@@ -54,6 +56,9 @@ final class DailyRequests {
 
     /** Israel's clocks move forward at 02:00 on this Friday, so it lasts 23 hours (ADR-088). */
     static final DeliveryDate SPRING_FORWARD = DeliveryDate.of(LocalDate.of(2027, 3, 26));
+
+    /** Israel's clocks move back at 02:00 on this Sunday, so it lasts 25 hours (ADR-088). */
+    static final DeliveryDate FALL_BACK = DeliveryDate.of(LocalDate.of(2027, 10, 31));
 
     static final JobId JOB = JobId.of(uuid(1));
     static final PlanId PLAN = PlanId.of(uuid(2));
@@ -150,9 +155,9 @@ final class DailyRequests {
                                 DEPOT)),
                 List.of(
                         new ProblemFacts.Driver(
-                                D1, TimeWindow.on(date, LocalTime.of(8, 0), LocalTime.of(16, 0)), Optional.of(V1)),
+                                D1, TimeWindow.on(date, LocalTime.of(8, 0), LocalTime.of(16, 0)), Optional.of(V2)),
                         new ProblemFacts.Driver(
-                                D2, TimeWindow.on(date, LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(V2))),
+                                D2, TimeWindow.on(date, LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(V1))),
                 new ProblemFacts.TravelModel(
                         TravelBuckets.STARTING,
                         Buffer.STARTING,
@@ -174,6 +179,138 @@ final class DailyRequests {
                 List.of(new Pin(O1, new PinTarget.ToVehicle(V1)), new Pin(O2, new PinTarget.ToDriver(OFF_DUTY))),
                 List.of(O3),
                 List.of());
+    }
+
+    /**
+     * The solve on {@link #ORDINARY_DAY}, with its facts changed.
+     *
+     * @param change what to change, given the ordinary day's facts
+     * @return the request
+     */
+    static SolveRequest withFacts(UnaryOperator<ProblemFacts> change) {
+        SolveRequest ordinary = ordinaryDay();
+        return new SolveRequest(
+                ordinary.job(),
+                ordinary.plan(),
+                ordinary.solver(),
+                ordinary.limit(),
+                ordinary.seed(),
+                change.apply(ordinary.facts()),
+                ordinary.pins(),
+                ordinary.removedByDispatcher(),
+                ordinary.locks());
+    }
+
+    /**
+     * The solve on {@link #ORDINARY_DAY}, with other pins.
+     *
+     * @param pins the pins
+     * @return the request
+     */
+    static SolveRequest withPins(List<Pin> pins) {
+        SolveRequest ordinary = ordinaryDay();
+        return new SolveRequest(
+                ordinary.job(),
+                ordinary.plan(),
+                ordinary.solver(),
+                ordinary.limit(),
+                ordinary.seed(),
+                ordinary.facts(),
+                pins,
+                ordinary.removedByDispatcher(),
+                ordinary.locks());
+    }
+
+    /**
+     * The solve on {@link #ORDINARY_DAY}, with other orders a dispatcher took off.
+     *
+     * @param removed the orders
+     * @return the request
+     */
+    static SolveRequest withRemovedByDispatcher(List<OrderId> removed) {
+        SolveRequest ordinary = ordinaryDay();
+        return new SolveRequest(
+                ordinary.job(),
+                ordinary.plan(),
+                ordinary.solver(),
+                ordinary.limit(),
+                ordinary.seed(),
+                ordinary.facts(),
+                ordinary.pins(),
+                removed,
+                ordinary.locks());
+    }
+
+    /** The facts with other orders, the rest unchanged. */
+    static ProblemFacts withOrders(ProblemFacts facts, List<ProblemFacts.Order> orders) {
+        return new ProblemFacts(
+                facts.date(),
+                orders,
+                facts.depots(),
+                facts.vehicles(),
+                facts.drivers(),
+                facts.travel(),
+                facts.matrix());
+    }
+
+    /** The facts with other depots, the rest unchanged. */
+    static ProblemFacts withDepots(ProblemFacts facts, List<ProblemFacts.Depot> depots) {
+        return new ProblemFacts(
+                facts.date(),
+                facts.orders(),
+                depots,
+                facts.vehicles(),
+                facts.drivers(),
+                facts.travel(),
+                facts.matrix());
+    }
+
+    /** The facts with other vehicles, the rest unchanged. */
+    static ProblemFacts withVehicles(ProblemFacts facts, List<ProblemFacts.Vehicle> vehicles) {
+        return new ProblemFacts(
+                facts.date(),
+                facts.orders(),
+                facts.depots(),
+                vehicles,
+                facts.drivers(),
+                facts.travel(),
+                facts.matrix());
+    }
+
+    /** The facts with other drivers, the rest unchanged. */
+    static ProblemFacts withDrivers(ProblemFacts facts, List<ProblemFacts.Driver> drivers) {
+        return new ProblemFacts(
+                facts.date(),
+                facts.orders(),
+                facts.depots(),
+                facts.vehicles(),
+                drivers,
+                facts.travel(),
+                facts.matrix());
+    }
+
+    /** The facts with another travel model, the rest unchanged. */
+    static ProblemFacts withTravel(ProblemFacts facts, ProblemFacts.TravelModel travel) {
+        return new ProblemFacts(
+                facts.date(),
+                facts.orders(),
+                facts.depots(),
+                facts.vehicles(),
+                facts.drivers(),
+                travel,
+                facts.matrix());
+    }
+
+    /** The facts with another matrix, the rest unchanged. */
+    static ProblemFacts withMatrix(ProblemFacts facts, TravelMatrix matrix) {
+        return new ProblemFacts(
+                facts.date(),
+                facts.orders(),
+                facts.depots(),
+                facts.vehicles(),
+                facts.drivers(),
+                facts.travel(),
+                matrix);
     }
 
     private static UUID uuid(int n) {

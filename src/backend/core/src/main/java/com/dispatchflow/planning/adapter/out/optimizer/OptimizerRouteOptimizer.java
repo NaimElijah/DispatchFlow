@@ -10,6 +10,7 @@ import com.dispatchflow.planning.domain.plan.SolverName;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import com.dispatchflow.shared.adapter.out.optimizer.ApiClient;
 import com.dispatchflow.shared.adapter.out.optimizer.OptimizerJson;
 import com.dispatchflow.shared.adapter.out.optimizer.api.SolveApi;
@@ -31,6 +32,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -49,21 +51,30 @@ import tools.jackson.databind.json.JsonMapper;
  * until the optimizer answers (ADR-051). What comes back becomes:
  *
  * <ul>
- *   <li>an answer: what {@link DailyAnswerMapper} makes of it;
+ *   <li>200 with an answer: what {@link DailyAnswerMapper} makes of it;
  *   <li>a refusal, 400 {@code INVALID_REQUEST} or a 422: {@link OptimizerRefusedRequest} with the
  *       optimizer's code;
- *   <li>504 {@code SOLVE_TIMEOUT}, or no answer within the timeout: <em>overran</em> (#156 item 14);
- *   <li>503 {@code LANE_NOT_READY}, another status, or no connection: <em>optimizer unavailable</em>
- *       (#156 item 15). Until the optimizer serves {@code POST /v1/solve} (#177, ADR-195), its 404 lands
- *       here;
- *   <li>an answer it can't map, a kind or code it doesn't know or a part missing: <em>optimizer
- *       unavailable</em> (#156 item 7).
+ *   <li>504 {@code SOLVE_TIMEOUT}, or no answer within the timeout: <em>overran</em> (#156 items 16
+ *       and 17);
+ *   <li>503 {@code LANE_NOT_READY}, any other status, a redirect or a 200 without a body among them,
+ *       or no connection: <em>optimizer unavailable</em> (#156 item 18). Until the optimizer serves
+ *       {@code POST /v1/solve} (#177, ADR-195), its 404 lands here;
+ *   <li>an answer it can't map, a kind or code it doesn't know, a part missing, or longer than
+ *       {@link AnswerSizeLimit#LARGEST_ANSWER_BYTES}: <em>optimizer unavailable</em> (#156 item 7).
  * </ul>
+ *
+ * <p>A call its thread's interrupt cuts short, the core shutting down mid-solve, is no answer of the
+ * optimizer's: the exception leaves, and the worker fails the job as <em>interrupted</em> (FR-65,
+ * BR-74). It asks for no compressed answer, since the optimizer sends none and an inflated one has no
+ * size the limit could see.
  *
  * <p>It logs one line for each failure, with the job's ID and codes alone, never a request's or an
  * answer's body nor an exception's message, which can quote one (NFR-19): WARN for an optimizer that
- * doesn't answer, ERROR for an answer it can't read, since the two sides have drifted. It sends the
- * worker's trace ID as a W3C {@code traceparent}, which the optimizer logs its lines under (ADR-164).
+ * doesn't answer, ERROR for an answer it can't read, since the two sides have drifted. A line an
+ * exception caused carries it value-free, its types and stack frames alone ({@link ValueFreeException});
+ * a line for a status the optimizer answered carries the status alone, which says all there is. It
+ * sends the worker's trace ID as a W3C {@code traceparent}, which the optimizer logs its lines under
+ * (ADR-164).
  *
  * <p>Re-optimization and the solver list are not built yet.
  */
@@ -79,6 +90,21 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
 
     /** The W3C Trace Context header (ADR-164). */
     static final String TRACEPARENT = "traceparent";
+
+    /** The log line's reason when the optimizer answered 504 {@code SOLVE_TIMEOUT}. */
+    static final String SOLVE_TIMEOUT = "SOLVE_TIMEOUT";
+
+    /** The log line's reason when the optimizer answered a status that is no answer to a solve. */
+    static final String NOT_SERVED = "NOT_SERVED";
+
+    /** The log line's reason when no connection to the optimizer opened. */
+    static final String UNREACHABLE = "UNREACHABLE";
+
+    /** The log line's reason when no answer came within the solve's limit plus the grace. */
+    static final String PAST_THE_TIMEOUT = "PAST_THE_TIMEOUT";
+
+    /** The log line's reason when the connection broke before an answer came. */
+    static final String CONNECTION_LOST = "CONNECTION_LOST";
 
     private static final String TRACEPARENT_VERSION = "00";
     private static final String TRACEPARENT_SAMPLED = "01";
@@ -114,24 +140,42 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         this.connection = connection;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws ResourceAccessException when the thread's interrupt cut the call short
+     */
     @Override
     public DailyAnswer solve(SolveRequest request) {
         DailyRequestMapper.Mapped mapped = DailyRequestMapper.map(request);
-        SolveOutcome outcome;
+        ResponseEntity<SolveOutcome> answer;
         try {
-            outcome = solveApi(connection.timeoutFor(request.limit())).solve(mapped.body());
+            answer = solveApi(connection.timeoutFor(request.limit())).solveWithHttpInfo(mapped.body());
         } catch (RestClientResponseException answered) {
             return answeredWith(request, answered);
         } catch (ResourceAccessException noAnswer) {
             return noAnswer(request, noAnswer);
         } catch (RestClientException unreadable) {
-            return unknown(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "body"));
+            String reason = causedBy(unreadable, AnswerSizeLimit.AnswerTooLarge.class)
+                    ? UnknownAnswer.TOO_LARGE
+                    : UnknownAnswer.MALFORMED;
+            return unknown(request, new UnknownAnswer(reason, "body"), unreadable);
+        }
+        // A redirect or another 2xx is no answer to a solve: the client follows no redirect.
+        int status = answer.getStatusCode().value();
+        if (status != HttpStatus.OK.value()) {
+            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
+        }
+        SolveOutcome outcome = answer.getBody();
+        if (outcome == null) {
+            UnknownAnswer noBody = new UnknownAnswer(UnknownAnswer.MALFORMED, "body");
+            return unknown(request, noBody, noBody);
         }
         try {
             return DailyAnswerMapper.map(
                     outcome, mapped.positions(), request.facts().date());
         } catch (UnknownAnswer unknownAnswer) {
-            return unknown(request, unknownAnswer);
+            return unknown(request, unknownAnswer, unknownAnswer);
         }
     }
 
@@ -166,41 +210,61 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
             if (code.isPresent()) {
                 throw new OptimizerRefusedRequest(code.get());
             }
-            return unknown(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "code"));
+            UnknownAnswer noCode = new UnknownAnswer(UnknownAnswer.MALFORMED, "code");
+            return unknown(request, noCode, answered);
         }
         if (status == HttpStatus.GATEWAY_TIMEOUT.value()) {
-            return withoutAnswer(request, SolveFailureReason.OVERRAN, "SOLVE_TIMEOUT", status);
+            return withoutAnswer(request, SolveFailureReason.OVERRAN, SOLVE_TIMEOUT, status, null);
         }
-        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, "NOT_SERVED", status);
+        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
     }
 
-    /** No status at all: past the timeout, or no connection. */
+    /**
+     * No status at all: past the timeout, or no connection.
+     *
+     * @throws ResourceAccessException when the thread's interrupt cut the call short, which is the
+     *     core's shutdown and no answer of the optimizer's
+     */
     private DailyAnswer noAnswer(SolveRequest request, ResourceAccessException noAnswer) {
+        // Spring keeps the InterruptedException as the cause and interrupts the thread again.
+        if (causedBy(noAnswer, InterruptedException.class)
+                || Thread.currentThread().isInterrupted()) {
+            throw noAnswer;
+        }
         // A connect timeout is an HttpTimeoutException too, so it is asked for first.
         if (causedBy(noAnswer, HttpConnectTimeoutException.class) || causedBy(noAnswer, ConnectException.class)) {
-            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, "UNREACHABLE", null);
+            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, UNREACHABLE, null, noAnswer);
         }
         if (causedBy(noAnswer, HttpTimeoutException.class)) {
-            return withoutAnswer(request, SolveFailureReason.OVERRAN, "PAST_THE_TIMEOUT", null);
+            return withoutAnswer(request, SolveFailureReason.OVERRAN, PAST_THE_TIMEOUT, null, noAnswer);
         }
-        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, "CONNECTION_LOST", null);
+        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, CONNECTION_LOST, null, noAnswer);
     }
 
     /** The optimizer gave no answer, so the job keeps no stats (FR-65, NFR-11). */
     private static DailyAnswer withoutAnswer(
-            SolveRequest request, SolveFailureReason reason, String why, @Nullable Integer status) {
+            SolveRequest request,
+            SolveFailureReason reason,
+            String why,
+            @Nullable Integer status,
+            @Nullable Throwable thrown) {
         LoggingEventBuilder line =
                 log.atWarn().addKeyValue(JOB, request.job().value()).addKeyValue(REASON, why);
         if (status != null) {
             line = line.addKeyValue(STATUS, status);
         }
+        if (thrown != null) {
+            line = line.setCause(ValueFreeException.of(thrown));
+        }
         line.log("The optimizer didn't answer the solve");
         return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.empty());
     }
 
-    private static DailyAnswer unknown(SolveRequest request, UnknownAnswer unknownAnswer) {
-        LoggingEventBuilder line =
-                log.atError().addKeyValue(JOB, request.job().value()).addKeyValue(REASON, unknownAnswer.reason());
+    private static DailyAnswer unknown(SolveRequest request, UnknownAnswer unknownAnswer, Throwable thrown) {
+        LoggingEventBuilder line = log.atError()
+                .addKeyValue(JOB, request.job().value())
+                .addKeyValue(REASON, unknownAnswer.reason())
+                .setCause(ValueFreeException.of(thrown));
         Optional<String> subject = unknownAnswer.subject();
         if (subject.isPresent()) {
             line = line.addKeyValue(SUBJECT, subject.get());
@@ -223,8 +287,10 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
     private SolveApi solveApi(Duration timeout) {
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(httpClient);
         requests.setReadTimeout(timeout);
+        requests.enableCompression(false);
         RestClient restClient = ApiClient.buildRestClientBuilder(mapper)
                 .requestFactory(requests)
+                .requestInterceptor(new AnswerSizeLimit(AnswerSizeLimit.LARGEST_ANSWER_BYTES))
                 .build();
         ApiClient client = new ApiClient(restClient, mapper, ApiClient.createDefaultDateFormat());
         client.setBasePath(connection.baseUrl().toString());

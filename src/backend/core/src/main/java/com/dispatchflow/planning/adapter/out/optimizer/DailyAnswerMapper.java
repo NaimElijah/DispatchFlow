@@ -57,8 +57,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -86,6 +89,25 @@ final class DailyAnswerMapper {
     /** The answer's seconds, as {@link Duration}s keep them: to the nanosecond. */
     private static final int NANOSECOND_DIGITS = 9;
 
+    /** The most whole seconds a duration holds: {@code Long.MAX_VALUE} nanoseconds is 9,223,372,036 s. */
+    private static final int MOST_WHOLE_SECOND_DIGITS = 10;
+
+    /**
+     * The most whole digits of a violation's kilograms or litres: by how much a day's whole load
+     * passes a capacity, which a weight or volume of 6 or 7 digits per order never nears.
+     */
+    private static final int MOST_WHOLE_QUANTITY_DIGITS = 12;
+
+    /**
+     * The most decimals a number may have. Each check reads digits before anything expands the
+     * number: a 22-byte {@code 1e30000000} would otherwise take seconds to expand, and a larger
+     * exponent the core's memory, as {@code Quantities} guards weights and volumes.
+     */
+    private static final int MOST_DECIMALS = 100;
+
+    /** The longest solver version kept, far past any version an optimizer names itself with. */
+    private static final int LONGEST_SOLVER_VERSION = 200;
+
     private DailyAnswerMapper() {}
 
     /**
@@ -95,7 +117,8 @@ final class DailyAnswerMapper {
      * @param positions what the request's positions stand for
      * @param date the request's date, which every time counts from
      * @return the core's answer
-     * @throws UnknownAnswer when the answer can't be mapped whole
+     * @throws UnknownAnswer when the answer can't be mapped whole, a solved answer among them that
+     *     neither routes nor drops one of the request's orders (FR-18)
      */
     static DailyAnswer map(SolveOutcome outcome, Positions positions, DeliveryDate date) {
         try {
@@ -111,13 +134,15 @@ final class DailyAnswerMapper {
     }
 
     private static DailyAnswer solved(Solved solved, Positions positions, DeliveryDate date) {
-        List<SolvedRoute> routes = present(solved.getRoutes(), "routes").stream()
+        List<Route> answeredRoutes = elements(solved.getRoutes(), "routes");
+        List<Drop> drops = elements(solved.getDrops(), "drops");
+        requireEveryOrderOnce(answeredRoutes, drops, positions);
+        List<SolvedRoute> routes = answeredRoutes.stream()
                 .map(route -> route(route, positions, date))
                 .toList();
-        List<DroppedOrder> dropped = present(solved.getDrops(), "drops").stream()
-                .map(drop -> dropped(drop, positions, date))
-                .toList();
-        List<ExcludedVehicle> excluded = present(solved.getExcludedVehicles(), "excludedVehicles").stream()
+        List<DroppedOrder> dropped =
+                drops.stream().map(drop -> dropped(drop, positions, date)).toList();
+        List<ExcludedVehicle> excluded = elements(solved.getExcludedVehicles(), "excludedVehicles").stream()
                 .map(vehicle -> new ExcludedVehicle(
                         positions.vehicle(vehicle.getVehicleIndex()),
                         known(ExclusionCause.values(), vehicle.getCause(), "cause")))
@@ -127,8 +152,31 @@ final class DailyAnswerMapper {
                 solution, objective(present(solved.getCost(), "cost")), replayableStats(solved.getStats()));
     }
 
+    /**
+     * Every order of the request is on a route or dropped, once: the contract's drops list every order
+     * no route serves (FR-18). The domain refuses an order twice; this refuses one left out, which
+     * would leave the plan without it and the dispatcher never told.
+     */
+    private static void requireEveryOrderOnce(List<Route> routes, List<Drop> drops, Positions positions) {
+        Set<Integer> accounted = new HashSet<>();
+        for (Route route : routes) {
+            for (Stop stop : elements(route.getStops(), "stops")) {
+                accounted.add(present(stop.getOrderIndex(), "orderIndex"));
+            }
+        }
+        for (Drop drop : drops) {
+            accounted.add(present(drop.getOrderIndex(), "orderIndex"));
+        }
+        for (Integer index : accounted) {
+            positions.order(index);
+        }
+        if (accounted.size() != positions.orders().size()) {
+            throw new UnknownAnswer(UnknownAnswer.MALFORMED, "drops");
+        }
+    }
+
     private static DailyAnswer rejected(Rejected rejected, Positions positions) {
-        List<Violation> violations = present(rejected.getViolations(), "violations").stream()
+        List<Violation> violations = elements(rejected.getViolations(), "violations").stream()
                 .map(violation -> violation(violation, positions))
                 .toList();
         if (violations.isEmpty()) {
@@ -142,14 +190,14 @@ final class DailyAnswerMapper {
         SolveFailureReason reason = switch (present(failed.getFailureReason(), "failureReason")) {
             case "SOLVER_FAILED" -> SolveFailureReason.SOLVER_FAILED;
             case "NO_SOLUTION_WITHIN_BUDGET" -> SolveFailureReason.NO_SOLUTION_WITHIN_BUDGET;
-            default -> throw new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, failed.getFailureReason());
+            default -> throw UnknownAnswer.unknownValue(failed.getFailureReason());
         };
         return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.of(stats(failed.getStats())));
     }
 
     /** A route, with a plan exactly when it has stops, as the contract sends it (#156 item 13). */
     private static SolvedRoute route(Route route, Positions positions, DeliveryDate date) {
-        List<Stop> stops = present(route.getStops(), "stops");
+        List<Stop> stops = elements(route.getStops(), "stops");
         List<SolvedStop> solvedStops = stops.stream()
                 .map(stop -> {
                     Positions.OrderAt order = positions.order(stop.getOrderIndex());
@@ -233,15 +281,17 @@ final class DailyAnswerMapper {
             com.dispatchflow.shared.adapter.out.optimizer.model.Violation violation, Positions positions) {
         return new Violation(
                 RuleCode.of(present(violation.getRule(), "rule")),
-                // The solve's violations name no route: its routes have no IDs yet (#156 item 19).
+                // The solve's violations name no route: its routes have no IDs yet (#156 item 15).
                 Optional.empty(),
                 Optional.ofNullable(violation.getOrderIndex())
                         .map(index -> positions.order(index).order()),
                 Optional.ofNullable(violation.getVehicleIndex()).map(positions::vehicle),
                 Optional.ofNullable(violation.getDriverIndex()).map(positions::driver),
                 Optional.ofNullable(violation.getSeconds()).map(Duration::ofSeconds),
-                Optional.ofNullable(violation.getKilograms()),
-                Optional.ofNullable(violation.getLitres()));
+                Optional.ofNullable(violation.getKilograms())
+                        .map(kilograms -> bounded(kilograms, MOST_WHOLE_QUANTITY_DIGITS, "kilograms")),
+                Optional.ofNullable(violation.getLitres())
+                        .map(litres -> bounded(litres, MOST_WHOLE_QUANTITY_DIGITS, "litres")));
     }
 
     private static ObjectiveTerms objective(Cost cost) {
@@ -281,8 +331,11 @@ final class DailyAnswerMapper {
                         default -> throw new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, "reached");
                     });
         }
-        return new SolveStats(
-                present(stats.getVersion(), "version"), count, duration(stats.getSearchSeconds(), "searchSeconds"));
+        String version = present(stats.getVersion(), "version");
+        if (version.length() > LONGEST_SOLVER_VERSION) {
+            throw new UnknownAnswer(UnknownAnswer.VALUE_REFUSED, "version");
+        }
+        return new SolveStats(version, count, duration(stats.getSearchSeconds(), "searchSeconds"));
     }
 
     private static TravelLeg leg(Leg leg) {
@@ -296,13 +349,26 @@ final class DailyAnswerMapper {
 
     /** Seconds, which may hold a fraction, as a duration to the nanosecond. */
     private static Duration duration(@Nullable BigDecimal seconds, String field) {
-        BigDecimal nanos =
-                present(seconds, field).movePointRight(NANOSECOND_DIGITS).setScale(0, RoundingMode.HALF_EVEN);
+        BigDecimal nanos = bounded(present(seconds, field), MOST_WHOLE_SECOND_DIGITS, field)
+                .movePointRight(NANOSECOND_DIGITS)
+                .setScale(0, RoundingMode.HALF_EVEN);
         try {
             return Duration.ofNanos(nanos.longValueExact());
         } catch (ArithmeticException tooLong) {
             throw new UnknownAnswer(UnknownAnswer.VALUE_REFUSED, field);
         }
+    }
+
+    /**
+     * A number with at most the given whole digits and {@link #MOST_DECIMALS} decimals, read from its
+     * precision and scale before anything expands it, in long arithmetic so no scale overflows.
+     */
+    private static BigDecimal bounded(BigDecimal value, int mostWholeDigits, String field) {
+        long wholeDigits = (long) value.precision() - value.scale();
+        if (wholeDigits > mostWholeDigits || value.scale() > MOST_DECIMALS) {
+            throw new UnknownAnswer(UnknownAnswer.VALUE_REFUSED, field);
+        }
+        return value;
     }
 
     /** The constant of a closed list of the core's that the answer's code names. */
@@ -311,7 +377,7 @@ final class DailyAnswerMapper {
         return Arrays.stream(constants)
                 .filter(constant -> constant.name().equals(named))
                 .findFirst()
-                .orElseThrow(() -> new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, named));
+                .orElseThrow(() -> UnknownAnswer.unknownValue(named));
     }
 
     /**
@@ -323,5 +389,14 @@ final class DailyAnswerMapper {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, field);
         }
         return value;
+    }
+
+    /** A list the contract requires, none of whose elements is null, which JSON may still send. */
+    private static <T> List<T> elements(@Nullable List<T> list, String field) {
+        List<T> elements = present(list, field);
+        if (elements.stream().anyMatch(Objects::isNull)) {
+            throw new UnknownAnswer(UnknownAnswer.MALFORMED, field);
+        }
+        return elements;
     }
 }

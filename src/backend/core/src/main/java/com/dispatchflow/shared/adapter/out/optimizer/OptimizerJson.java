@@ -2,6 +2,8 @@ package com.dispatchflow.shared.adapter.out.optimizer;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -17,6 +19,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>It writes a decimal plainly, {@code 10} and never {@code 1E+1}: the core keeps factors, rates and
  * quantities in their normal form, which drops trailing zeros into an exponent.
+ *
+ * <p>It reads an integer only from a JSON integer, as the core's own mapper does ({@code
+ * application.properties}): {@code 420.7} or {@code "420"} in an integer field is an answer it can't
+ * read, never 420 seconds the optimizer's validator didn't check.
  */
 public final class OptimizerJson {
 
@@ -25,14 +31,16 @@ public final class OptimizerJson {
     /**
      * Creates the mapper.
      *
-     * @return a new mapper, as the generated client's but leaving out an optional field with no value
-     *     and writing every decimal plainly
+     * @return a new mapper, as the generated client's but leaving out an optional field with no value,
+     *     writing every decimal plainly, and coercing no value into an integer
      */
     public static JsonMapper mapper() {
         return ApiClient.createDefaultMapper(null)
                 .rebuild()
                 .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
                 .enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN)
+                .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
                 .build();
     }
 }
