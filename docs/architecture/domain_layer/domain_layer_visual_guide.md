@@ -6,6 +6,7 @@ were brought up to date on 23 November 2026 for [ADR-126](../../ADRs/ADR-126-jpa
 with them. The placeholder message was brought up to date on 24 November 2026 for [ADR-132](../../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md); the body counts are still those of `6e3028f`.
 Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
 The daily solve job's worker, #197, brought §10, the last row of §12, the solution package's table and `SolveJob`'s line count up to date on 11 December 2026. The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
+The daily solve job's end, #204, brought §9 up to date on 19 December 2026, its worker's half from #197 included.
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -1759,19 +1760,19 @@ group. The arrows come from the `import` lines of each file in `optimizer/domain
 
 ## 9. How a use case will drive the domain
 
-The request path runs today: `PlanController` takes the call, and `RequestSolve` and
-`RequestSolveChange` are built and wired. The worker's half does not: `RunSolveJob`,
-`RunSolveJobChange`, `ApplySolveResult` and the rest are still declared. This sequence follows DL
+The whole path runs today: `PlanController` takes the call, `RequestSolve` queues the job, the lane's
+worker runs it with `RunSolveJob`, and a listener gives its end to the plan with `ApplySolveResult` or
+`RecordSolveFailure`, each with its `Change`. Fleet's and Customers & Orders' facts are not built yet,
+so a solve requested on the running core still fails before it reaches the optimizer. This sequence follows DL
 [§6.1](domain_layer_design.md#61-the-rule),
 [§6.2](domain_layer_design.md#62-commands) and [§6.3](domain_layer_design.md#63-outside-calls-happen-before-the-transaction)
-for the command "Request a solve" and shows the classes the code has or declares for it. **Outside
-`Plan`, `SolveJob`, the kernel, `PlanController`, `RequestSolve` and `RequestSolveChange`, and the
-adapters they call (the repositories, `Seeds` and `LiveUpdates`), everything is declared, not built.**
+for the command "Request a solve" and shows the classes the code has for it.
 
 The use case is `RequestSolve` (`core/planning/application/service/plan/RequestSolve.java`), and its
 transaction is `RequestSolveChange` beside it. The lane's worker is `RunSolveJob`
 (`core/planning/application/service/solvejob/`), whose transactions are `RunSolveJobChange`'s. The
-listener that ends the solve is `ApplySolveResult` (`service/plan/reaction/`). The repositories are
+listener that hears a success is `ApplySolveResultListener` (`core/planning/adapter/in/listen/`), which
+calls the use case `ApplySolveResult` (`service/plan/reaction/`). The repositories are
 ports in `core/planning/application/port/out/`. A use case with outside calls makes them itself,
 outside any transaction, and its `Change` holds the transaction ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)).
 
@@ -1787,9 +1788,9 @@ sequenceDiagram
   participant LU as LiveUpdates
   participant P as Plan
   participant J as SolveJob
-  participant W as RunSolveJob (declared)
-  participant WC as RunSolveJobChange (declared)
-  participant L as ApplySolveResult (declared)
+  participant W as RunSolveJob (built)
+  participant WC as RunSolveJobChange (built)
+  participant L as ApplySolveResult (built)
   Web->>UC: request(actor, plan, solver, limit, expected)
   Note over UC,C: From M4: outside calls first, before any transaction (DL 6.3). Today RequestSolve asks the optimizer nothing, runs OR-Tools and refuses another named solver
   UC->>C: apply(...)
@@ -1833,6 +1834,7 @@ sequenceDiagram
   J->>J: raises SolveSucceeded
   WC->>JR: save(job), which stores the event with it
   Note over L,P: The event is delivered after the commit, at least once
+  L->>P: isWaitingFor(job), and stops here when it isn't
   L->>P: applySolveResult(job, ids, now)
   P->>P: status = Ready
 ```
@@ -1851,8 +1853,9 @@ Reading the diagram:
 - **Two aggregates, one transaction.** The plan changes (`Solving`) and a new `SolveJob` is created. This
   is the allowed case of DL §6.1: one existing aggregate changes, and a new one of the same module is
   created beside it.
-- **The plan follows by an event.** `ApplySolveResult` is idempotent by nature: `Plan.applySolveResult`
-  ignores a job the plan no longer waits for, an abandoned plan included.
+- **The plan follows by an event.** `ApplySolveResult` is idempotent by nature: it asks
+  `Plan.isWaitingFor` and saves nothing for a job the plan no longer waits for, an abandoned plan's
+  included, so a repeated event never moves the plan's version.
 
 Other commands follow the same shape; DL §6.2 lists each one with what it changes, creates and raises.
 

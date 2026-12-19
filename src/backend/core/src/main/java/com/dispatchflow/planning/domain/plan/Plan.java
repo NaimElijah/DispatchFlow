@@ -441,6 +441,28 @@ public class Plan extends AggregateRoot {
     }
 
     /**
+     * Whether the plan is solving for this job, the only one whose end changes it (BR-59). The use
+     * case that hears a job's end asks before it saves: a save moves the plan's version even when
+     * nothing changed, so saving for a repeated event would make the version a dispatcher holds stale
+     * (BR-76).
+     *
+     * @param job the job
+     * @return {@code true} while the plan is solving for it; {@code false} for any other job, and in
+     *     any other state
+     */
+    public boolean isWaitingFor(JobId job) {
+        return pendingSolveOf(job).isPresent();
+    }
+
+    /** The solve the plan waits for, if it is this job's. */
+    private Optional<SolveBasis> pendingSolveOf(JobId job) {
+        return status() instanceof Status.Solving solving
+                        && solving.pending().job().equals(job)
+                ? Optional.of(solving.pending())
+                : Optional.empty();
+    }
+
+    /**
      * Applies the result of the job the plan is solving for: its routes, drops and excluded vehicles
      * replace the plan's, and the plan becomes ready (BR-15, BR-59, FR-197). A result from any other
      * job, or in any other state, changes nothing, so the listener's repeats are harmless; that
@@ -461,14 +483,13 @@ public class Plan extends AggregateRoot {
      *     DriverAlreadyHasRoute} (BR-39); each means a check upstream was skipped
      */
     public void applySolveResult(SolveJob job, FreshIds ids, Instant now) {
+        Optional<SolveBasis> waitedFor = pendingSolveOf(job.id());
         Optional<SolveResult> kept = job.result();
-        if (!(status() instanceof Status.Solving solving)
-                || !solving.pending().job().equals(job.id())
-                || !job.plan().equals(id())
-                || kept.isEmpty()) {
+        if (waitedFor.isEmpty() || !job.plan().equals(id()) || kept.isEmpty()) {
             forgetPendingRevision();
             return;
         }
+        SolveBasis pending = waitedFor.get();
         SolveResult result = kept.get();
         Optional<Route> broken = locksBrokenBy(result.routes()).stream().findFirst();
         if (broken.isPresent()) {
@@ -479,10 +500,10 @@ public class Plan extends AggregateRoot {
         List<PlacedRoute> placed =
                 place(result.routes(), before, before, List.of(), ids, vehicle -> Optional.empty(), route -> List.of());
         List<PlacedRoute> next = carryLocks(before, placed);
-        Instant solvedAt = TimeOrder.notBefore(now, solving.pending().requestedAt());
+        Instant solvedAt = TimeOrder.notBefore(now, pending.requestedAt());
         forgetPendingRevision();
         storeStatus(new Status.Ready());
-        storeApplied(Optional.of(new AppliedSolve(solving.pending(), solvedAt)));
+        storeApplied(Optional.of(new AppliedSolve(pending, solvedAt)));
         layRoutes(next);
         storeDrops(result.dropped());
         excluded.clear();
@@ -501,8 +522,7 @@ public class Plan extends AggregateRoot {
      */
     public void solveFailed(JobId jobId) {
         forgetPendingRevision();
-        if (status() instanceof Status.Solving solving
-                && solving.pending().job().equals(jobId)) {
+        if (isWaitingFor(jobId)) {
             storeStatus(applied().isEmpty() ? new Status.Draft() : new Status.Ready());
             requireInvariants();
         }

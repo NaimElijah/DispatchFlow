@@ -459,6 +459,22 @@ class PlanSolvingTest {
     }
 
     @Test
+    void GivenAPlanSolvingAgain_WhenAskedWhichJobItWaitsFor_ThenOnlyItsNewOne() {
+        Plan plan = aPlan().solvingAgain();
+
+        assertThat(plan.isWaitingFor(SECOND_JOB)).isTrue();
+        assertThat(plan.isWaitingFor(JOB)).isFalse();
+    }
+
+    @Test
+    void GivenAPlanThatIsNotSolving_WhenAskedWhetherItWaitsForItsLastJob_ThenItDoesNot() {
+        assertThat(aPlan().draft().isWaitingFor(JOB)).isFalse();
+        assertThat(aPlan().ready().isWaitingFor(JOB)).isFalse();
+        assertThat(aPlan().published().isWaitingFor(JOB)).isFalse();
+        assertThat(aPlan().abandoned().isWaitingFor(JOB)).isFalse();
+    }
+
+    @Test
     void GivenAPlanSolvingForTheFirstTime_WhenItsJobFails_ThenItIsADraftAgain() {
         Plan plan = aPlan().solving();
 
