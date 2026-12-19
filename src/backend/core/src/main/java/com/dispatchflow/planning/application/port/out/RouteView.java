@@ -31,8 +31,6 @@ import java.util.Optional;
  * &amp; Orders', and a vehicle's capacity and a driver's shift are Fleet's: the screen reads them
  * through those modules' queries, as {@code planning.application.api} says.
  *
- * <p>To Be Implemented.
- *
  * @param plan the plan that holds the route
  * @param date the plan's delivery date
  * @param planStatus the plan's state, which decides who may see the route (BR-41)
@@ -81,8 +79,6 @@ public record RouteView(
 
     /**
      * One stop of the route (FR-241, FR-385).
-     *
-     * <p>To Be Implemented.
      *
      * @param stop the stop
      * @param order its order

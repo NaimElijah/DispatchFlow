@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
-  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
-  `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares seven operations, Planning's
+  `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
+  Customers & Orders' `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -169,7 +169,8 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, one of the core's two
+                                   PlanController, SolveJobController and
+                                   RouteController in in/web/, three of the core's four
                                    controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
@@ -215,7 +216,8 @@ src/backend/core/
       NoStoreFilter.java           Cache-Control: no-store, no-transform on every /api/ answer
                                    (ADR-157, ADR-160)
       ServedJson.java              the served JSON converter refuses unknown and duplicate keys,
-                                   and leaves absent values out
+                                   leaves absent values out, and writes each instant in UTC
+                                   to the millisecond (ADR-155)
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
@@ -307,8 +309,10 @@ src/backend/core/
                                    adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
                                    tests under adapter/out/
     planning/                      the same as access/; the Plan's is in
-                                   adapter/out/persistence/plan/; adapter/in/web/ holds
-                                   PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   adapter/out/persistence/plan/, and its read side's
+                                   PlanningViewsPersistenceIT in adapter/out/persistence/;
+                                   adapter/in/web/ holds PlanControllerIT, PlanReadsIT and
+                                   the mappers' tests, adapter/in/job/ the solve worker's tests,
                                    adapter/in/listen/ the tests of a solve job's end,
                                    application/port/out/ the in-memory fakes that the use cases'
                                    tests use and the tests' straight-line travel times, which
@@ -442,12 +446,12 @@ kernel's `adapter/` whose only file is `package-info.java`, which leaves out the
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
-`out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+`out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `SolveJobController` and `RouteController`, with `PlanMapper`, `SolveProgressMapper` and `ContractTimes`, which write Planning's views as the contract's types, and `PlanningErrorHandler`, which answers its application exceptions, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
 the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
 which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
-address and grace (#198), and the solve path's stand-ins, `out/osrm`'s `TravelTimesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
@@ -490,7 +494,8 @@ Each of the eight modules has an
   `StoredOptOut` and `StoredBaselineOutcome`;
 - for Planning only, a `plan/` subpackage that holds `Plan`'s adapter (`JpaPlanRepository`,
   `Plans`) and the `@Immutable` entity a plan's revisions are appended as, `StoredPlanRevision`,
-  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`. Planning's converters, in the parent package, serve it
+  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`. `JpaPlanningViews`, the module's read
+  side, is in the parent package, because it reads plans and solve jobs, and so are Planning's converters, which serve it
   too ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
 
 The migration for each of these modules is in `src/main/resources/db/migration/`, and
@@ -708,7 +713,7 @@ with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares three operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares seven operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built

@@ -281,7 +281,7 @@ route included.
 | FR-16 | A solve runs in the background, and the dispatcher sees that the plan is solving. | Must |  | `RunSolveJobTest`, `RunSolveJobIT`, `SolveLaneWorkersTest` (the solve runs on its lane's worker, outside the request, unless the property turns the worker off) |
 | FR-222 | The dispatcher is notified when a solve's result is ready, without reloading. | Must |  |  |
 | FR-17 | A solve assigns orders to vehicles, orders the stops of every route, and gives each stop a planned ETA, honouring every rule in [Business rules](#business-rules-and-invariants). | Must |  |  |
-| FR-18 | When not every order fits, the solve still returns a plan and lists every dropped order with the reason it was dropped. | Must |  | `OptimizerAnswerMappingTest` (each drop the optimizer lists keeps its order, attempt, reason and fact, and an answer that leaves an order out is refused), and `test_drops.py`'s tests of each drop and its reason (the OR-Tools solver); not yet the DispatchFlow solver |
+| FR-18 | When not every order fits, the solve still returns a plan and lists every dropped order with the reason it was dropped. | Must |  | `OptimizerAnswerMappingTest` (each drop the optimizer lists keeps its order, attempt, reason and fact, and an answer that leaves an order out is refused), `PlanningViewsPersistenceIT` and `PlanReadsIT` (a plan read back lists each dropped order with its reason and fact), and `test_drops.py`'s tests of each drop and its reason (the OR-Tools solver); not yet the DispatchFlow solver |
 | FR-223 | A dropped order's reason is *capacity*, *time window*, *shift*, *displaced* by other orders, *missing location* for an order whose customer has no coordinates, *no vehicle available* ([ADR-100]: K's door-window bound and the no-vehicle reason), or one that [FR-66] (unreachable locations are dropped), [FR-146] (take a stop off by hand), [FR-195] (depot-hours drops), [FR-201] (vehicle-limit drops) or [FR-228] (an impossible vehicle or driver pin drops the order) adds. | Must |  |  |
 | FR-19 | The solve time limit is configurable within the range in [NFR-06] (solve time limit range), with a default of 45 seconds; the solve returns the best solution found within it. | Must |  | `RequestSolveTest`, `PlanControllerIT` (the solve's time limit) |
 | FR-20 | A solve or a re-optimization can be run with either solver: OR-Tools, the default, or the DispatchFlow solver (Clarke-Wright + ALNS). | Must |  |  |
@@ -315,10 +315,10 @@ route included.
 | FR-141 | Before a solve, a pre-flight check lists the known causes of dropped orders or a failed solve. | Should |  |  |
 | FR-230 | The pre-flight check lists orders whose customer has no coordinates ([BR-14]: only orders with coordinates are planned), vehicles without a driver and drivers without a vehicle on that date ([FR-54]: per-date shifts and vehicles), orders heavier or larger than every vehicle, and windows outside every shift. | Should |  |  |
 | FR-231 | The pre-flight check does not stop the solve, and a clean check does not promise that no order drops. | Should |  |  |
-| FR-142 | While a solve runs, the dispatcher sees how long its search has run out of its time limit ([FR-19]: configurable solve time limit), that it is queued or building the matrix before that, and any overrun past the limit. | Must |  | `RunSolveJobTest`, `RunSolveJobChangeIT` (a job's phases and the time each began, which the screen reads once #193 builds the event stream) |
+| FR-142 | While a solve runs, the dispatcher sees how long its search has run out of its time limit ([FR-19]: configurable solve time limit), that it is queued or building the matrix before that, and any overrun past the limit. | Must |  | `RunSolveJobTest`, `RunSolveJobChangeIT` (a job's phases and the time each began), `SolveQueriesTest`, `PlanningViewsPersistenceIT` (the progress read gives each phase, its times, the limit and the server's time to measure from) |
 | FR-143 | Before publishing, each route shows its load against the vehicle's weight and volume capacity and its duration against the driver's shift. | Should |  |  |
 | FR-232 | Before publishing, each route also shows its total waiting time and planned distance. | Should |  |  |
-| FR-144 | Each dropped order's reason ([FR-18]: dropped orders listed with reasons) comes with the fact that caused it, in plain language, such as "weighs 450 kg; the largest vehicle carries 400 kg" or "window ends at 09:00; the earliest arrival is 09:20". | Should |  |  |
+| FR-144 | Each dropped order's reason ([FR-18]: dropped orders listed with reasons) comes with the fact that caused it, in plain language, such as "weighs 450 kg; the largest vehicle carries 400 kg" or "window ends at 09:00; the earliest arrival is 09:20". | Should |  | `PlanReadsIT` (the plan read gives a capacity drop its order's weight and volume and the largest capacities; the screen's words wait for #234) |
 
 ### Manual editing
 
@@ -341,7 +341,7 @@ route included.
 
 | ID | Requirement | Priority | Size | Enforced by |
 |---|---|---|---|---|
-| FR-24 | A dispatcher sees all routes of a plan on a map, drawn along the road network, with their stops. | Must |  |  |
+| FR-24 | A dispatcher sees all routes of a plan on a map, drawn along the road network, with their stops. | Must |  | `RouteQueriesTest`, `RouteControllerTest` (the line read runs from the start depot through the stops to the end depot), `PlanReadsIT` (the plan read gives each route's stops in order); the map waits for #228 |
 | FR-25 | A dispatcher sees a timeline of stops per vehicle. | Should |  |  |
 | FR-120 | Admins and Dispatchers can do everything in the phone app that they can do in the web app. ([ADR-035](../ADRs/ADR-035-both-apps-serve-every-role.md): both apps serve every role) | Must |  |  |
 | FR-148 | Each route has one colour and one label, used the same way on the map, the timeline, lists and printouts. | Should |  |  |
@@ -567,9 +567,9 @@ Rules are grouped by subject.
 
 | ID | Rule | Size | Enforced by |
 |---|---|---|---|
-| BR-02 | **Driver scope.** The Driver role lets an account see and update only the stops of routes assigned to it; the account's other roles may allow more. |  |  |
+| BR-02 | **Driver scope.** The Driver role lets an account see and update only the stops of routes assigned to it; the account's other roles may allow more. |  | `PlanQueriesTest`, `RouteQueriesTest` (the planning reads: an account that only drives reads no plan, and no route but its own) |
 | BR-19 | **Two Admins.** The company keeps two active Admins: an account cannot lose the Admin role while the company has two or fewer. |  |  |
-| BR-41 | **Drivers see published routes only.** Through the Driver role the server never sends a plan that is `draft`, `solving`, `ready` or `abandoned`, or a re-optimization preview not yet accepted ([FR-36]: re-optimization preview), nor do its screens show one, whatever the account's other roles. Priority: Must. |  |  |
+| BR-41 | **Drivers see published routes only.** Through the Driver role the server never sends a plan that is `draft`, `solving`, `ready` or `abandoned`, or a re-optimization preview not yet accepted ([FR-36]: re-optimization preview), nor do its screens show one, whatever the account's other roles. Priority: Must. |  | `PlanQueriesTest`, `SolveQueriesTest`, `RouteQueriesTest` (the planning reads: a plan not in force, its job and its routes are *not found* to an account that only drives) |
 | BR-45 | **Unique sign-in.** An email address belongs to at most one user, compared after trimming spaces and folding ASCII letters only, with the domain in its ASCII (Punycode) form. Priority: Must. |  |  |
 | BR-123 | **No role, no sign-in.** An account that holds no role cannot sign in, recovery sends it nothing, and losing its last role ends its sessions ([NFR-90]: role, password or email change revokes sessions). Priority: Must. |  |  |
 | BR-125 | **Links go to the stored address.** Every link and notice goes to the address stored on the account, never to the address typed in a request. Priority: Must. |  |  |
