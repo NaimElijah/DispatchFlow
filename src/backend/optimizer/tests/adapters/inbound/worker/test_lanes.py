@@ -98,6 +98,22 @@ def test_given_a_worker_still_loading_when_a_job_is_sent_then_the_lane_is_not_re
     asyncio.run(scenario())
 
 
+def test_given_a_worker_that_dies_as_it_boots_when_awaited_then_the_lane_gives_up_on_it() -> None:
+    # On Windows this process holds a copy of the worker's end of the pipe until the worker has
+    # booted, so the pipe alone never tells of this death.
+    async def scenario() -> None:
+        async with lane_of(loading_worker) as lane:
+            await until(lambda: multiprocessing.active_children() != [])
+            for worker in multiprocessing.active_children():
+                worker.kill()
+
+            await until(lambda: "could not start" in str(logged))
+            assert not lane.ready
+
+    with capture_logs() as logged:
+        asyncio.run(scenario())
+
+
 def test_given_a_job_running_when_a_second_is_sent_then_it_is_refused_and_the_lane_stays_ready() -> (  # noqa: E501 -- the case in full
     None
 ):

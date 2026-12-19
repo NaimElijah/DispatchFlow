@@ -10,6 +10,7 @@ import contextvars
 import multiprocessing
 from collections.abc import Coroutine
 from enum import Enum, auto
+from multiprocessing.connection import wait
 from typing import Any
 
 import structlog
@@ -19,7 +20,6 @@ from dispatchflow_optimizer.adapters.inbound.worker.messages import (
     Answer,
     Job,
     Ready,
-    WorkerPipe,
 )
 from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
 from dispatchflow_optimizer.application.ports import TimeLimit
@@ -225,7 +225,7 @@ class _Worker:
     ) -> None:
         context = multiprocessing.get_context("spawn")
         pipe, its_pipe = context.Pipe()
-        self._pipe: WorkerPipe = pipe
+        self._pipe = pipe
         # A daemon, so an HTTP process that exits without stopping the lane still ends it.
         self._process = context.Process(
             target=target,
@@ -243,7 +243,7 @@ class _Worker:
     def wait_until_loaded(self) -> bool:
         """Whether the worker reported ready, false if it ended first."""
         try:
-            return isinstance(self._pipe.recv(), Ready)
+            return isinstance(self._receive(), Ready)
         except EOFError, OSError:
             return False
 
@@ -251,10 +251,18 @@ class _Worker:
         """The worker's answer, or None if it ended, or was killed, before giving one."""
         try:
             self._pipe.send(job)
-            answer: Answer = self._pipe.recv()
+            answer: Answer = self._receive()
         except EOFError, OSError:
             return None
         return answer
+
+    def _receive(self) -> Any:
+        # The pipe alone is not enough: on Windows this process holds a copy of the worker's end
+        # until the worker has booted, so a death before that never closes the pipe.
+        wait([self._pipe, self._process.sentinel])
+        if not self._pipe.poll():
+            raise EOFError
+        return self._pipe.recv()
 
     def kill(self) -> None:
         self._process.kill()
