@@ -72,18 +72,22 @@ It routes a daily problem's routable orders within each usable vehicle's weight 
   each vehicle used costs the fixed cost (FR-21), on the arc costs' scale of seconds. A pinned
   order may ride only a vehicle that honours its pin, or be dropped (FR-91). The solution lists as
   dropped every order on no route, and `explain_drop` gives each its reason (#176). An order whose
-  window holds no whole second of the date stays out of the model and is dropped. A day with no
+  window holds no whole second of the date stays out of the model and is dropped. Two reasons can
+  mislead: a leave-at-door order dropped only for its window is reported as displaced or shift
+  ([ADR-188](../ADRs/ADR-188-the-alphas-or-tools-solver-treats-every-time-window-as-hard.md)), and so
+  is one whose window is narrower than a second, which only research inputs send. A day with no
   usable vehicle, or none whose empty route fits its time bounds, drops every order without
   building a model, since OR-Tools aborts the process on a model with no vehicle;
 - its first heuristic is path cheapest arc. With every order droppable, its first solution may
-  leave out an order that fits (140 of 2,000 planted days), and ten solutions served them all.
+  leave out an order that fits (on 254 of 2,000 small planted days), and ten solutions served them
+  all.
   OR-Tools' CP-SAT fallback is off;
 - it refuses a re-optimization's problem, and a warm start, with "To Be Implemented."
   ([ADR-132](../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md));
 - its search is guided local search on one thread, which reads no seed, and it refuses an
   iteration budget. With drops it never runs out of moves, so it also stops after 10,000 failures
   without a new solution, under either budget, and returns its best solution so far
-  ([ADR-194](../ADRs/ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md), proposed).
+  ([ADR-194](../ADRs/ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md)).
 
 An import-linter contract keeps OR-Tools in that adapter. `alns` and `nearest_neighbour` are
 declared, empty ([ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)).

@@ -74,8 +74,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
 | [ADR-162](ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) | The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED | Accepted; extended by ADR-178, ADR-179 and ADR-187 |
 | [ADR-044](ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md) | The solver port takes a start, a budget and a seed, and `Problem` alone judges a solution | Accepted; extended by ADR-050 and ADR-099; extended and amended by ADR-184; amended by ADR-105, ADR-120 and ADR-121 |
-| [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted |
-| [ADR-194](ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md) | With drops, the OR-Tools search also stops after 10,000 failures without a new solution | Proposed; would amend ADR-184 |
+| [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted; amended by ADR-194 |
+| [ADR-194](ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md) | With drops, the OR-Tools search also stops after 10,000 failures without a new solution | Accepted; amends ADR-184 |
 | [ADR-045](ADR-045-generation-counters-revoke-tokens.md) | Generation counters on the user and the session revoke tokens | Accepted; extended by ADR-131; amended by ADR-104 |
 | [ADR-048](ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md) | Travel times come from time-of-day buckets and a buffer, with no live traffic | Accepted; amended by ADR-098 and ADR-188 |
 | [ADR-098](ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) | The validator works in double precision, compares limits within 1e-6, and rounds only product travel times | Accepted |
@@ -686,13 +686,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > promotion runs `gh pr merge <N> --merge --admin` and never falls back to a squash. The root
 > `CLAUDE.md` may hold 12,500 characters, up from ADR-124's 12,000, to fit the rule.
 >
-> ADR-194, proposed on 2026-12-18 with #176, bounds the OR-Tools search once every order can be
+> ADR-194, on 2026-12-18 with #176, bounds the OR-Tools search once every order can be
 > dropped. Guided local search then never ends on a small day under a solution limit above 1, and
 > no first solution alone serves every day built around a feasible plan: path cheapest arc missed
-> 140 of 2,000. So the search also stops after 10,000 failures without a new solution, counted
-> after the first solution and under both budgets, so `reached` still replays it. Tests that want
-> every order served send `SolutionLimit(10)`, which served all 2,000. The CP-SAT fallback stays off.
-> It would amend ADR-184's decision 5.
+> 254 of 2,000. So the search also stops after 10,000 failures without a new solution, counted
+> after the first solution and under both budgets, so `reached` still replays it. Tests on small days
+> that want every order served send `SolutionLimit(10)`, which served all 2,000. The CP-SAT fallback
+> stays off. It amends ADR-184's decisions 1, 2, 5 and 7.
 >
 > ADR-197, on 2026-12-18, amends ADR-159 decisions 1 and 2, and ADR-006's and ADR-094's
 > major-version rule for an operation no provider serves yet: an operation may reach `dev` with its

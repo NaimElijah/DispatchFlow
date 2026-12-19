@@ -46,11 +46,11 @@ ROUTE_TIME_STARTS_AT_MIDNIGHT: Final = False
 FIRST_SOLUTION_STRATEGY: Final = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
 """The heuristic that builds the first solution, which guided local search then improves.
 
-Parallel cheapest insertion missed days that a known plan serves: on 2,000 days whose orders were
-planted on timed routes, each window drawn around its planted arrival, it found no solution on 7,
-local cheapest insertion on 5, savings on 19 and path cheapest arc on none. Path cheapest arc also
-packed all of 1,000 days whose loads were planted to fit (#373's review, T1, 2026-12-15). Until
-drops arrive (#176), a miss fails the whole day.
+Its first solution may drop an order that fits: it did on 254 of 2,000 small days planted around a
+timed plan, parallel cheapest insertion on 12 and local cheapest insertion on 2, and ten solutions
+served every order under each. On 200-order days under the product's time limits none of the three
+dropped one, and path cheapest arc's plans cost the same or up to 6% less, which is why it stays.
+Under a solution limit, a day that large needs a limit chosen for its size (ADR-194).
 """
 
 GRAMS_PER_KILOGRAM: Final = 1_000
@@ -92,10 +92,11 @@ START_EMPTY: Final = True
 STALL_FAILURES: Final = 10_000
 """Failures after which a search with no new solution stops and returns its best (ADR-194).
 
-With every order droppable, guided local search never runs out of moves, so on a small day it
-would never reach a solution limit. The limit counts from the last solution, never before the
-first, and applies under both budgets, so a time-limited solve's `reached` replays it. Ten
-thousand cost the 2,000 planted days of #176 nothing measurable; #190 measures what it costs a
+With every order droppable, guided local search never runs out of moves, so on a day where no move
+gives a new solution, such as a day of one order, it would never end under a solution limit. This
+limit counts from the last solution, never before the first, and applies under both budgets, so a
+time-limited solve's `reached` replays it. It never fired on days of 10 to 200
+orders under limits of 2 to 30 seconds (#405's review); #190 measures what checking it costs a
 200-stop day.
 """
 
@@ -137,16 +138,20 @@ class OrToolsSolver:
     it also stops after `STALL_FAILURES` failures without a new solution, under either budget
     (ADR-194).
 
-    Three limits follow from the model:
+    Four limits follow from the model:
 
     - The first solution is path cheapest arc's, which may drop an order that a longer search
       serves, such as a priority-1 order behind a nearer priority-5 one.
     - A search that stalls ends before its limit, so a solution limit may not be reached, and a
       time-limited search may stop early where a longer one would have improved (ADR-194). The
-      core sends a time limit; tests, the regression gate and studies send a solution limit
-      (ADR-184).
+      core and the studies send a time limit; tests and the regression gate send a solution limit
+      (ADR-184). On a day where moves keep giving solutions the stall never comes, so a large
+      solution limit runs until the worker's backstop ends it (ADR-184 decision 6).
     - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
       capacity, which the validator accepts, may be refused.
+    - Two drop reasons can mislead. A leave-at-door order dropped only for its window is reported as
+      displaced or shift (ADR-188), and so is an order whose window is narrower than a second, which
+      only research inputs send.
     """
 
     @property
@@ -162,7 +167,7 @@ class OrToolsSolver:
     def solve(
         self, problem: Problem, start: Solution | None, budget: Budget, seed: int
     ) -> SearchResult:
-        """Searches for routes that serve every routable order until the budget ends the search.
+        """Searches for the cheapest plan, drops included, until the budget or a stall ends it.
 
         Args:
             problem: A daily problem, built by `ProblemFactory.daily`. A re-optimization's problem
@@ -273,7 +278,11 @@ def _whole_cost(cost: float) -> int:
 
 
 class _Model:
-    """One solve's routing model: its nodes, arc costs, time dimension and capacity dimensions."""
+    """One solve's routing model.
+
+    It holds the nodes, the arc costs, the time and capacity dimensions, the fixed vehicle cost, and
+    each order's drop penalty and pin.
+    """
 
     def __init__(
         self,

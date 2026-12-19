@@ -1,10 +1,8 @@
 """The OR-Tools solver plans within windows, shifts, depot hours and the break reserve (#166).
 
-Every search stops at its first solution (NFR-82). On a day of tight windows that is often the only
-feasible one, so guided local search never counts a second and would never reach a larger solution
-limit (ADR-184, ADR-188). The first solution is enough to show that the model lets through only
-routes the validator accepts. A day that can't be served whole still fails until drops arrive
-(#176).
+Every search stops on a solution limit (NFR-82). The first solution is enough to show that the model
+lets through only routes the validator accepts; a test that needs every order that fits served
+searches past it, since the first may drop one (ADR-194). What doesn't fit is dropped.
 """
 
 import math
@@ -434,7 +432,7 @@ def test_given_a_date_longer_than_the_no_road_cost_when_solved_then_the_pair_sta
 def timed_days(draw: st.DrawFn) -> Problem:
     """A day with drawn windows, shifts, depot hours, a break reserve and a departure allowance.
 
-    Nothing guarantees it can be served, so it may get no solution.
+    Nothing guarantees it can be served whole, so orders may be dropped.
     """
     day = DayBuilder(
         travel=draw(travel_models()),
