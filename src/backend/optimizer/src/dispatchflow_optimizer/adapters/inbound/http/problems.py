@@ -31,6 +31,7 @@ from dispatchflow_optimizer.domain.solution import InvalidSolutionError
 PROBLEM_JSON: Final = "application/problem+json"
 UNEXPECTED_ERROR: Final = "UNEXPECTED_ERROR"
 INVALID_REQUEST: Final = "INVALID_REQUEST"
+BODY_TOO_LARGE: Final = "BODY_TOO_LARGE"
 
 MAX_ITEMS: Final = 100
 """A 400 names at most this many failing items (the contract's `errors.maxItems`)."""
@@ -218,8 +219,9 @@ async def _http(request: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, HTTPException):
         raise TypeError(f"the HTTP handler got a {type(error).__name__}") from error
     status = HTTPStatus(error.status_code)
-    # The core's codes for the same statuses: NOT_FOUND, METHOD_NOT_ALLOWED.
-    return problem_response(status, status.name, headers=error.headers)
+    # The core's codes for the same statuses: NOT_FOUND, METHOD_NOT_ALLOWED and BODY_TOO_LARGE.
+    code = BODY_TOO_LARGE if status is HTTPStatus.CONTENT_TOO_LARGE else status.name
+    return problem_response(status, code, headers=error.headers)
 
 
 async def _unexpected(request: Request, error: Exception) -> JSONResponse:

@@ -204,6 +204,14 @@ paths:
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
                 errors:
                   - { code: TOO_SMALL, pointer: /budget/seconds, params: { minimum: 1 } }
+        '413':
+          description: >
+            BODY_TOO_LARGE: the body is over 2 MiB, more than twice the largest day's. The core never
+            sends one.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           description: >
             The body is well formed but refused: UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or

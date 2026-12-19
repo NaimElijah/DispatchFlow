@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from fastapi import FastAPI
 
+from dispatchflow_optimizer.adapters.inbound.http.body_limit import BodyLimitMiddleware
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
 from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
 from dispatchflow_optimizer.adapters.inbound.http.problems import (
@@ -52,6 +53,8 @@ def create_app(solvers: Sequence[Solver] | None = None) -> FastAPI:
     # contracts/optimization-api is the API's description (ADR-006), so the service publishes no
     # generated spec or docs pages of its own.
     app = FastAPI(title="DispatchFlow optimizer", openapi_url=None, docs_url=None, redoc_url=None)
+    # The last one added is the outermost, so a refused body is still traced and logged.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(TraceMiddleware)
     add_problem_handlers(app)
 
