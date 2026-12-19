@@ -18,8 +18,8 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   A reviewed operation may reach `dev` with its consumer first, if the consumer fails safe while no
   provider serves it; until one does, it changes in place, with its consumers ([ADR-197]).
 - A request that breaks the contract is refused by validation generated from it, on both servers.
-  Never hand-write a second check. A rule the contract cannot state, such as the limit on a day's
-  orders (BR-101), stays with the domain ([ADR-073]).
+  Never hand-write a second check. A rule the contract cannot state, such as an index that must
+  stay within its list, stays with the domain ([ADR-073]).
 - A breaking change gets a new major version in its own folder (`v2/`), next to `v1/`, but for an
   operation no provider serves yet ([ADR-197]). Breaking changes include removing or renaming an
   operation or field, changing a type, making a request field required or a response field
@@ -33,10 +33,13 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   ([TS §1][TS-1], rule 5; [ADR-043]). Nobody edits generated code. The core generates the client
   API's interfaces and models, with their validation, at every build (`just gen`, [ADR-160]), and
   the apps' client types come from `just web-gen`, which `just web-setup`, `just web-check` and
-  `just gen` run ([ADR-161]): after a contract change, run `just gen`. A consumer gets its
-  generator with the first operation it calls ([ADR-159]). The core generates its optimizer client
-  at every build too (`just gen`); the optimizer's health-check models are still hand-written, and
-  the first operation it serves adds the provider's generator.
+  `just gen` run ([ADR-161]): after a contract change, run `just gen`. The optimizer's models come
+  from `just optimizer-gen`, which its setup, check and run and `just gen` run ([ADR-195]). A
+  consumer gets its generator with the first operation it calls ([ADR-159]). The core generates its
+  optimizer client at every build too (`just gen`).
+- Both sides' tests read the examples of `POST /v1/solve`. A new 200 example needs its name in the
+  core's `OptimizationApiExamplesTest`, and a new problem example the request that provokes it in
+  the optimizer's `test_contract_examples.py`; each fails until it has it.
 - Every `client-api` operation follows the conventions in `client-api/CLAUDE.md`.
 - The optimizer API is stateless: each call carries the whole problem. The travel-time matrix is
   base64 little-endian `int32` over distinct locations ([ADR-052](../docs/ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md)).
@@ -58,6 +61,7 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 [ADR-159]: ../docs/ADRs/ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md
 [ADR-160]: ../docs/ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md
 [ADR-161]: ../docs/ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md
+[ADR-195]: ../docs/ADRs/ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md
 [ADR-197]: ../docs/ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md
 [NFR-134]: ../docs/requirements/requirements.md#nfr-134
 [TS-1]: ../docs/architecture/tech_stack.md#1-what-decides-close-calls

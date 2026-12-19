@@ -30,9 +30,10 @@ enterprise-scale fleets.
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
-> not built, beyond the audit log, Planning's `openPlan` and `requestSolve` and Customers & Orders'
-> `placeCustomerLocation`, which the core serves and no screen calls yet, so the other persistence adapters have no caller yet and no
-> planning capability can be used from the apps.
+> not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
+> its solve and the planning screen's reads, and placing a customer's location, which the core serves
+> as seven API operations and no screen calls yet, and the daily solve a worker sends to the optimizer. No planning
+> capability can be used from the apps.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -191,8 +192,8 @@ flowchart LR
   Live Operations, Recipient Messaging, Reporting and Audit
   ([domain design](docs/architecture/domain_layer/domain_layer_design.md#1-subdomains-and-bounded-contexts)).
   Each module's domain is built. Its application layer is declared, with bodies that throw, but
-  for Audit's audit log and its refusal helper, and Planning's use cases that open a plan and request
-  its solve, which its one controller serves
+  for Audit's audit log and its refusal helper, and Planning's use cases that open a plan, request its
+  solve and read the planning screen, which its three controllers serve
   ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md); the conventions are in
   [ADR-120](docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)), and its built adapters store each module's aggregates in its own PostgreSQL schema
   ([data model](docs/architecture/data-model.md)), and the kernel's give the clock, new IDs,
@@ -216,17 +217,16 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core's optimizer client calls the optimizer's `POST /v1/solve`, which the optimizer doesn't serve
-yet (#177), and no screen calls the core. Today the optimizer answers
-its liveness probe, and holds an OR-Tools solver for daily capacity and time and the `Solve` use case that judges it, which no route calls yet; the core its health probe and the client API's first three operations, `openPlan`,
-`requestSolve` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+The core's optimizer client calls the optimizer's `POST /v1/solve`, and no screen calls the core.
+Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first seven operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
 calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
-built and tested; their application layers are declared, and only the audit log, Planning's two
-use cases and placing a customer's location are built.
-The core's persistence adapters store every module's aggregates in PostgreSQL. Only the audit log,
-which every changing call will write through, Planning's two use cases and placing a customer's
-location call one.
+built and tested; their application layers are declared, and only the use cases
+[architecture.md](docs/architecture/architecture.md) names are built.
+The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
+side reads its own for the planning screen.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 
@@ -256,7 +256,7 @@ progress to the web app over server-sent events
 | Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
 | Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
 | Phone app | React Native, Expo | 0.88, SDK 58 | One codebase for iOS and Android, for every role |
-| Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps) | 3.1, 2.72; 7.28, 7.13 | Each side is built against the contract, not against the other side |
+| Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps), datamodel-code-generator (optimizer) | 3.1, 2.72; 7.28, 7.13, 0.112 | Each side is built against the contract, not against the other side |
 | Tests | JUnit + Testcontainers, ArchUnit, Spring Modulith's test support, WireMock, pytest + Hypothesis, vrplib, import-linter, Vitest, MSW, user-event, Jest | ArchUnit 1.5.1, WireMock 3.13.3, Hypothesis 6.170, vrplib 2.2.0, import-linter 2.16, MSW 3.0, user-event 14.6 | Real PostgreSQL in tests, never an in-memory stand-in; WireMock stubs the optimizer on loopback; ArchUnit, import-linter and ruff keep each domain pure, and Spring Modulith's `verify()` keeps the core's modules apart; vrplib reads the Solomon instances the validator is checked against |
 | Tooling | mise, just, uv, pnpm (web app), npm (phone app), lefthook, commitlint, Gitleaks, OSV-Scanner | 2026.12, 1.59, 0.12, 12.23, 11, 2.3, 21.3, 8.30, 2.7 | One file of tool versions for every laptop and CI; one command set locally and in CI; each commit checked before it is made; one audit across every ecosystem |
 
@@ -335,18 +335,21 @@ empty hides its default and stops the start, so leave one unset rather than empt
 The optimizer's address has no default. `just dev` sets `http://optimizer:8000` for its core, and
 `just core-run` reads `http://localhost:8000`, where `just optimizer-run` listens, from
 `src/backend/core/src/test/resources/core-run.properties`; a variable you export for that run
-overrides it. The optimizer doesn't serve `POST /v1/solve` yet (#177), so a solve that reaches it
-ends as *optimizer unavailable*
-([ADR-197](docs/ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md)).
+overrides it. While no optimizer answers there, a solve that reaches it ends as *optimizer
+unavailable*.
 
-The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
-and `just optimizer-run` sets the first two:
+The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
+the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
+own, apart from the core's `DISPATCHFLOW_OPTIMIZER_GRACE`:
 
 | Variable | Purpose | Default | Required |
 |---|---|---|---|
 | `DISPATCHFLOW_LOG_FORMAT` | The console's format: `json`, or `console` for readable lines | `json` | No |
 | `DISPATCHFLOW_LOG_FILE` | A file that also receives every line as JSON | none | No |
 | `DISPATCHFLOW_LOG_LEVEL` | The lowest level written, uvicorn's lines included: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
+| `DISPATCHFLOW_SOLVER_GRACE_SECONDS` | How long past its time limit a solve may run before it is stopped | `30` | No |
+| `DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS` | The time limit a solve under a solution or iteration budget counts as | `60` | No |
+| `DISPATCHFLOW_SOLVER_RESTART_PAUSE_SECONDS` | How long after a solver worker fails to load the next is started | `30` | No |
 
 `.env` files are ignored by git. Never commit real values.
 
@@ -379,7 +382,10 @@ and `just infra-format` cover the development stack in `infra/deploy`, which `ju
 regenerates the code built from the contracts, which is never committed: the core's interfaces and
 models, which every core build writes into `src/backend/core/target/generated-sources/openapi` too,
 its optimizer client, which every core build writes into
-`src/backend/core/target/generated-sources/optimization-api` too, and the apps' client types, which
+`src/backend/core/target/generated-sources/optimization-api` too, the optimizer's models, which
+`just optimizer-setup`, `just optimizer-check` and `just optimizer-run` write into
+`src/backend/optimizer/src/dispatchflow_optimizer/adapters/inbound/http/generated` too, and the
+apps' client types, which
 `just web-setup` and `just web-check` write into
 `src/frontend/packages/api-client/src/generated` too.
 
@@ -404,8 +410,8 @@ comments. The rules apply to people and to coding assistants alike.
 
 | Layer | Covers | Command |
 |---|---|---|
-| Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
-| Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, and `openPlan` and `requestSolve` answer through the generated interface | `just core-check` |
+| Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and each use case that is built, against in-memory fakes of its ports; the others are declared, not built, so none has a behaviour test yet | `just core-check` |
+| Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, Planning's read side gives each plan, route and solve job as it is stored, and each client API operation answers through its generated interface | `just core-check` |
 | Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the `Solve` use case and solver registry on fake solvers, the stopwatch, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
 | Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
@@ -501,10 +507,10 @@ rules, the domains of `access`, `audit`, `fleet`, `liveops`, `messaging`, `order
 for each of those eight modules, with the two database roles and the `migrate` command that applies
 the migrations), and the optimizer's domain for daily solves and re-optimizations
 (the validator, the objective and the drop reasons). The optimizer's OR-Tools solver routes a daily
-problem within capacity and time, with no pins yet. The optimizer's `Solve` use case calls it and judges
-what it returns, and no route calls `Solve` yet. The application layer is declared ahead too, in the core and in
+problem within capacity and time, honours its pins, and drops what doesn't fit. The optimizer's `Solve` use case calls it and judges
+what it returns, and `POST /v1/solve` runs it. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
-do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). No other use case calls a persistence adapter yet.
+do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, the planning screen's reads in `PlanQueries`, `SolveQueries` and `RouteQueries`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), and `ApplySolveResult` and `RecordSolveFailure`, which give a job's end to its plan, and the first use cases of Access and Customers & Orders, which [bounded-contexts.md](docs/architecture/bounded-contexts.md) lists with the rest.
 
 Planned: the [roadmap](docs/roadmap.md) has the course calendar, the milestones M0 to M13, and the
 definition and demo script of the Alpha (M0 to M5).

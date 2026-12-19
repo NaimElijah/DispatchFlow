@@ -49,7 +49,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-145](ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md) | The migrate command runs Flyway as the owner, and the core connects as app with only what its adapters run | Accepted; extended by ADR-151; amended by ADR-146 |
 | [ADR-146](ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md) | The jar takes only options but for its command, and the roles' guards cover every object and log | Accepted; extended by ADR-151; amended by ADR-162 |
 | [ADR-130](ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) | Every folder the design draws is declared ahead, empty and documented | Accepted; extended by ADR-140 and ADR-166; amended by ADR-131, ADR-132, ADR-133 and ADR-173 |
-| [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 and ADR-164; amended by ADR-173 |
+| [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 and ADR-164; amended by ADR-173 and ADR-199 |
 | [ADR-132](ADR-132-unbuilt-bodies-say-to-be-implemented.md) | Unbuilt bodies say "To Be Implemented." and name no milestone | Accepted |
 | [ADR-133](ADR-133-a-startup-step-is-a-job-and-access-declares-one.md) | A step that runs once at startup is a `job` adapter, and Access declares one | Accepted; extended by ADR-147 and ADR-187 |
 | [ADR-140](ADR-140-the-app-wide-web-package-sits-above-the-modules.md) | The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel | Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166, ADR-170 and ADR-187; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164, ADR-166 and ADR-187 |
@@ -64,7 +64,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-168](ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md) | Every layer of a module keeps to the `spi` its arrows name, and the registry's job is tested as scheduled | Accepted |
 | [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted; amended by ADR-171 and ADR-187 |
 | [ADR-171](ADR-171-tomcats-and-springs-lines-that-quote-a-request-are-held-off-by-tested-levels.md) | Tomcat's and Spring's lines that quote a request are held off by levels of their own, each one tested | Accepted |
-| [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140 and ADR-161; amended by ADR-123, ADR-153 and ADR-160 |
+| [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140, ADR-161 and ADR-195; amended by ADR-123, ADR-153 and ADR-160 |
 | [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted; amended by ADR-197 |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
 | [ADR-157](ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md) | An `If-Match` is exactly one strong tag the core sent, and the proxy leaves the API's tags alone | Accepted |
@@ -72,9 +72,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-197](ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) | An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe | Accepted |
 | [ADR-160](ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md) | The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix | Accepted; amended by ADR-162 and ADR-166 |
 | [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
+| [ADR-195](ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md) | The optimizer's models are generated before every check and in its image, never committed | Accepted; extends ADR-043 |
+| [ADR-196](ADR-196-the-optimizer-answers-through-its-response-models-without-orjson.md) | The optimizer answers through its response models, without orjson | Accepted |
 | [ADR-162](ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) | The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED | Accepted; extended by ADR-178, ADR-179 and ADR-187 |
 | [ADR-044](ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md) | The solver port takes a start, a budget and a seed, and `Problem` alone judges a solution | Accepted; extended by ADR-050 and ADR-099; extended and amended by ADR-184; amended by ADR-105, ADR-120 and ADR-121 |
-| [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted |
+| [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted; amended by ADR-194 |
+| [ADR-194](ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md) | With drops, the OR-Tools search also stops after 10,000 failures without a new solution | Accepted; amends ADR-184 |
 | [ADR-045](ADR-045-generation-counters-revoke-tokens.md) | Generation counters on the user and the session revoke tokens | Accepted; extended by ADR-131; amended by ADR-104 |
 | [ADR-048](ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md) | Travel times come from time-of-day buckets and a buffer, with no live traffic | Accepted; amended by ADR-098 and ADR-188 |
 | [ADR-098](ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) | The validator works in double precision, compares limits within 1e-6, and rounds only product travel times | Accepted |
@@ -85,9 +88,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-050](ADR-050-re-optimization-conventions-live-only-in-the-python-problem-factory.md) | Re-optimization conventions live only in the Python problem factory | Accepted; extended by ADR-105 |
 | [ADR-105](ADR-105-a-re-optimizations-problem-carries-its-conventions-and-only-a-vehicle-that-is-out-has-no-driver.md) | A re-optimization's problem carries its conventions, and only a vehicle that is out has no driver | Accepted; amended by ADR-112 and ADR-113 |
 | [ADR-113](ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md) | Route stability is a cost of its own, the rules read a problem through a protocol, and untimed and past-the-day outputs are documented | Accepted |
-| [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187 |
+| [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187; amended by ADR-199 |
+| [ADR-199](ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md) | A lane's backstop covers every budget, a lane that can't take a job answers 503, and readiness waits for the worker | Accepted; amends ADR-051 and ADR-131 |
 | [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; amended by ADR-198 |
-| [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted |
+| [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted; amended by ADR-201 |
 | [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 |
 | [ADR-053](ADR-053-plan-lifecycle-publishing-stability-drop-reasons-and-abandoned-plans.md) | A plan follows one lifecycle that ends in completed, cancelled or abandoned, and every drop has a reason | Accepted; amended by ADR-100 and ADR-101 |
 | [ADR-101](ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md) | A completed plan takes late outcomes as revisions, a hand-over takes an optional check, and each route keeps an index from 1 to 30 | Accepted; amended by ADR-112, ADR-126 and ADR-198 |
@@ -127,7 +131,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-107](ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md) | Live Operations alerts once per key, corrects a put-back by event, and treats a reschedule as a cancellation | Accepted; extended by ADR-121; amended by ADR-114 |
 | [ADR-114](ADR-114-live-operations-reaches-planning-from-its-own-listener-and-names-every-fact-it-judges.md) | Live Operations reaches Planning from its own listener, and names every fact it judges | Accepted; extended by ADR-121 |
 | [ADR-109](ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md) | Reporting computes exact on-time shares from current facts and keeps no personal data | Accepted; extended by ADR-112 |
-| [ADR-088](ADR-088-israel-local-time-for-every-date-and-schedule.md) | Every date, time window, shift and schedule is Israel local time, held as elapsed seconds in a solve | Accepted; extended by ADR-155; amended by ADR-098 |
+| [ADR-088](ADR-088-israel-local-time-for-every-date-and-schedule.md) | Every date, time window, shift and schedule is Israel local time, held as elapsed seconds in a solve | Accepted; extended by ADR-155; amended by ADR-098 and ADR-201 |
+| [ADR-201](ADR-201-a-depots-hours-and-a-travel-time-peak-read-as-the-first-moment-after-a-skipped-hour-and-the-optimizer-client-keeps-the-value-free-stand-in.md) | A depot's hours and a travel-time peak read as the first moment after a skipped hour, and the optimizer client keeps the value-free stand-in | Accepted |
 | [ADR-089](ADR-089-interface-languages.md) | Both apps are available in Hebrew, right to left, and in English only | Accepted; extended by ADR-143; amended by ADR-189 |
 | [ADR-143](ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md) | The web app's shell declares routes per area, opens in English, and renders no `<style>` element | Accepted; extended by ADR-153; amended by ADR-144 |
 | [ADR-144](ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md) | The web app's features stay apart, its lower folders never import upward, and sign-in stands beside the shell | Accepted; extended by ADR-153 and ADR-161 |
@@ -685,6 +690,24 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > promotion runs `gh pr merge <N> --merge --admin` and never falls back to a squash. The root
 > `CLAUDE.md` may hold 12,500 characters, up from ADR-124's 12,000, to fit the rule.
 >
+> ADR-194, on 2026-12-18 with #176, bounds the OR-Tools search once every order can be
+> dropped. Guided local search then never ends on a small day under a solution limit above 1, and
+> no first solution alone serves every day built around a feasible plan: path cheapest arc missed
+> 254 of 2,000. So the search also stops after 10,000 failures without a new solution, counted
+> after the first solution and under both budgets, so `reached` still replays it. Tests on small days
+> that want every order served send `SolutionLimit(10)`, which served all 2,000. The CP-SAT fallback
+> stays off. It amends ADR-184's decisions 1, 2, 5 and 7.
+>
+> ADR-195, on 2026-12-15, settles ADR-043's open point for the optimizer (#177): its
+> Pydantic models are generated by datamodel-code-generator before every check, run and image
+> build, from options in its `pyproject.toml`, into a git-ignored module of the HTTP adapter, which
+> alone may import them. The image is built from the repository's root, with a gen stage. It extends
+> ADR-043.
+>
+> ADR-196, on 2026-12-15, drops orjson from the optimizer's HTTP adapter: FastAPI 0.168
+> deprecates `ORJSONResponse` and serializes a response model with Pydantic directly. It changes no
+> accepted ADR.
+>
 > ADR-197, on 2026-12-18, amends ADR-159 decisions 1 and 2, and ADR-006's and ADR-094's
 > major-version rule for an operation no provider serves yet: an operation may reach `dev` with its
 > consumer before its provider, when both owners reviewed it and the pull request links that review,
@@ -699,6 +722,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > its stats without the count that replays it, while a succeeded or rejected solution keeps its
 > count, which amends ADR-187 decision 10's "each group is whole" for the stats (#198, V18).
 >
+> ADR-199, on 2026-12-19, amends ADR-051 (#189): readiness is `GET /health/readiness`, not `/ready`;
+> the worker's backstop covers a solution or iteration limit too, at 60 seconds plus the grace; a
+> lane that is busy, starting or replacing its worker answers 503; a worker that dies in a solve is
+> replaced, and one that can't load is started again after a pause; a body over 2 MiB is refused with
+> 413. It also amends ADR-131 decision 3: the worker fills the solver registry, not `create_app()`.
+>
 > ADR-200, on 2026-12-19, records #342's reading of Esri's agreement and accepts it. Stored
 > geocodes may be shown on our own map and kept after the subscription ends, on conditions: they
 > are never merged into open-licensed data such as OpenStreetMap's, never committed to the
@@ -706,5 +735,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > of a key has one of their own, expiring with January 2027. Esri's pages disagree on whether it
 > bills results or requests, so a lookup asks for two candidates, not three, and costs at most two
 > stored geocodes. It amends ADR-173 decision 1 and its cost.
+>
+> ADR-201, on 2026-12-19, follows the audit of #198 and #204. A depot's hour or a travel-time peak's
+> that falls in the hour the clock skips is sent to the optimizer as the first moment after it
+> (BR-139), which amends ADR-088's conversion of those two; a window chosen for a date, the default
+> window (ADR-104) and a usual shift (ADR-103) are refused or skipped as before. It also records that
+> ADR-170's trigger was weighed and the value-free stand-in kept, and corrects ADR-198: the contract
+> doesn't refuse a value above BR-138's limits yet.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

@@ -15,10 +15,11 @@ import org.springframework.stereotype.Component;
  * once at startup, so a missing or refused value stops the start, naming its key (ADR-051, ADR-151).
  *
  * <p>The base URL has no default: the dev stack's Compose file points it at the {@code optimizer}
- * service, and the tests at {@code just optimizer-run}'s port. The grace is 30 seconds in {@code
- * application.properties}, the slack ADR-051 gives the optimizer's own backstop; tests set it in
- * milliseconds. An environment variable outranks either, under Spring Boot's relaxed name: {@code
- * DISPATCHFLOW_OPTIMIZER_BASEURL} and {@code DISPATCHFLOW_OPTIMIZER_GRACE}.
+ * service, {@code just core-run} at {@code just optimizer-run}'s port, and the tests at a closed one,
+ * so none reaches a running optimizer. The grace is 30 seconds in {@code application.properties}, the
+ * slack ADR-051 gives the optimizer's own backstop; tests set it in milliseconds. An environment
+ * variable outranks either, under Spring Boot's relaxed name: {@code DISPATCHFLOW_OPTIMIZER_BASEURL}
+ * and {@code DISPATCHFLOW_OPTIMIZER_GRACE}.
  */
 @Component
 final class OptimizerConnection {

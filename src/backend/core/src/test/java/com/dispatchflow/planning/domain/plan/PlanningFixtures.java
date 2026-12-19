@@ -290,7 +290,13 @@ public final class PlanningFixtures {
         private DeliveryDate date = DATE;
         private Saves saves = IN_MEMORY;
 
-        PlanBuilder solvedAs(ValidatedSolution newSolution) {
+        /**
+         * Solves the plan as the given solution, in place of the standard one.
+         *
+         * @param newSolution the solution its first solve applies
+         * @return this builder
+         */
+        public PlanBuilder solvedAs(ValidatedSolution newSolution) {
             this.solution = newSolution;
             return this;
         }

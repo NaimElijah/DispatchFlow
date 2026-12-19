@@ -1,10 +1,8 @@
 """The OR-Tools solver plans within windows, shifts, depot hours and the break reserve (#166).
 
-Every search stops at its first solution (NFR-82). On a day of tight windows that is often the only
-feasible one, so guided local search never counts a second and would never reach a larger solution
-limit (ADR-184, ADR-188). The first solution is enough to show that the model lets through only
-routes the validator accepts. A day that can't be served whole still fails until drops arrive
-(#176).
+Every search stops on a solution limit (NFR-82). The first solution is enough to show that the model
+lets through only routes the validator accepts; a test that needs every order that fits served
+searches past it, since the first may drop one (ADR-194). What doesn't fit is dropped.
 """
 
 import math
@@ -16,12 +14,11 @@ from hypothesis import strategies as st
 
 from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
 from dispatchflow_optimizer.application.ports import (
-    SearchFailedError,
-    SearchFailure,
     SearchResult,
     SolutionLimit,
     Solver,
 )
+from dispatchflow_optimizer.domain.drops import Displaced, DropReason, Shift
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.travel_time import TravelBucket, TravelTimeModel
 from tests.adapters.outbound.solvers.ortools.test_solver import SEED, assert_accepted, served
@@ -31,6 +28,7 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 HOUR = 3_600.0
 BREAK_RESERVE = 45 * 60.0
 FIRST_SOLUTION = SolutionLimit(1)
+SEARCH = SolutionLimit(10)
 LATE_SLACK = 1_800.0
 """The least a planted window or shift runs past its planted time, so the first heuristic, which
 inserts one order at a time, finds a plan (ADR-184). With none, windows a second wide defeat it."""
@@ -39,6 +37,16 @@ inserts one order at a time, finds a plan (ADR-184). With none, windows a second
 def solve(problem: Problem) -> SearchResult:
     solver: Solver = OrToolsSolver()
     return solver.solve(problem, None, FIRST_SOLUTION, SEED)
+
+
+def search(problem: Problem) -> SearchResult:
+    """Searches past the first solution, which may drop an order a short search serves.
+
+    With every order droppable, path cheapest arc's first solution leaves out an order whose
+    next arc doesn't fit; ten solutions served every one of 2,000 planted days (#176).
+    """
+    solver: Solver = OrToolsSolver()
+    return solver.solve(problem, None, SEARCH, SEED)
 
 
 def a_day_to_an_end_depot(
@@ -65,11 +73,11 @@ def routes_of(result: SearchResult) -> dict[int, tuple[int, ...]]:
     return {route.vehicle: route.stops for route in result.solution.routes}
 
 
-def assert_no_solution(problem: Problem) -> None:
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
-
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+def dropped_and_accepted(problem: Problem) -> dict[int, DropReason]:
+    """Solves, asserts the validator accepts, and gives each dropped order its reason."""
+    solution = solve(problem).solution
+    assert_accepted(problem, solution)
+    return {order: problem.explain_drop(order, solution) for order in solution.dropped}
 
 
 def test_given_a_window_that_forces_the_stop_order_when_solved_then_served_inside_it() -> None:
@@ -79,7 +87,7 @@ def test_given_a_window_that_forces_the_stop_order_when_solved_then_served_insid
     first = day.order(200, window=(150, 250))
     problem = day.build()
 
-    result = solve(problem)
+    result = search(problem)
 
     assert routes_of(result) == {0: (first, later)}
     assert_accepted(problem, result.solution)
@@ -188,16 +196,6 @@ def test_given_a_vehicle_too_late_for_its_own_depot_drive_when_solved_then_anoth
     assert_accepted(problem, result.solution)
 
 
-def test_given_a_window_no_vehicle_reaches_when_solved_then_no_solution_until_drops() -> None:
-    # The order is 500 s away and closes at 400: no route serves it, and until drops arrive (#176)
-    # the whole day fails.
-    day = DayBuilder()
-    day.vehicle()
-    day.order(500, window=(0, 400))
-
-    assert_no_solution(day.build())
-
-
 def test_given_an_end_depot_closing_before_the_round_trip_ends_when_solved_then_another_vehicle_serves() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
@@ -222,7 +220,7 @@ def test_given_a_service_that_makes_the_cheaper_order_miss_a_window_when_solved_
     due = day.order(200, window=(0, 250))
     problem = day.build()
 
-    result = solve(problem)
+    result = search(problem)
 
     assert routes_of(result) == {0: (due, slow)}
     assert_accepted(problem, result.solution)
@@ -269,7 +267,7 @@ def test_given_a_window_opening_half_a_second_past_a_whole_second_when_solved_th
     due = day.order(200, window=(0, 300))
     problem = day.build()
 
-    result = solve(problem)
+    result = search(problem)
 
     assert routes_of(result) == {0: (due, early)}
     assert_accepted(problem, result.solution)
@@ -349,13 +347,16 @@ def test_given_a_door_order_a_vehicle_reaches_after_its_window_when_solved_then_
     assert_accepted(problem, result.solution)
 
 
-def test_given_no_vehicle_with_time_for_a_route_when_solved_then_no_solution_until_drops() -> None:
+def test_given_no_vehicle_with_time_for_a_route_when_solved_then_dropped_for_shift() -> None:
+    # Until drops (#176) this day failed whole. Depot to the order to the far depot is 2,000 s.
     day = DayBuilder()
     far = day.depot(2_000)
     day.vehicle(shift=(0, 1_000), end_depot=far)
-    day.order(100)
+    order = day.order(100)
 
-    assert_no_solution(day.build())
+    assert dropped_and_accepted(day.build()) == {
+        order: Shift(latest_return=1_000, earliest_return=2_000)
+    }
 
 
 def test_given_no_vehicle_with_time_for_a_route_and_no_routable_order_when_solved_then_an_empty_solution() -> (  # noqa: E501 -- a Given/When/Then name past the line
@@ -374,23 +375,30 @@ def test_given_no_vehicle_with_time_for_a_route_and_no_routable_order_when_solve
 
 
 @pytest.mark.parametrize(
-    ("window", "door"),
+    ("window", "door", "reason"),
     [
-        pytest.param((100.2, 100.8), False, id="no whole second"),
-        pytest.param((-900, -100), True, id="a door window before the date"),
-        pytest.param((DAY + 100, DAY + 500), False, id="after the date"),
+        # Nothing took these two orders' place; the explainer knows no nearer reason (ADR-188).
+        pytest.param((100.2, 100.8), False, Displaced(), id="no whole second"),
+        pytest.param((-900, -100), True, Displaced(), id="a door window before the date"),
+        pytest.param(
+            (DAY + 100, DAY + 500),
+            False,
+            Shift(latest_return=DAY, earliest_return=DAY + 200),
+            id="after the date",
+        ),
     ],
 )
-def test_given_a_window_with_no_whole_second_on_the_date_when_solved_then_no_solution(
-    window: tuple[float, float], door: bool
+def test_given_a_window_with_no_whole_second_on_the_date_when_solved_then_dropped(
+    window: tuple[float, float], door: bool, reason: DropReason
 ) -> None:
     # The domain accepts a window off the date (ADR-100), and the model can't hold an empty range;
-    # ADR-188 decision 2 makes such a door order unservable.
+    # ADR-188 decision 2 makes such a door order unservable. The order beside it is still served.
     day = DayBuilder()
     day.vehicle()
-    day.order(100, window=window, door=door)
+    order = day.order(100, window=window, door=door)
+    day.order(200)
 
-    assert_no_solution(day.build())
+    assert dropped_and_accepted(day.build()) == {order: reason}
 
 
 def test_given_two_times_each_a_microsecond_past_a_second_when_solved_then_no_route_the_validator_refuses() -> (  # noqa: E501 -- a Given/When/Then name past the line
@@ -403,7 +411,7 @@ def test_given_two_times_each_a_microsecond_past_a_second_when_solved_then_no_ro
     day.order(100, window=(0, 100), service=50.0000009)
     day.order(200.0000009, window=(0, 250))
 
-    assert_no_solution(day.build())
+    assert list(dropped_and_accepted(day.build()).values()) == [Displaced()]
 
 
 def test_given_a_date_longer_than_the_no_road_cost_when_solved_then_the_pair_stays_forbidden() -> (
@@ -417,14 +425,14 @@ def test_given_a_date_longer_than_the_no_road_cost_when_solved_then_the_pair_sta
     second = day.order(200, window=(0, long_date))
     day.no_road(day.location_of(first), day.location_of(second))
 
-    assert_no_solution(day.build())
+    assert list(dropped_and_accepted(day.build()).values()) == [Displaced()]
 
 
 @st.composite
 def timed_days(draw: st.DrawFn) -> Problem:
     """A day with drawn windows, shifts, depot hours, a break reserve and a departure allowance.
 
-    Nothing guarantees it can be served, so it may get no solution.
+    Nothing guarantees it can be served whole, so orders may be dropped.
     """
     day = DayBuilder(
         travel=draw(travel_models()),
@@ -492,7 +500,7 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
 def test_given_any_day_with_a_timed_plan_when_solved_then_every_order_served_and_accepted(
     problem: Problem,
 ) -> None:
-    result = solve(problem)
+    result = search(problem)
 
     assert served(result.solution) == set(range(len(problem.orders.exclusion)))
     assert_accepted(problem, result.solution)
@@ -501,15 +509,10 @@ def test_given_any_day_with_a_timed_plan_when_solved_then_every_order_served_and
 @PROPERTY_SETTINGS
 @seed(PROPERTY_SEED)
 @given(problem=timed_days())
-def test_given_any_timed_day_when_solved_then_its_solution_is_accepted_or_none_found(
+def test_given_any_timed_day_when_solved_then_its_solution_is_accepted(
     problem: Problem,
 ) -> None:
     # NFR-171: whatever the solver returns, the validator accepts, on any travel model.
-    try:
-        result = solve(problem)
-    except SearchFailedError as error:
-        assert error.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
-        return
+    result = solve(problem)
 
-    assert served(result.solution) == set(range(len(problem.orders.exclusion)))
     assert_accepted(problem, result.solution)

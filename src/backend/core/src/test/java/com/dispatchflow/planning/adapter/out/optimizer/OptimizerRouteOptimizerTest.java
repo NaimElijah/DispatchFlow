@@ -30,6 +30,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -45,8 +46,11 @@ import com.dispatchflow.planning.domain.SolveLimit;
 import com.dispatchflow.planning.domain.drop.DropReason;
 import com.dispatchflow.planning.domain.plan.Pin;
 import com.dispatchflow.planning.domain.settings.FixedVehicleCost;
+import com.dispatchflow.planning.domain.settings.TravelBucket;
+import com.dispatchflow.planning.domain.settings.TravelBuckets;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.events.SolveFailureReason;
+import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.OrderId;
@@ -57,15 +61,24 @@ import com.dispatchflow.shared.adapter.out.optimizer.OptimizerJson;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -103,6 +116,11 @@ class OptimizerRouteOptimizerTest {
 
     /** A grace in milliseconds, so the timeout test waits the 5-second limit and no more (ADR-051). */
     private static final String SHORT_GRACE = "200ms";
+
+    private static final String CONTENT_LENGTH = "content-length:";
+
+    /** How many pieces a slow body comes in. */
+    private static final int BODY_PIECES = 5;
 
     /** The shortest limit a daily solve takes. */
     private static final SolveLimit SHORTEST = SolveLimit.daily(Duration.ofSeconds(5));
@@ -320,6 +338,77 @@ class OptimizerRouteOptimizerTest {
         assertThat(sent().get("inputs").get("fixedVehicleCostSeconds").asLong()).isEqualTo(1_800);
     }
 
+    @ParameterizedTest
+    @MethodSource("hoursAroundTheSkippedOne")
+    void GivenADepotHourAroundTheOneTheClockSkips_WhenSent_ThenASkippedOneIsTheFirstMomentAfterIt(
+            LocalTime opens, long seconds) throws Exception {
+        answer(okJson(SOLVED));
+
+        adapter().solve(openOn(SPRING_FORWARD, new ProblemFacts.Hours(opens, LocalTime.of(20, 0))));
+
+        JsonNode sent = sent().get("inputs").get("depots").get(0).get("hours");
+        assertThat(sent.get("opens").asLong()).isEqualTo(seconds);
+        assertThat(sent.get("closes").asLong()).isEqualTo(68_400);
+    }
+
+    /** On 26 March 2027 the clock jumps from 02:00 to 03:00, 7,200 seconds after midnight. */
+    private static Stream<Arguments> hoursAroundTheSkippedOne() {
+        return Stream.of(
+                Arguments.of(LocalTime.of(1, 59), 7_140),
+                Arguments.of(LocalTime.of(2, 0), 7_200),
+                Arguments.of(LocalTime.of(2, 30), 7_200),
+                Arguments.of(LocalTime.of(3, 0), 7_200),
+                Arguments.of(LocalTime.of(3, 1), 7_260));
+    }
+
+    @Test
+    void GivenDepotHoursWhollyInTheHourTheClockSkips_WhenSent_ThenTheyAreOneMoment() throws Exception {
+        answer(okJson(SOLVED));
+
+        adapter().solve(openOn(SPRING_FORWARD, new ProblemFacts.Hours(LocalTime.of(2, 10), LocalTime.of(2, 50))));
+
+        // Sent, and not left out: a depot without hours has none to keep to.
+        JsonNode hours = sent().get("inputs").get("depots").get(0).get("hours");
+        assertThat(hours.get("opens").asLong()).isEqualTo(7_200);
+        assertThat(hours.get("closes").asLong()).isEqualTo(7_200);
+    }
+
+    @Test
+    void GivenADepotHourInTheHourTheClockRepeats_WhenSent_ThenItIsItsFirstOccurrence() throws Exception {
+        answer(okJson(SOLVED));
+
+        adapter().solve(openOn(FALL_BACK, new ProblemFacts.Hours(LocalTime.of(1, 30), LocalTime.of(20, 0))));
+
+        // 31 October 2027 has two 01:30s: an hour and a half after midnight, and an hour later.
+        JsonNode hours = sent().get("inputs").get("depots").get(0).get("hours");
+        assertThat(hours.get("opens").asLong()).isEqualTo(5_400);
+    }
+
+    @Test
+    void GivenAPeakThatStartsInTheHourTheClockSkips_WhenSent_ThenItStartsAtTheFirstMomentAfterIt() throws Exception {
+        answer(okJson(SOLVED));
+
+        adapter().solve(onTheSkippedHoursDay(LocalTime.of(2, 30), LocalTime.of(5, 0)));
+
+        JsonNode buckets = sent().get("inputs").get("travel").get("buckets");
+        assertThat(buckets.size()).isEqualTo(2);
+        assertThat(buckets.get(0).get("start").asLong()).isEqualTo(7_200);
+        assertThat(buckets.get(0).get("end").asLong()).isEqualTo(14_400);
+    }
+
+    @Test
+    void GivenAPeakWhollyInTheHourTheClockSkips_WhenSent_ThenThatDayHasNoSuchPeak() throws Exception {
+        answer(okJson(SOLVED));
+
+        adapter().solve(onTheSkippedHoursDay(LocalTime.of(2, 10), LocalTime.of(2, 50)));
+
+        JsonNode buckets = sent().get("inputs").get("travel").get("buckets");
+        assertThat(buckets.size()).isEqualTo(1);
+        assertThat(buckets.get(0).get("start").asLong())
+                .as("the evening peak, 15:30 on a day an hour short")
+                .isEqualTo(52_200);
+    }
+
     @Test
     void GivenADepotWithoutHours_WhenSent_ThenItHasNoHours() throws Exception {
         answer(okJson(SOLVED));
@@ -512,9 +601,8 @@ class OptimizerRouteOptimizerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {404, 500})
-    void GivenAStatusTheContractDoesNotAnswerSolveWith_WhenSolve_ThenOptimizerUnavailable(int status) {
-        // A 404 is what an optimizer that doesn't serve the operation yet answers (ADR-197).
+    @ValueSource(ints = {404, 413, 500})
+    void GivenAnErrorThatIsNoRefusal_WhenSolve_ThenOptimizerUnavailable(int status) {
         answer(aResponse().withStatus(status).withBody(ANSWER_TEXT));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
@@ -593,6 +681,38 @@ class OptimizerRouteOptimizerTest {
         assertThat(answer).isEqualTo(unavailable());
     }
 
+    /** The call waits 45.2 seconds for a whole answer, so only reading on past the limit takes that long. */
+    @Test
+    void GivenAnAnswerWithoutEnd_WhenSolve_ThenItIsRefusedAtTheLimitAndNotReadUntilTheTimeout() {
+        DailyAnswer answer = assertTimeout(
+                Duration.ofSeconds(20),
+                () -> solveAgainstABareServer(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{", true));
+
+        assertThat(answer).isEqualTo(unavailable());
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line ->
+                        assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", UnknownAnswer.TOO_LARGE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "200 OK\r\nContent-Length: 2\r\nContent-Type: " + ANSWER_TEXT,
+                "503 Service Unavailable\r\nContent-Length: 2\r\nContent-Type: " + ANSWER_TEXT,
+                "200 OK\r\nContent-Type: application/json\r\nContent-Length: " + ANSWER_TEXT
+            })
+    void GivenAHeaderThatCantBeRead_WhenSolve_ThenOptimizerUnavailableAndNoLineRepeatsIt(String head) throws Exception {
+        DailyAnswer answer = solveAgainstABareServer("HTTP/1.1 " + head + "\r\n\r\n{}", false);
+
+        assertThat(answer).isEqualTo(unavailable());
+        assertThat(logs.events())
+                .singleElement()
+                .satisfies(
+                        line -> assertThat(CapturedLogs.textsOf(line)).noneMatch(text -> text.contains(ANSWER_TEXT)));
+    }
+
     @Test
     void GivenTheOptimizerIsDown_WhenSolve_ThenOptimizerUnavailable() throws IOException {
         String nobodyListens = "http://127.0.0.1:" + freePort();
@@ -611,6 +731,27 @@ class OptimizerRouteOptimizerTest {
         answer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
+    }
+
+    @Test
+    void GivenTheConnectionDropsPartwayThroughTheAnswer_WhenSolve_ThenOptimizerUnavailableAsConnectionLost() {
+        // A 200 status and headers, then a broken body and a closed connection.
+        answer(okJson(SOLVED).withFault(Fault.MALFORMED_RESPONSE_CHUNK));
+
+        assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
+
+        assertOnlyWarning(OptimizerRouteOptimizer.CONNECTION_LOST);
+    }
+
+    @Test
+    void GivenAnAnswerThatStartsInTimeAndEndsPastTheTimeout_WhenSolve_ThenOverran() {
+        // Its status comes with the first piece, in time, and its last piece past the timeout.
+        answer(okJson(SOLVED).withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS));
+
+        DailyAnswer answer = adapter().solve(DailyRequests.on(ORDINARY_DAY, SHORTEST));
+
+        assertThat(answer).isEqualTo(failedWithoutStats(SolveFailureReason.OVERRAN));
+        assertOnlyWarning(OptimizerRouteOptimizer.PAST_THE_TIMEOUT);
     }
 
     @Test
@@ -654,6 +795,31 @@ class OptimizerRouteOptimizerTest {
                 .isEmpty();
     }
 
+    @ParameterizedTest
+    @MethodSource("answersReadInPieces")
+    void GivenAnInterruptWhileAnAnswerIsRead_WhenSolve_ThenTheExceptionLeavesAndTheThreadStaysInterrupted(
+            ResponseDefinitionBuilder slowAnswer) throws Exception {
+        answer(slowAnswer.withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS));
+        OptimizerRouteOptimizer adapter = adapter();
+        SolveRequest request = DailyRequests.ordinaryDay();
+        Thread worker = Thread.currentThread();
+        AtomicBoolean readTheBody = new AtomicBoolean();
+
+        Thread shutdown = Thread.ofVirtual().start(() -> readTheBody.set(interruptOnceItReadsTheBody(worker)));
+        Throwable thrown = catchThrowable(() -> adapter.solve(request));
+        boolean stillInterrupted = Thread.interrupted();
+        shutdown.join();
+
+        assertThat(readTheBody)
+                .as("the interrupt came while the call waited for more of the body")
+                .isTrue();
+        assertThat(thrown).isInstanceOf(RestClientException.class);
+        assertThat(stillInterrupted).as("the thread is still interrupted").isTrue();
+        assertThat(logs.events())
+                .as("the lines logged for the core's own shutdown")
+                .isEmpty();
+    }
+
     @Test
     void GivenASolve_WhenSent_ThenItAsksForNoCompressedAnswer() {
         answer(okJson(SOLVED));
@@ -691,9 +857,9 @@ class OptimizerRouteOptimizerTest {
     }
 
     /**
-     * A failure for each path that has an exception to log: no connection, a broken one, no answer in
-     * time, an answer that isn't the contract's, one it can't map, and a refusal with no code. A
-     * {@code null} answer means nobody listens.
+     * A failure for each path that has an exception to log: no connection, one broken before an answer
+     * or partway through it, no answer in time, an answer that isn't the contract's, one it can't map,
+     * and a refusal with no code. A {@code null} answer means nobody listens.
      */
     static Stream<Arguments> failuresWithAnException() {
         return Stream.of(
@@ -703,6 +869,11 @@ class OptimizerRouteOptimizerTest {
                         aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
                         Level.WARN,
                         ResourceAccessException.class),
+                Arguments.of(
+                        "a connection lost partway",
+                        okJson(SOLVED).withFault(Fault.MALFORMED_RESPONSE_CHUNK),
+                        Level.WARN,
+                        RestClientException.class),
                 Arguments.of(
                         OptimizerRouteOptimizer.PAST_THE_TIMEOUT,
                         okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS),
@@ -859,8 +1030,108 @@ class OptimizerRouteOptimizerTest {
         return failedWithoutStats(SolveFailureReason.OPTIMIZER_UNAVAILABLE);
     }
 
+    /** A solve of the date, with the depot open for the given hours. */
+    private static SolveRequest openOn(DeliveryDate date, ProblemFacts.Hours hours) {
+        return DailyRequests.withFacts(
+                DailyRequests.on(date, DailyRequests.LIMIT),
+                facts -> withDepots(
+                        facts,
+                        List.of(new ProblemFacts.Depot(
+                                DEPOT, facts.depots().getFirst().location(), Optional.of(hours)))));
+    }
+
+    /** The day the clock jumps from 02:00 to 03:00, with a morning peak of the given hours. */
+    private static SolveRequest onTheSkippedHoursDay(LocalTime peakStarts, LocalTime peakEnds) {
+        TravelBuckets starting = TravelBuckets.STARTING;
+        TravelBucket morning =
+                new TravelBucket(peakStarts, peakEnds, starting.morningPeak().factor());
+        return DailyRequests.withFacts(
+                DailyRequests.on(SPRING_FORWARD, DailyRequests.LIMIT),
+                facts -> withTravel(
+                        facts,
+                        new ProblemFacts.TravelModel(
+                                new TravelBuckets(morning, starting.eveningPeak(), starting.offPeak()),
+                                facts.travel().buffer(),
+                                facts.travel().fixedVehicleCost(),
+                                facts.travel().departureAllowance(),
+                                facts.travel().doorWindowRate(),
+                                facts.travel().breaksReserved())));
+    }
+
+    /** An outcome and a refusal, whose body Spring reads before the adapter sees its status. */
+    private static Stream<ResponseDefinitionBuilder> answersReadInPieces() {
+        return Stream.of(okJson(SOLVED), problem(422, "UNKNOWN_SOLVER"));
+    }
+
+    /** One WARN line and no ERROR, which would say the two sides of the contract have drifted. */
+    private void assertOnlyWarning(String reason) {
+        assertThat(logs.events()).singleElement().satisfies(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.WARN);
+            assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", reason);
+        });
+    }
+
+    /**
+     * Interrupts a thread once it waits for more of an answer's body. It polls the thread's stack, for
+     * a bounded time, for a class nested in {@link AnswerSizeLimit}, which wraps the body's stream: the
+     * outer class is on the stack while the call still waits for the answer's status too.
+     *
+     * @return whether it interrupted the thread, or gave up waiting
+     */
+    private static boolean interruptOnceItReadsTheBody(Thread worker) {
+        long deadline =
+                System.nanoTime() + Duration.ofMillis(PAST_THE_TIMEOUT_MILLIS).toNanos();
+        while (System.nanoTime() < deadline) {
+            boolean readsTheBody = Stream.of(worker.getStackTrace())
+                    .anyMatch(frame -> frame.getClassName().startsWith(AnswerSizeLimit.class.getName() + "$"));
+            if (readsTheBody && worker.getState() == Thread.State.WAITING) {
+                worker.interrupt();
+                return true;
+            }
+            Thread.onSpinWait();
+        }
+        return false;
+    }
+
     private static DailyAnswer failedWithoutStats(SolveFailureReason reason) {
         return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.empty());
+    }
+
+    /**
+     * Solves against a bare server on loopback, for an answer WireMock won't give: it takes the whole
+     * request, sends the text, and then, if the answer has no end, spaces until the connection closes.
+     */
+    private static DailyAnswer solveAgainstABareServer(String answer, boolean withoutEnd) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            Thread serving = Thread.ofVirtual().start(() -> serveOnce(server, answer, withoutEnd));
+            DailyAnswer given = adapter("http://127.0.0.1:" + server.getLocalPort(), SHORT_GRACE)
+                    .solve(DailyRequests.ordinaryDay());
+            serving.join();
+            return given;
+        }
+    }
+
+    private static void serveOnce(ServerSocket server, String answer, boolean withoutEnd) {
+        try (Socket client = server.accept()) {
+            BufferedReader request =
+                    new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.US_ASCII));
+            int length = 0;
+            for (String line = request.readLine(); !line.isEmpty(); line = request.readLine()) {
+                if (line.toLowerCase(Locale.ROOT).startsWith(CONTENT_LENGTH)) {
+                    length = Integer.parseInt(
+                            line.substring(CONTENT_LENGTH.length()).strip());
+                }
+            }
+            request.skip(length);
+            OutputStream out = client.getOutputStream();
+            out.write(answer.getBytes(StandardCharsets.US_ASCII));
+            byte[] spaces = " ".repeat(8_192).getBytes(StandardCharsets.US_ASCII);
+            while (withoutEnd) {
+                out.write(spaces);
+            }
+        } catch (IOException closed) {
+            // The adapter closed the connection, which is how an answer without end stops.
+        }
     }
 
     /**

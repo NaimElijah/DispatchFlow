@@ -20,6 +20,7 @@ import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.domain.solution.SolveResult;
 import com.dispatchflow.planning.domain.solution.SolveStats;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
+import com.dispatchflow.planning.domain.solution.Violation;
 import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveFailed;
 import com.dispatchflow.planning.events.SolveFailureReason;
@@ -48,6 +49,7 @@ import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -159,6 +161,72 @@ public class SolveJob extends AggregateRoot {
                 Objects.requireNonNull(endedAt, "endedAt");
             }
         }
+
+        /**
+         * Rebuilds a phase from the job's stored columns and its stored violations, and runs every
+         * check the job's load runs on it. The job's own getter calls it, and so does the module's read
+         * side, which loads no job (ADR-178 decision 3). Nothing else may.
+         *
+         * @param kind the stored phase's name
+         * @param requestedAt when the job was requested, which no time of the phase is before
+         * @param claimedAt when the worker claimed a job that is building its matrix, running or
+         *     succeeded
+         * @param searchStartedAt when a running or succeeded job's search started
+         * @param endedAt when a succeeded or failed job ended
+         * @param failureReason why a failed job failed
+         * @param violations the violations a failed job stores, in order; empty for any other
+         * @param stats how an ended job's search ran, if its row keeps any; a failed phase carries them
+         * @return the phase, with what it keeps
+         * @throws StoredStateInvalid when no phase has the name, the columns are not exactly the ones
+         *     that phase keeps, its times are out of order, or its violations or stats don't fit it
+         */
+        static Phase ofStored(
+                String kind,
+                Instant requestedAt,
+                @Nullable Instant claimedAt,
+                @Nullable Instant searchStartedAt,
+                @Nullable Instant endedAt,
+                @Nullable SolveFailureReason failureReason,
+                List<Violation> violations,
+                Optional<SolveStats> stats) {
+            PhaseKind phaseKind = Arrays.stream(PhaseKind.values())
+                    .filter(known -> known.name().equals(kind))
+                    .findFirst()
+                    .orElseThrow(() -> invalid(PHASE_IS_KNOWN));
+            boolean failed = phaseKind == PhaseKind.FAILED;
+            boolean searched = phaseKind == PhaseKind.RUNNING || phaseKind == PhaseKind.SUCCEEDED;
+            boolean claimed = searched || phaseKind == PhaseKind.BUILDING_MATRIX;
+            boolean ended = failed || phaseKind == PhaseKind.SUCCEEDED;
+            if (claimed != (claimedAt != null)
+                    || searched != (searchStartedAt != null)
+                    || ended != (endedAt != null)
+                    || failed != (failureReason != null)) {
+                throw invalid(PHASE_KEEPS_ITS_OWN_PARTS);
+            }
+            if (!failed && !violations.isEmpty()) {
+                throw invalid(VIOLATIONS_ONLY_WHEN_FAILED);
+            }
+            if (!ended && stats.isPresent()) {
+                throw invalid(STATS_ONLY_ONCE_ENDED);
+            }
+            if (!violations.isEmpty()
+                    && stats.isPresent()
+                    && stats.get().reached().isEmpty()) {
+                throw invalid(SOLUTION_KEEPS_ITS_REPLAY_COUNT);
+            }
+            Phase phase = switch (phaseKind) {
+                case QUEUED -> new Queued();
+                case BUILDING_MATRIX -> new BuildingMatrix(stored(claimedAt));
+                case RUNNING -> new Running(stored(claimedAt), stored(searchStartedAt));
+                case SUCCEEDED -> new Succeeded(stored(claimedAt), stored(searchStartedAt), stored(endedAt));
+                case FAILED ->
+                    new Failed(SolveFailure.ofStored(stored(failureReason), violations), stats, stored(endedAt));
+            };
+            if (!timesInOrder(requestedAt, phase)) {
+                throw invalid(TIMES_IN_ORDER);
+            }
+            return phase;
+        }
     }
 
     private static final String OBJECTIVE_ONLY_WHEN_DAILY_SUCCEEDED =
@@ -170,6 +238,9 @@ public class SolveJob extends AggregateRoot {
     private static final String REOPTIMIZATION_LIMIT = "a re-optimization's limit is 20 seconds";
     private static final String RESULT_ONLY_WHEN_DAILY_SUCCEEDED =
             "a result belongs to a succeeded daily job, and only to one";
+    private static final String PHASE_IS_KNOWN = "the stored phase has no known name";
+    private static final String PHASE_KEEPS_ITS_OWN_PARTS =
+            "a phase keeps exactly its own times and a failure's reason";
     private static final String TIMES_IN_ORDER = "the phase's times are out of order";
     private static final String VIOLATIONS_ONLY_WHEN_FAILED = "violations belong to a failed job";
     private static final String SOLUTION_KEEPS_ITS_REPLAY_COUNT =
@@ -264,11 +335,12 @@ public class SolveJob extends AggregateRoot {
     /**
      * The columns a job's {@link SolveStats} are stored in. The stats' replay count is optional, which
      * an embeddable record can't hold, so its two parts are nullable columns, set together or not at
-     * all (V18), and {@link #stats()} builds the record every caller sees. This class exists only for
-     * Hibernate.
+     * all (V18), and {@link #stats()} builds the record every caller sees. It is public only for the
+     * module's read side, which selects it and calls that getter; only Hibernate and this job make one
+     * (ADR-178 decision 2).
      */
     @Embeddable
-    private static class StoredStats {
+    public static class StoredStats {
 
         @Column(name = "solver_version")
         private String solverVersion;
@@ -297,9 +369,11 @@ public class SolveJob extends AggregateRoot {
         /**
          * The stats these columns store.
          *
-         * @throws StoredStateInvalid when only one part of the replay count is stored
+         * @return the stats
+         * @throws StoredStateInvalid when only one part of the replay count is stored, or a stored value
+         *     is refused by its own rules
          */
-        private SolveStats stats() {
+        public SolveStats stats() {
             if ((reachedCounted == null) != (reachedCount == null)) {
                 throw new StoredStateInvalid(SolveStats.class, "a replay count is stored whole or not at all");
             }
@@ -651,21 +725,15 @@ public class SolveJob extends AggregateRoot {
      * @return the phase, with the times it keeps and a failure's reason and violations
      */
     public Phase phase() {
-        return switch (phase) {
-            case QUEUED -> new Phase.Queued();
-            case BUILDING_MATRIX -> new Phase.BuildingMatrix(stored(claimedAt));
-            case RUNNING -> new Phase.Running(stored(claimedAt), stored(searchStartedAt));
-            case SUCCEEDED -> new Phase.Succeeded(stored(claimedAt), stored(searchStartedAt), stored(endedAt));
-            case FAILED ->
-                new Phase.Failed(
-                        SolveFailure.ofStored(
-                                Objects.requireNonNull(failureReason, "a failed job has its reason"),
-                                failureViolations.stream()
-                                        .map(StoredViolation::violation)
-                                        .toList()),
-                        Optional.ofNullable(stats).map(StoredStats::stats),
-                        stored(endedAt));
-        };
+        return Phase.ofStored(
+                phase.name(),
+                requestedAt,
+                claimedAt,
+                searchStartedAt,
+                endedAt,
+                failureReason,
+                failureViolations.stream().map(StoredViolation::violation).toList(),
+                Optional.ofNullable(stats).map(StoredStats::stats));
     }
 
     /**
@@ -780,15 +848,22 @@ public class SolveJob extends AggregateRoot {
      * refusal, and the error rolls its transaction back.
      */
     private void requireInvariants() {
-        brokenRule().ifPresent(broken -> {
-            throw new AssertionError("a solve job command left a state that breaks: " + broken);
+        Optional<String> broken;
+        try {
+            broken = brokenRule();
+        } catch (StoredStateInvalid refused) {
+            // Rebuilding the phase or the result found it. Here no stored row is damaged: the command is.
+            throw new AssertionError("a solve job command left a state that breaks: " + refused.detail(), refused);
+        }
+        broken.ifPresent(rule -> {
+            throw new AssertionError("a solve job command left a state that breaks: " + rule);
         });
     }
 
     /**
      * The one check of the stored fields, shared by the load check and every command. It refuses a
-     * gap in any list before it reads an element; then rebuilding the phase and the result checks
-     * each stored value on the way.
+     * gap in any list before it reads an element; then rebuilding the phase checks the phase's own
+     * rules, and rebuilding the result each stored value on the way.
      */
     private Optional<String> brokenRule() {
         if (StoredLists.anyHasGap(failureViolations, resultRoutes, resultStops, resultDropped, resultExcluded)) {
@@ -807,25 +882,19 @@ public class SolveJob extends AggregateRoot {
         if (keepsResult() != (resultObjective != null)) {
             return Optional.of(OBJECTIVE_ONLY_WHEN_DAILY_SUCCEEDED);
         }
-        boolean ended = phase == PhaseKind.SUCCEEDED || phase == PhaseKind.FAILED;
-        if ((keepsResult() && stats == null) || (!ended && stats != null)) {
+        if (keepsResult() && stats == null) {
             return Optional.of(STATS_ONLY_ONCE_ENDED);
         }
-        if (phase != PhaseKind.FAILED && !failureViolations.isEmpty()) {
-            return Optional.of(VIOLATIONS_ONLY_WHEN_FAILED);
-        }
-        if (stats != null && stats.reachedCount == null && (keepsResult() || !failureViolations.isEmpty())) {
+        if (keepsResult() && stats != null && stats.reachedCount == null) {
             return Optional.of(SOLUTION_KEEPS_ITS_REPLAY_COUNT);
         }
-        if (!timesInOrder(requestedAt, phase())) {
-            return Optional.of(TIMES_IN_ORDER);
-        }
+        phase();
         result();
         return Optional.empty();
     }
 
-    private static Instant stored(@Nullable Instant time) {
-        return Objects.requireNonNull(time, "the phase keeps this time");
+    private static <T> T stored(@Nullable T part) {
+        return Objects.requireNonNull(part, "the phase keeps this part");
     }
 
     private static boolean timesInOrder(Instant requestedAt, Phase phase) {

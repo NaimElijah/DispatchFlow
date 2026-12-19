@@ -86,6 +86,9 @@ class SolveJobPersistenceIT {
     private static final Instant CLAIMED = REQUESTED.plusSeconds(10);
     private static final Instant SEARCH = REQUESTED.plusSeconds(20);
     private static final Instant ENDED = REQUESTED.plusSeconds(60);
+    /** Far enough ahead that no other test's plan is on the dates from here. */
+    private static final LocalDate STORED_PLANS_FROM = LocalDate.of(9_400, 1, 1);
+
     private static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
     // A rejected answer's stats count solutions, so both constants of Counted are stored.
     private static final SolveStats SOLUTIONS_REACHED = new SolveStats(
@@ -179,7 +182,7 @@ class SolveJobPersistenceIT {
     @EnumSource(Scenario.class)
     void GivenAJob_WhenAddedAndLoadedInAnotherTransaction_ThenItsWholeStateComesBackAsAdded(Scenario scenario) {
         JobId id = job(1 + scenario.ordinal());
-        PlanId plan = plan(1 + scenario.ordinal());
+        PlanId plan = storedPlan(1 + scenario.ordinal());
         SolveJobDescription added = transactions.inTransaction(() -> {
             SolveJob job = scenario.build(id, plan);
             SolveJobDescription before = SolveJobDescription.of(job);
@@ -207,7 +210,8 @@ class SolveJobPersistenceIT {
     @Test
     void GivenAnAddedJob_WhenEachPhaseIsSavedInItsOwnTransaction_ThenTheVersionMovesByOneAndTheEventCarriesIt() {
         JobId id = job(20);
-        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, plan(20), Lane.DAILY, REQUESTED)));
+        PlanId plan = storedPlan(20);
+        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, plan, Lane.DAILY, REQUESTED)));
         long queued = storedVersion(id);
 
         changeAndSave(id, job -> job.claim(CLAIMED));
@@ -219,7 +223,7 @@ class SolveJobPersistenceIT {
         assertThat(List.of(queued, claimed, searching, storedVersion(id))).containsExactly(0L, 1L, 2L, 3L);
         assertThat(events.committed())
                 .containsExactly(new SolveSucceeded(
-                        new EventId("SolveSucceeded", id.value(), Version.of(3), 0), ENDED, id, plan(20), Lane.DAILY));
+                        new EventId("SolveSucceeded", id.value(), Version.of(3), 0), ENDED, id, plan, Lane.DAILY));
         assertThat(transactions.inTransaction(
                         () -> repository.get(id).orElseThrow().result()))
                 .contains(resultOf(everyKindOfSolution()));
@@ -307,7 +311,7 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansUnfinishedDailyJob_WhenAnotherIsAddedPastItsStatus_ThenTheConstraintViolationPassesThrough() {
-        PlanId plan = plan(80);
+        PlanId plan = storedPlan(80);
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(80), plan, Lane.DAILY, REQUESTED)));
 
         try {
@@ -329,7 +333,7 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansEndedDailyJob_WhenAnotherDailyJobIsAdded_ThenItIsStored() {
-        PlanId plan = plan(82);
+        PlanId plan = storedPlan(82);
         transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(job(82), plan)));
 
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(83), plan, Lane.DAILY, REQUESTED)));
@@ -725,7 +729,8 @@ class SolveJobPersistenceIT {
     void GivenAStoredJobBreakingAnInvariantAtRest_WhenLoaded_ThenStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject, String detail) {
         JobId id = job(n);
-        transactions.inTransaction(() -> repository.add(scenario.build(id, plan(n))));
+        PlanId plan = storedPlan(n);
+        transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
 
         damage.apply(new Rows(owner, id));
 
@@ -763,7 +768,8 @@ class SolveJobPersistenceIT {
     void GivenAStoredColumnItsValueRefuses_WhenTheJobIsLoaded_ThenItsConverterRaisesStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject) {
         JobId id = job(n);
-        transactions.inTransaction(() -> repository.add(scenario.build(id, plan(n))));
+        PlanId plan = storedPlan(n);
+        transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
 
         damage.apply(new Rows(owner, id));
 
@@ -865,7 +871,8 @@ class SolveJobPersistenceIT {
     void GivenAStoredJob_WhenARowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, int n, Scenario scenario, Damage damage) {
         JobId id = job(n);
-        transactions.inTransaction(() -> repository.add(scenario.build(id, plan(n))));
+        PlanId plan = storedPlan(n);
+        transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
         Rows rows = new Rows(owner, id);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
@@ -979,6 +986,18 @@ class SolveJobPersistenceIT {
 
     private static PlanId plan(int n) {
         return PlanId.of(uuid(100_000 + n));
+    }
+
+    /**
+     * A plan stored as a draft, on a date of its own, for a daily job whose end the test commits.
+     * Planning's listener hears that end, and fails on a plan that doesn't exist. A draft waits for
+     * no job, so the listener leaves it alone and never loads the job, which the test may damage.
+     */
+    private PlanId storedPlan(int n) {
+        PlanId plan = plan(n);
+        DeliveryDate date = DeliveryDate.of(STORED_PLANS_FROM.plusDays(n));
+        transactions.inTransaction(() -> plans.add(opened(plan, date)));
+        return plan;
     }
 
     private static UUID uuid(long n) {

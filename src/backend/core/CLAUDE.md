@@ -113,9 +113,9 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   (`EnumChecksIT`). `MigrateCommand` runs Flyway as the owner; the core, as `app`, gets only what
   the adapters run, so a new table, or a mapping that starts to update or delete, needs a grant
   (`DatabaseRolesIT` keeps them exact); test damage goes through `@DatabaseOwner` ([ADR-145]).
-- A solve's seconds of the day convert with `ZonedDateTime`. The database keeps instants as
-  `timestamptz`, a local date and time as `timestamp(6)`, a date and a time of day as `date` and
-  `time`, and a solve's seconds as `bigint` beside a `date`, in a UTC session (ADR-088, [TS §6.3]).
+- A solve's seconds of the day convert with `ZonedDateTime`, a depot's or peak's skipped hour to the
+  first moment after it (ADR-201). Stored: instants `timestamptz`, local date-times `timestamp(6)`,
+  dates `date`, times of day `time`, a solve's seconds `bigint` beside a `date`, in UTC (ADR-088, [TS §6.3]).
 - Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): every `save` but a session's
   contact-only one goes through `VersionedSave`, which moves it by 1; `StaleVersion.requireCurrent`
   checks a sent version and marks the error. `STALE_VERSION` answers 412 to `If-Match` or
