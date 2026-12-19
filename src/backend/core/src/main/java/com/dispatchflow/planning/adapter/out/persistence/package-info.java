@@ -5,8 +5,10 @@
  * {@code Plan}'s repository and the entities its revisions are appended as live in the {@code plan}
  * subpackage, which these converters serve too (ADR-125).
  *
- * <p>It will also implement the ports ADR-130 decision 4 gives it, which no class implements yet:
- * {@code PlanningViews} and {@code StoredMatrices}.
+ * <p>{@code JpaPlanningViews} is Planning's read side over the same tables. It loads no aggregate
+ * (ADR-178), and so far it builds the reads of the planning screen and of a solve's progress. The
+ * package will also implement {@code StoredMatrices} (ADR-130 decision 4), which {@code
+ * StoredMatricesStandIn} stands in for.
  *
  * <p>Hibernate reads the registrations below when it scans this package, so {@code TravelBucket} and
  * {@code TravelBuckets}, whose constructors check a rule, are rebuilt through {@code
