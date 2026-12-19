@@ -59,8 +59,7 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   rejected ([ADR-004]).
 - Every solution passes `Problem.validate` and is scored by `Problem.cost` before it leaves the
   service, whichever solver produced it. A solver's own objective value is never reported.
-- A solve takes a seed, and nothing draws unseeded randomness, so a run can be replayed
-  ([ADR-005]).
+- A solve takes a seed, and nothing draws unseeded randomness, so a run replays ([ADR-005]).
 - One HTTP process, and one solver worker process per lane, started with `spawn`. A solve that
   overruns its limit by 30 seconds is killed, and validation runs inside the limit ([TS §7.2],
   [ADR-051], NFR-119). The 30 seconds come from configuration, so a test sets them in milliseconds.
@@ -96,11 +95,11 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   calls `create_app()`, which sets up logging, and reads `capsys`; one about a request's line goes
   through `TestClient`.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
-  NFR-175), but for the OR-Tools time-limit test, which asserts only what `reached` replays
-  ([ADR-184]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
+  NFR-175), but for the two OR-Tools time-limit tests, which assert only what `reached` replays
+  ([ADR-184], [ADR-194]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
   search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
-- OR-Tools refuses iteration budgets and drops what doesn't fit. Test it at `SolutionLimit(10)` to
-  serve every order, or at 1 to test what the first solution chooses (ADR-194).
+- OR-Tools refuses iteration budgets and drops what doesn't fit. On small generated days, test it at
+  `SolutionLimit(10)` or more to serve every order, or at 1 for what the first solution chooses.
 - The violation catalogue (`tests/domain/test_violation_catalogue.py`) holds one case per way each
   rule breaks, asserting the exact set of `RuleId`s reported (NFR-169), re-optimization rules
   included (`LiveDay`, in `tests/domain/builders.py`). A new `RuleId` needs a case, or the coverage
@@ -140,6 +139,7 @@ the pinned Python and uv run.
 [ADR-120]: ../../../docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
 [ADR-164]: ../../../docs/ADRs/ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md
 [ADR-184]: ../../../docs/ADRs/ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md
+[ADR-194]: ../../../docs/ADRs/ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md
 [ADR-165]: ../../../docs/ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md
 [TS §2.1]: ../../../docs/architecture/tech_stack.md#21-the-dependency-rule
 [TS §4]: ../../../docs/architecture/tech_stack.md#4-repository-layout

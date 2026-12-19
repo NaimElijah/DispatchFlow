@@ -82,6 +82,8 @@ limit, and on loads that don't pack it searches for seconds to prove it (ADR-184
 """
 
 LOCAL_SEARCH_METAHEURISTIC: Final = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+"""What improves the first solution: it penalises costly arcs, so it can leave a local optimum
+(TS §7)."""
 
 NO_SLACK_BETWEEN_STOPS: Final = 0
 """A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
@@ -126,8 +128,9 @@ class OrToolsSolver:
     Each order node is a disjunction whose penalty is the problem's drop penalty rounded up, on the
     arc costs' scale of seconds; the factory computed it (BR-126, ADR-100), and the adapter never
     does. Its fixed cost per vehicle used is the problem's, rounded up (FR-21). A pinned order's
-    vehicle is held to -1, which drops it, and the model vehicles that honour its pin: the pinned
-    vehicle, or the one its pinned driver drives. With none of them in the model, it is dropped.
+    vehicle is held to -1, which drops it, or to one of the model vehicles that honour its pin: the
+    pinned vehicle, or the one its pinned driver drives. With none of them in the model, it is
+    dropped.
     A `Solution` carries no reasons; `Problem.explain_drop` gives them (ADR-044).
 
     The search is guided local search on one thread (TS §7), with OR-Tools' CP-SAT fallback off
@@ -232,9 +235,9 @@ class OrToolsSolver:
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
         # OR-Tools can't hold an empty range, so such an order stays out and is dropped (ADR-188).
-        modelled = tuple(order for order in routable_orders if order not in unservable)
+        modelled_orders = tuple(order for order in routable_orders if order not in unservable)
         try:
-            model = _Model(problem, modelled, usable_vehicles, horizon)
+            model = _Model(problem, modelled_orders, usable_vehicles, horizon)
         except OverflowError as error:
             raise SearchFailedError(
                 SearchFailure.SOLVER_FAILED, f"{NAME} cannot hold a value of the problem in int64"
@@ -341,13 +344,13 @@ class _Model:
             pin = problem.orders.pin(order)
             if pin is None:
                 continue
-            honouring = [
+            honouring_model_vehicles = [
                 model_vehicle
                 for model_vehicle, vehicle in enumerate(self._usable_vehicles)
                 if vehicle == pin.vehicle
                 or (pin.driver is not None and int(problem.vehicles.driver[vehicle]) == pin.driver)
             ]
-            self._routing.VehicleVar(index).SetValues([UNPERFORMED, *honouring])
+            self._routing.VehicleVar(index).SetValues([UNPERFORMED, *honouring_model_vehicles])
 
     def _add_time(self, travel: list[list[int | None]]) -> None:
         problem = self._problem
@@ -408,12 +411,12 @@ class _Model:
             found += 1
             failures_at_last_solution = solver.Failures()
 
-        def stalled() -> bool:
+        def has_stalled() -> bool:
             # Before the first solution, nothing counts: the limit never fails a solve.
             return found > 0 and solver.Failures() - failures_at_last_solution >= STALL_FAILURES
 
         self._routing.AddAtSolutionCallback(count_solution)
-        self._routing.AddSearchMonitor(solver.CustomLimit(stalled))
+        self._routing.AddSearchMonitor(solver.CustomLimit(has_stalled))
         try:
             assignment = self._routing.SolveWithParameters(params)
         except Exception as error:
