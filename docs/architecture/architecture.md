@@ -22,7 +22,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
 > `OpenPlan` and `RequestSolve`, each with its `Change`, `RunSolveJob` with its `Change`, which the
-> daily lane's worker runs, and the daily request of `SolveRequestAssembler` and its `Change`,
+> daily lane's worker runs, the daily request of `SolveRequestAssembler` and its `Change`,
+> `ApplySolveResult` and `RecordSolveFailure`, each with its `Change`, which a job's end calls,
 > and Access's `AccountsService`, which
 > answers whether accounts may drive and lists the active Driver accounts, `SeedAccounts`, with
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`,
@@ -179,11 +180,13 @@ days ([ADR-064](../ADRs/ADR-064-events-only-where-they-earn-their-place-through-
 depending on it ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md)). `AggregateRoot` is a `@MappedSuperclass` that holds the `@Version`
 and publishes the events its methods raised when a repository's `save` runs. Spring Modulith's
 registry stores each published event once for every listener bound to the commit, in the same
-transaction, and completes it when that listener returns; no production listener exists yet. The `domain` packages
+transaction, and completes it when that listener returns. The production listeners are Planning's two in
+`adapter/in/listen`, `ApplySolveResultListener` and `RecordSolveFailureListener`. The `domain` packages
 of `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning` and `reporting` are
 built ahead of their milestones, with the `events` packages of the six modules that raise events
 (not `audit` or `reporting`), and no use case calls them yet but Planning's `OpenPlan`,
-`RequestSolve`, `RunSolveJob` and `SolveRequestAssembler`'s daily request, Access's
+`RequestSolve`, `RunSolveJob`, `SolveRequestAssembler`'s daily request, `ApplySolveResult` and
+`RecordSolveFailure`, Access's
 `AccountsService`, `SeedAccounts` and `CompanyService`, and Customers & Orders' `PreviewOrderImport`
 and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values.
 
@@ -193,7 +196,8 @@ and every body that would do work throws `UnsupportedOperationException("To Be I
 not built, but for Audit's `AuditLogService`, the `AuditLog` every changing use case will write
 through, and its `Refusals` helper, Planning's `OpenPlan` and `RequestSolve` with their
 `Change`s, the first use cases a controller serves, `RunSolveJob` and `RunSolveJobChange`, the
-daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`, and
+daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`,
+`ApplySolveResult` and `RecordSolveFailure` with their `Change`s, the first a listener calls, and
 Access's `AccountsService`, the `Accounts`
 answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a startup trigger
 calls, and `CompanyService`, which answers the company profile the migration creates, and Customers
@@ -213,7 +217,8 @@ Nor has the optimizer: Planning's `OptimizerRouteOptimizer` asks it to solve a d
 profile, at the address `DISPATCHFLOW_OPTIMIZER_BASEURL` gives, which the core can't start without.
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
-`AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`,
+`AuditLogService`, `PlanningConfiguration`'s names `ApplySolveResult`, `ApplySolveResultChange`,
+`OpenPlan`, `OpenPlanChange`, `RecordSolveFailure`, `RecordSolveFailureChange`, `RequestSolve`,
 `RequestSolveChange`, `RunSolveJob`, `RunSolveJobChange`, `SolveRequestAssembler` and
 `SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
 `SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
@@ -272,9 +277,10 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 46 still empty (45 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 45 still empty (44 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
-Planning's `in/job` holds the solve lanes' worker and `out/config` the configured solve values,
+Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
+with their `ListenerRetry`, and `out/config` the configured solve values,
 Planning's `out/osrm` holds a stand-in and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
 `CustomerController` and its `out/roaddata` the service area's boundary reader, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
@@ -467,6 +473,25 @@ are tested, each inside its own component:
   ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). `RunSolveJobTest`, `SolveRequestAssemblerTest`
   and `SolveLaneWorkersTest` run it against in-memory fakes, and `RunSolveJobChangeIT` its
   transactions against PostgreSQL.
+- A daily solve job's end, on an asynchronous listener's thread once the end has committed:
+  `ApplySolveResultListener` hears `SolveSucceeded` and calls `ApplySolveResult`, which gives the plan
+  the job's routes, drops and excluded vehicles and makes it *ready*; `RecordSolveFailureListener`
+  hears `SolveFailed` and calls `RecordSolveFailure`, which returns the plan to *draft*, or to *ready*
+  if it was solved before. Each `Change` loads the plan, changes and saves it and writes its audit
+  record, which names the plan and the job, in one transaction, as the server step `applySolveResult` or
+  `recordSolveFailure`, under the trace ID of the step that ended the job, or a fresh one when the
+  registry delivers the event again. Every line it logs carries the event's ID as `eventId`.
+  `LiveUpdates` is told after the commit. A job the plan doesn't wait for, as in a repeated delivery
+  or on an abandoned plan, saves, records and sends nothing, so the version a dispatcher holds stays
+  good; a re-optimization's end changes no plan. `ListenerRetry` runs a use case that lost a race, a
+  save's conflict or a lock it didn't get, again at once, in a fresh transaction, up to three more
+  times; after that, or on any other failure, the publication fails and `EventPublicationRetries`
+  delivers it again
+  ([ADR-057](../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md),
+  [ADR-136](../ADRs/ADR-136-the-core-waits-two-seconds-for-a-lock-and-a-lock-it-cannot-get-is-retried.md),
+  [ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)).
+  `ApplySolveResultTest`, `RecordSolveFailureTest` and the listeners' tests run it against in-memory
+  fakes, and `SolveEndedListenersIT` against PostgreSQL and the registry.
 - The seeded accounts, at each start under exactly `dev` or exactly `test`: `SeedAccountsAtStartup`,
   Access's `in/job` trigger, is an `ApplicationRunner` under `@StandInOnly`, so it runs once the
   context has started, when the web server already listens and before the core reports itself

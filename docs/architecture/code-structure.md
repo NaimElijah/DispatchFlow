@@ -308,11 +308,13 @@ src/backend/core/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/; adapter/in/web/ holds
                                    PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   adapter/in/listen/ the tests of a solve job's end,
                                    application/port/out/ the in-memory fakes that the use cases'
                                    tests use and the tests' straight-line travel times, which
                                    TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
                                    a day to solve, beside SolveRequestAssemblerTest;
-                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT
+                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT, and
+                                   plan/reaction/ the tests of what a job's end does to its plan
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
@@ -401,15 +403,17 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
-`SolveRequestAssembler`'s daily request, Access's `CompanyService`, and Orders'
+`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
+`SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
+`CompanyService`, and Orders'
 `PlaceCustomerLocation`, `ServiceAreaCheckService` and `PreviewOrderImport`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
-`SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
+`SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
+its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
 `Change`, `ServiceAreaCheckService`, and `PreviewOrderImport`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
@@ -431,15 +435,16 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 46 of them are still
-empty, 45 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 45 of them are still
+empty, 44 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
-the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
+the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
+which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
 address and grace (#198), and the solve path's stand-ins, `out/osrm`'s `TravelTimesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
