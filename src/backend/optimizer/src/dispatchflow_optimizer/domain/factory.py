@@ -115,6 +115,8 @@ class OrderSpec:
         priority: 1, the highest, to 5.
         leave_at_door: Whether it may be left at the door (FR-364).
         pin: The vehicle or driver it is pinned to, if any (FR-91).
+        outside_service_area: Whether the core flagged its location outside the service area,
+            which drops it as *unreachable location* (FR-320, ADR-139 decision 6).
     """
 
     location: int | None
@@ -126,6 +128,7 @@ class OrderSpec:
     priority: int
     leave_at_door: bool = False
     pin: Pin | None = None
+    outside_service_area: bool = False
 
 
 class VehicleState(StrEnum):
@@ -960,11 +963,18 @@ def _orders(
         location, vehicles.start_location[usable], vehicles.end_location[usable], durations
     )
 
+    outside = converted(
+        "orders.outside_service_area", [order.outside_service_area for order in orders], np.bool_
+    )
+    unsent = np.array([_pin_target_not_sent(order) for order in orders], dtype=np.bool_)
+
     def exclusion(order: int) -> OrderExclusion | None:
         if location[order] == NO_INDEX:
             return OrderExclusion.MISSING_LOCATION
-        if unreachable[order]:
+        if unreachable[order] or outside[order]:
             return OrderExclusion.UNREACHABLE_LOCATION
+        if unsent[order]:
+            return OrderExclusion.PIN_TARGET_NOT_SENT
         return None
 
     return Orders(
@@ -980,6 +990,8 @@ def _orders(
         ),
         pinned_vehicle=_ints("orders.pinned_vehicle", [_pinned_vehicle(o) for o in orders]),
         pinned_driver=_ints("orders.pinned_driver", [_pinned_driver(o) for o in orders]),
+        pin_target_not_sent=unsent,
+        outside_service_area=outside,
         exclusion=tuple(exclusion(order) for order in range(len(orders))),
     )
 
@@ -1056,6 +1068,10 @@ def _pinned_vehicle(order: OrderSpec) -> int:
     if order.pin is None or order.pin.vehicle is None:
         return NO_INDEX
     return order.pin.vehicle
+
+
+def _pin_target_not_sent(order: OrderSpec) -> bool:
+    return order.pin is not None and not order.pin.target_sent
 
 
 def _pinned_driver(order: OrderSpec) -> int:

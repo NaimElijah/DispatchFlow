@@ -141,6 +141,13 @@ def unreachable_served() -> tuple[Problem, Solution]:
     return day.build(), served_in_order(0, island, 1)
 
 
+def outside_the_service_area_served() -> tuple[Problem, Solution]:
+    # ADR-139 decision 6: the road reaches it, so only its exclusion makes serving it wrong.
+    day = a_day()
+    outside = day.order(150, outside=True)
+    return day.build(), served_in_order(0, outside, 1)
+
+
 def no_road_from_this_vehicles_depot() -> tuple[Problem, Solution]:
     # The order is routable through vehicle 0; vehicle 1's depot has no road to it.
     day = a_day()
@@ -254,6 +261,11 @@ def pinned_to_another_driver() -> tuple[Problem, Solution]:
     day = a_day(first={"pin": Pin(driver=1)})
     day.vehicle(weight=10, volume=10, shift=SHIFT)
     return day.build(), served_in_order(0, 1)
+
+
+def pinned_to_a_target_not_sent() -> tuple[Problem, Solution]:
+    # FR-228: no vehicle in the request honours it, so serving it breaks the pin, not BR-14.
+    return a_day(first={"pin": Pin(target_sent=False)}).build(), served_in_order(0, 1)
 
 
 # --- re-optimization (ADR-050, ADR-105) ---
@@ -523,6 +535,10 @@ CATALOGUE: dict[str, tuple[Case, frozenset[RuleId]]] = {
     "BR-07 neither served nor dropped": (neither_served_nor_dropped, frozenset({R.BR_07})),
     "BR-14 no location served": (no_location_served, frozenset({R.BR_14})),
     "BR-14 unreachable served": (unreachable_served, frozenset({R.BR_14})),
+    "BR-14 outside the service area served": (
+        outside_the_service_area_served,
+        frozenset({R.BR_14}),
+    ),
     "BR-14 no road from the depot": (no_road_from_this_vehicles_depot, frozenset({R.BR_14})),
     "BR-14 no road back to the depot": (no_road_back_to_the_end_depot, frozenset({R.BR_14})),
     "BR-20 driver not rostered": (driver_not_rostered_to_the_vehicle, frozenset({R.BR_20})),
@@ -538,6 +554,7 @@ CATALOGUE: dict[str, tuple[Case, frozenset[RuleId]]] = {
     "BR-119 door stop after date": (door_stop_after_date, frozenset({R.BR_119, R.BR_06})),
     "FR-91 pinned to another vehicle": (pinned_to_another_vehicle, frozenset({R.FR_91})),
     "FR-91 pinned to another driver": (pinned_to_another_driver, frozenset({R.FR_91})),
+    "FR-91 pinned to a target not sent": (pinned_to_a_target_not_sent, frozenset({R.FR_91})),
     "BR-10 locked stop served again": (locked_stop_served_again, frozenset({R.BR_10})),
     "BR-10 locked stop dropped": (locked_stop_dropped, frozenset({R.BR_10})),
     "BR-10 heavy locked stop served again": (

@@ -255,6 +255,7 @@ DATABASE_SERVICE = "postgres"
 # The start order ADR-041 and ADR-145 require: (service, the service it waits for, the condition).
 START_ORDER = (
     ("core", "migrate", "service_completed_successfully"),
+    ("core", "optimizer", "service_healthy"),
     ("migrate", "postgres", "service_healthy"),
 )
 
