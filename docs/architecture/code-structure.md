@@ -84,9 +84,9 @@ build dependency that exists today.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
 - Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
   Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
-  `core` serves, and `contracts/optimization-api/v1` declares two: `GET /health/liveness` and
-  `POST /v1/solve`. `optimizer` serves both, and `core` calls the second through the client it
-  generates at every build (#198).
+  `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
+  through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -532,17 +532,19 @@ src/backend/optimizer/
     application/                   declared ahead (ADR-119): the Solver port, the registry, the
                                    requests and outcomes, and five use cases; Solve and the
                                    registry are built
-    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness
-                                   and POST /v1/solve; mapping.py and responses.py, the contract's
+    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with the two health
+                                   probes and POST /v1/solve; mapping.py and responses.py, the contract's
                                    request and answer; problems.py, every error as a Problem;
-                                   settings.py, the logging's settings; trace.py, each request's
+                                   settings.py, the service's settings; trace.py, each request's
                                    trace ID and its one line (ADR-164); generated/, whose
                                    models.py `just optimizer-gen` writes from the contract and git
                                    ignores (ADR-195)
     adapters/inbound/logs.py       the JSON logs in the core's fields and the trace ID's binding,
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)
-    adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
+    adapters/inbound/worker/       the solver worker per lane (ADR-051): target.py, what the worker
+                                   process runs; lanes.py, the HTTP process's side of it;
+                                   messages.py, what crosses the pipe between them
     adapters/outbound/solvers/     one package per solver
       ortools/                     solver.py: the OR-Tools solver, routing within capacity and time
       alns/                        declared, empty: the DispatchFlow solver
@@ -551,8 +553,10 @@ src/backend/optimizer/
     adapters/outbound/clock/       stopwatch.py: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
-                                   lines.py and uvicorn_call.py
+    adapters/inbound/http/         the probes, the solve, the lane's answers, the errors, the logs
+                                   and the trace, through the test client; clients.py gives one
+                                   with a loaded worker
+    adapters/inbound/worker/       test_target.py and test_lanes.py, on targets.py's fake workers
     adapters/outbound/solvers/ortools/
                                    test_solver.py: capacity, rounding, arcs, routes, budgets
     adapters/outbound/clock/       test_stopwatch.py

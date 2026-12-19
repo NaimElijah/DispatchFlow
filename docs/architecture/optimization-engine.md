@@ -1,8 +1,9 @@
 # DispatchFlow — Optimization engine
 
-`src/backend/optimizer` serves two operations, `GET /health/liveness` and `POST /v1/solve`, which
-runs a daily solve in the request's own thread (see [The solve endpoint](#the-solve-endpoint)). Its
-`domain` package holds the
+`src/backend/optimizer` serves three operations: `GET /health/liveness`, `GET /health/readiness` and
+`POST /v1/solve`, which runs a daily solve in a separate worker process (see
+[The solve endpoint](#the-solve-endpoint) and [The lane and its worker](#the-lane-and-its-worker)).
+Its `domain` package holds the
 domain for daily solves and re-optimizations ([code-structure.md](code-structure.md#srcbackendoptimizer)):
 - `Problem`, with `validate` (the feasibility validator), `cost` (the objective, a `Cost` of seven
   terms, of which `orphaned_stops` and `moved_stops` are the route-stability cost the objective
@@ -70,15 +71,38 @@ Every other body that would do work raises `NotImplementedError("To Be Implement
   | 422 | `UNKNOWN_SOLVER`, `UNSUPPORTED_BUDGET`, `INVALID_PROBLEM` | The registry holds no such solver, the solver can't honour the budget, or the problem is malformed |
   | 413 | `BODY_TOO_LARGE` | The body is over 2 MiB, which `body_limit.py` counts as it arrives |
   | 404, 405 | `NOT_FOUND`, `METHOD_NOT_ALLOWED` | No route serves the path or the method |
-  | 500 | `UNEXPECTED_ERROR` | A defect: a solution of the wrong shape, a time that isn't whole, or any other error |
+  | 500 | `UNEXPECTED_ERROR` | A defect: a solution of the wrong shape, a time that isn't whole, a worker that died during the solve, or any other error |
+  | 503 | `LANE_NOT_READY` | The lane runs another solve, or its worker is starting, being replaced or couldn't load |
+  | 504 | `SOLVE_TIMEOUT` | The solve passed its deadline, and its worker was killed |
 
   No answer quotes the problem's contents, and a 500 is logged by the error's type alone (NFR-19,
   [ADR-165](../ADRs/ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md)).
   The route turns any error it didn't expect into one a handler inside the app answers, because
   Starlette's outermost handler re-raises and uvicorn would log the error again with its message.
 
-The solve runs in the HTTP process with no worker, lane or kill deadline yet: #189 adds them, and
-with them 503 `LANE_NOT_READY` and 504 `SOLVE_TIMEOUT`.
+### The lane and its worker
+
+A solve never runs in the HTTP process, so the probes answer during one. The app's lifespan starts
+one `Lane`, `daily`, and stops it
+([ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md),
+[ADR-199](../ADRs/ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md)):
+
+- `adapters/inbound/worker/target.py` is what the worker process runs. It loads the solvers once,
+  reports ready, and then answers one job at a time over a pipe. It is started with `spawn` and
+  loads neither FastAPI nor Pydantic;
+- `adapters/inbound/worker/lanes.py` is the HTTP process's side. The lane reuses its worker for
+  every job and refuses a job it can't take at once: the core's queue is the only one;
+- a job's deadline is its time limit plus a grace, `DISPATCHFLOW_SOLVER_GRACE_SECONDS`, 30 unless
+  set. A solution or iteration budget bounds no time, so it counts as
+  `DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS`, 60 unless set;
+- a worker that passes the deadline, or dies, is replaced, and the lane takes no job until the new
+  one has loaded. A worker that can't load is not started again: the lane logs an error and stays
+  not ready;
+- a caller that leaves doesn't stop its solve, and the lane stays busy until that ends.
+
+`GET /health/readiness` answers 200 once the worker has loaded, during a solve too, and 503
+`LANE_NOT_READY` otherwise. The development stack's health check asks it, and its core waits for it.
+
 [ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes the
 validator's numbers.
 
@@ -139,7 +163,8 @@ the hexagon and the process model). The ADRs cover:
   conventions
   ([ADR-050](../ADRs/ADR-050-re-optimization-conventions-live-only-in-the-python-problem-factory.md));
 - one worker per lane
-  ([ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md));
+  ([ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md),
+  [ADR-199](../ADRs/ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md));
 - the matrix stored with each plan
   ([ADR-052](../ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md));
 - time ([ADR-088](../ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md));
@@ -148,8 +173,8 @@ the hexagon and the process model). The ADRs cover:
   [ADR-092](../ADRs/ADR-092-the-alns-package-runs-our-solvers-outer-loop.md)) and the comparison
   study ([ADR-091](../ADRs/ADR-091-study-design-for-the-solver-comparison.md)).
 
-Only the domain, the OR-Tools solver, `Solve`, the registry and the stopwatch are described as
-built. The other application bodies, the other
+Only the domain, the OR-Tools solver, `Solve`, the registry, the stopwatch, the HTTP adapter and the
+daily lane are described as built. The other application bodies, the other
 solvers and the contract's operations arrive with their milestones.
 [The domain layer visual guide](domain_layer/domain_layer_visual_guide.md#8-the-python-optimization-domain)
 draws the domain's modules and which imports which.
