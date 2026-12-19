@@ -29,6 +29,30 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedProblem'
 
+  /health/readiness:
+    get:
+      operationId: getReadiness
+      summary: Readiness probe
+      description: >
+        Answers 200 once every lane's solver worker has loaded, and stays 200 while one runs a
+        solve (ADR-199).
+      security: []
+      responses:
+        '200':
+          description: Every solver worker has loaded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+        '503':
+          description: "LANE_NOT_READY: a worker is starting or being replaced, or could not load."
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+
   /v1/solve:
     post:
       operationId: solve
@@ -239,9 +263,10 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '504':
           description: >
-            SOLVE_TIMEOUT: under a time limit, the search passed its limit by 30 seconds and was
-            stopped (ADR-051). A solution or iteration budget, which only tests send, has no such
-            backstop. The core reads it as an overrun.
+            SOLVE_TIMEOUT: the solve had not answered 30 seconds past its limit, and was stopped
+            (ADR-051). A solution or iteration budget, which only tests send, counts as a limit of
+            60 seconds, the longest a time limit may be (NFR-06, ADR-199). The core reads it as an
+            overrun.
           content:
             application/problem+json:
               schema:
