@@ -549,6 +549,7 @@ src/backend/optimizer/
                                    messages.py, what crosses the pipe between them
     adapters/outbound/solvers/     one package per solver
       ortools/                     solver.py: the OR-Tools solver, routing within capacity and time
+                                   and dropping what doesn't fit
       alns/                        declared, empty: the DispatchFlow solver
       nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
                                    not hold
@@ -575,7 +576,7 @@ Accepted).
 puts the solvers under `adapters/outbound/solvers/`, and [ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) declares them there.
 `nearest_neighbour` is the baseline's solver, which the registry does not hold
 ([ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
-P16). The OR-Tools solver implements the port, routing within capacity and time; the other two are
+P16). The OR-Tools solver implements the port, routing within capacity and time and dropping what doesn't fit; the other two are
 declared, empty.
 
 ```mermaid

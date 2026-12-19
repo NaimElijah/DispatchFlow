@@ -97,11 +97,11 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
   solver is named in `tests/adapters/inbound/worker/targets.py`, which the spawned worker imports.
 - A log test calls `create_app()` and reads `capsys`; one on a request's line has its own client.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
-  NFR-175), but for the OR-Tools time-limit test, which asserts only what `reached` replays
-  ([ADR-184]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded
-  search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
-- OR-Tools refuses iteration budgets, may never pass its first solution on tight windows, and fails
-  at once on a day it can't serve whole: test it at small limits on easy days, else at 1 solution.
+  NFR-175), but for the two OR-Tools time-limit tests, which assert only what `reached` replays
+  ([ADR-184], ADR-194). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a
+  single-threaded search, `solution_limit` stopping early) are in [the plan's §8][PL-8].
+- OR-Tools refuses iteration budgets and drops what doesn't fit. On small generated days, test it at
+  `SolutionLimit(10)` or more to serve every order, or at 1 for what the first solution chooses.
 - The violation catalogue (`tests/domain/test_violation_catalogue.py`) holds one case per way each
   rule breaks, asserting the exact set of `RuleId`s reported (NFR-169), re-optimization rules
   included (`LiveDay`, in `tests/domain/builders.py`). A new `RuleId` needs a case, or the coverage
