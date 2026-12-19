@@ -29,6 +29,30 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedProblem'
 
+  /health/readiness:
+    get:
+      operationId: getReadiness
+      summary: Readiness probe
+      description: >
+        Answers 200 once every lane's solver worker has loaded, and stays 200 while one runs a
+        solve (ADR-199).
+      security: []
+      responses:
+        '200':
+          description: Every solver worker has loaded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+        '503':
+          description: "LANE_NOT_READY: a worker is starting or being replaced, or waits to be started again after it could not load."
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+
   /v1/solve:
     post:
       operationId: solve
@@ -203,7 +227,15 @@ paths:
                 params: {}
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
                 errors:
-                  - { code: TOO_SMALL, pointer: /budget/seconds, params: { minimum: 1 } }
+                  - { code: TOO_SMALL, pointer: /budget/seconds, params: { value: 1 } }
+        '413':
+          description: >
+            BODY_TOO_LARGE: the body is over 2 MiB, more than twice the largest day's. The core never
+            sends one, and reads this as the optimizer being unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           description: >
             The body is well formed but refused: UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or
@@ -222,18 +254,19 @@ paths:
         '503':
           description: >
             LANE_NOT_READY: the lane is still running a job, restarting its worker, or starting.
-            The core's timeout starts when it sends and the optimizer's at its search start (BR-75),
-            so after an overrun the core may send the next job early. The core reads it as the
-            optimizer being unavailable.
+            The core's timeout starts when it sends, and the lane's when it hands the job to its
+            worker, a moment later, so after an overrun the core may send the next job early. The
+            core reads it as the optimizer being unavailable.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '504':
           description: >
-            SOLVE_TIMEOUT: under a time limit, the search passed its limit by 30 seconds and was
-            stopped (ADR-051). A solution or iteration budget, which only tests send, has no such
-            backstop. The core reads it as an overrun.
+            SOLVE_TIMEOUT: the solve had not answered within its limit plus the configured grace, 30
+            seconds by default, and was stopped (ADR-051). A solution or iteration budget, which only
+            tests send, counts as the configured longest limit, 60 seconds by default, which is the
+            longest a time limit may be (NFR-06, ADR-199). The core reads it as an overrun.
           content:
             application/problem+json:
               schema:
@@ -279,7 +312,8 @@ components:
       properties:
         solver:
           type: string
-          description: The solver's name. There is no default (ADR-004).
+          pattern: '^[a-z][a-z0-9_]{0,39}$'
+          description: The solver's name, as the core allows it. There is no default (ADR-004).
         seed:
           type: integer
           format: int32
@@ -354,21 +388,36 @@ components:
           $ref: '#/components/schemas/TravelMatrix'
         orders:
           type: array
+          maxItems: 200
+          description: At most 200, the most a plan holds (NFR-05, BR-101).
           items: { $ref: '#/components/schemas/OrderSpec' }
         depots:
           type: array
+          maxItems: 30
+          description: >
+            The depots the vehicles start or end at, each once. At most 30: a start and an end for
+            each of 15 vehicles (NFR-04).
           items: { $ref: '#/components/schemas/DepotSpec' }
         vehicles:
           type: array
+          maxItems: 15
+          description: At most 15, the most the fleet holds (NFR-04).
           items: { $ref: '#/components/schemas/VehicleSpec' }
         drivers:
           type: array
+          maxItems: 100
+          description: >
+            The date's available drivers, those without a vehicle included. At most 100: the
+            requirements limit no roster, so this only bounds the work a request can ask for, far
+            above what 15 vehicles need.
           items: { $ref: '#/components/schemas/DriverSpec' }
         orderIndexesRemovedByDispatcher:
           type: array
           description: >
             Indexes of the orders a dispatcher took off the routes (FR-146). The solve may serve
             them again (BR-95, BR-60); one it leaves unserved is dropped as REMOVED_BY_DISPATCHER.
+            At most 200, as the orders are.
+          maxItems: 200
           uniqueItems: true
           items: { type: integer, minimum: 0 }
         travel:
@@ -424,13 +473,17 @@ components:
       properties:
         buckets:
           type: array
+          maxItems: 2
+          description: The morning and the evening peak; any other time is off-peak (FR-321).
           items: { $ref: '#/components/schemas/TravelBucket' }
-        offPeakFactor: { type: number, exclusiveMinimum: 0 }
+        offPeakFactor: { type: number, exclusiveMinimum: 0, maximum: 5, description: At most 5 (BR-138). }
         bufferFraction:
           type: number
           minimum: 0
+          maximum: 1
           description: >
             The safety margin as a fraction of the factored travel time, so 0.1 is 10% (FR-227).
+            At most 1, 100% (BR-138).
             The core holds a percent and converts it.
     TravelBucket:
       description: >
@@ -442,7 +495,7 @@ components:
       properties:
         start: { $ref: '#/components/schemas/DaySeconds' }
         end: { $ref: '#/components/schemas/DaySeconds' }
-        factor: { type: number, exclusiveMinimum: 0 }
+        factor: { type: number, exclusiveMinimum: 0, maximum: 5, description: At most 5 (BR-138). }
 
     OrderSpec:
       description: One order of the date.
@@ -463,8 +516,16 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: Its row in the matrix; null when its customer has no coordinates.
-        weightKilograms: { type: number, exclusiveMinimum: 0 }
-        volumeLitres: { type: number, exclusiveMinimum: 0 }
+        weightKilograms:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          description: Above 0 (BR-50), and at most what the core stores.
+        volumeLitres:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 9999999.99
+          description: Above 0 (BR-50), and at most what the core stores.
         serviceSeconds: { type: integer, format: int64, minimum: 1 }
         windowStart: { $ref: '#/components/schemas/DaySeconds' }
         windowEnd: { $ref: '#/components/schemas/DaySeconds' }
@@ -543,8 +604,16 @@ components:
       properties:
         startDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
         endDepotIndex: { type: integer, minimum: 0, description: Index in depots. }
-        weightCapacityKilograms: { type: number, exclusiveMinimum: 0 }
-        volumeCapacityLitres: { type: number, exclusiveMinimum: 0, description: Every vehicle has one (BR-50). }
+        weightCapacityKilograms:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          description: Above 0 (BR-50), and at most what the core stores.
+        volumeCapacityLitres:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 9999999.99
+          description: Every vehicle has one (BR-50), at most what the core stores.
         driverIndex: { type: integer, minimum: 0, description: "Index in drivers, from the roster." }
 
     DriverSpec:
@@ -991,4 +1060,6 @@ components:
         params:
           type: object
           additionalProperties: true
-          description: The values the item's code needs, such as a constraint's bounds; never the value.
+          description: >
+            The values the item's code needs, such as a constraint's bounds: `value` for TOO_SMALL
+            and TOO_LARGE, `min` and `max` for WRONG_SIZE. Never the refused value.

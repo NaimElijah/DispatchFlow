@@ -59,8 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       <em>overran</em> (#156 items 16 and 17);
  *   <li>503 {@code LANE_NOT_READY}, any other status, a redirect or a 200 without a body among them,
  *       or a connection that doesn't open, or breaks before a status or partway through a 200:
- *       <em>optimizer unavailable</em> (#156 item 18). Until the optimizer serves {@code POST
- *       /v1/solve} (#177, ADR-197), its 404 lands here;
+ *       <em>optimizer unavailable</em> (#156 item 18);
  *   <li>an answer it can't map, a kind or code it doesn't know, a part missing, a refusal's code
  *       among them, or longer than {@link AnswerSizeLimit#LARGEST_ANSWER_BYTES}: <em>optimizer
  *       unavailable</em> (#156 item 7).
