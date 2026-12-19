@@ -251,7 +251,7 @@ def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_
     [
         pytest.param(b"{not json", "UNREADABLE_BODY", id="not json"),
         pytest.param(b"[1]", "WRONG_TYPE", id="array"),
-        pytest.param(b"", "REQUIRED", id="empty"),
+        pytest.param(b"", "UNREADABLE_BODY", id="empty"),
     ],
 )
 def test_given_a_body_that_is_no_request_when_posted_then_400_at_the_whole_body(

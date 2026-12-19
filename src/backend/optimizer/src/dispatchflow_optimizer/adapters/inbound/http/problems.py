@@ -182,6 +182,9 @@ def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
     )
     # Invalid JSON is located by a character's position, which is no key of the body.
     steps = [] if code == "UNREADABLE_BODY" else _steps(failure["loc"])
+    if code == "REQUIRED" and not steps:
+        # No body at all, which the core can't read either.
+        code = "UNREADABLE_BODY"
     item: dict[str, Any] = {"code": code, "pointer": _pointer(steps)}
     context = failure.get("ctx") or {}
     bounds = {name: context[bound] for bound, name in BOUNDS.items() if bound in context}
