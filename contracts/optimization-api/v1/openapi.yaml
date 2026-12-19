@@ -392,6 +392,10 @@ components:
           items: { $ref: '#/components/schemas/OrderSpec' }
         depots:
           type: array
+          maxItems: 30
+          description: >
+            The depots the vehicles start or end at, each once. At most 30: a start and an end for
+            each of 15 vehicles (NFR-04).
           items: { $ref: '#/components/schemas/DepotSpec' }
         vehicles:
           type: array
@@ -400,12 +404,19 @@ components:
           items: { $ref: '#/components/schemas/VehicleSpec' }
         drivers:
           type: array
+          maxItems: 100
+          description: >
+            The date's available drivers, those without a vehicle included. At most 100: the
+            requirements limit no roster, so this only bounds the work a request can ask for, far
+            above what 15 vehicles need.
           items: { $ref: '#/components/schemas/DriverSpec' }
         orderIndexesRemovedByDispatcher:
           type: array
           description: >
             Indexes of the orders a dispatcher took off the routes (FR-146). The solve may serve
             them again (BR-95, BR-60); one it leaves unserved is dropped as REMOVED_BY_DISPATCHER.
+            At most 200, as the orders are.
+          maxItems: 200
           uniqueItems: true
           items: { type: integer, minimum: 0 }
         travel:
@@ -461,6 +472,8 @@ components:
       properties:
         buckets:
           type: array
+          maxItems: 2
+          description: The morning and the evening peak; any other time is off-peak (FR-321).
           items: { $ref: '#/components/schemas/TravelBucket' }
         offPeakFactor: { type: number, exclusiveMinimum: 0, maximum: 5, description: At most 5 (BR-138). }
         bufferFraction:

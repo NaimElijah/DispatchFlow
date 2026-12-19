@@ -1,6 +1,7 @@
 """Every error `POST /v1/solve` answers, as the contract's `Problem` (#156's review, 16 and 19)."""
 
 import json
+import time
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
@@ -311,6 +312,34 @@ def test_given_more_than_a_hundred_failures_when_posted_then_the_first_hundred_a
     assert found[-1] == {"code": "REQUIRED", "pointer": "/inputs/orders/99/priority"}
 
 
+def test_given_twenty_thousand_failing_items_when_posted_then_the_first_hundred_are_named_at_once(
+    client: TestClient,
+) -> None:
+    body = daily_body()
+    body["inputs"].update({f"unknown{index}": 1 for index in range(20_000)})
+    started = time.monotonic()
+
+    found = items(send(client, "POST", "/v1/solve", body))
+
+    # A generous bound: naming them took over 10 seconds, with every other call waiting, when the
+    # work grew with the square of their number.
+    assert time.monotonic() - started < 5
+    assert len(found) == 100
+    assert found[0] == {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/unknown0"}
+
+
+def test_given_two_failures_named_alike_when_posted_then_the_item_comes_once(
+    client: TestClient,
+) -> None:
+    # A key too long for a pointer is named by its parent, so both of these are.
+    body = daily_body()
+    body["inputs"].update({"a" * 200: 1, "b" * 200: 1})
+
+    assert items(send(client, "POST", "/v1/solve", body)) == [
+        {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs"}
+    ]
+
+
 BUCKET = {"start": 25_200, "end": 32_400, "factor": 1.3}
 
 
@@ -349,6 +378,22 @@ def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_pa
     ]
 
 
+def with_input(body: dict[str, Any], name: str, value: object) -> dict[str, Any]:
+    body["inputs"][name] = value
+    return body
+
+
+def test_given_a_third_peak_when_posted_then_refused_as_the_wrong_size(client: TestClient) -> None:
+    body = daily_body(solver=FAKE)
+    body["inputs"]["travel"]["buckets"] = [
+        {"start": hour * 3_600, "end": hour * 3_600 + 60, "factor": 1.3} for hour in (7, 12, 16)
+    ]
+
+    assert items(send(client, "POST", "/v1/solve", body)) == [
+        {"code": "WRONG_SIZE", "pointer": "/inputs/travel/buckets", "params": {"max": 2}}
+    ]
+
+
 @pytest.mark.parametrize(
     ("name", "most", "day"),
     [
@@ -367,6 +412,25 @@ def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_pa
                 drivers=count,
             ),
             id="vehicles (NFR-04)",
+        ),
+        pytest.param(
+            "depots",
+            30,
+            lambda count: daily_body(solver=FAKE, depots=[{"locationIndex": 0}] * count),
+            id="depots",
+        ),
+        pytest.param(
+            "drivers", 100, lambda count: daily_body(solver=FAKE, drivers=count), id="drivers"
+        ),
+        pytest.param(
+            "orderIndexesRemovedByDispatcher",
+            200,
+            lambda count: with_input(
+                daily_body(solver=FAKE, orders=[order() for _ in range(200)]),
+                "orderIndexesRemovedByDispatcher",
+                list(range(count)),
+            ),
+            id="removed orders (NFR-05)",
         ),
     ],
 )

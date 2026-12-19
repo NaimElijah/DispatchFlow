@@ -176,12 +176,19 @@ async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
         raise TypeError(f"the 400 handler got a {type(error).__name__}") from error
     # FastAPI answers 422 with its own shape; the contract's is a 400 naming each failing item
     # by where it failed and never its value (#156's review, item 16).
+    # This runs on the event loop, so it stops at the cap: a small body can hold thousands.
     found: list[dict[str, Any]] = []
+    seen: set[tuple[object, ...]] = set()
     for failure in error.errors():
         item = _item(failure)
-        if item not in found:
-            found.append(item)
-    return problem_response(HTTPStatus.BAD_REQUEST, INVALID_REQUEST, errors=found[:MAX_ITEMS])
+        key = (item["code"], item["pointer"], *item.get("params", {}).items())
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(item)
+        if len(found) == MAX_ITEMS:
+            break
+    return problem_response(HTTPStatus.BAD_REQUEST, INVALID_REQUEST, errors=found)
 
 
 def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
