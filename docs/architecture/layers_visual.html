@@ -324,7 +324,7 @@ const OUTBOUND = [
 const BANDS = [
   {
     id: "web", title: "Web adapters", path: "<context>/adapter/in/web", status: ["warn", "Plumbing built; one controller"],
-    desc: "Primary adapters turn HTTP calls, scheduled jobs and provider callbacks into use-case calls. Planning's PlanController serves the client API's two operations, openPlan and requestSolve. The application-wide web package is built: the trace-ID filter, the call wrapper that retries a call that lost a race, the handlers of every error, the error endpoint and the strict JSON converter (ADR-140, ADR-142).",
+    desc: "Primary adapters turn HTTP calls, scheduled jobs and provider callbacks into use-case calls. Planning's PlanController, SolveJobController and RouteController serve six of the client API's seven operations, and Customers & Orders' CustomerController the seventh. The application-wide web package is built: the trace-ID filter, the call wrapper that retries a call that lost a race, the handlers of every error, the error endpoint and the strict JSON converter (ADR-140, ADR-142).",
     render: renderWeb,
   },
   {
@@ -454,7 +454,7 @@ function renderWeb(band) {
   const built = DATA.filter(r => r.c === "web");
   const builtBody = el("div", { class: "lane-body" }, group("web:built", "Whole application · web", null, built, () => true, { subOf: () => "" }));
   const planned = el("div", { class: "lane-body" }, el("ul", { class: "planned-list" },
-    el("li", {}, el("span", { text: "in/web" }), el("span", { text: "Spring MVC controllers on virtual threads, implementing the interfaces openapi-generator makes from contracts/client-api (ADR-043). The contract declares two operations, both Planning's. Each handler checks the role the contract's x-capability names (ADR-068)." })),
+    el("li", {}, el("span", { text: "in/web" }), el("span", { text: "Spring MVC controllers on virtual threads, implementing the interfaces openapi-generator makes from contracts/client-api (ADR-043). The contract declares seven operations, six of them Planning's. Each handler will check the role the contract's x-capability names (ADR-068)." })),
     el("li", {}, el("span", { text: "in/listen" }), el("span", { text: "Listeners that react to an event, their module's own or another's, such as Fleet's on DriverRetired, which removes the driver's role through Access's API. Each is idempotent, so a second delivery changes nothing (DL §7)." })),
     el("li", {}, el("span", { text: "in/job" }), el("span", { text: "Workers that run queued work, such as RunSolveJob in each solve lane, and steps that run once at startup, such as Access's seed of the dev and test accounts." })),
     el("li", {}, el("span", { text: "in/schedule" }), el("span", { text: "Timed triggers, such as the midnight CloseDeliveryDate and the nightly retention steps." })),

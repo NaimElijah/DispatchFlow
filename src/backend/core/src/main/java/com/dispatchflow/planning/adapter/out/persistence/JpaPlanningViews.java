@@ -110,7 +110,8 @@ class JpaPlanningViews implements PlanningViews {
         List<DatePlansView.Entry> plans = entityManager
                 .createQuery(PLANS + " where p.date = :date order by p.openedAt, p.id", PlanRow.class)
                 .setParameter("date", date)
-                .getResultStream()
+                .getResultList()
+                .stream()
                 .map(plan -> new DatePlansView.Entry(
                         PlanId.of(plan.id()), Version.of(plan.version()), plan.status(), plan.openedAt()))
                 .toList();
