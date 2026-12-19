@@ -6,7 +6,7 @@ were brought up to date on 23 November 2026 for [ADR-126](../../ADRs/ADR-126-jpa
 with them. The placeholder message was brought up to date on 24 November 2026 for [ADR-132](../../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md); the body counts are still those of `6e3028f`.
 Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
 The daily solve job's worker, #197, brought §10, the last row of §12, the solution package's table and `SolveJob`'s line count up to date on 11 December 2026. The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
-The daily solve job's end, #204, brought §9 up to date on 19 December 2026, its worker's half from #197 included.
+The daily solve job's end, #204, brought §9 up to date on 19 December 2026, its worker's half from #197 included, and with the optimizer client, #198, the diagrams of §1 and §5.4, §1's *Wired* and §7's listeners.
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -63,8 +63,8 @@ paper, but only the inner one holds working code.
 ```mermaid
 flowchart TB
   subgraph CORE["core (Java): one module per context"]
-    CADP["adapters<br/>persistence, and Planning's web, random and sse; the other packages are declared, empty"]
-    CAPP["application: api, spi, port/out, service<br/>declared, not built, but for Audit's and Planning's first use cases"]
+    CADP["adapters<br/>persistence, the first web, job and listener adapters, and Planning's optimizer client; most other packages are declared, empty"]
+    CAPP["application: api, spi, port/out, service<br/>declared, not built, but for the audit log and the first use cases"]
     CDOM["domain and events<br/>built and tested"]
     CKER["shared: the kernel<br/>and shared/application"]
     CADP --> CAPP
@@ -79,10 +79,10 @@ flowchart TB
     SADP --> SAPP
     SAPP --> SDOM
   end
-  CAPP -.->|"HTTP: no client yet"| SADP
+  CADP -.->|"HTTP: solve"| SADP
 ```
 
-An arrow means *depends on*. The sources for each box:
+An arrow means *depends on*, and the dotted one is the call over HTTP. The sources for each box:
 
 - **Built and tested.** Every module's `domain/` and `events/`, and the kernel `shared/`, under `core/`;
   `optimizer/domain/`. Their tests are in `core-test/` and `optimizer-test/domain/`.
@@ -95,18 +95,19 @@ An arrow means *depends on*. The sources for each box:
   three ports (`Clock`, `IdGenerator`, `ProcessedEvents`) are interfaces. `Clock` and `IdGenerator`
   have implementations, `SystemClock` in `shared/adapter/out/clock` and `UuidV7Generator` in
   `shared/adapter/out/uuid`; only `ProcessedEvents` has none.
-- **Wired.** Three use cases are wired: Audit's `AuditLogService`, which `AuditConfiguration` imports
+- **Wired.** The first three use cases to be wired were Audit's `AuditLogService`, which `AuditConfiguration` imports
   ([ADR-149](../../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)),
   and Planning's `OpenPlan` and `RequestSolve`, each with its `…Change`, which `PlanningConfiguration`
   imports. Each module has a persistence adapter, in
   `core/<module>/adapter/out/persistence/`, which implements the module's repository and record
-  ports over the module's PostgreSQL schema, and nothing calls it yet but Audit's, which
-  `AuditLogService` appends through, and Planning's plan, solve-job and settings repositories, which
-  `OpenPlanChange` and `RequestSolveChange` call. Planning's `Plan` has its own
-  in `core/planning/adapter/out/persistence/plan/`. The kernel has the shared one,
+  ports over the module's PostgreSQL schema, and only the use cases built so far call one. Planning's `Plan` has its own
+  in `core/planning/adapter/out/persistence/plan/`. The solve's use cases followed, `RunSolveJob`,
+  `ApplySolveResult` and `RecordSolveFailure` (§9), with the first of Access's and Customers & Orders';
+  [`bounded-contexts.md`](../bounded-contexts.md) lists each one built and its adapters. The kernel has the shared one,
   `core/shared/adapter/out/persistence/`, and beside it the problem factory in `shared/adapter/in/web/`
   and the clock and ID adapters. Planning also has `PlanController` in `in/web/`, `RandomSeeds` in
-  `out/random/` and `LiveUpdatesStandIn` in `out/sse/`. Every other adapter package of the core is declared, empty
+  `out/random/` and `LiveUpdatesStandIn` in `out/sse/`, its lane workers in `in/job/`, its two listeners in `in/listen/`
+  and `OptimizerRouteOptimizer` in `out/optimizer/`. Most other adapter packages of the core are declared, empty
   ([ADR-130](../../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). The Spring annotations are `@SpringBootApplication` on the
   entry point `core/DispatchFlowApplication.java`; in `core/web/`, `@RestControllerAdvice` on the three
   error handlers, `@ControllerAdvice` on `BodySizeLimit`, `@RestController` on the error endpoint,
@@ -913,7 +914,7 @@ flowchart LR
     JOB["SolveJob<br/>queue: package-private"]
     PROP["ReoptimizationProposal<br/>create: package-private"]
   end
-  ADP["optimizer adapter<br/>declared, not built"]
+  ADP["optimizer adapter<br/>OptimizerRouteOptimizer"]
   VAL["ValidatedSolution<br/>built only from an accepted ValidationReport"]
   PLAN -->|"queue"| JOB
   JOB -->|"succeed with a re-optimization result: create"| PROP
@@ -929,7 +930,7 @@ The solid arrows are Java calls. The dotted one is an event (§7). Only the opti
 `DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter`, run by `DomainPurityTest`).
 
 **What `Plan` holds.** Its fields are in `core/planning/domain/plan/Plan.java`, and the tables it is stored
-in are in [data-model.md](../data-model.md#planning-v8-v15).
+in are in [data-model.md](../data-model.md#planning-v8-v15-v17-v18).
 
 ```mermaid
 classDiagram
@@ -1613,8 +1614,10 @@ Audit and Reporting raise none. An event is raised by an aggregate's method and 
 (§3), and is a past-tense record of IDs and kernel values.
 
 The diagram below shows which module raises each event and which module's declared listener hears it.
-An arrow from a module to itself is a listener in the same module. The listeners are in the
-`application/service/` packages and are declared, not built.
+An arrow from a module to itself is a listener in the same module. The use cases the listeners call
+are in the `application/service/` packages. Two are built, each with its listener in
+`core/planning/adapter/in/listen/`: those of `SolveSucceeded` and `SolveFailed`. The rest are
+declared, not built.
 
 ```mermaid
 flowchart LR
@@ -1666,7 +1669,7 @@ the listeners:
   `(listener, event ID)` through `ProcessedEvents` first (DL
   [§7.3](domain_layer_design.md#73-shape-and-delivery)).
 - **`SessionsRevoked` has a second listener that is not declared.** DL §7.2 names a live-updates adapter
-  that closes the account's open streams. Adapter classes are absent (the packages are declared, empty), so only Access's own listener exists.
+  that closes the account's open streams. That adapter isn't built (its package is declared, empty), so only Access's own use case exists.
 
 ---
 

@@ -30,7 +30,9 @@ import com.dispatchflow.shared.adapter.out.optimizer.model.VehicleSpec;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.zone.ZoneOffsetTransition;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Turns a daily {@link SolveRequest} into the optimization API's {@code DailyRequest} (#156, #198):
@@ -46,7 +49,9 @@ import java.util.function.Function;
  *   <li>every part by its position in the request's lists, in the facts' own order, each vehicle with
  *       the position of the driver rostered to it (ADR-105);
  *   <li>every time as whole seconds since the date's local midnight, through the kernel's {@link
- *       DaySeconds}, so a clock-change day counts right (ADR-088);
+ *       DaySeconds}, so a clock-change day counts right (ADR-088); a depot's hour or a peak's that
+ *       falls in the hour the clock skips is the first moment after it, and a peak wholly in that
+ *       hour isn't sent (BR-139, ADR-201);
  *   <li>the matrix as base64 of little-endian {@code int32}, row-major over its distinct locations
  *       (ADR-052);
  *   <li>the buffer as a fraction, its percent divided by 100, and the departure allowance in seconds
@@ -214,9 +219,12 @@ final class DailyRequestMapper {
 
     private static TravelTimeModel travelModel(ProblemFacts.TravelModel travel, DeliveryDate date) {
         return new TravelTimeModel()
-                .buckets(List.of(
-                        bucket(travel.buckets().morningPeak(), date),
-                        bucket(travel.buckets().eveningPeak(), date)))
+                .buckets(Stream.of(
+                                travel.buckets().morningPeak(), travel.buckets().eveningPeak())
+                        .map(peak -> bucket(peak, date))
+                        // A peak wholly in the hour the clock skips has no moment that day (ADR-201).
+                        .filter(peak -> peak.getStart() < peak.getEnd())
+                        .toList())
                 .offPeakFactor(travel.buckets().offPeak().value())
                 .bufferFraction(travel.buffer().percent().movePointLeft(PERCENT_TO_FRACTION));
     }
@@ -316,8 +324,15 @@ final class DailyRequestMapper {
         return DaySeconds.at(date, instant).seconds();
     }
 
-    /** A wall-clock time on the date as whole seconds since its local midnight (ADR-088). */
-    private static long secondsOf(DeliveryDate date, LocalTime time) {
-        return secondsOf(date, IsraelDateTime.of(date, time));
+    /**
+     * A depot's hour or a peak's on the date, as whole seconds since its local midnight (ADR-088). It
+     * holds on every date, so nobody chose it for this one: in the hour the clock skips, which {@link
+     * IsraelDateTime} refuses, it is the first moment after that hour (BR-139, ADR-201).
+     */
+    private static long secondsOf(DeliveryDate date, LocalTime hour) {
+        LocalDateTime local = date.value().atTime(hour);
+        ZoneOffsetTransition clockChange = IsraelDateTime.ZONE.getRules().getTransition(local);
+        boolean isSkipped = clockChange != null && clockChange.isGap();
+        return secondsOf(date, IsraelDateTime.of(isSkipped ? clockChange.getDateTimeAfter() : local));
     }
 }

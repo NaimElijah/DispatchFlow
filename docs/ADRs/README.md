@@ -90,7 +90,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187 |
 | [ADR-199](ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md) | A lane's backstop covers every budget, a lane that can't take a job answers 503, and readiness waits for the worker | Proposed; would amend ADR-051 and ADR-131 |
 | [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; amended by ADR-198 |
-| [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted |
+| [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted; amended by ADR-201 |
 | [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 |
 | [ADR-053](ADR-053-plan-lifecycle-publishing-stability-drop-reasons-and-abandoned-plans.md) | A plan follows one lifecycle that ends in completed, cancelled or abandoned, and every drop has a reason | Accepted; amended by ADR-100 and ADR-101 |
 | [ADR-101](ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md) | A completed plan takes late outcomes as revisions, a hand-over takes an optional check, and each route keeps an index from 1 to 30 | Accepted; amended by ADR-112, ADR-126 and ADR-198 |
@@ -129,7 +129,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-107](ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md) | Live Operations alerts once per key, corrects a put-back by event, and treats a reschedule as a cancellation | Accepted; extended by ADR-121; amended by ADR-114 |
 | [ADR-114](ADR-114-live-operations-reaches-planning-from-its-own-listener-and-names-every-fact-it-judges.md) | Live Operations reaches Planning from its own listener, and names every fact it judges | Accepted; extended by ADR-121 |
 | [ADR-109](ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md) | Reporting computes exact on-time shares from current facts and keeps no personal data | Accepted; extended by ADR-112 |
-| [ADR-088](ADR-088-israel-local-time-for-every-date-and-schedule.md) | Every date, time window, shift and schedule is Israel local time, held as elapsed seconds in a solve | Accepted; extended by ADR-155; amended by ADR-098 |
+| [ADR-088](ADR-088-israel-local-time-for-every-date-and-schedule.md) | Every date, time window, shift and schedule is Israel local time, held as elapsed seconds in a solve | Accepted; extended by ADR-155; amended by ADR-098 and ADR-201 |
+| [ADR-201](ADR-201-a-depots-hours-and-a-travel-time-peak-read-as-the-first-moment-after-a-skipped-hour-and-the-optimizer-client-keeps-the-value-free-stand-in.md) | A depot's hours and a travel-time peak read as the first moment after a skipped hour, and the optimizer client keeps the value-free stand-in | Accepted |
 | [ADR-089](ADR-089-interface-languages.md) | Both apps are available in Hebrew, right to left, and in English only | Accepted; extended by ADR-143; amended by ADR-189 |
 | [ADR-143](ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md) | The web app's shell declares routes per area, opens in English, and renders no `<style>` element | Accepted; extended by ADR-153; amended by ADR-144 |
 | [ADR-144](ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md) | The web app's features stay apart, its lower folders never import upward, and sign-in stands beside the shell | Accepted; extended by ADR-153 and ADR-161 |
@@ -716,5 +717,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > the grace; a lane that is busy, starting or replacing its worker answers 503; a worker that dies
 > in a solve is replaced, and one that can't load is not. It would also amend ADR-131 decision 3:
 > the worker fills the solver registry, not `create_app()`.
+>
+> ADR-201, on 2026-12-19, follows the audit of #198 and #204. A depot's hour or a travel-time peak's
+> that falls in the hour the clock skips is sent to the optimizer as the first moment after it
+> (BR-139), which amends ADR-088's conversion of those two; a window chosen for a date, the default
+> window (ADR-104) and a usual shift (ADR-103) are refused or skipped as before. It also records that
+> ADR-170's trigger was weighed and the value-free stand-in kept, and corrects ADR-198: the contract
+> doesn't refuse a value above BR-138's limits yet.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

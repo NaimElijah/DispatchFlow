@@ -25,9 +25,9 @@ import org.springframework.dao.PessimisticLockingFailureException;
  * failure is nobody's refused call (ADR-150 decision 3).
  *
  * <p>The trace ID and the event's ID stay in the MDC after it returns, so the line Spring logs for a
- * listener that failed, which names neither the event nor its aggregate, carries both. So it runs
- * only where {@code MdcTaskDecorator} puts the pooled thread's own MDC back, as it does for every
- * {@code @Async} listener (ADR-140 decision 8).
+ * listener that failed carries both: its own text names neither the event nor its aggregate, and only
+ * some exceptions' messages do. So it runs only where {@code MdcTaskDecorator} puts the pooled
+ * thread's own MDC back, as it does for every {@code @Async} listener (ADR-140 decision 8).
  */
 final class ListenerRetry {
 

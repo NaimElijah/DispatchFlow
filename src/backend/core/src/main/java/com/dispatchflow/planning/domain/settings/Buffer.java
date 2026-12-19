@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * The safety margin added to travel times, in percent: 10 to begin with, calibrated from pilot
  * arrivals (FR-227, DL §17 "Buffer"). It is held in its normal form, from 0% to {@link #HIGHEST}
- * (BR-138), which the optimization API's contract also refuses beyond.
+ * (BR-138).
  *
  * @param percent the margin, from zero to {@link #HIGHEST}
  */

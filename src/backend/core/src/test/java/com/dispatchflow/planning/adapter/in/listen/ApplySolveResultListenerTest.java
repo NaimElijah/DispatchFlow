@@ -137,7 +137,7 @@ class ApplySolveResultListenerTest {
 
         assertThat(logs.events()).isEmpty();
         assertThat(MDC.get(ListenerRetry.EVENT_ID_FIELD))
-                .as("left for the line Spring logs for the failure, which names neither plan nor job")
+                .as("left for the line Spring logs for the failure, whose own text names neither plan nor job")
                 .isEqualTo(event.eventId().toText());
     }
 

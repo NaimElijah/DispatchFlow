@@ -495,6 +495,21 @@ class OptimizerAnswerMappingTest {
         });
     }
 
+    @Test
+    void GivenAnUnknownFailureReasonLongerThanAnyCode_WhenSolve_ThenItsLineLeavesItOut() {
+        // It has a code's characters, but a line must not carry whatever length an answer sends.
+        answer(okJson(failed("A_" + "B".repeat(5_000))));
+
+        DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
+
+        assertThat(answer).isEqualTo(unavailable());
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line))
+                        .containsEntry("reason", UnknownAnswer.UNKNOWN_VALUE)
+                        .doesNotContainKey("subject"));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {7, -1})
     void GivenAnIndexOutsideTheRequest_WhenSolve_ThenOptimizerUnavailable(int vehicleIndex) {
