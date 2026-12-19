@@ -46,6 +46,7 @@ dev = [
     "import-linter>=2.16",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "pyyaml>=6.0.5",
     "ruff>=0.17.3",
     "vrplib>=2.2.0",
 ]
@@ -101,6 +102,11 @@ mypy_path = ["src"]
 module = ["vrplib", "vrplib.*"]
 ignore_missing_imports = true
 
+# PyYAML ships no type information either, and only the tests read YAML: the contract's examples.
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true
+
 # OR-Tools 9.15 ships SWIG bindings without a py.typed marker, so mypy can't read their types.
 # Only the ortools solver adapter imports it (import-linter).
 [[tool.mypy.overrides]]
@@ -113,6 +119,9 @@ testpaths = ["tests"]
 # importlib mode does not otherwise allow.
 pythonpath = ["."]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+# A parametrized test with no cases is an error: by default pytest skips it, so a check over the
+# contract's examples would pass with none of them read.
+empty_parameter_set_mark = "fail_at_collect"
 # A test that hangs, as one on a worker process can, prints every thread's stack and ends the run.
 # It is past the 60 seconds a lane test waits, so that test's own message comes first.
 faulthandler_timeout = 180

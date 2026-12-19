@@ -6,12 +6,20 @@ import sys
 import threading
 import warnings
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bound_trace_id
 from dispatchflow_optimizer.adapters.inbound.worker.messages import Finished, Ready, WorkerPipe
 from dispatchflow_optimizer.adapters.inbound.worker.target import serve_jobs
-from dispatchflow_optimizer.application.ports import SearchFailedError, SearchFailure, Solver
+from dispatchflow_optimizer.application.ports import (
+    Budget,
+    SearchFailedError,
+    SearchFailure,
+    SearchResult,
+    SolutionLimit,
+    Solver,
+)
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
 from tests.application.fakes import FAKE, FakeSolver, raising, serving
@@ -34,6 +42,30 @@ LOADS_FOLDER = "DISPATCHFLOW_TEST_LOADS_FOLDER"
 """Where `stumbling_worker` counts its loads: each is a new process, so it counts in files."""
 FAILING_LOAD = "DISPATCHFLOW_TEST_FAILING_LOAD"
 """Which of its loads `stumbling_worker` fails, counted from 1."""
+
+
+@dataclass(frozen=True)
+class _StoppingAtTenSolutions:
+    """A solver that searches for ten solutions whatever the budget, so no test waits on a clock.
+
+    A request with a time limit can then be posted as it stands (NFR-175). Ten serve every order
+    that fits on a small day (`CLAUDE.md`).
+    """
+
+    solver: Solver
+
+    @property
+    def name(self) -> str:
+        return self.solver.name
+
+    @property
+    def version(self) -> str:
+        return self.solver.version
+
+    def solve(
+        self, problem: Problem, start: Solution | None, budget: Budget, seed: int
+    ) -> SearchResult:
+        return self.solver.solve(problem, start, SolutionLimit(10), seed)
 
 
 def _failing_with_the_trace_id(problem: Problem) -> Solution:
@@ -94,6 +126,12 @@ def _every_solver() -> Sequence[Solver]:
     return [OrToolsSolver(), *_fakes()]
 
 
+def _product_solver_without_the_clock() -> Sequence[Solver]:
+    from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
+
+    return [_StoppingAtTenSolutions(OrToolsSolver())]
+
+
 def _unloadable() -> Sequence[Solver]:
     raise ImportError("a solver's library is missing")
 
@@ -131,6 +169,11 @@ def fake_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLev
 def every_solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     """The product's solver and every fake, so one worker serves a whole file of tests."""
     serve_jobs(connection, log_format, log_level, _every_solver)
+
+
+def clockless_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    """The product's solver, under its own name, which ends no search by the clock."""
+    serve_jobs(connection, log_format, log_level, _product_solver_without_the_clock)
 
 
 def unloadable_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:

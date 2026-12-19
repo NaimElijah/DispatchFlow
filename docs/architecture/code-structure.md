@@ -737,9 +737,11 @@ Unit and integration tests stay inside their component, where each tool looks fo
 calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
 for load tests.
 
-The rule is that each side of a contract is tested against it ([NFR-162]). Only the core's side
-of the optimization API is so far: `OptimizationApiExamplesTest` reads and writes the contract's
-`POST /v1/solve` examples through the generated client.
+The rule is that each side of a contract is tested against it ([NFR-162]). Both sides of the
+optimization API are, through the examples the contract gives for `POST /v1/solve`: the core's
+`OptimizationApiExamplesTest` reads and writes them through the generated client, and the
+optimizer's `test_contract_examples.py` posts the request, reads and writes each answer, and checks
+that the service sends the 400 and the 422 as they are shown. Neither side of the client API is yet.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
