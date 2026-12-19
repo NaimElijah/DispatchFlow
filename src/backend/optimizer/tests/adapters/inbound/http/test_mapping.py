@@ -197,6 +197,15 @@ def test_given_each_pin_kind_when_mapped_then_the_domains_pin(
     assert mapped.pin == expected
 
 
+def test_given_an_order_removed_twice_when_mapped_then_invalid_problem() -> None:
+    twice = body()
+    twice.inputs.order_indexes_removed_by_dispatcher *= 2
+
+    # The contract's uniqueItems, which the generated model doesn't check.
+    with pytest.raises(InvalidProblemError, match="orderIndexesRemovedByDispatcher"):
+        daily_request(twice)
+
+
 def test_given_an_order_outside_the_service_area_when_mapped_then_flagged() -> None:
     (mapped,) = daily_request(body(orders=[order(outsideServiceArea=True)])).inputs.orders
 

@@ -59,6 +59,44 @@ def test_given_an_unknown_solver_when_posted_then_422_with_its_code(client: Test
     assert body["params"] == {"solver": "gurobi"}
 
 
+def test_given_a_solver_name_no_solver_could_have_when_posted_then_400_and_it_is_not_sent_back(
+    client: TestClient,
+) -> None:
+    name = "a" * 10_000
+
+    response = send(client, "POST", "/v1/solve", daily_body(solver=name))
+
+    assert response.status_code == 400
+    assert response.json()["errors"] == [{"code": "WRONG_FORMAT", "pointer": "/solver"}]
+
+
+def test_given_an_unknown_key_in_capitals_when_posted_then_400_naming_it(
+    client: TestClient,
+) -> None:
+    response = send(client, "POST", "/v1/solve", daily_body(orders=[order(ORDER_ID=1)]))
+
+    assert response.json()["errors"] == [
+        {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/orders/0/ORDER_ID"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"[" * 100_000, b'{"seed": ' + b"9" * 5_000 + b"}"],
+    ids=["nested too deeply", "a number too long to read"],
+)
+def test_given_a_body_the_parser_gives_up_on_when_posted_then_400_unreadable_body(
+    client: TestClient, content: bytes
+) -> None:
+    headers = TRACEPARENT | {"content-type": "application/json"}
+
+    response = client.post("/v1/solve", content=content, headers=headers)
+
+    body = response.json()
+    assert (response.status_code, body["code"]) == (400, "INVALID_REQUEST")
+    assert body["errors"] == [{"code": "UNREADABLE_BODY", "pointer": ""}]
+
+
 def test_given_an_iteration_budget_when_posted_then_422_with_its_code(client: TestClient) -> None:
     # OR-Tools counts no iterations (ADR-184).
     budget = {"kind": "ITERATION_LIMIT", "iterations": 100}

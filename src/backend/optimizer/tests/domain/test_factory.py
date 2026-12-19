@@ -561,8 +561,9 @@ def test_given_a_departure_allowance_when_built_then_the_shifts_are_unchanged() 
         lambda: Pin(vehicle=0, target_sent=False),
         lambda: Pin(driver=0, target_sent=False),
     ],
+    ids=["neither", "both", "negative", "a vehicle not sent", "a driver not sent"],
 )
-def test_given_a_pin_to_neither_both_or_a_negative_index_when_built_then_refused(
+def test_given_a_pin_that_names_no_one_target_or_one_not_sent_when_built_then_refused(
     pin: object,
 ) -> None:
     with pytest.raises(InvalidProblemError, match="pin"):

@@ -34,6 +34,8 @@ use-annotated = true
 use-standard-collections = true
 use-union-operator = true
 disable-timestamp = true
+# The default fetches a remote $ref, and no one reviews the generated code.
+allow-remote-refs = false
 formatters = ["builtin"]
 
 [dependency-groups]
@@ -245,8 +247,7 @@ forbidden_modules = [
     "uvicorn",
 ]
 
-# FR-286: PyVRP is the study's reference solver and never enters the product, so no part of the
-# service imports it. tests/test_dependency_boundary.py keeps it out of the environment and lock.
+# ADR-195: the generated models stay in the HTTP adapter.
 [[tool.importlinter.contracts]]
 name = "Only the HTTP adapter imports the models generated from the contract"
 type = "forbidden"
@@ -259,6 +260,8 @@ source_modules = [
 ]
 forbidden_modules = ["dispatchflow_optimizer.adapters.inbound.http.generated"]
 
+# FR-286: PyVRP is the study's reference solver and never enters the product, so no part of the
+# service imports it. tests/test_dependency_boundary.py keeps it out of the environment and lock.
 [[tool.importlinter.contracts]]
 name = "The product imports no PyVRP"
 type = "forbidden"
@@ -285,8 +288,8 @@ containers = ["dispatchflow_optimizer"]
 layers = ["adapters", "application", "domain"]
 
 # One layers contract can't hold the adapters apart from each other (ADR-040: "never on each
-# other"). The HTTP adapter may import the solvers, because create_app() fills the registry, but no
-# outbound adapter imports an inbound one, and no solver imports another (ADR-131).
+# other"). The worker may import the solvers, because it fills the registry (ADR-199 decision 7),
+# but no outbound adapter imports an inbound one, and no solver imports another (ADR-131).
 [[tool.importlinter.contracts]]
 name = "No outbound adapter imports an inbound one"
 type = "layers"

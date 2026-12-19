@@ -16,21 +16,18 @@ from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any, Final
 
-import pydantic
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from dispatchflow_optimizer.adapters.inbound.http.responses import NotWholeError
 from dispatchflow_optimizer.adapters.inbound.http.trace import fresh_trace_id
 from dispatchflow_optimizer.adapters.inbound.logs import bound_trace_id
 from dispatchflow_optimizer.adapters.inbound.worker.lanes import (
     LaneNotReadyError,
     SolveOverranError,
 )
-from dispatchflow_optimizer.domain.solution import InvalidSolutionError
 
 PROBLEM_JSON: Final = "application/problem+json"
 UNEXPECTED_ERROR: Final = "UNEXPECTED_ERROR"
@@ -164,10 +161,7 @@ def add_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, _http)
     app.add_exception_handler(LaneNotReadyError, _lane_not_ready)
     app.add_exception_handler(SolveOverranError, _solve_timeout)
-    # Our own defects: a solution of the wrong shape, a time that isn't whole, an answer that
-    # breaks the contract. Each is handled inside the trace middleware.
-    for defect in (InvalidSolutionError, NotWholeError, pydantic.ValidationError, UnexpectedError):
-        app.add_exception_handler(defect, _unexpected)
+    app.add_exception_handler(UnexpectedError, _unexpected)
     app.add_exception_handler(Exception, _unexpected)
 
 
@@ -198,6 +192,9 @@ def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
     )
     # Invalid JSON is located by a character's position, which is no key of the body.
     steps = [] if code == "UNREADABLE_BODY" else _steps(failure["loc"])
+    if code == "UNKNOWN_PROPERTY":
+        # Its last step is the sender's own key, which is no tag however it is written.
+        steps = [*_steps(failure["loc"][:-1]), str(failure["loc"][-1])]
     if code == "REQUIRED" and not steps:
         # No body at all, which the core can't read either.
         code = "UNREADABLE_BODY"
@@ -242,6 +239,10 @@ async def _http(request: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, HTTPException):
         raise TypeError(f"the HTTP handler got a {type(error).__name__}") from error
     status = HTTPStatus(error.status_code)
+    if status is HTTPStatus.BAD_REQUEST:
+        # FastAPI's own, for a body its parser gives up on, such as one nested too deeply.
+        unreadable = {"code": "UNREADABLE_BODY", "pointer": ""}
+        return problem_response(status, INVALID_REQUEST, errors=[unreadable])
     # The core's codes for the same statuses: NOT_FOUND, METHOD_NOT_ALLOWED and BODY_TOO_LARGE.
     code = BODY_TOO_LARGE if status is HTTPStatus.CONTENT_TOO_LARGE else status.name
     return problem_response(status, code, headers=error.headers)

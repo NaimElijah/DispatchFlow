@@ -6,7 +6,7 @@ import pytest
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
 from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
-from dispatchflow_optimizer.adapters.inbound.http.responses import solve_outcome
+from dispatchflow_optimizer.adapters.inbound.http.responses import NotFiniteError, solve_outcome
 from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
 from dispatchflow_optimizer.application.outcomes import Rejected, Solved, SolveOutcome, SolveStats
 from dispatchflow_optimizer.application.ports import (
@@ -116,6 +116,17 @@ def test_given_each_drop_reason_when_answered_then_the_client_apis_kind_and_its_
     outcome = dataclasses.replace(solved, drop_reasons={4: reason})
 
     assert answer(outcome)["drops"] == [{"orderIndex": 4, "reason": expected}]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_given_a_cost_that_is_no_number_when_answered_then_refused(
+    solved: Solved, value: float
+) -> None:
+    # JSON has neither, so it would go out as null where the contract requires a number.
+    cost = dataclasses.replace(solved.cost, travel=value)
+
+    with pytest.raises(NotFiniteError, match="travel"):
+        solve_outcome(dataclasses.replace(solved, cost=cost))
 
 
 def test_given_seven_different_costs_when_answered_then_each_under_its_own_name(

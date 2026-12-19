@@ -104,11 +104,11 @@ class Lane:
         # The loop keeps only a weak reference to a task, so the lane holds its own.
         self._tasks: set[asyncio.Task[Any]] = set()
 
-    @property
-    def ready(self) -> bool:
-        """Whether the worker has loaded; true during a job, since a busy worker has loaded.
+    def check_ready(self) -> bool:
+        """Replaces an idle worker found dead, so a health check that polls this mends the lane.
 
-        An idle worker found dead is replaced, so a health check that polls this mends the lane.
+        Returns:
+            Whether the worker has loaded; true during a job, since a busy worker has loaded.
         """
         self._replace_if_dead()
         return self._state in (_State.IDLE, _State.BUSY)
@@ -180,7 +180,7 @@ class Lane:
                 self._start_worker(worker)
             return WorkerDiedError()
         if self._is_stopped():
-            return answer or WorkerDiedError()
+            return answer if answer is not None else WorkerDiedError()
         if done and answer is not None:
             self._state = _State.IDLE
             return answer

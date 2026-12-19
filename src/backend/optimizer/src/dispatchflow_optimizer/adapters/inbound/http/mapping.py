@@ -46,7 +46,8 @@ def daily_request(body: api.DailyRequest) -> DailyRequest:
         InvalidProblemError: If a matrix is not base64, or holds a number of bytes other than
             4 × the location count squared. The message names the matrix and its size, never an
             entry: the matrices describe customers' places (NFR-19). Also if a number is larger
-            than a float holds, which the contract's int64 format doesn't refuse here.
+            than a float holds, which the contract's int64 format doesn't refuse here, or if an
+            order is listed twice as removed by the dispatcher.
     """
     try:
         inputs = _daily_inputs(body.inputs)
@@ -80,10 +81,17 @@ def _daily_inputs(inputs: api.DailyInputs) -> DailyInputs:
         door_window_rate=inputs.door_window_rate,
         breaks_reserved=inputs.breaks_reserved,
         departure_allowance=float(inputs.departure_allowance_seconds),
-        removed_by_dispatcher=frozenset(
-            item.root for item in inputs.order_indexes_removed_by_dispatcher
-        ),
+        removed_by_dispatcher=_removed(inputs),
     )
+
+
+def _removed(inputs: api.DailyInputs) -> frozenset[int]:
+    listed = [item.root for item in inputs.order_indexes_removed_by_dispatcher]
+    removed = frozenset(listed)
+    # The contract's uniqueItems, which the generator leaves out of the model.
+    if len(removed) != len(listed):
+        raise InvalidProblemError("orderIndexesRemovedByDispatcher names an order twice")
+    return removed
 
 
 def _matrix(name: str, encoded: str, size: int) -> npt.NDArray[np.float64]:

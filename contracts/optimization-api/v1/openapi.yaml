@@ -231,7 +231,7 @@ paths:
         '413':
           description: >
             BODY_TOO_LARGE: the body is over 2 MiB, more than twice the largest day's. The core never
-            sends one.
+            sends one, and reads this as the optimizer being unavailable.
           content:
             application/problem+json:
               schema:
@@ -254,19 +254,19 @@ paths:
         '503':
           description: >
             LANE_NOT_READY: the lane is still running a job, restarting its worker, or starting.
-            The core's timeout starts when it sends and the optimizer's at its search start (BR-75),
-            so after an overrun the core may send the next job early. The core reads it as the
-            optimizer being unavailable.
+            The core's timeout starts when it sends, and the lane's when it hands the job to its
+            worker, a moment later, so after an overrun the core may send the next job early. The
+            core reads it as the optimizer being unavailable.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '504':
           description: >
-            SOLVE_TIMEOUT: the solve had not answered 30 seconds past its limit, and was stopped
-            (ADR-051). A solution or iteration budget, which only tests send, counts as a limit of
-            60 seconds, the longest a time limit may be (NFR-06, ADR-199). The core reads it as an
-            overrun.
+            SOLVE_TIMEOUT: the solve had not answered within its limit plus the configured grace, 30
+            seconds by default, and was stopped (ADR-051). A solution or iteration budget, which only
+            tests send, counts as the configured longest limit, 60 seconds by default, which is the
+            longest a time limit may be (NFR-06, ADR-199). The core reads it as an overrun.
           content:
             application/problem+json:
               schema:
@@ -312,7 +312,8 @@ components:
       properties:
         solver:
           type: string
-          description: The solver's name. There is no default (ADR-004).
+          pattern: '^[a-z][a-z0-9_]{0,39}$'
+          description: The solver's name, as the core allows it. There is no default (ADR-004).
         seed:
           type: integer
           format: int32
@@ -1059,4 +1060,6 @@ components:
         params:
           type: object
           additionalProperties: true
-          description: The values the item's code needs, such as a constraint's bounds; never the value.
+          description: >
+            The values the item's code needs, such as a constraint's bounds: `value` for TOO_SMALL
+            and TOO_LARGE, `min` and `max` for WRONG_SIZE. Never the refused value.

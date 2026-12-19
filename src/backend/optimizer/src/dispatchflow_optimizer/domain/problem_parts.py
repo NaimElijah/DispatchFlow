@@ -217,7 +217,7 @@ class Orders:
         return len(self.location)
 
     def is_routable(self, order: int) -> bool:
-        """Says whether an order may be served: it has a location and a road route."""
+        """Says whether an order may be served: no exclusion keeps it out."""
         return self.exclusion[order] is None
 
     def pin(self, order: int) -> Pin | None:

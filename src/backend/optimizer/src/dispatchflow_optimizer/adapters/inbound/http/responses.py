@@ -67,6 +67,10 @@ class NotWholeError(ValueError):
     """A time or a distance the answer must send as a whole number is not one: a defect here."""
 
 
+class NotFiniteError(ValueError):
+    """A number the answer must send is NaN or infinite, which JSON can't hold: a defect here."""
+
+
 def solve_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
     """Maps a solve's outcome to the contract's answer.
 
@@ -79,6 +83,7 @@ def solve_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
     Raises:
         NotWholeError: If a time or a distance the contract sends as an integer is not finite and
             whole; a product solve never gives one.
+        NotFiniteError: If any other number is NaN or infinite.
         pydantic.ValidationError: If the answer breaks the contract, which is a defect here.
     """
     match outcome:
@@ -181,10 +186,14 @@ def _drop_reason(reason: DropReason) -> Json:
         case Capacity():
             return {
                 "kind": "CAPACITY",
-                "weightKilograms": reason.weight_kg,
-                "volumeLitres": reason.volume_l,
-                "largestWeightCapacityKilograms": reason.largest_weight_capacity_kg,
-                "largestVolumeCapacityLitres": reason.largest_volume_capacity_l,
+                "weightKilograms": _finite("weightKilograms", reason.weight_kg),
+                "volumeLitres": _finite("volumeLitres", reason.volume_l),
+                "largestWeightCapacityKilograms": _finite(
+                    "largestWeightCapacityKilograms", reason.largest_weight_capacity_kg
+                ),
+                "largestVolumeCapacityLitres": _finite(
+                    "largestVolumeCapacityLitres", reason.largest_volume_capacity_l
+                ),
             }
         case TimeWindow(window_end=window_end, earliest_arrival=earliest_arrival):
             return {
@@ -227,7 +236,7 @@ def _violation(violation: Violation) -> Json:
         "litres": violation.litres,
     }
     answer: Json = {"rule": violation.rule.value}
-    answer |= {key: value for key, value in concerns.items() if value is not None}
+    answer |= {key: _finite(key, value) for key, value in concerns.items() if value is not None}
     if violation.seconds is not None:
         answer["seconds"] = _whole("violation seconds", violation.seconds)
     return answer
@@ -235,14 +244,14 @@ def _violation(violation: Violation) -> Json:
 
 def _cost(cost: Cost) -> Json:
     return {
-        "travel": cost.travel,
-        "drops": cost.drops,
-        "doorWindow": cost.door_window,
-        "fixedVehicles": cost.fixed_vehicles,
-        "lateness": cost.lateness,
-        "orphanedStops": cost.orphaned_stops,
-        "movedStops": cost.moved_stops,
-        "total": cost.total,
+        "travel": _finite("travel", cost.travel),
+        "drops": _finite("drops", cost.drops),
+        "doorWindow": _finite("doorWindow", cost.door_window),
+        "fixedVehicles": _finite("fixedVehicles", cost.fixed_vehicles),
+        "lateness": _finite("lateness", cost.lateness),
+        "orphanedStops": _finite("orphanedStops", cost.orphaned_stops),
+        "movedStops": _finite("movedStops", cost.moved_stops),
+        "total": _finite("total", cost.total),
     }
 
 
@@ -252,7 +261,7 @@ def _stats(stats: SolveStats) -> Json:
         "version": stats.version,
         "seed": stats.seed,
         "budget": _budget(stats.budget),
-        "searchSeconds": stats.search_seconds,
+        "searchSeconds": _finite("searchSeconds", stats.search_seconds),
     }
     # A failed search reached nothing, so the answer leaves `reached` out.
     if stats.reached is not None:
@@ -270,6 +279,12 @@ def _budget(budget: Budget) -> Json:
             return {"kind": "SOLUTION_LIMIT", "solutions": solutions}
         case _:
             assert_never(budget)
+
+
+def _finite(name: str, value: float) -> float:
+    if not math.isfinite(value):
+        raise NotFiniteError(f"{name} must be finite to answer: {value}")
+    return value
 
 
 def _whole(name: str, value: float) -> int:
