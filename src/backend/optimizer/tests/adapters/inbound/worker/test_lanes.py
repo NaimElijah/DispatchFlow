@@ -217,8 +217,8 @@ def test_given_a_caller_that_leaves_when_its_job_hangs_then_the_lane_is_busy_unt
 
             with pytest.raises(LaneNotReadyError):
                 await lane.solve(job(TRACED))
-            # The deadline still holds with nobody waiting for the answer. The lane is ready until it
-            # begins to replace the worker, so only a ready that follows means the new one.
+            # The deadline still holds with nobody waiting for the answer. The lane is ready until
+            # it begins to replace the worker, so only a ready after that means the new one.
             await until(lambda: not lane.ready)
             await until(lambda: lane.ready)
             (replacement,) = [child.pid for child in multiprocessing.active_children()]
