@@ -1,0 +1,267 @@
+"""A lane: the HTTP process's side of one solver worker (ADR-051, ADR-199).
+
+The lane starts the worker, gives it one job at a time, and kills and replaces it when a job passes
+its deadline or the worker dies. Its state changes only on the event loop, so it needs no lock; what
+blocks, starting a process and waiting on its pipe, runs in a thread.
+"""
+
+import asyncio
+import contextvars
+import multiprocessing
+from collections.abc import Coroutine
+from enum import Enum, auto
+from typing import Any
+
+import structlog
+
+from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel
+from dispatchflow_optimizer.adapters.inbound.worker.messages import (
+    Answer,
+    Job,
+    Ready,
+    WorkerPipe,
+)
+from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
+from dispatchflow_optimizer.application.ports import TimeLimit
+
+_log = structlog.stdlib.get_logger(__name__)
+
+
+class LaneNotReadyError(Exception):
+    """The lane can't take a job now: it runs one, or its worker is starting or couldn't start."""
+
+
+class SolveOverranError(Exception):
+    """The job passed its deadline, and its worker was killed (BR-32)."""
+
+
+class WorkerDiedError(Exception):
+    """The worker ended before it answered the job."""
+
+
+class _State(Enum):
+    STARTING = auto()
+    IDLE = auto()
+    BUSY = auto()
+    # Its worker couldn't load, which a restart wouldn't mend (ADR-199 decision 6).
+    FAILED = auto()
+    STOPPED = auto()
+
+
+class Lane:
+    """One worker process and the one job it may run.
+
+    Every method but the constructor is called on the event loop that runs the lane.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        target: WorkerTarget,
+        log_format: LogFormat,
+        log_level: LogLevel,
+        *,
+        grace_seconds: float,
+        longest_limit_seconds: float,
+    ) -> None:
+        """Describes the lane; `start` starts its worker.
+
+        Args:
+            name: The lane's name in the log, such as `daily`.
+            target: What the worker process runs.
+            log_format: The worker's console format.
+            log_level: The lowest level the worker writes.
+            grace_seconds: How long past its limit a job may run.
+            longest_limit_seconds: The limit a solution or iteration budget counts as, since it
+                bounds no time (ADR-199 decision 2).
+        """
+        self._name = name
+        self._target = target
+        self._log_format = log_format
+        self._log_level = log_level
+        self._grace_seconds = grace_seconds
+        self._longest_limit_seconds = longest_limit_seconds
+        self._state = _State.STARTING
+        self._worker: _Worker | None = None
+        # The loop keeps only a weak reference to a task, so the lane holds its own.
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    @property
+    def ready(self) -> bool:
+        """Whether the worker has loaded; true during a job, since a busy worker has loaded.
+
+        An idle worker found dead is replaced, so a health check that polls this mends the lane.
+        """
+        self._replace_if_dead()
+        return self._state in (_State.IDLE, _State.BUSY)
+
+    def start(self) -> None:
+        """Starts the worker without waiting for it to load."""
+        self._start_worker(None)
+
+    async def stop(self) -> None:
+        """Kills the worker, whatever it is doing, and waits until it is gone."""
+        self._state = _State.STOPPED
+        if self._worker is not None:
+            self._worker.kill()
+        await asyncio.gather(*self._tasks)
+        if self._worker is not None:
+            await asyncio.to_thread(self._worker.discard)
+            self._worker = None
+
+    async def solve(self, job: Job) -> Answer:
+        """Runs one job on the worker.
+
+        A caller that is cancelled leaves the job running, and the lane busy until it ends
+        (ADR-199 decision 4).
+
+        Args:
+            job: The solve to run.
+
+        Returns:
+            The worker's answer.
+
+        Raises:
+            LaneNotReadyError: At once, if the lane can't take a job.
+            SolveOverranError: If the job passed its limit and the grace.
+            WorkerDiedError: If the worker ended before it answered.
+        """
+        self._replace_if_dead()
+        if self._state is not _State.IDLE or self._worker is None:
+            raise LaneNotReadyError
+        self._state = _State.BUSY
+        result = await asyncio.shield(self._keep(self._run(self._worker, job)))
+        # Raised here and not in the task: a task whose caller left would have its error logged
+        # by asyncio, with its text.
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    async def _run(self, worker: _Worker, job: Job) -> Answer | SolveOverranError | WorkerDiedError:
+        asking = asyncio.create_task(asyncio.to_thread(worker.ask, job))
+        done, _ = await asyncio.wait({asking}, timeout=self._deadline_seconds(job))
+        if not done:
+            # The kill breaks the pipe, which ends the thread's wait, in sending or receiving.
+            worker.kill()
+        answer = await asking
+        if self._is_stopped():
+            return answer or WorkerDiedError()
+        if done and answer is not None:
+            self._state = _State.IDLE
+            return answer
+        if done:
+            _log.error("Solver worker died during a solve", **{"solver.lane": self._name})
+        else:
+            _log.warning("Solver worker overran and was killed", **{"solver.lane": self._name})
+        self._start_worker(worker)
+        return WorkerDiedError() if done else SolveOverranError()
+
+    def _deadline_seconds(self, job: Job) -> float:
+        budget = job.request.budget
+        limit = budget.seconds if isinstance(budget, TimeLimit) else self._longest_limit_seconds
+        return limit + self._grace_seconds
+
+    def _is_stopped(self) -> bool:
+        # Asked after an await, when `stop` may have run meanwhile.
+        return self._state is _State.STOPPED
+
+    def _replace_if_dead(self) -> None:
+        if self._state is _State.IDLE and self._worker is not None and not self._worker.is_alive():
+            _log.error("Solver worker died while idle", **{"solver.lane": self._name})
+            self._start_worker(self._worker)
+
+    def _start_worker(self, replaced: _Worker | None) -> None:
+        self._state = _State.STARTING
+        self._worker = None
+        # In a context of its own, so the new worker's lines carry no request's trace ID.
+        self._keep(self._load(replaced), contextvars.Context())
+
+    async def _load(self, replaced: _Worker | None) -> None:
+        fields = {"solver.lane": self._name}
+        try:
+            if replaced is not None:
+                await asyncio.to_thread(replaced.discard)
+            worker = await asyncio.to_thread(
+                _Worker, self._name, self._target, self._log_format, self._log_level
+            )
+        except OSError as error:
+            # The machine can't start a process; no request's data is in the message.
+            self._state = _State.FAILED
+            _log.error(_COULD_NOT_START, exc_info=error, **fields)
+            return
+        self._worker = worker
+        if self._is_stopped():
+            worker.kill()
+            return
+        loaded = await asyncio.to_thread(worker.wait_until_loaded)
+        if self._is_stopped():
+            return
+        if loaded:
+            self._state = _State.IDLE
+            _log.info("Solver worker ready", **fields)
+            return
+        self._state = _State.FAILED
+        self._worker = None
+        await asyncio.to_thread(worker.discard)
+        _log.error(_COULD_NOT_START, **fields)
+
+    def _keep[T](
+        self, work: Coroutine[Any, Any, T], context: contextvars.Context | None = None
+    ) -> asyncio.Task[T]:
+        task = asyncio.create_task(work, context=context)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+
+_COULD_NOT_START = "Solver worker could not start, and its lane takes no jobs"
+
+
+class _Worker:
+    """A worker process and this process's end of its pipe. Its methods block, but for `kill`."""
+
+    def __init__(
+        self, lane: str, target: WorkerTarget, log_format: LogFormat, log_level: LogLevel
+    ) -> None:
+        context = multiprocessing.get_context("spawn")
+        pipe, its_pipe = context.Pipe()
+        self._pipe: WorkerPipe = pipe
+        # A daemon, so an HTTP process that exits without stopping the lane still ends it.
+        self._process = context.Process(
+            target=target,
+            args=(its_pipe, log_format, log_level),
+            name=f"solver-{lane}",
+            daemon=True,
+        )
+        self._process.start()
+        # Only the worker may hold its end: else its death would not close the pipe.
+        its_pipe.close()
+
+    def is_alive(self) -> bool:
+        return self._process.is_alive()
+
+    def wait_until_loaded(self) -> bool:
+        """Whether the worker reported ready, false if it ended first."""
+        try:
+            return isinstance(self._pipe.recv(), Ready)
+        except EOFError, OSError:
+            return False
+
+    def ask(self, job: Job) -> Answer | None:
+        """The worker's answer, or None if it ended, or was killed, before giving one."""
+        try:
+            self._pipe.send(job)
+            answer: Answer = self._pipe.recv()
+        except EOFError, OSError:
+            return None
+        return answer
+
+    def kill(self) -> None:
+        self._process.kill()
+
+    def discard(self) -> None:
+        """Kills the process if it still runs, waits until it is gone, and frees its handles."""
+        self._process.kill()
+        self._process.join()
+        self._process.close()
+        self._pipe.close()
