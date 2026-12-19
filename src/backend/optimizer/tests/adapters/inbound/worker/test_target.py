@@ -1,0 +1,182 @@
+"""The solver worker, driven over its pipe in a process of its own (ADR-051, ADR-199)."""
+
+import multiprocessing
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from multiprocessing.process import BaseProcess
+
+import pytest
+
+from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
+from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
+from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel
+from dispatchflow_optimizer.adapters.inbound.worker.messages import (
+    Defect,
+    Finished,
+    Job,
+    Ready,
+    Refused,
+    WorkerPipe,
+)
+from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget, solver_worker
+from dispatchflow_optimizer.application.outcomes import Failed, Solved
+from dispatchflow_optimizer.application.ports import UnknownSolverError, UnsupportedBudgetError
+from dispatchflow_optimizer.domain.errors import InvalidProblemError
+from tests.adapters.inbound.http.solve_bodies import daily_body, order
+from tests.adapters.inbound.worker.targets import (
+    BROKEN,
+    INTERRUPTED,
+    TRACED,
+    fake_worker,
+    unloadable_worker,
+)
+
+# Only a broken worker takes this long; a test that passes never waits for it.
+PATIENCE_SECONDS = 60
+TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+OTHER_TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
+
+
+@contextmanager
+def started(target: WorkerTarget) -> Iterator[tuple[WorkerPipe, BaseProcess]]:
+    context = multiprocessing.get_context("spawn")
+    ours, theirs = context.Pipe()
+    process = context.Process(
+        target=target, args=(theirs, LogFormat.JSON, LogLevel.INFO), daemon=True
+    )
+    process.start()
+    theirs.close()
+    try:
+        yield ours, process
+    finally:
+        ours.close()
+        process.kill()
+        process.join()
+
+
+def received(connection: WorkerPipe) -> object:
+    assert connection.poll(PATIENCE_SECONDS), "the worker sent nothing"
+    return connection.recv()
+
+
+def answer(
+    connection: WorkerPipe,
+    body: dict[str, object],
+    trace_id: str = TRACE_ID,
+) -> object:
+    connection.send(Job(daily_request(api.DailyRequest.model_validate(body)), trace_id))
+    return received(connection)
+
+
+@pytest.fixture(scope="module")
+def real() -> Iterator[WorkerPipe]:
+    with started(solver_worker) as (connection, _):
+        assert received(connection) == Ready()
+        yield connection
+
+
+@pytest.fixture(scope="module")
+def fake() -> Iterator[WorkerPipe]:
+    with started(fake_worker) as (connection, _):
+        assert received(connection) == Ready()
+        yield connection
+
+
+def test_given_a_loaded_worker_when_a_small_day_is_sent_then_it_answers_solved(
+    real: WorkerPipe,
+) -> None:
+    result = answer(real, daily_body())
+
+    assert isinstance(result, Finished)
+    assert isinstance(result.outcome, Solved)
+    assert result.outcome.solution.routes[0].stops == (0,)
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        pytest.param(daily_body(solver="gurobi"), UnknownSolverError, id="unknown solver"),
+        pytest.param(
+            daily_body(budget={"kind": "ITERATION_LIMIT", "iterations": 100}),
+            UnsupportedBudgetError,
+            id="unsupported budget",
+        ),
+        pytest.param(
+            daily_body(orders=[order(locationIndex=99)]), InvalidProblemError, id="invalid problem"
+        ),
+    ],
+)
+def test_given_a_refused_request_when_sent_then_the_refusal_comes_back_and_the_next_job_is_solved(
+    real: WorkerPipe, body: dict[str, object], error: type[Exception]
+) -> None:
+    refused = answer(real, body)
+
+    assert isinstance(refused, Refused)
+    assert type(refused.error) is error
+    assert isinstance(answer(real, daily_body()), Finished)
+
+
+def test_given_a_solver_that_raises_when_run_then_only_the_errors_type_comes_back(
+    fake: WorkerPipe,
+) -> None:
+    # NFR-19: the message may quote the problem, so it never leaves the worker.
+    assert answer(fake, daily_body(solver=BROKEN)) == Defect("RuntimeError")
+
+
+def test_given_two_jobs_when_run_then_each_runs_under_its_own_trace_id(fake: WorkerPipe) -> None:
+    assert [
+        _failure_message(answer(fake, daily_body(solver=TRACED), trace_id))
+        for trace_id in (TRACE_ID, OTHER_TRACE_ID)
+    ] == [TRACE_ID, OTHER_TRACE_ID]
+
+
+def test_given_ctrl_c_while_a_job_runs_when_the_signal_arrives_then_the_job_still_ends(
+    fake: WorkerPipe,
+) -> None:
+    # A terminal sends Ctrl+C to both processes; the HTTP process decides when the worker stops.
+    assert _failure_message(answer(fake, daily_body(solver=INTERRUPTED))) == "still running"
+
+
+def test_given_a_worker_that_cannot_load_when_started_then_it_ends_without_reporting_ready() -> (
+    None
+):
+    with started(unloadable_worker) as (connection, process):
+        with pytest.raises(EOFError):
+            received(connection)
+        process.join(PATIENCE_SECONDS)
+
+        assert process.exitcode == 1
+
+
+def test_given_an_idle_worker_when_the_http_process_closes_the_pipe_then_it_ends() -> None:
+    with started(fake_worker) as (connection, process):
+        assert received(connection) == Ready()
+        connection.close()
+        process.join(PATIENCE_SECONDS)
+
+        assert process.exitcode == 0
+
+
+def test_given_the_workers_module_when_imported_then_no_web_framework_and_no_solver_is_loaded() -> (
+    None
+):
+    # OR-Tools waits until the logging is set up, so a warning it raises as it loads is a JSON line.
+    heavy = ("fastapi", "pydantic", "pydantic_settings", "starlette", "uvicorn", "ortools")
+    script = (
+        "import sys; import dispatchflow_optimizer.adapters.inbound.worker.target; "
+        f"print([name for name in {heavy} if name in sys.modules])"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True
+    )
+
+    assert result.stdout.strip() == "[]"
+
+
+def _failure_message(result: object) -> str:
+    assert isinstance(result, Finished)
+    assert isinstance(result.outcome, Failed)
+    return result.outcome.error
