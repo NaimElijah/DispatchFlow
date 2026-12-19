@@ -2,7 +2,9 @@
 
 import os
 import signal
+import sys
 import threading
+import warnings
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -26,6 +28,8 @@ FINDING_NOTHING = "finding nothing"
 PAST_THE_PROBLEM = "past the problem"
 NOTHING_FOUND = "the search found no solution within its budget."
 PERSONAL = "customer at 31.25, 34.79"
+CONSOLE_FILE = "DISPATCHFLOW_TEST_CONSOLE_FILE"
+"""Where `warning_worker` writes: another process's console is out of a test's reach."""
 LOADS_FOLDER = "DISPATCHFLOW_TEST_LOADS_FOLDER"
 """Where `stumbling_worker` counts its loads: each is a new process, so it counts in files."""
 FAILING_LOAD = "DISPATCHFLOW_TEST_FAILING_LOAD"
@@ -101,6 +105,18 @@ def _stumbling() -> Sequence[Solver]:
     if load == int(os.environ[FAILING_LOAD]):
         raise ImportError("a library that will be there next time")
     return _fakes()
+
+
+def _warning() -> Sequence[Solver]:
+    warnings.warn("a library is out of date", stacklevel=1)
+    return _fakes()
+
+
+def warning_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    """Warns as its solvers load, and writes its console to a file the test can read."""
+    with Path(os.environ[CONSOLE_FILE]).open("w", encoding="utf-8") as console:
+        sys.stdout = console
+        serve_jobs(connection, log_format, log_level, _warning)
 
 
 def stumbling_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:

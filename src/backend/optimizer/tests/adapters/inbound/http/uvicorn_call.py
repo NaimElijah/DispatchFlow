@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from httpx2 import ASGITransport, AsyncClient
 from starlette.types import ASGIApp, Message, Scope
 
+from tests.adapters.inbound.http.clients import PATIENCE_SECONDS
+
 CRASH_MESSAGE = "Exception in ASGI application\n"
 
 
@@ -60,8 +62,9 @@ def call_as_uvicorn(
         async with app.router.lifespan_context(app):
             transport = ASGITransport(app=app)
             async with AsyncClient(transport=transport, base_url="http://test") as client:
-                while (await client.get("/health/readiness")).status_code != HTTPStatus.OK:
-                    await asyncio.sleep(0)
+                async with asyncio.timeout(PATIENCE_SECONDS):
+                    while (await client.get("/health/readiness")).status_code != HTTPStatus.OK:
+                        await asyncio.sleep(0)
             await asyncio.create_task(run_asgi())
 
     asyncio.run(within_lifespan() if once_ready else run_asgi())

@@ -6,6 +6,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from multiprocessing.process import BaseProcess
+from pathlib import Path
 
 import pytest
 
@@ -24,13 +25,16 @@ from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget, 
 from dispatchflow_optimizer.application.outcomes import Failed, Solved
 from dispatchflow_optimizer.application.ports import UnknownSolverError, UnsupportedBudgetError
 from dispatchflow_optimizer.domain.errors import InvalidProblemError
+from tests.adapters.inbound.http.lines import json_lines
 from tests.adapters.inbound.http.solve_bodies import daily_body, order
 from tests.adapters.inbound.worker.targets import (
     BROKEN,
+    CONSOLE_FILE,
     INTERRUPTED,
     TRACED,
     fake_worker,
     unloadable_worker,
+    warning_worker,
 )
 
 # Only a broken worker takes this long; a test that passes never waits for it.
@@ -148,6 +152,20 @@ def test_given_a_worker_that_cannot_load_when_started_then_it_ends_without_repor
         process.join(PATIENCE_SECONDS)
 
         assert process.exitcode == 1
+
+
+def test_given_solvers_that_warn_as_they_load_when_started_then_the_warning_is_a_json_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    console = tmp_path / "console"
+    monkeypatch.setenv(CONSOLE_FILE, str(console))
+
+    with started(warning_worker) as (connection, _):
+        assert received(connection) == Ready()
+
+        # The worker's logging was set up before its solvers loaded, so it took the warning.
+        (line,) = json_lines(console.read_text(encoding="utf-8"))
+        assert line["log"] == {"level": "WARN", "logger": "py.warnings"}
 
 
 def test_given_an_idle_worker_when_the_http_process_closes_the_pipe_then_it_ends() -> None:

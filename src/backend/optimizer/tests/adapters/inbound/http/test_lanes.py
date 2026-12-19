@@ -3,6 +3,7 @@
 `tests/adapters/inbound/worker/test_lanes.py` holds the lane's own cases.
 """
 
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
@@ -13,7 +14,8 @@ from pydantic import ValidationError
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
-from tests.adapters.inbound.http.clients import loaded_client, wait_until_ready
+from tests.adapters.inbound.http.clients import PATIENCE_SECONDS, loaded_client, wait_until_ready
+from tests.adapters.inbound.http.lines import json_lines
 from tests.adapters.inbound.http.solve_bodies import daily_body
 from tests.adapters.inbound.worker.targets import (
     CRASHING,
@@ -61,9 +63,13 @@ def busy() -> Iterator[TestClient]:
         hanging = elsewhere.submit(solve, client, HANGING)
         # A solve is taken until the hanging one is, and the lane refuses it from then on. One taken
         # first has the hanging one refused, so that is sent again.
-        while solve(client, FAKE).status_code == 200:
+        deadline = time.monotonic() + PATIENCE_SECONDS
+        while (last := solve(client, FAKE)).status_code == 200:
+            assert time.monotonic() < deadline, "the lane never took the hanging solve"
             if hanging.done():
                 hanging = elsewhere.submit(solve, client, HANGING)
+        # Any other answer would leave the tests probing a lane that runs nothing.
+        assert_not_ready(last)
         yield client
 
 
@@ -120,14 +126,23 @@ def test_given_a_worker_that_never_answers_when_its_deadline_passes_then_504_and
         wait_until_ready(client)
 
 
-def test_given_a_worker_that_crashes_in_a_solve_when_posted_then_500_and_a_new_worker_answers() -> (
-    None
-):
+def test_given_a_worker_that_crashes_in_a_solve_when_posted_then_500_and_a_new_worker_answers(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     with loaded_client(fake_worker) as client:
         assert_problem(solve(client, CRASHING), 500, "Internal Server Error", "UNEXPECTED_ERROR")
 
         wait_until_ready(client)
         assert solve(client, FAKE).status_code == 200
+
+    # The second worker's start came from the crashed solve, and is no part of that request.
+    ready = [
+        line
+        for line in json_lines(capsys.readouterr().out)
+        if line["message"] == "Solver worker ready"
+    ]
+    assert len(ready) == 2
+    assert TRACE_ID not in str(ready)
 
 
 @pytest.mark.parametrize(

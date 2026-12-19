@@ -22,9 +22,16 @@ from dispatchflow_optimizer.adapters.inbound.worker.lanes import (
     LaneNotReadyError,
     SolveOverranError,
     WorkerDiedError,
+    deadline_seconds,
 )
 from dispatchflow_optimizer.adapters.inbound.worker.messages import Finished, Job
 from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
+from dispatchflow_optimizer.application.ports import (
+    Budget,
+    IterationLimit,
+    SolutionLimit,
+    TimeLimit,
+)
 from tests.adapters.inbound.http.solve_bodies import daily_body
 from tests.adapters.inbound.worker.targets import (
     CRASHING,
@@ -84,6 +91,17 @@ async def until(condition: Callable[[], bool]) -> None:
     # Yields to the loop without a delay; the lane's timeout bounds the wait.
     while not condition():
         await asyncio.sleep(0)
+
+
+def test_given_a_time_limit_when_the_deadline_is_computed_then_its_limit_plus_the_grace() -> None:
+    assert deadline_seconds(TimeLimit(45.0), grace_seconds=30.0, longest_limit_seconds=60.0) == 75.0
+
+
+@pytest.mark.parametrize("budget", [SolutionLimit(1), IterationLimit(1)])
+def test_given_a_solution_or_iteration_limit_when_the_deadline_is_computed_then_the_longest_limit_plus_the_grace(  # noqa: E501 -- the case in full
+    budget: Budget,
+) -> None:
+    assert deadline_seconds(budget, grace_seconds=30.0, longest_limit_seconds=60.0) == 90.0
 
 
 def test_given_a_loaded_lane_when_jobs_are_sent_in_turn_then_one_worker_answers_them_all() -> None:
@@ -178,7 +196,11 @@ def test_given_a_job_past_its_deadline_when_it_passes_then_it_overran_and_a_new_
             unhurried = job(TRACED, budget={"kind": "TIME_LIMIT", "seconds": 60})
             assert isinstance(await lane.solve(unhurried), Finished)
 
-    asyncio.run(scenario())
+    with capture_logs() as lines:
+        asyncio.run(scenario())
+    assert [line["event"] for line in lines if line["log_level"] == "warning"] == [
+        "Solver worker overran and was killed"
+    ]
 
 
 def test_given_a_worker_that_never_reads_a_large_job_when_the_deadline_passes_then_it_overran() -> (
@@ -323,6 +345,26 @@ def test_given_a_machine_that_cannot_start_a_process_when_the_pause_ends_then_th
     with capture_logs() as lines:
         asyncio.run(scenario())
     assert errors_in(lines) == [COULD_NOT_LOAD]
+
+
+def test_given_a_worker_that_ended_while_idle_when_a_job_is_sent_then_lane_not_ready_and_it_is_replaced() -> (  # noqa: E501 -- the case in full
+    None
+):
+    async def scenario() -> None:
+        def loads() -> int:
+            return [line["event"] for line in lines].count("Solver worker ready")
+
+        async with lane_of(leaving_worker) as lane:
+            # Asking the lane whether it is ready would replace the worker, so the log tells.
+            await until(lambda: loads() == 1 and multiprocessing.active_children() == [])
+
+            with pytest.raises(LaneNotReadyError):
+                await lane.solve(job(TRACED))
+
+            await until(lambda: loads() == 2)
+
+    with capture_logs() as lines:
+        asyncio.run(scenario())
 
 
 def test_given_a_worker_that_ended_while_idle_when_readiness_is_asked_then_it_is_replaced() -> None:

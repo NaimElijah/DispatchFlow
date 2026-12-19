@@ -23,7 +23,7 @@ from dispatchflow_optimizer.adapters.inbound.worker.messages import (
     Ready,
 )
 from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
-from dispatchflow_optimizer.application.ports import TimeLimit
+from dispatchflow_optimizer.application.ports import Budget, TimeLimit
 
 _log = structlog.stdlib.get_logger(__name__)
 
@@ -38,6 +38,21 @@ class SolveOverranError(Exception):
 
 class WorkerDiedError(Exception):
     """The worker ended before it answered the job, or its answer could not be read."""
+
+
+def deadline_seconds(budget: Budget, grace_seconds: float, longest_limit_seconds: float) -> float:
+    """How long a job may run before its worker is killed (ADR-199 decision 2).
+
+    Args:
+        budget: The job's budget.
+        grace_seconds: How long past its limit a job may run.
+        longest_limit_seconds: The limit a solution or iteration budget counts as.
+
+    Returns:
+        The limit plus the grace.
+    """
+    limit = budget.seconds if isinstance(budget, TimeLimit) else longest_limit_seconds
+    return limit + grace_seconds
 
 
 class _State(Enum):
@@ -144,7 +159,10 @@ class Lane:
 
     async def _run(self, worker: _Worker, job: Job) -> Answer | SolveOverranError | WorkerDiedError:
         asking = asyncio.create_task(asyncio.to_thread(worker.ask, job))
-        done, _ = await asyncio.wait({asking}, timeout=self._deadline_seconds(job))
+        deadline = deadline_seconds(
+            job.request.budget, self._grace_seconds, self._longest_limit_seconds
+        )
+        done, _ = await asyncio.wait({asking}, timeout=deadline)
         if not done:
             # The kill breaks the pipe, which ends the thread's wait, in sending or receiving.
             worker.kill()
@@ -172,11 +190,6 @@ class Lane:
             _log.warning("Solver worker overran and was killed", **{"solver.lane": self._name})
         self._start_worker(worker)
         return WorkerDiedError() if done else SolveOverranError()
-
-    def _deadline_seconds(self, job: Job) -> float:
-        budget = job.request.budget
-        limit = budget.seconds if isinstance(budget, TimeLimit) else self._longest_limit_seconds
-        return limit + self._grace_seconds
 
     def _is_stopped(self) -> bool:
         # Asked after an await, when `stop` may have run meanwhile.

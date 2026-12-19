@@ -56,21 +56,24 @@ def body(
                 "distances": distances or matrix(DISTANCES),
             },
             "orders": [order()] if orders is None else orders,
-            "depots": [depot or {"locationIndex": 0, "hours": {"opens": 21_600, "closes": 72_000}}],
+            "depots": [
+                depot or {"locationIndex": 0, "hours": {"opens": 21_600, "closes": 72_000}},
+                {"locationIndex": 1},
+            ],
             "vehicles": [
                 {
                     "startDepotIndex": 0,
-                    "endDepotIndex": 0,
+                    "endDepotIndex": 1,
                     "weightCapacityKilograms": 500.0,
                     "volumeCapacityLitres": 2_000.0,
-                    "driverIndex": 0,
+                    "driverIndex": 2,
                 }
             ],
             "drivers": [{"shiftStart": 25_200, "shiftEnd": 57_600}],
             "orderIndexesRemovedByDispatcher": [0],
             "travel": {
                 "buckets": [{"start": 25_200, "end": 32_400, "factor": 1.4}],
-                "offPeakFactor": 1.0,
+                "offPeakFactor": 1.2,
                 "bufferFraction": 0.1,
             },
             "dayLengthSeconds": 90_000,
@@ -100,14 +103,17 @@ def test_given_a_small_day_when_mapped_then_every_field_reaches_the_daily_reques
             leave_at_door=True,
         ),
     )
-    assert inputs.depots == (DepotSpec(location=0, opens=21_600.0, closes=72_000.0),)
+    assert inputs.depots == (
+        DepotSpec(location=0, opens=21_600.0, closes=72_000.0),
+        DepotSpec(location=1),
+    )
     assert inputs.vehicles == (
         VehicleSpec(
             start_depot=0,
-            end_depot=0,
+            end_depot=1,
             weight_capacity_kg=500.0,
             volume_capacity_l=2_000.0,
-            driver=0,
+            driver=2,
         ),
     )
     assert inputs.drivers == (DriverSpec(shift_start=25_200.0, shift_end=57_600.0),)
@@ -116,7 +122,7 @@ def test_given_a_small_day_when_mapped_then_every_field_reaches_the_daily_reques
     # bufferFraction and the domain's buffer are both fractions: 0.1 is 10% (FR-227).
     assert inputs.travel == TravelTimeModel(
         buckets=(TravelBucket(start=25_200.0, end=32_400.0, factor=1.4),),
-        off_peak_factor=1.0,
+        off_peak_factor=1.2,
         buffer=0.1,
     )
     assert (
@@ -204,7 +210,7 @@ def test_given_an_order_with_no_location_when_mapped_then_none() -> None:
 
 
 def test_given_a_depot_with_no_hours_when_mapped_then_no_opening_or_closing() -> None:
-    (depot,) = daily_request(body(depot={"locationIndex": 0})).inputs.depots
+    depot, _ = daily_request(body(depot={"locationIndex": 0})).inputs.depots
 
     assert depot == DepotSpec(location=0, opens=None, closes=None)
 

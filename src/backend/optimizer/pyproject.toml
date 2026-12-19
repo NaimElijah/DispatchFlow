@@ -111,6 +111,10 @@ testpaths = ["tests"]
 # importlib mode does not otherwise allow.
 pythonpath = ["."]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+# A test that hangs, as one on a worker process can, prints every thread's stack and ends the run.
+# It is past the 60 seconds a lane test waits, so that test's own message comes first.
+faulthandler_timeout = 180
+faulthandler_exit_on_timeout = true
 
 # TS §2.1 and §2.2, ADR-040: the domain stays free of frameworks, transport and solver packages,
 # and dependencies point inward only.

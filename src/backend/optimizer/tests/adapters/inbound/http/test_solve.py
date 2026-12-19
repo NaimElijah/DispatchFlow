@@ -39,10 +39,12 @@ from tests.adapters.inbound.worker.targets import (
     IDLING,
     NOTHING_FOUND,
     OVERLOADING,
+    TRACED,
 )
 from tests.application.fakes import FAKE, VERSION, FakeSolver, serving
 
 ONE_SOLUTION = {"kind": "SOLUTION_LIMIT", "solutions": 1}
+TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 HEAVY = 600.0
 """More than the default vehicle's 500 kilograms."""
 
@@ -114,6 +116,25 @@ def test_given_a_small_day_when_posted_then_200_solved_with_routes_timings_and_s
         },
     }
     assert answer["stats"]["searchSeconds"] >= 0
+
+
+def test_given_a_vehicle_on_the_second_driver_when_posted_then_the_route_names_each_by_its_own_index(  # noqa: E501 -- the case in full
+    client: TestClient,
+) -> None:
+    (route,) = post(client, daily_body(vehicles=[vehicle(driverIndex=1)], drivers=2))["routes"]
+
+    assert (route["vehicleIndex"], route["driverIndex"]) == (0, 1)
+
+
+def test_given_a_traced_request_when_solved_then_the_worker_runs_under_its_trace_id(
+    client: TestClient,
+) -> None:
+    # ADR-164: whatever the worker logs during the solve carries this ID.
+    headers = {"traceparent": f"00-{TRACE_ID}-00f067aa0ba902b7-01"}
+
+    response = client.post("/v1/solve", json=daily_body(solver=TRACED), headers=headers)
+
+    assert response.json()["message"] == TRACE_ID
 
 
 def test_given_an_order_with_no_location_when_posted_then_dropped_as_missing_location(
