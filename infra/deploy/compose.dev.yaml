@@ -204,6 +204,9 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Healthy once its solver worker has loaded, so the core's first solve finds a ready lane.
+      optimizer:
+        condition: service_healthy
     healthcheck:
       # The JRE image has no curl or wget, so bash asks over a socket of its own. Health answers 200
       # only while the core is up, and 503 otherwise, whatever its body lists, so the status line
@@ -248,12 +251,13 @@ services:
     ports:
       - 127.0.0.1:8081:8000
     healthcheck:
-      # The slim image has no curl; urlopen fails on anything but a 2xx answer.
+      # Ready, not just alive: the solver worker has loaded (ADR-199). The slim image has no curl;
+      # urlopen fails on anything but a 2xx answer.
       test:
         - CMD
         - /app/.venv/bin/python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/liveness', timeout=4)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/readiness', timeout=4)"
       interval: 5s
       timeout: 5s
       retries: 5
