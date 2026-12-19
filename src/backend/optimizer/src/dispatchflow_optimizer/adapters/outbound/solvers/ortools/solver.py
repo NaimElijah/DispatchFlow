@@ -4,9 +4,10 @@ It routes a daily problem's orders within each vehicle's weight and volume capac
 order's window (BR-03), each driver's shift and break reserve (BR-06, BR-105) and each depot's hours
 (BR-46), all timed on the search's upper bound so the validator's re-timed routes stay feasible
 (FR-322, ADR-048). Every window is hard, leave-at-door ones included (ADR-188). A pair with no road
-costs more than the longest date, so the time dimension forbids it. Pins are not modelled, so the
-validator may reject a route that breaks one, and neither is the fixed cost per vehicle used
-(FR-21), so the search doesn't try to use fewer vehicles.
+costs more than the longest date, so the time dimension forbids it. Each routable order is optional
+at the drop penalty the problem holds for it (BR-54, ADR-049), so what doesn't fit is dropped and
+the day still solves (FR-18). A pin keeps an order on the vehicles that honour it, or drops it
+(FR-91), and each vehicle used costs the fixed cost (FR-21).
 """
 
 import importlib.metadata
@@ -45,11 +46,11 @@ ROUTE_TIME_STARTS_AT_MIDNIGHT: Final = False
 FIRST_SOLUTION_STRATEGY: Final = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
 """The heuristic that builds the first solution, which guided local search then improves.
 
-Parallel cheapest insertion missed days that a known plan serves: on 2,000 days whose orders were
-planted on timed routes, each window drawn around its planted arrival, it found no solution on 7,
-local cheapest insertion on 5, savings on 19 and path cheapest arc on none. Path cheapest arc also
-packed all of 1,000 days whose loads were planted to fit (#373's review, T1, 2026-12-15). Until
-drops arrive (#176), a miss fails the whole day.
+Its first solution may drop an order that fits: it did on 254 of 2,000 small days planted around a
+timed plan, parallel cheapest insertion on 12 and local cheapest insertion on 2, and ten solutions
+served every order under each. On 200-order days under the product's time limits none of the three
+dropped one, and path cheapest arc's plans cost the same or up to 6% less, which is why it stays.
+Under a solution limit, a day that large needs a limit chosen for its size (ADR-194).
 """
 
 GRAMS_PER_KILOGRAM: Final = 1_000
@@ -80,11 +81,29 @@ takes. CP-SAT also counts as one solution however long it runs, so `reached` cou
 limit, and on loads that don't pack it searches for seconds to prove it (ADR-184).
 """
 
+LOCAL_SEARCH_METAHEURISTIC: Final = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+"""What improves the first solution: it penalises costly arcs, so it can leave a local optimum
+(TS §7)."""
+
 NO_SLACK_BETWEEN_STOPS: Final = 0
 """A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
 
 START_EMPTY: Final = True
 """Each vehicle leaves its depot carrying nothing: a capacity dimension's cumul starts at zero."""
+
+STALL_FAILURES: Final = 10_000
+"""Failures after which a search with no new solution stops and returns its best (ADR-194).
+
+With every order droppable, guided local search never runs out of moves, so on a day where no move
+gives a new solution, such as a day of one order, it would never end under a solution limit. This
+limit counts from the last solution, never before the first, and applies under both budgets, so a
+time-limited solve's `reached` replays it. It never fired on days of 10 to 200
+orders under limits of 2 to 30 seconds (#405's review); #190 measures what checking it costs a
+200-stop day.
+"""
+
+UNPERFORMED: Final = -1
+"""The vehicle variable's value for a node no route visits: a dropped order."""
 
 
 class OrToolsSolver:
@@ -97,35 +116,45 @@ class OrToolsSolver:
 
     Its time dimension adds each stop's service time to the travel out of it, both rounded up, and
     lets a vehicle wait. Each order's window is a hard range on when its service starts, rounded
-    inward with no slack, door orders included (ADR-188); a window with no whole second on the
-    date leaves the day with no solution. Each route leaves no earlier than the validator's
-    `earliest_departure` and is back by the earlier of `shift_return_limit` and its end depot's
-    closing, the one definition both read (BR-42). The validator leaves at that departure exactly,
-    so it starts each stop no later than planned here. A vehicle whose empty route, depot to depot,
-    already breaks those bounds stays out of the model, which it would otherwise make infeasible:
-    with travel times that keep the triangle inequality, as road durations do, it could serve
-    nothing. Only a hand-built matrix breaks that.
+    inward with no slack, door orders included (ADR-188); an order whose window holds no whole
+    second of the date stays out of the model and is dropped. Each route leaves no earlier than the
+    validator's `earliest_departure` and is back by the earlier of `shift_return_limit` and its end
+    depot's closing, the one definition both read (BR-42). The validator leaves at that departure
+    exactly, so it starts each stop no later than planned here. A vehicle whose empty route, depot
+    to depot, already breaks those bounds stays out of the model, which it would otherwise make
+    infeasible: with travel times that keep the triangle inequality, as road durations do, it could
+    serve nothing. Only a hand-built matrix breaks that.
 
-    Every routable order must be served: a day the fleet cannot serve whole has no solution, until
-    drops arrive (#176).
+    Each order node is a disjunction whose penalty is the problem's drop penalty rounded up, on the
+    arc costs' scale of seconds; the factory computed it (BR-126, ADR-100), and the adapter never
+    does. Its fixed cost per vehicle used is the problem's, rounded up (FR-21). A pinned order's
+    vehicle is held to -1, which drops it, or to one of the model vehicles that honour its pin: the
+    pinned vehicle, or the one its pinned driver drives. With none of them in the model, it is
+    dropped.
+    A `Solution` carries no reasons; `Problem.explain_drop` gives them (ADR-044).
 
     The search is guided local search on one thread (TS §7), with OR-Tools' CP-SAT fallback off
     (`NO_CP_SAT_FALLBACK`). The routing search takes no seed and draws no randomness, and CP-SAT's
     seed belongs to the fallback, so the same problem and solution limit give the same routes; a
     time limit reaches a different number of solutions on each run. The seed is accepted, as the
-    port requires, and not read.
+    port requires, and not read. With every order droppable the search never runs out of moves, so
+    it also stops after `STALL_FAILURES` failures without a new solution, under either budget
+    (ADR-194).
 
-    Three limits follow from the model:
+    Four limits follow from the model:
 
-    - A day whose loads the first heuristic can't pack has no solution, even when a packing exists,
-      until drops arrive (#176). It fails at once, whatever its size.
-    - Guided local search may never reach a solution limit. On a hard day, where few moves lead
-      anywhere, it runs until the process is stopped. A day of tight windows is one: its first
-      solution may be its only feasible one (ADR-188). The core sends a time limit; tests, the
-      regression gate and studies send a solution limit, on days the search finishes, and so may a
-      contract call, which the worker's backstop bounds (ADR-184).
+    - The first solution is path cheapest arc's, which may drop an order that a longer search
+      serves, such as a priority-1 order behind a nearer priority-5 one.
+    - A search that stalls ends before its limit, so a solution limit may not be reached, and a
+      time-limited search may stop early where a longer one would have improved (ADR-194). The
+      core and the studies send a time limit; tests and the regression gate send a solution limit
+      (ADR-184). On a day where moves keep giving solutions the stall never comes, so a large
+      solution limit runs until the worker's backstop ends it (ADR-184 decision 6).
     - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
       capacity, which the validator accepts, may be refused.
+    - Two drop reasons can mislead. A leave-at-door order dropped only for its window is reported as
+      displaced or shift (ADR-188), and so is an order whose window is narrower than a second, which
+      only research inputs send.
     """
 
     @property
@@ -141,7 +170,7 @@ class OrToolsSolver:
     def solve(
         self, problem: Problem, start: Solution | None, budget: Budget, seed: int
     ) -> SearchResult:
-        """Searches for routes that serve every routable order until the budget ends the search.
+        """Searches for the cheapest plan, drops included, until the budget or a stall ends it.
 
         Args:
             problem: A daily problem, built by `ProblemFactory.daily`. A re-optimization's problem
@@ -153,18 +182,20 @@ class OrToolsSolver:
             seed: Not read, since the search draws no randomness (ADR-005).
 
         Returns:
-            One route per vehicle that serves an order, and the orders kept out of the search as
-            dropped. `reached` is the number of solutions found, which replays the search.
+            One route per vehicle that serves an order, and as dropped every order on no route:
+            those kept out of the search and those it left out. `reached` is the number of
+            solutions found, which replays the search.
 
         Raises:
             NotImplementedError: "To Be Implemented." (ADR-132) for a warm start or a
                 re-optimization's problem.
             UnsupportedBudgetError: If the budget is an iteration limit, which OR-Tools cannot
                 count, or a limit that isn't finite, positive and within int64.
-            SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if no solution serves every order,
-                `SOLVER_FAILED` if OR-Tools fails or a value of the problem doesn't fit in its
-                integers. Only research inputs reach the last (FR-390): the contract bounds what
-                the core sends.
+            SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if OR-Tools returns no solution, which,
+                with every order droppable, only a time limit too short for the first one can
+                cause; `SOLVER_FAILED` if OR-Tools fails or a value of the problem doesn't fit in
+                its integers. Research inputs reach the last (FR-390), and so does a request whose
+                fixed vehicle cost or door-window rate is huge, which the contract doesn't cap.
         """
         if start is not None or problem.reoptimization is not None:
             raise NotImplementedError("To Be Implemented.")
@@ -198,27 +229,20 @@ class OrToolsSolver:
             raise SearchFailedError(
                 SearchFailure.SOLVER_FAILED, f"{NAME} cannot hold a value of the problem in int64"
             ) from error
-        if unservable:
-            # OR-Tools can't hold an empty range, and the order can't be served (ADR-188).
-            raise SearchFailedError(
-                SearchFailure.NO_SOLUTION_WITHIN_BUDGET,
-                f"{NAME} found {len(unservable)} orders whose window holds no whole second of the "
-                "date",
-            )
         if not usable_vehicles:
-            if routable_orders:
-                raise SearchFailedError(
-                    SearchFailure.NO_SOLUTION_WITHIN_BUDGET,
-                    f"{NAME} has no vehicle whose shift and depot hours leave time for a route",
-                )
-            return SearchResult(Solution(routes=(), dropped=excluded), SolutionLimit(1))
+            # No route fits its time bounds, so every order is dropped and nothing is searched.
+            return SearchResult(
+                Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
+            )
+        # OR-Tools can't hold an empty range, so such an order stays out and is dropped (ADR-188).
+        modelled_orders = tuple(order for order in routable_orders if order not in unservable)
         try:
-            model = _Model(problem, routable_orders, usable_vehicles, horizon)
+            model = _Model(problem, modelled_orders, usable_vehicles, horizon)
         except OverflowError as error:
             raise SearchFailedError(
                 SearchFailure.SOLVER_FAILED, f"{NAME} cannot hold a value of the problem in int64"
             ) from error
-        return model.search(budget, excluded)
+        return model.search(budget, excluded | frozenset(unservable))
 
 
 def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
@@ -243,8 +267,25 @@ def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
         )
 
 
+def _whole_cost(cost: float) -> int:
+    """A cost rounded up to whole seconds.
+
+    Raises:
+        OverflowError: If it doesn't fit in int64. OR-Tools' overloaded functions raise a bare
+            `TypeError` for such a number, which would pass as a defect here.
+    """
+    whole = math.ceil(float(cost))
+    if not in_int64(whole):
+        raise OverflowError("a cost is past int64")
+    return whole
+
+
 class _Model:
-    """One solve's routing model: its nodes, arc costs, time dimension and capacity dimensions."""
+    """One solve's routing model.
+
+    It holds the nodes, the arc costs, the time and capacity dimensions, the fixed vehicle cost, and
+    each order's drop penalty and pin.
+    """
 
     def __init__(
         self,
@@ -292,6 +333,24 @@ class _Model:
                 for vehicle in usable_vehicles
             ],
         )
+        self._routing.SetFixedCostOfAllVehicles(_whole_cost(problem.penalties.fixed_vehicle_cost))
+        self._add_drops_and_pins()
+
+    def _add_drops_and_pins(self) -> None:
+        problem = self._problem
+        for node, order in enumerate(self._routable_orders):
+            index = self._manager.NodeToIndex(node)
+            self._routing.AddDisjunction([index], _whole_cost(problem.drop_penalties[order]))
+            pin = problem.orders.pin(order)
+            if pin is None:
+                continue
+            honouring_model_vehicles = [
+                model_vehicle
+                for model_vehicle, vehicle in enumerate(self._usable_vehicles)
+                if vehicle == pin.vehicle
+                or (pin.driver is not None and int(problem.vehicles.driver[vehicle]) == pin.driver)
+            ]
+            self._routing.VehicleVar(index).SetValues([UNPERFORMED, *honouring_model_vehicles])
 
     def _add_time(self, travel: list[list[int | None]]) -> None:
         problem = self._problem
@@ -337,21 +396,27 @@ class _Model:
     def search(self, budget: TimeLimit | SolutionLimit, excluded: frozenset[int]) -> SearchResult:
         params = pywrapcp.DefaultRoutingSearchParameters()
         params.first_solution_strategy = FIRST_SOLUTION_STRATEGY
-        params.local_search_metaheuristic = (
-            routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
-        )
+        params.local_search_metaheuristic = LOCAL_SEARCH_METAHEURISTIC
         params.fallback_to_cp_sat_size_threshold = NO_CP_SAT_FALLBACK
         if isinstance(budget, TimeLimit):
             params.time_limit.FromMilliseconds(math.ceil(budget.seconds * MILLISECONDS_PER_SECOND))
         else:
             params.solution_limit = budget.solutions
         found = 0
+        solver = self._routing.solver()
+        failures_at_last_solution = 0
 
         def count_solution() -> None:
-            nonlocal found
+            nonlocal found, failures_at_last_solution
             found += 1
+            failures_at_last_solution = solver.Failures()
+
+        def has_stalled() -> bool:
+            # Before the first solution, nothing counts: the limit never fails a solve.
+            return found > 0 and solver.Failures() - failures_at_last_solution >= STALL_FAILURES
 
         self._routing.AddAtSolutionCallback(count_solution)
+        self._routing.AddSearchMonitor(solver.CustomLimit(has_stalled))
         try:
             assignment = self._routing.SolveWithParameters(params)
         except Exception as error:
@@ -367,12 +432,13 @@ class _Model:
                 )
             raise SearchFailedError(
                 SearchFailure.NO_SOLUTION_WITHIN_BUDGET,
-                f"{NAME} found no solution that serves every order "
+                f"{NAME} found no solution within its budget "
                 f"({routing_enums_pb2.RoutingSearchStatus.Value.Name(status)})",
             )
-        return SearchResult(
-            Solution(routes=self._routes(assignment), dropped=excluded), SolutionLimit(found)
-        )
+        routes = self._routes(assignment)
+        served = {stop for route in routes for stop in route.stops}
+        dropped = excluded | {order for order in self._routable_orders if order not in served}
+        return SearchResult(Solution(routes=routes, dropped=dropped), SolutionLimit(found))
 
     def _routes(self, assignment: pywrapcp.Assignment) -> tuple[Route, ...]:
         routes: list[Route] = []

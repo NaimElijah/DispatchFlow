@@ -79,7 +79,7 @@ flowchart TB
     SADP --> SAPP
     SAPP --> SDOM
   end
-  CADP -.->|"HTTP: solve, not served yet (#177)"| SADP
+  CADP -.->|"HTTP: solve"| SADP
 ```
 
 An arrow means *depends on*, and the dotted one is the call over HTTP. The sources for each box:

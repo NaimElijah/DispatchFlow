@@ -70,12 +70,12 @@ folders hold one of their own.
 flowchart LR
     web["web"] -.->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
-    core -->|"optimization API: solve, not served yet (#177)"| optimizer["optimizer"]
+    core -->|"optimization API: solve"| optimizer["optimizer"]
     research["research"] -->|"editable path dependency"| optimizer
 ```
 
 A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists today:
-the core's call to the optimizer's `solve`, which the optimizer doesn't serve yet, and `research`'s
+the core's call to the optimizer's `solve`, and `research`'s
 build dependency.
 
 - The two frontends talk only to `core`, through `contracts/client-api/v1`. `core` serves that
@@ -85,9 +85,9 @@ build dependency.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
 - Today `contracts/client-api/v1`, served under `/api/v1`, declares seven operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares two: `GET /health/liveness` and
-  `POST /v1/solve`. `optimizer` serves only the first, and `core` calls the second through the
-  client it generates at every build (#198, ADR-197).
+  Customers & Orders' `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
+  through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -520,7 +520,9 @@ is accepted.
 
 ```text
 src/backend/optimizer/
-  pyproject.toml, uv.lock, Dockerfile, .dockerignore
+  pyproject.toml, uv.lock           pyproject.toml also holds datamodel-codegen's options (ADR-195)
+  Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so its gen
+                                   stage sees the contract
   CLAUDE.md                        the rules for this folder
   src/dispatchflow_optimizer/
     __init__.py                    the package marker; every package below has one
@@ -532,23 +534,33 @@ src/backend/optimizer/
     application/                   declared ahead (ADR-119): the Solver port, the registry, the
                                    requests and outcomes, and five use cases; Solve and the
                                    registry are built
-    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
-                                   settings.py, the logging's settings; trace.py, each request's
-                                   trace ID and its one line (ADR-164)
+    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with the two health
+                                   probes and POST /v1/solve; mapping.py and responses.py, the contract's
+                                   request and answer; problems.py, every error as a Problem;
+                                   body_limit.py, the cap on a body's size (ADR-199);
+                                   settings.py, the service's settings; trace.py, each request's
+                                   trace ID and its one line (ADR-164); generated/, whose
+                                   models.py `just optimizer-gen` writes from the contract and git
+                                   ignores (ADR-195)
     adapters/inbound/logs.py       the JSON logs in the core's fields and the trace ID's binding,
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)
-    adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
+    adapters/inbound/worker/       the solver worker per lane (ADR-051): target.py, what the worker
+                                   process runs; lanes.py, the HTTP process's side of it;
+                                   messages.py, what crosses the pipe between them
     adapters/outbound/solvers/     one package per solver
       ortools/                     solver.py: the OR-Tools solver, routing within capacity and time
+                                   and dropping what doesn't fit
       alns/                        declared, empty: the DispatchFlow solver
       nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
                                    not hold
     adapters/outbound/clock/       stopwatch.py: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
-                                   lines.py and uvicorn_call.py
+    adapters/inbound/http/         the probes, the solve, the lane's answers, the errors, the logs
+                                   and the trace, through the test client; clients.py gives one
+                                   with a loaded worker
+    adapters/inbound/worker/       test_target.py and test_lanes.py, on targets.py's fake workers
     adapters/outbound/solvers/ortools/
                                    test_solver.py: capacity, rounding, arcs, routes, budgets
     adapters/outbound/clock/       test_stopwatch.py
@@ -565,21 +577,24 @@ Accepted).
 puts the solvers under `adapters/outbound/solvers/`, and [ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) declares them there.
 `nearest_neighbour` is the baseline's solver, which the registry does not hold
 ([ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
-P16). The OR-Tools solver implements the port, routing within capacity and time; the other two are
+P16). The OR-Tools solver implements the port, routing within capacity and time and dropping what doesn't fit; the other two are
 declared, empty.
 
 ```mermaid
 flowchart TD
     http["adapters/inbound/http"] --> application["application"]
-    worker["adapters/inbound/worker"] --> application
+    http --> worker["adapters/inbound/worker"]
+    worker --> application
+    worker --> solvers
     solvers["adapters/outbound/solvers"] --> application
     application --> domain["domain"]
 ```
 
 Everything may use `domain`. `domain` uses nothing else in the package.
-The solver registry is a type in `application`; `create_app()` in `adapters/inbound/http`, the
-process's entry point, fills it with the solvers. `application` therefore never imports
-the solver adapters, and the two cannot form a cycle. The research harness builds its own registry.
+The solver registry is a type in `application`; the solver worker in `adapters/inbound/worker` fills
+it with the solvers as it loads
+([ADR-199](../ADRs/ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md)).
+`application` therefore never imports the solver adapters, and the two cannot form a cycle. The research harness builds its own registry.
 No outbound adapter imports an inbound one, and no solver imports another: two import-linter
 contracts check it ([ADR-131][ADR-131]). The workers sit apart from `http` because `spawn` mode
 re-imports the worker's module in each process, so FastAPI never loads in a solver process.
@@ -725,9 +740,9 @@ of the optimization API is so far: `OptimizationApiExamplesTest` reads and write
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
 `just gen` generates the code built from the contracts, which is never committed: the core's
-interfaces and models and its optimizer client, which every core build writes too, and the apps'
-client types, which
-`just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
+interfaces and models and its optimizer client, which every core build writes too, the optimizer's
+models, which `just optimizer-setup`, `just optimizer-check` and `just optimizer-run` write too, and
+the apps' client types, which `just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
 
 ## Dependency rules
 

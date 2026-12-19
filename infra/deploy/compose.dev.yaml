@@ -9,9 +9,9 @@
 #
 # The watch is Compose Watch: an edit under the web app, the shared web packages or the optimizer's
 # src/ is copied into its container, where Vite and uvicorn reload it, and a changed lockfile or
-# manifest rebuilds that image. A change to the core, to a contract it generates from in
-# contracts/client-api/v1/ or contracts/optimization-api/v1/, or to any Dockerfile, needs Ctrl+C and
-# `just dev` again, which builds.
+# manifest rebuilds that image, as a change to contracts/optimization-api/v1/ rebuilds the
+# optimizer's. A change to the core, to a contract it generates from, that one or
+# contracts/client-api/v1/, or to any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
 # The web app is on http://localhost:5173, and proxies /api/ to the core on its own origin
 # (ADR-148), and /map/ to the tiles service, which serves what `just data` builds. No sync sets
 # initial_sync, which in this Compose can copy what its ignore rules leave out, such as the host's
@@ -204,6 +204,9 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Healthy once its solver worker has loaded, so the core's first solve finds a ready lane.
+      optimizer:
+        condition: service_healthy
     healthcheck:
       # The JRE image has no curl or wget, so bash asks over a socket of its own. Health answers 200
       # only while the core is up, and 503 otherwise, whatever its body lists, so the status line
@@ -226,7 +229,10 @@ services:
   optimizer:
     <<: *hardening
     build:
-      context: ../../src/backend/optimizer
+      # The repository's root, so the image generates its models from the contract (ADR-195);
+      # Dockerfile.dockerignore beside the Dockerfile keeps the rest out.
+      context: ../..
+      dockerfile: src/backend/optimizer/Dockerfile
       # The dev stage, whose src/ dispatchflow owns, so Compose Watch can delete and rename in it.
       target: dev
     # The image's own command, reloading on a change under src/ alone, not the whole virtualenv.
@@ -245,12 +251,13 @@ services:
     ports:
       - 127.0.0.1:8081:8000
     healthcheck:
-      # The slim image has no curl; urlopen fails on anything but a 2xx answer.
+      # Ready, not just alive: the solver worker has loaded (ADR-199). The slim image has no curl;
+      # urlopen fails on anything but a 2xx answer.
       test:
         - CMD
         - /app/.venv/bin/python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/liveness', timeout=4)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/readiness', timeout=4)"
       interval: 5s
       timeout: 5s
       retries: 5
@@ -263,6 +270,10 @@ services:
           target: /app/src
           ignore:
             - "**/__pycache__"
+            # The image generated its own; a laptop's may come from another contract.
+            - dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+        - action: rebuild
+          path: ../../contracts/optimization-api/v1
         - action: rebuild
           path: ../../src/backend/optimizer/uv.lock
         - action: rebuild

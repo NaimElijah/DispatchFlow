@@ -334,25 +334,38 @@ def test_given_a_secret_in_a_service_not_its_holder_when_checked_then_the_key_al
 
 
 @pytest.mark.parametrize(
-    ("core_waits", "migrate_waits", "named"),
+    ("core_waits", "optimizer_waits", "migrate_waits", "named"),
     [
         (
             "service_started",
+            "service_healthy",
             "service_healthy",
             "core does not wait for migrate to be service_completed_successfully",
         ),
         (
             "service_completed_successfully",
             "service_started",
+            "service_healthy",
+            "core does not wait for optimizer to be service_healthy",
+        ),
+        (
+            "service_completed_successfully",
+            "service_healthy",
+            "service_started",
             "migrate does not wait for postgres to be service_healthy",
         ),
     ],
 )
 def test_given_a_wait_too_short_when_the_order_is_checked_then_it_is_named(
-    core_waits: str, migrate_waits: str, named: str
+    core_waits: str, optimizer_waits: str, migrate_waits: str, named: str
 ) -> None:
     configuration = services(
-        core={"depends_on": {"migrate": {"condition": core_waits}}},
+        core={
+            "depends_on": {
+                "migrate": {"condition": core_waits},
+                "optimizer": {"condition": optimizer_waits},
+            }
+        },
         migrate={"depends_on": {"postgres": {"condition": migrate_waits}}},
     )
 
