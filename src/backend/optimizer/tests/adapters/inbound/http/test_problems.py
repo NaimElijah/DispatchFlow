@@ -1,7 +1,7 @@
 """Every error `POST /v1/solve` answers, as the contract's `Problem` (#156's review, 16 and 19)."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
@@ -11,7 +11,7 @@ from httpx2 import Response
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.application.ports import Solver
 from tests.adapters.inbound.http.lines import json_lines
-from tests.adapters.inbound.http.solve_bodies import DURATIONS, daily_body, order
+from tests.adapters.inbound.http.solve_bodies import DURATIONS, daily_body, order, vehicle
 from tests.adapters.inbound.http.uvicorn_call import call_as_uvicorn
 from tests.application.fakes import FAKE, FakeSolver, raising, serving
 
@@ -284,3 +284,76 @@ def test_given_more_than_a_hundred_failures_when_posted_then_the_first_hundred_a
 
     assert len(found) == 100
     assert found[-1] == {"code": "REQUIRED", "pointer": "/inputs/orders/99/priority"}
+
+
+BUCKET = {"start": 25_200, "end": 32_400, "factor": 1.3}
+
+
+@pytest.mark.parametrize(
+    ("path", "highest", "above"),
+    [
+        pytest.param(["travel", "offPeakFactor"], 5, 5.01, id="off-peak factor (BR-138)"),
+        pytest.param(["travel", "buckets", 0, "factor"], 5, 5.01, id="bucket's factor (BR-138)"),
+        pytest.param(["travel", "bufferFraction"], 1, 1.01, id="buffer (BR-138)"),
+        pytest.param(["orders", 0, "weightKilograms"], 999_999.99, 1_000_000, id="order's weight"),
+        pytest.param(["orders", 0, "volumeLitres"], 9_999_999.99, 10_000_000, id="order's volume"),
+        pytest.param(
+            ["vehicles", 0, "weightCapacityKilograms"], 999_999.99, 1_000_000, id="weight capacity"
+        ),
+        pytest.param(
+            ["vehicles", 0, "volumeCapacityLitres"], 9_999_999.99, 10_000_000, id="volume capacity"
+        ),
+    ],
+)
+def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_past_it_is_refused(
+    path: list[str | int], highest: float, above: float
+) -> None:
+    def day(value: float) -> dict[str, Any]:
+        body = daily_body(solver=FAKE)
+        body["inputs"]["travel"]["buckets"] = [dict(BUCKET)]
+        parent: Any = body["inputs"]
+        for step in path[:-1]:
+            parent = parent[step]
+        parent[path[-1]] = value
+        return body
+
+    fake = FakeSolver(serving(0))
+
+    assert send("POST", "/v1/solve", day(highest), [fake]).status_code == 200
+    pointer = "/inputs/" + "/".join(str(step) for step in path)
+    assert items(send("POST", "/v1/solve", day(above), [fake])) == [
+        {"code": "TOO_LARGE", "pointer": pointer, "params": {"value": highest}}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "most", "day"),
+    [
+        pytest.param(
+            "orders",
+            200,
+            lambda count: daily_body(solver=FAKE, orders=[order() for _ in range(count)]),
+            id="orders (NFR-05)",
+        ),
+        pytest.param(
+            "vehicles",
+            15,
+            lambda count: daily_body(
+                solver=FAKE,
+                vehicles=[vehicle(driverIndex=index) for index in range(count)],
+                drivers=count,
+            ),
+            id="vehicles (NFR-04)",
+        ),
+    ],
+)
+def test_given_a_list_at_and_past_its_longest_when_posted_then_only_the_one_past_it_is_refused(
+    name: str, most: int, day: Callable[[int], dict[str, Any]]
+) -> None:
+    fake = FakeSolver(serving(0))
+
+    assert send("POST", "/v1/solve", day(most), [fake]).status_code == 200
+    # The limit goes out, and never how many were sent.
+    assert items(send("POST", "/v1/solve", day(most + 1), [fake])) == [
+        {"code": "WRONG_SIZE", "pointer": f"/inputs/{name}", "params": {"max": most}}
+    ]

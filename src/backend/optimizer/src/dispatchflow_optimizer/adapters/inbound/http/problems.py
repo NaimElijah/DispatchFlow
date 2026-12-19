@@ -45,6 +45,8 @@ ITEM_CODES: Final[Mapping[str, str]] = {
     "greater_than_equal": "TOO_SMALL",
     "less_than": "TOO_LARGE",
     "less_than_equal": "TOO_LARGE",
+    "too_short": "WRONG_SIZE",
+    "too_long": "WRONG_SIZE",
     "string_pattern_mismatch": "WRONG_FORMAT",
     "json_invalid": "UNREADABLE_BODY",
     "model_attributes_type": "WRONG_TYPE",
@@ -52,9 +54,16 @@ ITEM_CODES: Final[Mapping[str, str]] = {
 """Pydantic's error types as the core's item codes, so both services name a failure alike. A
 type ending in `_type` or `_parsing` is `WRONG_TYPE`, and any other `INVALID_VALUE`."""
 
-BOUNDS: Final = ("gt", "ge", "lt", "le")
-"""The bounds a failure's context may give: the contract's own, never the refused value. Each
-goes out as `value`, Bean Validation's name for it, as the core sends it."""
+BOUNDS: Final[Mapping[str, str]] = {
+    "gt": "value",
+    "ge": "value",
+    "lt": "value",
+    "le": "value",
+    "min_length": "min",
+    "max_length": "max",
+}
+"""The bounds a failure's context may give, each under the name the core sends it by, Bean
+Validation's. They are the contract's own; the refused value and a list's length never go out."""
 
 _TAG: Final = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 # Pydantic puts a discriminated union's tag, such as TO_VEHICLE, in the location; the body has
@@ -172,12 +181,12 @@ def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
         "WRONG_TYPE" if kind.endswith(("_type", "_parsing")) else "INVALID_VALUE"
     )
     # Invalid JSON is located by a character's position, which is no key of the body.
-    steps = () if code == "UNREADABLE_BODY" else _steps(failure["loc"])
+    steps = [] if code == "UNREADABLE_BODY" else _steps(failure["loc"])
     item: dict[str, Any] = {"code": code, "pointer": _pointer(steps)}
     context = failure.get("ctx") or {}
-    bounds = [context[bound] for bound in BOUNDS if bound in context]
+    bounds = {name: context[bound] for bound, name in BOUNDS.items() if bound in context}
     if bounds:
-        item["params"] = {"value": bounds[0]}
+        item["params"] = bounds
     return item
 
 
