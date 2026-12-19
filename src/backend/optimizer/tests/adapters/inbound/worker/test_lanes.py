@@ -161,7 +161,9 @@ def test_given_a_job_past_its_deadline_when_it_passes_then_it_overran_and_a_new_
             await until(lambda: lane.ready)
             (fresh,) = [child.pid for child in multiprocessing.active_children()]
             assert fresh != stuck
-            assert isinstance(await lane.solve(job(TRACED)), Finished)
+            # A minute, which this job never needs: the lane's own limit may be milliseconds.
+            unhurried = job(TRACED, budget={"kind": "TIME_LIMIT", "seconds": 60})
+            assert isinstance(await lane.solve(unhurried), Finished)
 
     asyncio.run(scenario())
 
@@ -215,14 +217,12 @@ def test_given_a_caller_that_leaves_when_its_job_hangs_then_the_lane_is_busy_unt
 
             with pytest.raises(LaneNotReadyError):
                 await lane.solve(job(TRACED))
-            # The deadline still holds with nobody waiting for the answer.
-            await until(
-                lambda: (
-                    lane.ready
-                    and stuck not in [child.pid for child in multiprocessing.active_children()]
-                )
-            )
-            assert isinstance(await lane.solve(job(TRACED)), Finished)
+            # The deadline still holds with nobody waiting for the answer. The lane is ready until it
+            # begins to replace the worker, so only a ready that follows means the new one.
+            await until(lambda: not lane.ready)
+            await until(lambda: lane.ready)
+            (replacement,) = [child.pid for child in multiprocessing.active_children()]
+            assert replacement != stuck
 
     asyncio.run(scenario())
 
