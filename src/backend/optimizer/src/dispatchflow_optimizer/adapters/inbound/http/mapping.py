@@ -7,7 +7,6 @@ contract already sends positions, and every time is seconds of the date (ADR-088
 """
 
 import base64
-import binascii
 from typing import Final, assert_never
 
 import numpy as np
@@ -46,10 +45,15 @@ def daily_request(body: api.DailyRequest) -> DailyRequest:
     Raises:
         InvalidProblemError: If a matrix is not base64, or holds a number of bytes other than
             4 × the location count squared. The message names the matrix and its size, never an
-            entry: the matrices describe customers' places (NFR-19).
+            entry: the matrices describe customers' places (NFR-19). Also if a number is larger
+            than a float holds, which the contract's int64 format doesn't refuse here.
     """
+    try:
+        inputs = _daily_inputs(body.inputs)
+    except OverflowError as error:
+        raise InvalidProblemError("a number is too large for a float") from error
     return DailyRequest(
-        inputs=_daily_inputs(body.inputs),
+        inputs=inputs,
         solver=body.solver,
         budget=_budget(body.budget),
         seed=body.seed,
@@ -85,7 +89,8 @@ def _daily_inputs(inputs: api.DailyInputs) -> DailyInputs:
 def _matrix(name: str, encoded: str, size: int) -> npt.NDArray[np.float64]:
     try:
         raw = base64.b64decode(encoded, validate=True)
-    except binascii.Error as error:
+    except ValueError as error:
+        # Not binascii.Error alone: a character outside ASCII raises its parent, ValueError.
         raise InvalidProblemError(f"matrix.{name} is not base64") from error
     expected = size * size * MATRIX_ENTRY.itemsize
     if len(raw) != expected:

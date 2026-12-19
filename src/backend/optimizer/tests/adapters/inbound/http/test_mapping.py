@@ -159,9 +159,20 @@ def test_given_a_matrix_of_the_wrong_length_when_mapped_then_invalid_problem_nam
     assert "600" not in str(raised.value)
 
 
-def test_given_a_matrix_that_is_not_base64_when_mapped_then_invalid_problem() -> None:
+@pytest.mark.parametrize("encoded", ["not base64!", "AAAAéAAA"], ids=["ascii", "not ascii"])
+def test_given_a_matrix_that_is_not_base64_when_mapped_then_invalid_problem(encoded: str) -> None:
     with pytest.raises(InvalidProblemError, match="matrix.durations"):
-        daily_request(body(durations="not base64!"))
+        daily_request(body(durations=encoded))
+
+
+@pytest.mark.parametrize("name", ["serviceSeconds", "windowStart", "windowEnd"])
+def test_given_a_number_no_float_holds_when_mapped_then_invalid_problem_naming_no_value(
+    name: str,
+) -> None:
+    with pytest.raises(InvalidProblemError) as raised:
+        daily_request(body(orders=[order(**{name: 10**400})]))
+
+    assert "000" not in str(raised.value)
 
 
 @pytest.mark.parametrize(
