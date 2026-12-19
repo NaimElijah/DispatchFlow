@@ -147,21 +147,29 @@ them.
 
 | Service | Used for | Receives | Held in | Kept |
 |---|---|---|---|---|
-| Esri ArcGIS Geocoding | Geocoding customer addresses ([FR-12]), and depot addresses from Semester B | The address text after normalization ([FR-398]), free text of at most 200 characters, with each apartment, floor, entrance or code marker and the word after it removed first ([NFR-288]), so a door code typed into the address stays here. The request also carries our API key, in a header, and the calling machine's IP address: in the Alpha, a team member's laptop. The customer's name, phone and other fields never go ([NFR-288]) | Outside Israel (the country is recorded once [#342][ISSUE-342] confirms it), an accepted exception to [NFR-209] ([NFR-262], [NFR-288]; [ADR-173]) | The point and match quality: on the customer (`orders.customer`) until the customer is anonymized ([ADR-075]); in the geocode cache, `orders.geocode_cache`, keyed by that cut address text, with Esri's own answer type and score, which [#165][ISSUE-165] creates; and in Planning's solve inputs until 90 days after the plan's date ([ADR-121] decision 8). The address waits in `orders.geocode_request` ([#208][ISSUE-208]) until its lookup is done. The cache's deletion of an entry unused for a year ([ADR-075], *Geocode cache*) is built later, so in the Alpha cache entries are kept |
+| Esri ArcGIS Geocoding | Geocoding customer addresses ([FR-12]), and depot addresses from Semester B | The address text after normalization ([FR-398]), free text of at most 200 characters, with each apartment, floor, entrance or code marker and the word after it removed first ([NFR-288]), so a door code typed into the address stays here. The request also carries our API key, in a header, and the calling machine's IP address: in the Alpha, a team member's laptop. The customer's name, phone and other fields never go ([NFR-288]) | Outside Israel: Esri processes a request in the EU or the US, depending on where it comes from, and checks the key in the US. What it keeps may be stored in the US or any country where Esri or its subcontractors have facilities ([ADR-200]). An accepted exception to [NFR-209] ([NFR-262], [NFR-288]; [ADR-173]) | The point and match quality: on the customer (`orders.customer`) until the customer is anonymized ([ADR-075]); in the geocode cache, `orders.geocode_cache`, keyed by that cut address text, with Esri's own answer type and score, which [#165][ISSUE-165] creates; and in Planning's solve inputs until 90 days after the plan's date ([ADR-121] decision 8). The address waits in `orders.geocode_request` ([#208][ISSUE-208]) until its lookup is done. The cache's deletion of an entry unused for a year ([ADR-075], *Geocode cache*) is built later, so in the Alpha cache entries are kept |
 
 Notes on the Esri row:
 
 - Esri is called only in `real` mode (`DISPATCHFLOW_GEOCODER_MODE=real`): by the Alpha demo and its
   rehearsals, the accuracy measurement ([#175][ISSUE-175]) and the adapter's check by hand
-  ([#165][ISSUE-165]). Only synthetic and public addresses go until three things are done: Q-42
-  (what needs legal advice about personal data) covers the transfer, NFR-148's check of Esri's
-  terms is done, and this inventory records what Esri keeps of a request, for how long, where it
-  processes it and whether it reuses it ([ADR-139][ADR-139], [ADR-173][ADR-173]). In the default
-  `fake` mode, an address never leaves the machine.
+  ([#165][ISSUE-165]). Only synthetic and public addresses go until Q-42 (what needs legal advice
+  about personal data) covers the transfer ([ADR-139][ADR-139], [ADR-173][ADR-173]). NFR-148's
+  check of Esri's terms, and the record below of what Esri keeps, were done in
+  [#342][ISSUE-342] ([ADR-200]). In the default `fake` mode, an address never leaves the machine.
 - No company data goes to Esri before [#165][ISSUE-165] merges, and the cache's yearly deletion is
   built later ([ADR-139]).
-- What Esri keeps of our requests, where it processes them, and its terms, price and request
-  limits, are read in [#342][ISSUE-342].
+- What Esri keeps of a request, as read on 2026-12-19 ([#342][ISSUE-342], [ADR-200]):
+  - **Rights:** Esri gains no rights in what we send beyond serving it (its agreement, 5.1).
+  - **Purpose:** it processes personal data only on our instructions, and never for any other
+    purpose (its Data Processing Addendum, iii and iv).
+  - **Retention:** Esri publishes no retention period for the address text, the key or the calling
+    machine's IP address. The addendum leaves it to "the duration of processing as determined by
+    Customer", and returns or deletes the data once its purpose is fulfilled.
+  - **For Q-42:** Esri's privacy supplement says it "may use Customer Data to … improve features and
+    functionality". Q-42's advice reads that against the addendum before real addresses go.
+  - **Price and limits:** a lookup costs at most two stored geocodes, and Esri publishes no request
+    limit ([ADR-200]).
 - Nominatim, the fallback from the pilot, runs on our VM in Israel ([TS §13][TS-13]), so it adds no
   row here.
 
@@ -171,6 +179,7 @@ Notes on the Esri row:
 [ADR-139]: ../ADRs/ADR-139-govmap-geocoding-comes-into-the-alpha.md
 [ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
+[ADR-200]: ../ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md
 [TS-13]: ../architecture/tech_stack.md#13-outside-services-and-where-data-goes
 [ISSUE-165]: https://github.com/NaimElijah/DispatchFlow/issues/165
 [ISSUE-175]: https://github.com/NaimElijah/DispatchFlow/issues/175
