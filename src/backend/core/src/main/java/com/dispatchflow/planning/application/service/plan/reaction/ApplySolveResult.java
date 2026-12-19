@@ -2,6 +2,7 @@ package com.dispatchflow.planning.application.service.plan.reaction;
 
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.planning.application.port.out.LiveUpdates;
+import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveSucceeded;
 import com.dispatchflow.shared.application.StaleVersion;
 
@@ -11,14 +12,12 @@ import com.dispatchflow.shared.application.StaleVersion;
  * listener calls it on {@link SolveSucceeded}. A re-optimization's event changes no plan: its
  * proposal waits for a dispatcher (FR-255).
  *
- * <p>It is idempotent by nature, so a repeated delivery is safe: {@code Plan.applySolveResult}
- * ignores a job the plan no longer waits for, an abandoned plan included (ADR-101). It writes its
- * audit record with the listener's server step (ADR-110).
+ * <p>It is idempotent by nature, so a repeated delivery is safe: one for a job the plan no longer
+ * waits for, an abandoned plan's included, changes, records and sends nothing (ADR-101). It writes
+ * its audit record with the listener's server step (ADR-110).
  *
  * <p>{@link ApplySolveResultChange} holds the transaction, which applies the result and writes the
  * audit record; after it commits, the dispatchers' open screens are told (ADR-129).
- *
- * <p>To Be Implemented.
  */
 public final class ApplySolveResult {
 
@@ -39,10 +38,10 @@ public final class ApplySolveResult {
     /**
      * Applies the job's result.
      *
-     * <p>To Be Implemented.
-     *
      * @param event the job's success
      * @param call the listener's server step, which the audit record names (ADR-110)
+     * @throws com.dispatchflow.shared.application.NotFound when the event's plan, or the job the plan
+     *     waits for, is gone, a broken store
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code RouteLocked}, {@code
      *     OrderAlreadyInPlan} (BR-07), {@code VehicleAlreadyHasRoute} or {@code DriverAlreadyHasRoute}
      *     (BR-39); each means a check upstream was skipped, so the event registry retries and then
@@ -51,6 +50,8 @@ public final class ApplySolveResult {
      *     adapter retries at once, up to three times (DL §11)
      */
     public void on(SolveSucceeded event, CallContext call) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        if (event.lane() == Lane.DAILY && change.apply(event, call)) {
+            liveUpdates.planChanged(event.plan());
+        }
     }
 }

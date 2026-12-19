@@ -2,6 +2,7 @@ package com.dispatchflow.planning.application.service.plan.reaction;
 
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.planning.application.port.out.LiveUpdates;
+import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveFailed;
 import com.dispatchflow.shared.application.StaleVersion;
 
@@ -10,13 +11,12 @@ import com.dispatchflow.shared.application.StaleVersion;
  * with its routes as they were (BR-57, BR-59, FR-65, FR-222, FR-225). Its listener calls it on {@link
  * SolveFailed}. A failed re-optimization changes no plan (BR-26).
  *
- * <p>It is idempotent by nature: {@code Plan.solveFailed} ignores a job the plan no longer waits for,
- * an abandoned plan included (ADR-053). It writes its audit record with the listener's server step (ADR-110).
+ * <p>It is idempotent by nature, so a repeated delivery is safe: one for a job the plan no longer
+ * waits for, an abandoned plan's included, changes, records and sends nothing (ADR-053). It writes
+ * its audit record with the listener's server step (ADR-110).
  *
  * <p>{@link RecordSolveFailureChange} holds the transaction, which records the failure and writes the
  * audit record; after it commits, the dispatchers' open screens are told (ADR-129).
- *
- * <p>To Be Implemented.
  */
 public final class RecordSolveFailure {
 
@@ -37,14 +37,16 @@ public final class RecordSolveFailure {
     /**
      * Records the failure on the plan.
      *
-     * <p>To Be Implemented.
-     *
      * @param event the job's failure
      * @param call the listener's server step, which the audit record names (ADR-110)
+     * @throws com.dispatchflow.shared.application.NotFound when the event's plan is gone, a broken
+     *     store
      * @throws StaleVersion when the plan changed between its read and its save; the listener's
      *     adapter retries at once, up to three times (DL §11)
      */
     public void on(SolveFailed event, CallContext call) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        if (event.lane() == Lane.DAILY && change.apply(event, call)) {
+            liveUpdates.planChanged(event.plan());
+        }
     }
 }
