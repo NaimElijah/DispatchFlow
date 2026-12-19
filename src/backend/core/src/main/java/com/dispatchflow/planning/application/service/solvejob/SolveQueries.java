@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The solve's progress, which the dispatcher's screen reads when the event stream says a job changed
  * (FR-16, FR-65, FR-142, FR-222). It is an Admin's and a Dispatcher's screen: a job belongs to a plan
  * that a driver never sees before it is published (BR-41), so an account that only drives gets the
- * answer a job that doesn't exist gets, whatever the role check let through (ADR-068).
+ * answer a job that doesn't exist gets. This class checks it, whether or not the handler's role check
+ * is built (#171, ADR-068).
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class SolveQueries {
@@ -47,6 +48,6 @@ public class SolveQueries {
         if (!actor.isAdminOrDispatcher()) {
             throw new NotFound(KIND, job.value());
         }
-        return views.progress(job, clock.now()).orElseThrow(() -> new NotFound(KIND, job.value()));
+        return views.progress(job, clock).orElseThrow(() -> new NotFound(KIND, job.value()));
     }
 }

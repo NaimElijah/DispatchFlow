@@ -17,10 +17,10 @@ import java.util.List;
  * phones, notes and demands from Customers &amp; Orders, and the depots' locations from Fleet, because
  * Planning keeps none of them.
  *
- * <p>Data scope: a driver sees only a route assigned to them, of a plan in force, never one of a
- * draft, solving, ready or abandoned plan, whatever the account's other roles (BR-02, BR-41). A
- * dispatcher sees every route. {@link RouteQueriesChange} enforces it as it reads the route; the
- * handler's role check from {@code x-capability} can't, because it depends on the data (ADR-068).
+ * <p>Data scope: an account that only drives sees only a route assigned to it, of a plan in force,
+ * never one of a draft, solving, ready, cancelled or abandoned plan (BR-02, BR-41). An Admin or a
+ * Dispatcher sees every route, whether or not they also drive. {@link RouteQueriesChange} enforces it as it reads the route; the
+ * handler's role check from {@code x-capability} (#171) can't, because it depends on the data (ADR-068).
  *
  * <p>{@link RouteQueriesChange} holds the read-only transaction of each screen. For the line,
  * {@link RouteQueriesChange#waypoints} reads the route's points, and the line along the road

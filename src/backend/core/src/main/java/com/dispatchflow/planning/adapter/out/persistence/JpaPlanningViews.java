@@ -52,6 +52,7 @@ import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.Clock;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -72,6 +73,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>It opens no transaction. The query service that calls it runs a view's queries in one read-only
  * transaction at REPEATABLE READ, so they all see one copy of the data (ADR-178 decision 5).
+ *
+ * <p>It builds the planning screen's reads and a solve's progress. The port's other reads throw until
+ * the use case that needs each is built.
  */
 @Component
 class JpaPlanningViews implements PlanningViews {
@@ -153,7 +157,7 @@ class JpaPlanningViews implements PlanningViews {
     }
 
     @Override
-    public Optional<SolveProgressView> progress(JobId job, Instant asOf) {
+    public Optional<SolveProgressView> progress(JobId job, Clock clock) {
         UUID id = job.value();
         return first("""
                         select j.plan, j.lane, j.solver, j.limit, j.requestedAt, cast(j.phase as String), j.claimedAt,
@@ -171,7 +175,7 @@ class JpaPlanningViews implements PlanningViews {
                     row.limit(),
                     row.requestedAt(),
                     row.phaseWith(violations),
-                    asOf);
+                    clock.now());
         });
     }
 

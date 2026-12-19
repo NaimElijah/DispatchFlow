@@ -192,8 +192,8 @@ flowchart LR
   Live Operations, Recipient Messaging, Reporting and Audit
   ([domain design](docs/architecture/domain_layer/domain_layer_design.md#1-subdomains-and-bounded-contexts)).
   Each module's domain is built. Its application layer is declared, with bodies that throw, but
-  for Audit's audit log and its refusal helper, and Planning's use cases that open a plan and request
-  its solve, which its one controller serves
+  for Audit's audit log and its refusal helper, and Planning's use cases that open a plan, request its
+  solve and read the planning screen, which its three controllers serve
   ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md); the conventions are in
   [ADR-120](docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)), and its built adapters store each module's aggregates in its own PostgreSQL schema
   ([data model](docs/architecture/data-model.md)), and the kernel's give the clock, new IDs,
@@ -410,7 +410,7 @@ comments. The rules apply to people and to coding assistants alike.
 
 | Layer | Covers | Command |
 |---|---|---|
-| Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and Planning's `OpenPlan` and `RequestSolve`; every other use case is declared and not built, so none has a behaviour test yet | `just core-check` |
+| Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and each use case that is built, against in-memory fakes of its ports; the others are declared, not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, Planning's read side gives each plan, route and solve job as it is stored, and each client API operation answers through its generated interface | `just core-check` |
 | Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the `Solve` use case and solver registry on fake solvers, the stopwatch, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
 | Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |

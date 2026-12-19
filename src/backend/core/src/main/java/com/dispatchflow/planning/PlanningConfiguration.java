@@ -31,7 +31,8 @@ import org.springframework.context.annotation.Import;
  * built and their re-optimization's and evaluation's still throwing, since the daily lane's worker
  * needs them whole (ADR-187 decision 9). {@code PlanQueries}, {@code RouteQueries} and {@code
  * RouteQueriesChange} are wired the same way: the planning screen's reads are built, and no handler
- * calls the ones that still throw.
+ * calls the ones that still throw. A route's line also needs Fleet's and Customers &amp; Orders' facts,
+ * whose services throw until #210 and #211: no plan holds a route before then.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({

@@ -1,5 +1,7 @@
 package com.dispatchflow.planning.adapter.out.persistence;
 
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.D1;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.D2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O3;
@@ -8,7 +10,9 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.evaluationOf;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
@@ -24,13 +28,20 @@ import com.dispatchflow.planning.application.port.out.RouteView;
 import com.dispatchflow.planning.application.port.out.SolveProgressView;
 import com.dispatchflow.planning.application.port.out.plan.PlanRepository;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
+import com.dispatchflow.planning.domain.PinTarget;
 import com.dispatchflow.planning.domain.drop.DropReason;
 import com.dispatchflow.planning.domain.drop.DroppedOrder;
 import com.dispatchflow.planning.domain.plan.Plan;
 import com.dispatchflow.planning.domain.plan.PlanDescription;
 import com.dispatchflow.planning.domain.plan.PlanningFixtures.PlanBuilder;
 import com.dispatchflow.planning.domain.plan.PlansOnDate;
+import com.dispatchflow.planning.domain.plan.QueuedJobs;
 import com.dispatchflow.planning.domain.plan.SolveJob;
+import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.ValidatedSolution;
+import com.dispatchflow.planning.domain.solution.ValidationReport;
+import com.dispatchflow.planning.events.Lane;
+import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.PlanId;
@@ -38,6 +49,9 @@ import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.Clock;
+import com.dispatchflow.shared.application.FixedClock;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -45,6 +59,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -70,6 +86,7 @@ class PlanningViewsPersistenceIT {
     private static final LocalDate FIRST_DATE = LocalDate.of(9_600, 1, 1);
     private static final Instant REQUESTED = Instant.parse("2027-08-10T05:00:00Z");
     private static final Instant AS_OF = Instant.parse("2027-08-10T05:01:30.123456Z");
+    private static final Clock CLOCK = new FixedClock(AS_OF, LocalDate.of(2027, 8, 10));
 
     @Autowired
     private PlanningViews views;
@@ -82,6 +99,9 @@ class PlanningViewsPersistenceIT {
 
     @Autowired
     private Transactions transactions;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @Autowired
     @DatabaseOwner
@@ -209,6 +229,49 @@ class PlanningViewsPersistenceIT {
     }
 
     @Test
+    void GivenTwoPinsAndTwoViolations_WhenTheWorkspaceIsRead_ThenEachListComesInItsOrder() {
+        PlanBuilder builder = planKeyed(26);
+        StoredPlans stored = new StoredPlans(plans, transactions);
+        Plan ready = builder.ready();
+        RouteId first = routeId(ready, V1);
+        RouteId second = routeId(ready, V2);
+        Plan pinned = stored.changed(
+                ready,
+                plan -> plan.pin(
+                        O3, new PinTarget.ToDriver(D2), evaluationOf(plan).build(), builder.today()));
+        Plan pinnedTwice = stored.changed(
+                pinned,
+                plan -> plan.pin(
+                        O1,
+                        new PinTarget.ToVehicle(V1),
+                        evaluationOf(plan)
+                                .withViolation(violation("BR-05", second))
+                                .withViolation(violation("BR-03", first))
+                                .build(),
+                        builder.today()));
+
+        PlanWorkspaceView workspace = workspace(pinnedTwice.id());
+
+        PlanDescription loaded = PlanDescription.of(pinnedTwice);
+        assertThat(workspace.pins()).hasSize(2).isEqualTo(loaded.pins());
+        assertThat(workspace.violations()).hasSize(2).isEqualTo(loaded.violations());
+    }
+
+    /** One query per list across the whole plan, never one per route (ADR-178 decision 2). */
+    @Test
+    void GivenPlansOfOneAndThreeRoutes_WhenEachWorkspaceIsRead_ThenBothTakeTheSameStatements() {
+        ValidatedSolution oneRoute =
+                ValidatedSolution.of(ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), List.of()));
+        PlanId one = planKeyed(27).solvedAs(oneRoute).ready().id();
+        PlanId three = planKeyed(28)
+                .solvedAs(StoredSolutions.everyKindOfSolution())
+                .ready()
+                .id();
+
+        assertThat(statementsToRead(three)).isEqualTo(statementsToRead(one)).isPositive();
+    }
+
+    @Test
     void GivenNoPlanWithTheId_WhenItsWorkspaceIsRead_ThenThereIsNone() {
         assertThat(transactions.inTransaction(() -> views.workspace(planId(25))))
                 .isEmpty();
@@ -217,8 +280,11 @@ class PlanningViewsPersistenceIT {
     // --- one route
 
     @ParameterizedTest
-    @EnumSource(State.class)
-    void GivenAPlanInEachState_WhenEachRouteIsRead_ThenItIsTheWorkspacesRoute(State state) {
+    @EnumSource(
+            value = State.class,
+            names = {"DRAFT", "SOLVING"},
+            mode = EnumSource.Mode.EXCLUDE)
+    void GivenAPlanInEachStateWithRoutes_WhenEachRouteIsRead_ThenItIsTheWorkspacesRoute(State state) {
         Plan plan = state.build.apply(planKeyed(30 + state.ordinal()));
 
         for (RouteView expected : routesOf(plan)) {
@@ -291,15 +357,46 @@ class PlanningViewsPersistenceIT {
             SolveJob.Phase phase = job.phase();
             jobs.add(job);
 
-            assertThat(views.progress(id, AS_OF))
+            assertThat(views.progress(id, CLOCK))
                     .contains(new SolveProgressView(
                             id, plan, job.lane(), job.solver(), job.limit(), REQUESTED, phase, AS_OF));
         });
     }
 
+    /** A screen measures from the answer's time, so a phase that began after it would show a negative wait. */
+    @Test
+    void GivenAJobThatEndsJustAfterTheClockIsRead_WhenItsProgressIsRead_ThenThePhaseIsTheOneBeforeIt() {
+        JobId id = JobId.of(key(81, 1));
+        PlanId plan = planTheListenerLeavesAlone(81);
+        transactions.inTransaction(() -> jobs.add(QueuedJobs.queue(id, plan, Lane.REOPTIMIZATION, REQUESTED)));
+        Clock jobEndsAsItIsRead = new Clock() {
+            @Override
+            public Instant now() {
+                transactions.inANewTransaction(() -> {
+                    SolveJob job = jobs.get(id).orElseThrow();
+                    job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), AS_OF.plusMillis(1));
+                    jobs.save(job);
+                });
+                return AS_OF;
+            }
+
+            @Override
+            public LocalDate today() {
+                return CLOCK.today();
+            }
+        };
+
+        SolveProgressView progress = transactions
+                .inTransaction(() -> views.progress(id, jobEndsAsItIsRead))
+                .orElseThrow();
+
+        assertThat(progress.asOf()).isEqualTo(AS_OF);
+        assertThat(progress.phase()).isEqualTo(new SolveJob.Phase.Queued());
+    }
+
     @Test
     void GivenNoJobWithTheId_WhenItsProgressIsRead_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> views.progress(JobId.of(key(80, 1)), AS_OF)))
+        assertThat(transactions.inTransaction(() -> views.progress(JobId.of(key(80, 1)), CLOCK)))
                 .isEmpty();
     }
 
@@ -346,6 +443,21 @@ class PlanningViewsPersistenceIT {
         assertThat(storedStateInvalidIn(thrown).subject()).isEqualTo(subject);
     }
 
+    @Test
+    void GivenADamagedRevision_WhenTheDatesPlansOrARouteAreRead_ThenStoredStateInvalid() {
+        Plan plan = planKeyed(95).published();
+        RouteId route = routeId(plan, V1);
+        owner.sql("UPDATE planning.plan SET revision = 0 WHERE id = ?")
+                .param(plan.id().value())
+                .update();
+
+        Throwable byDate = catchThrowable(() -> plansOn(plan.date()));
+        Throwable byRoute = catchThrowable(() -> transactions.inTransaction(() -> views.route(route)));
+
+        assertThat(storedStateInvalidIn(byDate).subject()).isEqualTo("RevisionNo");
+        assertThat(storedStateInvalidIn(byRoute).subject()).isEqualTo("RevisionNo");
+    }
+
     static Stream<Arguments> damagedJobs() {
         return Stream.of(
                 Arguments.of(
@@ -383,10 +495,11 @@ class PlanningViewsPersistenceIT {
     void GivenADamagedJob_WhenItsProgressIsRead_ThenStoredStateInvalid(
             String damage, int n, Scenario ended, String damaging, String subject, String detail) {
         JobId id = JobId.of(key(n, 1));
-        transactions.inTransaction(() -> jobs.add(ended.build(id, planId(n))));
+        PlanId plan = planTheListenerLeavesAlone(n);
+        transactions.inTransaction(() -> jobs.add(ended.build(id, plan)));
         owner.sql(damaging).param(id.value()).update();
 
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> views.progress(id, AS_OF)));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> views.progress(id, CLOCK)));
 
         StoredStateInvalid invalid = storedStateInvalidIn(thrown);
         assertThat(invalid.subject()).isEqualTo(subject);
@@ -394,6 +507,27 @@ class PlanningViewsPersistenceIT {
     }
 
     // --- reading
+
+    /**
+     * A stored draft for a job that ends in a committed transaction. The listener of that end looks for
+     * the job's plan, and fails on one that isn't there; a draft waits for no job, so it is left alone.
+     */
+    private PlanId planTheListenerLeavesAlone(int n) {
+        return planKeyed(n).draft().id();
+    }
+
+    private long statementsToRead(PlanId plan) {
+        Statistics statistics =
+                entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            workspace(plan);
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
 
     private PlanWorkspaceView workspace(PlanId plan) {
         return transactions.inTransaction(() -> views.workspace(plan)).orElseThrow();

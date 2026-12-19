@@ -24,14 +24,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The {@code kind} each sealed value is written with (ADR-155 decision 2). The mappers name each one
- * themselves, so a renamed record changes no answer; this holds every name to its record's {@code
- * codeOf}, the name a problem's {@code params} give the same variant.
+ * The {@code kind} each sealed value is written with (ADR-155 decision 2), read from the JSON: Jackson
+ * writes it from the contract's discriminator mapping and ignores the model's own, so only the JSON
+ * shows what a client gets. Each is its record's {@code codeOf}, the name a problem's {@code params}
+ * give the same variant.
  */
 class ContractKindsTest {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant WHEN = Instant.parse("2027-06-14T12:00:00Z");
     private static final PinTarget TO_VEHICLE = new PinTarget.ToVehicle(PlanningFixtures.V1);
     private static final PinTarget TO_DRIVER = new PinTarget.ToDriver(PlanningFixtures.D1);
@@ -66,25 +69,19 @@ class ContractKindsTest {
 
     static Stream<Arguments> writtenKinds() {
         return Stream.of(
-                        STATUSES.stream()
-                                .map(status -> Arguments.of(
-                                        status, PlanMapper.toDto(status).getKind())),
-                        PHASES.stream()
-                                .map(phase -> Arguments.of(
-                                        phase, SolveProgressMapper.toDto(phase).getKind())),
-                        DROP_REASONS.stream()
-                                .map(reason -> Arguments.of(
-                                        reason, PlanMapper.toDto(reason).getKind())),
-                        PIN_TARGETS.stream()
-                                .map(target -> Arguments.of(
-                                        target, PlanMapper.toDto(target).getKind())))
+                        STATUSES.stream().map(status -> Arguments.of(status, PlanMapper.toDto(status))),
+                        PHASES.stream().map(phase -> Arguments.of(phase, SolveProgressMapper.toDto(phase))),
+                        DROP_REASONS.stream().map(reason -> Arguments.of(reason, PlanMapper.toDto(reason))),
+                        PIN_TARGETS.stream().map(target -> Arguments.of(target, PlanMapper.toDto(target))))
                 .flatMap(kinds -> kinds);
     }
 
-    @ParameterizedTest(name = "{1}")
+    @ParameterizedTest
     @MethodSource("writtenKinds")
-    void GivenEachSealedVariant_WhenItsKindIsWritten_ThenItIsItsRecordsCodeOf(Object variant, Enum<?> kind) {
-        assertThat(kind).hasToString(DomainError.codeOf(variant.getClass()));
+    void GivenEachSealedVariant_WhenItsKindIsWritten_ThenItIsItsRecordsCodeOf(Object variant, Object dto) {
+        String written = JSON.writeValueAsString(dto);
+
+        assertThat(JSON.readTree(written).path("kind").asString()).isEqualTo(DomainError.codeOf(variant.getClass()));
     }
 
     @Test

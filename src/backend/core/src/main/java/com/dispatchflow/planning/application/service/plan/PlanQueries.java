@@ -22,11 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
  * the table, the pre-flight check before a solve, and a plan's history (FR-18, FR-24, FR-25, FR-104,
  * FR-141, FR-143, FR-144, FR-148 to FR-151, FR-223, FR-230 to FR-232, FR-240, FR-241, FR-385).
  *
- * <p>These are an Admin's and a Dispatcher's screens. The handler's role check from the operation's
- * {@code x-capability} keeps drivers out (ADR-068), and this class checks it again, whatever that
- * check let through: an account that only drives finds no plan here, not even a published one, whose
- * other routes are not theirs (BR-02, BR-41). It gets the answer a plan that doesn't exist gets, so
- * the refusal says nothing about the plan.
+ * <p>These are an Admin's and a Dispatcher's screens, and this class is what keeps anyone else out
+ * until the handler's role check from the operation's {@code x-capability} is built (#171, ADR-068),
+ * and the second check after it: an account that only drives finds no plan here, not even a published
+ * one, whose other routes are not theirs (BR-02, BR-41). It gets the answer a plan that doesn't exist
+ * gets, so the refusal says nothing about the plan.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class PlanQueries {

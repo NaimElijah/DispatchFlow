@@ -17,8 +17,10 @@ import com.dispatchflow.planning.application.port.out.InMemoryPlanningViews;
 import com.dispatchflow.planning.application.port.out.PlanWorkspaceView;
 import com.dispatchflow.planning.application.service.DayToSolve;
 import com.dispatchflow.planning.domain.RevisionNo;
+import com.dispatchflow.planning.domain.basis.SolveBasis;
 import com.dispatchflow.planning.domain.plan.Plan;
 import com.dispatchflow.shared.DomainAssertions;
+import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.SharedKernelError.DateOutOfRange;
 import com.dispatchflow.shared.application.NotFound;
@@ -120,7 +122,12 @@ class PlanQueriesTest {
 
     /** Every status a driver never sees (BR-41), and published, whose other routes aren't theirs (BR-02). */
     static Stream<Plan.Status> statuses() {
-        return Stream.of(READY, new Plan.Status.Draft(), new Plan.Status.Abandoned(), PUBLISHED);
+        return Stream.of(
+                new Plan.Status.Draft(),
+                new Plan.Status.Solving(new SolveBasis(JobId.of(new UUID(1, 2)), OPENED)),
+                READY,
+                new Plan.Status.Abandoned(),
+                PUBLISHED);
     }
 
     @ParameterizedTest

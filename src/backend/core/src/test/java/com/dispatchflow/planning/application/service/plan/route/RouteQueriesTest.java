@@ -32,17 +32,20 @@ import com.dispatchflow.planning.application.port.out.plan.RouteShapeView;
 import com.dispatchflow.planning.application.port.out.plan.RouteShapes;
 import com.dispatchflow.planning.application.service.DayToSolve;
 import com.dispatchflow.planning.domain.RevisionNo;
+import com.dispatchflow.planning.domain.basis.SolveBasis;
 import com.dispatchflow.planning.domain.plan.Plan;
 import com.dispatchflow.planning.domain.plan.PlanningFixtures;
 import com.dispatchflow.planning.domain.plan.RouteIndex;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.application.NotFound;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -145,6 +148,7 @@ class RouteQueriesTest {
     static Stream<Plan.Status> notInForce() {
         return Stream.of(
                 new Plan.Status.Draft(),
+                new Plan.Status.Solving(new SolveBasis(JobId.of(PlanningFixtures.uuid(1_003)), WHEN)),
                 new Plan.Status.Abandoned(),
                 new Plan.Status.Cancelled(RevisionNo.FIRST, WHEN));
     }
@@ -167,6 +171,14 @@ class RouteQueriesTest {
         store(status, O1);
 
         assertThat(queries().shape(driver, ROUTE).shape().line()).isEqualTo(ROAD);
+    }
+
+    /** A published route keeps its driver after they lose the role (ADR-062), but they no longer see it. */
+    @Test
+    void GivenAnAccountWithNoRoleAndItsOwnPublishedRoute_WhenShape_ThenNotFound() {
+        store(PUBLISHED, O1);
+
+        assertNotFound(new Actor(driver.account(), Set.of(), driver.call()));
     }
 
     @Test

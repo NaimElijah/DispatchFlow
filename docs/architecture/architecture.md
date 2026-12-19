@@ -196,7 +196,8 @@ Each core module also has an `application` package, and the kernel has `shared/a
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
 and every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`. They are
 not built, but for Audit's `AuditLogService`, the `AuditLog` every changing use case will write
-through, and its `Refusals` helper, Planning's `OpenPlan` and `RequestSolve` with their
+through, and its `Refusals` helper, the planning screen's reads in `PlanQueries`, `SolveQueries` and
+`RouteQueries`, Planning's `OpenPlan` and `RequestSolve` with their
 `Change`s, the first use cases a controller serves, `RunSolveJob` and `RunSolveJobChange`, the
 daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`,
 `ApplySolveResult` and `RecordSolveFailure` with their `Change`s, the first a listener calls, and
@@ -228,14 +229,16 @@ Each module's root package holds only its `package-info` and a package-private
 `PlaceCustomerLocationChange`, `ServiceAreaCheckService` and `PreviewOrderImport`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
-`FleetFactsService`, `OrdersConfiguration` `OrdersForDateService`, and `LiveOpsConfiguration`
-`ExecutionFactsService`, whose bodies still throw, and Planning's
-assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
+`FleetFactsService`, `OrdersConfiguration` `OrdersForDateService` and `StopOrdersService`, and
+`LiveOpsConfiguration` `ExecutionFactsService`, whose bodies still throw, Planning's
+assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt, and
+`PlanQueries` and `RouteQueries` the reads outside the planning screen, such as `preflight` and `printable`
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
 repository, `PlaceCustomerLocationChange` the customer repository, and `PreviewOrderImport` the
-import-batch, customer and order repositories: no other use case calls a persistence adapter. A success's record joins its
+import-batch, customer and order repositories, and `PlanQueries`, `SolveQueries` and
+`RouteQueriesChange` read through `PlanningViews`: no other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
 whose transaction can refuse is two classes, and each one-class skeleton that can refuse splits as
 its body is built ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)). Who writes it:
@@ -281,10 +284,11 @@ Which modules are split, and into what, is in [bounded-contexts.md](bounded-cont
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
 declared the application layer: 45 still empty (44 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
-carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
+carries `@NullMarked`, and no class; Planning's `in/web` now holds its controllers, their mappers and its error handler, and its
+`out/random` and `out/sse` one class each,
 Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
 with their `ListenerRetry`, and `out/config` the configured solve values,
-Planning's `out/osrm` holds a stand-in and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
+Planning's `out/osrm` holds two stand-ins and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
 `CustomerController` and its `out/roaddata` the service area's boundary reader, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
@@ -323,7 +327,8 @@ The application-wide `web` package, `com.dispatchflow.web`, is no module. It hol
   ([ADR-160](../ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md),
   [ADR-157](../ADRs/ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md));
 - `ServedJson`, which makes the served JSON converter refuse unknown properties and duplicate keys
-  and leave an absent value out of what it writes, and `BodySizeLimit`, which caps at 1 MiB a request body that a converter reads. No handler takes
+  leave an absent value out of what it writes, and write each instant in UTC with no fraction of a second
+  or three digits of one (ADR-155), and `BodySizeLimit`, which caps at 1 MiB a request body that a converter reads. No handler takes
   a streaming parameter (`ApplicationRules` rule 16), and Spring's form-content filter is off; a
   form POST's parameters, which Spring reads before any converter, and a multipart body have caps
   of their own (see below);

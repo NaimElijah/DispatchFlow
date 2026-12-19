@@ -848,8 +848,15 @@ public class SolveJob extends AggregateRoot {
      * refusal, and the error rolls its transaction back.
      */
     private void requireInvariants() {
-        brokenRule().ifPresent(broken -> {
-            throw new AssertionError("a solve job command left a state that breaks: " + broken);
+        Optional<String> broken;
+        try {
+            broken = brokenRule();
+        } catch (StoredStateInvalid refused) {
+            // Rebuilding the phase or the result found it. Here no stored row is damaged: the command is.
+            throw new AssertionError("a solve job command left a state that breaks: " + refused.detail(), refused);
+        }
+        broken.ifPresent(rule -> {
+            throw new AssertionError("a solve job command left a state that breaks: " + rule);
         });
     }
 

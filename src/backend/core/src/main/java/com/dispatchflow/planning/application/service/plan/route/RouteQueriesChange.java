@@ -69,8 +69,9 @@ public class RouteQueriesChange {
     /**
      * The points the route's line runs through, from its start depot through its stops to its end
      * depot, for the road network before the line is drawn (FR-24). Planning keeps none of these
-     * places, so each is the one its module knows now. A place it no longer knows, such as a cancelled
-     * order's, is left out, and the line joins the others.
+     * places, so each is the one its module knows now. A place it no longer knows is left out, and the
+     * line joins the others: a cancelled order's, one put back to another date, or a customer's whose
+     * new address isn't placed yet.
      *
      * @param actor the dispatcher, or the route's driver for a plan in force (BR-02, BR-41)
      * @param route the route

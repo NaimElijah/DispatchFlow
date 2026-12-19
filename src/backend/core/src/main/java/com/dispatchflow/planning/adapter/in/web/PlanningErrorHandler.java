@@ -22,9 +22,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(HandlerOrder.MODULE)
 class PlanningErrorHandler {
 
-    /** 503, with {@code Retry-After}: the road network couldn't be asked. Its params are empty. */
-    static final String ROAD_NETWORK_UNAVAILABLE = "ROAD_NETWORK_UNAVAILABLE";
-
     /**
      * How long a client waits before it asks for a line again: about what a restarted road network
      * needs, and long enough that a map of 30 routes doesn't press on one that is down.
@@ -36,11 +33,11 @@ class PlanningErrorHandler {
     @ExceptionHandler(RoadNetworkUnavailable.class)
     ResponseEntity<ProblemDetail> roadNetworkUnavailable(RoadNetworkUnavailable unavailable) {
         log.atWarn()
-                .addKeyValue("code", ROAD_NETWORK_UNAVAILABLE)
+                .addKeyValue("code", unavailable.code())
                 .addKeyValue("reason", unavailable.getMessage())
                 .log("The road network couldn't be reached for a call");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(RETRY_AFTER_SECONDS))
-                .body(Problems.of(HttpStatus.SERVICE_UNAVAILABLE, ROAD_NETWORK_UNAVAILABLE));
+                .body(Problems.of(HttpStatus.SERVICE_UNAVAILABLE, unavailable.code()));
     }
 }

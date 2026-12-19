@@ -115,8 +115,8 @@ paths:
       summary: List a date's plans
       description: >-
         The plans of one delivery date, oldest first: at most one that isn't cancelled, after the
-        cancelled ones (FR-15, BR-34, FR-336). Empty when the date has none, so the dispatcher opens
-        one.
+        cancelled ones (FR-15, BR-34, FR-336). When it is empty, or every plan in it is cancelled,
+        `openPlan` opens one.
       tags:
         - planning-plans
       x-capability: PLAN_AND_RUN_THE_DAY
@@ -146,7 +146,8 @@ paths:
         '422':
           description: >-
             `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
-            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too.
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too
+            (sent as `%2B10000-01-01`, since a bare `+` in a query is a space).
             `params` has the `date`.
           headers:
             Cache-Control:
@@ -246,6 +247,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlanWorkspace'
+        '304':
+          description: >-
+            The plan is still at the version a call's `If-None-Match` names, so the answer has no
+            body. A client needs no conditional read: it may keep no answer (ADR-157).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
         '400':
           $ref: '#/components/responses/InvalidRequest'
         '401':
@@ -400,8 +410,9 @@ paths:
         '503':
           description: >-
             `ROAD_NETWORK_UNAVAILABLE`: the road-routing service could not draw the line. `params`
-            is empty. The map draws the route without its line, and asks again after
-            `Retry-After`.
+            is empty. The map draws the route without its line, and offers to ask again, no sooner
+            than `Retry-After`. It doesn't keep asking by itself: a stop no road reaches answers this
+            every time.
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -529,8 +540,8 @@ components:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: >-
-        `NOT_FOUND`: no record has the ID in the path. `params` has its `kind`, the record's type
-        as the operation names it, such as `Plan`, and its `id`.
+        `NOT_FOUND`: no record has the ID in the path. `params` has its `kind`, the record's type,
+        `Customer`, `Plan`, `Route` or `SolveJob`, and its `id`.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -864,7 +875,9 @@ components:
           const: DRAFT
     PlanSolving:
       type: object
-      description: A solve is queued or running, and only its job may end it (BR-59).
+      description: >-
+        A solve is queued, running, or has just ended and is being taken into the plan, and only its
+        job may end it (BR-59).
       required:
         - kind
         - jobId
@@ -1321,7 +1334,9 @@ components:
           $ref: '#/components/schemas/SolvePhase'
         asOf:
           $ref: '#/components/schemas/Instant'
-          description: The server's time when it read the job, which a client measures from.
+          description: >-
+            The server's time, taken once it has read the job, which a client measures from. No time
+            of the phase is after it.
     SolvePhase:
       description: >-
         Where a solve job is (FR-16, FR-142). `kind` names it; the list is closed for v1 (ADR-155).
@@ -1379,7 +1394,9 @@ components:
           $ref: '#/components/schemas/Instant'
     SolveSucceeded:
       type: object
-      description: Done; the plan holds its result.
+      description: >-
+        Ended with a valid result, which the plan takes a moment later. So read the plan until it is
+        no longer `SOLVING` with this job: the first read after this may come too soon.
       required:
         - kind
         - claimedAt
@@ -1397,7 +1414,9 @@ components:
           $ref: '#/components/schemas/Instant'
     SolveFailed:
       type: object
-      description: Failed, with its reason, which the dispatcher is told (FR-65).
+      description: >-
+        Failed, with its reason, which the dispatcher is told (FR-65). The plan goes back to ready, or
+        to draft if it was never solved, a moment later, as after a success.
       required:
         - kind
         - failureReason
@@ -1421,7 +1440,7 @@ components:
             | `OVERRAN` | Its search ran past its limit and grace (BR-32, BR-84). |
             | `OPTIMIZER_UNAVAILABLE` | The optimization service could not be reached. |
             | `ROAD_NETWORK_UNAVAILABLE` | The road-routing service could not build the matrix. |
-            | `INTERRUPTED` | A restart interrupted it (BR-74, BR-85). |
+            | `INTERRUPTED` | A restart, or an error inside the core, interrupted it (BR-74, BR-85, ADR-187). |
             | `DATE_PASSED` | Its date passed while it was queued or running (BR-128). |
             | `NO_ORDERS` | Its date had no uncancelled orders. |
             | `VALIDATOR_REJECTED` | The validator rejected the solution, or no plan could hold it (BR-57). |
@@ -1445,9 +1464,12 @@ components:
         line:
           type: array
           description: >-
-            The points of the road line, in driving order, from the start depot to the end depot.
-            Empty for a route with no stops, which isn't driven, and for one with fewer than two
-            places known now. It passes through customers' places, so it is personal data (NFR-19).
+            The points of the road line, in driving order, from the start depot through the stops to
+            the end depot. It joins the places known now: one no longer known, such as a stop
+            whose order was cancelled or moved to another date, or a depot with no place, is left out,
+            and a place corrected since changes the line while the plan's `ETag` stays the same. Empty for a route with no stops, which isn't driven, and for one with
+            fewer than two places known. It passes through customers' places, so it is personal data
+            (NFR-19).
           items:
             $ref: '#/components/schemas/GeoPoint'
     GeoPoint:

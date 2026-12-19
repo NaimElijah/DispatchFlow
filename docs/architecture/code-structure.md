@@ -169,7 +169,8 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, one of the core's two
+                                   PlanController, SolveJobController and
+                                   RouteController in in/web/, three of the core's four
                                    controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
@@ -215,7 +216,8 @@ src/backend/core/
       NoStoreFilter.java           Cache-Control: no-store, no-transform on every /api/ answer
                                    (ADR-157, ADR-160)
       ServedJson.java              the served JSON converter refuses unknown and duplicate keys,
-                                   and leaves absent values out
+                                   leaves absent values out, and writes each instant in UTC
+                                   to the millisecond (ADR-155)
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
@@ -307,8 +309,10 @@ src/backend/core/
                                    adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
                                    tests under adapter/out/
     planning/                      the same as access/; the Plan's is in
-                                   adapter/out/persistence/plan/; adapter/in/web/ holds
-                                   PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   adapter/out/persistence/plan/, and its read side's
+                                   PlanningViewsPersistenceIT in adapter/out/persistence/;
+                                   adapter/in/web/ holds PlanControllerIT, PlanReadsIT and
+                                   the mappers' tests, adapter/in/job/ the solve worker's tests,
                                    adapter/in/listen/ the tests of a solve job's end,
                                    application/port/out/ the in-memory fakes that the use cases'
                                    tests use and the tests' straight-line travel times, which

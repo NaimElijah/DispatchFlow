@@ -20,6 +20,7 @@ import com.dispatchflow.shared.ProposalId;
 import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.VehicleId;
+import com.dispatchflow.shared.application.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
     }
 
     @Override
-    public Optional<SolveProgressView> progress(JobId job, Instant asOf) {
+    public Optional<SolveProgressView> progress(JobId job, Clock clock) {
         return Optional.ofNullable(jobs.get(job))
                 .map(stored -> new SolveProgressView(
                         stored.job(),
@@ -91,7 +92,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
                         stored.limit(),
                         stored.requestedAt(),
                         stored.phase(),
-                        asOf));
+                        clock.now()));
     }
 
     /**

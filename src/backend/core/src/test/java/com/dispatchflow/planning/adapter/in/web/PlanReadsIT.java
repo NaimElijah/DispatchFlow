@@ -61,10 +61,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.web.method.ControllerAdviceBean;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -98,6 +100,9 @@ class PlanReadsIT {
 
     @Autowired
     private Transactions transactions;
+
+    @Autowired
+    private ApplicationContext context;
 
     // --- getPlan
 
@@ -169,13 +174,15 @@ class PlanReadsIT {
     void GivenAnOrderNoVehicleCanCarry_WhenGetPlan_ThenItsDropHasItsWeightAndTheLargestCapacity() {
         DroppedOrder tooHeavy = new DroppedOrder(
                 O2,
-                Attempt.FIRST,
+                Attempt.of(2),
                 new DropReason.Capacity(kilograms("450"), litres("900.5"), kilograms("400"), litres("2000")));
         Plan ready = planKeyed(3)
                 .solvedAs(solution(List.of(solved(V1, D1, O1)), List.of(tooHeavy)))
                 .ready();
 
-        assertThat(read(getPlan(ready.id()), "$.dropped[0].reason", Map.class))
+        MvcTestResult answer = getPlan(ready.id());
+        assertThat(read(answer, "$.dropped[0].attempt", Integer.class)).isEqualTo(2);
+        assertThat(read(answer, "$.dropped[0].reason", Map.class))
                 .isEqualTo(Map.of(
                         "kind", "CAPACITY",
                         "weight", 450,
@@ -206,16 +213,21 @@ class PlanReadsIT {
     void GivenAnArrivalOnAClockChangeDayOrPastMidnight_WhenGetPlan_ThenItIsTheExactInstantInUtc(
             int n, LocalDate date, long seconds, String instant) {
         SolveTime arrival = SolveTime.of(DeliveryDate.of(date), seconds);
+        // Later than the arrival, as at a window not open yet, so neither can pass for it.
+        SolveTime start = SolveTime.of(DeliveryDate.of(date), seconds + 1_200);
+        SolveTime departure = SolveTime.of(DeliveryDate.of(date), seconds + 1_500);
         TravelLeg leg = TravelLeg.of(Duration.ofSeconds(60), 100);
         SolvedRoute route = new SolvedRoute(
                 V1,
                 D1,
                 Optional.empty(),
-                List.of(new SolvedStop(O1, Attempt.FIRST, new StopPlan(StopTimes.of(arrival, arrival, arrival), leg))));
+                List.of(new SolvedStop(O1, Attempt.of(2), new StopPlan(StopTimes.of(arrival, start, departure), leg))));
         Plan ready = planKeyed(n).solvedAs(solution(List.of(route), List.of())).ready();
 
-        assertThat(read(getPlan(ready.id()), "$.routes[0].stops[0].plannedArrival", String.class))
+        MvcTestResult answer = getPlan(ready.id());
+        assertThat(read(answer, "$.routes[0].stops[0].plannedArrival", String.class))
                 .isEqualTo(instant);
+        assertThat(read(answer, "$.routes[0].stops[0].attempt", Integer.class)).isEqualTo(2);
     }
 
     @Test
@@ -339,7 +351,8 @@ class PlanReadsIT {
     @Test
     void GivenAFailedJob_WhenGetSolveProgress_ThenItsReasonIsShown() {
         JobId job = JobId.of(new UUID(KEY_PREFIX + 30, 1));
-        PlanId plan = PlanId.of(new UUID(KEY_PREFIX + 30, 2));
+        // The listener of a job's end looks for its plan: a draft waits for no job, so it stays as it is.
+        PlanId plan = planKeyed(30).draft().id();
         Instant requested = Instant.parse("2027-06-15T05:00:00Z");
         transactions.inTransaction(() -> {
             SolveJob failed = QueuedJobs.queue(job, plan, Lane.DAILY, requested);
@@ -413,6 +426,15 @@ class PlanReadsIT {
                         getRouteShape(NO_RECORD)))
                 .allSatisfy(answer ->
                         assertThat(answer).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM));
+    }
+
+    /** Asked after {@code web}'s, it would never be: the handler of the unexpected takes any exception. */
+    @Test
+    void GivenTheWholeApplication_WhenItsErrorHandlersAreOrdered_ThenPlanningsComesBeforeWebs() {
+        assertThat(ControllerAdviceBean.findAnnotatedBeans(context))
+                .extracting(advice -> advice.getBeanType().getSimpleName())
+                .containsSubsequence(
+                        "PlanningErrorHandler", "ContractErrorHandler", "KernelErrorHandler", "UnexpectedErrorHandler");
     }
 
     // --- calls and values
