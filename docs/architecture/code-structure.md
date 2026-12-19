@@ -561,10 +561,11 @@ src/backend/optimizer/
     adapters/outbound/clock/       stopwatch.py: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/         the probes, the solve, the lane's answers, the errors, the logs
-                                   and the trace, through the test client; clients.py gives one
-                                   with a loaded worker
-    adapters/inbound/worker/       test_target.py and test_lanes.py, on targets.py's fake workers
+    adapters/inbound/http/         the probes, the solve, the contract's examples, the lane's
+                                   answers, the errors, the logs and the trace, through the test
+                                   client; clients.py gives one with a loaded worker
+    adapters/inbound/worker/       test_target.py and test_lanes.py, on targets.py's fake workers;
+                                   targets.py also has OR-Tools with no time limit
     adapters/outbound/solvers/ortools/
                                    test_solver.py: capacity, rounding, arcs, routes, budgets
     adapters/outbound/clock/       test_stopwatch.py
@@ -737,9 +738,12 @@ Unit and integration tests stay inside their component, where each tool looks fo
 calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
 for load tests.
 
-The rule is that each side of a contract is tested against it ([NFR-162]). Only the core's side
-of the optimization API is so far: `OptimizationApiExamplesTest` reads and writes the contract's
-`POST /v1/solve` examples through the generated client.
+The rule is that each side of a contract is tested against it ([NFR-162]). Both sides of the
+optimization API are, through the examples the contract gives for `POST /v1/solve`: the core's
+`OptimizationApiExamplesTest` reads and writes them through the generated client, and the
+optimizer's `test_contract_examples.py` reads and writes them through its generated models, posts
+the request, and checks that the service sends the 400 and the 422 as they are shown. Neither side
+of the client API is yet.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.

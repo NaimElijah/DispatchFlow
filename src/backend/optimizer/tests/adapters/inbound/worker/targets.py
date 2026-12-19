@@ -11,7 +11,15 @@ from pathlib import Path
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bound_trace_id
 from dispatchflow_optimizer.adapters.inbound.worker.messages import Finished, Ready, WorkerPipe
 from dispatchflow_optimizer.adapters.inbound.worker.target import serve_jobs
-from dispatchflow_optimizer.application.ports import SearchFailedError, SearchFailure, Solver
+from dispatchflow_optimizer.application.ports import (
+    Budget,
+    SearchFailedError,
+    SearchFailure,
+    SearchResult,
+    SolutionLimit,
+    Solver,
+    TimeLimit,
+)
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
 from tests.application.fakes import FAKE, FakeSolver, raising, serving
@@ -94,6 +102,20 @@ def _every_solver() -> Sequence[Solver]:
     return [OrToolsSolver(), *_fakes()]
 
 
+def _product_solver_without_the_clock() -> Sequence[Solver]:
+    from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
+
+    class ClocklessOrTools(OrToolsSolver):
+        def solve(
+            self, problem: Problem, start: Solution | None, budget: Budget, seed: int
+        ) -> SearchResult:
+            # A time limit alone is replaced, so a budget the product refuses is refused here too.
+            clockless = SolutionLimit(10) if isinstance(budget, TimeLimit) else budget
+            return super().solve(problem, start, clockless, seed)
+
+    return [ClocklessOrTools()]
+
+
 def _unloadable() -> Sequence[Solver]:
     raise ImportError("a solver's library is missing")
 
@@ -131,6 +153,14 @@ def fake_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLev
 def every_solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     """The product's solver and every fake, so one worker serves a whole file of tests."""
     serve_jobs(connection, log_format, log_level, _every_solver)
+
+
+def clockless_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    """The product's solver, which searches for ten solutions where a request sets a time limit.
+
+    A test can then post such a request as it stands, and never wait on the clock.
+    """
+    serve_jobs(connection, log_format, log_level, _product_solver_without_the_clock)
 
 
 def unloadable_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:

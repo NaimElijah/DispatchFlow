@@ -91,10 +91,10 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
 
 ## Tests
 
-- HTTP tests go through `TestClient`, never by calling handlers directly. One that solves uses
-  `loaded_client()` (`tests/adapters/inbound/http/clients.py`), whose `with` block runs the lifespan
-  that starts the solver worker; a file shares one, since each takes over a second to load. A fake
-  solver is named in `tests/adapters/inbound/worker/targets.py`, which the spawned worker imports.
+- HTTP tests go through `TestClient`, never a handler directly. One that solves uses
+  `loaded_client()` (`tests/adapters/inbound/http/clients.py`), whose `with` block starts the solver
+  worker; a file shares one, since each takes over a second to load. The spawned worker imports
+  `tests/adapters/inbound/worker/targets.py`: the fakes, and OR-Tools without its time limit.
 - A log test calls `create_app()` and reads `capsys`; one on a request's line has its own client.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
   NFR-175), but for the two OR-Tools time-limit tests, which assert only what `reached` replays
