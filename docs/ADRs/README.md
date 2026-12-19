@@ -88,6 +88,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-105](ADR-105-a-re-optimizations-problem-carries-its-conventions-and-only-a-vehicle-that-is-out-has-no-driver.md) | A re-optimization's problem carries its conventions, and only a vehicle that is out has no driver | Accepted; amended by ADR-112 and ADR-113 |
 | [ADR-113](ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md) | Route stability is a cost of its own, the rules read a problem through a protocol, and untimed and past-the-day outputs are documented | Accepted |
 | [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187 |
+| [ADR-199](ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md) | A lane's backstop covers every budget, a lane that can't take a job answers 503, and readiness waits for the worker | Proposed; would amend ADR-051 and ADR-131 |
 | [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; amended by ADR-198 |
 | [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted |
 | [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 |
@@ -709,5 +710,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > upper bounds"; the optimizer's half stays with ADR-193 (#371). A search that returned nothing keeps
 > its stats without the count that replays it, while a succeeded or rejected solution keeps its
 > count, which amends ADR-187 decision 10's "each group is whole" for the stats (#198, V18).
+>
+> ADR-199, proposed on 2026-12-19, would amend ADR-051 (#189): readiness is `GET /health/readiness`,
+> not `/ready`; the worker's backstop covers a solution or iteration limit too, at 60 seconds plus
+> the grace; a lane that is busy, starting or replacing its worker answers 503; a worker that dies
+> in a solve is replaced, and one that can't load is not. It would also amend ADR-131 decision 3:
+> the worker fills the solver registry, not `create_app()`.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
