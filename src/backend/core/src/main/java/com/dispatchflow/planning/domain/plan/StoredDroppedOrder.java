@@ -12,11 +12,12 @@ import jakarta.persistence.Embedded;
  * The columns one {@link DroppedOrder} is stored in, a row of its owner's drop table (ADR-127
  * decision 3): its order and attempt, and its reason in {@link StoredDropReason}'s kind and fact
  * columns. {@link #droppedOrder()} builds the public record every caller sees. A plan, a solve job's
- * result and a proposal store their drops this way; it is package-private, not nested, so that every
- * aggregate of this package can.
+ * result and a proposal store their drops this way, so it is not nested in one of them. It is public
+ * only for the module's read side, which selects it and calls that getter; only Hibernate and this
+ * package's aggregates make one (ADR-178 decision 2).
  */
 @Embeddable
-class StoredDroppedOrder {
+public class StoredDroppedOrder {
 
     // PostgreSQL reserves "order".
     @Column(name = "order_id")
@@ -48,7 +49,7 @@ class StoredDroppedOrder {
      * @throws StoredStateInvalid when the earliest time of a time window, shift or depot-hours drop
      *     is before its day
      */
-    DroppedOrder droppedOrder() {
+    public DroppedOrder droppedOrder() {
         return new DroppedOrder(order, attempt, reason.dropReason());
     }
 }

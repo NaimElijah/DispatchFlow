@@ -16,12 +16,13 @@ import org.jspecify.annotations.Nullable;
 /**
  * The columns one {@link Violation} is stored in, a row of its owner's violation table (ADR-127
  * decision 3). Every part but the rule is optional, which an embeddable can't hold, so each is a
- * nullable column, and {@link #violation()} builds the public record every caller sees. A failed
- * {@link SolveJob} stores its violations this way; it is package-private, not nested, so that every
- * aggregate of this package can.
+ * nullable column, and {@link #violation()} builds the public record every caller sees. A {@link
+ * Plan} and a failed {@link SolveJob} store their violations this way, so it is not nested in one of
+ * them. It is public only for the module's read side, which selects it and calls that getter; only
+ * Hibernate and this package's aggregates make one (ADR-178 decision 2).
  */
 @Embeddable
-class StoredViolation {
+public class StoredViolation {
 
     private RuleCode rule;
 
@@ -69,7 +70,7 @@ class StoredViolation {
      *
      * @return the violation
      */
-    Violation violation() {
+    public Violation violation() {
         return new Violation(
                 rule,
                 Optional.ofNullable(route),

@@ -111,6 +111,7 @@ import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -226,7 +227,54 @@ public class Plan extends AggregateRoot {
 
         /** Never published by the midnight after its date; final and read-only (BR-127, ADR-053). */
         record Abandoned() implements Status {}
+
+        /**
+         * Rebuilds a status from the plan's stored columns. The plan's own getter calls it, and so does
+         * the module's read side, which loads no plan (ADR-178 decision 3). Nothing else may.
+         *
+         * @param kind the stored status's name
+         * @param solvingJob the job a solving plan waits for
+         * @param solvingRequestedAt when that job was requested
+         * @param revision a published, completed or cancelled plan's current revision
+         * @param cancelledAt when a cancelled plan was cancelled
+         * @return the status, with what it keeps
+         * @throws StoredStateInvalid when no status has the name, or the columns are not exactly the
+         *     ones that status keeps
+         */
+        static Status ofStored(
+                String kind,
+                @Nullable JobId solvingJob,
+                @Nullable Instant solvingRequestedAt,
+                @Nullable RevisionNo revision,
+                @Nullable Instant cancelledAt) {
+            StatusKind statusKind = Arrays.stream(StatusKind.values())
+                    .filter(known -> known.name().equals(kind))
+                    .findFirst()
+                    .orElseThrow(() -> new StoredStateInvalid(Plan.class, STATUS_IS_KNOWN));
+            boolean solving = statusKind == StatusKind.SOLVING;
+            boolean cancelled = statusKind == StatusKind.CANCELLED;
+            boolean revised = cancelled || statusKind == StatusKind.PUBLISHED || statusKind == StatusKind.COMPLETED;
+            if (solving != (solvingJob != null)
+                    || solving != (solvingRequestedAt != null)
+                    || revised != (revision != null)
+                    || cancelled != (cancelledAt != null)) {
+                throw new StoredStateInvalid(Plan.class, STATUS_KEEPS_ITS_OWN_PARTS);
+            }
+            return switch (statusKind) {
+                case DRAFT -> new Draft();
+                case SOLVING -> new Solving(new SolveBasis(stored(solvingJob), stored(solvingRequestedAt)));
+                case READY -> new Ready();
+                case PUBLISHED -> new Published(stored(revision));
+                case COMPLETED -> new Completed(stored(revision));
+                case CANCELLED -> new Cancelled(stored(revision), stored(cancelledAt));
+                case ABANDONED -> new Abandoned();
+            };
+        }
     }
+
+    private static final String STATUS_IS_KNOWN = "the stored status has no known name";
+    private static final String STATUS_KEEPS_ITS_OWN_PARTS =
+            "a status keeps exactly its own basis, revision and cancellation time";
 
     /** Which {@link Status} a plan is in. */
     private enum StatusKind {
@@ -1381,15 +1429,7 @@ public class Plan extends AggregateRoot {
      * @return the state, with the basis, revision and time it keeps
      */
     public Status status() {
-        return switch (status) {
-            case DRAFT -> new Status.Draft();
-            case SOLVING -> new Status.Solving(new SolveBasis(stored(solvingJob), stored(solvingRequestedAt)));
-            case READY -> new Status.Ready();
-            case PUBLISHED -> new Status.Published(stored(revision));
-            case COMPLETED -> new Status.Completed(stored(revision));
-            case CANCELLED -> new Status.Cancelled(stored(revision), stored(cancelledAt));
-            case ABANDONED -> new Status.Abandoned();
-        };
+        return Status.ofStored(status.name(), solvingJob, solvingRequestedAt, revision, cancelledAt);
     }
 
     /**
