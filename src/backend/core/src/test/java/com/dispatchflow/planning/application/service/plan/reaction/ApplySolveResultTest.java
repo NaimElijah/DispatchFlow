@@ -43,9 +43,11 @@ import com.dispatchflow.planning.domain.plan.PlanDescription.StopDescription;
 import com.dispatchflow.planning.domain.plan.RouteLock;
 import com.dispatchflow.planning.domain.plan.Seed;
 import com.dispatchflow.planning.domain.plan.SolverName;
+import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.planning.domain.solution.ValidationReport;
 import com.dispatchflow.planning.events.Lane;
+import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.planning.events.SolveSucceeded;
 import com.dispatchflow.shared.Attempt;
 import com.dispatchflow.shared.EventId;
@@ -76,6 +78,7 @@ class ApplySolveResultTest {
     private static final Instant JOB_ENDED = Instant.parse("2027-06-15T04:01:00Z");
     private static final Instant NOW = Instant.parse("2027-06-15T04:01:01.123456Z");
     private static final long ID_PREFIX = 0x0193a4b27c1d7e00L;
+    private static final long ANOTHER_PLANS_PREFIX = 0x0193a4b27c1d7f00L;
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final CallContext CALL = CallContext.serverStep("applySolveResult", TRACE_ID);
 
@@ -117,14 +120,15 @@ class ApplySolveResultTest {
     }
 
     @Test
-    void GivenASolvingPlanAndItsSucceededJob_WhenApplied_ThenOneRecordOfTheServerStepNamesThePlan() {
+    void GivenASolvingPlanAndItsSucceededJob_WhenApplied_ThenOneRecordOfTheServerStepNamesThePlanAndTheJob() {
         Plan plan = held(aPlan().solving());
+        JobId job = EndedJobs.jobOf(plan);
 
         applySolveResult.on(succeeded(plan, SOLUTION), CALL);
 
         AuditRecord record = appended.only();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(record.records()).containsExactly(NamedRecord.of(plan.id()));
+        assertThat(record.records()).containsExactly(NamedRecord.of(plan.id()), NamedRecord.of(job));
         assertThat(record.at()).isEqualTo(NOW);
         assertThat(record.operation().value()).isEqualTo("applySolveResult");
         assertThat(record.traceId().value()).isEqualTo(TRACE_ID);
@@ -226,11 +230,48 @@ class ApplySolveResultTest {
     @Test
     void GivenNoJobWithTheEventsId_WhenApplied_ThenNotFoundNamesTheJob() {
         Plan plan = held(aPlan().solving());
-        JobId job = EndedJobs.jobOf(plan);
-        SolveSucceeded event = new SolveSucceeded(
-                new EventId("SolveSucceeded", job.value(), Version.of(3), 0), JOB_ENDED, job, plan.id(), Lane.DAILY);
 
-        assertNotFound(event, "SolveJob", job.value());
+        assertNotFound(successOf(plan), "SolveJob", EndedJobs.jobOf(plan).value());
+    }
+
+    /** A broken store: the plan would ignore the job, so saving would record a change nobody made. */
+    @Test
+    void GivenAJobStoredForAnotherPlan_WhenApplied_ThenItFailsAndNothingIsRecorded() {
+        Plan plan = held(aPlan().solving());
+        Plan another = aPlan().keyed(ANOTHER_PLANS_PREFIX, plan.date()).solving();
+        assertThat(EndedJobs.jobOf(another))
+                .as("every fixture's plan waits for one job")
+                .isEqualTo(EndedJobs.jobOf(plan));
+        jobs.add(EndedJobs.succeededFor(another, SOLUTION, JOB_ENDED));
+
+        assertBrokenStore(plan, "isn't of the plan that waits for it");
+    }
+
+    @Test
+    void GivenASuccessWhoseJobKeepsNoResult_WhenApplied_ThenItFailsAndNothingIsRecorded() {
+        Plan plan = held(aPlan().solving());
+        jobs.add(EndedJobs.failedFor(plan, SolveFailure.of(SolveFailureReason.SOLVER_FAILED), JOB_ENDED));
+
+        assertBrokenStore(plan, "keeps no result");
+    }
+
+    private void assertBrokenStore(Plan plan, String broken) {
+        Version version = plan.version();
+
+        assertThatThrownBy(() -> applySolveResult.on(successOf(plan), CALL))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContainingAll(EndedJobs.jobOf(plan).value().toString(), broken);
+
+        assertThat(plan.version()).isEqualTo(version);
+        assertThat(appended.records()).isEmpty();
+        assertThat(liveUpdates.sent()).isEmpty();
+    }
+
+    /** The success of the job a plan waits for, whatever the store holds for that job. */
+    private static SolveSucceeded successOf(Plan solving) {
+        JobId job = EndedJobs.jobOf(solving);
+        return new SolveSucceeded(
+                new EventId("SolveSucceeded", job.value(), Version.of(3), 0), JOB_ENDED, job, solving.id(), Lane.DAILY);
     }
 
     private Plan held(Plan plan) {

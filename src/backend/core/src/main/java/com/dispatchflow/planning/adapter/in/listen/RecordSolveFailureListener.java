@@ -37,6 +37,6 @@ class RecordSolveFailureListener {
     @Async
     @TransactionalEventListener(id = ID)
     public void on(SolveFailed event) {
-        ListenerRetry.run(STEP, call -> recordSolveFailure.on(event, call));
+        ListenerRetry.run(STEP, event, call -> recordSolveFailure.on(event, call));
     }
 }

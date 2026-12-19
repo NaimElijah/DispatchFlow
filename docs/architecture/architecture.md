@@ -277,9 +277,10 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 46 still empty (45 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 45 still empty (44 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
-Planning's `in/job` holds the solve lanes' worker and `out/config` the configured solve values,
+Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
+with their `ListenerRetry`, and `out/config` the configured solve values,
 Planning's `out/osrm` holds a stand-in and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
 `CustomerController` and its `out/roaddata` the service area's boundary reader, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
@@ -477,14 +478,17 @@ are tested, each inside its own component:
   the job's routes, drops and excluded vehicles and makes it *ready*; `RecordSolveFailureListener`
   hears `SolveFailed` and calls `RecordSolveFailure`, which returns the plan to *draft*, or to *ready*
   if it was solved before. Each `Change` loads the plan, changes and saves it and writes its audit
-  record in one transaction, as the server step `applySolveResult` or `recordSolveFailure`, under the
-  trace ID of the step that ended the job, or a fresh one when the registry delivers the event again.
+  record, which names the plan and the job, in one transaction, as the server step `applySolveResult` or
+  `recordSolveFailure`, under the trace ID of the step that ended the job, or a fresh one when the
+  registry delivers the event again. Every line it logs carries the event's ID as `eventId`.
   `LiveUpdates` is told after the commit. A job the plan doesn't wait for, as in a repeated delivery
   or on an abandoned plan, saves, records and sends nothing, so the version a dispatcher holds stays
-  good; a re-optimization's end changes no plan. `ListenerRetry` runs a save that lost a race again at
-  once, in a fresh transaction, up to three more times; after that, or on any other failure, the
-  publication fails and `EventPublicationRetries` delivers it again
+  good; a re-optimization's end changes no plan. `ListenerRetry` runs a use case that lost a race, a
+  save's conflict or a lock it didn't get, again at once, in a fresh transaction, up to three more
+  times; after that, or on any other failure, the publication fails and `EventPublicationRetries`
+  delivers it again
   ([ADR-057](../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md),
+  [ADR-136](../ADRs/ADR-136-the-core-waits-two-seconds-for-a-lock-and-a-lock-it-cannot-get-is-retried.md),
   [ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)).
   `ApplySolveResultTest`, `RecordSolveFailureTest` and the listeners' tests run it against in-memory
   fakes, and `SolveEndedListenersIT` against PostgreSQL and the registry.

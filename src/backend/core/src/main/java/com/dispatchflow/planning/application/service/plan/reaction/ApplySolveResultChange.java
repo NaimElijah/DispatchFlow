@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link ApplySolveResult}: it loads the plan and the job, applies the job's result
  * with {@code Plan.applySolveResult}, saves the plan and writes the audit record (TS §6.2, ADR-063,
- * ADR-129).
+ * ADR-129). The record names the plan and the job its routes came from, as the solve's request does:
+ * a delivery from the event registry has a trace ID of its own, which ties it to no other record.
  *
  * <p>When the plan isn't waiting for the job, it stops before it loads the job and saves nothing. A
  * save moves the plan's version even when nothing changed, so saving for a repeated delivery would
@@ -64,6 +65,8 @@ public class ApplySolveResultChange {
      * @param call the listener's server step, which the audit record names (ADR-110)
      * @return whether the plan changed: {@code false} for a job it doesn't wait for
      * @throws NotFound when the event's plan, or the job the plan waits for, is gone, a broken store
+     * @throws IllegalStateException when that job is another plan's or keeps no result, a broken
+     *     store: the plan would ignore the job, and the record would claim a change
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code RouteLocked}, {@code
      *     OrderAlreadyInPlan} (BR-07), {@code VehicleAlreadyHasRoute} or {@code DriverAlreadyHasRoute}
      *     (BR-39); each means a check upstream was skipped
@@ -78,12 +81,16 @@ public class ApplySolveResultChange {
         }
         SolveJob job = jobs.get(event.job())
                 .orElseThrow(() -> new NotFound(JOB_KIND, event.job().value()));
-        SolveResult result =
-                job.result().orElseThrow(() -> new IllegalStateException("a succeeded daily job keeps its result"));
+        if (!job.plan().equals(plan.id())) {
+            throw new IllegalStateException("job " + job.id().value() + " isn't of the plan that waits for it");
+        }
+        SolveResult result = job.result()
+                .orElseThrow(
+                        () -> new IllegalStateException("job " + job.id().value() + " succeeded but keeps no result"));
         Instant now = clock.now();
         plan.applySolveResult(job, ids.fresh(routesAndStopsOf(result)), now);
         plans.save(plan);
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(plan.id())));
+        auditLog.succeeded(call, now, List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(job.id())));
         return true;
     }
 

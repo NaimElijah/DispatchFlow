@@ -435,15 +435,16 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 46 of them are still
-empty, 45 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 45 of them are still
+empty, 44 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
 `out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
-the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
+the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
+which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
 address and grace (#198), and the solve path's stand-ins, `out/osrm`'s `TravelTimesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,

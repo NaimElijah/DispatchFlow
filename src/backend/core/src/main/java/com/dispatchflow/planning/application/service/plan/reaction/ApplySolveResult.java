@@ -42,6 +42,7 @@ public final class ApplySolveResult {
      * @param call the listener's server step, which the audit record names (ADR-110)
      * @throws com.dispatchflow.shared.application.NotFound when the event's plan, or the job the plan
      *     waits for, is gone, a broken store
+     * @throws IllegalStateException when that job is another plan's or keeps no result, a broken store
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code RouteLocked}, {@code
      *     OrderAlreadyInPlan} (BR-07), {@code VehicleAlreadyHasRoute} or {@code DriverAlreadyHasRoute}
      *     (BR-39); each means a check upstream was skipped, so the event registry retries and then

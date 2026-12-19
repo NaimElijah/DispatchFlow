@@ -70,8 +70,9 @@ class ApplySolveResultListenerTest {
                     new AuditLogService(appended))));
 
     @AfterEach
-    void forgetTheTraceId() {
+    void forgetWhatTheListenerLeftInTheMdc() {
         MDC.remove(Problems.TRACE_ID);
+        MDC.remove(ListenerRetry.EVENT_ID_FIELD);
     }
 
     @Test
@@ -135,6 +136,9 @@ class ApplySolveResultListenerTest {
         assertThatThrownBy(() -> listener.on(event)).isInstanceOf(NotFound.class);
 
         assertThat(logs.events()).isEmpty();
+        assertThat(MDC.get(ListenerRetry.EVENT_ID_FIELD))
+                .as("left for the line Spring logs for the failure, which names neither plan nor job")
+                .isEqualTo(event.eventId().toText());
     }
 
     @Test
@@ -188,10 +192,10 @@ class ApplySolveResultListenerTest {
 
     private void assertRetriedAs(Integer... tries) {
         assertThat(logs.events())
-                .extracting(line -> CapturedLogs.keyValues(line).get(ListenerRetry.NEXT_TRY))
+                .extracting(line -> CapturedLogs.keyValues(line).get(ListenerRetry.NEXT_TRY_FIELD))
                 .containsExactly((Object[]) tries);
         assertThat(logs.events())
-                .allSatisfy(line ->
-                        assertThat(CapturedLogs.keyValues(line)).containsEntry(ListenerRetry.STEP, "applySolveResult"));
+                .allSatisfy(line -> assertThat(CapturedLogs.keyValues(line))
+                        .containsEntry(ListenerRetry.STEP_FIELD, "applySolveResult"));
     }
 }

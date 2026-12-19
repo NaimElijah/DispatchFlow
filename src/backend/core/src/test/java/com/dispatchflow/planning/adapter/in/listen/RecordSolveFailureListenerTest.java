@@ -13,7 +13,9 @@ import com.dispatchflow.planning.application.service.plan.reaction.RecordSolveFa
 import com.dispatchflow.planning.application.service.plan.reaction.RecordSolveFailureChange;
 import com.dispatchflow.planning.domain.plan.EndedJobs;
 import com.dispatchflow.planning.domain.plan.Plan;
+import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.events.SolveFailed;
+import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.application.FixedClock;
 import java.time.Instant;
@@ -25,8 +27,8 @@ import org.slf4j.MDC;
 
 /**
  * {@link RecordSolveFailureListener} over the real use case on fakes: it runs as its own server
- * step, and tries a lost race again (DL §11, ADR-057). {@code ApplySolveResultListenerTest} holds
- * the rest of {@link ListenerRetry}'s cases, which both listeners share.
+ * step, and tries a lost race again (DL §11, ADR-057). {@code ApplySolveResultListenerTest} and {@link
+ * ListenerRetryTest} hold the rest of {@link ListenerRetry}'s cases, which both listeners share.
  */
 class RecordSolveFailureListenerTest {
 
@@ -43,15 +45,16 @@ class RecordSolveFailureListenerTest {
             new RecordSolveFailureChange(plans, new FixedClock(NOW, PLANS_DATE), new AuditLogService(appended))));
 
     @AfterEach
-    void forgetTheTraceId() {
+    void forgetWhatTheListenerLeftInTheMdc() {
         MDC.remove(Problems.TRACE_ID);
+        MDC.remove(ListenerRetry.EVENT_ID_FIELD);
     }
 
     @Test
     void GivenAStaleVersion_WhenTheListenerRuns_ThenTheSecondTryReturnsThePlanToDraft() {
         Plan plan = aPlan().solving();
         plans.holding(plan);
-        jobs.add(EndedJobs.failedFor(plan, NOW));
+        jobs.add(EndedJobs.failedFor(plan, SolveFailure.of(SolveFailureReason.SOLVER_FAILED), NOW));
         plans.loseTheNextSavesTo(List.of(asSaved(aPlan().solving())));
 
         listener.on((SolveFailed) jobs.published().getLast());

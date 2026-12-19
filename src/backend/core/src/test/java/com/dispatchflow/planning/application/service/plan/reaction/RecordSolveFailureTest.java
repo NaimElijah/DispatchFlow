@@ -1,5 +1,6 @@
 package com.dispatchflow.planning.application.service.plan.reaction;
 
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,12 +15,16 @@ import com.dispatchflow.planning.application.port.out.RecordedLiveUpdates;
 import com.dispatchflow.planning.application.port.out.RecordedLiveUpdates.PlanChanged;
 import com.dispatchflow.planning.application.port.out.plan.InMemoryPlanRepository;
 import com.dispatchflow.planning.application.port.out.solvejob.InMemorySolveJobRepository;
+import com.dispatchflow.planning.domain.RuleCode;
 import com.dispatchflow.planning.domain.plan.EndedJobs;
 import com.dispatchflow.planning.domain.plan.Plan;
 import com.dispatchflow.planning.domain.plan.PlanDescription;
 import com.dispatchflow.planning.domain.plan.PlanDescription.RouteDescription;
+import com.dispatchflow.planning.domain.solution.SolveFailure;
+import com.dispatchflow.planning.domain.solution.Violation;
 import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveFailed;
+import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.NotFound;
@@ -44,6 +49,10 @@ class RecordSolveFailureTest {
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final CallContext CALL = CallContext.serverStep("recordSolveFailure", TRACE_ID);
 
+    /** The validator rejected the solution (BR-57). What the plan does is the same for every reason. */
+    private static final SolveFailure REJECTED =
+            SolveFailure.rejected(List.of(Violation.onOrder(RuleCode.ORDER_ONCE, O1)));
+
     private final InMemoryPlanRepository plans = new InMemoryPlanRepository();
     private final InMemorySolveJobRepository jobs = new InMemorySolveJobRepository();
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
@@ -53,13 +62,14 @@ class RecordSolveFailureTest {
             new RecordSolveFailureChange(plans, new FixedClock(NOW, PLANS_DATE), new AuditLogService(appended)));
 
     @Test
-    void GivenANeverSolvedPlan_WhenItsSolveFails_ThenItIsDraft() {
+    void GivenANeverSolvedPlan_WhenItsSolveFails_ThenItIsDraftWithNoRoutes() {
         Plan plan = held(aPlan().solving());
         Version solving = plan.version();
 
         recordSolveFailure.on(failed(plan), CALL);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Draft());
+        assertThat(PlanDescription.of(plan).routes()).isEmpty();
         assertThat(plan.version()).isEqualTo(solving.next());
     }
 
@@ -75,14 +85,15 @@ class RecordSolveFailureTest {
     }
 
     @Test
-    void GivenASolvingPlan_WhenItsSolveFails_ThenOneRecordOfTheServerStepNamesThePlan() {
+    void GivenASolvingPlan_WhenItsSolveFails_ThenOneRecordOfTheServerStepNamesThePlanAndTheJob() {
         Plan plan = held(aPlan().solving());
+        JobId job = EndedJobs.jobOf(plan);
 
         recordSolveFailure.on(failed(plan), CALL);
 
         AuditRecord record = appended.only();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(record.records()).containsExactly(NamedRecord.of(plan.id()));
+        assertThat(record.records()).containsExactly(NamedRecord.of(plan.id()), NamedRecord.of(job));
         assertThat(record.at()).isEqualTo(NOW);
         assertThat(record.operation().value()).isEqualTo("recordSolveFailure");
         assertThat(record.traceId().value()).isEqualTo(TRACE_ID);
@@ -167,9 +178,9 @@ class RecordSolveFailureTest {
         return plan;
     }
 
-    /** Fails the job the plan waits for, and stores it, as the watchdog does. */
+    /** Fails the job the plan waits for as rejected, and stores it, as the worker does. */
     private SolveFailed failed(Plan solving) {
-        jobs.add(EndedJobs.failedFor(solving, JOB_ENDED));
+        jobs.add(EndedJobs.failedFor(solving, REJECTED, JOB_ENDED));
         return (SolveFailed) jobs.published().getLast();
     }
 

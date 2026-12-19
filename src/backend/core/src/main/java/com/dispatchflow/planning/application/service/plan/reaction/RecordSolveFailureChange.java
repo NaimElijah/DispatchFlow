@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link RecordSolveFailure}: it loads the plan, records the failure with {@code
- * Plan.solveFailed}, saves the plan and writes the audit record (TS §6.2, ADR-063, ADR-129).
+ * Plan.solveFailed}, saves the plan and writes the audit record (TS §6.2, ADR-063, ADR-129). The
+ * record names the plan and the job that failed, as the solve's request does.
  *
  * <p>When the plan isn't waiting for the job, it saves nothing. A save moves the plan's version even
  * when nothing changed, so saving for a repeated delivery would refuse a dispatcher's next change as
@@ -60,7 +61,7 @@ public class RecordSolveFailureChange {
         }
         plan.solveFailed(event.job());
         plans.save(plan);
-        auditLog.succeeded(call, clock.now(), List.of(AuditedRecord.of(plan.id())));
+        auditLog.succeeded(call, clock.now(), List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(event.job())));
         return true;
     }
 }

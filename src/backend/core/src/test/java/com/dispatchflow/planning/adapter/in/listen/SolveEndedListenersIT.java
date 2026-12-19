@@ -13,7 +13,6 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.IntegrationTest;
-import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
 import com.dispatchflow.TestPersistenceConfiguration.StoredPublications;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.planning.application.port.out.plan.PlanRepository;
@@ -35,10 +34,11 @@ import com.dispatchflow.planning.events.SolveFailed;
 import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.planning.events.SolveSucceeded;
 import com.dispatchflow.shared.DeliveryDate;
-import com.dispatchflow.shared.DomainEvent;
+import com.dispatchflow.shared.EventId;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.adapter.in.schedule.EventPublicationRetries;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,13 +48,17 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.modulith.events.core.EventSerializer;
 import org.springframework.modulith.test.Scenario;
 
 /**
  * The two listeners of a solve job's end as the context wires them, on PostgreSQL and the real event
- * registry: a job's end moves its plan in a transaction of its own, a second delivery changes
- * nothing, and a save that loses a race is tried again in a fresh transaction (BR-59, DL §11,
- * ADR-064, ADR-129, ADR-166).
+ * registry: a job's end moves its plan in a transaction of its own, a second delivery, rebuilt from
+ * the registry's stored row, changes nothing, and a save that loses a race is tried again in a fresh
+ * transaction (BR-59, DL §11, ADR-064, ADR-129, ADR-166).
+ *
+ * <p>It names the listeners' IDs as text, not by their constants: the registry finds a stored event's
+ * listener by that text, so changing one needs a migration of the incomplete rows, and fails here.
  *
  * <p>Each test keys a plan, a job and a date of its own, and reads only those, because the tests
  * share one database. It queues its job past the daily lane's count, which other tests may have
@@ -75,6 +79,9 @@ class SolveEndedListenersIT {
     private static final Instant ENDED = REQUESTED.plusSeconds(60);
     private static final Duration WAIT = Duration.ofSeconds(30);
 
+    private static final String APPLY_SOLVE_RESULT = "planning.apply-solve-result";
+    private static final String RECORD_SOLVE_FAILURE = "planning.record-solve-failure";
+
     private static final ValidatedSolution SOLUTION = ValidatedSolution.of(
             ValidationReport.of(List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), List.of(), List.of()));
 
@@ -88,10 +95,13 @@ class SolveEndedListenersIT {
     private Transactions transactions;
 
     @Autowired
-    private RecordedEvents events;
+    private StoredPublications publications;
 
     @Autowired
-    private StoredPublications publications;
+    private EventPublicationRetries retries;
+
+    @Autowired
+    private EventSerializer serializer;
 
     @Autowired
     private JdbcClient jdbc;
@@ -116,9 +126,11 @@ class SolveEndedListenersIT {
         Version versionOnce = versionOf(solving.plan());
         assertThat(versionOnce).isEqualTo(solving.version().next());
 
-        scenario.publish(endOf(solving.job(), SolveSucceeded.class))
+        scenario.stimulate((tx, publisher) -> {
+                    deliverAgain(APPLY_SOLVE_RESULT, solving.job());
+                })
                 .andWaitAtMost(WAIT)
-                .andWaitForStateChange(() -> successesHandled(solving), handled -> handled == 2);
+                .andWaitForStateChange(() -> successesHandled(solving), handled -> handled == 1);
 
         assertThat(stored(solving.plan())).isEqualTo(once);
         assertThat(versionOf(solving.plan())).isEqualTo(versionOnce);
@@ -138,9 +150,11 @@ class SolveEndedListenersIT {
         Version versionOnce = versionOf(solving.plan());
         assertThat(versionOnce).isEqualTo(solving.version().next());
 
-        scenario.publish(endOf(solving.job(), SolveFailed.class))
+        scenario.stimulate((tx, publisher) -> {
+                    deliverAgain(RECORD_SOLVE_FAILURE, solving.job());
+                })
                 .andWaitAtMost(WAIT)
-                .andWaitForStateChange(() -> failuresHandled(solving), handled -> handled == 2);
+                .andWaitForStateChange(() -> failuresHandled(solving), handled -> handled == 1);
 
         assertThat(stored(solving.plan()).status()).isEqualTo(new Plan.Status.Draft());
         assertThat(versionOf(solving.plan())).isEqualTo(versionOnce);
@@ -177,6 +191,27 @@ class SolveEndedListenersIT {
                 .as("one step for the other transaction's save, and one for the listener's")
                 .isEqualTo(solving.version().next().next());
         assertThat(auditRecords(ApplySolveResultListener.STEP, solving.plan())).isEqualTo(1);
+    }
+
+    /** A delivery after a failure or a restart is rebuilt from the stored text, never from the object. */
+    @Test
+    void GivenASolvesEnd_WhenTheRegistryStoresItAndReadsItBack_ThenItIsTheSameEvent() {
+        JobId job = JobId.of(new UUID(KEY_PREFIX, 200));
+        PlanId plan = PlanId.of(new UUID(KEY_PREFIX, 201));
+        SolveSucceeded succeeded = new SolveSucceeded(
+                new EventId("SolveSucceeded", job.value(), Version.of(3), 0), ENDED, job, plan, Lane.DAILY);
+        SolveFailed failed = new SolveFailed(
+                new EventId("SolveFailed", job.value(), Version.of(3), 0),
+                ENDED,
+                job,
+                plan,
+                Lane.DAILY,
+                SolveFailureReason.VALIDATOR_REJECTED);
+
+        assertThat(serializer.deserialize(serializer.serialize(succeeded), SolveSucceeded.class))
+                .isEqualTo(succeeded);
+        assertThat(serializer.deserialize(serializer.serialize(failed), SolveFailed.class))
+                .isEqualTo(failed);
     }
 
     /** A plan solving for a queued daily job, both stored. */
@@ -217,23 +252,26 @@ class SolveEndedListenersIT {
         job.succeed(SOLUTION, anObjective(), someStats(), ENDED);
     }
 
-    private <E extends DomainEvent> E endOf(JobId job, Class<E> type) {
-        return events.committed().stream()
-                .filter(type::isInstance)
-                .map(type::cast)
-                .filter(event -> event.eventId().aggregateId().equals(job.value()))
-                .findFirst()
-                .orElseThrow();
+    /**
+     * Has the registry deliver the job's event again, as after a delivery that failed once its change
+     * had committed: the stored row is marked failed, and the kernel's job, which is off here,
+     * resubmits it.
+     */
+    private void deliverAgain(String listenerId, JobId job) {
+        int failed = jdbc.sql("""
+                        UPDATE events.event_publication SET status = 'FAILED', completion_date = NULL
+                        WHERE listener_id = ? AND serialized_event LIKE ?
+                        """).params(listenerId, "%" + job.value() + "%").update();
+        assertThat(failed).as("the event's one publication for the listener").isEqualTo(1);
+        retries.resubmitFailed();
     }
 
     private int successesHandled(SolvingPlan solving) {
-        return publications.completedBy(
-                ApplySolveResultListener.ID, solving.job().value());
+        return publications.completedBy(APPLY_SOLVE_RESULT, solving.job().value());
     }
 
     private int failuresHandled(SolvingPlan solving) {
-        return publications.completedBy(
-                RecordSolveFailureListener.ID, solving.job().value());
+        return publications.completedBy(RECORD_SOLVE_FAILURE, solving.job().value());
     }
 
     private PlanDescription stored(PlanId plan) {

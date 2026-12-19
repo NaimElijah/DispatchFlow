@@ -4,7 +4,6 @@ import com.dispatchflow.planning.domain.plan.Plan.Status;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.planning.events.Lane;
-import com.dispatchflow.planning.events.SolveFailureReason;
 import com.dispatchflow.shared.JobId;
 import java.time.Instant;
 
@@ -43,15 +42,18 @@ public final class EndedJobs {
     }
 
     /**
-     * The job a solving plan waits for, ended while it waited in the queue.
+     * The job a solving plan waits for, ended once its search had started.
      *
      * @param solving the plan, which must be solving
-     * @param at when the job was requested and ended
+     * @param failure why it failed
+     * @param at when each of the job's phases began and it ended
      * @return the job
      */
-    public static SolveJob failedFor(Plan solving, Instant at) {
+    public static SolveJob failedFor(Plan solving, SolveFailure failure, Instant at) {
         SolveJob job = QueuedJobs.queue(jobOf(solving), solving.id(), Lane.DAILY, at);
-        job.fail(SolveFailure.of(SolveFailureReason.QUEUED_TOO_LONG), at);
+        job.claim(at);
+        job.searchStarted(at);
+        job.fail(failure, at);
         return job;
     }
 }

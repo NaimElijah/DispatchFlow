@@ -37,6 +37,6 @@ class ApplySolveResultListener {
     @Async
     @TransactionalEventListener(id = ID)
     public void on(SolveSucceeded event) {
-        ListenerRetry.run(STEP, call -> applySolveResult.on(event, call));
+        ListenerRetry.run(STEP, event, call -> applySolveResult.on(event, call));
     }
 }
