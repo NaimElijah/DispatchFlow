@@ -37,6 +37,9 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   from `just optimizer-gen`, which its setup, check and run and `just gen` run ([ADR-195]). A
   consumer gets its generator with the first operation it calls ([ADR-159]). The core generates its
   optimizer client at every build too (`just gen`).
+- Both sides' tests read the examples of `POST /v1/solve`. A new 200 example needs its name in the
+  core's `OptimizationApiExamplesTest`, and a new problem example the request that provokes it in
+  the optimizer's `test_contract_examples.py`; each fails until it has it.
 - Every `client-api` operation follows the conventions in `client-api/CLAUDE.md`.
 - The optimizer API is stateless: each call carries the whole problem. The travel-time matrix is
   base64 little-endian `int32` over distinct locations ([ADR-052](../docs/ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md)).

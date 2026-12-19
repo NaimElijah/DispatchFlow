@@ -1,13 +1,14 @@
 """`POST /v1/solve` against its contract, from the optimizer's side (NFR-162, ADR-006).
 
-Every example comes from the contract itself, so one added there is covered here as it is. The
+Every example comes from the contract itself, so a new one is covered with no change here. Only a
+new problem needs one: the request that makes the service send it, in `PROVOKING_CHANGES`. The
 core's side is `OptimizationApiExamplesTest`.
 """
 
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 import pytest
 import yaml
@@ -24,34 +25,50 @@ CONTRACT: Final[dict[str, Any]] = yaml.safe_load(
     (REPOSITORY / "contracts/optimization-api/v1/openapi.yaml").read_text(encoding="utf-8")
 )
 SOLVE: Final[dict[str, Any]] = CONTRACT["paths"]["/v1/solve"]["post"]
+PROBLEM_JSON: Final = "application/problem+json"
+
+PROVOKING_CHANGES: Final[dict[str, dict[str, Any]]] = {
+    "INVALID_REQUEST": {"budget": {"kind": "TIME_LIMIT", "seconds": 0}},
+    "UNKNOWN_SOLVER": {"solver": "gurobi"},
+}
+"""By a problem example's code, the change to the default day that makes the service send it."""
 
 
-def examples_of(media: dict[str, Any]) -> dict[str, Any]:
-    """A body's examples by name; OpenAPI gives it either named ones or a single unnamed one."""
-    named = {name: example["value"] for name, example in media.get("examples", {}).items()}
-    return named | ({"example": media["example"]} if "example" in media else {})
+class Example(NamedTuple):
+    id: str
+    status: str
+    media_type: str
+    model: type[BaseModel]
+    body: dict[str, Any]
 
 
 def component_name(reference: str) -> str:
     return reference.rpartition("/")[2]
 
 
-def request_examples() -> list[Any]:
-    body = SOLVE["requestBody"]["content"]["application/json"]
-    return [pytest.param(example, id=name) for name, example in examples_of(body).items()]
+def examples_in(message: dict[str, Any], status: str) -> Iterator[Example]:
+    """A request's or an answer's examples, each with the generated model of its schema."""
+    for media_type, media in message["content"].items():
+        model = getattr(api, component_name(media["schema"]["$ref"]))
+        # OpenAPI gives a body either `examples`, each under its name, or a single `example`.
+        bodies = {name: example["value"] for name, example in media.get("examples", {}).items()}
+        if "example" in media:
+            bodies["example"] = media["example"]
+        for name, body in bodies.items():
+            yield Example(f"{status}-{name}", status, media_type, model, body)
 
 
-def answer_examples() -> list[Any]:
-    """Each example of each status, with the generated model of the schema the contract names."""
-    cases = []
+def answer_examples() -> Iterator[Example]:
     for status, answer in SOLVE["responses"].items():
         if "$ref" in answer:
             answer = CONTRACT["components"]["responses"][component_name(answer["$ref"])]
-        for media in answer["content"].values():
-            model = getattr(api, component_name(media["schema"]["$ref"]))
-            for name, example in examples_of(media).items():
-                cases.append(pytest.param(model, example, id=f"{status}-{name}"))
-    return cases
+        yield from examples_in(answer, status)
+
+
+REQUESTS: Final = list(examples_in(SOLVE["requestBody"], "request"))
+ANSWERS: Final = list(answer_examples())
+OUTCOMES: Final = [answer for answer in ANSWERS if answer.status == "200"]
+PROBLEMS: Final = [answer for answer in ANSWERS if answer.media_type == PROBLEM_JSON]
 
 
 @pytest.fixture(scope="module")
@@ -60,47 +77,59 @@ def client() -> Iterator[TestClient]:
         yield loaded
 
 
-@pytest.mark.parametrize("example", request_examples())
-def test_given_the_contracts_request_example_when_posted_then_it_is_solved(
-    client: TestClient, example: dict[str, Any]
+def test_given_the_contracts_answer_examples_when_listed_then_each_outcome_kind_has_one() -> None:
+    kinds = CONTRACT["components"]["schemas"]["SolveOutcome"]["discriminator"]["mapping"]
+
+    assert {outcome.body["kind"] for outcome in OUTCOMES} == set(kinds)
+
+
+@pytest.mark.parametrize(
+    ("model", "body"),
+    [pytest.param(example.model, example.body, id=example.id) for example in REQUESTS + ANSWERS],
+)
+def test_given_each_example_of_the_contract_when_read_and_written_then_it_is_the_same(
+    model: type[BaseModel], body: dict[str, Any]
 ) -> None:
-    response = client.post("/v1/solve", json=example)
+    # Strict, because the models otherwise read "3" and true as numbers.
+    read = model.model_validate_json(json.dumps(body), strict=True)
+
+    # Under the contract's names and without what was not set, as the app writes an outcome.
+    assert json.loads(read.model_dump_json(by_alias=True, exclude_unset=True)) == body
+
+
+@pytest.mark.parametrize(
+    "body", [pytest.param(request.body, id=request.id) for request in REQUESTS]
+)
+def test_given_the_contracts_request_example_when_posted_then_it_is_solved(
+    client: TestClient, body: dict[str, Any]
+) -> None:
+    response = client.post("/v1/solve", json=body)
 
     assert response.status_code == 200, response.text
     answer = response.json()
     assert answer["kind"] == "SOLVED", answer
     ran_as = {key: answer["stats"][key] for key in ("solver", "seed", "budget")}
-    assert ran_as == {key: example[key] for key in ran_as}
+    assert ran_as == {key: body[key] for key in ran_as}
     served = [stop["orderIndex"] for route in answer["routes"] for stop in route["stops"]]
     dropped = [drop["orderIndex"] for drop in answer["drops"]]
-    assert sorted(served + dropped) == list(range(len(example["inputs"]["orders"])))
-
-
-@pytest.mark.parametrize(("model", "example"), answer_examples())
-def test_given_each_answer_example_of_the_contract_when_read_and_written_then_it_is_the_same(
-    model: type[BaseModel], example: dict[str, Any]
-) -> None:
-    read = model.model_validate_json(json.dumps(example))
-
-    # Written as the app writes an answer: under the contract's names, without what was not set.
-    assert json.loads(read.model_dump_json(by_alias=True, exclude_unset=True)) == example
+    assert sorted(served + dropped) == list(range(len(body["inputs"]["orders"])))
 
 
 @pytest.mark.parametrize(
-    ("status", "refused"),
+    ("change", "problem"),
     [
-        pytest.param("400", {"budget": {"kind": "TIME_LIMIT", "seconds": 0}}, id="400"),
-        pytest.param("422", {"solver": "gurobi"}, id="422"),
+        pytest.param(PROVOKING_CHANGES[problem.body["code"]], problem, id=problem.id)
+        for problem in PROBLEMS
     ],
 )
 def test_given_the_request_a_problem_example_answers_when_posted_then_the_answer_is_that_example(
-    client: TestClient, status: str, refused: dict[str, Any]
+    client: TestClient, change: dict[str, Any], problem: Example
 ) -> None:
-    # The service builds its problems without the generated model, so this reads what it sends.
-    example = SOLVE["responses"][status]["content"]["application/problem+json"]["example"]
-    headers = {"traceparent": f"00-{example['traceId']}-00f067aa0ba902b7-01"}
+    # The service builds its problems without the generated models, so this reads what it sends.
+    headers = {"traceparent": f"00-{problem.body['traceId']}-00f067aa0ba902b7-01"}
 
-    response = client.post("/v1/solve", json=daily_body() | refused, headers=headers)
+    response = client.post("/v1/solve", json=daily_body() | change, headers=headers)
 
-    assert response.status_code == int(status)
-    assert response.json() == example
+    assert str(response.status_code) == problem.status
+    assert response.headers["content-type"] == problem.media_type
+    assert response.json() == problem.body
