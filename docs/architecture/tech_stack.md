@@ -441,7 +441,8 @@ sets `create` or `update`. `just core-schema-draft` writes the DDL Hibernate wou
 ### 7.2 Process model
 
 One HTTP process, and one solver worker process per lane, started with `spawn`; a solve overrunning its
-limit by 30 seconds is killed as a backstop (BR-32, BR-84). Validation runs inside the limit (NFR-119).
+limit by 30 seconds is killed as a backstop (BR-32, BR-84), and a solution or iteration budget counts as a
+limit of 60 seconds ([ADR-199](../ADRs/ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md)). Validation runs inside the limit (NFR-119).
 Numba kernels compile when a worker starts, with `cache=True`. The matrix arrives in the request, so the
 solver stays a pure function (NFR-13). Recorded in [ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md).
 

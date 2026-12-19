@@ -536,6 +536,7 @@ src/backend/optimizer/
     adapters/inbound/http/         app.py, create_app(): the FastAPI app, with the two health
                                    probes and POST /v1/solve; mapping.py and responses.py, the contract's
                                    request and answer; problems.py, every error as a Problem;
+                                   body_limit.py, the cap on a body's size (ADR-199);
                                    settings.py, the service's settings; trace.py, each request's
                                    trace ID and its one line (ADR-164); generated/, whose
                                    models.py `just optimizer-gen` writes from the contract and git
@@ -580,15 +581,18 @@ declared, empty.
 ```mermaid
 flowchart TD
     http["adapters/inbound/http"] --> application["application"]
-    worker["adapters/inbound/worker"] --> application
+    http --> worker["adapters/inbound/worker"]
+    worker --> application
+    worker --> solvers
     solvers["adapters/outbound/solvers"] --> application
     application --> domain["domain"]
 ```
 
 Everything may use `domain`. `domain` uses nothing else in the package.
-The solver registry is a type in `application`; `create_app()` in `adapters/inbound/http`, the
-process's entry point, fills it with the solvers. `application` therefore never imports
-the solver adapters, and the two cannot form a cycle. The research harness builds its own registry.
+The solver registry is a type in `application`; the solver worker in `adapters/inbound/worker` fills
+it with the solvers as it loads
+([ADR-199](../ADRs/ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md)).
+`application` therefore never imports the solver adapters, and the two cannot form a cycle. The research harness builds its own registry.
 No outbound adapter imports an inbound one, and no solver imports another: two import-linter
 contracts check it ([ADR-131][ADR-131]). The workers sit apart from `http` because `spawn` mode
 re-imports the worker's module in each process, so FastAPI never loads in a solver process.
@@ -734,9 +738,9 @@ of the optimization API is so far: `OptimizationApiExamplesTest` reads and write
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
 `just gen` generates the code built from the contracts, which is never committed: the core's
-interfaces and models and its optimizer client, which every core build writes too, and the apps'
-client types, which
-`just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
+interfaces and models and its optimizer client, which every core build writes too, the optimizer's
+models, which `just optimizer-setup`, `just optimizer-check` and `just optimizer-run` write too, and
+the apps' client types, which `just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
 
 ## Dependency rules
 

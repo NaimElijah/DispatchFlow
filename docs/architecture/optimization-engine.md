@@ -61,13 +61,13 @@ Every other body that would do work raises `NotImplementedError("To Be Implement
   `InvalidProblemError`;
 - `responses.py` turns the outcome into a `SolveOutcome`: `SOLVED` with its routes, unserved orders
   and excluded vehicles, `REJECTED` with its violations, or `FAILED` with its reason. Every time it
-  sends is whole seconds, and a time that isn't raises `NotWholeError`;
+  sends is whole seconds, and a time that isn't raises `NotWholeError`, as a NaN or infinite number raises `NotFiniteError`;
 - `problems.py` answers every error as the contract's `Problem`, `application/problem+json` with a
   `code` and the request's trace ID:
 
   | Status | `code` | When |
   |---|---|---|
-  | 400 | `INVALID_REQUEST` | The body breaks the contract. `errors` names each failing item, at most 100, by the core's item codes and a JSON Pointer, with a bound as `params.value` and never the refused value |
+  | 400 | `INVALID_REQUEST` | The body breaks the contract. `errors` names each failing item, at most 100, by the core's item codes and a JSON Pointer, with a bound as `params.value`, or a list's as `params.min` and `params.max`, and never the refused value |
   | 422 | `UNKNOWN_SOLVER`, `UNSUPPORTED_BUDGET`, `INVALID_PROBLEM` | The registry holds no such solver, the solver can't honour the budget, or the problem is malformed |
   | 413 | `BODY_TOO_LARGE` | The body is over 2 MiB, which `body_limit.py` counts as it arrives |
   | 404, 405 | `NOT_FOUND`, `METHOD_NOT_ALLOWED` | No route serves the path or the method |

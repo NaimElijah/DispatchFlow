@@ -339,14 +339,18 @@ The optimizer's address has no default. `just dev` sets `http://optimizer:8000` 
 overrides it. While no optimizer answers there, a solve that reaches it ends as *optimizer
 unavailable*.
 
-The optimizer reads three optional variables, all about its logs; an empty one counts as unset,
-and `just optimizer-run` sets the first two:
+The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
+the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
+own, apart from the core's `DISPATCHFLOW_OPTIMIZER_GRACE`:
 
 | Variable | Purpose | Default | Required |
 |---|---|---|---|
 | `DISPATCHFLOW_LOG_FORMAT` | The console's format: `json`, or `console` for readable lines | `json` | No |
 | `DISPATCHFLOW_LOG_FILE` | A file that also receives every line as JSON | none | No |
 | `DISPATCHFLOW_LOG_LEVEL` | The lowest level written, uvicorn's lines included: `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` | No |
+| `DISPATCHFLOW_SOLVER_GRACE_SECONDS` | How long past its time limit a solve may run before it is stopped | `30` | No |
+| `DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS` | The time limit a solve under a solution or iteration budget counts as | `60` | No |
+| `DISPATCHFLOW_SOLVER_RESTART_PAUSE_SECONDS` | How long after a solver worker fails to load the next is started | `30` | No |
 
 `.env` files are ignored by git. Never commit real values.
 
@@ -379,7 +383,10 @@ and `just infra-format` cover the development stack in `infra/deploy`, which `ju
 regenerates the code built from the contracts, which is never committed: the core's interfaces and
 models, which every core build writes into `src/backend/core/target/generated-sources/openapi` too,
 its optimizer client, which every core build writes into
-`src/backend/core/target/generated-sources/optimization-api` too, and the apps' client types, which
+`src/backend/core/target/generated-sources/optimization-api` too, the optimizer's models, which
+`just optimizer-setup`, `just optimizer-check` and `just optimizer-run` write into
+`src/backend/optimizer/src/dispatchflow_optimizer/adapters/inbound/http/generated` too, and the
+apps' client types, which
 `just web-setup` and `just web-check` write into
 `src/frontend/packages/api-client/src/generated` too.
 

@@ -134,8 +134,8 @@ for the mapping rules, and no schema maps them; `MappedColumnsTest` builds a met
 `optimizer`'s `adapters/outbound/solvers/ortools` holds the OR-Tools solver, which routes within
 capacity and time. `adapters/outbound/clock` holds the
 `Stopwatch` that times a solve, and `application` the built `Solve` use case and solver registry.
-Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, and its
-`adapters/inbound/worker` are declared, empty packages; its `domain`
+Its other solvers, `adapters/outbound/solvers/{alns,nearest_neighbour}`, are declared, empty
+packages. Its `adapters/inbound/worker` holds the lane and the solver worker it runs; its `domain`
 holds the domain for daily solves and re-optimizations
 ([ADR-098](../ADRs/ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) fixes its
 numbers), and its `application` package declares the `Solver` port, the registry, the requests and
@@ -167,7 +167,7 @@ and never committed ([ADR-160](../ADRs/ADR-160-the-cores-generated-interfaces-ta
 Each of the two packages has a hand-written `package-info`, which marks it `@NullMarked` and names
 it a Spring Modulith interface of the kernel ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) decision 6).
 `just gen` runs that generation and the optimizer client's, with the apps' client's, which
-`just web-gen` runs on its own.
+`just web-gen` runs on its own, and the optimizer's models', which `just optimizer-gen` does.
 `@RequiresCapability` will join them.
 `shared/adapter/out/sse` is declared, empty: it will hold the registry of open event streams.
 `shared/adapter/in/schedule` holds `EventPublicationRetries`, which resubmits every minute each
@@ -529,9 +529,16 @@ are tested, each inside its own component:
   duration; a health probe's line is at DEBUG. `test_trace.py` drives it through
   `TestClient`.
 
+- A solve request inside `optimizer`: `BodyLimitMiddleware` refuses a body over 2 MiB, FastAPI
+  validates the rest against the generated models, and `mapping.py` turns it into the application's
+  request. The lane sends it over a pipe to its worker process, which runs `Solve`, and
+  `responses.py` turns the outcome into the answer. Any error, a busy lane or a passed deadline
+  answers as a `Problem`. `test_solve.py`, `test_problems.py` and `test_lanes.py` drive it through
+  `TestClient`; [optimization-engine.md](optimization-engine.md) holds the rest.
+
 A solve job's trace ID reaches the optimizer as a `traceparent`, so the lines both services log
-for one solve share it. A request traced from a frontend through `core` and `optimizer` and back can
-be written once the optimizer serves `solve`.
+for one solve share it. A request traced from a frontend through `core` and `optimizer` and back
+can't be written yet: in the development stack a solve stops earlier, at the road network (#178).
 
 ## External dependencies and integration points
 

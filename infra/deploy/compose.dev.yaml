@@ -9,9 +9,9 @@
 #
 # The watch is Compose Watch: an edit under the web app, the shared web packages or the optimizer's
 # src/ is copied into its container, where Vite and uvicorn reload it, and a changed lockfile or
-# manifest rebuilds that image. A change to the core, to a contract it generates from in
-# contracts/client-api/v1/ or contracts/optimization-api/v1/, or to any Dockerfile, needs Ctrl+C and
-# `just dev` again, which builds.
+# manifest rebuilds that image, as a change to contracts/optimization-api/v1/ rebuilds the
+# optimizer's. A change to the core, to a contract it generates from, that one or
+# contracts/client-api/v1/, or to any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
 # The web app is on http://localhost:5173, and proxies /api/ to the core on its own origin
 # (ADR-148), and /map/ to the tiles service, which serves what `just data` builds. No sync sets
 # initial_sync, which in this Compose can copy what its ignore rules leave out, such as the host's

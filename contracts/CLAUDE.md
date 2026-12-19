@@ -18,8 +18,8 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   A reviewed operation may reach `dev` with its consumer first, if the consumer fails safe while no
   provider serves it; until one does, it changes in place, with its consumers ([ADR-197]).
 - A request that breaks the contract is refused by validation generated from it, on both servers.
-  Never hand-write a second check. A rule the contract cannot state, such as the limit on a day's
-  orders (BR-101), stays with the domain ([ADR-073]).
+  Never hand-write a second check. A rule the contract cannot state, such as an index that must
+  stay within its list, stays with the domain ([ADR-073]).
 - A breaking change gets a new major version in its own folder (`v2/`), next to `v1/`, but for an
   operation no provider serves yet ([ADR-197]). Breaking changes include removing or renaming an
   operation or field, changing a type, making a request field required or a response field
@@ -58,7 +58,7 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 [ADR-159]: ../docs/ADRs/ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md
 [ADR-160]: ../docs/ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md
 [ADR-161]: ../docs/ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md
+[ADR-195]: ../docs/ADRs/ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md
 [ADR-197]: ../docs/ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md
 [NFR-134]: ../docs/requirements/requirements.md#nfr-134
 [TS-1]: ../docs/architecture/tech_stack.md#1-what-decides-close-calls
-[ADR-195]: ../docs/ADRs/ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md
