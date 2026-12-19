@@ -26,12 +26,18 @@ from starlette.exceptions import HTTPException
 from dispatchflow_optimizer.adapters.inbound.http.responses import NotWholeError
 from dispatchflow_optimizer.adapters.inbound.http.trace import fresh_trace_id
 from dispatchflow_optimizer.adapters.inbound.logs import bound_trace_id
+from dispatchflow_optimizer.adapters.inbound.worker.lanes import (
+    LaneNotReadyError,
+    SolveOverranError,
+)
 from dispatchflow_optimizer.domain.solution import InvalidSolutionError
 
 PROBLEM_JSON: Final = "application/problem+json"
 UNEXPECTED_ERROR: Final = "UNEXPECTED_ERROR"
 INVALID_REQUEST: Final = "INVALID_REQUEST"
 BODY_TOO_LARGE: Final = "BODY_TOO_LARGE"
+LANE_NOT_READY: Final = "LANE_NOT_READY"
+SOLVE_TIMEOUT: Final = "SOLVE_TIMEOUT"
 
 MAX_ITEMS: Final = 100
 """A 400 names at most this many failing items (the contract's `errors.maxItems`)."""
@@ -101,16 +107,16 @@ class UnexpectedError(Exception):
     """An error a route did not expect, raised from it so a handler inside the app answers it.
 
     Attributes:
-        cause: The error's type, the one thing logged about it.
+        cause: The name of the error's type, the one thing logged about it.
     """
 
-    def __init__(self, cause: type[BaseException]) -> None:
-        """Holds the unexpected error's type.
+    def __init__(self, cause: str) -> None:
+        """Holds the name of the unexpected error's type.
 
         Args:
-            cause: The type of the error the route caught.
+            cause: The name of the error's type, raised here or in the solver worker.
         """
-        super().__init__(cause.__qualname__)
+        super().__init__(cause)
         self.cause = cause
 
 
@@ -156,6 +162,8 @@ def add_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(RefusedRequestError, _refused)
     app.add_exception_handler(HTTPException, _http)
+    app.add_exception_handler(LaneNotReadyError, _lane_not_ready)
+    app.add_exception_handler(SolveOverranError, _solve_timeout)
     # Our own defects: a solution of the wrong shape, a time that isn't whole, an answer that
     # breaks the contract. Each is handled inside the trace middleware.
     for defect in (InvalidSolutionError, NotWholeError, pydantic.ValidationError, UnexpectedError):
@@ -215,6 +223,14 @@ async def _refused(request: Request, error: Exception) -> JSONResponse:
     return problem_response(HTTPStatus.UNPROCESSABLE_CONTENT, error.code, error.params)
 
 
+async def _lane_not_ready(request: Request, error: Exception) -> JSONResponse:
+    return problem_response(HTTPStatus.SERVICE_UNAVAILABLE, LANE_NOT_READY)
+
+
+async def _solve_timeout(request: Request, error: Exception) -> JSONResponse:
+    return problem_response(HTTPStatus.GATEWAY_TIMEOUT, SOLVE_TIMEOUT)
+
+
 async def _http(request: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, HTTPException):
         raise TypeError(f"the HTTP handler got a {type(error).__name__}") from error
@@ -227,6 +243,6 @@ async def _http(request: Request, error: Exception) -> JSONResponse:
 async def _unexpected(request: Request, error: Exception) -> JSONResponse:
     # The type alone, with no exc_info: its message and stack trace may quote the problem or the
     # solution (NFR-19, ADR-165), and the type and the trace ID find the request.
-    cause = error.cause if isinstance(error, UnexpectedError) else type(error)
-    _log.error("Request failed unexpectedly", **{"error.type": cause.__qualname__})
+    cause = error.cause if isinstance(error, UnexpectedError) else type(error).__qualname__
+    _log.error("Request failed unexpectedly", **{"error.type": cause})
     return problem_response(HTTPStatus.INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR)

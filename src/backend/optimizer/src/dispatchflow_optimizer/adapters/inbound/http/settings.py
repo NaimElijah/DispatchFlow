@@ -1,11 +1,12 @@
-"""The logging's settings, read from ``DISPATCHFLOW_LOG_*`` variables (NFR-03).
+"""The service's settings, read from ``DISPATCHFLOW_*`` variables (NFR-03).
 
-They live in ``http``, not beside the setup in ``inbound.logs``, because pydantic-settings loads
+They live in ``http``, not beside the code they set up, because pydantic-settings loads
 Pydantic, which a solver process must never import (ADR-131, ADR-051).
 """
 
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel
@@ -28,3 +29,19 @@ class LogSettings(BaseSettings):
     """A file that also receives every line as JSON, rolled at 10 MB; none when unset."""
     level: LogLevel = LogLevel.INFO
     """The lowest level written."""
+
+
+class SolverSettings(BaseSettings):
+    """When a solve is stopped, from ``DISPATCHFLOW_SOLVER_*`` variables alone (ADR-051, ADR-199).
+
+    No ``env_file`` is set, so a ``.env`` file is never read.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="DISPATCHFLOW_SOLVER_", env_ignore_empty=True, frozen=True
+    )
+
+    grace_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    """How long past its limit a solve may run before its worker is killed (BR-32)."""
+    longest_limit_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+    """The limit a solution or iteration budget counts as: the longest time limit (NFR-06)."""

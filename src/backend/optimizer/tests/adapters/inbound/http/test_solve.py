@@ -1,17 +1,16 @@
 """`POST /v1/solve` through the app, under solution limits only (`CLAUDE.md`).
 
 On this branch the OR-Tools solver drops nothing it can route (#176 brings drops), so a test that
-needs a dropped or a refused order gives the app the fake solver of `tests/application/fakes.py`.
+needs a dropped or a refused order names a fake solver, which the file's one worker holds too.
 """
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
 from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
 from dispatchflow_optimizer.adapters.inbound.http.responses import (
@@ -21,16 +20,10 @@ from dispatchflow_optimizer.adapters.inbound.http.responses import (
 )
 from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
 from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
-from dispatchflow_optimizer.application.ports import (
-    SearchFailedError,
-    SearchFailure,
-    Solver,
-    SolverRegistry,
-)
+from dispatchflow_optimizer.application.ports import SolverRegistry
 from dispatchflow_optimizer.application.solve import Solve
 from dispatchflow_optimizer.domain.exclusions import VehicleExclusion
-from dispatchflow_optimizer.domain.problem import Problem
-from dispatchflow_optimizer.domain.solution import Route, Solution
+from tests.adapters.inbound.http.clients import loaded_client
 from tests.adapters.inbound.http.solve_bodies import (
     DISTANCES,
     DURATIONS,
@@ -40,16 +33,28 @@ from tests.adapters.inbound.http.solve_bodies import (
     order,
     vehicle,
 )
-from tests.application.fakes import FAKE, VERSION, FakeSolver, raising, serving
+from tests.adapters.inbound.worker.targets import (
+    DROPPING,
+    FINDING_NOTHING,
+    IDLING,
+    NOTHING_FOUND,
+    OVERLOADING,
+)
+from tests.application.fakes import FAKE, VERSION, FakeSolver, serving
 
 ONE_SOLUTION = {"kind": "SOLUTION_LIMIT", "solutions": 1}
 HEAVY = 600.0
 """More than the default vehicle's 500 kilograms."""
 
 
-def post(body: dict[str, Any], solvers: Sequence[Solver] | None = None) -> Any:
-    with TestClient(create_app(solvers)) as client:
-        response = client.post("/v1/solve", json=body)
+@pytest.fixture(scope="module")
+def client() -> Iterator[TestClient]:
+    with loaded_client() as loaded:
+        yield loaded
+
+
+def post(client: TestClient, body: dict[str, Any]) -> Any:
+    response = client.post("/v1/solve", json=body)
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -59,8 +64,10 @@ def drops_of(answer: Any) -> list[Any]:
     return list(answer["drops"])
 
 
-def test_given_a_small_day_when_posted_then_200_solved_with_routes_timings_and_stats() -> None:
-    answer = post(daily_body())
+def test_given_a_small_day_when_posted_then_200_solved_with_routes_timings_and_stats(
+    client: TestClient,
+) -> None:
+    answer = post(client, daily_body())
 
     # The route leaves at shift start plus the allowance (FR-67), reaches the order 660 buffered
     # seconds later, waits for its window, serves it for two minutes, and drives 770 back.
@@ -109,13 +116,17 @@ def test_given_a_small_day_when_posted_then_200_solved_with_routes_timings_and_s
     assert answer["stats"]["searchSeconds"] >= 0
 
 
-def test_given_an_order_with_no_location_when_posted_then_dropped_as_missing_location() -> None:
-    answer = post(daily_body(orders=[order(), order(locationIndex=None)]))
+def test_given_an_order_with_no_location_when_posted_then_dropped_as_missing_location(
+    client: TestClient,
+) -> None:
+    answer = post(client, daily_body(orders=[order(), order(locationIndex=None)]))
 
     assert drops_of(answer) == [{"orderIndex": 1, "reason": {"kind": "MISSING_LOCATION"}}]
 
 
-def test_given_minus_one_between_the_depot_and_an_order_when_posted_then_dropped_as_unreachable_location() -> (  # noqa: E501 -- the issue's Given/When/Then name
+def test_given_minus_one_between_the_depot_and_an_order_when_posted_then_dropped_as_unreachable_location(  # noqa: E501 -- the issue's Given/When/Then name
+    client: TestClient,
+) -> (  # noqa: E501 -- the issue's Given/When/Then name
     None
 ):
     durations = [row[:] for row in DURATIONS]
@@ -124,26 +135,33 @@ def test_given_minus_one_between_the_depot_and_an_order_when_posted_then_dropped
         there[0][2] = there[2][0] = NO_ROAD
 
     answer = post(
+        client,
         daily_body(
             orders=[order(), order(locationIndex=2)], durations=durations, distances=distances
-        )
+        ),
     )
 
     assert drops_of(answer) == [{"orderIndex": 1, "reason": {"kind": "UNREACHABLE_LOCATION"}}]
 
 
-def test_given_an_order_outside_the_service_area_when_posted_then_dropped_as_unreachable_location() -> (  # noqa: E501 -- the issue's Given/When/Then name
+def test_given_an_order_outside_the_service_area_when_posted_then_dropped_as_unreachable_location(
+    client: TestClient,
+) -> (  # noqa: E501 -- the issue's Given/When/Then name
     None
 ):
-    answer = post(daily_body(orders=[order(), order(locationIndex=2, outsideServiceArea=True)]))
+    answer = post(
+        client, daily_body(orders=[order(), order(locationIndex=2, outsideServiceArea=True)])
+    )
 
     assert drops_of(answer) == [{"orderIndex": 1, "reason": {"kind": "UNREACHABLE_LOCATION"}}]
 
 
-def test_given_an_order_pinned_to_a_target_not_sent_when_posted_then_dropped_as_pin_not_honoured_with_the_target_out() -> (  # noqa: E501 -- the issue's Given/When/Then name
+def test_given_an_order_pinned_to_a_target_not_sent_when_posted_then_dropped_as_pin_not_honoured_with_the_target_out(  # noqa: E501 -- the issue's Given/When/Then name
+    client: TestClient,
+) -> (  # noqa: E501 -- the issue's Given/When/Then name
     None
 ):
-    answer = post(daily_body(orders=[order(), order(pin={"kind": "TARGET_NOT_SENT"})]))
+    answer = post(client, daily_body(orders=[order(), order(pin={"kind": "TARGET_NOT_SENT"})]))
 
     assert drops_of(answer) == [
         {
@@ -157,12 +175,14 @@ def test_given_an_order_pinned_to_a_target_not_sent_when_posted_then_dropped_as_
     ]
 
 
-def test_given_an_order_heavier_than_every_vehicle_when_posted_then_dropped_for_capacity_with_its_fact() -> (  # noqa: E501 -- the issue's Given/When/Then name
+def test_given_an_order_heavier_than_every_vehicle_when_posted_then_dropped_for_capacity_with_its_fact(  # noqa: E501 -- the issue's Given/When/Then name
+    client: TestClient,
+) -> (  # noqa: E501 -- the issue's Given/When/Then name
     None
 ):
-    fake = FakeSolver(serving(0, dropped=frozenset({1})))
-
-    answer = post(daily_body(orders=[order(), order(weightKilograms=HEAVY)], solver=FAKE), [fake])
+    answer = post(
+        client, daily_body(orders=[order(), order(weightKilograms=HEAVY)], solver=DROPPING)
+    )
 
     assert drops_of(answer) == [
         {
@@ -178,32 +198,31 @@ def test_given_an_order_heavier_than_every_vehicle_when_posted_then_dropped_for_
     ]
 
 
-def test_given_a_fake_infeasible_solver_when_posted_then_200_rejected_with_every_violation() -> (
-    None
-):
+def test_given_a_fake_infeasible_solver_when_posted_then_200_rejected_with_every_violation(
+    client: TestClient,
+) -> None:
     # NFR-170: the validator, not the solver, judges every solution before it leaves.
-    fake = FakeSolver(serving(0, 1))
-
-    answer = post(daily_body(orders=[order(), order(weightKilograms=HEAVY)], solver=FAKE), [fake])
+    answer = post(
+        client, daily_body(orders=[order(), order(weightKilograms=HEAVY)], solver=OVERLOADING)
+    )
 
     # The route's index is the solution's own, which the core can't read (#156's review, item 15).
     assert answer["kind"] == "REJECTED"
     assert answer["violations"] == [{"rule": "BR-05", "vehicleIndex": 0, "kilograms": 102.5}]
-    assert answer["stats"]["solver"] == FAKE
+    assert answer["stats"]["solver"] == OVERLOADING
 
 
-def test_given_a_solver_that_finds_nothing_when_posted_then_200_failed_without_reached() -> None:
-    message = f"{FAKE} found no solution within its budget."
-    fake = FakeSolver(raising(SearchFailedError(SearchFailure.NO_SOLUTION_WITHIN_BUDGET, message)))
-
-    answer = post(daily_body(solver=FAKE), [fake])
+def test_given_a_solver_that_finds_nothing_when_posted_then_200_failed_without_reached(
+    client: TestClient,
+) -> None:
+    answer = post(client, daily_body(solver=FINDING_NOTHING))
 
     assert answer == {
         "kind": "FAILED",
         "failureReason": "NO_SOLUTION_WITHIN_BUDGET",
-        "message": message,
+        "message": NOTHING_FOUND,
         "stats": {
-            "solver": FAKE,
+            "solver": FINDING_NOTHING,
             "version": VERSION,
             "seed": SEED,
             "budget": ONE_SOLUTION,
@@ -212,17 +231,12 @@ def test_given_a_solver_that_finds_nothing_when_posted_then_200_failed_without_r
     }
 
 
-def test_given_an_idle_vehicle_when_posted_then_its_route_has_no_stops_and_null_times() -> None:
-    def one_idle(problem: Problem) -> Solution:
-        busy, idle = (
-            Route(vehicle=vehicle, driver=vehicle, start=0, end=0, stops=stops)
-            for vehicle, stops in ((0, (0,)), (1, ()))
-        )
-        return Solution(routes=(busy, idle), dropped=frozenset())
-
+def test_given_an_idle_vehicle_when_posted_then_its_route_has_no_stops_and_null_times(
+    client: TestClient,
+) -> None:
     answer = post(
-        daily_body(vehicles=[vehicle(), vehicle(driverIndex=1)], drivers=2, solver=FAKE),
-        [FakeSolver(one_idle)],
+        client,
+        daily_body(vehicles=[vehicle(), vehicle(driverIndex=1)], drivers=2, solver=IDLING),
     )
 
     # ADR-112 point 6: a route with no stops is sent, and not driven.
@@ -236,13 +250,16 @@ def test_given_an_idle_vehicle_when_posted_then_its_route_has_no_stops_and_null_
     }
 
 
-def test_given_an_excluded_vehicle_when_posted_then_its_cause_has_the_cores_name() -> None:
+def test_given_an_excluded_vehicle_when_posted_then_its_cause_has_the_cores_name(
+    client: TestClient,
+) -> None:
     answer = post(
+        client,
         daily_body(
             depots=[{"locationIndex": 0}, {"locationIndex": None}],
             vehicles=[vehicle(), vehicle(startDepotIndex=1, endDepotIndex=1, driverIndex=1)],
             drivers=2,
-        )
+        ),
     )
 
     assert answer["excludedVehicles"] == [{"vehicleIndex": 1, "cause": "DEPOT_WITHOUT_LOCATION"}]

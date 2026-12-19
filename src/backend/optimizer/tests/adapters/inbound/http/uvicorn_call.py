@@ -2,7 +2,10 @@
 
 import asyncio
 import logging
+from http import HTTPStatus
 
+from fastapi import FastAPI
+from httpx2 import ASGITransport, AsyncClient
 from starlette.types import ASGIApp, Message, Scope
 
 CRASH_MESSAGE = "Exception in ASGI application\n"
@@ -15,11 +18,14 @@ def call_as_uvicorn(
     *,
     method: str = "GET",
     body: bytes = b"",
+    once_ready: bool = False,
 ) -> None:
     """Sends one request in one task and logs what the app raises, as uvicorn's ``run_asgi`` does.
 
     uvicorn writes its crash line after the app has returned, in the request's own task, so the
     line sees whatever the app bound to that task's context.
+
+    ``once_ready`` runs the app's lifespan around the request, and waits for its solver worker.
     """
     scope: Scope = {
         "type": "http",
@@ -49,4 +55,13 @@ def call_as_uvicorn(
         except BaseException as exc:
             logging.getLogger("uvicorn.error").error(CRASH_MESSAGE, exc_info=exc)
 
-    asyncio.run(run_asgi())
+    async def within_lifespan() -> None:
+        assert isinstance(app, FastAPI)
+        async with app.router.lifespan_context(app):
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                while (await client.get("/health/readiness")).status_code != HTTPStatus.OK:
+                    await asyncio.sleep(0)
+            await asyncio.create_task(run_asgi())
+
+    asyncio.run(within_lifespan() if once_ready else run_asgi())

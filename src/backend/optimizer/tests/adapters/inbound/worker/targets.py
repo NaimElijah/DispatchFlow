@@ -6,18 +6,24 @@ import threading
 from collections.abc import Sequence
 
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bound_trace_id
-from dispatchflow_optimizer.adapters.inbound.worker.messages import Ready, WorkerPipe
+from dispatchflow_optimizer.adapters.inbound.worker.messages import Finished, Ready, WorkerPipe
 from dispatchflow_optimizer.adapters.inbound.worker.target import serve_jobs
 from dispatchflow_optimizer.application.ports import SearchFailedError, SearchFailure, Solver
 from dispatchflow_optimizer.domain.problem import Problem
-from dispatchflow_optimizer.domain.solution import Solution
-from tests.application.fakes import FakeSolver, raising
+from dispatchflow_optimizer.domain.solution import Route, Solution
+from tests.application.fakes import FAKE, FakeSolver, raising, serving
 
 BROKEN = "broken"
 TRACED = "traced"
 INTERRUPTED = "interrupted"
 HANGING = "hanging"
 CRASHING = "crashing"
+OVERLOADING = "overloading"
+DROPPING = "dropping"
+IDLING = "idling"
+FINDING_NOTHING = "finding nothing"
+PAST_THE_PROBLEM = "past the problem"
+NOTHING_FOUND = "the search found no solution within its budget."
 PERSONAL = "customer at 31.25, 34.79"
 
 
@@ -41,6 +47,15 @@ def _crashing(problem: Problem) -> Solution:
     os._exit(3)
 
 
+def _idling(problem: Problem) -> Solution:
+    """The order on the first vehicle, and an empty route on the second."""
+    busy, idle = (
+        Route(vehicle=vehicle, driver=vehicle, start=0, end=0, stops=stops)
+        for vehicle, stops in ((0, (0,)), (1, ()))
+    )
+    return Solution(routes=(busy, idle), dropped=frozenset())
+
+
 def _wait_for_ever() -> None:
     threading.Event().wait()
 
@@ -52,7 +67,22 @@ def _fakes() -> Sequence[Solver]:
         FakeSolver(_interrupted, name=INTERRUPTED),
         FakeSolver(_hanging, name=HANGING),
         FakeSolver(_crashing, name=CRASHING),
+        FakeSolver(serving(0), name=FAKE),
+        FakeSolver(serving(0, 1), name=OVERLOADING),
+        FakeSolver(serving(0, dropped=frozenset({1})), name=DROPPING),
+        FakeSolver(_idling, name=IDLING),
+        FakeSolver(
+            raising(SearchFailedError(SearchFailure.NO_SOLUTION_WITHIN_BUDGET, NOTHING_FOUND)),
+            name=FINDING_NOTHING,
+        ),
+        FakeSolver(serving(9), name=PAST_THE_PROBLEM),
     ]
+
+
+def _every_solver() -> Sequence[Solver]:
+    from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
+
+    return [OrToolsSolver(), *_fakes()]
 
 
 def _unloadable() -> Sequence[Solver]:
@@ -61,6 +91,11 @@ def _unloadable() -> Sequence[Solver]:
 
 def fake_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     serve_jobs(connection, log_format, log_level, _fakes)
+
+
+def every_solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    """The product's solver and every fake, so one worker serves a whole file of tests."""
+    serve_jobs(connection, log_format, log_level, _every_solver)
 
 
 def unloadable_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
@@ -81,3 +116,11 @@ def deaf_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLev
 def leaving_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     """Reports ready, then ends while it is idle."""
     connection.send(Ready())
+
+
+def nonsense_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    """Answers with an outcome that is none, so the HTTP process fails on it."""
+    connection.send(Ready())
+    connection.recv()
+    connection.send(Finished(PERSONAL))  # type: ignore[arg-type]
+    _wait_for_ever()

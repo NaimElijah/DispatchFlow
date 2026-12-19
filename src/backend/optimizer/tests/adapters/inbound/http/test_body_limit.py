@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from dispatchflow_optimizer.adapters.inbound.http.app import create_app
+from tests.adapters.inbound.http.clients import loaded_client
 from tests.adapters.inbound.http.lines import request_lines
 from tests.adapters.inbound.http.solve_bodies import daily_body, order, vehicle
-from tests.application.fakes import FAKE, FakeSolver, serving
+from tests.application.fakes import FAKE
 
 CAP = 2 * 1024 * 1024
 CHUNK = 64 * 1024
@@ -32,9 +32,14 @@ def chunks(body: bytes) -> Iterator[bytes]:
         yield body[start : start + CHUNK]
 
 
-def post(content: bytes | Iterator[bytes], path: str = "/v1/solve") -> Response:
-    with TestClient(create_app([FakeSolver(serving(0))])) as client:
-        return client.post(path, content=content, headers=HEADERS)
+@pytest.fixture(scope="module")
+def client() -> Iterator[TestClient]:
+    with loaded_client() as loaded:
+        yield loaded
+
+
+def post(client: TestClient, content: bytes | Iterator[bytes], path: str = "/v1/solve") -> Response:
+    return client.post(path, content=content, headers=HEADERS)
 
 
 def assert_too_large(response: Response) -> None:
@@ -50,31 +55,38 @@ def assert_too_large(response: Response) -> None:
     }
 
 
-def test_given_a_body_at_the_cap_when_posted_then_it_is_solved() -> None:
-    assert post(padded(CAP)).status_code == 200
+def test_given_a_body_at_the_cap_when_posted_then_it_is_solved(client: TestClient) -> None:
+    assert post(client, padded(CAP)).status_code == 200
 
 
 def test_given_a_body_past_the_cap_that_declares_its_length_when_posted_then_413_as_a_problem(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert_too_large(post(padded(CAP + 1)))
+    with loaded_client() as client:
+        assert_too_large(post(client, padded(CAP + 1)))
 
     (line,) = request_lines(capsys.readouterr().out)
     assert line["http"]["response"]["status_code"] == 413
 
 
-def test_given_a_chunked_body_past_the_cap_when_posted_then_413_as_a_problem() -> None:
+def test_given_a_chunked_body_past_the_cap_when_posted_then_413_as_a_problem(
+    client: TestClient,
+) -> None:
     # A chunked body declares no length, so only counting it can stop it.
-    assert_too_large(post(chunks(padded(CAP + 1))))
+    assert_too_large(post(client, chunks(padded(CAP + 1))))
 
 
-def test_given_a_body_past_the_cap_on_a_path_no_route_serves_when_posted_then_404() -> None:
-    response = post(padded(CAP + 1), "/v1/nowhere")
+def test_given_a_body_past_the_cap_on_a_path_no_route_serves_when_posted_then_404(
+    client: TestClient,
+) -> None:
+    response = post(client, padded(CAP + 1), "/v1/nowhere")
 
     assert (response.status_code, response.json()["code"]) == (404, "NOT_FOUND")
 
 
-def test_given_the_largest_day_the_system_allows_when_posted_then_it_is_solved() -> None:
+def test_given_the_largest_day_the_system_allows_when_posted_then_it_is_solved(
+    client: TestClient,
+) -> None:
     # The contract's 200 orders and 15 vehicles, over OSRM's table limit of 256 locations
     # (compose.dev.yaml), with every order's optional pin.
     side = 256
@@ -91,4 +103,4 @@ def test_given_the_largest_day_the_system_allows_when_posted_then_it_is_solved()
     content = json.dumps(body).encode()
 
     assert len(content) * 2 < CAP
-    assert post(content).status_code == 200
+    assert post(client, content).status_code == 200

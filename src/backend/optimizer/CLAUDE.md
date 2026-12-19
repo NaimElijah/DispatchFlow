@@ -10,7 +10,7 @@ solver behind one port ([ADR-004]). Python 3.14, FastAPI, Uvicorn, NumPy, OR-Too
 | `domain/` | `Problem` (`validate`, `cost`, `explain_drop`), `ProblemFactory`, `Solution`, `TravelTimeModel`, `PenaltyScale`, `RuleId`; `problem_parts` the parts of a problem, `problem_view` the `ProblemView` protocol the rules read it through ([ADR-113]) |
 | `application/` | The `Solver` protocol and `SolverRegistry` (in `ports.py`), `Budget`, `Stopwatch`, the errors, the requests and outcomes, and the use cases |
 | `adapters/outbound/solvers/<name>/` | One adapter per solver: `ortools`, `alns` for ours and `nearest_neighbour` ([ADR-040], [TS §4]). Ours runs the `alns` package (MIT) as its outer loop; the rest is ours ([ADR-092]) |
-| `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `settings.py`, the logging's settings; `trace.py`, the request's trace ID and its line ([ADR-164]) |
+| `adapters/inbound/http/` | `create_app()`: the FastAPI app and its request and response models; `settings.py`, the service's settings; `trace.py`, the request's trace ID and its line ([ADR-164]) |
 | `adapters/inbound/logs.py` | The logging setup and `bind_trace_id`, which import only the standard library and structlog, so the worker can call both ([ADR-164], [ADR-165]) |
 | `adapters/inbound/worker/` | The solver worker per lane and the process model ([ADR-051]), kept apart from `http` so `spawn` never loads FastAPI in a solver process; import-linter enforces it |
 
@@ -67,7 +67,8 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
 - Settings come from environment variables only, through pydantic-settings (NFR-03, [TS §7]). Never
   set `env_file`; `test_logs.py` checks that a `.env` is ignored. The logging's are
   `DISPATCHFLOW_LOG_FORMAT` (`json` or `console`), `DISPATCHFLOW_LOG_FILE` and
-  `DISPATCHFLOW_LOG_LEVEL` (`INFO` by default).
+  `DISPATCHFLOW_LOG_LEVEL` (`INFO` by default), and the lane's `DISPATCHFLOW_SOLVER_GRACE_SECONDS`
+  and `DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS`.
 - No log holds request data, so the service has no scrubber. A validation error is logged by each
   error's location and type, because pydantic's text quotes the input. No model keys a dict by
   request text, or takes typed extra keys or `**kwargs` from a request, since such a key can stand
@@ -92,9 +93,12 @@ drops its docstring's "To Be Implemented.". `tests/` mirrors the package path.
 
 ## Tests
 
-- HTTP tests go through `TestClient(create_app())`, never by calling handlers directly. A log test
-  calls `create_app()`, which sets up logging, and reads `capsys`; one about a request's line goes
-  through `TestClient`.
+- HTTP tests go through `TestClient`, never by calling handlers directly. One that solves uses
+  `loaded_client()` (`tests/adapters/inbound/http/clients.py`), whose `with` block runs the lifespan
+  that starts the solver worker; a file shares one, since each takes over a second to load. A fake
+  solver is named in `tests/adapters/inbound/worker/targets.py`, which the spawned worker imports.
+- A log test calls `create_app()`, which sets up logging, and reads `capsys`; one about a request's
+  line goes through a `TestClient` of its own.
 - A test gives a solver an iteration or solution budget, never a wall-clock limit (NFR-82,
   NFR-175), but for the OR-Tools time-limit test, which asserts only what `reached` replays
   ([ADR-184]). The OR-Tools findings tested on 9.15 (pins through `VehicleVar`, a single-threaded

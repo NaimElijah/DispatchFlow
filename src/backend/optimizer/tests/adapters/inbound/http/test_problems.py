@@ -1,7 +1,7 @@
 """Every error `POST /v1/solve` answers, as the contract's `Problem` (#156's review, 16 and 19)."""
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import pytest
@@ -9,11 +9,12 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
-from dispatchflow_optimizer.application.ports import Solver
+from tests.adapters.inbound.http.clients import loaded_client
 from tests.adapters.inbound.http.lines import json_lines
 from tests.adapters.inbound.http.solve_bodies import DURATIONS, daily_body, order, vehicle
-from tests.adapters.inbound.http.uvicorn_call import call_as_uvicorn
-from tests.application.fakes import FAKE, FakeSolver, raising, serving
+from tests.adapters.inbound.http.uvicorn_call import CRASH_MESSAGE, call_as_uvicorn
+from tests.adapters.inbound.worker.targets import BROKEN, PAST_THE_PROBLEM, nonsense_worker
+from tests.application.fakes import FAKE
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 TRACEPARENT = {"traceparent": f"00-{TRACE_ID}-00f067aa0ba902b7-01"}
@@ -22,15 +23,16 @@ PROBLEM_JSON = "application/problem+json"
 UNEXPECTED_LINE = "Request failed unexpectedly"
 
 
+@pytest.fixture(scope="module")
+def client() -> Iterator[TestClient]:
+    with loaded_client() as loaded:
+        yield loaded
+
+
 def send(
-    method: str,
-    path: str,
-    body: dict[str, Any] | None = None,
-    solvers: Sequence[Solver] | None = None,
+    client: TestClient, method: str, path: str, body: dict[str, Any] | None = None
 ) -> Response:
-    # The server's own error is answered, not raised into the test: the test reads the answer.
-    with TestClient(create_app(solvers), raise_server_exceptions=False) as client:
-        return client.request(method, path, json=body, headers=TRACEPARENT)
+    return client.request(method, path, json=body, headers=TRACEPARENT)
 
 
 def problem(response: Response, status: int, title: str, code: str) -> dict[str, Any]:
@@ -49,37 +51,43 @@ def problem(response: Response, status: int, title: str, code: str) -> dict[str,
     return body
 
 
-def test_given_an_unknown_solver_when_posted_then_422_with_its_code() -> None:
-    response = send("POST", "/v1/solve", daily_body(solver="gurobi"))
+def test_given_an_unknown_solver_when_posted_then_422_with_its_code(client: TestClient) -> None:
+    response = send(client, "POST", "/v1/solve", daily_body(solver="gurobi"))
 
     body = problem(response, 422, "Unprocessable Content", "UNKNOWN_SOLVER")
     assert body["params"] == {"solver": "gurobi"}
 
 
-def test_given_an_iteration_budget_when_posted_then_422_with_its_code() -> None:
+def test_given_an_iteration_budget_when_posted_then_422_with_its_code(client: TestClient) -> None:
     # OR-Tools counts no iterations (ADR-184).
     budget = {"kind": "ITERATION_LIMIT", "iterations": 100}
 
-    response = send("POST", "/v1/solve", daily_body(budget=budget))
+    response = send(client, "POST", "/v1/solve", daily_body(budget=budget))
 
     body = problem(response, 422, "Unprocessable Content", "UNSUPPORTED_BUDGET")
     assert body["params"] == {"solver": "ortools", "budget": "ITERATION_LIMIT"}
 
 
-def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem_naming_no_location() -> (  # noqa: E501 -- the issue's Given/When/Then name
+def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem_naming_no_location(
+    client: TestClient,
+) -> (  # noqa: E501 -- the issue's Given/When/Then name
     None
 ):
     body = daily_body()
     body["inputs"]["matrix"]["locationCount"] = 2
 
-    response = send("POST", "/v1/solve", body)
+    response = send(client, "POST", "/v1/solve", body)
 
     # NFR-19: the domain's message names sizes and values, so the answer carries none of it.
     assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 
-def test_given_a_location_past_the_matrix_when_posted_then_422_invalid_problem() -> None:
-    response = send("POST", "/v1/solve", daily_body(orders=[order(locationIndex=len(DURATIONS))]))
+def test_given_a_location_past_the_matrix_when_posted_then_422_invalid_problem(
+    client: TestClient,
+) -> None:
+    response = send(
+        client, "POST", "/v1/solve", daily_body(orders=[order(locationIndex=len(DURATIONS))])
+    )
 
     assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
@@ -87,7 +95,8 @@ def test_given_a_location_past_the_matrix_when_posted_then_422_invalid_problem()
 def test_given_a_solver_returning_an_index_past_the_problem_when_posted_then_500_unexpected_error_naming_no_location(  # noqa: E501 -- the issue's Given/When/Then name
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    response = send("POST", "/v1/solve", daily_body(solver=FAKE), [FakeSolver(serving(9))])
+    with loaded_client() as client:
+        response = send(client, "POST", "/v1/solve", daily_body(solver=PAST_THE_PROBLEM))
 
     assert problem(response, 500, "Internal Server Error", "UNEXPECTED_ERROR")["params"] == {}
     (failed,) = [
@@ -105,9 +114,8 @@ def test_given_a_solver_returning_an_index_past_the_problem_when_posted_then_500
 def test_given_a_solver_raising_an_error_nobody_expects_when_posted_then_500_logging_only_its_type(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fake = FakeSolver(raising(RuntimeError("customer at 31.25, 34.79")))
-
-    response = send("POST", "/v1/solve", daily_body(solver=FAKE), [fake])
+    with loaded_client() as client:
+        response = send(client, "POST", "/v1/solve", daily_body(solver=BROKEN))
 
     assert problem(response, 500, "Internal Server Error", "UNEXPECTED_ERROR")["params"] == {}
     captured = capsys.readouterr()
@@ -117,32 +125,44 @@ def test_given_a_solver_raising_an_error_nobody_expects_when_posted_then_500_log
     assert "31.25" not in captured.out + captured.err
 
 
-def test_given_a_path_no_route_serves_when_requested_then_404_as_a_problem() -> None:
-    response = send("GET", "/v1/nowhere")
+def test_given_a_path_no_route_serves_when_requested_then_404_as_a_problem(
+    client: TestClient,
+) -> None:
+    response = send(client, "GET", "/v1/nowhere")
 
     assert problem(response, 404, "Not Found", "NOT_FOUND")["params"] == {}
 
 
-def test_given_a_get_on_the_solve_when_requested_then_405_naming_the_allowed_method() -> None:
-    response = send("GET", "/v1/solve")
+def test_given_a_get_on_the_solve_when_requested_then_405_naming_the_allowed_method(
+    client: TestClient,
+) -> None:
+    response = send(client, "GET", "/v1/solve")
 
     assert problem(response, 405, "Method Not Allowed", "METHOD_NOT_ALLOWED")["params"] == {}
     assert response.headers["allow"] == "POST"
 
 
-def test_given_an_error_nobody_expects_when_served_by_uvicorn_then_no_line_holds_its_message(
+def test_given_an_error_nobody_expects_when_served_by_uvicorn_then_it_logs_no_crash(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # Starlette's outermost handler re-raises after answering, and uvicorn then logs the error with
-    # its message; the test client hides that, so this calls the app as uvicorn does.
-    fake = FakeSolver(raising(RuntimeError("customer at 31.25, 34.79")))
+    # its message; the test client hides that, so this calls the app as uvicorn does. The worker
+    # answers with nonsense, so the error is raised in the HTTP process.
     body = json.dumps(daily_body(solver=FAKE)).encode()
     headers = [(b"content-type", b"application/json"), (b"traceparent", TRACEPARENT_VALUE)]
 
-    call_as_uvicorn(create_app([fake]), "/v1/solve", headers, method="POST", body=body)
+    call_as_uvicorn(
+        create_app(nonsense_worker),
+        "/v1/solve",
+        headers,
+        method="POST",
+        body=body,
+        once_ready=True,
+    )
 
     captured = capsys.readouterr()
-    assert "31.25" not in captured.out + captured.err
+    assert UNEXPECTED_LINE in [line["message"] for line in json_lines(captured.out)]
+    assert CRASH_MESSAGE.strip() not in captured.out + captured.err
 
 
 def items(response: Response) -> list[dict[str, Any]]:
@@ -162,13 +182,15 @@ def items(response: Response) -> list[dict[str, Any]]:
     return found
 
 
-def test_given_a_request_missing_a_field_when_posted_then_400_invalid_request_naming_the_field() -> (  # noqa: E501 -- the issue's Given/When/Then name
+def test_given_a_request_missing_a_field_when_posted_then_400_invalid_request_naming_the_field(
+    client: TestClient,
+) -> (  # noqa: E501 -- the issue's Given/When/Then name
     None
 ):
     body = daily_body()
     del body["inputs"]["orders"][0]["priority"]
 
-    response = send("POST", "/v1/solve", body)
+    response = send(client, "POST", "/v1/solve", body)
 
     assert items(response) == [{"code": "REQUIRED", "pointer": "/inputs/orders/0/priority"}]
 
@@ -241,9 +263,9 @@ def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
     ],
 )
 def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_item_code(
-    body: dict[str, Any], expected: dict[str, Any]
+    client: TestClient, body: dict[str, Any], expected: dict[str, Any]
 ) -> None:
-    assert items(send("POST", "/v1/solve", body)) == [expected]
+    assert items(send(client, "POST", "/v1/solve", body)) == [expected]
 
 
 @pytest.mark.parametrize(
@@ -255,32 +277,35 @@ def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_
     ],
 )
 def test_given_a_body_that_is_no_request_when_posted_then_400_at_the_whole_body(
-    content: bytes, code: str
+    client: TestClient, content: bytes, code: str
 ) -> None:
-    with TestClient(create_app()) as client:
-        response = client.post(
-            "/v1/solve",
-            content=content,
-            headers={"content-type": "application/json", **TRACEPARENT},
-        )
+    response = client.post(
+        "/v1/solve",
+        content=content,
+        headers={"content-type": "application/json", **TRACEPARENT},
+    )
 
     assert items(response) == [{"code": code, "pointer": ""}]
 
 
-def test_given_a_refused_value_when_posted_then_the_answer_never_quotes_it() -> None:
+def test_given_a_refused_value_when_posted_then_the_answer_never_quotes_it(
+    client: TestClient,
+) -> None:
     # NFR-19: a refused value may be a customer's place, so only where it failed is sent.
-    response = send("POST", "/v1/solve", broken(["seed"], "Herzl St 12, Be'er Sheva"))
+    response = send(client, "POST", "/v1/solve", broken(["seed"], "Herzl St 12, Be'er Sheva"))
 
     assert items(response) == [{"code": "WRONG_TYPE", "pointer": "/seed"}]
     assert "Herzl" not in response.text
 
 
-def test_given_more_than_a_hundred_failures_when_posted_then_the_first_hundred_are_named() -> None:
+def test_given_more_than_a_hundred_failures_when_posted_then_the_first_hundred_are_named(
+    client: TestClient,
+) -> None:
     body = daily_body(orders=[order() for _ in range(101)])
     for each in body["inputs"]["orders"]:
         del each["priority"]
 
-    found = items(send("POST", "/v1/solve", body))
+    found = items(send(client, "POST", "/v1/solve", body))
 
     assert len(found) == 100
     assert found[-1] == {"code": "REQUIRED", "pointer": "/inputs/orders/99/priority"}
@@ -306,7 +331,7 @@ BUCKET = {"start": 25_200, "end": 32_400, "factor": 1.3}
     ],
 )
 def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_past_it_is_refused(
-    path: list[str | int], highest: float, above: float
+    client: TestClient, path: list[str | int], highest: float, above: float
 ) -> None:
     def day(value: float) -> dict[str, Any]:
         body = daily_body(solver=FAKE)
@@ -317,11 +342,9 @@ def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_pa
         parent[path[-1]] = value
         return body
 
-    fake = FakeSolver(serving(0))
-
-    assert send("POST", "/v1/solve", day(highest), [fake]).status_code == 200
+    assert send(client, "POST", "/v1/solve", day(highest)).status_code == 200
     pointer = "/inputs/" + "/".join(str(step) for step in path)
-    assert items(send("POST", "/v1/solve", day(above), [fake])) == [
+    assert items(send(client, "POST", "/v1/solve", day(above))) == [
         {"code": "TOO_LARGE", "pointer": pointer, "params": {"value": highest}}
     ]
 
@@ -348,12 +371,10 @@ def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_pa
     ],
 )
 def test_given_a_list_at_and_past_its_longest_when_posted_then_only_the_one_past_it_is_refused(
-    name: str, most: int, day: Callable[[int], dict[str, Any]]
+    client: TestClient, name: str, most: int, day: Callable[[int], dict[str, Any]]
 ) -> None:
-    fake = FakeSolver(serving(0))
-
-    assert send("POST", "/v1/solve", day(most), [fake]).status_code == 200
+    assert send(client, "POST", "/v1/solve", day(most)).status_code == 200
     # The limit goes out, and never how many were sent.
-    assert items(send("POST", "/v1/solve", day(most + 1), [fake])) == [
+    assert items(send(client, "POST", "/v1/solve", day(most + 1))) == [
         {"code": "WRONG_SIZE", "pointer": f"/inputs/{name}", "params": {"max": most}}
     ]

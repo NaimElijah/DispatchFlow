@@ -11,7 +11,13 @@ from collections.abc import Iterator
 import pytest
 import structlog
 
-_SETTINGS = ("DISPATCHFLOW_LOG_FORMAT", "DISPATCHFLOW_LOG_FILE", "DISPATCHFLOW_LOG_LEVEL")
+_SETTINGS = (
+    "DISPATCHFLOW_LOG_FORMAT",
+    "DISPATCHFLOW_LOG_FILE",
+    "DISPATCHFLOW_LOG_LEVEL",
+    "DISPATCHFLOW_SOLVER_GRACE_SECONDS",
+    "DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS",
+)
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
 # The test client logs each request it sends, with its URL, which no running service writes.
 _TEST_CLIENT_LOGGER = "httpx2"
