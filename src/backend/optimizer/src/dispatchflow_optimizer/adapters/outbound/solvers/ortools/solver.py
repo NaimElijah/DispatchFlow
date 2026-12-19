@@ -186,8 +186,8 @@ class OrToolsSolver:
             SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if OR-Tools returns no solution, which,
                 with every order droppable, only a time limit too short for the first one can
                 cause; `SOLVER_FAILED` if OR-Tools fails or a value of the problem doesn't fit in
-                its integers. Only research inputs reach the last (FR-390): the contract bounds what
-                the core sends.
+                its integers. Research inputs reach the last (FR-390), and so does a request whose
+                fixed vehicle cost or door-window rate is huge, which the contract doesn't cap.
         """
         if start is not None or problem.reoptimization is not None:
             raise NotImplementedError("To Be Implemented.")
@@ -259,6 +259,19 @@ def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
         )
 
 
+def _whole_cost(cost: float) -> int:
+    """A cost rounded up to whole seconds.
+
+    Raises:
+        OverflowError: If it doesn't fit in int64. OR-Tools' overloaded functions raise a bare
+            `TypeError` for such a number, which would pass as a defect here.
+    """
+    whole = math.ceil(float(cost))
+    if not in_int64(whole):
+        raise OverflowError("a cost is past int64")
+    return whole
+
+
 class _Model:
     """One solve's routing model: its nodes, arc costs, time dimension and capacity dimensions."""
 
@@ -308,16 +321,14 @@ class _Model:
                 for vehicle in usable_vehicles
             ],
         )
-        self._routing.SetFixedCostOfAllVehicles(
-            math.ceil(float(problem.penalties.fixed_vehicle_cost))
-        )
+        self._routing.SetFixedCostOfAllVehicles(_whole_cost(problem.penalties.fixed_vehicle_cost))
         self._add_drops_and_pins()
 
     def _add_drops_and_pins(self) -> None:
         problem = self._problem
         for node, order in enumerate(self._routable_orders):
             index = self._manager.NodeToIndex(node)
-            self._routing.AddDisjunction([index], math.ceil(float(problem.drop_penalties[order])))
+            self._routing.AddDisjunction([index], _whole_cost(problem.drop_penalties[order]))
             pin = problem.orders.pin(order)
             if pin is None:
                 continue

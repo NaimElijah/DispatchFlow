@@ -192,6 +192,21 @@ def test_given_a_capacity_too_large_for_int64_when_solved_then_solver_failed() -
     assert failure.value.kind is SearchFailure.SOLVER_FAILED
 
 
+@pytest.mark.parametrize("fixed_vehicle_cost", [2e18, 1e19], ids=["the penalty", "both"])
+def test_given_a_drop_penalty_too_large_for_int64_when_solved_then_solver_failed(
+    fixed_vehicle_cost: float,
+) -> None:
+    # The penalty grows from the fixed cost (BR-126), so it passes int64 first.
+    day = DayBuilder(fixed_vehicle_cost=fixed_vehicle_cost)
+    day.vehicle()
+    day.order(100, priority=1)
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(day.build())
+
+    assert failure.value.kind is SearchFailure.SOLVER_FAILED
+
+
 def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
     day = DayBuilder()
     vehicle = day.vehicle()
