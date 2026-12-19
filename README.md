@@ -30,9 +30,10 @@ enterprise-scale fleets.
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
-> not built, beyond the audit log, Planning's `openPlan` and `requestSolve` and Customers & Orders'
-> `placeCustomerLocation`, which the core serves and no screen calls yet, so the other persistence adapters have no caller yet and no
-> planning capability can be used from the apps.
+> not built, beyond the audit log, a few use cases and what they call: Planning's `openPlan` and
+> `requestSolve` and Customers & Orders' `placeCustomerLocation`, which the core serves and no screen
+> calls yet, and the daily solve a worker runs, which the optimizer doesn't serve yet. No planning
+> capability can be used from the apps.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -504,7 +505,7 @@ the migrations), and the optimizer's domain for daily solves and re-optimization
 problem within capacity and time, with no pins yet. The optimizer's `Solve` use case calls it and judges
 what it returns, and no route calls `Solve` yet. The application layer is declared ahead too, in the core and in
 the optimizer: every use case, query, port and module API has its signature, and every body that would
-do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), and `ApplySolveResult` and `RecordSolveFailure`, which give a job's end to its plan. No other use case calls a persistence adapter yet.
+do work throws "To Be Implemented." ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md), [ADR-132](docs/ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md)), but for the audit log, wired to record a changing call's refused 401, a lost race and a request that breaks the contract, and every changing use case's outcome as each is built, and its `Refusals` helper, beside the database function that will delete the records older than a year once the nightly retention run calls it ([ADR-149](docs/ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)), and for Planning's `OpenPlan` and `RequestSolve`, the first use cases a controller serves, through the client API's `openPlan` and `requestSolve`, and `RunSolveJob`, which the daily lane's worker runs on each queued job, with the daily request `SolveRequestAssembler` builds ([ADR-187](docs/ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), and `ApplySolveResult` and `RecordSolveFailure`, which give a job's end to its plan, and the first use cases of Access and Customers & Orders, which [bounded-contexts.md](docs/architecture/bounded-contexts.md) lists with the rest.
 
 Planned: the [roadmap](docs/roadmap.md) has the course calendar, the milestones M0 to M13, and the
 definition and demo script of the Alpha (M0 to M5).

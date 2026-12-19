@@ -70,12 +70,13 @@ folders hold one of their own.
 flowchart LR
     web["web"] -.->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
-    core -.->|"optimization API"| optimizer["optimizer"]
+    core -->|"optimization API: solve, not served yet (#177)"| optimizer["optimizer"]
     research["research"] -->|"editable path dependency"| optimizer
 ```
 
-A dotted arrow is a contract that is defined but that no code calls yet. The solid arrow is a
-build dependency that exists today.
+A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists today:
+the core's call to the optimizer's `solve`, which the optimizer doesn't serve yet, and `research`'s
+build dependency.
 
 - The two frontends talk only to `core`, through `contracts/client-api/v1`. `core` serves that
   contract.

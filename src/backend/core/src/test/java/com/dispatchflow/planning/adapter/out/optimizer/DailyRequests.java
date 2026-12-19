@@ -188,17 +188,27 @@ final class DailyRequests {
      * @return the request
      */
     static SolveRequest withFacts(UnaryOperator<ProblemFacts> change) {
-        SolveRequest ordinary = ordinaryDay();
+        return withFacts(ordinaryDay(), change);
+    }
+
+    /**
+     * A solve with its facts changed, the rest unchanged.
+     *
+     * @param request the solve
+     * @param change what to change, given the solve's facts
+     * @return the request
+     */
+    static SolveRequest withFacts(SolveRequest request, UnaryOperator<ProblemFacts> change) {
         return new SolveRequest(
-                ordinary.job(),
-                ordinary.plan(),
-                ordinary.solver(),
-                ordinary.limit(),
-                ordinary.seed(),
-                change.apply(ordinary.facts()),
-                ordinary.pins(),
-                ordinary.removedByDispatcher(),
-                ordinary.locks());
+                request.job(),
+                request.plan(),
+                request.solver(),
+                request.limit(),
+                request.seed(),
+                change.apply(request.facts()),
+                request.pins(),
+                request.removedByDispatcher(),
+                request.locks());
     }
 
     /**

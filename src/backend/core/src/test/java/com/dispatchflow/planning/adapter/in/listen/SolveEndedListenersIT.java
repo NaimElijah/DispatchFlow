@@ -48,6 +48,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.modulith.events.EventPublication.Status;
 import org.springframework.modulith.events.core.EventSerializer;
 import org.springframework.modulith.test.Scenario;
 
@@ -193,6 +194,36 @@ class SolveEndedListenersIT {
         assertThat(auditRecords(ApplySolveResultListener.STEP, solving.plan())).isEqualTo(1);
     }
 
+    /**
+     * The job ends while its plan isn't stored, so the listener's one try fails at once and the
+     * registry keeps the publication. Once the plan is there, the kernel's job delivers the event again.
+     */
+    @Test
+    void GivenADeliveryThatFailed_WhenTheRegistryDeliversTheEventAgain_ThenThePlanIsReady(Scenario scenario) {
+        PlanId plan = PlanId.of(new UUID(KEY_PREFIX, 4));
+        JobId job = JobId.of(new UUID(KEY_PREFIX, JOB_NUMBERS_FROM + 4));
+        LocalDate day = FIRST_DATE.plusDays(4);
+        Plan unstored = Plan.open(plan, DeliveryDate.of(day), PlansOnDate.none(), day, REQUESTED);
+        SolveJob queued = queue(unstored, job, day);
+        transactions.inTransaction(() -> jobs.add(queued));
+        scenario.stimulate((tx, publisher) -> {
+                    end(job, SolveEndedListenersIT::succeed);
+                })
+                .andWaitAtMost(WAIT)
+                .andWaitForStateChange(() -> deliveryOfSuccess(job), status -> status == Status.FAILED);
+
+        transactions.inTransaction(() -> plans.add(unstored));
+        scenario.stimulate((tx, publisher) -> {
+                    retries.resubmitFailed();
+                })
+                .andWaitAtMost(WAIT)
+                .andWaitForStateChange(() -> deliveryOfSuccess(job), status -> status == Status.COMPLETED);
+
+        assertThat(stored(plan).status()).isEqualTo(new Plan.Status.Ready());
+        assertThat(stored(plan).routes()).extracting(RouteDescription::vehicle).containsExactly(V1, V2);
+        assertThat(auditRecords(ApplySolveResultListener.STEP, plan)).isEqualTo(1);
+    }
+
     /** A delivery after a failure or a restart is rebuilt from the stored text, never from the object. */
     @Test
     void GivenASolvesEnd_WhenTheRegistryStoresItAndReadsItBack_ThenItIsTheSameEvent() {
@@ -223,18 +254,22 @@ class SolveEndedListenersIT {
                 () -> plans.add(Plan.open(plan, DeliveryDate.of(day), PlansOnDate.none(), day, REQUESTED)));
         transactions.inTransaction(() -> {
             Plan opened = plans.get(plan).orElseThrow();
-            SolveJob queued = opened.requestSolve(
-                    job,
-                    SolverName.OR_TOOLS,
-                    SolveLimit.DEFAULT_DAILY,
-                    Seed.of(1),
-                    LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
-                    day,
-                    REQUESTED);
+            SolveJob queued = queue(opened, job, day);
             plans.save(opened);
             jobs.add(queued);
         });
         return new SolvingPlan(plan, job, versionOf(plan));
+    }
+
+    private static SolveJob queue(Plan plan, JobId job, LocalDate day) {
+        return plan.requestSolve(
+                job,
+                SolverName.OR_TOOLS,
+                SolveLimit.DEFAULT_DAILY,
+                Seed.of(1),
+                LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
+                day,
+                REQUESTED);
     }
 
     /** Ends a job in a transaction, whose commit publishes its event. */
@@ -264,6 +299,17 @@ class SolveEndedListenersIT {
                         """).params(listenerId, "%" + job.value() + "%").update();
         assertThat(failed).as("the event's one publication for the listener").isEqualTo(1);
         retries.resubmitFailed();
+    }
+
+    /** The state of the success's delivery to its listener, and not to the tests' own recorder. */
+    private Status deliveryOfSuccess(JobId job) {
+        return jdbc.sql("""
+                        SELECT status FROM events.event_publication
+                        WHERE listener_id = ? AND serialized_event LIKE ?
+                        """)
+                .params(APPLY_SOLVE_RESULT, "%" + job.value() + "%")
+                .query(Status.class)
+                .single();
     }
 
     private int successesHandled(SolvingPlan solving) {
