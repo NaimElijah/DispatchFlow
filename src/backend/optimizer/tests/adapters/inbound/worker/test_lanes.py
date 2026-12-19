@@ -27,12 +27,14 @@ from tests.adapters.inbound.http.solve_bodies import daily_body
 from tests.adapters.inbound.worker.targets import (
     CRASHING,
     HANGING,
+    PERSONAL,
     TRACED,
     deaf_worker,
     fake_worker,
     leaving_worker,
     loading_worker,
     unloadable_worker,
+    unreadable_worker,
 )
 
 PATIENCE_SECONDS = 60
@@ -200,6 +202,28 @@ def test_given_a_worker_that_crashes_in_a_job_when_it_dies_then_the_call_ends_at
             assert isinstance(await lane.solve(job(TRACED)), Finished)
 
     asyncio.run(scenario())
+
+
+def test_given_an_answer_that_cannot_be_read_when_it_arrives_then_the_worker_is_replaced() -> None:
+    async def scenario() -> None:
+        async with lane_of(unreadable_worker) as lane:
+            await until(lambda: lane.ready)
+            (drifted,) = [child.pid for child in multiprocessing.active_children()]
+
+            with pytest.raises(WorkerDiedError):
+                await lane.solve(job(TRACED))
+
+            assert not lane.ready
+            await until(lambda: lane.ready)
+            (fresh,) = [child.pid for child in multiprocessing.active_children()]
+            assert fresh != drifted
+
+    with capture_logs() as lines:
+        asyncio.run(scenario())
+    (failed,) = [line for line in lines if line["log_level"] == "error"]
+    assert failed["error.type"] == "ValueError"
+    # NFR-19: the error's message may quote the problem.
+    assert PERSONAL not in str(lines)
 
 
 def test_given_a_caller_that_leaves_when_its_job_hangs_then_the_lane_is_busy_until_it_is_replaced() -> (  # noqa: E501 -- the case in full

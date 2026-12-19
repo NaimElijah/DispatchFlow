@@ -3,7 +3,7 @@
 import os
 import signal
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bound_trace_id
 from dispatchflow_optimizer.adapters.inbound.worker.messages import Finished, Ready, WorkerPipe
@@ -116,6 +116,24 @@ def deaf_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLev
 def leaving_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     """Reports ready, then ends while it is idle."""
     connection.send(Ready())
+
+
+class _Unreadable:
+    """An answer the worker can pickle and this process can't rebuild."""
+
+    def __reduce__(self) -> tuple[Callable[[], object], tuple[()]]:
+        return _refuse_to_rebuild, ()
+
+
+def _refuse_to_rebuild() -> object:
+    raise ValueError(PERSONAL)
+
+
+def unreadable_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    connection.send(Ready())
+    connection.recv()
+    connection.send(_Unreadable())
+    _wait_for_ever()
 
 
 def nonsense_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:

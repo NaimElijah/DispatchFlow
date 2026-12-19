@@ -36,7 +36,7 @@ class SolveOverranError(Exception):
 
 
 class WorkerDiedError(Exception):
-    """The worker ended before it answered the job."""
+    """The worker ended before it answered the job, or its answer could not be read."""
 
 
 class _State(Enum):
@@ -124,7 +124,8 @@ class Lane:
         Raises:
             LaneNotReadyError: At once, if the lane can't take a job.
             SolveOverranError: If the job passed its limit and the grace.
-            WorkerDiedError: If the worker ended before it answered.
+            WorkerDiedError: If the worker ended before it answered, or the job or the answer
+                could not cross the pipe.
         """
         self._replace_if_dead()
         if self._state is not _State.IDLE or self._worker is None:
@@ -143,7 +144,19 @@ class Lane:
         if not done:
             # The kill breaks the pipe, which ends the thread's wait, in sending or receiving.
             worker.kill()
-        answer = await asking
+        try:
+            answer = await asking
+        except Exception as error:  # noqa: BLE001 -- whatever it is, the lane must not stay busy
+            # The two sides no longer understand each other, so this worker is done. Its type
+            # alone is logged: the message may quote the problem (NFR-19).
+            worker.kill()
+            _log.error(
+                "Solver worker and its lane could not exchange a job",
+                **{"solver.lane": self._name, "error.type": type(error).__qualname__},
+            )
+            if not self._is_stopped():
+                self._start_worker(worker)
+            return WorkerDiedError()
         if self._is_stopped():
             return answer or WorkerDiedError()
         if done and answer is not None:
