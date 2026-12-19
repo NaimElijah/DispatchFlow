@@ -1,6 +1,6 @@
 # ADR-195: The optimizer's models are generated before every check and in its image, never committed
 
-- **Status:** Proposed; would extend ADR-043
+- **Status:** Accepted; extends ADR-043
 - **Date:** 2026-12-15
 
 ## Context
@@ -12,7 +12,7 @@ generated code is committed or built each time. [ADR-160] settled that for the c
 
 Until now the optimizer had no generator. Its one operation, `GET /health/liveness`, answers
 through a hand-written `Probe`, which `contracts/CLAUDE.md` allows only until the generator
-arrives. #156's contract adds `POST /v1/solve`, with about forty schemas, and #177 serves it.
+arrives. #156's contract adds `POST /v1/solve`, with about sixty schemas, and #177 serves it.
 #198's client on the core's side is already generated and never committed.
 
 A vetting of the generator on 15 December 2026 found:
@@ -42,9 +42,11 @@ A vetting of the generator on 15 December 2026 found:
 3. **The options live in `pyproject.toml`:** Pydantic v2 models for Python 3.14, snake-case fields
    with the contract's camelCase as their aliases, constraints as `Annotated` fields, no
    timestamp, and the generator's own formatter.
-4. **Only the HTTP adapter imports them.** An import-linter contract forbids the rest of the
-   package, as `src/backend/optimizer/CLAUDE.md` already said with nothing to check it. Ruff skips
-   the generated module; mypy checks it and the code that imports it.
+4. **Only the HTTP adapter imports them.** An import-linter contract of its own states the rule
+   `src/backend/optimizer/CLAUDE.md` gives. The contracts on the layers, the adapters and the
+   process model already bar every other package; this one names the rule when it breaks, and
+   holds if one of those changes. Ruff skips the generated module; mypy checks it and the code that
+   imports it.
 5. **The image generates its own.** The optimizer's image is built from the repository's root, as
    the core's is ([ADR-140] decision 2), so the build sees the contract. A
    `Dockerfile.dockerignore` lets in only `src/backend/optimizer/` and
@@ -54,8 +56,8 @@ A vetting of the generator on 15 December 2026 found:
    the generated module, which a laptop's own run may have written differently.
 7. **The hand-written `Probe` goes.** The liveness answer uses the generated model.
 
-This settles [ADR-043]'s open point for the optimizer, as [ADR-160] and [ADR-161] did for the core
-and the apps, and extends [ADR-043].
+Decided on 2026-12-07, in #177. This settles [ADR-043]'s open point for the optimizer, as
+[ADR-160] and [ADR-161] did for the core and the apps, and extends [ADR-043].
 
 ## Consequences
 
