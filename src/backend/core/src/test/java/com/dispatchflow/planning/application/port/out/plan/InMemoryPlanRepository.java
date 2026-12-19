@@ -130,16 +130,16 @@ public final class InMemoryPlanRepository implements PlanRepository {
         throw new UnsupportedOperationException("the in-memory plans don't track unchecked routes");
     }
 
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
     @Override
     public Optional<DeliveryDate> dateOf(PlanId id) {
         return Optional.ofNullable(plans.get(id)).map(Plan::date);
     }
 
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
     @Override
     public Optional<PlanId> unfinishedOn(DeliveryDate date) {
         throw new UnsupportedOperationException("the in-memory plans don't find a date's unfinished plan");

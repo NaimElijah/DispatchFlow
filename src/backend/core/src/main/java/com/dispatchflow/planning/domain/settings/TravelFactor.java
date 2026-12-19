@@ -10,7 +10,7 @@ import java.util.Objects;
  * The factor a travel bucket multiplies OSRM's base durations by (FR-321). It is applied only in the
  * Python {@code TravelTimeModel} (DL §10.2); Planning keeps the setting. It is held in its normal
  * form, so {@code 1.30} and {@code 1.3} are equal. It is above 0 and at most {@link #HIGHEST}
- * (BR-138), which the optimization API's contract also refuses beyond.
+ * (BR-138).
  *
  * @param value the factor, above zero and at most {@link #HIGHEST}
  */

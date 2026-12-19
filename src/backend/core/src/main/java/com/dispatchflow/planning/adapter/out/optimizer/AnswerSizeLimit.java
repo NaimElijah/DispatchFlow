@@ -16,13 +16,17 @@ import org.springframework.http.client.ClientHttpResponse;
  * and Spring reads an error's whole body before the adapter sees it. A day of the largest plan
  * answers in well under a megabyte, so the limit is far above any real answer.
  *
- * <p>Past the limit, reading the body throws {@link AnswerTooLarge}, an {@link IOException}, which
- * the client reports as an answer it couldn't read.
+ * <p>Past the limit, reading the body closes the connection and throws {@link AnswerTooLarge}, an
+ * {@link IOException}, which the client reports as an answer it couldn't read. Closing it matters:
+ * Spring drains what is left of a body it drops, which for one without end lasts until the timeout.
  */
 final class AnswerSizeLimit implements ClientHttpRequestInterceptor {
 
-    /** The most bytes of an answer the core reads: 16 MiB. */
-    static final long LARGEST_ANSWER_BYTES = 16L * 1024 * 1024;
+    /**
+     * The most bytes of an answer the core reads: 4 MiB. An answer of empty objects takes over twenty
+     * times its length in memory once parsed, so the limit also keeps that within a small heap.
+     */
+    static final long LARGEST_ANSWER_BYTES = 4L * 1024 * 1024;
 
     private final long limit;
 
@@ -86,7 +90,7 @@ final class AnswerSizeLimit implements ClientHttpRequestInterceptor {
         }
     }
 
-    /** A stream that throws once more than its limit of bytes is read from it. */
+    /** A stream that closes and throws once more than its limit of bytes is read from it. */
     private static final class LimitedStream extends FilterInputStream {
 
         private final long limit;
@@ -122,9 +126,10 @@ final class AnswerSizeLimit implements ClientHttpRequestInterceptor {
             return skipped;
         }
 
-        private void count(long bytes) throws AnswerTooLarge {
+        private void count(long bytes) throws IOException {
             read += bytes;
             if (read > limit) {
+                in.close();
                 throw new AnswerTooLarge(limit);
             }
         }

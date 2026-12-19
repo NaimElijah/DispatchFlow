@@ -33,7 +33,7 @@ final class UnknownAnswer extends RuntimeException {
     static final String TOO_LARGE = "TOO_LARGE";
 
     /** A code as the contract writes one, in capitals and underscores, such as {@code SOLVER_FAILED}. */
-    private static final Pattern CONTRACT_CODE = Pattern.compile("[A-Z][A-Z0-9]{0,63}(_[A-Z0-9]+){0,15}");
+    private static final Pattern CONTRACT_CODE = Pattern.compile("[A-Z][A-Z0-9]{0,63}(_[A-Z0-9]{1,64}){0,15}");
 
     private final String reason;
     private final @Nullable String subject;

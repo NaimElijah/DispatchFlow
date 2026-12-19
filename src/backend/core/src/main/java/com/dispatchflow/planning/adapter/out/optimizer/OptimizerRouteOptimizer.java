@@ -16,6 +16,7 @@ import com.dispatchflow.shared.adapter.out.optimizer.OptimizerJson;
 import com.dispatchflow.shared.adapter.out.optimizer.api.SolveApi;
 import com.dispatchflow.shared.adapter.out.optimizer.model.Problem;
 import com.dispatchflow.shared.adapter.out.optimizer.model.SolveOutcome;
+import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
@@ -32,10 +33,10 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -54,13 +55,15 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>200 with an answer: what {@link DailyAnswerMapper} makes of it;
  *   <li>a refusal, 400 {@code INVALID_REQUEST} or a 422: {@link OptimizerRefusedRequest} with the
  *       optimizer's code;
- *   <li>504 {@code SOLVE_TIMEOUT}, or no answer within the timeout: <em>overran</em> (#156 items 16
- *       and 17);
+ *   <li>504 {@code SOLVE_TIMEOUT}, or no status or only part of a 200 within the timeout:
+ *       <em>overran</em> (#156 items 16 and 17);
  *   <li>503 {@code LANE_NOT_READY}, any other status, a redirect or a 200 without a body among them,
- *       or no connection: <em>optimizer unavailable</em> (#156 item 18). Until the optimizer serves
- *       {@code POST /v1/solve} (#177, ADR-197), its 404 lands here;
- *   <li>an answer it can't map, a kind or code it doesn't know, a part missing, or longer than
- *       {@link AnswerSizeLimit#LARGEST_ANSWER_BYTES}: <em>optimizer unavailable</em> (#156 item 7).
+ *       or a connection that doesn't open, or breaks before a status or partway through a 200:
+ *       <em>optimizer unavailable</em> (#156 item 18). Until the optimizer serves {@code POST
+ *       /v1/solve} (#177, ADR-197), its 404 lands here;
+ *   <li>an answer it can't map, a kind or code it doesn't know, a part missing, a refusal's code
+ *       among them, or longer than {@link AnswerSizeLimit#LARGEST_ANSWER_BYTES}: <em>optimizer
+ *       unavailable</em> (#156 item 7).
  * </ul>
  *
  * <p>A call its thread's interrupt cuts short, the core shutting down mid-solve, is no answer of the
@@ -100,10 +103,10 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
     /** The log line's reason when no connection to the optimizer opened. */
     static final String UNREACHABLE = "UNREACHABLE";
 
-    /** The log line's reason when no answer came within the solve's limit plus the grace. */
+    /** The log line's reason when no whole answer came within the solve's limit plus the grace. */
     static final String PAST_THE_TIMEOUT = "PAST_THE_TIMEOUT";
 
-    /** The log line's reason when the connection broke before an answer came. */
+    /** The log line's reason when the connection broke before the whole answer came. */
     static final String CONNECTION_LOST = "CONNECTION_LOST";
 
     private static final String TRACEPARENT_VERSION = "00";
@@ -143,23 +146,31 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
     /**
      * {@inheritDoc}
      *
-     * @throws ResourceAccessException when the thread's interrupt cut the call short
+     * @throws RestClientException when the thread's interrupt cut the call short
      */
     @Override
     public DailyAnswer solve(SolveRequest request) {
         DailyRequestMapper.Mapped mapped = DailyRequestMapper.map(request);
+        Duration timeout = connection.timeoutFor(request.limit());
         ResponseEntity<SolveOutcome> answer;
+        long askedAt = System.nanoTime();
         try {
-            answer = solveApi(connection.timeoutFor(request.limit())).solveWithHttpInfo(mapped.body());
-        } catch (RestClientResponseException answered) {
-            return answeredWith(request, answered);
-        } catch (ResourceAccessException noAnswer) {
-            return noAnswer(request, noAnswer);
-        } catch (RestClientException unreadable) {
-            String reason = causedBy(unreadable, AnswerSizeLimit.AnswerTooLarge.class)
-                    ? UnknownAnswer.TOO_LARGE
-                    : UnknownAnswer.MALFORMED;
-            return unknown(request, new UnknownAnswer(reason, "body"), unreadable);
+            answer = solveApi(timeout).solveWithHttpInfo(mapped.body());
+        } catch (RestClientException failed) {
+            // The core is shutting down, whatever part of an answer had come. Spring keeps the
+            // InterruptedException as the cause, or drops it, and interrupts the thread again.
+            if (causedBy(failed, InterruptedException.class)
+                    || Thread.currentThread().isInterrupted()) {
+                throw failed;
+            }
+            // Past the timeout Spring closes a body's stream, which then fails as a lost connection
+            // does, with no HttpTimeoutException: only the time the call took tells them apart.
+            boolean timedOut =
+                    causedBy(failed, HttpTimeoutException.class) || System.nanoTime() - askedAt >= timeout.toNanos();
+            return withoutOutcome(request, failed, timedOut);
+        } catch (InvalidMediaTypeException | NumberFormatException unreadableHeader) {
+            // Spring reads the Content-Type and Content-Length outside its own error handling.
+            return unknown(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "headers"), unreadableHeader);
         }
         // A redirect or another 2xx is no answer to a solve: the client follows no redirect.
         int status = answer.getStatusCode().value();
@@ -202,8 +213,22 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /** A call that gave no outcome: another status, no whole answer, or one that can't be read. */
+    private static DailyAnswer withoutOutcome(SolveRequest request, RestClientException failed, boolean timedOut) {
+        if (failed instanceof RestClientResponseException answered) {
+            return answeredWith(request, answered);
+        }
+        if (causedBy(failed, AnswerSizeLimit.AnswerTooLarge.class)) {
+            return unknown(request, new UnknownAnswer(UnknownAnswer.TOO_LARGE, "body"), failed);
+        }
+        if (causedBy(failed, IOException.class)) {
+            return noWholeAnswer(request, failed, timedOut);
+        }
+        return unknown(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "body"), failed);
+    }
+
     /** A status other than 200: a refusal, or an optimizer that didn't solve. */
-    private DailyAnswer answeredWith(SolveRequest request, RestClientResponseException answered) {
+    private static DailyAnswer answeredWith(SolveRequest request, RestClientResponseException answered) {
         int status = answered.getStatusCode().value();
         if (REFUSALS.contains(status)) {
             Optional<String> code = refusalCode(answered);
@@ -219,26 +244,16 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
     }
 
-    /**
-     * No status at all: past the timeout, or no connection.
-     *
-     * @throws ResourceAccessException when the thread's interrupt cut the call short, which is the
-     *     core's shutdown and no answer of the optimizer's
-     */
-    private DailyAnswer noAnswer(SolveRequest request, ResourceAccessException noAnswer) {
-        // Spring keeps the InterruptedException as the cause and interrupts the thread again.
-        if (causedBy(noAnswer, InterruptedException.class)
-                || Thread.currentThread().isInterrupted()) {
-            throw noAnswer;
-        }
+    /** No whole answer: no connection, past the timeout, or a connection that broke. */
+    private static DailyAnswer noWholeAnswer(SolveRequest request, RestClientException cutShort, boolean timedOut) {
         // A connect timeout is an HttpTimeoutException too, so it is asked for first.
-        if (causedBy(noAnswer, HttpConnectTimeoutException.class) || causedBy(noAnswer, ConnectException.class)) {
-            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, UNREACHABLE, null, noAnswer);
+        if (causedBy(cutShort, HttpConnectTimeoutException.class) || causedBy(cutShort, ConnectException.class)) {
+            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, UNREACHABLE, null, cutShort);
         }
-        if (causedBy(noAnswer, HttpTimeoutException.class)) {
-            return withoutAnswer(request, SolveFailureReason.OVERRAN, PAST_THE_TIMEOUT, null, noAnswer);
+        if (timedOut) {
+            return withoutAnswer(request, SolveFailureReason.OVERRAN, PAST_THE_TIMEOUT, null, cutShort);
         }
-        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, CONNECTION_LOST, null, noAnswer);
+        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, CONNECTION_LOST, null, cutShort);
     }
 
     /** The optimizer gave no answer, so the job keeps no stats (FR-65, NFR-11). */
