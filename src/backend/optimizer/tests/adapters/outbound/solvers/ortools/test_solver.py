@@ -1,8 +1,8 @@
 """The OR-Tools solver routes a daily problem within each vehicle's capacity (BR-05, FR-17).
 
-Every search here but one ends on a solution limit, never a wall clock, so a slow machine gives the
-same answer (NFR-82). The one is the time-limit test, which asserts nothing the clock decides
-(ADR-184).
+Every search here but two ends on a solution limit, never a wall clock, so a slow machine gives the
+same answer (NFR-82). The two are the time-limit tests, which assert nothing the clock decides
+(ADR-184, ADR-194).
 """
 
 import importlib.metadata
@@ -36,6 +36,9 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 
 BUDGET = SolutionLimit(100)
 SEED = 7
+EVERY_ORDER_SERVED = SolutionLimit(10)
+"""A search long enough that a small day leaves out no order that fits: the first solution may drop
+one (ADR-194 decision 3)."""
 
 
 def solve(problem: Problem) -> SearchResult:
@@ -259,7 +262,7 @@ def test_given_a_load_a_gram_over_capacity_when_solved_then_dropped_for_capacity
     assert reasons(problem, solution) == {order: Capacity(1.001, 1.0, 1.0, 10.0)}
 
 
-def test_given_fractional_grams_over_capacity_when_solved_then_not_every_order_served() -> None:
+def test_given_fractional_grams_over_capacity_when_solved_then_two_orders_displaced() -> None:
     # 3 x 0.4 g is 1.2 g on a 1 g vehicle. Each demand rounds up to 1 g; rounded down or to the
     # nearest gram, each would be 0 g, all three would be packed, and the validator would refuse.
     day = DayBuilder()
@@ -270,7 +273,7 @@ def test_given_fractional_grams_over_capacity_when_solved_then_not_every_order_s
 
     solution = solved_and_accepted(problem)
 
-    assert solution.dropped
+    assert list(reasons(problem, solution).values()) == [Displaced(), Displaced()]
 
 
 def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equal_load_served() -> (
@@ -408,8 +411,12 @@ def test_given_the_reached_budget_when_solved_again_then_the_same_solution_and_r
     assert replayed == first
 
 
-def test_given_a_day_that_runs_out_of_moves_when_solved_then_reached_counts_its_solutions() -> None:
-    # Catches the budget handed back as `reached`: one order has fewer than 100 solutions.
+def test_given_a_one_order_day_when_solved_past_its_first_solution_then_the_stall_ends_the_search() -> (  # noqa: E501 -- the case in full
+    None
+):
+    # ADR-194: with the order droppable, guided local search never runs out of moves, so only the
+    # stall limit ends this search; without it the test hangs. It also catches the budget handed
+    # back as `reached`: one order has fewer than 100 solutions.
     day = DayBuilder()
     day.vehicle()
     day.order(100)
@@ -420,11 +427,30 @@ def test_given_a_day_that_runs_out_of_moves_when_solved_then_reached_counts_its_
 
     assert isinstance(first.reached, SolutionLimit)
     assert first.reached.solutions < 100
+    assert served(first.solution) == {0}
+    assert_accepted(problem, first.solution)
     assert replayed == first
 
 
+def test_given_a_one_order_day_and_an_hour_long_time_limit_when_solved_then_it_returns_at_the_stall() -> (  # noqa: E501 -- the case in full
+    None
+):
+    # ADR-194 decision 2: the stall ends a timed search too. This test is on a clock, as the next
+    # one is: it asserts nothing the clock decides, and without the stall it hangs.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100)
+    problem = day.build()
+
+    timed = OrToolsSolver().solve(problem, None, TimeLimit(3_600), SEED)
+    replayed = OrToolsSolver().solve(problem, None, timed.reached, SEED)
+
+    assert_accepted(problem, timed.solution)
+    assert replayed == timed
+
+
 def test_given_a_time_limit_when_solved_then_reached_replays_the_same_solution() -> None:
-    # The one test on a clock (ADR-184): it asserts nothing the clock decides, only that the
+    # On a clock (ADR-184): it asserts nothing the clock decides, only that the
     # solution is accepted and that its `reached` replays it. Catches a limit too short to find a
     # first solution, such as seconds read as milliseconds. A limit read too long only slows it, and
     # an ignored one hangs until CI's job timeout.
@@ -618,9 +644,7 @@ def days_that_fit(draw: st.DrawFn) -> Problem:
 def test_given_any_day_that_fits_when_solved_then_every_order_served_and_accepted(
     problem: Problem,
 ) -> None:
-    # The first solution: guided local search does not stop on its own, and a hard day may never
-    # reach a larger count without a clock (NFR-82).
-    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+    result = OrToolsSolver().solve(problem, None, EVERY_ORDER_SERVED, SEED)
 
     assert served(result.solution) == set(range(len(problem.orders.exclusion)))
     assert_accepted(problem, result.solution)
@@ -710,7 +734,7 @@ def test_given_any_day_at_capacity_when_solved_then_its_solution_is_accepted(
 ) -> None:
     problem, every_vehicle_roomy = drawn
 
-    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+    result = OrToolsSolver().solve(problem, None, EVERY_ORDER_SERVED, SEED)
 
     if every_vehicle_roomy:
         assert served(result.solution) == set(range(len(problem.orders.exclusion)))

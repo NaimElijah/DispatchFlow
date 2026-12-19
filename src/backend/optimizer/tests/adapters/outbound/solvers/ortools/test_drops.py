@@ -14,6 +14,7 @@ from dispatchflow_optimizer.domain.drops import (
     Capacity,
     Displaced,
     DropReason,
+    MissingLocation,
     PinNotHonoured,
     Shift,
     TimeWindow,
@@ -103,9 +104,11 @@ def test_given_room_for_one_of_two_orders_when_solved_then_priority_one_served_a
     None
 ):
     # BR-54: the priority-5 order is the nearer one, so only its penalty, not the detour, keeps
-    # the priority-1 order on the route.
+    # the priority-1 order on the route. The order with no location has no node, so every order
+    # after it has a node of another number; its priority 1 would keep the wrong one.
     day = DayBuilder()
     day.vehicle(weight=100)
+    unlocated = day.order(None, priority=1)
     low = day.order(100, weight=60, priority=5)
     high = day.order(5_000, weight=60, priority=1)
     problem = day.build()
@@ -113,7 +116,7 @@ def test_given_room_for_one_of_two_orders_when_solved_then_priority_one_served_a
     result = solved_and_accepted(problem)
 
     assert served(result) == {high}
-    assert reasons(problem, result) == {low: Displaced()}
+    assert reasons(problem, result) == {unlocated: MissingLocation(), low: Displaced()}
 
 
 def test_given_an_order_that_fits_alone_but_not_with_the_others_when_solved_then_displaced() -> (
@@ -121,13 +124,13 @@ def test_given_an_order_that_fits_alone_but_not_with_the_others_when_solved_then
 ):
     day = DayBuilder()
     day.vehicle(weight=100)
-    orders = [day.order(at, weight=40) for at in (100, 200, 300)]
+    for at in (100, 200, 300):
+        day.order(at, weight=40)
     problem = day.build()
 
     result = solved_and_accepted(problem)
 
     assert len(served(result)) == 2
-    assert result.solution.dropped <= frozenset(orders)
     assert list(reasons(problem, result).values()) == [Displaced()]
 
 
@@ -158,12 +161,52 @@ def test_given_a_large_fixed_vehicle_cost_when_solved_then_one_vehicle_serves_bo
 
 
 def test_given_an_order_pinned_to_the_second_vehicle_when_solved_then_it_rides_there() -> None:
-    # FR-91: the second vehicle's depot is 5,000 s away, so only the pin puts the order on it.
+    # FR-91: the second vehicle's depot is 5,000 s away, so only the pin puts the order on it. The
+    # order with no location has no node, so the pinned order's node has another number.
     day = DayBuilder()
     far = day.depot(5_000)
     day.vehicle()
     second = day.vehicle(start_depot=far, end_depot=far)
+    day.order(None)
     order = day.order(100, pin=Pin(vehicle=second))
+    problem = day.build()
+
+    result = solved_and_accepted(problem)
+
+    assert {route.vehicle: route.stops for route in result.solution.routes} == {second: (order,)}
+
+
+def test_given_an_order_pinned_to_a_vehicle_behind_one_that_is_out_when_solved_then_it_rides_there() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # The first vehicle's depot has no location, so the model numbers the other two 0 and 1.
+    day = DayBuilder()
+    nowhere = day.depot(None)
+    far = day.depot(5_000)
+    day.vehicle(start_depot=nowhere, end_depot=nowhere)
+    day.vehicle()
+    third = day.vehicle(start_depot=far, end_depot=far)
+    order = day.order(100, pin=Pin(vehicle=third))
+    problem = day.build()
+
+    result = solved_and_accepted(problem)
+
+    assert {route.vehicle: route.stops for route in result.solution.routes} == {third: (order,)}
+
+
+def test_given_an_order_pinned_to_a_driver_whose_index_differs_from_their_vehicles_when_solved_then_it_rides_with_them() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # The first driver has no vehicle, so every vehicle's driver has another number than it.
+    day = DayBuilder()
+    day.driver()
+    far = day.depot(5_000)
+    day.vehicle()
+    second = day.vehicle(start_depot=far, end_depot=far)
+    driver = day.vehicles[second].driver
+    assert driver is not None
+    assert driver != second
+    order = day.order(100, pin=Pin(driver=driver))
     problem = day.build()
 
     result = solved_and_accepted(problem)
@@ -252,16 +295,18 @@ def test_given_a_stall_limit_of_no_failures_when_solved_then_the_first_solution_
     assert served(result) == {order}
 
 
-def test_given_a_one_order_day_when_solved_past_its_first_solution_then_the_search_ends() -> None:
-    # ADR-194: with the order droppable, guided local search never runs out of moves, so only the
-    # stall limit ends this search; without it the test hangs.
+def test_given_a_day_that_keeps_improving_when_solved_then_the_stall_count_restarts_at_each_solution(  # noqa: E501 -- the case in full
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ADR-194 decision 1: counted from the first solution alone, the limit would end this search
+    # early, while each new solution still comes well within it.
+    monkeypatch.setattr(solver_module, "STALL_FAILURES", 100)
     day = DayBuilder()
-    day.vehicle()
-    order = day.order(100)
-    problem = day.build()
+    day.vehicle(weight=60)
+    day.vehicle(weight=60)
+    for order, at in enumerate((100, -250, 400, -550, 700, -850, 1_000, -1_150)):
+        day.order(at, weight=10 + 3 * order, priority=1 + order % 5)
 
-    result = OrToolsSolver().solve(problem, None, SolutionLimit(100), SEED)
-    replayed = OrToolsSolver().solve(problem, None, result.reached, SEED)
+    result = OrToolsSolver().solve(day.build(), None, SolutionLimit(200), SEED)
 
-    assert served(result) == {order}
-    assert replayed == result
+    assert result.reached == SolutionLimit(200)

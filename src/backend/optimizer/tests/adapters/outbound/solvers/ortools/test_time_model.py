@@ -377,15 +377,21 @@ def test_given_no_vehicle_with_time_for_a_route_and_no_routable_order_when_solve
 
 
 @pytest.mark.parametrize(
-    ("window", "door"),
+    ("window", "door", "reason"),
     [
-        pytest.param((100.2, 100.8), False, id="no whole second"),
-        pytest.param((-900, -100), True, id="a door window before the date"),
-        pytest.param((DAY + 100, DAY + 500), False, id="after the date"),
+        # Nothing took these two orders' place; the explainer knows no nearer reason (ADR-188).
+        pytest.param((100.2, 100.8), False, Displaced(), id="no whole second"),
+        pytest.param((-900, -100), True, Displaced(), id="a door window before the date"),
+        pytest.param(
+            (DAY + 100, DAY + 500),
+            False,
+            Shift(latest_return=DAY, earliest_return=DAY + 200),
+            id="after the date",
+        ),
     ],
 )
 def test_given_a_window_with_no_whole_second_on_the_date_when_solved_then_dropped(
-    window: tuple[float, float], door: bool
+    window: tuple[float, float], door: bool, reason: DropReason
 ) -> None:
     # The domain accepts a window off the date (ADR-100), and the model can't hold an empty range;
     # ADR-188 decision 2 makes such a door order unservable. The order beside it is still served.
@@ -394,7 +400,7 @@ def test_given_a_window_with_no_whole_second_on_the_date_when_solved_then_droppe
     order = day.order(100, window=window, door=door)
     day.order(200)
 
-    assert dropped_and_accepted(day.build()).keys() == {order}
+    assert dropped_and_accepted(day.build()) == {order: reason}
 
 
 def test_given_two_times_each_a_microsecond_past_a_second_when_solved_then_no_route_the_validator_refuses() -> (  # noqa: E501 -- a Given/When/Then name past the line
