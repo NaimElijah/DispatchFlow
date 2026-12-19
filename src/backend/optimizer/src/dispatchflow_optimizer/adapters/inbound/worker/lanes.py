@@ -9,6 +9,7 @@ import asyncio
 import contextvars
 import multiprocessing
 from collections.abc import Coroutine
+from contextlib import suppress
 from enum import Enum, auto
 from multiprocessing.connection import wait
 from typing import Any
@@ -28,7 +29,7 @@ _log = structlog.stdlib.get_logger(__name__)
 
 
 class LaneNotReadyError(Exception):
-    """The lane can't take a job now: it runs one, or its worker is starting or couldn't start."""
+    """The lane can't take a job now: it runs one, or its worker hasn't loaded."""
 
 
 class SolveOverranError(Exception):
@@ -43,8 +44,6 @@ class _State(Enum):
     STARTING = auto()
     IDLE = auto()
     BUSY = auto()
-    # Its worker couldn't load, which a restart wouldn't mend (ADR-199 decision 6).
-    FAILED = auto()
     STOPPED = auto()
 
 
@@ -63,6 +62,7 @@ class Lane:
         *,
         grace_seconds: float,
         longest_limit_seconds: float,
+        restart_pause_seconds: float,
     ) -> None:
         """Describes the lane; `start` starts its worker.
 
@@ -74,6 +74,7 @@ class Lane:
             grace_seconds: How long past its limit a job may run.
             longest_limit_seconds: The limit a solution or iteration budget counts as, since it
                 bounds no time (ADR-199 decision 2).
+            restart_pause_seconds: How long after a worker fails to load the next is started.
         """
         self._name = name
         self._target = target
@@ -81,6 +82,8 @@ class Lane:
         self._log_level = log_level
         self._grace_seconds = grace_seconds
         self._longest_limit_seconds = longest_limit_seconds
+        self._restart_pause_seconds = restart_pause_seconds
+        self._stopping = asyncio.Event()
         self._state = _State.STARTING
         self._worker: _Worker | None = None
         # The loop keeps only a weak reference to a task, so the lane holds its own.
@@ -102,6 +105,7 @@ class Lane:
     async def stop(self) -> None:
         """Kills the worker, whatever it is doing, and waits until it is gone."""
         self._state = _State.STOPPED
+        self._stopping.set()
         if self._worker is not None:
             self._worker.kill()
         await asyncio.gather(*self._tasks)
@@ -190,7 +194,16 @@ class Lane:
         self._keep(self._load(replaced), contextvars.Context())
 
     async def _load(self, replaced: _Worker | None) -> None:
-        fields = {"solver.lane": self._name}
+        # Until one loads: a replacement runs what loaded once, so its failure may well pass, and
+        # nothing else would start it again (ADR-199 decision 6).
+        while not await self._load_once(replaced) and not self._is_stopped():
+            replaced = None
+            # Waiting on the stop, not sleeping, so a pause never holds up a shutdown.
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._stopping.wait(), self._restart_pause_seconds)
+
+    async def _load_once(self, replaced: _Worker | None) -> bool:
+        fields: dict[str, object] = {"solver.lane": self._name}
         try:
             if replaced is not None:
                 await asyncio.to_thread(replaced.discard)
@@ -199,24 +212,27 @@ class Lane:
             )
         except OSError as error:
             # The machine can't start a process; no request's data is in the message.
-            self._state = _State.FAILED
-            _log.error(_COULD_NOT_START, exc_info=error, **fields)
-            return
+            _log.error(_COULD_NOT_LOAD, exc_info=error, **fields)
+            return False
         self._worker = worker
         if self._is_stopped():
             worker.kill()
-            return
-        loaded = await asyncio.to_thread(worker.wait_until_loaded)
+            return False
+        try:
+            loaded = await asyncio.to_thread(worker.wait_until_loaded)
+        except Exception as error:  # noqa: BLE001 -- a message it can't read is a failed load too
+            loaded = False
+            fields["error.type"] = type(error).__qualname__
         if self._is_stopped():
-            return
+            return False
         if loaded:
             self._state = _State.IDLE
             _log.info("Solver worker ready", **fields)
-            return
-        self._state = _State.FAILED
+            return True
         self._worker = None
         await asyncio.to_thread(worker.discard)
-        _log.error(_COULD_NOT_START, **fields)
+        _log.error(_COULD_NOT_LOAD, **fields)
+        return False
 
     def _keep[T](
         self, work: Coroutine[Any, Any, T], context: contextvars.Context | None = None
@@ -227,7 +243,7 @@ class Lane:
         return task
 
 
-_COULD_NOT_START = "Solver worker could not start, and its lane takes no jobs"
+_COULD_NOT_LOAD = "Solver worker could not load; its lane tries again after a pause"
 
 
 class _Worker:

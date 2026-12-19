@@ -131,7 +131,12 @@ def test_given_a_worker_that_crashes_in_a_solve_when_posted_then_500_and_a_new_w
 
 
 @pytest.mark.parametrize(
-    "name", ["DISPATCHFLOW_SOLVER_GRACE_SECONDS", "DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS"]
+    "name",
+    [
+        "DISPATCHFLOW_SOLVER_GRACE_SECONDS",
+        "DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS",
+        "DISPATCHFLOW_SOLVER_RESTART_PAUSE_SECONDS",
+    ],
 )
 def test_given_a_limit_that_is_no_time_when_the_service_starts_then_it_fails(
     name: str, monkeypatch: pytest.MonkeyPatch

@@ -4,6 +4,7 @@ import os
 import signal
 import threading
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bound_trace_id
 from dispatchflow_optimizer.adapters.inbound.worker.messages import Finished, Ready, WorkerPipe
@@ -25,6 +26,10 @@ FINDING_NOTHING = "finding nothing"
 PAST_THE_PROBLEM = "past the problem"
 NOTHING_FOUND = "the search found no solution within its budget."
 PERSONAL = "customer at 31.25, 34.79"
+LOADS_FOLDER = "DISPATCHFLOW_TEST_LOADS_FOLDER"
+"""Where `stumbling_worker` counts its loads: each is a new process, so it counts in files."""
+FAILING_LOAD = "DISPATCHFLOW_TEST_FAILING_LOAD"
+"""Which of its loads `stumbling_worker` fails, counted from 1."""
 
 
 def _failing_with_the_trace_id(problem: Problem) -> Solution:
@@ -87,6 +92,20 @@ def _every_solver() -> Sequence[Solver]:
 
 def _unloadable() -> Sequence[Solver]:
     raise ImportError("a solver's library is missing")
+
+
+def _stumbling() -> Sequence[Solver]:
+    folder = Path(os.environ[LOADS_FOLDER])
+    load = len(list(folder.iterdir())) + 1
+    (folder / str(load)).touch()
+    if load == int(os.environ[FAILING_LOAD]):
+        raise ImportError("a library that will be there next time")
+    return _fakes()
+
+
+def stumbling_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    """Fails one of its loads, and no other."""
+    serve_jobs(connection, log_format, log_level, _stumbling)
 
 
 def fake_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:

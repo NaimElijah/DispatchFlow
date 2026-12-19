@@ -66,6 +66,7 @@ def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
         settings.level,
         grace_seconds=solver_settings.grace_seconds,
         longest_limit_seconds=solver_settings.longest_limit_seconds,
+        restart_pause_seconds=solver_settings.restart_pause_seconds,
     )
 
     @asynccontextmanager

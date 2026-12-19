@@ -6,8 +6,10 @@ milliseconds; any other gets one no test reaches.
 
 import asyncio
 import multiprocessing
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from multiprocessing.context import SpawnProcess
+from pathlib import Path
 
 import pytest
 from structlog.testing import capture_logs
@@ -26,13 +28,16 @@ from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
 from tests.adapters.inbound.http.solve_bodies import daily_body
 from tests.adapters.inbound.worker.targets import (
     CRASHING,
+    FAILING_LOAD,
     HANGING,
+    LOADS_FOLDER,
     PERSONAL,
     TRACED,
     deaf_worker,
     fake_worker,
     leaving_worker,
     loading_worker,
+    stumbling_worker,
     unloadable_worker,
     unreadable_worker,
 )
@@ -40,6 +45,7 @@ from tests.adapters.inbound.worker.targets import (
 PATIENCE_SECONDS = 60
 NEVER = 3_600.0
 SOON = 0.05
+COULD_NOT_LOAD = "Solver worker could not load; its lane tries again after a pause"
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 
 
@@ -50,7 +56,11 @@ def job(solver: str, **day: object) -> Job:
 
 @asynccontextmanager
 async def lane_of(
-    target: WorkerTarget, *, grace: float = NEVER, longest: float = NEVER
+    target: WorkerTarget,
+    *,
+    grace: float = NEVER,
+    longest: float = NEVER,
+    pause: float = NEVER,
 ) -> AsyncIterator[Lane]:
     lane = Lane(
         "daily",
@@ -59,6 +69,7 @@ async def lane_of(
         LogLevel.INFO,
         grace_seconds=grace,
         longest_limit_seconds=longest,
+        restart_pause_seconds=pause,
     )
     lane.start()
     try:
@@ -109,7 +120,7 @@ def test_given_a_worker_that_dies_as_it_boots_when_awaited_then_the_lane_gives_u
             for worker in multiprocessing.active_children():
                 worker.kill()
 
-            await until(lambda: "could not start" in str(logged))
+            await until(lambda: COULD_NOT_LOAD in errors_in(logged))
             assert not lane.ready
 
     with capture_logs() as logged:
@@ -251,21 +262,67 @@ def test_given_a_caller_that_leaves_when_its_job_hangs_then_the_lane_is_busy_unt
     asyncio.run(scenario())
 
 
-def test_given_a_worker_that_cannot_load_when_started_then_it_is_never_started_again() -> None:
+def errors_in(lines: Sequence[Mapping[str, object]]) -> list[object]:
+    return [line["event"] for line in lines if line["log_level"] == "error"]
+
+
+def test_given_a_worker_that_cannot_load_when_stopped_in_the_pause_then_it_stops_at_once() -> None:
     async def scenario() -> None:
-        with capture_logs() as lines:
-            async with lane_of(unloadable_worker) as lane:
-                await until(lambda: lines != [])
+        # The pause never ends by itself, so only the stop can end it.
+        async with lane_of(unloadable_worker, pause=NEVER) as lane:
+            await until(lambda: errors_in(lines) != [])
 
-                with pytest.raises(LaneNotReadyError):
-                    await lane.solve(job(TRACED))
-                assert not lane.ready
-                assert multiprocessing.active_children() == []
-        assert [(line["log_level"], line["event"]) for line in lines] == [
-            ("error", "Solver worker could not start, and its lane takes no jobs")
-        ]
+            with pytest.raises(LaneNotReadyError):
+                await lane.solve(job(TRACED))
+            assert not lane.ready
+            assert multiprocessing.active_children() == []
+            async with asyncio.timeout(PATIENCE_SECONDS):
+                await lane.stop()
 
-    asyncio.run(scenario())
+    with capture_logs() as lines:
+        asyncio.run(scenario())
+    assert errors_in(lines) == [COULD_NOT_LOAD]
+
+
+@pytest.mark.parametrize("failing", [1, 2], ids=["its first", "a replacement's"])
+def test_given_a_worker_that_fails_one_load_when_the_pause_ends_then_the_next_takes_a_job(
+    failing: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(LOADS_FOLDER, str(tmp_path))
+    monkeypatch.setenv(FAILING_LOAD, str(failing))
+
+    async def scenario() -> None:
+        async with lane_of(stumbling_worker, pause=SOON) as lane:
+            for _ in range(failing - 1):
+                await until(lambda: lane.ready)
+                with pytest.raises(WorkerDiedError):
+                    await lane.solve(job(CRASHING))
+            await until(lambda: lane.ready)
+            assert isinstance(await lane.solve(job(TRACED)), Finished)
+
+    with capture_logs() as lines:
+        asyncio.run(scenario())
+    assert errors_in(lines).count(COULD_NOT_LOAD) == 1
+
+
+def test_given_a_machine_that_cannot_start_a_process_when_the_pause_ends_then_the_lane_tries_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    start = SpawnProcess.start
+
+    def once_out_of_memory(process: SpawnProcess) -> None:
+        monkeypatch.setattr(SpawnProcess, "start", start)
+        raise OSError("not enough memory")
+
+    monkeypatch.setattr(SpawnProcess, "start", once_out_of_memory)
+
+    async def scenario() -> None:
+        async with lane_of(fake_worker, pause=SOON) as lane:
+            await until(lambda: lane.ready)
+
+    with capture_logs() as lines:
+        asyncio.run(scenario())
+    assert errors_in(lines) == [COULD_NOT_LOAD]
 
 
 def test_given_a_worker_that_ended_while_idle_when_readiness_is_asked_then_it_is_replaced() -> None:

@@ -45,3 +45,5 @@ class SolverSettings(BaseSettings):
     """How long past its limit a solve may run before its worker is killed (BR-32)."""
     longest_limit_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
     """The limit a solution or iteration budget counts as: the longest time limit (NFR-06)."""
+    restart_pause_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    """How long after a worker fails to load the next is started (ADR-199 decision 6)."""

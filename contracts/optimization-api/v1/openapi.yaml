@@ -45,7 +45,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Probe'
         '503':
-          description: "LANE_NOT_READY: a worker is starting or being replaced, or could not load."
+          description: "LANE_NOT_READY: a worker is starting or being replaced, or waits to be started again after it could not load."
           content:
             application/problem+json:
               schema:

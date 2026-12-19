@@ -72,7 +72,7 @@ Every other body that would do work raises `NotImplementedError("To Be Implement
   | 413 | `BODY_TOO_LARGE` | The body is over 2 MiB, which `body_limit.py` counts as it arrives |
   | 404, 405 | `NOT_FOUND`, `METHOD_NOT_ALLOWED` | No route serves the path or the method |
   | 500 | `UNEXPECTED_ERROR` | A defect: a solution of the wrong shape, a time that isn't whole, a worker that died during the solve, or any other error |
-  | 503 | `LANE_NOT_READY` | The lane runs another solve, or its worker is starting, being replaced or couldn't load |
+  | 503 | `LANE_NOT_READY` | The lane runs another solve, or its worker is starting or being replaced |
   | 504 | `SOLVE_TIMEOUT` | The solve passed its deadline, and its worker was killed |
 
   No answer quotes the problem's contents, and a 500 is logged by the error's type alone (NFR-19,
@@ -96,8 +96,8 @@ one `Lane`, `daily`, and stops it
   set. A solution or iteration budget bounds no time, so it counts as
   `DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS`, 60 unless set;
 - a worker that passes the deadline, or dies, is replaced, and the lane takes no job until the new
-  one has loaded. A worker that can't load is not started again: the lane logs an error and stays
-  not ready;
+  one has loaded. A worker that can't load is started again after a pause,
+  `DISPATCHFLOW_SOLVER_RESTART_PAUSE_SECONDS`, 30 unless set, and each failure is logged at ERROR;
 - a caller that leaves doesn't stop its solve, and the lane stays busy until that ends.
 
 `GET /health/readiness` answers 200 once the worker has loaded, during a solve too, and 503

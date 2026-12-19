@@ -17,6 +17,7 @@ _SETTINGS = (
     "DISPATCHFLOW_LOG_LEVEL",
     "DISPATCHFLOW_SOLVER_GRACE_SECONDS",
     "DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS",
+    "DISPATCHFLOW_SOLVER_RESTART_PAUSE_SECONDS",
 )
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
 # The test client logs each request it sends, with its URL, which no running service writes.
