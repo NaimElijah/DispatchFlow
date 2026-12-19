@@ -6,6 +6,10 @@ import com.dispatchflow.planning.application.service.plan.OpenPlan;
 import com.dispatchflow.planning.application.service.plan.OpenPlanChange;
 import com.dispatchflow.planning.application.service.plan.RequestSolve;
 import com.dispatchflow.planning.application.service.plan.RequestSolveChange;
+import com.dispatchflow.planning.application.service.plan.reaction.ApplySolveResult;
+import com.dispatchflow.planning.application.service.plan.reaction.ApplySolveResultChange;
+import com.dispatchflow.planning.application.service.plan.reaction.RecordSolveFailure;
+import com.dispatchflow.planning.application.service.plan.reaction.RecordSolveFailureChange;
 import com.dispatchflow.planning.application.service.solvejob.RunSolveJob;
 import com.dispatchflow.planning.application.service.solvejob.RunSolveJobChange;
 import org.springframework.context.annotation.Configuration;
@@ -25,8 +29,12 @@ import org.springframework.context.annotation.Import;
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
+    ApplySolveResult.class,
+    ApplySolveResultChange.class,
     OpenPlan.class,
     OpenPlanChange.class,
+    RecordSolveFailure.class,
+    RecordSolveFailureChange.class,
     RequestSolve.class,
     RequestSolveChange.class,
     RunSolveJob.class,

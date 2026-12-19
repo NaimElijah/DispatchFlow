@@ -77,21 +77,13 @@ public record ProblemFacts(
      * One order to serve or drop, as Customers &amp; Orders answered (FR-15, BR-14, BR-49, BR-50,
      * BR-53, BR-124, FR-364, FR-320). Its location is a customer's place, so it prints redacted.
      *
-     * <p><b>Gap until the solve contract carries the flag.</b> The Python {@code OrderSpec} has no
-     * input for an order's outside-service-area flag (FR-320), so the optimizer adapter has nowhere
-     * to send it. The solve contract and its provider add that input, and the factory then drops
-     * such an order as <em>unreachable location</em> (FR-66, ADR-139 decision 6).
-     *
-     * <p>To Be Implemented.
-     *
      * @param order the order
      * @param attempt its current attempt
      * @param location its customer's coordinates, or empty, so it drops as <em>missing
      *     location</em> (BR-14, FR-223)
      * @param outsideServiceArea whether Customers &amp; Orders flagged its location as outside the
-     *     service area, so it drops as <em>unreachable location</em> once the solve contract
-     *     carries it (FR-320, FR-66, ADR-139); never for a location placed by hand or a missing
-     *     location
+     *     service area, so it drops as <em>unreachable location</em> (FR-320, FR-66, ADR-139);
+     *     never for a location placed by hand or a missing location
      * @param window its time window on the date
      * @param weight its weight demand
      * @param volume its volume demand
@@ -227,10 +219,9 @@ public record ProblemFacts(
      *
      * <p>The optimizer applies the departure allowance. The core sends it as it is and never folds
      * it into the shift times, so the Python {@code ProblemFactory} alone decides how a route's
-     * start and its planned times take it (ADR-050, ADR-121). The factory has no input for it yet:
-     * a domain gap that the solve queue closes, for the daily solve and the re-optimization.
-     *
-     * <p>To Be Implemented.
+     * start and its planned times take it (ADR-050, ADR-121). The core sends it as the contract's
+     * {@code departureAllowanceSeconds} (#198); the factory takes it once the optimizer serves the
+     * solve (#177).
      *
      * @param buckets the travel-time buckets and their factors
      * @param buffer the travel-time buffer

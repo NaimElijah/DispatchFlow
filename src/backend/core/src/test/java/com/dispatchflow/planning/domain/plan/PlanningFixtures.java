@@ -191,8 +191,16 @@ public final class PlanningFixtures {
     public static SolveStats someStats() {
         return new SolveStats(
                 "ortools 9.15.6755",
-                new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 1_234),
+                Optional.of(new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 1_234)),
                 Duration.ofMillis(45_250));
+    }
+
+    /**
+     * The stats of a search that returned nothing, so they have no count to replay it by: a failed
+     * answer's (#156).
+     */
+    public static SolveStats statsWithoutAReachedCount() {
+        return new SolveStats("ortools 9.15.6755", Optional.empty(), Duration.ofMillis(45_250));
     }
 
     static LaneCapacity roomIn(Lane lane) {

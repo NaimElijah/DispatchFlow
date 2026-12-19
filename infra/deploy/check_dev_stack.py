@@ -270,8 +270,9 @@ LISTED_KEY = re.compile(r"^([A-Z0-9_]+)=", re.MULTILINE)
 PROPERTY_LINE = re.compile(r"^(?P<key>[a-z][a-z0-9.-]*)=(?P<value>.*)$", re.MULTILINE)
 # A service's environment value that is only a variable with a default, ${KEY:-default}.
 DEFAULTED_VARIABLE = re.compile(r"^\$\{(?P<key>[A-Z0-9_]+):?-(?P<default>[^}]*)\}$")
-# The core's variables that copy a setting of its application.properties, which each must bind.
-COPIED_SETTINGS_PREFIX = "DISPATCHFLOW_SOLVE_"
+# The core's variables that copy a setting of its application.properties, which each must bind: the
+# solve's values, and the optimizer's grace (#198). Not its base URL, which the file leaves out.
+COPIED_SETTINGS_PREFIXES = ("DISPATCHFLOW_SOLVE_", "DISPATCHFLOW_OPTIMIZER_GRACE")
 
 # Where the tests' PostgreSQL tag, the tests' server command, the web image's Node major and the
 # justfile's Caddy image are written.
@@ -1276,8 +1277,9 @@ def core_default_problems(written: Configuration, core_properties_text: str) -> 
 
     Compose always passes such a variable, so a core under `just dev` never reads the file's own
     value, and a change to one copy alone would leave the stack and the tests apart (ADR-187
-    decision 7). A DISPATCHFLOW_SOLVE_ variable that binds no property there is named too: it
-    would bind nothing, as one spelled with the property's dashes as underscores does.
+    decision 7). A DISPATCHFLOW_SOLVE_ or DISPATCHFLOW_OPTIMIZER_GRACE variable that binds no
+    property there is named too: it would bind nothing, as one spelled with the property's dashes as
+    underscores does.
 
     Args:
         written: the file as written, which still shows each variable's default.
@@ -1300,7 +1302,7 @@ def core_default_problems(written: Configuration, core_properties_text: str) -> 
             continue
         bound = properties.get(name)
         if bound is None:
-            if name.startswith(COPIED_SETTINGS_PREFIX):
+            if name.startswith(COPIED_SETTINGS_PREFIXES):
                 problems.append(f"core's {name} binds no property of application.properties")
             continue
         key, setting = bound
