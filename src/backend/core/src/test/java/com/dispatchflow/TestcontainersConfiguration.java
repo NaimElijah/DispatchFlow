@@ -1,6 +1,7 @@
 package com.dispatchflow;
 
 import com.dispatchflow.planning.application.port.out.TravelTimesTestConfiguration;
+import com.dispatchflow.seed.SeedConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -24,7 +25,7 @@ import org.testcontainers.utility.MountableFile;
  * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197).
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class})
+@Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class, SeedConfiguration.class})
 public class TestcontainersConfiguration {
 
     /** compose.dev.yaml's tag; {@code just infra-check} fails when the two differ (ADR-152). */

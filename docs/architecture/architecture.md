@@ -216,7 +216,12 @@ missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
 `StoredMatricesStandIn` keeps nothing,
 and `GeocodeRequestsStandIn` keeps no geocoding request until #208 builds the outbox; the tests
 and `just core-run` get a primary straight-line `TravelTimes` of their own
-([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). The service area has no stand-in: under every profile, Orders'
+([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). Fleet's `FleetFactsService` and Customers & Orders' `OrdersForDateService` are built but
+throw, so the tests and `just core-run` get the primary seed stand-ins `SeededFleetFacts` and
+`SeededOrdersForDate`, which read one depot, its vehicles, the rostered drivers and the day's
+orders from `src/test/resources/seed/day.json` and place each shift and window on the asked date,
+so a background solve has a day to run on before #210 and #211 build the real reads and delete them
+(#113). The service area has no stand-in: under every profile, Orders'
 `BoundaryFileServiceAreas` reads it once, at startup, from the GeoJSON boundary that
 `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names, by default the committed Be'er Sheva clip (FR-320).
 Nor has the optimizer: Planning's `OptimizerRouteOptimizer` asks it to solve a day under every

@@ -1,7 +1,6 @@
 package com.dispatchflow.planning.application.service.solvejob;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
@@ -29,11 +28,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /**
  * {@link RunSolveJob#runNext} as the context wires it, end to end on PostgreSQL: the claim's
  * transaction, the assembler's read-only ones at READ COMMITTED and REPEATABLE READ on a pool pinned
- * to READ COMMITTED, the stand-ins and the tests' travel times (ADR-187). Fleet's and Customers &amp;
- * Orders' facts are not built yet, so the step reaches a body that throws: it fails the job as
- * <em>interrupted</em> once the read has rolled back, commits {@code SolveFailed}, and throws the
- * defect that names the job (ADR-187 decisions 5 and 9). Once #210 and #211 build those facts, this
- * test's job succeeds instead, and it changes with them.
+ * to READ COMMITTED, the stand-ins and the tests' travel times (ADR-187). The seed stand-ins serve
+ * Fleet's and Customers &amp; Orders' facts in every integration test (#113), and the tests' travel
+ * times build the matrix, so the step runs the whole solve and reaches the optimizer. Every
+ * integration test keeps the optimizer unavailable, at a closed loopback port ({@link
+ * IntegrationTest#NO_OPTIMIZER}, #198), so the call fails as <em>optimizer unavailable</em>: the
+ * step ends the job with that reason and commits {@code SolveFailed}, without throwing (FR-65,
+ * ADR-051). The job succeeds only once a reachable optimizer answers it; #210 and #211 replace the
+ * seed stand-ins with the real reads and leave this test as it is.
  *
  * <p>It ends every unfinished daily job before and after, as {@code RunSolveJobChangeIT} does, so it
  * claims its own job in the shared database.
@@ -78,25 +80,23 @@ class RunSolveJobIT {
     }
 
     @Test
-    void GivenAQueuedJobWhoseFactsAreNotBuilt_WhenRunNext_ThenItFailsAsInterruptedAndItsEventIsCommitted() {
+    void
+            GivenAQueuedJobAndAnUnreachableOptimizer_WhenRunNext_ThenItFailsAsOptimizerUnavailableAndItsEventIsCommitted() {
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), DATE);
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
         CallContext call = CallContext.serverStep("runSolveJob", "7f1c0de5a11ce5b0b5e55e1f00000009");
 
-        assertThatThrownBy(() -> runSolveJob.runNext(Lane.DAILY, call))
-                .isInstanceOfSatisfying(SolveJobDefect.class, defect -> {
-                    assertThat(defect.job()).isEqualTo(job);
-                    assertThat(defect.getCause()).isInstanceOf(UnsupportedOperationException.class);
-                    assertThat(defect.getSuppressed()).isEmpty();
-                });
+        boolean ran = runSolveJob.runNext(Lane.DAILY, call);
 
+        assertThat(ran).isTrue();
         SolveJob.Phase phase =
                 transactions.inTransaction(() -> jobs.get(job).orElseThrow().phase());
         assertThat(phase)
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,
-                        failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.INTERRUPTED));
+                        failed -> assertThat(failed.failure().reason())
+                                .isEqualTo(SolveFailureReason.OPTIMIZER_UNAVAILABLE));
         assertThat(events.committed())
                 .filteredOn(SolveFailed.class::isInstance)
                 .map(SolveFailed.class::cast)
