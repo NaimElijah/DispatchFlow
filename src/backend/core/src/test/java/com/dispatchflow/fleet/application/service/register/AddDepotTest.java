@@ -58,13 +58,18 @@ class AddDepotTest {
                             assertThat(depot.id()).isEqualTo(FIRST_NEW_DEPOT);
                             assertThat(depot.name()).isEqualTo(DepotName.of("North Depot"));
                         }));
+        assertThat(added.version()).isEqualTo(Version.of(0));
+        assertThat(registers.storedVersion()).contains(Version.of(0));
     }
 
     @Test
-    void GivenNoRegister_WhenAddedWithAVersion_ThenStaleVersion() {
+    void GivenNoRegister_WhenAddedWithAVersion_ThenStaleVersionMarksTheRequest() {
         assertThatThrownBy(() -> addDepot()
                         .add(dispatcher, "North Depot", Optional.empty(), Optional.empty(), Optional.of(Version.of(0))))
-                .isInstanceOf(StaleVersion.class);
+                .isInstanceOfSatisfying(StaleVersion.class, stale -> {
+                    assertThat(stale.kind()).isEqualTo("FleetRegister");
+                    assertThat(stale.comparedTheRequestsVersion()).isTrue();
+                });
 
         assertThat(registers.get()).isEmpty();
     }

@@ -41,6 +41,17 @@ public final class InMemoryFleetRegisterRepository implements FleetRegisterRepos
         return Optional.ofNullable(register);
     }
 
+    /**
+     * The version the register was last stored at, empty before it is first stored. {@link #get}
+     * hands out the live instance, so a test reads this to tell a {@code Change} that saved from one
+     * that only mutated the loaded register without calling {@code add} or {@code save}.
+     *
+     * @return the stored version, or empty
+     */
+    public Optional<Version> storedVersion() {
+        return Optional.ofNullable(storedVersion);
+    }
+
     @Override
     public void add(FleetRegister register) {
         if (register.savedVersion().isPresent()) {

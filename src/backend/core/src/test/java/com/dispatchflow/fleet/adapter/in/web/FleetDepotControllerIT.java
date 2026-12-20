@@ -121,6 +121,129 @@ class FleetDepotControllerIT {
         assertThat(storedNames()).isEmpty();
     }
 
+    @Test
+    void GivenNeitherPreconditionHeader_WhenAddDepot_Then400MissingIfMatch() {
+        MvcTestResult result = postDepot(null, null, "{\"name\":\"North\"}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("MISSING_PARAMETER");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo(HttpHeaders.IF_MATCH);
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
+    void GivenBothPreconditionHeaders_WhenAddDepot_Then400InvalidIfNoneMatch() {
+        MvcTestResult result = postDepot("\"0\"", "*", "{\"name\":\"North\"}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("INVALID_VALUE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo(HttpHeaders.IF_NONE_MATCH);
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
+    void GivenAnIfNoneMatchOtherThanStar_WhenAddDepot_Then400WrongFormat() {
+        MvcTestResult result = postDepot(null, "\"3\"", "{\"name\":\"North\"}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_FORMAT");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo(HttpHeaders.IF_NONE_MATCH);
+    }
+
+    @Test
+    void GivenHalfACoordinatePair_WhenAddDepot_Then400AndNothingStored() {
+        MvcTestResult result = postDepot(null, "*", "{\"name\":\"North\",\"location\":{\"latitude\":31.3}}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
+    void GivenNoRegister_WhenChangeDepot_Then404FleetRegister() {
+        MvcTestResult result = putDepot(new UUID(KEY_PREFIX, 9), "\"0\"", "{\"name\":\"Renamed\"}");
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(read(result, "$.code")).isEqualTo("NOT_FOUND");
+        assertThat(read(result, "$.params.kind")).isEqualTo("FleetRegister");
+    }
+
+    @Test
+    void GivenAnUnknownDepot_WhenChangeDepot_Then422UnknownDepot() {
+        aRegisterWith(new UUID(KEY_PREFIX, 2), "North");
+
+        MvcTestResult result = putDepot(new UUID(KEY_PREFIX, 99), "\"0\"", "{\"name\":\"Renamed\"}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("UNKNOWN_DEPOT");
+    }
+
+    @Test
+    void GivenTheCurrentVersion_WhenChangeDepot_Then204WithTheNextETagAndItIsStored() {
+        DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 3));
+        aRegisterWith(depot.value(), "North");
+
+        MvcTestResult result = putDepot(
+                depot.value(),
+                "\"0\"",
+                "{\"name\":\"North Renamed\",\"location\":{\"latitude\":31.1,\"longitude\":34.2}}");
+
+        assertThat(result).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"1\"");
+        assertThat(storedNames()).containsExactly("North Renamed");
+    }
+
+    @Test
+    void GivenNoRegister_WhenADepotIsAddedWithALocationAndHours_ThenBothAreStored() {
+        MvcTestResult result = postDepot(
+                null,
+                "*",
+                "{\"name\":\"North\",\"location\":{\"latitude\":31.25,\"longitude\":34.79},"
+                        + "\"hours\":{\"opens\":\"06:00\",\"closes\":\"20:00\"}}");
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        var stored = owner.sql("SELECT latitude, longitude, opens, closes FROM fleet.depot")
+                .query((row, n) -> row.getBigDecimal("latitude") + "," + row.getBigDecimal("longitude") + ","
+                        + row.getString("opens") + "," + row.getString("closes"))
+                .single();
+        assertThat(stored).isEqualTo("31.25,34.79,06:00:00,20:00:00");
+    }
+
+    private MvcTestResult postDepot(
+            @org.jspecify.annotations.Nullable String ifMatch,
+            @org.jspecify.annotations.Nullable String ifNoneMatch,
+            String body) {
+        var request = mvc.post()
+                .uri("/api/v1/fleet/depots")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+        if (ifMatch != null) {
+            request = request.header(HttpHeaders.IF_MATCH, ifMatch);
+        }
+        if (ifNoneMatch != null) {
+            request = request.header(HttpHeaders.IF_NONE_MATCH, ifNoneMatch);
+        }
+        return request.exchange();
+    }
+
+    private MvcTestResult putDepot(UUID depot, String ifMatch, String body) {
+        return mvc.put()
+                .uri("/api/v1/fleet/depots/{depotId}", depot)
+                .header(HttpHeaders.IF_MATCH, ifMatch)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private void aRegisterWith(UUID depot, String name) {
+        transactions.inTransaction(() -> {
+            FleetRegister register = FleetRegister.empty();
+            register.addDepot(DepotId.of(depot), DepotName.of(name), Optional.empty(), Optional.empty());
+            registers.add(register);
+        });
+    }
+
     /** The names of the stored depots, in the order they were added. */
     private java.util.List<String> storedNames() {
         return owner.sql("SELECT name FROM fleet.depot ORDER BY position")
