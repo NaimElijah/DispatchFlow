@@ -6,7 +6,7 @@ core's side is `OptimizationApiExamplesTest`.
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Final, NamedTuple
 
@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
 from tests.adapters.inbound.http.clients import loaded_client
-from tests.adapters.inbound.http.solve_bodies import daily_body
+from tests.adapters.inbound.http.solve_bodies import daily_body, replacing
 from tests.adapters.inbound.worker.targets import clockless_worker
 
 REPOSITORY: Final = Path(__file__).resolve().parents[7]
@@ -65,6 +65,24 @@ def answer_examples() -> Iterator[Example]:
         yield from examples_in(answer, status)
 
 
+def parts_in(node: object, path: tuple[str | int, ...] = ()) -> Iterator[tuple[Any, object]]:
+    """Every object, array and value inside a JSON document, with the path to it."""
+    children: Iterable[tuple[str | int, object]] = ()
+    if isinstance(node, dict):
+        children = node.items()
+    elif isinstance(node, list):
+        children = enumerate(node)
+    for step, child in children:
+        yield (*path, step), child
+        yield from parts_in(child, (*path, step))
+
+
+def pointer_refused(path: tuple[str | int, ...]) -> str:
+    """Where a 400 points for a bad part; an unknown kind's is the object it should name."""
+    steps = path[:-1] if path[-1] == "kind" else path
+    return "/" + "/".join(str(step) for step in steps)
+
+
 REQUESTS: Final = list(examples_in(SOLVE["requestBody"], "request"))
 ANSWERS: Final = list(answer_examples())
 OUTCOMES: Final = [answer for answer in ANSWERS if answer.status == "200"]
@@ -90,8 +108,7 @@ def test_given_the_contracts_answer_examples_when_listed_then_each_outcome_kind_
 def test_given_each_example_of_the_contract_when_read_and_written_then_it_is_the_same(
     model: type[BaseModel], body: dict[str, Any]
 ) -> None:
-    # Strict, because the models otherwise read "3" and true as numbers.
-    read = model.model_validate_json(json.dumps(body), strict=True)
+    read = model.model_validate_json(json.dumps(body))
 
     # Under the contract's names and without what was not set, as the app writes an outcome.
     assert json.loads(read.model_dump_json(by_alias=True, exclude_unset=True)) == body
@@ -113,6 +130,47 @@ def test_given_the_contracts_request_example_when_posted_then_it_is_solved(
     served = [stop["orderIndex"] for route in answer["routes"] for stop in route["stops"]]
     dropped = [drop["orderIndex"] for drop in answer["drops"]]
     assert sorted(served + dropped) == list(range(len(body["inputs"]["orders"])))
+
+
+@pytest.mark.parametrize(
+    ("body", "path", "value"),
+    [
+        pytest.param(request.body, path, value, id="/".join((request.id, *map(str, path))))
+        for request in REQUESTS
+        for path, value in parts_in(request.body)
+        if not isinstance(value, dict | list)
+    ],
+)
+def test_given_a_value_of_the_request_example_sent_as_another_type_when_posted_then_400_at_it(
+    client: TestClient, body: dict[str, Any], path: tuple[str | int, ...], value: object
+) -> None:
+    # A text as a number, and anything else as its own JSON in quotes, such as "45" or "false",
+    # which a lenient reader converts back.
+    other_type = 0 if isinstance(value, str) else json.dumps(value)
+
+    response = client.post("/v1/solve", json=replacing(body, path, other_type))
+
+    assert response.status_code == 400, response.text
+    assert [item["pointer"] for item in response.json()["errors"]] == [pointer_refused(path)]
+
+
+@pytest.mark.parametrize(
+    ("body", "path"),
+    [
+        pytest.param(request.body, path, id="/".join((request.id, *map(str, path))))
+        for request in REQUESTS
+        for path, _ in parts_in(request.body)
+        # The one field the contract lets be null: a place with no coordinates.
+        if path[-1] != "locationIndex"
+    ],
+)
+def test_given_a_part_of_the_request_example_sent_as_null_when_posted_then_400_at_it(
+    client: TestClient, body: dict[str, Any], path: tuple[str | int, ...]
+) -> None:
+    response = client.post("/v1/solve", json=replacing(body, path, None))
+
+    assert response.status_code == 400, response.text
+    assert [item["pointer"] for item in response.json()["errors"]] == [pointer_refused(path)]
 
 
 @pytest.mark.parametrize(

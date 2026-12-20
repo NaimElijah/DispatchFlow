@@ -720,8 +720,8 @@ patterns they can't carry, over the types generated into its git-ignored `src/ge
 `api-client` generates its types before lint and test. `contracts/client-api/v1` declares seven operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
-(Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
-from the tree, never committed, and the optimizer's is not yet.
+(Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the
+optimizer's are built from the tree, never committed.
 
 ## Where the tests live
 
@@ -745,8 +745,10 @@ The rule is that each side of a contract is tested against it ([NFR-162]). Both 
 optimization API are, through the examples the contract gives for `POST /v1/solve`: the core's
 `OptimizationApiExamplesTest` reads and writes them through the generated client, and the
 optimizer's `test_contract_examples.py` reads and writes them through its generated models, posts
-the request, and checks that the service sends the 400 and the 422 as they are shown. Neither side
-of the client API is yet.
+each request, and checks that the service sends the 400 and the 422 as they are shown. The two meet
+in the request example `threeOrdersWithPins`: the core's `OptimizerRouteOptimizerTest` asserts that
+its adapter sends exactly that day, and the optimizer solves it. Neither side of the client API is
+tested against its contract yet.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.

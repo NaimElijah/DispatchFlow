@@ -93,18 +93,16 @@ def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
 
     @app.get("/health/liveness")
     def liveness() -> api.Probe:
-        return api.Probe(status=api.Status.up)
+        return api.Probe(status="UP")
 
     # Async, as the solve is: a lane is used only on the event loop.
     @app.get("/health/readiness")
     async def readiness() -> api.Probe:
         if not lane.check_ready():
             raise LaneNotReadyError
-        return api.Probe(status=api.Status.up)
+        return api.Probe(status="UP")
 
-    # An unset optional field stays out of the body: the contract's optional fields are not
-    # nullable.
-    @app.post("/v1/solve", response_model_exclude_unset=True)
+    @app.post("/v1/solve")
     async def solve_day(body: api.DailyRequest) -> api.SolveOutcome:
         try:
             job = Job(daily_request(body), bound_trace_id() or fresh_trace_id())

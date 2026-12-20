@@ -12,7 +12,13 @@ from httpx2 import Response
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from tests.adapters.inbound.http.clients import loaded_client
 from tests.adapters.inbound.http.lines import json_lines
-from tests.adapters.inbound.http.solve_bodies import DURATIONS, daily_body, order, vehicle
+from tests.adapters.inbound.http.solve_bodies import (
+    DURATIONS,
+    daily_body,
+    order,
+    replacing,
+    vehicle,
+)
 from tests.adapters.inbound.http.uvicorn_call import CRASH_MESSAGE, call_as_uvicorn
 from tests.adapters.inbound.worker.targets import BROKEN, PAST_THE_PROBLEM, nonsense_worker
 from tests.application.fakes import FAKE
@@ -118,6 +124,19 @@ def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem
     response = send(client, "POST", "/v1/solve", body)
 
     # NFR-19: the domain's message names sizes and values, so the answer carries none of it.
+    assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
+
+
+def test_given_a_location_count_too_long_to_print_when_posted_then_422_invalid_problem(
+    client: TestClient,
+) -> None:
+    # CPython prints no int of more than 4,300 digits, and the bytes this count calls for have
+    # 4,401.
+    count = 10**2_200
+    body = replacing(daily_body(), ["inputs", "matrix", "locationCount"], count)
+
+    response = send(client, "POST", "/v1/solve", body)
+
     assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 
@@ -236,12 +255,7 @@ def test_given_a_request_missing_a_field_when_posted_then_400_invalid_request_na
 
 def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
     """The default day's body with the value at `path` replaced."""
-    body = daily_body()
-    parent: Any = body
-    for step in path[:-1]:
-        parent = parent[step]
-    parent[path[-1]] = value
-    return body
+    return replacing(daily_body(), path, value)
 
 
 @pytest.mark.parametrize(
@@ -290,6 +304,21 @@ def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
             id="not one of the values",
         ),
         pytest.param(
+            broken(["inputs", "dayLengthSeconds"], "86400"),
+            {"code": "INVALID_VALUE", "pointer": "/inputs/dayLengthSeconds"},
+            id="one of the values, as text",
+        ),
+        pytest.param(
+            broken(["budget"], {"kind": "ITERATION_LIMIT", "iterations": "5"}),
+            {"code": "WRONG_TYPE", "pointer": "/budget/iterations"},
+            id="an iteration count as text",
+        ),
+        pytest.param(
+            broken(["inputs", "orders", 0, "pin"], {"kind": "TO_DRIVER", "driverIndex": "0"}),
+            {"code": "WRONG_TYPE", "pointer": "/inputs/orders/0/pin/driverIndex"},
+            id="a pin's driver as text",
+        ),
+        pytest.param(
             broken(["inputs", "a/b~c"], 1),
             {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/a~1b~0c"},
             id="escaped pointer",
@@ -305,6 +334,49 @@ def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_
     client: TestClient, body: dict[str, Any], expected: dict[str, Any]
 ) -> None:
     assert items(send(client, "POST", "/v1/solve", body)) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        pytest.param(["seed"], "7", id="an integer as text"),
+        pytest.param(["seed"], True, id="an integer as a boolean"),
+        # JSON Schema counts 7.0 as an integer. The core refuses it too, and never writes one.
+        pytest.param(["seed"], 7.0, id="an integer with a decimal point"),
+        pytest.param(["budget", "solutions"], "1", id="an integer under a discriminator as text"),
+        pytest.param(["inputs", "orders", 0, "priority"], "2", id="a bounded integer as text"),
+        pytest.param(["inputs", "orders", 0, "windowStart"], "28800", id="a time as text"),
+        pytest.param(["inputs", "orders", 0, "weightKilograms"], "2.5", id="a number as text"),
+        pytest.param(["inputs", "orders", 0, "weightKilograms"], True, id="a number as a boolean"),
+        pytest.param(["inputs", "travel", "offPeakFactor"], "1", id="a factor as text"),
+        pytest.param(["inputs", "orders", 0, "leaveAtDoor"], "no", id="a boolean as a word"),
+        pytest.param(["inputs", "orders", 0, "leaveAtDoor"], 0, id="a boolean as a number"),
+        pytest.param(["inputs", "breaksReserved"], "false", id="a boolean as text"),
+        # Both may be left out, and the contract's optional fields are not nullable.
+        pytest.param(["inputs", "orders", 0, "pin"], None, id="an optional pin as null"),
+        pytest.param(["inputs", "depots", 0, "hours"], None, id="optional hours as null"),
+    ],
+)
+def test_given_a_value_of_the_wrong_json_type_when_posted_then_400_wrong_type_at_its_pointer(
+    client: TestClient, path: list[str | int], value: object
+) -> None:
+    pointer = "/" + "/".join(str(step) for step in path)
+
+    assert items(send(client, "POST", "/v1/solve", broken(path, value))) == [
+        {"code": "WRONG_TYPE", "pointer": pointer}
+    ]
+
+
+def test_given_a_whole_number_for_a_decimal_field_when_posted_then_it_is_solved(
+    client: TestClient,
+) -> None:
+    # JSON has one number type, and the core writes 2 for a weight of 2.0.
+    body = replacing(daily_body(solver=FAKE), ["inputs", "orders", 0, "weightKilograms"], 2)
+
+    response = send(client, "POST", "/v1/solve", body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["kind"] == "SOLVED"
 
 
 @pytest.mark.parametrize(

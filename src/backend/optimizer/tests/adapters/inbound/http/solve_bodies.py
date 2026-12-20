@@ -7,6 +7,7 @@ off-peak factor 1 and a 10% buffer, so the legs are 660 and 770 buffered seconds
 """
 
 import base64
+import copy
 from collections.abc import Sequence
 from typing import Any, Final
 
@@ -50,6 +51,16 @@ def vehicle(**overrides: object) -> dict[str, object]:
         "driverIndex": 0,
         **overrides,
     }
+
+
+def replacing(body: dict[str, Any], path: Sequence[str | int], value: object) -> dict[str, Any]:
+    """A copy of the body with the value at `path` replaced, or added under its last key."""
+    changed = copy.deepcopy(body)
+    parent: Any = changed
+    for step in path[:-1]:
+        parent = parent[step]
+    parent[path[-1]] = value
+    return changed
 
 
 def daily_body(

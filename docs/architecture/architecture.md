@@ -567,11 +567,11 @@ and the persistence adapters are tested, each inside its own component:
   `TestClient`.
 
 - A solve request inside `optimizer`: `BodyLimitMiddleware` refuses a body over 2 MiB, FastAPI
-  validates the rest against the generated models, and `mapping.py` turns it into the application's
-  request. The lane sends it over a pipe to its worker process, which runs `Solve`, and
-  `responses.py` turns the outcome into the answer. Any error, a busy lane or a passed deadline
-  answers as a `Problem`. `test_solve.py`, `test_problems.py`, `test_lanes.py` and
-  `test_contract_examples.py` drive it through `TestClient`;
+  validates the rest against the generated models, which convert no value from another JSON type,
+  and `mapping.py` turns it into the application's request. The lane sends it over a pipe to its
+  worker process, which runs `Solve`, and `responses.py` turns the outcome into the answer. Any
+  error, a busy lane or a passed deadline answers as a `Problem`. `test_solve.py`,
+  `test_problems.py`, `test_lanes.py` and `test_contract_examples.py` drive it through `TestClient`;
   [optimization-engine.md](optimization-engine.md) holds the rest.
 
 A solve job's trace ID reaches the optimizer as a `traceparent`, so the lines both services log

@@ -11,6 +11,7 @@ from typing import Final, assert_never
 
 import numpy as np
 import numpy.typing as npt
+from pydantic import MISSING
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
 from dispatchflow_optimizer.application.ports import (
@@ -44,7 +45,7 @@ def daily_request(body: api.DailyRequest) -> DailyRequest:
 
     Raises:
         InvalidProblemError: If a matrix is not base64, or holds a number of bytes other than
-            4 × the location count squared. The message names the matrix and its size, never an
+            4 × the location count squared. The message names the matrix and its bytes, never an
             entry: the matrices describe customers' places (NFR-19). Also if a number is larger
             than a float holds, which the contract's int64 format doesn't refuse here, or if an
             order is listed twice as removed by the dispatcher.
@@ -76,7 +77,7 @@ def _daily_inputs(inputs: api.DailyInputs) -> DailyInputs:
         durations=_matrix("durations", inputs.matrix.durations, size),
         distances=_matrix("distances", inputs.matrix.distances, size),
         travel=_travel(inputs.travel),
-        day_length=float(inputs.day_length_seconds.value),
+        day_length=float(inputs.day_length_seconds),
         fixed_vehicle_cost=float(inputs.fixed_vehicle_cost_seconds),
         door_window_rate=inputs.door_window_rate,
         breaks_reserved=inputs.breaks_reserved,
@@ -102,8 +103,9 @@ def _matrix(name: str, encoded: str, size: int) -> npt.NDArray[np.float64]:
         raise InvalidProblemError(f"matrix.{name} is not base64") from error
     expected = size * size * MATRIX_ENTRY.itemsize
     if len(raw) != expected:
+        # Not the count the sender gave: an int of more than 4,300 digits refuses to be printed.
         raise InvalidProblemError(
-            f"matrix.{name} holds {len(raw)} bytes, but {size} locations need {expected}"
+            f"matrix.{name} holds {len(raw)} bytes, not 4 for each pair of its locations"
         )
     entries = np.frombuffer(raw, dtype=MATRIX_ENTRY).reshape(size, size).astype(np.float64)
     entries[entries == NO_ROAD] = np.nan
@@ -120,7 +122,7 @@ def _order(order: api.OrderSpec) -> OrderSpec:
         window_end=float(order.window_end.root),
         priority=order.priority,
         leave_at_door=order.leave_at_door,
-        pin=None if order.pin is None else _pin(order.pin),
+        pin=None if order.pin is MISSING else _pin(order.pin),
         outside_service_area=order.outside_service_area,
     )
 
@@ -138,7 +140,7 @@ def _pin(pin: api.Pin) -> Pin:
 
 
 def _depot(depot: api.DepotSpec) -> DepotSpec:
-    if depot.hours is None:
+    if depot.hours is MISSING:
         return DepotSpec(location=depot.location_index)
     return DepotSpec(
         location=depot.location_index,
