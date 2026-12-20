@@ -33,6 +33,12 @@ servers:
 security:
   - accessToken: []
 tags:
+  - name: fleet-depots
+    description: >-
+      The company's depots (Fleet): add one, and change its details or its opening hours.
+  - name: fleet-register
+    description: >-
+      The fleet register (Fleet): read every depot and vehicle, active or retired.
   - name: orders-customers
     description: >-
       The company's customers (Customers & Orders): register a customer, find customers, and place a
@@ -56,8 +62,7 @@ paths:
         Creates a customer with a name, a contact phone, an address, standing notes for drivers and
         a default delivery window (FR-08, FR-59, FR-125). A default service time needs a window,
         because the defaults carry one. Without `defaults`, the customer takes the company's
-        (FR-125, ADR-104). The customer has no location until geocoding answers (FR-12), so its
-        address shows as flagged until then.
+        (FR-125, ADR-104). The customer has no location until geocoding answers (FR-12).
       tags:
         - orders-customers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -2159,3 +2164,4 @@ components:
           $ref: '#/components/schemas/DepotId'
         active:
           type: boolean
+          description: Whether the vehicle is active, so a new plan may use it (FR-56, FR-193).

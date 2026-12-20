@@ -38,9 +38,11 @@ import org.springframework.web.util.UriComponentsBuilder;
  * turns into a {@code DepotName} and a {@code DepotHours} in its recorded attempt.
  *
  * <p>The register's version travels as a strong entity tag, {@code "<version>"} (ADR-057, ADR-157).
- * Adding sends {@code If-None-Match: *} before the register exists and {@code If-Match} after, so
- * {@link #addDepot} reads a present {@code If-Match} as the version and an absent one as the first
- * save; the two changes always send {@code If-Match}. Every answer sends the register's new version
+ * Adding sends {@code If-None-Match: *} before the register exists and {@code If-Match} after; a
+ * call that sends neither header, or both, is refused with 400 before this handler is reached, by
+ * {@code PreconditionHeadersInterceptor} in {@code web.security}, so {@link #addDepot} takes the
+ * {@code If-None-Match: *} as the first save or the {@code If-Match} as the version; the two changes
+ * always send {@code If-Match}. Every answer sends the register's new version
  * as its {@code ETag}. The client headers {@code X-App} and {@code X-App-Version} are read into the
  * call's context by the access interceptor (ADR-082), so the parameters go unused here.
  */

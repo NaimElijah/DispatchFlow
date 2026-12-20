@@ -26,9 +26,10 @@ import org.springframework.context.annotation.Import;
  * {@code StopOrdersService} is wired the same way, because Planning's {@code RouteQueries} takes it
  * for a route's printout, which nothing calls yet: #232 builds it.
  *
- * <p>{@code CustomerQueries} is wired for its {@code search}, which #196 builds; its other reads
- * ({@code show}, {@code likelyDuplicates}, {@code flagged} and {@code geocodingBacklog}) still
- * throw until their tickets build them, #219 the flagged customers among them.
+ * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
+ * search}, which #196 builds, while its other reads ({@code show}, {@code likelyDuplicates}, {@code
+ * flagged} and {@code geocodingBacklog}) still throw until their tickets build them, #219 the
+ * flagged customers among them.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({

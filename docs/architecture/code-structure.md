@@ -303,9 +303,10 @@ src/backend/core/
                                    seed trigger's tests
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
                                    register and roster a solve's tests read; application/service/
-                                   register/ the depot use-case tests, port/out/ the in-memory
-                                   register fake, adapter/in/web/ the controllers' integration
-                                   tests and out/persistence/ the view's
+                                   register/ the depot use-case tests, application/port/out/
+                                   InMemoryFleetRegisterRepository, the in-memory register fake,
+                                   adapter/in/web/ the controllers' integration tests and
+                                   out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
                                    orders a solve's tests read, application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
@@ -459,7 +460,10 @@ address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` a
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search is built (#196, ADR-178), its `GeocodeRequestsStandIn`,
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
-boundary from a GeoJSON file at startup.
+boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
+`FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the register's read adapter,
+whose `register` reads the depots and vehicles without loading the aggregate (ADR-178) and whose
+`drivers` and `roster` wait for #201 and #210.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),

@@ -374,6 +374,11 @@ Below it, `web.security` knows who the caller is
   three numbers, and puts a signed-in caller's `accountId` and `sessionId` in the MDC, which the
   trace filter puts back on the request's error and async dispatches; a changing call to an
   operation first writes its refused audit record, as a race's is (see below). No operation is open yet, and #171 adds the role check's 403 here.
+- `PreconditionHeadersInterceptor`, after `AccessInterceptor` on the client API, refuses a call to
+  an operation whose generated signature takes both `If-Match` and `If-None-Match` when it carries
+  neither (400 `MISSING_PARAMETER` on `If-Match`) or both (400 `INVALID_VALUE` on `If-None-Match`),
+  through `ContractErrorHandler`, so a first-save operation such as `addDepot` reaches its handler
+  with exactly one (ADR-157).
 
 `web.stream` and `web.e2e` are declared ahead, empty: the event stream's endpoint and the
 end-to-end tests' control endpoints. Nothing depends on `web`, and it uses only the modules'
@@ -509,6 +514,18 @@ and the persistence adapters are tested, each inside its own component:
   phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
   `RegisterCustomerTest`, `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and
   `CustomerControllerIT` test them.
+- A call to `addDepot`, `changeDepot`, `changeDepotHours` or `getFleetRegister`: the same filter,
+  session and interceptor run, and `PreconditionHeadersInterceptor` refuses `addDepot` with 400 when
+  its `If-Match`/`If-None-Match` pair is wrong. For a depot change, `FleetDepotController` passes the
+  name, location and hours to `AddDepot`, `ChangeDepot` or `ChangeDepotHours` as plain values, each
+  of which runs its `Change` through `Refusals`: one transaction builds the `DepotName`, `GeoPoint`
+  and `DepotHours` — so a blank name or invalid hours is refused with its code and recorded — stores
+  the register at the sent version and writes the success record; the controller answers 201 or 204
+  with the register's new `ETag`. `getFleetRegister` reads through `FleetQueries`, whose `register`
+  asks `JpaFleetViews` for the depots and vehicles by path without loading the aggregate (ADR-178),
+  and answers 304 when the caller's `If-None-Match` matches. `AddDepotTest`, `ChangeDepotTest`,
+  `ChangeDepotHoursTest`, `FleetViewsPersistenceIT`, `FleetDepotControllerIT` and
+  `FleetRegisterControllerIT` test them.
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,
