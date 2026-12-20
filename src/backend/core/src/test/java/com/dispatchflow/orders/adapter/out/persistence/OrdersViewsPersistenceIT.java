@@ -152,7 +152,7 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenATextOfUnicodeSpace_WhenSearched_ThenNoCustomerIsFound() {
         // U+3000 passes the contract's \S but strips to empty, which must not match everyone (item 19).
-        assertThat(views.customersMatching("　", 50)).isEmpty();
+        assertThat(views.customersMatching("\u3000", 50)).isEmpty();
     }
 
     @Test
