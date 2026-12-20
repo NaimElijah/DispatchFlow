@@ -57,6 +57,7 @@ import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
+import com.dispatchflow.shared.adapter.out.optimizer.OptimizationApiExamples;
 import com.dispatchflow.shared.adapter.out.optimizer.OptimizerJson;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
@@ -114,6 +115,9 @@ class OptimizerRouteOptimizerTest {
     private static final String SOLVE = "/v1/solve";
     private static final String PROBLEM_JSON = "application/problem+json";
 
+    /** The contract's example of {@link DailyRequests#ordinaryDay()}: change the two together. */
+    private static final String ORDINARY_DAYS_EXAMPLE = "threeOrdersWithPins";
+
     /** A grace in milliseconds, so the timeout test waits the 5-second limit and no more (ADR-051). */
     private static final String SHORT_GRACE = "200ms";
 
@@ -136,6 +140,7 @@ class OptimizerRouteOptimizerTest {
     /** A Java type's binary name, which is all a value-free exception's message holds. */
     private static final String TYPE_NAME = "[A-Za-z_$][\\w$]*(\\.[A-Za-z_$][\\w$]*)*";
 
+    private static final DepotId SECOND_DEPOT = DepotId.of(new UUID(0, 11));
     private static final DepotId DEPOT_NOT_SENT = DepotId.of(new UUID(0, 19));
     private static final VehicleId VEHICLE_NOT_SENT = VehicleId.of(new UUID(0, 29));
     private static final OrderId ORDER_NOT_SENT = OrderId.of(new UUID(0, 49));
@@ -162,56 +167,20 @@ class OptimizerRouteOptimizerTest {
 
     // ---------------------------------------------------------------------------- the request
 
+    /**
+     * The day's own test data as the contract's request example. The optimizer's {@code
+     * test_contract_examples.py} posts that example and solves it, so what this adapter sends is what
+     * the optimizer takes, though neither build runs the other.
+     */
     @Test
-    void GivenADailySolve_WhenSent_ThenItIsTheContractsRequestByPosition() throws Exception {
+    void GivenADailySolve_WhenSent_ThenItIsTheContractsExampleByPosition() throws Exception {
         answer(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
-        JSONAssert.assertEquals("""
-                {
-                  "solver": "ortools",
-                  "seed": 4242,
-                  "budget": {"kind": "TIME_LIMIT", "seconds": 45},
-                  "inputs": {
-                    "matrix": {
-                      "locationCount": 3,
-                      "durations": "AAAAAKQBAAD/////mgEAAAAAAAAsAQAA/////zYBAAAAAAAA",
-                      "distances": "AAAAAKwNAAD/////SA0AAAAAAADECQAA/////ygKAAAAAAAA"
-                    },
-                    "orders": [
-                      {"locationIndex": 1, "weightKilograms": 12.5, "volumeLitres": 40, "serviceSeconds": 300,
-                       "windowStart": 36000, "windowEnd": 43200, "priority": 3, "leaveAtDoor": false,
-                       "outsideServiceArea": false, "pin": {"kind": "TO_VEHICLE", "vehicleIndex": 0}},
-                      {"locationIndex": 2, "weightKilograms": 20, "volumeLitres": 60, "serviceSeconds": 600,
-                       "windowStart": 46800, "windowEnd": 54000, "priority": 1, "leaveAtDoor": true,
-                       "outsideServiceArea": true, "pin": {"kind": "TARGET_NOT_SENT"}},
-                      {"locationIndex": null, "weightKilograms": 1, "volumeLitres": 2, "serviceSeconds": 120,
-                       "windowStart": 32400, "windowEnd": 61200, "priority": 5, "leaveAtDoor": false,
-                       "outsideServiceArea": false}
-                    ],
-                    "depots": [{"locationIndex": 0, "hours": {"opens": 25200, "closes": 72000}}],
-                    "vehicles": [
-                      {"startDepotIndex": 0, "endDepotIndex": 0, "weightCapacityKilograms": 800,
-                       "volumeCapacityLitres": 6000, "driverIndex": 1},
-                      {"startDepotIndex": 0, "endDepotIndex": 0, "weightCapacityKilograms": 500,
-                       "volumeCapacityLitres": 4000, "driverIndex": 0}
-                    ],
-                    "drivers": [{"shiftStart": 28800, "shiftEnd": 57600}, {"shiftStart": 32400, "shiftEnd": 61200}],
-                    "orderIndexesRemovedByDispatcher": [2],
-                    "travel": {
-                      "buckets": [{"start": 25200, "end": 34200, "factor": 1.3}, {"start": 55800, "end": 66600, "factor": 1.3}],
-                      "offPeakFactor": 1,
-                      "bufferFraction": 0.1
-                    },
-                    "dayLengthSeconds": 86400,
-                    "fixedVehicleCostSeconds": 0,
-                    "doorWindowRate": 10,
-                    "breaksReserved": false,
-                    "departureAllowanceSeconds": 900
-                  }
-                }
-                """, sentBody(), JSONCompareMode.STRICT);
+        // As trees, which tell 45 from 45.0, as the optimizer does and JSONAssert doesn't.
+        assertThat(sent())
+                .isEqualTo(OptimizerJson.mapper().readTree(OptimizationApiExamples.request(ORDINARY_DAYS_EXAMPLE)));
     }
 
     @Test
@@ -421,6 +390,27 @@ class OptimizerRouteOptimizerTest {
         JsonNode depot = sent().get("inputs").get("depots").get(0);
         assertThat(depot.has("hours")).as("the depot %s has hours", depot).isFalse();
         assertThat(depot.get("locationIndex").asInt()).isZero();
+    }
+
+    @Test
+    void GivenAVehicleThatEndsAtAnotherDepot_WhenSent_ThenItsStartAndItsEndAreEachThatDepotsPosition()
+            throws Exception {
+        answer(okJson(SOLVED));
+        ProblemFacts.Depot first = DailyRequests.ordinaryDay().facts().depots().getFirst();
+        ProblemFacts.Depot second = new ProblemFacts.Depot(SECOND_DEPOT, first.location(), first.hours());
+        SolveRequest betweenDepots = DailyRequests.withFacts(facts -> withVehicles(
+                withDepots(facts, List.of(first, second)),
+                List.of(
+                        vehicleBetween(facts.vehicles().get(0), DEPOT, SECOND_DEPOT),
+                        vehicleBetween(facts.vehicles().get(1), SECOND_DEPOT, DEPOT))));
+
+        adapter().solve(betweenDepots);
+
+        JsonNode vehicles = sent().get("inputs").get("vehicles");
+        assertThat(vehicles.get(0).get("startDepotIndex").asInt()).isZero();
+        assertThat(vehicles.get(0).get("endDepotIndex").asInt()).isOne();
+        assertThat(vehicles.get(1).get("startDepotIndex").asInt()).isOne();
+        assertThat(vehicles.get(1).get("endDepotIndex").asInt()).isZero();
     }
 
     /**
