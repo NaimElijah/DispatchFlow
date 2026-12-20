@@ -6,10 +6,10 @@ import com.dispatchflow.fleet.application.port.out.RegisterView.DepotRow;
 import com.dispatchflow.fleet.application.port.out.RegisterView.VehicleRow;
 import com.dispatchflow.fleet.application.service.FleetQueries;
 import com.dispatchflow.fleet.domain.register.VehicleDetails;
-import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.api.FleetRegisterApi;
-import com.dispatchflow.shared.adapter.in.web.model.DepotHoursDto;
+import com.dispatchflow.shared.adapter.in.web.model.DepotHoursViewDto;
+import com.dispatchflow.shared.adapter.in.web.model.DepotLocationViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.DepotViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.FleetRegisterDto;
 import com.dispatchflow.shared.adapter.in.web.model.VehicleViewDto;
@@ -60,10 +60,11 @@ class FleetRegisterController implements FleetRegisterApi {
         return new DepotViewDto(
                 row.depot().value(),
                 row.name().value(),
-                row.location().map(GeoPoint::latitude).orElse(null),
-                row.location().map(GeoPoint::longitude).orElse(null),
+                row.location()
+                        .map(point -> new DepotLocationViewDto(point.latitude(), point.longitude()))
+                        .orElse(null),
                 row.hours()
-                        .map(hours -> new DepotHoursDto(
+                        .map(hours -> new DepotHoursViewDto(
                                 HOUR_AND_MINUTE.format(hours.opens()), HOUR_AND_MINUTE.format(hours.closes())))
                         .orElse(null),
                 row.active());

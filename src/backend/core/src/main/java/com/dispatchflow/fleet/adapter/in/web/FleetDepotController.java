@@ -16,6 +16,7 @@ import com.dispatchflow.shared.adapter.in.web.model.AddedDepotDto;
 import com.dispatchflow.shared.adapter.in.web.model.ChangeDepotHoursRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.ChangeDepotRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.DepotHoursDto;
+import com.dispatchflow.shared.adapter.in.web.model.DepotLocationDto;
 import java.net.URI;
 import java.time.LocalTime;
 import java.util.Optional;
@@ -70,7 +71,7 @@ class FleetDepotController implements FleetDepotsApi {
         AddedDepot added = addDepot.add(
                 CurrentActor.get(),
                 addDepotRequestDto.name(),
-                location(addDepotRequestDto.latitude(), addDepotRequestDto.longitude()),
+                location(addDepotRequestDto.location()),
                 hours(addDepotRequestDto.hours()),
                 expected);
         return ResponseEntity.created(path(added.depot().value()))
@@ -89,7 +90,7 @@ class FleetDepotController implements FleetDepotsApi {
                 CurrentActor.get(),
                 DepotId.of(depotId),
                 changeDepotRequestDto.name(),
-                location(changeDepotRequestDto.latitude(), changeDepotRequestDto.longitude()),
+                location(changeDepotRequestDto.location()),
                 versionOf(ifMatch));
         return ResponseEntity.noContent().eTag(entityTag(version)).build();
     }
@@ -106,8 +107,8 @@ class FleetDepotController implements FleetDepotsApi {
         return ResponseEntity.noContent().eTag(entityTag(version)).build();
     }
 
-    private static Optional<GeoPoint> location(@Nullable Double latitude, @Nullable Double longitude) {
-        return latitude == null || longitude == null ? Optional.empty() : Optional.of(GeoPoint.of(latitude, longitude));
+    private static Optional<GeoPoint> location(@Nullable DepotLocationDto location) {
+        return Optional.ofNullable(location).map(point -> GeoPoint.of(point.latitude(), point.longitude()));
     }
 
     private static Optional<ProposedDepotHours> hours(@Nullable DepotHoursDto hours) {

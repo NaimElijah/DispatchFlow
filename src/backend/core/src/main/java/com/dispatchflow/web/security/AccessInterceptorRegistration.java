@@ -18,13 +18,17 @@ class AccessInterceptorRegistration implements WebMvcConfigurer {
     static final String CLIENT_API = ClientApi.ROOT + "/**";
 
     private final AccessInterceptor interceptor;
+    private final PreconditionHeadersInterceptor preconditions;
 
-    AccessInterceptorRegistration(AccessInterceptor interceptor) {
+    AccessInterceptorRegistration(AccessInterceptor interceptor, PreconditionHeadersInterceptor preconditions) {
         this.interceptor = interceptor;
+        this.preconditions = preconditions;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(interceptor).addPathPatterns(CLIENT_API);
+        // After access, so the caller is kept before a refused precondition's record is written.
+        registry.addInterceptor(preconditions).addPathPatterns(CLIENT_API);
     }
 }

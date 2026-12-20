@@ -8,6 +8,7 @@ import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.web.security.Caller;
+import com.dispatchflow.web.security.ConflictingPreconditions;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -157,6 +158,13 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(unreadable, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
     }
 
+    /** Answers a call that sent both precondition headers to an operation whose pair allows one (ADR-157). */
+    @ExceptionHandler(ConflictingPreconditions.class)
+    @Nullable
+    ResponseEntity<Object> conflictingPreconditions(ConflictingPreconditions thrown, WebRequest request) {
+        return handleExceptionInternal(thrown, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+    }
+
     /**
      * Answers a converter's failure that is neither an unreadable body nor an unwritable answer,
      * which Spring's own handler leaves out, such as Jackson's error for a type it refuses to write,
@@ -268,6 +276,8 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
             case MissingServletRequestPartException missing ->
                 List.of(ContractBreaks.missingPart(missing.getRequestPartName()));
             case MultipartException unreadable -> List.of(ProblemItem.pointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY));
+            case ConflictingPreconditions ignored ->
+                List.of(ProblemItem.parameter(WebCodes.INVALID_VALUE, HttpHeaders.IF_NONE_MATCH, Place.HEADER));
             default -> List.of();
         };
     }

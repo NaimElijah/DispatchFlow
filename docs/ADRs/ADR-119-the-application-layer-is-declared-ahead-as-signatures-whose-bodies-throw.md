@@ -1,6 +1,6 @@
 # ADR-119: The application layer is declared ahead of its milestones, as signatures whose bodies throw
 
-- **Status:** Accepted; extended by ADR-130; amended by ADR-121, ADR-129, ADR-132 and ADR-187
+- **Status:** Accepted; extended by ADR-130; amended by ADR-121, ADR-129, ADR-132, ADR-187 and ADR-194
 - **Date:** 2026-11-15
 
 ## Context

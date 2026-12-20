@@ -5,9 +5,8 @@ import java.util.List;
 
 /**
  * The read models of Fleet's screens: the register, the drivers and a date's roster (DL §3.6,
- * CQRS-lite). It never returns an aggregate.
- *
- * <p>To Be Implemented.
+ * CQRS-lite). It never returns an aggregate. {@link #register} is built; {@link #drivers} and
+ * {@link #roster} wait for #201 and #210.
  */
 public interface FleetViews {
 
