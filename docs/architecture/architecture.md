@@ -223,7 +223,7 @@ pull request that builds its body, so no bean wires a throwing one ([ADR-140](..
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService`, and `LiveOpsConfiguration`
 `ExecutionFactsService`, whose bodies still throw, and for a query class wired once its first read
-is built while its others throw, such as `FleetQueries`' `drivers` (ADR-194); and Planning's
+is built while its others throw, such as `FleetQueries`' `drivers` (ADR-203); and Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and

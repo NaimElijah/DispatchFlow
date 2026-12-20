@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
 /**
  * Makes Fleet's use cases beans, TS §2.1's configuration layer (ADR-140 decision 10). A use case
  * and its {@code Change} join this {@code @Import} list in the pull request that builds its body,
- * so a service with no built body is never wired (ADR-119 decision 4, ADR-194), but as below.
+ * so a service with no built body is never wired (ADR-119 decision 4, ADR-203), but as below.
  * {@code @Import} lets Spring call each constructor, so none is written twice: no {@code @Bean}
  * method and no scan. It stays package-private and lists only this module's {@code
  * application.service} classes ({@code ApplicationRules} rule 15).
@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Import;
  *
  * <p>The depot slice (#195) wires {@code FleetQueries} and the depot use cases with their {@code
  * Change}s. {@code FleetQueries} is wired for its built {@code register}, while {@code drivers}
- * still throws until #201, as ADR-194 allows. The driver and roster use cases, and the register's
+ * still throws until #201, as ADR-203 allows. The driver and roster use cases, and the register's
  * vehicle use cases, join this list as #200, #201 and #210 build them.
  */
 @Configuration(proxyBeanMethods = false)
