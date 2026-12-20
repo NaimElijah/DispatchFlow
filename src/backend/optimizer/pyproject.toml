@@ -34,6 +34,10 @@ use-annotated = true
 use-standard-collections = true
 use-union-operator = true
 disable-timestamp = true
+# Pydantic otherwise reads "2" as 2 and "no" as false, and the contract refuses both (ADR-073).
+strict-types = ["int", "float", "bool"]
+# The strict types don't reach an enum class, which still reads "86400" as a day's length.
+enum-field-as-literal = "all"
 # The default fetches a remote $ref, and no one reviews the generated code.
 allow-remote-refs = false
 formatters = ["builtin"]

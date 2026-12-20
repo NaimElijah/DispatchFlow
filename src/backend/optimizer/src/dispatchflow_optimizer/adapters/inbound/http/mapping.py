@@ -76,7 +76,7 @@ def _daily_inputs(inputs: api.DailyInputs) -> DailyInputs:
         durations=_matrix("durations", inputs.matrix.durations, size),
         distances=_matrix("distances", inputs.matrix.distances, size),
         travel=_travel(inputs.travel),
-        day_length=float(inputs.day_length_seconds.value),
+        day_length=float(inputs.day_length_seconds),
         fixed_vehicle_cost=float(inputs.fixed_vehicle_cost_seconds),
         door_window_rate=inputs.door_window_rate,
         breaks_reserved=inputs.breaks_reserved,
