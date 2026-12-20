@@ -15,8 +15,10 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
      * anonymized ones never, ordered by name then ID (FR-134, FR-398). The phone matches the stored
      * E.164 form on its country-anchored digits; the address matches its normalized text; the name
      * matches the text as typed, with {@code \}, {@code %} and {@code _} escaped so a wildcard in
-     * the text is a literal. An empty phone or normalized text matches no customer, so a text of
-     * digits only, or of punctuation only, does not match everyone.
+     * the text is a literal. An empty phone or normalized text matches no customer. A text that
+     * holds a letter is never searched as a phone (its phone term is empty), so a name search that
+     * happens to hold a digit does not match every phone; a text of punctuation only leaves every
+     * term but the name's empty, which the adapter answers before the query.
      *
      * @param nameLike the search text with its {@code LIKE} wildcards escaped, for the name match
      * @param normalizedText the search text in normalized form, empty when it holds no letter or
