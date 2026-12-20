@@ -87,3 +87,14 @@ def test_given_a_day_when_generated_then_every_weight_window_priority_and_shift_
 def test_given_a_day_when_generated_then_every_phone_is_in_the_stated_range() -> None:
     for order in day().orders:
         assert national_number(order.phone) in PHONE_RANGE, order.phone
+
+
+def test_given_a_day_when_generated_then_no_two_orders_share_a_phone() -> None:
+    # 2,000 draws with repeats would share one: the chance that none does is below 1 in 10**8.
+    orders = 2_000
+
+    generated = generate(
+        addresses_on_a_grid(orders), DayParameters(DATE, orders, vehicles=15), seed=7
+    )
+
+    assert len({order.phone for order in generated.orders}) == orders

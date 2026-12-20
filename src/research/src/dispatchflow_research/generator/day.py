@@ -9,7 +9,9 @@ commit it ran:
   whole hundredths, so each passes the core's `Weight` and `Volume` (BR-50, ADR-061);
 - its service takes 3 to 10 minutes, drawn evenly;
 - its priority is drawn by `PRIORITY_WEIGHTS`: mostly the default, 3, as BR-53 sets it;
-- its customer's name comes from Faker's `he_IL` names, and its phone from `PHONE_RANGE` (NFR-207);
+- its customer's name comes from Faker's `he_IL` names;
+- its phone is drawn evenly from `PHONE_RANGE` (NFR-207), and no two orders of a day share one,
+  since a shared phone is a sign of a duplicate customer (FR-212, FR-318);
 - every vehicle has `VEHICLE_CAPACITY_KG` and `VEHICLE_CAPACITY_L`, and works `SHIFT`, which holds
   every window, on the day's date (ADR-088).
 
@@ -45,7 +47,8 @@ VEHICLE_CAPACITY_L: Final = Decimal("6000")
 PHONE_RANGE: Final = range(500_000_000, 500_100_000)
 """Israeli mobile numbers 050-0000000 to 050-0099999, as national significant numbers (NFR-207).
 
-A placeholder until Naim agrees the range on #159; only the fake provider sends to it (NFR-206).
+Israel reserves no range for fiction, so these look like real numbers, and only the fake provider
+may send to them (NFR-206). Decided on #159, 2026-12-11.
 """
 LOCAL_PHONE_DIGITS: Final = 10
 """A local Israeli mobile number: a trunk 0 and nine digits."""
@@ -116,6 +119,7 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
 
     Raises:
         NotEnoughAddressesError: When there are fewer addresses than orders.
+        ValueError: When there are more orders than phones in `PHONE_RANGE`.
     """
     if len(addresses) < parameters.orders:
         raise NotEnoughAddressesError(
@@ -125,9 +129,11 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
     draws = random.Random(seed)
     names = Faker(FAKER_LOCALE)
     names.seed_instance(seed)
+    places = draws.sample(list(addresses), parameters.orders)
+    phones = draws.sample(PHONE_RANGE, parameters.orders)
     orders = tuple(
-        _order(number, address, draws, names)
-        for number, address in enumerate(draws.sample(list(addresses), parameters.orders), 1)
+        _order(number, address, phone, draws, names)
+        for number, (address, phone) in enumerate(zip(places, phones, strict=True), 1)
     )
     vehicles = tuple(
         SyntheticVehicle(f"V{number:02d}", VEHICLE_CAPACITY_KG, VEHICLE_CAPACITY_L, *SHIFT)
@@ -141,13 +147,15 @@ def national_number(phone: str) -> int:
     return int("".join(character for character in phone if character.isdigit()))
 
 
-def _order(number: int, address: Address, draws: random.Random, names: Faker) -> SyntheticOrder:
+def _order(
+    number: int, address: Address, phone: int, draws: random.Random, names: Faker
+) -> SyntheticOrder:
     window_start, window_end = draws.choice(WINDOW_TEMPLATES)
     return SyntheticOrder(
         reference=f"{REFERENCE_PREFIX}{number:04d}",
         customer_name=names.name(),
         address=address,
-        phone=_phone(draws.choice(PHONE_RANGE)),
+        phone=_phone(phone),
         window_start=window_start,
         window_end=window_end,
         weight_kg=_hundredths(draws.randint(*WEIGHT_HUNDREDTHS_KG)),
