@@ -123,7 +123,19 @@ export const problems = {
       text: 'This is not a point on the map.',
       nextStep: 'Place the location again.',
     },
-    // Customers & Orders: changing a customer, such as placing its location by hand.
+    // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
+    INVALID_DAILY_WINDOW: {
+      text: 'The delivery window ends before it starts.',
+      nextStep: 'Choose an end time later than the start time.',
+    },
+    BLANK_CONTACT_NAME: {
+      text: 'A customer name is needed.',
+      nextStep: "Enter the customer's name, then save again.",
+    },
+    BLANK_ADDRESS: {
+      text: 'A customer address is needed.',
+      nextStep: "Enter the customer's address, then save again.",
+    },
     CUSTOMER_RETIRED: {
       text: 'This customer has been retired, so it can no longer be changed.',
       nextStep: 'If deliveries to this address go on, add it as a new customer.',

@@ -1,101 +1,78 @@
 package com.dispatchflow.orders.application.service.customer;
 
 import com.dispatchflow.access.application.api.Actor;
-import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.orders.application.port.out.CustomerRepository;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
-import com.dispatchflow.orders.domain.Address;
-import com.dispatchflow.orders.domain.ContactName;
-import com.dispatchflow.orders.domain.DriverNote;
-import com.dispatchflow.orders.domain.OrderDefaults;
-import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.PersonalData;
-import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.Clock;
-import com.dispatchflow.shared.application.IdGenerator;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A dispatcher creates a customer (FR-08, FR-59): {@code Customer.register} with a new ID, its
- * defaults from the form or, when the form gives none, the company's (FR-125, ADR-104). The phone
- * arrives already checked and in E.164 form, because the web adapter builds the {@link
- * PhoneNumber} at the boundary (FR-377). The customer has no location until geocoding answers, so
- * the use case writes a geocoding request in the same transaction once geocoding is built (FR-12,
- * DL §6.1).
+ * defaults from the form or, when the form gives none, the company's (FR-125, ADR-104).
  *
- * <p>Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * <p>{@link RegisterCustomerChange} holds the transaction, which builds the form's values, stores
+ * the customer and writes the audit record of its success (ADR-129). A refused registration rolls
+ * the change back, and the use case then records the refusal in a transaction of its own, through
+ * {@link Refusals} (NFR-23, ADR-110, ADR-149, ADR-150). The record names no customer, since none
+ * was made.
  *
- * <p>To Be Implemented.
+ * <p>The name, phone, address, note and default window go in as plain values and become a {@code
+ * ContactName}, {@code PhoneNumber}, {@code Address}, {@code DriverNote} and {@code DailyWindow}
+ * inside the recorded attempt, so a value the domain refuses — a blank name, an invalid phone, an
+ * over-long or bidi-spoofed text, or an inverted window — is refused and recorded (FR-377,
+ * ADR-160 decision 8).
  */
-@Transactional
-public class RegisterCustomer {
+public final class RegisterCustomer {
 
-    private final CustomerRepository customers;
-    private final GeocodeRequests geocodeRequests;
-    private final Company company;
-    private final IdGenerator ids;
-    private final Clock clock;
+    private final RegisterCustomerChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param customers where customers are kept
-     * @param geocodeRequests the geocoding outbox
-     * @param company Access's company profile, for the defaults a form leaves out
-     * @param ids the source of the new customer's ID
-     * @param clock the time of creation
-     * @param auditLog the audit trail
+     * @param change the registration's transaction
+     * @param auditLog the audit trail, which a refused registration is recorded in
+     * @param clock the time a refused registration is recorded at
      */
-    public RegisterCustomer(
-            CustomerRepository customers,
-            GeocodeRequests geocodeRequests,
-            Company company,
-            IdGenerator ids,
-            Clock clock,
-            AuditLog auditLog) {
-        this.customers = customers;
-        this.geocodeRequests = geocodeRequests;
-        this.company = company;
-        this.ids = ids;
-        this.clock = clock;
+    public RegisterCustomer(RegisterCustomerChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
-     * Registers the customer.
-     *
-     * <p>To Be Implemented.
+     * Registers the customer with its defaults, or the company's when the form gives none, and
+     * records the outcome.
      *
      * @param actor the dispatcher
-     * @param command what the form gives
-     * @return the new customer's ID
+     * @param command what the form gives, as plain values
+     * @return the new customer's ID and the version its first entity tag carries
+     * @throws RuleViolation with the customer value the domain refused — {@code BlankContactName},
+     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, or a kernel
+     *     text error — once its refused record is stored
      */
-    public CustomerId register(Actor actor, Command command) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public RegisteredCustomer register(Actor actor, Command command) {
+        return Refusals.recordedBy(auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, command));
     }
 
     /**
-     * What the customer form gives (FR-08, FR-59). It holds personal data, so it prints redacted.
+     * What the customer form gives, as plain values the use case builds (FR-08, FR-59, ADR-160). It
+     * holds personal data, so it prints redacted.
      *
-     * <p>To Be Implemented.
-     *
-     * @param name the customer's name
-     * @param phone its contact phone, in E.164 form (FR-377)
-     * @param address its address as typed
-     * @param note its standing notes for drivers, if any (FR-08)
+     * @param name the customer's name, as typed
+     * @param phone its contact phone, as typed (FR-377)
+     * @param address its address, as typed
+     * @param note its standing notes for drivers, as typed, if any (FR-08)
      * @param defaults its default window and service time, or empty for the company's (FR-125)
      */
     public record Command(
-            ContactName name,
-            PhoneNumber phone,
-            Address address,
-            Optional<DriverNote> note,
-            Optional<OrderDefaults> defaults)
+            String name, String phone, String address, Optional<String> note, Optional<ProposedDefaults> defaults)
             implements PersonalData {
 
         /** Checks every part is present, possibly empty. */
@@ -115,6 +92,25 @@ public class RegisterCustomer {
         @Override
         public String toString() {
             return "Command[redacted]";
+        }
+    }
+
+    /**
+     * A form's default window and service time, as plain values (FR-125, ADR-104). The window's two
+     * ends are wall-clock times the contract has already checked; the service time is whole minutes,
+     * which the use case turns into a {@code ServiceTime}.
+     *
+     * @param windowStart when the customer's delivery window opens
+     * @param windowEnd when it closes
+     * @param serviceTimeMinutes how long a stop there takes, in whole minutes, if the form sets one
+     */
+    public record ProposedDefaults(LocalTime windowStart, LocalTime windowEnd, Optional<Integer> serviceTimeMinutes) {
+
+        /** Checks every part is present, possibly empty. */
+        public ProposedDefaults {
+            Objects.requireNonNull(windowStart, "windowStart");
+            Objects.requireNonNull(windowEnd, "windowEnd");
+            Objects.requireNonNull(serviceTimeMinutes, "serviceTimeMinutes");
         }
     }
 }

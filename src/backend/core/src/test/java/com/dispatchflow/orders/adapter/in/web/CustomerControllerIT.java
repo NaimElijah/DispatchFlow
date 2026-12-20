@@ -42,13 +42,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * The customer operations of the generated {@code OrdersCustomersApi}, so far placing a customer's
- * location by hand, as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva
- * boundary (#209): the contract's validation, the statuses and headers, and what the call stores.
+ * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
+ * searching customers, and placing a customer's location by hand — as the stand-in Dispatcher,
+ * against PostgreSQL and the committed Be'er Sheva boundary (#209): the contract's validation, the
+ * statuses and headers, and what the calls store.
  *
- * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX}, since the database is
- * shared and never cleaned. Each is registered and then flagged {@code NO_MATCH}, as one geocoding
- * found nothing for, the case this operation exists for (FR-218).
+ * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
+ * alone carries, since the database is shared and never cleaned. A location test's customer is
+ * registered and then flagged {@code NO_MATCH}, as one geocoding found nothing for (FR-218).
  */
 @IntegrationTest
 class CustomerControllerIT {
@@ -232,6 +233,195 @@ class CustomerControllerIT {
         assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo(HttpHeaders.IF_MATCH);
     }
 
+    @Test
+    void GivenAnInvalidPhone_WhenRegisterCustomer_ThenInvalidPhoneNumberAndNoCustomerStored() {
+        MvcTestResult result = postCustomer(registerBody("QXBADPHONE חנות", "not-a-phone", "רחוב 9, תל אביב"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_PHONE_NUMBER");
+        // The refused registration stored no customer, but its refusal is recorded (ADR-149).
+        assertThat(readList(searchCustomers("QXBADPHONE", 50), "$.customers[*].customerId"))
+                .isEmpty();
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_PHONE_NUMBER");
+    }
+
+    @Test
+    void GivenAServiceTimeWithNoWindow_WhenRegisterCustomer_ThenTheBodyIsRefused() {
+        String body = "{\"name\":\"QXNOWIN חנות\",\"phone\":\"+972521230000\","
+                + "\"address\":\"רחוב 9, תל אביב\",\"defaults\":{\"serviceTimeMinutes\":10}}";
+
+        MvcTestResult result = postCustomer(body);
+
+        // The defaults carry a window, so a service time without one is a malformed body (400).
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("REQUIRED");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/window");
+    }
+
+    @Test
+    void GivenALimitOf51_WhenSearched_ThenTheContractRefusesIt() {
+        MvcTestResult result = searchCustomers("חנות", 51);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+    }
+
+    @Test
+    void GivenAnAddressWrittenInFull_WhenSearchedWithItsAbbreviation_ThenTheCustomerIsFound() {
+        MvcTestResult registered =
+                postCustomer(registerBody("QXFULLADDR חנות", "052-765-4322", "רחוב QXFULLADDR 7, תל אביב"));
+        assertThat(registered).hasStatus(HttpStatus.CREATED);
+        String id = read(registered, "$.customerId");
+
+        // Stored in full "רחוב", searched by its abbreviation "רח'": the normalized form they share.
+        MvcTestResult found = searchCustomers("רח' QXFULLADDR", 50);
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(found).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+        assertThat(found).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
+    }
+
+    @Test
+    void GivenANulInTheText_WhenSearched_Then400() {
+        MvcTestResult result = searchCustomers("QX\u0000NUL", 50);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+    }
+
+    @Test
+    void GivenABlankName_WhenRegisterCustomer_Then422BlankContactName() {
+        MvcTestResult result = postCustomer(registerBody("   ", "052-765-4330", "רחוב 9, תל אביב"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(read(result, "$.code")).isEqualTo("BLANK_CONTACT_NAME");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED BLANK_CONTACT_NAME");
+    }
+
+    @Test
+    void GivenAWindowThatEndsBeforeItStarts_WhenRegisterCustomer_Then422InvalidDailyWindow() {
+        String body = "{\"name\":\"QXWINDOW חנות\",\"phone\":\"052-765-4331\",\"address\":\"רחוב 9, תל אביב\","
+                + "\"defaults\":{\"window\":{\"start\":\"18:00\",\"end\":\"08:00\"}}}";
+
+        MvcTestResult result = postCustomer(body);
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_DAILY_WINDOW");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_DAILY_WINDOW");
+    }
+
+    @Test
+    void GivenAFormWithDefaultsAndANote_WhenRegisterCustomer_Then201WithLocationAndETagAndTheStoredCustomer() {
+        String body = "{\"name\":\"QXFULL חנות\",\"phone\":\"052-765-4321\",\"address\":\"רחוב אלנבי 1, תל אביב\","
+                + "\"note\":\"קוד בניין 1234\","
+                + "\"defaults\":{\"window\":{\"start\":\"08:00\",\"end\":\"20:00\"},\"serviceTimeMinutes\":10}}";
+
+        MvcTestResult registered = postCustomer(body);
+
+        assertThat(registered).hasStatus(HttpStatus.CREATED);
+        assertThat(registered).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+        String id = read(registered, "$.customerId");
+        assertThat(registered).headers().hasValue(HttpHeaders.LOCATION, "/api/v1/customers/" + id);
+        assertThat(registered).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+        assertThat(registered).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        CustomerId customer = CustomerId.of(UUID.fromString(id));
+        assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED");
+        transactions.inTransaction(() -> {
+            Customer stored = customers.get(customer).orElseThrow();
+            // The typed "052-765-4321" is stored in E.164.
+            assertThat(stored.phone().orElseThrow().e164()).isEqualTo("+972527654321");
+            // The form's window and a 10-minute service time of 600 seconds, not the company's.
+            assertThat(stored.orderDefaults())
+                    .isEqualTo(new OrderDefaults(
+                            DailyWindow.of(LocalTime.of(8, 0), LocalTime.of(20, 0)),
+                            Optional.of(ServiceTime.ofSeconds(600))));
+            assertThat(stored.note()).contains(DriverNote.of("קוד בניין 1234").orElseThrow());
+        });
+
+        // The 201's entity tag is usable: it guards the next change through.
+        MvcTestResult located = put(id, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        assertThat(located).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void GivenANameWithABidiCharacter_WhenRegisterCustomer_Then422ForbiddenCharactersAndItsRefusalIsRecorded() {
+        // U+202E (right-to-left override) passes the contract but the name refuses it (ADR-111).
+        MvcTestResult result = postCustomer(registerBody("QXBIDI‮ חנות", "052-765-4341", "רחוב 9, תל אביב"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.code")).isEqualTo("TEXT_HAS_FORBIDDEN_CHARACTERS");
+        assertThat(read(result, "$.params.kind")).isEqualTo("NAME");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED TEXT_HAS_FORBIDDEN_CHARACTERS");
+    }
+
+    @Test
+    void GivenATextOfOnlyAsciiSpaces_WhenSearched_Then400() {
+        MvcTestResult result = searchCustomers("   ", 50);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+    }
+
+    @Test
+    void GivenARetiredCustomer_WhenSearchedByName_ThenTheAnswerShowsItRetiredAndWhole() {
+        CustomerId customer = aFlaggedCustomer(16, true);
+
+        MvcTestResult found = searchCustomers("Customer 16", 50);
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(readList(found, "$.customers[*].customerId"))
+                .containsExactly(customer.value().toString());
+        assertThat(read(found, "$.customers[0].name")).isEqualTo("Customer 16");
+        assertThat(read(found, "$.customers[0].phone")).isEqualTo("+972527000016");
+        assertThat(read(found, "$.customers[0].address")).contains("רגר 16");
+        assertThat(readBoolean(found, "$.customers[0].retired")).isTrue();
+    }
+
+    @Test
+    void GivenATextWithSpacesAroundIt_WhenSearched_ThenItIsStrippedAndFindsTheCustomer() {
+        MvcTestResult registered = postCustomer(registerBody("חנות QXTRIM", "052-765-4342", "רחוב 9, תל אביב"));
+        assertThat(registered).hasStatus(HttpStatus.CREATED);
+        String id = read(registered, "$.customerId");
+
+        // The spaces around the token are stripped, so the search still finds the customer (M28).
+        MvcTestResult found = searchCustomers(" QXTRIM ", 50);
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
+    }
+
+    private MvcTestResult postCustomer(String body) {
+        return mvc.post()
+                .uri("/api/v1/customers")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private MvcTestResult searchCustomers(String text, int limit) {
+        return mvc.get()
+                .uri("/api/v1/customers?text={text}&limit={limit}", text, limit)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    private static String registerBody(String name, String phone, String address) {
+        return "{\"name\":\"" + name + "\",\"phone\":\"" + phone + "\",\"address\":\"" + address + "\"}";
+    }
+
     /** Sends the apps' {@code Accept}, as the first operation with no success body must (ADR-162). */
     private MvcTestResult put(String customer, String ifMatch, double latitude, double longitude) {
         return mvc.put()
@@ -289,6 +479,18 @@ class CustomerControllerIT {
         });
     }
 
+    private static String traceIdOf(MvcTestResult result) {
+        return read(result, "$.traceId");
+    }
+
+    /** The outcome and error code of each audit record of the call, keyed by its trace ID. */
+    private List<String> recordedOutcomes(String traceId) {
+        return owner.sql("SELECT outcome || ' ' || coalesce(error_code, '') FROM audit.audit_record WHERE trace_id = ?")
+                .param(traceId)
+                .query(String.class)
+                .list();
+    }
+
     /** The outcome and error code of each audit record that names the customer. */
     private List<String> recordedOutcomesNaming(CustomerId customer) {
         return owner.sql("""
@@ -300,6 +502,24 @@ class CustomerControllerIT {
 
     /** One string of an answer's JSON body. */
     private static String read(MvcTestResult result, String path) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), path);
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
+    /** One boolean of an answer's JSON body. */
+    private static boolean readBoolean(MvcTestResult result, String path) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), path);
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
+    /** The strings a multi-result JSON path reads from an answer's body. */
+    private static List<String> readList(MvcTestResult result, String path) {
         try {
             return JsonPath.read(result.getResponse().getContentAsString(), path);
         } catch (UnsupportedEncodingException unreadable) {

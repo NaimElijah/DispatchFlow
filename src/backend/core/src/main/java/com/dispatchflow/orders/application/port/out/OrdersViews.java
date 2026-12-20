@@ -76,8 +76,6 @@ public interface OrdersViews {
      * The customers whose name, phone or address contains a text, retired ones included and
      * anonymized ones never (FR-134, FR-259).
      *
-     * <p>To Be Implemented.
-     *
      * @param text what the dispatcher typed, matched against the name, the phone in any form the
      *     dispatcher types it, and the normalized address (FR-398)
      * @param limit the most customers to answer, 1 or more

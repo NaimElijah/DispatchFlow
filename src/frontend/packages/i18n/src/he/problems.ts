@@ -116,6 +116,18 @@ export const problems: Strings<typeof english> = {
       text: 'זו אינה נקודה על המפה.',
       nextStep: 'יש למקם את המיקום מחדש.',
     },
+    INVALID_DAILY_WINDOW: {
+      text: 'חלון המשלוח מסתיים לפני שהוא מתחיל.',
+      nextStep: 'יש לבחור שעת סיום מאוחרת משעת ההתחלה.',
+    },
+    BLANK_CONTACT_NAME: {
+      text: 'יש להזין שם לקוח.',
+      nextStep: 'יש להזין את שם הלקוח ולשמור שוב.',
+    },
+    BLANK_ADDRESS: {
+      text: 'יש להזין כתובת לקוח.',
+      nextStep: 'יש להזין את כתובת הלקוח ולשמור שוב.',
+    },
     CUSTOMER_RETIRED: {
       text: 'הלקוח הוצא משימוש, ולכן אי אפשר לשנות אותו.',
       nextStep: 'אם המשלוחים לכתובת הזו נמשכים, יש להוסיף אותה כלקוח חדש.',
