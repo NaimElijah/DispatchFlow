@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.port.out.customer;
 
-import com.dispatchflow.orders.application.port.out.GeocoderUnavailable;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
 import java.util.Objects;
 
 /**

@@ -3,7 +3,7 @@ package com.dispatchflow.orders.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.StandInProfiles;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.web.security.ProcessEnvironment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

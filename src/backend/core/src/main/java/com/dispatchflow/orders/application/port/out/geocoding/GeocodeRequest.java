@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.application.port.out;
+package com.dispatchflow.orders.application.port.out.geocoding;
 
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.CustomerId;

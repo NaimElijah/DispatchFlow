@@ -1,7 +1,7 @@
 package com.dispatchflow.orders.application.service;
 
 import com.dispatchflow.audit.application.api.CallContext;
-import com.dispatchflow.orders.application.port.out.Geocoder;
+import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.shared.application.Clock;
 import java.time.Period;
 

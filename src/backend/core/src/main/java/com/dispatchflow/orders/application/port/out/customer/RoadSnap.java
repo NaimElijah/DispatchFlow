@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.port.out.customer;
 
-import com.dispatchflow.orders.application.port.out.Geocoder;
+import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.shared.GeoPoint;
 
 /**

@@ -6,7 +6,7 @@ import com.dispatchflow.access.application.api.CompanyFacts;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer.Command;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer.ProposedDefaults;
 import com.dispatchflow.orders.domain.Address;

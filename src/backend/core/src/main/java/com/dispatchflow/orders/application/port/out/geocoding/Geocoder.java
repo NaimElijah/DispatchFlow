@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.application.port.out;
+package com.dispatchflow.orders.application.port.out.geocoding;
 
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import java.time.Instant;
@@ -15,14 +15,12 @@ import java.util.Optional;
  * It answers the point and the match's quality only; the distance to the nearest road is {@code
  * RoadSnap}'s.
  *
- * <p>To Be Implemented. It includes the cache's retention.
+ * <p>The cache's retention, {@link #forgetUnusedSince}, is To Be Implemented.
  */
 public interface Geocoder {
 
     /**
      * Looks an address up, from the cache when it holds the address.
-     *
-     * <p>To Be Implemented.
      *
      * @param address the normalized address (FR-398)
      * @return the point and the match's quality, or empty when the provider found no match (FR-63,

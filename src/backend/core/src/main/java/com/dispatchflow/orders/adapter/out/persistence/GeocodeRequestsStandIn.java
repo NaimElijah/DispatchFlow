@@ -1,8 +1,8 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
 import com.dispatchflow.StandInOnly;
-import com.dispatchflow.orders.application.port.out.GeocodeRequest;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.CustomerId;
 import java.time.Instant;
