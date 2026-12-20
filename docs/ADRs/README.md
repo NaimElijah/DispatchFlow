@@ -121,7 +121,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-085](ADR-085-govmap-geocodes-addresses-with-nominatim-as-the-fallback.md) | GovMap geocodes addresses, and self-hosted Nominatim replaces it only if GovMap's terms fail | Accepted; amended by ADR-121, ADR-139 and ADR-173 |
 | [ADR-086](ADR-086-csv-imports-upload-then-confirm-within-an-hour.md) | An order import is two calls, upload then confirm within an hour, and writes every row or none | Accepted; extended by ADR-102; amended by ADR-139 and ADR-172 |
 | [ADR-139](ADR-139-govmap-geocoding-comes-into-the-alpha.md) | GovMap geocoding comes into the Alpha, behind the `Geocoder` port, and the demo reaches the real GovMap | Accepted; amended by ADR-173 |
-| [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted |
+| [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; amended by ADR-200 |
+| [ADR-200](ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md) | Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates | Accepted |
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
@@ -726,6 +727,14 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > lane that is busy, starting or replacing its worker answers 503; a worker that dies in a solve is
 > replaced, and one that can't load is started again after a pause; a body over 2 MiB is refused with
 > 413. It also amends ADR-131 decision 3: the worker fills the solver registry, not `create_app()`.
+>
+> ADR-200, on 2026-12-20, records #342's reading of Esri's agreement and accepts it. Stored
+> geocodes may be shown on our own map and kept after the subscription ends, on conditions: they
+> are never merged into open-licensed data such as OpenStreetMap's, never published, and shown with
+> "Powered by Esri". #175's accuracy figures stay with the team. A lookup asks for two candidates,
+> not three, so it costs at most two stored geocodes, and two close candidates at different places
+> are ambiguous whatever their types. The account has no second sign-in factor. It amends ADR-173
+> decisions 1, 2 and 9 and its cost. Real addresses still wait for Q-42.
 >
 > ADR-201, on 2026-12-19, follows the audit of #198 and #204. A depot's hour or a travel-time peak's
 > that falls in the hour the clock skips is sent to the optimizer as the first moment after it

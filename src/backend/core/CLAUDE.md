@@ -144,9 +144,9 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 - The optimizer adapter is plain synchronous HTTP, never retried, its timeout the solve's limit plus
   the configured grace, milliseconds in a test ([TS §6.5], ADR-051; `OptimizerRouteOptimizerTest`).
 - Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance
-  or code marker cut with the word after it, by POST form, the key in `Authorization: Bearer`,
-  logging neither; `real` mode sends only synthetic and public addresses until Q-42, NFR-148 and
-  #342 allow (ADR-173).
+  or code marker cut with the word after it, by POST form with `maxLocations=2`, the key in
+  `Authorization: Bearer`, logging neither. No Esri answer is committed, fixtures included; `real`
+  mode sends only synthetic and public addresses until Q-42 allows (ADR-173, ADR-200).
 - Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
   personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
   the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.
