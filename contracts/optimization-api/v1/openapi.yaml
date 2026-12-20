@@ -290,9 +290,10 @@ paths:
         '400':
           description: >
             INVALID_REQUEST: the body breaks this contract. `errors` names each failing field by
-            its location and a code, never its value. No value is converted from another JSON type,
-            and an integer is written without a decimal point: 7.0 is refused, though JSON Schema
-            counts it as one. The core turns it into OptimizerRefusedRequest (ADR-121, P16).
+            its location and a code, never its value. No value is converted from another JSON type.
+            An integer written with a decimal point, such as 7.0, is refused too, though JSON Schema
+            counts it as one; only dayLengthSeconds takes it. The core turns a 400 into
+            OptimizerRefusedRequest (ADR-121, P16).
           content:
             application/problem+json:
               schema:

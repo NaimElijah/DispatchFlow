@@ -102,9 +102,7 @@ def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
             raise LaneNotReadyError
         return api.Probe(status="UP")
 
-    # An unset optional field stays out of the body: the contract's optional fields are not
-    # nullable.
-    @app.post("/v1/solve", response_model_exclude_unset=True)
+    @app.post("/v1/solve")
     async def solve_day(body: api.DailyRequest) -> api.SolveOutcome:
         try:
             job = Job(daily_request(body), bound_trace_id() or fresh_trace_id())

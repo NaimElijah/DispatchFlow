@@ -130,8 +130,8 @@ def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem
 def test_given_a_location_count_too_long_to_print_when_posted_then_422_invalid_problem(
     client: TestClient,
 ) -> None:
-    # CPython prints no int of more than 4,300 digits, and the bytes it calls for have over twice
-    # as many as the count.
+    # CPython prints no int of more than 4,300 digits, and the bytes this count calls for have
+    # 4,401.
     count = 10**2_200
     body = replacing(daily_body(), ["inputs", "matrix", "locationCount"], count)
 
