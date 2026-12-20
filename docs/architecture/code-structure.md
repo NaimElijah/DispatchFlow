@@ -617,7 +617,8 @@ src/research/
     benchmark/    the benchmark harness (declared, empty)
     simulation/   the disruption simulation (declared, empty)
     generator/    the order generator: addresses.py reads the houses, day.py draws a day, csv_file.py
-                  writes it, and __main__.py is the command
+                  writes its orders, and __main__.py is the command; the depot, the vehicles and the
+                  drivers are Python values only
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)

@@ -301,8 +301,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "dispatchflow-optimizer", editable = "../backend/optimizer" },
-    { name = "faker", specifier = ">=40.69.0" },
-    { name = "osmium", specifier = ">=4.3.2" },
+    { name = "faker", specifier = ">=40.83.0" },
+    { name = "osmium", specifier = ">=4.4.0" },
     { name = "pyvrp", specifier = ">=0.14.1" },
 ]
 
