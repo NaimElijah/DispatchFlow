@@ -123,6 +123,7 @@ SECRET_HOLDERS = {
     "POSTGRES_PASSWORD": {"postgres"},
     "DISPATCHFLOW_OWNER_PASSWORD": {"postgres", "migrate"},
     "DISPATCHFLOW_APP_PASSWORD": {"postgres", "core"},
+    "DISPATCHFLOW_ESRI_API_KEY": {"core"},
 }
 
 # Settings of the developer's own that would make a local check differ from CI's.

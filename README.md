@@ -124,6 +124,10 @@ The three passwords must each be filled in, and the two roles' passwords must di
 three differ, as `.env.example` says. A first start that stopped on them leaves the database
 without its roles, so run `just db-reset` before `just dev` again.
 
+Geocoding runs against a fake Esri, the stack's `wiremock` service, unless `DISPATCHFLOW_GEOCODER_MODE`
+is `real` in `.env`; real lookups are charged to a team member's card, so keep the fake
+([`infra/deploy/wiremock/README.md`](infra/deploy/wiremock/README.md), ADR-200).
+
 | Command | What it does |
 |---|---|
 | `just dev` | Builds and starts every service, waits until each one is healthy and the migrate step has finished, prints where each listens, then watches for edits |

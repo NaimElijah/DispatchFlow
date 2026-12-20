@@ -18,8 +18,8 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9), `V14` later adds one more to `orders`, `V15`, `V17` and `V18`
-change `planning`'s solve job, and `V16` seeds `access`'s company profile:
+([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V15`,
+`V17` and `V18` change `planning`'s solve job, and `V16` seeds `access`'s company profile:
 
 | Version | File | Module |
 |---|---|---|
@@ -40,8 +40,9 @@ change `planning`'s solve job, and `V16` seeds `access`'s company profile:
 | `V16` | `V16__access_company_profile_row.sql` | `access`: the company's one profile row |
 | `V17` | `V17__solve_job_seed_in_range.sql` | `planning`: a solve job's seed within the optimizer's range |
 | `V18` | `V18__solve_job_stats_without_a_reached_count.sql` | `planning`: a solve job's stats with or without a replay count |
+| `V19` | `V19__orders_geocode_cache.sql` | `orders`: the geocode cache |
 
-Every number from `V1` to `V18` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V19` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -64,7 +65,7 @@ PostgreSQL's own, the fixture's and `events` belongs to no module.
 
 ### How a table is mapped
 
-Every table is one of four kinds, and its kind decides its key.
+Every table is one of five kinds, and its kind decides its key.
 
 | Kind | Mapped as | Key |
 |---|---|---|
@@ -72,6 +73,7 @@ Every table is one of four kinds, and its kind decides its key.
 | Child entity | An `@Entity` the root owns through `@OneToMany` and `@OrderColumn`, listed by `position` | Its own `id uuid` |
 | Value rows | An `@ElementCollection` of a value with no ID of its own ([ADR-127][ADR-127], decision 3) | None of its own: a unique over the owner and `position`, or over what the value is |
 | Record | An `@Immutable` entity in the module's persistence adapter, inserted and never updated, with no version ([ADR-127][ADR-127], decision 6) | The record's natural key, or a UUID the adapter draws |
+| Adapter table | An `@Entity` in an adapter's persistence package that no domain type maps, updated in place, with no version ([ADR-204][ADR-204], Proposed) | Its natural key, as an `@IdClass` |
 
 ### Keys and versions
 
@@ -528,7 +530,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7, V14)
+### `orders` (V7, V14, V19)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -561,6 +563,11 @@ erDiagram
         integer row_number
         text errors "JSON text"
     }
+    geocode_cache {
+        text address_norm PK
+        text provider PK
+        text quality
+    }
 ```
 
 | Table | Holds | Key |
@@ -571,6 +578,7 @@ erDiagram
 | `import_batch` | An uploaded file: its hash, encoding (`UTF_8` or `WINDOWS_1255`), preview time, state | `id` |
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
 | `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
+| `geocode_cache` | A geocoder's found answer for one cut address text: the point, our match quality, the provider's own answer type and score, when it was fetched and last used (FR-13, ADR-173 decision 3). An adapter table, which no aggregate maps; a lookup inserts a row and moves its last use, and nothing deletes one until retention is built (NFR-259) | `(address_norm, provider)` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
   the others have one. `customer_location_point_whole` has latitude and longitude both null or both
@@ -598,6 +606,11 @@ erDiagram
   holds. A customer ID stops pointing to anyone once the customer is anonymized (NFR-260), so a
   confirmed batch keeps the table while it keeps none of `import_row`'s contents (FR-414, FR-417,
   [ADR-172][ADR-172]).
+- **The geocode cache.** `geocode_cache_quality_known` lists `EXACT`, `PARTIAL` and `AMBIGUOUS`;
+  `geocode_cache_point_in_range` keeps the point in degrees, and `geocode_cache_used_after_fetched`
+  a row's last use at or after its fetch. The key holds the provider, `esri` or `esri-fake`, so an
+  answer the fake gave is never served once Esri is selected. `address_norm`, `lat` and `lon` are
+  personal data, which the data inventory lists; `app` may read, insert and update, and not delete.
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
   (`customer_order_uncancelled_by_date`), the hourly sweep of open previews
@@ -917,3 +930,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-198]: ../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
 [ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md
 [ADR-192]: ../ADRs/ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md
+[ADR-204]: ../ADRs/ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md

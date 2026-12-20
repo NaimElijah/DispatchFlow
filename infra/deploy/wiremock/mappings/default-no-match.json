@@ -1,0 +1,9 @@
+{
+  "priority": 10,
+  "request": { "method": "POST", "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "spatialReference": { "wkid": 4326, "latestWkid": 4326 }, "candidates": [] }
+  }
+}

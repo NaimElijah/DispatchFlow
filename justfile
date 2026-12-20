@@ -301,6 +301,7 @@ dev: _dev-env _dev-data
     @echo "Web app:    http://$({{ dev_stack }} port web 5173)"
     @echo "Core:       http://$({{ dev_stack }} port core 8080)"
     @echo "Optimizer:  http://$({{ dev_stack }} port optimizer 8000)"
+    @echo "Fake Esri:  http://$({{ dev_stack }} port wiremock 8089)"
     @echo "Tiles:      http://$({{ dev_stack }} port tiles 8090)"
     @echo "OSRM:       http://$({{ dev_stack }} port osrm 5000)"
     @echo "PostgreSQL: $({{ dev_stack }} port postgres 5432)"

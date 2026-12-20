@@ -1,6 +1,6 @@
 # The development stack on one laptop (ADR-042, as ADR-151 amends it): PostgreSQL, the one-shot
-# migrate step, the core, the optimizer, the map's tiles, OSRM's road network and the web app's dev
-# server, each with a health check.
+# migrate step, the core, the optimizer, the fake Esri, the map's tiles, OSRM's road network and
+# the web app's dev server, each with a health check.
 #
 #   cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 #   just dev        # up --build --wait, print the addresses, then watch
@@ -173,7 +173,8 @@ services:
   core:
     <<: *core-image
     environment:
-      # Never DISPATCHFLOW_DEPLOYED or a provider's credential: either stops a dev core (ADR-147).
+      # Never DISPATCHFLOW_DEPLOYED or a messaging provider's credential (SMS, email, push): either
+      # stops a dev core (ADR-147). The geocoder's key is no such credential (below).
       SPRING_PROFILES_ACTIVE: dev
       # The dev profile listens on 127.0.0.1, which inside a container nothing outside reaches; the
       # published port below binds 127.0.0.1 on the host instead (ADR-140 decision 4).
@@ -197,6 +198,12 @@ services:
       # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
       # The core's default reaches it only from src/backend/core, which the image isn't.
       DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}
+      # The geocoder (ADR-173 decision 4, ADR-200): fake, the default, asks the wiremock service below
+      # and never Esri. real asks Esri, on a team member's card with no cap, so set it in .env only for
+      # a check by hand on a public place, with DISPATCHFLOW_ESRI_API_KEY, the one secret here.
+      DISPATCHFLOW_GEOCODER_MODE: ${DISPATCHFLOW_GEOCODER_MODE:-fake}
+      DISPATCHFLOW_ESRI_FAKEBASEURL: ${DISPATCHFLOW_ESRI_FAKEBASEURL:-http://wiremock:8089/arcgis/rest/services/World/GeocodeServer}
+      DISPATCHFLOW_ESRI_API_KEY: ${DISPATCHFLOW_ESRI_API_KEY}
     volumes:
       - ../osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro
     ports:
@@ -206,6 +213,8 @@ services:
         condition: service_completed_successfully
       # Healthy once its solver worker has loaded, so the core's first solve finds a ready lane.
       optimizer:
+        condition: service_healthy
+      wiremock:
         condition: service_healthy
     healthcheck:
       # The JRE image has no curl or wget, so bash asks over a socket of its own. Health answers 200
@@ -278,6 +287,42 @@ services:
           path: ../../src/backend/optimizer/uv.lock
         - action: rebuild
           path: ../../src/backend/optimizer/pyproject.toml
+    logging: *logging
+
+  wiremock:
+    # The fake Esri (ADR-173 decision 4): WireMock answers findAddressCandidates from the stubs in
+    # wiremock/mappings/, written by hand with invented addresses, never copied from an Esri answer
+    # (ADR-200). Its image matches the core's test WireMock, 3.13.3. It keeps no request journal, and
+    # the catch-all stub answers every other address, so no request reaches its log. README.md beside
+    # the stubs says how to add one.
+    image: wiremock/wiremock:3.13.3-alpine
+    <<: *hardening
+    # nobody: the image runs as root otherwise, port 8089 needs no privilege, and it only reads.
+    user: "65534:65534"
+    command:
+      - --port
+      - "8089"
+      - --root-dir
+      - /home/wiremock
+      - --no-request-journal
+      - --disable-banner
+    volumes:
+      - ./wiremock:/home/wiremock:ro
+    ports:
+      - 127.0.0.1:8089:8089
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8089/__admin/health
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 1s
     logging: *logging
 
   tiles:
