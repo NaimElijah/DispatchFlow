@@ -820,7 +820,7 @@ Rules are grouped by subject.
 | <a id="nfr-106"></a>NFR-106 | Any cookie that carries a session is Secure, HttpOnly and SameSite=Lax or Strict. Priority: Must. |  |  |
 | <a id="nfr-107"></a>NFR-107 | A change made with a session cookie needs anti-forgery protection. Priority: Must. |  |  |
 | <a id="nfr-108"></a>NFR-108 | Cross-origin requests are accepted only from named origins. Priority: Must. |  |  |
-| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  | `PlanControllerIT` (its 400s), `ContractErrorHandlerTest` |
+| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  | `PlanControllerIT` (its 400s), `ContractErrorHandlerTest`; in the optimizer, `test_problems` (its 400s) and `test_contract_examples` (each part of the request examples sent as another JSON type, and as null) |
 
 ### Performance and scale
 
@@ -1057,7 +1057,7 @@ protocol).
 | <a id="nfr-160"></a>NFR-160 | Every service exposes health and readiness endpoints. |  | The optimizer's `test_app.py` (liveness) and `http/test_lanes.py` (readiness) |
 | <a id="nfr-161"></a>NFR-161 | Solve latency, re-optimization latency, job queue depth, error rate, dropped-order rate and on-time percentage are measured. |  |  |
 | <a id="nfr-21"></a>NFR-21 | Every API, client to backend and backend to optimization service, is described by a versioned OpenAPI contract. |  |  |
-| <a id="nfr-162"></a>NFR-162 | Both sides of every API are tested against its OpenAPI contract. |  | `OptimizationApiExamplesTest` (the core's side of the optimization API reads and writes its `POST /v1/solve` examples), `test_contract_examples` (the optimizer's side reads and writes every one, solves the request and sends the 400 and the 422 as they are shown); not yet either side of the client API |
+| <a id="nfr-162"></a>NFR-162 | Both sides of every API are tested against its OpenAPI contract. |  | `OptimizationApiExamplesTest` (the core's side of the optimization API reads and writes its `POST /v1/solve` examples), `OptimizerRouteOptimizerTest#GivenADailySolve_WhenSent_ThenItIsTheContractsExampleByPosition` (what the core sends is one of them), `test_contract_examples` (the optimizer's side reads and writes every one, solves each request and sends the 400 and the 422 as they are shown); not yet either side of the client API |
 | <a id="nfr-74"></a>NFR-74 | Errors in both clients and crashes of the phone app reach the team with the app version and trace id ([NFR-20]: structured logs with correlation ids). ([ADR-079]: client error and crash reporting) Priority: Should. |  |  |
 | <a id="nfr-163"></a>NFR-163 | Client errors and phone app crashes reported to the team carry no personal data ([NFR-19]: no personal data in logs), credentials or tokens. Priority: Should. |  |  |
 | <a id="nfr-75"></a>NFR-75 | The team is alerted when solve failures pass 10% of a day, a preview takes over 30 seconds ([NFR-07]: re-optimization response time), 5 jobs are queued or disk use passes 80%. Priority: Should. |  |  |

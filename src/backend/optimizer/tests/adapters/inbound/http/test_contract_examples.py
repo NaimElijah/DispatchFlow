@@ -6,7 +6,7 @@ core's side is `OptimizationApiExamplesTest`.
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Final, NamedTuple
 
@@ -65,16 +65,22 @@ def answer_examples() -> Iterator[Example]:
         yield from examples_in(answer, status)
 
 
-def values_in(node: object, path: tuple[str | int, ...] = ()) -> Iterator[tuple[Any, object]]:
-    """Every value in a JSON document that is no object or array, with the path to it."""
+def parts_in(node: object, path: tuple[str | int, ...] = ()) -> Iterator[tuple[Any, object]]:
+    """Every object, array and value inside a JSON document, with the path to it."""
+    children: Iterable[tuple[str | int, object]] = ()
     if isinstance(node, dict):
-        for key, child in node.items():
-            yield from values_in(child, (*path, key))
+        children = node.items()
     elif isinstance(node, list):
-        for index, child in enumerate(node):
-            yield from values_in(child, (*path, index))
-    else:
-        yield path, node
+        children = enumerate(node)
+    for step, child in children:
+        yield (*path, step), child
+        yield from parts_in(child, (*path, step))
+
+
+def pointer_refused(path: tuple[str | int, ...]) -> str:
+    """Where a 400 points for a bad part; an unknown kind's is the object it should name."""
+    steps = path[:-1] if path[-1] == "kind" else path
+    return "/" + "/".join(str(step) for step in steps)
 
 
 REQUESTS: Final = list(examples_in(SOLVE["requestBody"], "request"))
@@ -131,7 +137,8 @@ def test_given_the_contracts_request_example_when_posted_then_it_is_solved(
     [
         pytest.param(request.body, path, value, id="/".join((request.id, *map(str, path))))
         for request in REQUESTS
-        for path, value in values_in(request.body)
+        for path, value in parts_in(request.body)
+        if not isinstance(value, dict | list)
     ],
 )
 def test_given_a_value_of_the_request_example_sent_as_another_type_when_posted_then_400_at_it(
@@ -140,15 +147,30 @@ def test_given_a_value_of_the_request_example_sent_as_another_type_when_posted_t
     # A text as a number, and anything else as its own JSON in quotes, such as "45" or "false",
     # which a lenient reader converts back.
     other_type = 0 if isinstance(value, str) else json.dumps(value)
-    # An unknown kind is refused at the object it should name.
-    refused_at = path[:-1] if path[-1] == "kind" else path
 
     response = client.post("/v1/solve", json=replacing(body, path, other_type))
 
     assert response.status_code == 400, response.text
-    assert [item["pointer"] for item in response.json()["errors"]] == [
-        "/" + "/".join(str(step) for step in refused_at)
-    ]
+    assert [item["pointer"] for item in response.json()["errors"]] == [pointer_refused(path)]
+
+
+@pytest.mark.parametrize(
+    ("body", "path"),
+    [
+        pytest.param(request.body, path, id="/".join((request.id, *map(str, path))))
+        for request in REQUESTS
+        for path, _ in parts_in(request.body)
+        # The one field the contract lets be null: a place with no coordinates.
+        if path[-1] != "locationIndex"
+    ],
+)
+def test_given_a_part_of_the_request_example_sent_as_null_when_posted_then_400_at_it(
+    client: TestClient, body: dict[str, Any], path: tuple[str | int, ...]
+) -> None:
+    response = client.post("/v1/solve", json=replacing(body, path, None))
+
+    assert response.status_code == 400, response.text
+    assert [item["pointer"] for item in response.json()["errors"]] == [pointer_refused(path)]
 
 
 @pytest.mark.parametrize(

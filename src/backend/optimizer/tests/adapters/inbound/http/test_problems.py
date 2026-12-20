@@ -127,6 +127,19 @@ def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem
     assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 
+def test_given_a_location_count_too_long_to_print_when_posted_then_422_invalid_problem(
+    client: TestClient,
+) -> None:
+    # CPython prints no int of more than 4,300 digits, and the bytes it calls for have over twice
+    # as many as the count.
+    count = 10**2_200
+    body = replacing(daily_body(), ["inputs", "matrix", "locationCount"], count)
+
+    response = send(client, "POST", "/v1/solve", body)
+
+    assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
+
+
 def test_given_a_location_past_the_matrix_when_posted_then_422_invalid_problem(
     client: TestClient,
 ) -> None:
@@ -296,6 +309,16 @@ def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
             id="one of the values, as text",
         ),
         pytest.param(
+            broken(["budget"], {"kind": "ITERATION_LIMIT", "iterations": "5"}),
+            {"code": "WRONG_TYPE", "pointer": "/budget/iterations"},
+            id="an iteration count as text",
+        ),
+        pytest.param(
+            broken(["inputs", "orders", 0, "pin"], {"kind": "TO_DRIVER", "driverIndex": "0"}),
+            {"code": "WRONG_TYPE", "pointer": "/inputs/orders/0/pin/driverIndex"},
+            id="a pin's driver as text",
+        ),
+        pytest.param(
             broken(["inputs", "a/b~c"], 1),
             {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/a~1b~0c"},
             id="escaped pointer",
@@ -329,6 +352,9 @@ def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_
         pytest.param(["inputs", "orders", 0, "leaveAtDoor"], "no", id="a boolean as a word"),
         pytest.param(["inputs", "orders", 0, "leaveAtDoor"], 0, id="a boolean as a number"),
         pytest.param(["inputs", "breaksReserved"], "false", id="a boolean as text"),
+        # Both may be left out, and the contract's optional fields are not nullable.
+        pytest.param(["inputs", "orders", 0, "pin"], None, id="an optional pin as null"),
+        pytest.param(["inputs", "depots", 0, "hours"], None, id="optional hours as null"),
     ],
 )
 def test_given_a_value_of_the_wrong_json_type_when_posted_then_400_wrong_type_at_its_pointer(
