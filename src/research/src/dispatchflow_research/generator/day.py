@@ -3,6 +3,8 @@
 No document decides the distributions, so these constants do, and a study states them by naming the
 commit it ran:
 
+- an order's reference holds the seed and its number, `SYN-<seed>-0001`, so two seeds' files can be
+  imported on one date (FR-211);
 - an order's window is one of `WINDOW_TEMPLATES`, drawn evenly: three four-hour windows and the
   whole working day;
 - its weight is drawn evenly from 0.50 to 25.00 kg and its volume from 1.00 to 60.00 litres, both in
@@ -61,7 +63,7 @@ LOCAL_PHONE_DIGITS: Final = 10
 """A local Israeli mobile number: a trunk 0 and nine digits."""
 DECIMAL_PLACES: Final = 2
 DEPOT_NAME: Final = "Depot"
-REFERENCE_PREFIX: Final = "SYN-"
+REFERENCE_PREFIX: Final = "SYN"
 FAKER_LOCALE: Final = "he_IL"
 
 
@@ -191,7 +193,7 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
     customer_phones = phones[: parameters.order_count]
     driver_phones = phones[parameters.order_count :]
     orders = tuple(
-        _order(number, address, phone, draws, name_faker)
+        _order(f"{REFERENCE_PREFIX}-{seed}-{number:04d}", address, phone, draws, name_faker)
         for number, (address, phone) in enumerate(zip(places, customer_phones, strict=True), 1)
     )
     depot = SyntheticDepot(DEPOT_NAME, depot_address)
@@ -214,11 +216,11 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
 
 
 def _order(
-    number: int, address: Address, phone: int, draws: random.Random, name_faker: Faker
+    reference: str, address: Address, phone: int, draws: random.Random, name_faker: Faker
 ) -> SyntheticOrder:
     window_start, window_end = draws.choice(WINDOW_TEMPLATES)
     return SyntheticOrder(
-        reference=f"{REFERENCE_PREFIX}{number:04d}",
+        reference=reference,
         customer_name=name_faker.name(),
         address=address,
         phone=_phone(phone),

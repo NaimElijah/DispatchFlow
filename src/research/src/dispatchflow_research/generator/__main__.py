@@ -27,8 +27,11 @@ def main(arguments: Sequence[str] | None = None) -> None:
     """Reads the addresses, generates the day and writes it, then says what it wrote.
 
     Raises:
-        SystemExit: When an argument is missing or malformed, from argparse.
+        SystemExit: When an argument is missing or malformed, or a count is below 1, from argparse.
+        RuntimeError: When the extract is missing or isn't an OSM file, from pyosmium.
+        ValueError: When a house's outline has no position, or the day needs too many phones.
         NotEnoughAddressesError: When the box holds too few addresses for the orders and depot.
+        OSError: When the CSV file can't be written.
     """
     parsed = _parser().parse_args(arguments)
     box = BoundingBox(*parsed.box) if parsed.box else BEER_SHEVA_BOX
@@ -37,7 +40,18 @@ def main(arguments: Sequence[str] | None = None) -> None:
         addresses, DayParameters(parsed.date, parsed.orders, parsed.vehicles), parsed.seed
     )
     write_csv(day, parsed.out)
-    print(f"wrote {len(day.orders)} orders on {day.date} to {parsed.out}, from {len(addresses)}")
+    print(
+        f"wrote {len(day.orders)} orders on {day.date} to {parsed.out}, "
+        f"from {len(addresses)} addresses"
+    )
+
+
+def _positive(text: str) -> int:
+    """A count of at least 1, or the error argparse shows beside the argument's name."""
+    count = int(text)
+    if count < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, but is {count}")
+    return count
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -47,9 +61,19 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--extract", type=Path, required=True, help="an .osm.pbf file")
     parser.add_argument("--date", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
-    parser.add_argument("--orders", type=int, required=True)
-    parser.add_argument("--vehicles", type=int, required=True)
-    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument(
+        "--orders",
+        type=_positive,
+        required=True,
+        help="how many orders; the import takes 200 on one date, and 1,000 rows in a file",
+    )
+    parser.add_argument(
+        "--vehicles",
+        type=_positive,
+        required=True,
+        help="how many vehicles, each with a driver; the CSV holds neither",
+    )
+    parser.add_argument("--seed", type=int, required=True, help="the same seed gives the same day")
     parser.add_argument("--out", type=Path, required=True, help="the CSV file to write")
     parser.add_argument(
         "--box",

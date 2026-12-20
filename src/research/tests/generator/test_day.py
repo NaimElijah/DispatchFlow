@@ -61,6 +61,15 @@ def test_given_two_seeds_when_generated_then_the_days_differ() -> None:
     ]
 
 
+def test_given_two_seeds_when_generated_then_no_reference_is_in_both_days() -> None:
+    first, second = day(seed=7), day(seed=8)
+
+    assert first.orders[0].reference == "SYN-7-0001"
+    assert {order.reference for order in first.orders}.isdisjoint(
+        order.reference for order in second.orders
+    )
+
+
 def test_given_fewer_addresses_than_orders_when_generated_then_refused_with_both_counts() -> None:
     with pytest.raises(NotEnoughAddressesError, match=r"40 orders .* 41 .* 40 addresses"):
         generate(ADDRESSES[:40], PARAMETERS, 7)
