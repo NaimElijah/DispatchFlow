@@ -64,7 +64,9 @@ def test_given_one_house_tagged_twice_when_addresses_read_then_it_is_read_once(
         boundaries=[BEER_SHEVA],
     )
 
-    assert texts_read(extract) == ["ביאליק 5, באר שבע"]
+    assert read_addresses(extract, BOX) == [
+        Address(text="ביאליק 5, באר שבע", longitude=34.79, latitude=31.25)
+    ]
 
 
 def test_given_a_house_tagged_with_several_numbers_when_addresses_read_then_it_is_skipped(
@@ -220,3 +222,113 @@ def test_given_one_street_and_number_in_two_towns_when_read_then_both_houses(
     )
 
     assert texts_read(extract) == ["הרצל 4, באר שבע", "הרצל 4, עומר"]
+
+
+def test_given_a_town_with_slanted_edges_when_read_then_only_houses_inside_them(
+    tmp_path: Path,
+) -> None:
+    # An arrowhead pointing east: at latitude 31.30 its slanted edge stands at longitude 34.79.
+    arrowhead = [(34.75, 31.22), (34.85, 31.27), (34.75, 31.32)]
+    extract = write_extract(
+        tmp_path / "day.osm.pbf",
+        nodes=[
+            Node(id=1, location=(34.78, 31.30), tags=tagged("ארז", "1")),
+            Node(id=2, location=(34.82, 31.30), tags=tagged("ארז", "2")),
+            Node(id=3, location=(34.78, 31.27), tags=tagged("ארז", "3")),
+        ],
+        boundaries=[Boundary({"name": "עומר"}, [arrowhead])],
+    )
+
+    # House 3 is level with the arrowhead's point, whose two edges must count as one crossing.
+    assert texts_read(extract) == ["ארז 1, עומר", "ארז 3, עומר"]
+
+
+def test_given_houses_exactly_on_the_boxs_edges_when_read_then_they_are_kept(
+    tmp_path: Path,
+) -> None:
+    extract = write_extract(
+        tmp_path / "day.osm.pbf",
+        nodes=[
+            Node(id=1, location=(BOX.west, BOX.south), tags=tagged("ארז", "1", "להב")),
+            Node(id=2, location=(BOX.east, BOX.north), tags=tagged("ארז", "2", "להב")),
+        ],
+    )
+
+    assert texts_read(extract) == ["ארז 1, להב", "ארז 2, להב"]
+
+
+def test_given_a_buildings_closed_outline_when_read_then_it_stands_at_the_mean_of_its_corners(
+    tmp_path: Path,
+) -> None:
+    corners = square(34.78, 31.24, 34.80, 31.26)
+    extract = write_extract(
+        tmp_path / "day.osm.pbf",
+        nodes=[Node(id=number, location=corner) for number, corner in enumerate(corners, 1)],
+        ways=[Way(id=10, nodes=[1, 2, 3, 4, 1], tags=tagged("רגר", "12"))],
+        boundaries=[BEER_SHEVA],
+    )
+
+    assert read_addresses(extract, BOX) == [
+        Address(text="רגר 12, באר שבע", longitude=34.79, latitude=31.25)
+    ]
+
+
+@pytest.mark.parametrize(
+    "street",
+    [
+        pytest.param("דקל\n", id="a control character"),
+        pytest.param("\u202eדקל", id="a bidi control"),
+        pytest.param("דקל\u2028", id="a line separator"),
+        pytest.param("\ue000דקל", id="a private-use character"),
+        pytest.param("ד" * 200, id="over 200 characters with its number and town"),
+        pytest.param("=1+1", id="a formula"),
+        pytest.param("+דקל", id="a plus"),
+        pytest.param("-דקל", id="a minus"),
+        pytest.param("@דקל", id="an at sign"),
+    ],
+)
+def test_given_a_street_the_csvs_readers_would_refuse_or_run_when_read_then_skipped(
+    tmp_path: Path, street: str
+) -> None:
+    extract = write_extract(
+        tmp_path / "day.osm.pbf",
+        nodes=[
+            Node(id=1, location=INSIDE, tags=tagged(street, "5")),
+            Node(id=2, location=INSIDE, tags=tagged("הרצל", "4")),
+        ],
+        boundaries=[BEER_SHEVA],
+    )
+
+    assert texts_read(extract) == ["הרצל 4, באר שבע"]
+
+
+def test_given_an_address_of_exactly_200_characters_when_read_then_it_is_kept(
+    tmp_path: Path,
+) -> None:
+    ending = " 5, באר שבע"
+    street = "ד" * (200 - len(ending))
+    extract = write_extract(
+        tmp_path / "day.osm.pbf",
+        nodes=[Node(id=1, location=INSIDE, tags=tagged(street, "5"))],
+        boundaries=[BEER_SHEVA],
+    )
+
+    assert texts_read(extract) == [street + ending]
+
+
+def test_given_a_way_whose_node_is_missing_when_read_then_refused_naming_the_way_and_file(
+    tmp_path: Path,
+) -> None:
+    extract = write_extract(
+        tmp_path / "cut.osm.pbf",
+        nodes=[Node(id=1, location=INSIDE)],
+        ways=[Way(id=42, nodes=[1, 2], tags=tagged("רגר", "12"))],
+    )
+
+    with pytest.raises(ValueError, match=r"way 42 in .*cut\.osm\.pbf"):
+        read_addresses(extract, BOX)
+
+
+def test_given_no_file_at_the_path_when_read_then_pyosmiums_error(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError):
+        read_addresses(tmp_path / "missing.osm.pbf", BOX)

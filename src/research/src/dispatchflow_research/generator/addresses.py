@@ -2,7 +2,7 @@
 
 A house counts when a node or a way carries both `addr:street` and `addr:housenumber`, and the
 number is a single one, `12` or `12א`: a tag such as `59,61,63` names several houses at once. A node
-stands where it is; a way, usually a building's outline, stands at the mean of its nodes. Only
+stands where it is; a way, usually a building's outline, stands at the mean of its corners. Only
 houses inside a bounding box are kept, and one address text is kept once, at its first position in
 text order, so a house tagged on both its entrance and its outline isn't drawn twice.
 
@@ -13,14 +13,19 @@ Every address names its city, or a geocoder could place it in another one. Most 
 - inside a town, the town's name; a house whose `addr:city` names a different town is skipped;
 - in no town, as when only a regional council holds it, its `addr:city`; a house without one is
   skipped.
+
+A tag is free text, so a house is also skipped when its address would break the CSV's readers: the
+core's import refuses a control or bidi character, or an address over 200 characters, and Excel runs
+one that starts with `=`, `+`, `-` or `@` as a formula.
 """
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from statistics import fmean
+from statistics import StatisticsError, fmean
 from typing import Final
 
 import osmium
@@ -39,6 +44,18 @@ REGIONAL_COUNCIL: Final = "מועצה אזורית"
 """How a regional council's name starts: the only thing that tells its boundary from a town's."""
 SINGLE_HOUSE_NUMBER: Final = re.compile(r"[0-9]+[א-תA-Za-z]?")
 """A number and at most one letter, which a person types as one address."""
+LONGEST_ADDRESS: Final = 200
+"""The most code points the core takes in an address, its `TextKind.ADDRESS`."""
+REFUSED_CATEGORIES: Final = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
+"""Unicode's categories the core's `PlainText` refuses in an address.
+
+They are the control and format characters (the newline, the bidi and the zero-width among them),
+the surrogates, the private-use and unassigned code points, and the line and paragraph separators.
+The core allows a few format characters that this skips too, and refuses a few invisible letters,
+such as Hangul fillers, that this lets through.
+"""
+FORMULA_STARTS: Final = ("=", "+", "-", "@")
+"""What Excel reads as the start of a formula."""
 OSM_DECIMALS: Final = 7
 """OpenStreetMap stores coordinates in units of 1e-7 degrees, so a mean is rounded back to that."""
 
@@ -82,17 +99,21 @@ class _House:
 
 @dataclass(frozen=True)
 class _Town:
-    """A town's name and every ring of its boundary, its outer rings and its holes alike."""
+    """A town's name, every ring of its boundary, outer rings and holes alike, and their bounds."""
 
     name: str
     rings: tuple[_Ring, ...]
+    bounds: BoundingBox
 
     def holds(self, longitude: float, latitude: float) -> bool:
         """Whether the point is inside the town.
 
         A line east from it then crosses the rings an odd number of times, which counts a hole as
         outside and several parts as one town. A point exactly on the boundary may go either way.
+        The bounds come first, since most towns are nowhere near the point.
         """
+        if not self.bounds.contains(longitude, latitude):
+            return False
         crossings = sum(_crossings_east(ring, longitude, latitude) for ring in self.rings)
         return crossings % 2 == 1
 
@@ -112,6 +133,8 @@ def read_addresses(extract: Path, box: BoundingBox) -> list[Address]:
 
     Raises:
         RuntimeError: pyosmium's own error when the file is missing or isn't an OSM file.
+        ValueError: When a house's outline has a node the extract lacks, naming the way and the
+            file. An extract cut by osmium's `simple` strategy can hold one.
     """
     houses, towns = _read_houses_and_towns(extract, box)
     found = [address for house in houses if (address := _address(house, towns)) is not None]
@@ -142,14 +165,26 @@ def _read_houses_and_towns(extract: Path, box: BoundingBox) -> tuple[list[_House
         if isinstance(item, osmium.osm.Node):
             longitude, latitude = item.location.lon, item.location.lat
         elif isinstance(item, osmium.osm.Way):
-            longitude = fmean(node.lon for node in item.nodes)
-            latitude = fmean(node.lat for node in item.nodes)
+            try:
+                longitude, latitude = _middle(item)
+            except (osmium.InvalidLocationError, StatisticsError) as error:
+                raise ValueError(
+                    f"way {item.id} in {extract} has no position: the file lacks its nodes"
+                ) from error
         else:
             continue
         longitude, latitude = round(longitude, OSM_DECIMALS), round(latitude, OSM_DECIMALS)
         if box.contains(longitude, latitude):
             houses.append(_House(f"{tags[STREET]} {number}", tags.get(CITY), longitude, latitude))
     return houses, sorted(towns, key=lambda town: town.name)
+
+
+def _middle(way: osmium.osm.Way) -> tuple[float, float]:
+    """The mean of a way's corners. A closed way repeats its first node, which counts once."""
+    corners = [(node.lon, node.lat) for node in way.nodes]
+    if len(corners) > 1 and way.is_closed():
+        corners.pop()
+    return fmean(lon for lon, _ in corners), fmean(lat for _, lat in corners)
 
 
 def _town(area: osmium.osm.Area) -> _Town | None:
@@ -164,11 +199,20 @@ def _town(area: osmium.osm.Area) -> _Town | None:
     for outer in area.outer_rings():
         rings.append([(node.lon, node.lat) for node in outer])
         rings.extend([(node.lon, node.lat) for node in hole] for hole in area.inner_rings(outer))
-    return _Town(name, tuple(rings))
+    if not rings:
+        # libosmium hands over an empty area for a boundary it can't close.
+        return None
+    longitudes = [longitude for ring in rings for longitude, _ in ring]
+    latitudes = [latitude for ring in rings for _, latitude in ring]
+    bounds = BoundingBox(min(longitudes), min(latitudes), max(longitudes), max(latitudes))
+    return _Town(name, tuple(rings), bounds)
 
 
 def _address(house: _House, towns: Sequence[_Town]) -> Address | None:
-    """The house's address with its city, or None when its city is missing or contradicted."""
+    """The house's address with its city, or None when the house is skipped.
+
+    It is when its city is missing or contradicted, or a reader of the CSV would refuse or run it.
+    """
     town = next((t.name for t in towns if t.holds(house.longitude, house.latitude)), None)
     tagged = house.tagged_city
     if town is not None and tagged is not None and _spelling(tagged) != _spelling(town):
@@ -176,7 +220,17 @@ def _address(house: _House, towns: Sequence[_Town]) -> Address | None:
     city = town or tagged
     if city is None:
         return None
-    return Address(f"{house.street_and_number}, {city}", house.longitude, house.latitude)
+    text = f"{house.street_and_number}, {city}"
+    return Address(text, house.longitude, house.latitude) if _is_safe(text) else None
+
+
+def _is_safe(text: str) -> bool:
+    """Whether the core's import takes the text and Excel shows it as text."""
+    return (
+        len(text) <= LONGEST_ADDRESS
+        and not text.startswith(FORMULA_STARTS)
+        and not any(unicodedata.category(character) in REFUSED_CATEGORIES for character in text)
+    )
 
 
 def _spelling(city: str) -> str:
