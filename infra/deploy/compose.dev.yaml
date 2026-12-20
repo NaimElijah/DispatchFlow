@@ -194,6 +194,11 @@ services:
       # solve's limit it waits for the answer, the default of application.properties (ADR-051).
       DISPATCHFLOW_OPTIMIZER_BASEURL: ${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}
       DISPATCHFLOW_OPTIMIZER_GRACE: ${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}
+      # Where the core asks OSRM for travel times, which it can't start without, and how long it waits
+      # for the answer, the default of application.properties. No depends_on: osrm starts only under
+      # the data profile, and without it a solve fails as road network unavailable (FR-65).
+      DISPATCHFLOW_OSRM_BASEURL: ${DISPATCHFLOW_OSRM_BASEURL:-http://osrm:5000}
+      DISPATCHFLOW_OSRM_TIMEOUT: ${DISPATCHFLOW_OSRM_TIMEOUT:-10s}
       # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
       # The core's default reaches it only from src/backend/core, which the image isn't.
       DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}

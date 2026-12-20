@@ -311,7 +311,7 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #178, #191 and #208), the core starts only under the `dev` or
+are built (#193, #221, #191 and #208), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -330,6 +330,8 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where OSRM answers with travel times, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
+| `DISPATCHFLOW_OSRM_TIMEOUT` | How long the core waits for OSRM's whole answer, with its unit; a bare number, zero or a negative value is refused | `10s` | No |
 | `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
 
 The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
@@ -341,6 +343,10 @@ The optimizer's address has no default. `just dev` sets `http://optimizer:8000` 
 `src/backend/core/src/test/resources/core-run.properties`; a variable you export for that run
 overrides it. While no optimizer answers there, a solve that reaches it ends as *optimizer
 unavailable*.
+
+Nor has OSRM's. `just dev` sets `http://osrm:5000` for its core, and `core-run.properties` names
+`http://localhost:5000`, where `just dev` publishes it, though `just core-run` still solves on
+made-up straight-line times. While no OSRM answers, a solve fails as *road network unavailable*.
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its

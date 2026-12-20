@@ -40,7 +40,8 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = {IntegrationTest.STAND_IN_DISPATCHER, IntegrationTest.NO_OPTIMIZER})
+@SpringBootTest(
+        properties = {IntegrationTest.STAND_IN_DISPATCHER, IntegrationTest.NO_OPTIMIZER, IntegrationTest.NO_OSRM})
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
 @Import(TestcontainersConfiguration.class)
@@ -60,4 +61,10 @@ public @interface IntegrationTest {
      * solve to a running optimizer: it ends as <em>optimizer unavailable</em> (#198).
      */
     String NO_OPTIMIZER = "dispatchflow.optimizer.base-url=http://127.0.0.1:1";
+
+    /**
+     * OSRM's address, a closed loopback port like {@link #NO_OPTIMIZER}'s, so no test reaches a road
+     * network by accident: the tests' travel times are made up, and OSRM's own test starts its own.
+     */
+    String NO_OSRM = "dispatchflow.osrm.base-url=http://127.0.0.1:1";
 }

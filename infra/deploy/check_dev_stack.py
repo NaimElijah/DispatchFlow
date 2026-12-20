@@ -272,8 +272,13 @@ PROPERTY_LINE = re.compile(r"^(?P<key>[a-z][a-z0-9.-]*)=(?P<value>.*)$", re.MULT
 # A service's environment value that is only a variable with a default, ${KEY:-default}.
 DEFAULTED_VARIABLE = re.compile(r"^\$\{(?P<key>[A-Z0-9_]+):?-(?P<default>[^}]*)\}$")
 # The core's variables that copy a setting of its application.properties, which each must bind: the
-# solve's values, and the optimizer's grace (#198). Not its base URL, which the file leaves out.
-COPIED_SETTINGS_PREFIXES = ("DISPATCHFLOW_SOLVE_", "DISPATCHFLOW_OPTIMIZER_GRACE")
+# solve's values, the optimizer's grace (#198) and OSRM's timeout (#178). Not the two base URLs,
+# which the file leaves out.
+COPIED_SETTINGS_PREFIXES = (
+    "DISPATCHFLOW_SOLVE_",
+    "DISPATCHFLOW_OPTIMIZER_GRACE",
+    "DISPATCHFLOW_OSRM_TIMEOUT",
+)
 
 # Where the tests' PostgreSQL tag, the tests' server command, the web image's Node major and the
 # justfile's Caddy image are written.

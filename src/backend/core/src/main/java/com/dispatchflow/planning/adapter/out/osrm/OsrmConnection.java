@@ -7,16 +7,20 @@ import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
 
 /**
  * Where OSRM answers, and how long the core waits for an answer, bound once at startup, so a missing
  * or refused value stops the start, naming its key.
  *
- * <p>The base URL has no default, so a deployment that leaves it out stops at startup. The timeout is
+ * <p>The base URL has no default, so a deployment that leaves it out stops at startup: the dev stack's
+ * Compose file points it at the {@code osrm} service, {@code just core-run} at that service's port on
+ * the host, and the tests at a closed one, so none reaches a running OSRM. The timeout is
  * 10 seconds in {@code application.properties}, twice the 5 seconds NFR-57 gives a plan's matrix, so a
  * slow moment doesn't fail a solve. An environment variable outranks either, under Spring Boot's
  * relaxed name: {@code DISPATCHFLOW_OSRM_BASEURL} and {@code DISPATCHFLOW_OSRM_TIMEOUT}.
  */
+@Component
 final class OsrmConnection {
 
     /** OSRM's base URL's key, such as {@code http://osrm:5000}. */

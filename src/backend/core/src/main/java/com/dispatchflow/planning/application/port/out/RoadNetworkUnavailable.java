@@ -8,8 +8,6 @@ import java.util.Objects;
  * evaluation's caller asks {@code FeasibilityChecker.unavailableFor} instead, and a query lets it
  * fail the call, which the web adapter answers as 503 with {@link #CODE}. Its message and its cause never hold a point (NFR-19): the adapter wraps the I/O
  * error without the HTTP client's message, which holds the URL's coordinates.
- *
- * <p>To Be Implemented.
  */
 public final class RoadNetworkUnavailable extends RuntimeException {
 

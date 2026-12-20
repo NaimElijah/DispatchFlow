@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse;
 import org.springframework.web.client.RestClientException;
@@ -42,6 +43,7 @@ import org.springframework.web.client.RestClientException;
  * road network: it leaves as an {@link IllegalStateException}, with the thread still interrupted, and
  * the worker fails the job as <em>interrupted</em> (FR-65, BR-74).
  */
+@Component
 final class OsrmTravelTimes implements TravelTimes {
 
     /** The reason when no connection to OSRM opened. */

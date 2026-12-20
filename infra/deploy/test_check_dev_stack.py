@@ -92,6 +92,7 @@ CORE_SOLVE_PROPERTIES = (
     "dispatchflow.solve.door-window-rate=5\n"
     "dispatchflow.solve.moved-stop-cost=5m\n"
     "dispatchflow.optimizer.grace=30s\n"
+    "dispatchflow.osrm.timeout=10s\n"
 )
 
 
@@ -104,6 +105,8 @@ def test_given_the_properties_defaults_when_the_core_is_checked_then_none_is_nam
                 DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}",
                 DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}",
                 DISPATCHFLOW_OPTIMIZER_BASEURL="${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}",
+                DISPATCHFLOW_OSRM_TIMEOUT="${DISPATCHFLOW_OSRM_TIMEOUT:-10s}",
+                DISPATCHFLOW_OSRM_BASEURL="${DISPATCHFLOW_OSRM_BASEURL:-http://osrm:5000}",
                 DISPATCHFLOW_STANDIN_ACCOUNT="${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}",
                 SPRING_DATASOURCE_USERNAME="app",
             ),
