@@ -45,7 +45,12 @@ class JpaOrdersViews implements OrdersViews {
 
     @Override
     public List<CustomerSummary> customersMatching(String text, int limit) {
+        // A text of only non-ASCII whitespace (U+3000, say) passes the contract's \S pattern but
+        // strips to empty, which would otherwise ILIKE '%%' and match every customer.
         String trimmed = text.strip();
+        if (trimmed.isEmpty()) {
+            return List.of();
+        }
         return customers
                 .search(
                         escapeLike(trimmed),
