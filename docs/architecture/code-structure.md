@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares seven operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares nine operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers` and `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -411,7 +411,7 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService` and `PreviewOrderImport`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
@@ -420,7 +420,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, and `PreviewOrderImport`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -454,8 +454,8 @@ which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundS
 address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the operations' controllers wait for #213), the stand-in `OrdersViewsStandIn` in
-`out/persistence`, and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search is built (#196, ADR-178), its `GeocodeRequestsStandIn`,
+and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup.
 The names follow two rules:
 
@@ -489,7 +489,9 @@ Each of the eight modules has an
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
   (`…Instantiator`, registered in `package-info.java`), which store the module's single-column and
-  multi-column values;
+  multi-column values, beside the entities; Customers & Orders, whose persistence package passed 20
+  files, keeps its ten converters and their tests in a `converter/` subpackage
+  ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md));
 - a `Stored…` entity for each record it keeps: `StoredAuditRecord`, `StoredPosition`, `StoredReply`,
   `StoredOptOut` and `StoredBaselineOutcome`;
 - for Planning only, a `plan/` subpackage that holds `Plan`'s adapter (`JpaPlanRepository`,

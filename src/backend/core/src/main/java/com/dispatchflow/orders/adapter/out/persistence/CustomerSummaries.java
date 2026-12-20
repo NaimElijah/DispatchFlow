@@ -1,0 +1,55 @@
+package com.dispatchflow.orders.adapter.out.persistence;
+
+import com.dispatchflow.orders.domain.Customer;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/** The Spring Data interface behind {@link JpaOrdersViews}'s customer reads. */
+interface CustomerSummaries extends Repository<Customer, UUID> {
+
+    /**
+     * The customers whose name, phone or address contains the text, retired ones included and
+     * anonymized ones never, ordered by name then ID (FR-134, FR-398). The phone matches the stored
+     * E.164 form on its country-anchored digits; the address matches its normalized text; the name
+     * matches the text as typed, with {@code \}, {@code %} and {@code _} escaped so a wildcard in
+     * the text is a literal. An empty phone or normalized text matches no customer. A text that
+     * holds a letter is never searched as a phone (its phone term is empty), so a name search that
+     * happens to hold a digit does not match every phone; a text of punctuation only leaves every
+     * term but the name's empty, which the adapter answers before the query.
+     *
+     * @param nameLike the search text with its {@code LIKE} wildcards escaped, for the name match
+     * @param normalizedText the search text in normalized form, empty when it holds no letter or
+     *     digit, for the address match
+     * @param phoneDigits the search text's country-anchored digits, empty when it holds a letter or
+     *     no digit, for the phone match
+     * @param limit the most rows to read, which the use case sets to one more than it answers
+     * @return one {@link StoredCustomerSummary} per matching customer, ordered by name then ID, at
+     *     most {@code limit}
+     */
+    @Query(value = """
+                    SELECT c.id AS id,
+                           c.name AS name,
+                           c.phone AS phone,
+                           c.address AS address,
+                           c.state AS state,
+                           c.state_since AS "stateSince",
+                           c.created_at AS "createdAt"
+                    FROM orders.customer c
+                    WHERE c.state <> 'ANONYMIZED'
+                      AND (c.name ILIKE '%' || :nameLike || '%' ESCAPE '\\'
+                           OR (:normalizedText <> ''
+                               AND c.normalized_address ILIKE '%' || :normalizedText || '%')
+                           OR (:phoneDigits <> ''
+                               AND c.phone LIKE '%' || :phoneDigits || '%'))
+                    ORDER BY c.name, c.id
+                    LIMIT :limit
+                    """, nativeQuery = true)
+    List<StoredCustomerSummary> search(
+            @Param("nameLike") String nameLike,
+            @Param("normalizedText") String normalizedText,
+            @Param("phoneDigits") String phoneDigits,
+            @Param("limit") int limit);
+}

@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.converter;
 
 import com.dispatchflow.orders.domain.EntranceCode;
 import com.dispatchflow.shared.adapter.out.persistence.StoredValueConverter;

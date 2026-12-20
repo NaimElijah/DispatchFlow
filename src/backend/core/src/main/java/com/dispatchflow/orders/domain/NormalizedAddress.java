@@ -93,6 +93,20 @@ public final class NormalizedAddress implements PersonalData {
         return new NormalizedAddress(normalize(address.text()));
     }
 
+    /**
+     * The normalized text a customer search matches against a stored normalized address (FR-398, FR-134,
+     * #196): the same steps as {@link #of(Address)}, so a term typed with an abbreviation or in another
+     * form finds the stored address. It is the search text's normal form, not a {@link NormalizedAddress}
+     * value, which still comes only from an {@link Address}; a term that normalizes to nothing is the
+     * empty string, which matches no address.
+     *
+     * @param typed the search term as the dispatcher typed it
+     * @return its normalized text, possibly empty
+     */
+    public static String searchTextOf(String typed) {
+        return normalize(typed);
+    }
+
     /** FR-398's steps, for {@link Address} to check that something is left. */
     static String normalize(String typed) {
         String unformatted = FORMAT_CHARACTERS.matcher(typed).replaceAll("");

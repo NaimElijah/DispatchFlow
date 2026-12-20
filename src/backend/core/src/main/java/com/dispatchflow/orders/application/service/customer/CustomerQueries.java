@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.application.service.customer;
 
 import com.dispatchflow.access.application.api.Actor;
+import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.CustomerView;
 import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
@@ -11,6 +12,7 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,8 +50,6 @@ public class CustomerQueries {
      * Finds customers by name, phone or address (FR-134), so the dispatcher also finds an order by
      * its customer (FR-259).
      *
-     * <p>To Be Implemented.
-     *
      * @param actor the dispatcher
      * @param text what the dispatcher typed
      * @param limit the most customers to answer, from 1 to {@value #MAX_SEARCH_RESULTS}; the web
@@ -60,7 +60,9 @@ public class CustomerQueries {
      *     sets it
      */
     public CustomerList search(Actor actor, String text, int limit) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        List<CustomerSummary> found = views.customersMatching(text, limit + 1);
+        boolean more = found.size() > limit;
+        return new CustomerList(more ? found.subList(0, limit) : found, more);
     }
 
     /**
