@@ -54,6 +54,7 @@ class DayBuilder:
     door_window_rate: float = DEFAULT_DOOR_WINDOW_RATE
     breaks_reserved: bool = False
     removed_by_dispatcher: set[int] = field(default_factory=set)
+    departure_allowance: float = 0.0
 
     def location(self, at: float, *, reachable: bool = True) -> int:
         self.points.append(at)
@@ -77,6 +78,7 @@ class DayBuilder:
         door: bool = False,
         pin: Pin | None = None,
         reachable: bool = True,
+        outside: bool = False,
     ) -> int:
         location = None if at is None else self.location(at, reachable=reachable)
         self.orders.append(
@@ -90,6 +92,7 @@ class DayBuilder:
                 priority=priority,
                 leave_at_door=door,
                 pin=pin,
+                outside_service_area=outside,
             )
         )
         return len(self.orders) - 1
@@ -166,6 +169,7 @@ class DayBuilder:
             door_window_rate=self.door_window_rate,
             breaks_reserved=self.breaks_reserved,
             removed_by_dispatcher=frozenset(self.removed_by_dispatcher),
+            departure_allowance=self.departure_allowance,
         )
 
 

@@ -1,6 +1,6 @@
 # ADR-138: The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main`
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-191
 - **Date:** 2026-11-24
 
 ## Context

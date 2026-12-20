@@ -1,6 +1,6 @@
 # The development stack on one laptop (ADR-042, as ADR-151 amends it): PostgreSQL, the one-shot
-# migrate step, the core, the optimizer, the map's tiles and the web app's dev server, each with a
-# health check.
+# migrate step, the core, the optimizer, the map's tiles, OSRM's road network and the web app's dev
+# server, each with a health check.
 #
 #   cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 #   just dev        # up --build --wait, print the addresses, then watch
@@ -9,7 +9,8 @@
 #
 # The watch is Compose Watch: an edit under the web app, the shared web packages or the optimizer's
 # src/ is copied into its container, where Vite and uvicorn reload it, and a changed lockfile or
-# manifest rebuilds that image. A change to the core, to the client API's contract in
+# manifest rebuilds that image, as a change to contracts/optimization-api/v1/ rebuilds the
+# optimizer's. A change to the core, to a contract it generates from, that one or
 # contracts/client-api/v1/, or to any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
 # The web app is on http://localhost:5173, and proxies /api/ to the core on its own origin
 # (ADR-148), and /map/ to the tiles service, which serves what `just data` builds. No sync sets
@@ -66,8 +67,8 @@
 # - A service that publishes a port adds the line that prints its address to `just dev`, in the
 #   root justfile.
 #
-# Still to join: osrm (#168, 5000) and wiremock (#165, 8089), from ADR-042's table, and Mailpit
-# with the first ticket that sends an email.
+# Still to join: wiremock (#165, 8089), from ADR-042's table, and Mailpit with the first ticket
+# that sends an email.
 
 name: dispatchflow
 
@@ -79,7 +80,7 @@ x-logging: &logging
     max-file: "3"
 
 # Every service holds no Linux capability and can't gain one: those built from our own images run
-# as the non-root dispatchflow (ADR-019), tiles as nobody, and postgres as its image's postgres user
+# as the non-root dispatchflow (ADR-019), tiles and osrm as nobody, and postgres as its image's postgres user
 # from the start (ADR-169).
 x-hardening: &hardening
   cap_drop:
@@ -189,11 +190,23 @@ services:
       DISPATCHFLOW_SOLVE_LATENESSRATE: ${DISPATCHFLOW_SOLVE_LATENESSRATE:-5}
       DISPATCHFLOW_SOLVE_MOVEDSTOPCOST: ${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}
       DISPATCHFLOW_SOLVE_BREAKSRESERVED: ${DISPATCHFLOW_SOLVE_BREAKSRESERVED:-false}
+      # Where the core asks the optimizer to solve, which it can't start without, and how long past a
+      # solve's limit it waits for the answer, the default of application.properties (ADR-051).
+      DISPATCHFLOW_OPTIMIZER_BASEURL: ${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}
+      DISPATCHFLOW_OPTIMIZER_GRACE: ${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}
+      # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
+      # The core's default reaches it only from src/backend/core, which the image isn't.
+      DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}
+    volumes:
+      - ../osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro
     ports:
       - 127.0.0.1:8080:8080
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Healthy once its solver worker has loaded, so the core's first solve finds a ready lane.
+      optimizer:
+        condition: service_healthy
     healthcheck:
       # The JRE image has no curl or wget, so bash asks over a socket of its own. Health answers 200
       # only while the core is up, and 503 otherwise, whatever its body lists, so the status line
@@ -216,7 +229,10 @@ services:
   optimizer:
     <<: *hardening
     build:
-      context: ../../src/backend/optimizer
+      # The repository's root, so the image generates its models from the contract (ADR-195);
+      # Dockerfile.dockerignore beside the Dockerfile keeps the rest out.
+      context: ../..
+      dockerfile: src/backend/optimizer/Dockerfile
       # The dev stage, whose src/ dispatchflow owns, so Compose Watch can delete and rename in it.
       target: dev
     # The image's own command, reloading on a change under src/ alone, not the whole virtualenv.
@@ -235,12 +251,13 @@ services:
     ports:
       - 127.0.0.1:8081:8000
     healthcheck:
-      # The slim image has no curl; urlopen fails on anything but a 2xx answer.
+      # Ready, not just alive: the solver worker has loaded (ADR-199). The slim image has no curl;
+      # urlopen fails on anything but a 2xx answer.
       test:
         - CMD
         - /app/.venv/bin/python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/liveness', timeout=4)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/readiness', timeout=4)"
       interval: 5s
       timeout: 5s
       retries: 5
@@ -253,6 +270,10 @@ services:
           target: /app/src
           ignore:
             - "**/__pycache__"
+            # The image generated its own; a laptop's may come from another contract.
+            - dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+        - action: rebuild
+          path: ../../contracts/optimization-api/v1
         - action: rebuild
           path: ../../src/backend/optimizer/uv.lock
         - action: rebuild
@@ -285,6 +306,57 @@ services:
         - -O
         - /dev/null
         - http://127.0.0.1:8090/healthz
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    logging: *logging
+
+  osrm:
+    # Travel times and route shapes on Be'er Sheva's roads, from the files `just data` prepares in
+    # data/osrm/ (#168, ADR-042): `table` for the matrix (NFR-57), `route` for the map's shapes
+    # (FR-24) and `nearest` to snap a location to a road (ADR-085). The image is the justfile's
+    # osrm_image, on its tag until January (ADR-047), whose tools prepared the files; `just
+    # infra-check` fails until both copies match. Its data is git-ignored, so it starts only under
+    # the data profile (ADR-152). It loads the files at start: after `just data`, restart it.
+    profiles:
+      - data
+    image: ghcr.io/project-osrm/osrm-backend:26.11.0-debian
+    <<: *hardening
+    # nobody: the image runs as root otherwise, and port 5000 needs no privilege.
+    user: "65534:65534"
+    # A plan's matrix is up to 216 locations (NFR-57, TS §9), past OSRM's default table limit of
+    # 100, so the limit is 256 rather than exactly 216: a limit at 216 would refuse every plan the
+    # day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
+    command:
+      - osrm-routed
+      - --algorithm
+      - ch
+      - --max-table-size
+      - "256"
+      - /data/beer-sheva.osrm
+    # OSRM writes every request, every coordinate in it, to its log unless this variable exists,
+    # whatever its value (NFR-19).
+    environment:
+      DISABLE_ACCESS_LOGGING: "1"
+    volumes:
+      - ../../data/osrm:/data:ro
+    ports:
+      # macOS's AirPlay Receiver listens on 5000, so a laptop where it does sets another host port
+      # in .env.
+      - 127.0.0.1:${DISPATCHFLOW_OSRM_HOST_PORT:-5000}:5000
+    # The image has no curl or wget, so bash asks OSRM itself to snap a point in Be'er Sheva: an
+    # answer of Ok means the road network is loaded and served.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/5000
+          && printf 'GET /nearest/v1/driving/34.79,31.25 HTTP/1.0\r\n\r\n' >&3
+          && grep -q '"code":"Ok"' <&3
       interval: 5s
       timeout: 5s
       retries: 5

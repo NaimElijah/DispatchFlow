@@ -41,10 +41,6 @@ import java.time.Instant;
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).
  *
- * <p>Access's {@link Company#profile()} is empty before the first Admin sets the company up. With
- * no profile there is no sender name, so no message was ever sent and no rating request is open: an
- * opt-out word still opts the phone out, any other reply is discarded, and no answer is sent.
- *
  * <p>The {@link SmsGateway} is an outside call, so this class opens no transaction: {@link
  * ReceiveReplyChange} holds the transaction of the reply's effect and answers the messages it
  * counted, and this class sends them after that commit (ADR-129).

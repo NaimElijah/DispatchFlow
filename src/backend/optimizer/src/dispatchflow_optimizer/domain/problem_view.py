@@ -60,6 +60,10 @@ class ProblemView(Protocol):
         """Whether routes reserve time for breaks."""
 
     @property
+    def departure_allowance(self) -> float:
+        """Seconds from a shift's start to a daily route's earliest departure (FR-67)."""
+
+    @property
     def removed_by_dispatcher(self) -> frozenset[int]:
         """The orders a dispatcher took off the current routes."""
 

@@ -34,7 +34,7 @@ A folder's `CLAUDE.md` loads once you read, write or edit a file in it or below 
 - No status notes, and no layout `ls` shows. A coming change is a directive. Where the tree still
   differs from an accepted decision, so that a rule would read as already true, one line says so,
   and the change that closes the gap deletes it.
-- Budgets: this file at most 200 lines and 12,000 characters, `core`'s under 200 lines,
+- Budgets: this file at most 200 lines and 12,500 characters, `core`'s under 200 lines,
   `optimizer`'s 150, every other 100. A rule that passes these tests is never cut to meet one.
 - Whoever reviews a `CLAUDE.md` change checks it against this section.
 
@@ -133,6 +133,8 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
   hosted elsewhere unless [NFR-262] accepts it as an exception, and every outside service
   that receives company data is named in the data inventory (NFR-217). Fonts and map tiles load
   from our own host, and error reports go to our own GlitchTip.
+- Real Esri calls are charged to a team member's own card, with no cap: use the `fake` geocoder, and
+  call Esri only when the task can't be done without it, as few times as possible (ADR-200).
 - Parameterised queries only. Never build a query, command or path by concatenating input.
 - Pin dependencies and commit the lockfiles. `just audit` scans them, and CI fails on a known
   vulnerability; an accepted one goes into that folder's `osv-scanner.toml` with its reason and
@@ -141,7 +143,9 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 ## Git
 
 - `main` is production. `dev` is development: branch off it for new work, and open every pull
-  request back into it. `dev` reaches `main` through a merge commit, never a squash.
+  request back into it. `dev` reaches `main` through a merge commit (`gh pr merge <N> --merge
+  --admin`), never a squash or a rebase: GitHub's contribution graphs count only commits on
+  `main`, and only a merge commit brings every author's commits there unchanged ([ADR-191]).
 - Branch names: `type/short-kebab-description`, for example `feat/order-csv-import`.
 - Conventional Commits: `type(scope): imperative subject`, under 72 characters (commitlint).
   The body explains why and references the issue or ADR.
@@ -191,5 +195,6 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 [ADR-124]: ../docs/ADRs/ADR-124-a-claude-md-holds-only-what-a-session-would-otherwise-get-wrong.md
 [ADR-125]: ../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
 [ADR-126]: ../docs/ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
+[ADR-191]: ../docs/ADRs/ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md
 [NFR-209]: ../docs/requirements/requirements.md#nfr-209
 [NFR-262]: ../docs/requirements/requirements.md#nfr-262

@@ -5,6 +5,9 @@
  *
  * `withUnit` names a number field with its unit, and `timeOfDay` names a time field's two boxes
  * after the field, so a screen reader says which time they set.
+ *
+ * `map` names the map and its buttons, which MapLibre would otherwise label in English.
+ * `poweredByEsri` is Esri's own wording (ADR-173 decision 6), so it stays English in Hebrew too.
  */
 export const common = {
   save: 'Save',
@@ -32,5 +35,15 @@ export const common = {
     previousYear: 'Previous year',
     nextDecade: 'Next decade',
     previousDecade: 'Previous decade',
+  },
+  map: {
+    name: 'Map',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    resetNorth: 'Drag to rotate the map, click to turn north up',
+    toggleAttribution: 'Show or hide the map credits',
+    marker: 'Map marker',
+    closePopup: 'Close popup',
+    poweredByEsri: 'Powered by Esri',
   },
 } as const

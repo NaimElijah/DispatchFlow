@@ -38,11 +38,11 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
-| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas` and `api-client` are workspace packages, and one placeholder folder, `map-style`, has no `package.json` yet |
+| `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
 | `src/research/` | Benchmarks, simulation and the order generator: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
-| `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut (`just data`), #168's clip and #209's service area: changing it means re-running `just data` and committing the new `israel_tiles_sha256`; `deploy/backup/` and `deploy/observability/` are placeholders |
+| `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
 | `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
@@ -70,21 +70,24 @@ folders hold one of their own.
 flowchart LR
     web["web"] -.->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
-    core -.->|"optimization API"| optimizer["optimizer"]
+    core -->|"optimization API: solve"| optimizer["optimizer"]
     research["research"] -->|"editable path dependency"| optimizer
 ```
 
-A dotted arrow is a contract that is defined but that no code calls yet. The solid arrow is a
-build dependency that exists today.
+A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists today:
+the core's call to the optimizer's `solve`, and `research`'s
+build dependency.
 
 - The two frontends talk only to `core`, through `contracts/client-api/v1`. `core` serves that
   contract.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares Planning's two operations,
-  `openPlan` and `requestSolve`, which `core` serves, and `contracts/optimization-api/v1` declares
-  one: `GET /health/liveness`. `core` has no client for the optimization API yet.
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares nine operations, Planning's
+  `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
+  Customers & Orders' `registerCustomer`, `searchCustomers` and `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
+  through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
   PyVRP. The optimizer's environment never contains PyVRP:
   `src/backend/optimizer/tests/test_dependency_boundary.py` fails if PyVRP is installed there or locked
@@ -100,8 +103,9 @@ src/backend/core/
   pom.xml, mvnw, mvnw.cmd, .mvn/   Maven and its wrapper
   CLAUDE.md                        the rules for this folder
   Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so the build
-                                   sees contracts/client-api/v1 (ADR-160); the ignore file binds
-                                   this image only
+                                   sees contracts/client-api/v1 (ADR-160) and
+                                   contracts/optimization-api/v1; the ignore file binds this
+                                   image only
   .env.example                     the database connection keys, app's, with no values
   src/main/java/com/dispatchflow/
     DispatchFlowApplication.java   the Spring Boot entry point: it hands a first `migrate` or
@@ -131,8 +135,9 @@ src/backend/core/
                                    kernel
       adapter/out/clock/           SystemClock, the adapter of Clock
       adapter/out/uuid/            UuidV7Generator, the adapter of IdGenerator (uuid-creator)
-      adapter/out/optimizer/       declared, empty: the client generated from optimization-api,
-                                   which Planning's and Reporting's optimizer adapters wrap
+      adapter/out/optimizer/       the client generated from optimization-api at every build
+                                   into target/, and OptimizerJson, the mapper it sends with;
+                                   Planning's optimizer adapter wraps it, and Reporting's will
       adapter/in/web/              Problems, the factory of every error body, ProblemItem,
                                    TraceIds, which makes a fresh trace ID, ValueFreeException,
                                    which stands in for an exception on a log line, every type
@@ -154,7 +159,7 @@ src/backend/core/
                                    (ADR-140)
     access/                        a bounded context's module: domain/ (account, session,
                                    companyprofile), events/, application/ (declared, but for
-                                   AccountsService and SeedAccounts) and adapter/ (below); at
+                                   AccountsService, SeedAccounts and CompanyService) and adapter/ (below); at
                                    its root only package-info.java and AccessConfiguration, the
                                    @Import list of its built use cases;
                                    every module's root holds the same, as <Module>Configuration
@@ -164,8 +169,9 @@ src/backend/core/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
-                                   PlanController in in/web/, the core's one controller of the
-                                   client API
+                                   PlanController, SolveJobController and
+                                   RouteController in in/web/, three of the core's four
+                                   controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
                                    event
@@ -210,7 +216,8 @@ src/backend/core/
       NoStoreFilter.java           Cache-Control: no-store, no-transform on every /api/ answer
                                    (ADR-157, ADR-160)
       ServedJson.java              the served JSON converter refuses unknown and duplicate keys,
-                                   and leaves absent values out
+                                   leaves absent values out, and writes each instant in UTC
+                                   to the millisecond (ADR-155)
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
@@ -245,7 +252,11 @@ src/backend/core/
                                    what each adapter runs; V12 adds the audit purge and its
                                    cutoff; V13 creates the events schema and Spring Modulith's
                                    event publication table (data-model.md, ADR-166); V14 adds
-                                   orders.import_rejected_row (ADR-172)
+                                   orders.import_rejected_row (ADR-172); V15 adds a solve job's
+                                   objective and stats (ADR-187); V16 inserts the one
+                                   access.company_profile row (ADR-190); V17 keeps a job's seed
+                                   within 0 to 2,147,483,647; V18 lets a job's stats come with
+                                   or without a replay count
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -293,16 +304,22 @@ src/backend/core/
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
                                    register and roster a solve's tests read
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read, and the stand-ins' tests under
-                                   adapter/out/
+                                   orders a solve's tests read, application/port/out/ the in-memory
+                                   customer, order and import-batch fakes the use cases' tests use,
+                                   adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
+                                   tests under adapter/out/
     planning/                      the same as access/; the Plan's is in
-                                   adapter/out/persistence/plan/; adapter/in/web/ holds
-                                   PlanControllerIT, adapter/in/job/ the solve worker's tests,
+                                   adapter/out/persistence/plan/, and its read side's
+                                   PlanningViewsPersistenceIT in adapter/out/persistence/;
+                                   adapter/in/web/ holds PlanControllerIT, PlanReadsIT and
+                                   the mappers' tests, adapter/in/job/ the solve worker's tests,
+                                   adapter/in/listen/ the tests of a solve job's end,
                                    application/port/out/ the in-memory fakes that the use cases'
                                    tests use and the tests' straight-line travel times, which
                                    TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
                                    a day to solve, beside SolveRequestAssemblerTest;
-                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT
+                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT, and
+                                   plan/reaction/ the tests of what a job's end does to its plan
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
@@ -364,8 +381,9 @@ src/backend/core/
                                    status named in a CHECK, a partial index and an unmapped
                                    copy's default, which EnumChecksIT reads (ADR-183; migration
                                    versions V0_* are reserved for tests)
-    import/                        table-a1.csv, the ARD's Table A.1 as a file, which
-                                   OrderFileReaderTest reads (#141)
+    import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
+                                   which OrderFileReaderTest and ImportRowParserTest read (#141,
+                                   #183)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -390,15 +408,19 @@ aggregate too, and an aggregate's package by a concept beneath it: Planning's `s
 test may sit anywhere under its error's package.
 
 Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals` and Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob` and
-`SolveRequestAssembler`'s daily request, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
+`SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
+`CompanyService`, and Orders'
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
 Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
-`SolveRequestAssembler` and their `Change`s, and Access's `AccountsService` and `SeedAccounts`,
-with its `Change`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
+its `Change`, Access's `AccountsService` and `SeedAccounts`,
+with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -418,20 +440,23 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 48 of them are still
-empty, 46 in the eight modules and 2 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 45 of them are still
+empty, 44 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
-generated-code packages `in/web/api` and `in/web/model`. The adapter classes beyond the persistence
+generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
+`auth`. The adapter classes beyond the persistence
 adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPublicationRetries`,
-`out/clock`'s `SystemClock` and `out/uuid`'s `UuidV7Generator`, Planning's: `in/web`'s `PlanController`, `out/random`'s `RandomSeeds` and
+`out/clock`'s `SystemClock`, `out/uuid`'s `UuidV7Generator` and `out/optimizer`'s `OptimizerJson`, Planning's: `in/web`'s `PlanController`, `SolveJobController` and `RouteController`, with `PlanMapper`, `SolveProgressMapper` and `ContractTimes`, which write Planning's views as the contract's types, and `PlanningErrorHandler`, which answers its application exceptions, `out/random`'s `RandomSeeds` and
 `out/sse`'s `LiveUpdatesStandIn`, the stand-in for the event stream, `in/job`'s `SolveLaneWorkers`,
-the solve lanes' worker, `out/config`'s `BoundSolveConfiguration`, and the solve path's
-stand-ins, `out/osrm`'s `TravelTimesStandIn`, `out/optimizer`'s `RouteOptimizerStandIn` and
-`out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
+which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
+`OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
+address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web/importfile`'s `OrderFileReader` and its `ColumnAliases` table, the CSV import's
-file reader (the operations' controllers wait for #213), and the stand-ins `OrdersViewsStandIn` in
-`out/persistence` and `ServiceAreasStandIn` in `out/roaddata`.
+and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
+file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search is built (#196, ADR-178), its `GeocodeRequestsStandIn`,
+and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
+boundary from a GeoJSON file at startup.
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -464,12 +489,15 @@ Each of the eight modules has an
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
   (`…Instantiator`, registered in `package-info.java`), which store the module's single-column and
-  multi-column values;
+  multi-column values, beside the entities; Customers & Orders, whose persistence package passed 20
+  files, keeps its ten converters and their tests in a `converter/` subpackage
+  ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md));
 - a `Stored…` entity for each record it keeps: `StoredAuditRecord`, `StoredPosition`, `StoredReply`,
   `StoredOptOut` and `StoredBaselineOutcome`;
 - for Planning only, a `plan/` subpackage that holds `Plan`'s adapter (`JpaPlanRepository`,
   `Plans`) and the `@Immutable` entity a plan's revisions are appended as, `StoredPlanRevision`,
-  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`. Planning's converters, in the parent package, serve it
+  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`. `JpaPlanningViews`, the module's read
+  side, is in the parent package, because it reads plans and solve jobs, and so are Planning's converters, which serve it
   too ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
 
 The migration for each of these modules is in `src/main/resources/db/migration/`, and
@@ -498,7 +526,9 @@ is accepted.
 
 ```text
 src/backend/optimizer/
-  pyproject.toml, uv.lock, Dockerfile, .dockerignore
+  pyproject.toml, uv.lock           pyproject.toml also holds datamodel-codegen's options (ADR-195)
+  Dockerfile, Dockerfile.dockerignore   the image, built from the repository's root so its gen
+                                   stage sees the contract
   CLAUDE.md                        the rules for this folder
   src/dispatchflow_optimizer/
     __init__.py                    the package marker; every package below has one
@@ -507,24 +537,42 @@ src/backend/optimizer/
                                    TravelTimeModel, PenaltyScale, RuleId; problem_parts (the parts a
                                    problem holds) and problem_view (the protocol the validator, the
                                    objective and the drop reasons read a problem through)
-    application/                   declared, bodies not built (ADR-119): the Solver port, the
-                                   registry, the requests and outcomes, and five use cases
-    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with GET /health/liveness;
-                                   settings.py, the logging's settings; trace.py, each request's
-                                   trace ID and its one line (ADR-164)
+    application/                   declared ahead (ADR-119): the Solver port, the registry, the
+                                   requests and outcomes, and five use cases; Solve and the
+                                   registry are built
+    adapters/inbound/http/         app.py, create_app(): the FastAPI app, with the two health
+                                   probes and POST /v1/solve; mapping.py and responses.py, the contract's
+                                   request and answer; problems.py, every error as a Problem;
+                                   body_limit.py, the cap on a body's size (ADR-199);
+                                   settings.py, the service's settings; trace.py, each request's
+                                   trace ID and its one line (ADR-164); generated/, whose
+                                   models.py `just optimizer-gen` writes from the contract and git
+                                   ignores (ADR-195)
     adapters/inbound/logs.py       the JSON logs in the core's fields and the trace ID's binding,
                                    importing no FastAPI or Pydantic code, so the worker can use
                                    them too (ADR-165)
-    adapters/inbound/worker/       declared, empty: the solver worker per lane (ADR-051)
-    adapters/outbound/solvers/     one package per solver, each declared, empty
-      ortools/                     the OR-Tools adapter
-      alns/                        the DispatchFlow solver
-      nearest_neighbour/           the baseline's solver, which the registry does not hold
-    adapters/outbound/clock/       declared, empty: the Stopwatch adapter
+    adapters/inbound/worker/       the solver worker per lane (ADR-051): target.py, what the worker
+                                   process runs; lanes.py, the HTTP process's side of it;
+                                   messages.py, what crosses the pipe between them
+    adapters/outbound/solvers/     one package per solver
+      ortools/                     solver.py: the OR-Tools solver, routing within capacity and time
+                                   and dropping what doesn't fit
+      alns/                        declared, empty: the DispatchFlow solver
+      nearest_neighbour/           declared, empty: the baseline's solver, which the registry does
+                                   not hold
+    adapters/outbound/clock/       stopwatch.py: the Stopwatch adapter
   tests/                           mirrors the package path
     domain/                        the catalogue, properties, Solomon acceptance (data/solomon/)
-    adapters/inbound/http/         test_app.py, test_logs.py, test_trace.py, with conftest.py,
-                                   lines.py and uvicorn_call.py
+    adapters/inbound/http/         the probes, the solve, the contract's examples, the lane's
+                                   answers, the errors, the logs and the trace, through the test
+                                   client; clients.py gives one with a loaded worker
+    adapters/inbound/worker/       test_target.py and test_lanes.py, on targets.py's fake workers;
+                                   targets.py also has OR-Tools with no time limit
+    adapters/outbound/solvers/ortools/
+                                   test_solver.py: capacity, rounding, arcs, routes, budgets
+    adapters/outbound/clock/       test_stopwatch.py
+    application/                   test_solve.py and test_ports.py, on fakes.py's solver,
+                                   clock and stopwatch
     test_dependency_boundary.py
 ```
 
@@ -536,20 +584,24 @@ Accepted).
 puts the solvers under `adapters/outbound/solvers/`, and [ADR-130](../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) declares them there.
 `nearest_neighbour` is the baseline's solver, which the registry does not hold
 ([ADR-121](../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md),
-P16). No solver implements the port yet.
+P16). The OR-Tools solver implements the port, routing within capacity and time and dropping what doesn't fit; the other two are
+declared, empty.
 
 ```mermaid
 flowchart TD
     http["adapters/inbound/http"] --> application["application"]
-    worker["adapters/inbound/worker"] --> application
+    http --> worker["adapters/inbound/worker"]
+    worker --> application
+    worker --> solvers
     solvers["adapters/outbound/solvers"] --> application
     application --> domain["domain"]
 ```
 
 Everything may use `domain`. `domain` uses nothing else in the package.
-The solver registry is a type in `application`; `create_app()` in `adapters/inbound/http`, the
-process's entry point, fills it with the solvers. `application` therefore never imports
-the solver adapters, and the two cannot form a cycle. The research harness builds its own registry.
+The solver registry is a type in `application`; the solver worker in `adapters/inbound/worker` fills
+it with the solvers as it loads
+([ADR-199](../ADRs/ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md)).
+`application` therefore never imports the solver adapters, and the two cannot form a cycle. The research harness builds its own registry.
 No outbound adapter imports an inbound one, and no solver imports another: two import-linter
 contracts check it ([ADR-131][ADR-131]). The workers sit apart from `http` because `spawn` mode
 re-imports the worker's module in each process, so FastAPI never loads in a solver process.
@@ -603,26 +655,32 @@ src/frontend/web/
     routes/              the shell: the root route, shellRoute and its layout, /, the not-found
                          route and page, the error page
     features/<context>/  each area's pages and its routes.ts; access/ holds the Settings page,
-                         planning/ the /plans and /plans/$date routes and their dates
+                         planning/ the /plans and /plans/$date routes, their dates and the planning page:
+                         the plan's panel, its solve in solve/, and the calls behind them
+                         (planQueries.ts)
     components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
-                         DataTable, useNotifySaved, useLanguage; form/, the form, its save button and
+                         DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
-                         map/, the map's (#174, empty until then)
+                         map/, BaseMap, the map every screen draws on, and loadMapLibre, which
+                         loads MapLibre once and sets up its tiles protocol and worker
     lib/                 the code no layer owns: the language setting, the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
                          answer reader of every call (coreCalls.ts), the one client of the core
                          (coreClient.ts), the one query cache
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
-                         check, the tests of the lint rules and the linter they share (lintAs.ts),
-                         and the example form
+                         check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
+                         planningCore.ts, a fake core over the planning operations,
+                         the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
+                         as every test sees them, with drawnMaps.ts, the props of each map drawn
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
 a feature parents its routes on the shell's `shellRoute`, the shell imports no feature, no feature
 imports another, nothing below `src/` imports the modules that assemble the app, and only tests
-import `src/test/`. `eslint.config.js` refuses each static import that breaks these, and
-`src/test/importDirection.test.ts` pins them
+import `src/test/`. Only `components/map/` imports react-map-gl's `Map` or MapLibre itself, so every
+map goes through `BaseMap`. `eslint.config.js` refuses each static import that breaks these, and
+`src/test/lint/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
 bounded context ([TS §10](tech_stack.md#10-web-app)): `access`, `fleet`, `orders` and `planning`
@@ -648,25 +706,24 @@ and the zod entry in
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).
 
-The two apps share no code. `src/frontend/packages/` holds seven folders. Six are workspace
-packages that only the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
+The two apps share no code. `src/frontend/packages/` holds seven workspace packages, which only
+the web app uses so far: `eslint-config` (`@dispatchflow/eslint-config`, the
 ESLint 10 flat configs), `tsconfig` (`@dispatchflow/tsconfig`, the `base`, `app` and `node`
 presets), `i18n` (`@dispatchflow/i18n`, the English and Hebrew strings as TypeScript, one
 namespace per area in `src/en/` and `src/he/`, with `common` for the shared components and
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
-building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)) and `api-client`
+building blocks of every form's Zod schema, and each form's own) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
+(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. The other one, `map-style`, is a
-placeholder: a folder is not a package until the ticket that first puts code in it adds its
-`package.json` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md),
-[ADR-130][ADR-130]). `contracts/client-api/v1` declares two operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares seven operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
-(Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
-from the tree, never committed, and the optimizer's is not yet.
+(Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the
+optimizer's are built from the tree, never committed.
 
 ## Where the tests live
 
@@ -686,14 +743,21 @@ Unit and integration tests stay inside their component, where each tool looks fo
 calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
 for load tests.
 
-The rule is that each side of a contract is tested against it ([NFR-162]). No test does that
-yet.
+The rule is that each side of a contract is tested against it ([NFR-162]). Both sides of the
+optimization API are, through the examples the contract gives for `POST /v1/solve`: the core's
+`OptimizationApiExamplesTest` reads and writes them through the generated client, and the
+optimizer's `test_contract_examples.py` reads and writes them through its generated models, posts
+each request, and checks that the service sends the 400 and the 422 as they are shown. The two meet
+in the request example `threeOrdersWithPins`: the core's `OptimizerRouteOptimizerTest` asserts that
+its adapter sends exactly that day, and the optimizer solves it. Neither side of the client API is
+tested against its contract yet.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
 `just check` runs every component's, plus the contract lint and the dependency audit.
 `just gen` generates the code built from the contracts, which is never committed: the core's
-interfaces and models, which every core build writes too, and the apps' client types, which
-`just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
+interfaces and models and its optimizer client, which every core build writes too, the optimizer's
+models, which `just optimizer-setup`, `just optimizer-check` and `just optimizer-run` write too, and
+the apps' client types, which `just web-setup` and `just web-check` write too. See the [`justfile`](../../justfile).
 
 ## Dependency rules
 
@@ -720,7 +784,7 @@ Four sets of rules are checked automatically today:
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,
   Starlette, Uvicorn, Pydantic, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing` or
-  `subprocess`; the layers
+  `subprocess`; only the OR-Tools solver adapter imports OR-Tools; the layers
   point one way; and the product never imports PyVRP. In the
   domain, ruff's `TID251` also bans `numpy.random`, `datetime64`, `timedelta64`, `numpy.load`,
   `fromfile`, `loadtxt` and `importlib.import_module`, and `PTH123`, `T20`, `S102` and `S307` ban

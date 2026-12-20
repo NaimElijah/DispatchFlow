@@ -1,7 +1,14 @@
 package com.dispatchflow.orders;
 
 import com.dispatchflow.orders.application.service.ServiceAreaCheckService;
+import com.dispatchflow.orders.application.service.customer.CustomerQueries;
+import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
+import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocationChange;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomerChange;
+import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
+import com.dispatchflow.orders.application.service.order.StopOrdersService;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -13,10 +20,26 @@ import org.springframework.context.annotation.Import;
  * package-private and lists only this module's {@code application.service} classes ({@code
  * ApplicationRules} rule 15).
  *
- * <p>{@code OrdersForDateService} and {@code ServiceAreaCheckService} are wired before their bodies
- * are built, because Planning's daily solve takes both (ADR-187 decision 9): each unbuilt body
- * still throws, and #211, #208 and #209 build them without touching this list.
+ * <p>{@code OrdersForDateService} is wired before its body is built, because Planning's daily solve
+ * takes it (ADR-187 decision 9): its body still throws, and #211 builds it without touching this
+ * list. {@code ServiceAreaCheckService} was wired early for the same reason, and #209 built it.
+ * {@code StopOrdersService} is wired the same way, because Planning's {@code RouteQueries} takes it
+ * for a route's printout, which nothing calls yet: #232 builds it.
+ *
+ * <p>{@code CustomerQueries} is wired for its {@code search}, which #196 builds; its other reads
+ * ({@code show}, {@code likelyDuplicates}, {@code flagged} and {@code geocodingBacklog}) still
+ * throw until their tickets build them, #219 the flagged customers among them.
  */
 @Configuration(proxyBeanMethods = false)
-@Import({OrdersForDateService.class, ServiceAreaCheckService.class})
+@Import({
+    CustomerQueries.class,
+    OrdersForDateService.class,
+    PlaceCustomerLocation.class,
+    PlaceCustomerLocationChange.class,
+    PreviewOrderImport.class,
+    RegisterCustomer.class,
+    RegisterCustomerChange.class,
+    ServiceAreaCheckService.class,
+    StopOrdersService.class
+})
 class OrdersConfiguration {}

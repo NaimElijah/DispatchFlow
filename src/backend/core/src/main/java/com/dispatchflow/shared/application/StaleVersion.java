@@ -97,7 +97,7 @@ public final class StaleVersion extends RuntimeException {
      * The same check, for an aggregate that may not be stored yet: a singleton or a date's roster
      * whose first change the caller makes with {@code If-None-Match: *} (ADR-126).
      *
-     * @param kind what is being changed, such as {@code CompanyProfile}
+     * @param kind what is being changed, such as {@code MessagingSettings}
      * @param id the changed record's ID
      * @param loaded the version the use case just loaded, or empty when it was never saved
      * @param expected the version the caller last read, or empty when it read none and sent {@code

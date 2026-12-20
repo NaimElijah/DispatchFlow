@@ -75,7 +75,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
   refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160). It passes
   `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21;
-  tests use `TestActors`). `just core-gen` writes the interfaces and `Dto`s into `target/`.
+  tests use `TestActors`). `just core-gen` writes these and the optimizer client to `target/`.
   Changing use cases call their port's `save` or `add`, which publish events; fakes call
   `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
@@ -85,8 +85,8 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   ([ADR-166]), `ApplicationRules` 23 holds an `spi` to its arrows, and 9 to 12 keep adapters apart
   and shared ones off modules ([ADR-130]). A module owns its schema; no SQL reads another's.
 - An unbuilt body here throws `UnsupportedOperationException("To Be Implemented.")`. Building one
-  adds its adapter and its `Change` to the `@Import` of its module's package-private root
-  `<Module>Configuration` (no `@Bean`, no scan: `ApplicationRules` 15), and deletes the tag.
+  adds the use case and its `Change` to its `<Module>Configuration`'s `@Import` (no `@Bean`:
+  `ApplicationRules` 15) and deletes the tag; its adapter is a `@Component` the scan finds.
 - A use case follows [TS §6.2], [ADR-063], [ADR-064] and [ADR-129]:
   - A use case is one class, or two when a `<UseCase>Change` holds its transaction, as one that can
     refuse must: it changes one aggregate after its outside calls, records success in that
@@ -113,9 +113,9 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   (`EnumChecksIT`). `MigrateCommand` runs Flyway as the owner; the core, as `app`, gets only what
   the adapters run, so a new table, or a mapping that starts to update or delete, needs a grant
   (`DatabaseRolesIT` keeps them exact); test damage goes through `@DatabaseOwner` ([ADR-145]).
-- A solve's seconds of the day convert with `ZonedDateTime`. The database keeps instants as
-  `timestamptz`, a local date and time as `timestamp(6)`, a date and a time of day as `date` and
-  `time`, and a solve's seconds as `bigint` beside a `date`, in a UTC session (ADR-088, [TS §6.3]).
+- A solve's seconds of the day convert with `ZonedDateTime`, a depot's or peak's skipped hour to the
+  first moment after it (ADR-201). Stored: instants `timestamptz`, local date-times `timestamp(6)`,
+  dates `date`, times of day `time`, a solve's seconds `bigint` beside a `date`, in UTC (ADR-088, [TS §6.3]).
 - Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): every `save` but a session's
   contact-only one goes through `VersionedSave`, which moves it by 1; `StaleVersion.requireCurrent`
   checks a sent version and marks the error. `STALE_VERSION` answers 412 to `If-Match` or
@@ -141,12 +141,12 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
   A personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`),
   and its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
-- Build the optimizer adapter over plain synchronous HTTP, its client timeout the solve limit plus
-  30 seconds, from configuration so a test sets it in milliseconds ([TS §6.5], ADR-051).
+- The optimizer adapter is plain synchronous HTTP, never retried, its timeout the solve's limit plus
+  the configured grace, milliseconds in a test ([TS §6.5], ADR-051; `OptimizerRouteOptimizerTest`).
 - Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance
-  or code marker cut with the word after it, by POST form, the key in `Authorization: Bearer`,
-  logging neither; `real` mode sends only synthetic and public addresses until Q-42, NFR-148 and
-  #342 allow (ADR-173).
+  or code marker cut with the word after it, by POST form with `maxLocations=2`, the key in
+  `Authorization: Bearer`, logging neither. No Esri answer is committed, fixtures included; `real`
+  mode sends only synthetic and public addresses until Q-42 allows (ADR-173, ADR-200).
 - Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
   personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
   the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.

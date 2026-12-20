@@ -1,8 +1,10 @@
 package com.dispatchflow.planning.adapter.in.web;
 
 import com.dispatchflow.access.application.api.CurrentActor;
+import com.dispatchflow.planning.application.port.out.PlanWorkspaceView;
 import com.dispatchflow.planning.application.service.plan.OpenPlan;
 import com.dispatchflow.planning.application.service.plan.OpenedPlan;
+import com.dispatchflow.planning.application.service.plan.PlanQueries;
 import com.dispatchflow.planning.application.service.plan.RequestSolve;
 import com.dispatchflow.planning.domain.SolveLimit;
 import com.dispatchflow.shared.JobId;
@@ -10,12 +12,15 @@ import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.api.PlanningPlansApi;
+import com.dispatchflow.shared.adapter.in.web.model.DatePlansDto;
 import com.dispatchflow.shared.adapter.in.web.model.OpenPlanRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.OpenedPlanDto;
+import com.dispatchflow.shared.adapter.in.web.model.PlanWorkspaceDto;
 import com.dispatchflow.shared.adapter.in.web.model.RequestSolveRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RequestedSolveDto;
 import java.net.URI;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -24,14 +29,16 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * Serves a delivery date's plans: opens one and requests its solve (FR-15, FR-16, FR-19, BR-34,
- * BR-76, BR-118). It maps the contract's types to the use cases' and back, and decides nothing.
+ * Serves a delivery date's plans: lists them, opens one, reads one and requests its solve (FR-15,
+ * FR-16, FR-18, FR-19, FR-24, BR-34, BR-76, BR-118). It maps the contract's types to the use cases'
+ * and back, and decides nothing.
  *
- * <p>A plan's version travels as a strong entity tag, {@code "<version>"}: the 201 sends it, and a
- * change sends it back as {@code If-Match} (ADR-057, ADR-157). The generated interface's pattern has
- * already refused any {@code If-Match} but one such tag, so this reads it without checking it again.
+ * <p>A plan's version travels as a strong entity tag, {@code "<version>"}: the 201 and a read send it,
+ * and a change sends it back as {@code If-Match} (ADR-057, ADR-157). The generated interface's pattern
+ * has already refused any {@code If-Match} but one such tag, so this reads it without checking it
+ * again. Spring itself answers 304 to a read whose {@code If-None-Match} is the plan's tag.
  *
- * <p>Both operations declare the client headers {@code X-App} and {@code X-App-Version}, which the
+ * <p>Every operation declares the client headers {@code X-App} and {@code X-App-Version}, which the
  * access interceptor has already read into the call's context for its audit record (ADR-082), so
  * the parameters go unused here.
  */
@@ -42,12 +49,26 @@ class PlanController implements PlanningPlansApi {
     private static final String SOLVE_JOB_PATH = ClientApi.BASE_PATH + "/solve-jobs/{jobId}";
     private static final String QUOTE = "\"";
 
+    private final PlanQueries planQueries;
     private final OpenPlan openPlan;
     private final RequestSolve requestSolve;
 
-    PlanController(OpenPlan openPlan, RequestSolve requestSolve) {
+    PlanController(PlanQueries planQueries, OpenPlan openPlan, RequestSolve requestSolve) {
+        this.planQueries = planQueries;
         this.openPlan = openPlan;
         this.requestSolve = requestSolve;
+    }
+
+    @Override
+    public ResponseEntity<DatePlansDto> listPlansOnDate(
+            LocalDate date, @Nullable String xApp, @Nullable String xAppVersion) {
+        return ResponseEntity.ok(PlanMapper.toDto(planQueries.ofDate(CurrentActor.get(), date)));
+    }
+
+    @Override
+    public ResponseEntity<PlanWorkspaceDto> getPlan(UUID planId, @Nullable String xApp, @Nullable String xAppVersion) {
+        PlanWorkspaceView plan = planQueries.workspace(CurrentActor.get(), PlanId.of(planId));
+        return ResponseEntity.ok().eTag(entityTag(plan.version())).body(PlanMapper.toDto(plan));
     }
 
     @Override

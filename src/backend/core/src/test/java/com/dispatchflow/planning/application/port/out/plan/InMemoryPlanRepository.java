@@ -10,6 +10,8 @@ import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +32,7 @@ public final class InMemoryPlanRepository implements PlanRepository {
 
     private final Map<PlanId, Plan> plans = new LinkedHashMap<>();
     private final Map<PlanId, Version> storedVersions = new HashMap<>();
+    private final Deque<Plan> savedFirstByAnother = new ArrayDeque<>();
 
     /**
      * Keeps a plan a test built and saved, such as one of {@code PlanningFixtures.aPlan()}'s, at the
@@ -45,6 +48,18 @@ public final class InMemoryPlanRepository implements PlanRepository {
         plans.put(saved.id(), saved);
         storedVersions.put(saved.id(), version);
         return this;
+    }
+
+    /**
+     * Makes the next saves each lose a race to another transaction that saved the same plan first:
+     * each stores the next of {@code theirs} and throws {@code StaleVersion}, as the adapter's would.
+     * What the losing caller changed is then no longer the instance kept, so its retry loads the
+     * plan as the other transaction left it, as JPA's next transaction does.
+     *
+     * @param theirs the plan as each other transaction saved it, in the order the saves lose
+     */
+    public void loseTheNextSavesTo(List<Plan> theirs) {
+        savedFirstByAnother.addAll(theirs);
     }
 
     /**
@@ -77,6 +92,12 @@ public final class InMemoryPlanRepository implements PlanRepository {
 
     @Override
     public void save(Plan plan) {
+        Plan theirs = savedFirstByAnother.peek();
+        if (theirs != null && theirs.id().equals(plan.id())) {
+            savedFirstByAnother.remove();
+            holding(theirs);
+            throw new StaleVersion(KIND, plan.id().value());
+        }
         Version stored = storedVersions.get(plan.id());
         if (stored == null) {
             throw new IllegalStateException("save takes a plan that was added or held");
@@ -109,16 +130,16 @@ public final class InMemoryPlanRepository implements PlanRepository {
         throw new UnsupportedOperationException("the in-memory plans don't track unchecked routes");
     }
 
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
     @Override
     public Optional<DeliveryDate> dateOf(PlanId id) {
         return Optional.ofNullable(plans.get(id)).map(Plan::date);
     }
 
+    /**
+     * Not needed by any application test yet.
+     *
+     * @throws UnsupportedOperationException always
+     */
     @Override
     public Optional<PlanId> unfinishedOn(DeliveryDate date) {
         throw new UnsupportedOperationException("the in-memory plans don't find a date's unfinished plan");

@@ -23,6 +23,7 @@ class PlanningErrorTest {
         assertThat(codes)
                 .containsExactly(
                         "BREAK_NOT_CONFIRMED",
+                        "BUFFER_TOO_HIGH",
                         "CAPACITY_FOR_ANOTHER_LANE",
                         "DATE_IN_PAST",
                         "DATE_NOT_OVER",
@@ -76,6 +77,7 @@ class PlanningErrorTest {
                         "ROUTE_NOT_LOCKED",
                         "ROUTE_NOT_STAFFED",
                         "ROUTE_WITHDRAWN",
+                        "SEED_OUT_OF_RANGE",
                         "SOLUTION_REJECTED",
                         "SOLVE_LIMIT_OUT_OF_RANGE",
                         "SOLVE_QUEUE_FULL",
@@ -83,6 +85,7 @@ class PlanningErrorTest {
                         "STOP_ALREADY_REPORTED",
                         "STOP_NOT_IN_PLAN",
                         "TIME_BEFORE_THE_DAY",
+                        "TRAVEL_FACTOR_TOO_HIGH",
                         "VALIDATOR_UNAVAILABLE",
                         "VEHICLE_ALREADY_HAS_ROUTE",
                         "VEHICLE_ROUTED_TWICE",

@@ -1282,3 +1282,12 @@ def test_given_facts_no_reoptimization_can_hold_when_built_then_refused(
 
     with pytest.raises(InvalidProblemError, match=match):
         live.build()
+
+
+def test_given_a_departure_allowance_on_a_reoptimization_when_built_then_refused() -> None:
+    # A re-optimization's start times already hold the loading time, and the request takes no
+    # allowance yet (FR-67, ADR-121): one here would hold each route back twice.
+    problem = a_live_day().build()
+
+    with pytest.raises(InvalidProblemError, match="departure_allowance"):
+        replace(problem, departure_allowance=600.0)

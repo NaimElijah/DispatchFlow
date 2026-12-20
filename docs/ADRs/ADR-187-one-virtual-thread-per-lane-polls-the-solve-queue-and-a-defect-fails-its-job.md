@@ -1,6 +1,6 @@
 # ADR-187: One virtual thread per lane polls the solve queue, and a defect fails its job at once
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-198
 - **Date:** 2026-12-10
 
 ## Context

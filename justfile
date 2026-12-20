@@ -45,15 +45,34 @@ infra_tools := "uv run --project src/backend/optimizer --locked --only-dev"
 # until January as that file's images are (ADR-047): its sh, wget and tar run the steps the
 # pmtiles image can't, as it has no shell. The hashes guard the sources, not that image: its own
 # sha256sum runs the checks, so the steps trust the Caddy tag, as the tiles service already does.
+# The tiles' build and the fonts and sprite commit pair with @protomaps/basemaps, pinned at 5.7.2 in
+# src/frontend/packages/map-style/package.json, whose layers read their fields, font stacks and
+# sprite names: a bump of either side checks the other. A sprite that gains a `townhall` icon ends
+# buildMapStyle's town-hall swap (#385): delete the swap in the same bump.
 pmtiles_image := "protomaps/go-pmtiles:v1.31.2@sha256:06574f01f55a78f78f887bc7ebf729a5c093c0d6e17d9876300cfcb0758b59d3"
 protomaps_build := "20260811"
 israel_tiles_sha256 := "f0c0d38f8473a029be9fd8212c9fb1db5d8c6600335bf9142e1366562fc8f359"
 basemaps_assets_commit := "028c18f713baecad011301ff7a69acc39bcc2ae7"
 basemaps_assets_sha256 := "57e40e8c512bd8042d0a3a251f19d0d1c8523ad963c666c3c6643bada4dc92d0"
 caddy_image := "caddy:2.11.9-alpine"
+# The road network OSRM routes on, which `just data` prepares (#168). Geofabrik keeps a daily
+# extract for about a week, a first-of-month one for about three months and a first-of-January one
+# for years, so the pin names the extract of 1 December 2026, kept through the Alpha's demos, and
+# moves once, after 12 January and before 30 January, to 270101 (ADR-185). The download is checked
+# against its SHA-256, retaken in the same change as a moved date. osmium-tool has no official
+# image, so infra/osrm/Dockerfile builds one from Debian's package at osmium_tool, and tags it with
+# that version; a Docker tag can't hold Debian's + or ~, so each becomes _ there. OSRM's image is on
+# its tag until January (ADR-047).
+geofabrik_extract := "261201"
+israel_extract_sha256 := "4d219e40f9b9e13d4cfdbec88ad6761e270ac6f64042503b4071d49a40258704"
+osmium_tool := "1.18.0-1"
+osmium_image_tag := replace_regex(osmium_tool, '[^A-Za-z0-9_.-]', '_')
+osrm_image := "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
 # `just data`'s containers fetch and unpack files from outside, so they run as nobody, holding no
 # capability and unable to gain one, as the stack's own services do (ADR-019).
 data_container := "--rm --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges:true"
+# The steps that fetch nothing run with no network at all.
+data_offline := data_container + " --network none"
 
 # List every recipe.
 default:
@@ -93,10 +112,11 @@ check: core-check optimizer-check research-check web-check mobile-check contract
 format: core-format optimizer-format research-format web-format mobile-format infra-format
 
 # Regenerate the code built from the contracts, which is never committed: the core's interfaces and
-# models, which every core build generates too, and the apps' client types, which web-setup and
-# web-check generate too (ADR-043, ADR-160, ADR-161).
+# models and its optimizer client, which every core build generates too, the apps' client types, which
+# web-setup and web-check generate too, and the optimizer's models, which optimizer-setup,
+# optimizer-check and optimizer-run generate too (ADR-043, ADR-160, ADR-161, ADR-195).
 [doc("Regenerate the code built from the contracts")]
-gen: core-gen web-gen
+gen: core-gen web-gen optimizer-gen
 
 # --- backend/core: Java 25, Spring Boot, Maven ---
 
@@ -113,13 +133,13 @@ core-check:
 core-format:
     {{ mvnw }} -B -ntp spotless:apply
 
-# Generate the core's Spring interfaces and models from the client API's contract into
-# target/generated-sources, running the generator's execution alone, so an unformatted file
-# elsewhere doesn't stop it.
-[doc("Generate the core's interfaces and models from the client API's contract")]
+# Generate the core's Spring interfaces and models from the client API's contract, and its optimizer
+# client from the optimization API's, into target/generated-sources, running the generator's two
+# executions alone, so an unformatted file elsewhere doesn't stop them.
+[doc("Generate the core's interfaces and models, and its optimizer client, from the two contracts")]
 [working-directory('src/backend/core')]
 core-gen:
-    {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api
+    {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api org.openapitools:openapi-generator-maven-plugin:generate@optimization-api
 
 # Start the core backend on 127.0.0.1:8080, under the dev profile, against a throwaway PostgreSQL
 # container. Needs Docker. The console is readable text with each request's trace ID, and the JSON
@@ -140,12 +160,18 @@ core-schema-draft:
 # --- backend/optimizer: Python, FastAPI, uv ---
 
 [working-directory('src/backend/optimizer')]
-optimizer-setup:
+optimizer-setup: && optimizer-gen
     uv sync --locked
 
-# Format check, lint, strict type check, import-linter and tests.
+# Generate the optimization API's Pydantic models from the contract into the HTTP adapter, never
+# committed; pyproject.toml's [tool.datamodel-codegen] holds the options (ADR-195).
 [working-directory('src/backend/optimizer')]
-optimizer-check:
+optimizer-gen:
+    uv run --locked datamodel-codegen --input ../../../contracts/optimization-api/v1/openapi.yaml --output src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+
+# Generate the models first, then format check, lint, strict type check, import-linter and tests.
+[working-directory('src/backend/optimizer')]
+optimizer-check: optimizer-gen
     uv run --locked ruff format --check .
     uv run --locked ruff check .
     uv run --locked mypy src tests
@@ -163,7 +189,7 @@ optimizer-format:
 [working-directory('src/backend/optimizer')]
 [env("DISPATCHFLOW_LOG_FORMAT", "console")]
 [env("DISPATCHFLOW_LOG_FILE", justfile_directory() / "logs" / "optimizer.log")]
-optimizer-run:
+optimizer-run: optimizer-gen
     uv run --locked uvicorn dispatchflow_optimizer.adapters.inbound.http.app:create_app --factory --reload
 
 # --- research: Python, uv; never deployed ---
@@ -256,8 +282,8 @@ contracts-check:
 # The stack's project is `dispatchflow`, the file's own name, so every checkout and worktree of the
 # repository runs the one stack and its one database (ADR-156). It is named with -p, so a
 # COMPOSE_PROJECT_NAME in infra/deploy/.env can't move the stack onto another project's network,
-# where that project's containers would reach the core (ADR-169). The `data` profile is where the
-# services whose files git ignores join, tiles (#152) and then osrm (#168); `just infra-check`
+# where that project's containers would reach the core (ADR-169). The `data` profile holds the
+# services whose files git ignores, tiles (#152) and osrm (#168); `just infra-check`
 # starts none of them, and check_dev_stack.py's DEV_PROFILES holds the same name.
 dev_stack := "docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data"
 dev_env := justfile_directory() / "infra/deploy/.env"
@@ -265,16 +291,18 @@ dev_env := justfile_directory() / "infra/deploy/.env"
 # Build and start the whole stack, wait until every service is healthy and the migrate step has
 # finished, print where each one listens, then watch: an edit to the web app, the shared web packages
 # or the optimizer reloads in its container (ADR-151, ADR-156). Ctrl+C stops only the watch, which
-# just then reports as a failed recipe, and leaves the stack running; a change to the core, or to
-# the client API's contract in contracts/client-api/v1/, needs Ctrl+C and `just dev` again. Needs
-# Docker.
+# just then reports as a failed recipe, and leaves the stack running. A change to the core, or to
+# the client API's contract in contracts/client-api/v1/ or the optimization API's in
+# contracts/optimization-api/v1/, needs Ctrl+C and `just dev` again: the watch rebuilds the
+# optimizer for the second, and never the core. Needs Docker.
 [doc("Start the whole development stack, healthy, then reload edits until Ctrl+C")]
-dev: _dev-env
+dev: _dev-env _dev-data
     {{ dev_stack }} up --build --wait
     @echo "Web app:    http://$({{ dev_stack }} port web 5173)"
     @echo "Core:       http://$({{ dev_stack }} port core 8080)"
     @echo "Optimizer:  http://$({{ dev_stack }} port optimizer 8000)"
     @echo "Tiles:      http://$({{ dev_stack }} port tiles 8090)"
+    @echo "OSRM:       http://$({{ dev_stack }} port osrm 5000)"
     @echo "PostgreSQL: $({{ dev_stack }} port postgres 5432)"
     @echo "Watching for edits. Ctrl+C stops only the watch, and just reports it as a failed recipe."
     @echo "Stop it before just dev-down, or a lockfile or manifest change starts a service again."
@@ -295,6 +323,15 @@ dev-down: _dev-env
 [doc("Stop the development stack and delete its database")]
 db-reset: _dev-env
     {{ dev_stack }} down --volumes
+
+# On a clean clone data/osrm/ holds no road network, so the osrm service would never turn healthy and
+# `up --wait` would fail with no hint. BUILD is written last, after every step of `just data` passed,
+# and names the extract and the OSRM image that prepared the files: after either pin moves, the
+# files on disk are stale, and every laptop must route on the same roads (ADR-185).
+osrm_build_file := justfile_directory() / "data/osrm/BUILD"
+
+_dev-data:
+    @{{ if path_exists(osrm_build_file) != "true" { error("data/osrm/ holds no road network: run just data first, which downloads and prepares it") } else if read(osrm_build_file) !~ ('(?m)^geofabrik-extract=israel-and-palestine-' + geofabrik_extract + '\.osm\.pbf\r?$') { error("data/osrm/ was prepared from another geofabrik_extract: run just data again, then restart osrm") } else if read(osrm_build_file) !~ ('(?m)^osrm-image=' + replace(osrm_image, '.', '\.') + '\r?$') { error("data/osrm/ was prepared by another osrm_image: run just data again, then restart osrm") } else { "" } }}
 
 # Every Compose command reads infra/deploy/.env's passwords, so stop with the fix before Compose
 # stops with its own message.
@@ -317,14 +354,16 @@ infra-format:
 
 # --- data: the files the development stack serves, in data/, which git ignores ---
 
-# Build the map's files into data/tiles/ for compose.dev.yaml's tiles service: Be'er Sheva's tiles,
+# Build the files compose.dev.yaml's data services serve: the map's into data/tiles/ for tiles, and
+# the road network's into data/osrm/ for osrm. First the map: Be'er Sheva's tiles,
 # cut from Protomaps' build to infra/osrm/beer-sheva.geojson, the style's fonts and its light
 # sprite, and BUILD, which names their sources, hashes and licences. Each step runs in a container,
 # so the recipe is the same on Windows and macOS (NFR-208). Needs Docker Desktop and the network. A
 # native Linux Docker is untested: its bind mount keeps the host's owner, so the containers' user,
 # nobody, may be unable to write to data/, and the first step then fails before it writes anything.
-# Each step writes .part files, and only the last swaps them in, after every check passed, so a
-# failed run leaves the served files and their BUILD as they were. The cut goes to data/tiles-cut/,
+# Steps 1-3 write .part files, and only step 3 swaps them in, after every check passed, so a failure
+# there leaves the served tiles and their BUILD as they were. A failure in steps 4-8 leaves
+# data/osrm/ as it was, but keeps the tiles step 3 already swapped in. The cut goes to data/tiles-cut/,
 # which the service doesn't serve, and its step mounts nothing else, so an unchecked cut is never
 # served and the pmtiles image can't reach the files beside it.
 #   1. Remove a failed run's .part files, make the two folders if they are missing, fetch the
@@ -334,12 +373,32 @@ infra-format:
 #   3. Check the cut's hash, or remove every .part file and stop; then move the three into
 #      data/tiles/ and write BUILD last, so it names what is there. data/ is one mount, so each
 #      move is a rename.
+# Then the road network, which OSRM prepares in data/osrm-build/ and step 8 moves into data/osrm/:
+#   4. Build the osmium image, which Docker caches.
+#   5. Empty data/osrm-build/ and remove any extract's .part file, then download the pinned extract
+#      into data/osm/ and check its hash, unless the file there already has it; a failed download
+#      or hash removes the download, and names the pin to move. A checked download replaces any
+#      older extract of Israel and Palestine, and leaves every other file in data/osm/.
+#   6. Clip it to infra/osrm/beer-sheva.geojson with osmium.
+#   7. Prepare the clip for contraction hierarchies with OSRM's car profile, in two steps.
+#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, which the demo's addresses are checked
+#      against (#179, #159), replace data/osrm/'s files with the prepared ones, and write BUILD
+#      last. A running osrm service keeps what it loaded until it restarts, so the recipe ends
+#      with the command that restarts it.
+# Steps 6 to 8 fetch nothing, so they run with no network.
 # A hash that doesn't match is printed, so a pin that moved on purpose can be retaken from it.
-[doc("Build the map's tiles, fonts and sprite into data/tiles/, from sources checked by hash")]
+[doc("Build the map's tiles and OSRM's road network into data/, from sources checked by hash")]
 data: _data-pins
     docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; rm -rf /data/tiles/fonts.part /data/tiles/sprites.part /data/tiles-cut/israel.pmtiles.part; mkdir -p /data/tiles /data/tiles-cut; wget -q -O /tmp/assets.tar.gz https://codeload.github.com/protomaps/basemaps-assets/tar.gz/{{ basemaps_assets_commit }}; h=$(sha256sum /tmp/assets.tar.gz | cut -c1-64); [ $h = {{ basemaps_assets_sha256 }} ] || { echo the fonts archive has sha256 $h, not basemaps_assets_sha256: a moved commit needs it retaken >&2; exit 1; }; tar -xzf /tmp/assets.tar.gz -C /tmp; mkdir /data/tiles/sprites.part; cp -RL /tmp/basemaps-assets-{{ basemaps_assets_commit }}/fonts /data/tiles/fonts.part; cp -L /tmp/basemaps-assets-{{ basemaps_assets_commit }}/sprites/v4/light* /data/tiles/sprites.part/'
     docker run {{ data_container }} -v "{{ justfile_directory() }}/infra/osrm:/region:ro" -v "{{ justfile_directory() }}/data/tiles-cut:/cut" {{ pmtiles_image }} extract https://build.protomaps.com/{{ protomaps_build }}.pmtiles /cut/israel.pmtiles.part --region=/region/beer-sheva.geojson --quiet
     docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; h=$(sha256sum /data/tiles-cut/israel.pmtiles.part | cut -c1-64); [ $h = {{ israel_tiles_sha256 }} ] || { rm -rf /data/tiles/fonts.part /data/tiles/sprites.part /data/tiles-cut/israel.pmtiles.part; echo the cut tiles have sha256 $h, not israel_tiles_sha256: a moved build, boundary or pmtiles image needs it retaken >&2; exit 1; }; rm -rf /data/tiles/fonts /data/tiles/sprites; mv /data/tiles/fonts.part /data/tiles/fonts; mv /data/tiles/sprites.part /data/tiles/sprites; mv /data/tiles-cut/israel.pmtiles.part /data/tiles/israel.pmtiles; printf protomaps-build={{ protomaps_build }}\\nisrael-tiles-sha256={{ israel_tiles_sha256 }}\\nbasemaps-assets={{ basemaps_assets_commit }}\\nbasemaps-assets-sha256={{ basemaps_assets_sha256 }}\\nsprites-licence=MIT,derived-from-tangrams/icons\\nfonts-licence=OFL-1.1,see-fonts/OFL.txt\\n > /data/tiles/BUILD'
+    docker build -q -t dispatchflow-osmium:{{ osmium_image_tag }} --build-arg OSMIUM_TOOL={{ osmium_tool }} "{{ justfile_directory() }}/infra/osrm"
+    docker run {{ data_container }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; rm -rf /data/osrm-build; mkdir -p /data/osm /data/osrm /data/osrm-build; find /data/osm -name israel-and-palestine-\*.osm.pbf.part -delete; f=/data/osm/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf; if [ -f $f ] && [ $(sha256sum $f | cut -c1-64) = {{ israel_extract_sha256 }} ]; then exit 0; fi; wget -q -O $f.part https://download.geofabrik.de/asia/israel-and-palestine/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf || { rm -f $f.part; echo the download of geofabrik_extract {{ geofabrik_extract }} failed: if the error above is a 404, Geofabrik no longer keeps it, so move the pin to a kept first-of-month extract and retake israel_extract_sha256 >&2; exit 1; }; h=$(sha256sum $f.part | cut -c1-64); [ $h = {{ israel_extract_sha256 }} ] || { rm -f $f.part; echo the extract has sha256 $h, not israel_extract_sha256: a moved geofabrik_extract needs it retaken >&2; exit 1; }; find /data/osm -name israel-and-palestine-\*.osm.pbf ! -path $f -delete; mv $f.part $f'
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/infra/osrm:/region:ro" -v "{{ justfile_directory() }}/data/osm:/osm:ro" -v "{{ justfile_directory() }}/data/osrm-build:/build" dispatchflow-osmium:{{ osmium_image_tag }} extract --polygon /region/beer-sheva.geojson --no-progress -o /build/beer-sheva.osm.pbf /osm/israel-and-palestine-{{ geofabrik_extract }}.osm.pbf
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/data/osrm-build:/build" {{ osrm_image }} osrm-extract -p /opt/car.lua /build/beer-sheva.osm.pbf
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/data/osrm-build:/build" {{ osrm_image }} osrm-contract /build/beer-sheva.osrm
+    docker run {{ data_offline }} -v "{{ justfile_directory() }}/data:/data" --entrypoint sh {{ caddy_image }} -c 'set -eo pipefail; mv /data/osrm-build/beer-sheva.osm.pbf /data/osm/beer-sheva.osm.pbf; find /data/osrm -mindepth 1 -delete; mv /data/osrm-build/* /data/osrm/; rmdir /data/osrm-build; printf geofabrik-extract=israel-and-palestine-{{ geofabrik_extract }}.osm.pbf\\nisrael-extract-sha256={{ israel_extract_sha256 }}\\nboundary=infra/osrm/beer-sheva.geojson\\nosmium-tool={{ osmium_tool }}\\nosrm-image={{ osrm_image }}\\nprofile=car\\nalgorithm=ch\\nlicence=ODbL-1.0,OpenStreetMap-contributors\\n > /data/osrm/BUILD'
+    @echo "Restart osrm to load the new road network: {{ dev_stack }} restart osrm"
 
 # The pins are pasted into the steps' shell commands, and `just name=value data` overrides them, so
 # each must match its own shape before any step runs. This catches a mistyped override; it guards
@@ -352,6 +411,10 @@ _data-pins:
     @{{ if basemaps_assets_sha256 =~ '^[0-9a-f]{64}$' { "" } else { error("basemaps_assets_sha256 must be 64 lowercase hex digits") } }}
     @{{ if pmtiles_image =~ '^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$' { "" } else { error("pmtiles_image must be name:tag@sha256:digest") } }}
     @{{ if caddy_image =~ '^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+$' { "" } else { error("caddy_image must be name:tag") } }}
+    @{{ if geofabrik_extract =~ '^[0-9]{6}$' { "" } else { error("geofabrik_extract must be an extract's date, six digits") } }}
+    @{{ if israel_extract_sha256 =~ '^[0-9a-f]{64}$' { "" } else { error("israel_extract_sha256 must be 64 lowercase hex digits") } }}
+    @{{ if osmium_tool =~ '^[0-9][0-9A-Za-z.+~-]*$' { "" } else { error("osmium_tool must be a Debian package version") } }}
+    @{{ if osrm_image =~ '^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+$' { "" } else { error("osrm_image must be name:tag") } }}
 
 # Scan every lockfile and the pom for known vulnerabilities. Needs Docker.
 audit:

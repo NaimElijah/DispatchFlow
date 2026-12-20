@@ -1,0 +1,76 @@
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { buildMapStyle } from '@dispatchflow/map-style'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { AttributionControl, Map as MapLibreMap, NavigationControl } from 'react-map-gl/maplibre'
+import { useLanguage } from '../useLanguage.ts'
+import { mapUrlsOn } from './mapPaths.ts'
+import { loadMapLibre } from './loadMapLibre.ts'
+
+/** Where every map opens: central Be'er Sheva, close enough to read its streets. */
+const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 12 } as const
+
+/**
+ * The map every screen builds on: Be'er Sheva from our own tiles, labelled in the screen's
+ * language, with a zoom control and the credits OpenStreetMap's licence and Esri's terms ask for
+ * (NFR-18, NFR-289, ADR-084, ADR-173). Every map in the app draws locations Esri found, so the Esri
+ * credit always shows, and the credits stay open at every width: a compact control would hide them
+ * behind a button on a narrow map once dragged. The canvas takes the keyboard, and its name and buttons are translated.
+ *
+ * The map fills its parent, which gives it its size. A language change draws a new map, since
+ * MapLibre takes its button labels only when created; only the Settings page changes the language.
+ *
+ * Each map loads MapLibre once, when mounted, since react-map-gl reads `mapLib` only then. When
+ * that load fails, the map throws it while rendering, so the page's error boundary shows it, and
+ * its Try again mounts a new map that loads MapLibre afresh. MapLibre's own `error` events stay
+ * out of it: a missing tile is one.
+ *
+ * @param children the layers, sources and markers a caller draws on the map. Draw many points as a
+ *   GeoJSON layer, never as one marker each, to hold 30 frames a second (NFR-109).
+ */
+export function BaseMap({ children }: { children?: ReactNode }) {
+  const language = useLanguage()
+  const { t } = useTranslation('common')
+  const [mapLibre] = useState(loadMapLibre)
+  // Wrapped, since a rejection's reason may be anything, undefined included.
+  const [failure, setFailure] = useState<{ error: unknown }>()
+  useEffect(() => {
+    mapLibre.catch((error: unknown) => {
+      setFailure({ error })
+    })
+  }, [mapLibre])
+  const style = useMemo(
+    () => buildMapStyle({ language, ...mapUrlsOn(window.location.origin) }),
+    [language],
+  )
+  const locale = useMemo(
+    () => ({
+      'Map.Title': t('map.name'),
+      'NavigationControl.ZoomIn': t('map.zoomIn'),
+      'NavigationControl.ZoomOut': t('map.zoomOut'),
+      'NavigationControl.ResetBearing': t('map.resetNorth'),
+      'AttributionControl.ToggleAttribution': t('map.toggleAttribution'),
+      'Marker.Title': t('map.marker'),
+      'Popup.Close': t('map.closePopup'),
+    }),
+    [t],
+  )
+
+  if (failure) {
+    throw failure.error
+  }
+  return (
+    <MapLibreMap
+      key={language}
+      mapLib={mapLibre}
+      mapStyle={style}
+      initialViewState={CENTRAL_BEER_SHEVA_VIEW}
+      locale={locale}
+      attributionControl={false}
+    >
+      <NavigationControl />
+      <AttributionControl compact={false} customAttribution={t('map.poweredByEsri')} />
+      {children}
+    </MapLibreMap>
+  )
+}

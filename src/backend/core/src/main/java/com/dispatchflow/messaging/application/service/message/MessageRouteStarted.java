@@ -24,9 +24,6 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>Delivery is at least once (ADR-064); a stop gets each message at most once (NFR-191), so a
  * repeat adds nothing and it records no {@code ProcessedEvents} pair.
  *
- * <p>Access's {@link Company#profile()} is empty before the first Admin sets the company up. With no
- * profile there is no sender name, so the trigger adds no message and changes nothing.
- *
  * <p>It makes no outside call and opens no transaction of its own: {@link
  * MessageRouteStartedChange#stopsOf} reads the route, the arrivals and the phones in a read-only
  * one, and {@link MessageRouteStartedChange#apply} triggers each stop in one of its own (ADR-129).

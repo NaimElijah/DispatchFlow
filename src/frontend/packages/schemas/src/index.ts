@@ -24,5 +24,6 @@ export {
   weightKg,
   wholeNumber,
 } from './fields.ts'
+export { requestSolveSchema, SOLVE_LIMIT_SECONDS } from './requestSolve.ts'
 export { refusal, refusalOf, schemaCodes, type SchemaCode, type SchemaRefusal } from './refusals.ts'
 export { z } from './zod.ts'

@@ -36,8 +36,8 @@ class JpaCompanyProfileRepository implements CompanyProfileRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>It goes through the shared save, which turns a first save that loses the race for the one
-     * key into {@code StaleVersion}.
+     * <p>It goes through the shared save, which turns a first save against a key already stored into
+     * {@code StaleVersion}.
      */
     @Override
     public void add(CompanyProfile profile) {

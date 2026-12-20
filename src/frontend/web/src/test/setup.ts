@@ -1,11 +1,17 @@
 import { notifications } from '@mantine/notifications'
-import { cleanup } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
+import { cleanup, configure } from '@testing-library/react'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { drawnMaps } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
 import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
 
 // Taken before any test can install fake timers, which would leave the yield below pending forever.
 const realSetTimeout = globalThis.setTimeout
+
+// How long `findBy…` and `waitFor` wait. Testing Library's 1 s failed the first whole-app test of a
+// file on a busy computer, where the first render alone can take that long (#225). What never shows
+// still fails, by name, before the test's own 10 s run out (vite.config.ts).
+configure({ asyncUtilTimeout: 5_000 })
 
 // jsdom has no matchMedia, and MantineProvider calls it for the colour scheme. This one, as
 // Mantine's Vitest guide gives it, matches no media query: the desktop layout, light scheme.
@@ -33,6 +39,11 @@ window.ResizeObserver = class {
   unobserve(): void {}
   disconnect(): void {}
 }
+
+// jsdom has no WebGL, so no map draws in a test: every test sees react-map-gl's stand-in, and a
+// MapLibre that only records its setup, so no test loads the real library (#187 draws it).
+vi.mock('react-map-gl/maplibre', () => import('./mapLibreStub.tsx'))
+vi.mock('maplibre-gl', () => ({ addProtocol: vi.fn(), setWorkerUrl: vi.fn() }))
 
 beforeAll(() => {
   listen()
@@ -75,6 +86,7 @@ afterEach(async () => {
   // setting, the one thing it keeps in browser storage (ADR-143), and <html>'s language, direction
   // and the tab's title, so no test passes on what an earlier one set.
   localStorage.clear()
+  drawnMaps.length = 0
   document.documentElement.removeAttribute('lang')
   document.documentElement.removeAttribute('dir')
   document.title = ''

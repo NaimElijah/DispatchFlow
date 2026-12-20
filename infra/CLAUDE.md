@@ -19,7 +19,13 @@
   unchanged file: add the key to `check_dev_stack.py`'s lists with the rule that reads it
   ([ADR-167]).
 - A changed `osrm/beer-sheva.geojson` changes the map's cut: take `israel_tiles_sha256` in the
-  justfile again from a clean `just data` run, in the same change.
+  justfile again from a clean `just data` run, in the same change. The core reads it too, as the
+  service area (FR-320), so it also changes which hand-placed locations the core accepts.
+- A moved `geofabrik_extract` needs `israel_extract_sha256` retaken from the new download in the
+  same change; [ADR-185] says when it moves. The `osrm` service loads its files at start, so
+  restart it after `just data`.
+- The fake Esri's stubs (`deploy/wiremock/`) are written by hand with invented values, never copied
+  from an Esri answer: the repository is public ([ADR-200]).
 - ruff enforces Google-style docstrings (`deploy/ruff.toml`); tests are exempt.
 
 ## Commands
@@ -36,3 +42,5 @@ Run them from the repository root, `uv` through `mise exec --` so the pinned Pyt
 [ADR-152]: ../docs/ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md
 [ADR-167]: ../docs/ADRs/ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md
 [ADR-169]: ../docs/ADRs/ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md
+[ADR-185]: ../docs/ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md
+[ADR-200]: ../docs/ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md

@@ -60,6 +60,7 @@ def two_location_inputs(**overrides: object) -> dict[str, object]:
         "fixed_vehicle_cost": 0.0,
         "door_window_rate": DEFAULT_DOOR_WINDOW_RATE,
         "breaks_reserved": False,
+        "departure_allowance": 0.0,
     }
     return {**inputs, **overrides}
 
@@ -535,11 +536,72 @@ def test_given_inputs_no_problem_can_hold_when_built_then_refused(
         build(**overrides)
 
 
+@pytest.mark.parametrize("allowance", [-1.0, -math.inf, math.inf, math.nan])
+def test_given_a_negative_or_non_finite_departure_allowance_when_built_then_invalid_problem_error(
+    allowance: float,
+) -> None:
+    with pytest.raises(InvalidProblemError, match="departure_allowance"):
+        build(departure_allowance=allowance)
+
+
+def test_given_a_departure_allowance_when_built_then_the_shifts_are_unchanged() -> None:
+    problem = ProblemFactory.daily(**two_location_inputs(departure_allowance=600.0))  # type: ignore[arg-type]
+
+    # ADR-121: folding it into the shift start would move BR-105's 6-hour threshold.
+    assert problem.departure_allowance == 600.0
+    assert problem.drivers.shift_start[0] == 0.0
+
+
 @pytest.mark.parametrize(
-    "pin", [lambda: Pin(), lambda: Pin(vehicle=0, driver=0), lambda: Pin(vehicle=-1)]
+    "pin",
+    [
+        lambda: Pin(),
+        lambda: Pin(vehicle=0, driver=0),
+        lambda: Pin(vehicle=-1),
+        lambda: Pin(vehicle=0, target_sent=False),
+        lambda: Pin(driver=0, target_sent=False),
+    ],
+    ids=["neither", "both", "negative", "a vehicle not sent", "a driver not sent"],
 )
-def test_given_a_pin_to_neither_both_or_a_negative_index_when_built_then_refused(
+def test_given_a_pin_that_names_no_one_target_or_one_not_sent_when_built_then_refused(
     pin: object,
 ) -> None:
     with pytest.raises(InvalidProblemError, match="pin"):
         pin()  # type: ignore[operator]
+
+
+def test_given_an_order_outside_the_service_area_when_the_daily_problem_is_built_then_it_drops_as_unreachable_location() -> (  # noqa: E501 -- the issue's Given/When/Then name
+    None
+):
+    # ADR-139 decision 6: the road network reaches it, but the company doesn't deliver there.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100, outside=True)
+
+    problem = day.build()
+
+    assert problem.orders.exclusion == (OrderExclusion.UNREACHABLE_LOCATION,)
+    assert problem.explain_drop(0, Solution(routes=(), dropped=frozenset({0}))) == (
+        UnreachableLocation()
+    )
+
+
+def test_given_an_order_with_no_location_flagged_outside_when_built_then_missing_location() -> None:
+    day = DayBuilder()
+    day.vehicle()
+    day.order(None, outside=True)
+
+    assert day.build().orders.exclusion == (OrderExclusion.MISSING_LOCATION,)
+
+
+def test_given_an_order_pinned_to_a_target_not_sent_when_built_then_kept_out_of_the_search() -> (
+    None
+):
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100, pin=Pin(target_sent=False))
+
+    problem = day.build()
+
+    assert problem.orders.exclusion == (OrderExclusion.PIN_TARGET_NOT_SENT,)
+    assert problem.orders.pin(0) == Pin(target_sent=False)
