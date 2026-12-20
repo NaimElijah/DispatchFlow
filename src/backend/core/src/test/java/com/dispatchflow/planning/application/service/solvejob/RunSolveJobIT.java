@@ -34,8 +34,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * integration test keeps the optimizer unavailable, at a closed loopback port ({@link
  * IntegrationTest#NO_OPTIMIZER}, #198), so the call fails as <em>optimizer unavailable</em>: the
  * step ends the job with that reason and commits {@code SolveFailed}, without throwing (FR-65,
- * ADR-051). The job succeeds only once a reachable optimizer answers it; #210 and #211 replace the
- * seed stand-ins with the real reads and leave this test as it is.
+ * ADR-051). The job succeeds only once a reachable optimizer answers it. This test opens a plan on
+ * a far date and stores no orders, which the seed doesn't depend on; when #210 and #211 replace the
+ * seed stand-ins with the real reads, this test must store its own depot, roster and orders on
+ * {@code DATE}, or {@code uncancelledOn} answers an empty list, the assembler throws {@code
+ * NoOrdersToSolve}, and the job ends as {@code NO_ORDERS} instead.
  *
  * <p>It ends every unfinished daily job before and after, as {@code RunSolveJobChangeIT} does, so it
  * claims its own job in the shared database.
@@ -101,7 +104,12 @@ class RunSolveJobIT {
                 .filteredOn(SolveFailed.class::isInstance)
                 .map(SolveFailed.class::cast)
                 .singleElement()
-                .satisfies(failed -> assertThat(failed.job()).isEqualTo(job));
+                .satisfies(failed -> {
+                    assertThat(failed.job()).isEqualTo(job);
+                    assertThat(failed.plan()).isEqualTo(opened.plan());
+                    assertThat(failed.lane()).isEqualTo(Lane.DAILY);
+                    assertThat(failed.reason()).isEqualTo(SolveFailureReason.OPTIMIZER_UNAVAILABLE);
+                });
     }
 
     private void endEveryUnfinishedDailyJob() {

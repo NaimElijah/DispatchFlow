@@ -302,9 +302,11 @@ src/backend/core/
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
-                                   register and roster a solve's tests read
+                                   register and roster a solve's tests read; the seed stand-in for
+                                   FleetFacts is under seed/ (#113)
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read, application/port/out/ the in-memory
+                                   orders a solve's tests read (the seed stand-in for OrdersForDate is
+                                   under seed/, #113), application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
                                    adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
                                    tests under adapter/out/
@@ -324,6 +326,10 @@ src/backend/core/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
+    seed/                          SeedDay, the SeededFleetFacts and SeededOrdersForDate stand-ins and
+                                   their SeedConfiguration, which TestcontainersConfiguration imports,
+                                   with their tests; they read resources/seed/day.json (#113) and
+                                   #210 and #211 delete them
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
                                    TraceIdsTest, a fresh trace ID is never all zeros; and
@@ -355,7 +361,8 @@ src/backend/core/
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's
                                          connection as app and the owner's pool, which Flyway runs
-                                         on
+                                         on; it imports the tests' straight-line travel times and the
+                                         seed stand-ins (#197, #113)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
     DatabaseOwner.java                   the qualifier of the owner's pool and JdbcClient, which a
                                          test's own damage SQL runs on
@@ -384,6 +391,8 @@ src/backend/core/
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183)
+    seed/                          day.json, the one depot, five vehicles and twenty Be'er Sheva
+                                   orders the seed stand-ins read (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)

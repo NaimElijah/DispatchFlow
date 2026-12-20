@@ -216,9 +216,10 @@ missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
 `StoredMatricesStandIn` keeps nothing,
 and `GeocodeRequestsStandIn` keeps no geocoding request until #208 builds the outbox; the tests
 and `just core-run` get a primary straight-line `TravelTimes` of their own
-([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). Fleet's `FleetFactsService` and Customers & Orders' `OrdersForDateService` are built but
-throw, so the tests and `just core-run` get the primary seed stand-ins `SeededFleetFacts` and
-`SeededOrdersForDate`, which read one depot, its vehicles, the rostered drivers and the day's
+([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
+Fleet's `FleetFactsService` and Customers & Orders' `OrdersForDateService` are wired, but their
+bodies throw, so the tests and `just core-run` get the primary seed stand-ins `SeededFleetFacts`
+and `SeededOrdersForDate`, which read one depot, its vehicles, the rostered drivers and the day's
 orders from `src/test/resources/seed/day.json` and place each shift and window on the asked date,
 so a background solve has a day to run on before #210 and #211 build the real reads and delete them
 (#113). The service area has no stand-in: under every profile, Orders'
@@ -440,8 +441,10 @@ The planning page's map loads them: the tiles by range requests, then the fonts 
 
 Two kinds of request cross a component today: the web app's planning page calls the core and, under
 `just dev`, asks the `tiles` service for its tiles, fonts and sprite. Both go through the web app's
-dev server, as `just infra-check`'s probes do. The core's call to the optimizer isn't reached yet: a
-solve fails before it, because `FleetFacts` and `OrdersForDate` aren't built (#210, #211). Three probes, the nine operations `core` serves, the planning page
+dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached in the
+tests and under `just core-run`, where the seed serves Fleet's and Customers & Orders' facts (#113);
+under `just dev` its image carries no seed, so a solve still fails before the call, because
+`FleetFacts` and `OrdersForDate` aren't built there (#210, #211). Three probes, the nine operations `core` serves, the planning page
 and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
@@ -480,8 +483,9 @@ and the persistence adapters are tested, each inside its own component:
   a road network that can't be reached answers 503 `ROAD_NETWORK_UNAVAILABLE` with `Retry-After`,
   through `PlanningErrorHandler`. An account that is neither Admin nor Dispatcher gets no plan, no job
   and no route but, as its driver, one of a plan in force (BR-02, BR-41). `getPlan` answers the plan's
-  version as its `ETag`. `FleetFacts` and `OrdersForDate` aren't built yet (#210, #211), so no solve
-  succeeds and no plan holds a route outside the tests. `PlanReadsIT` and
+  version as its `ETag`. `FleetFacts` and `OrdersForDate` aren't built yet (#210, #211), so under
+  `just dev` no solve succeeds and no plan holds a route; the seed serves those facts in the tests
+  and under `just core-run`, where one can with `just optimizer-run` (#113). `PlanReadsIT` and
   `PlanningViewsPersistenceIT` run against PostgreSQL, and `RouteControllerTest` and the query
   classes' tests over in-memory fakes.
 - The planning page follows a solve by polling: from `requestSolve`'s 202, or from a plan it reads as

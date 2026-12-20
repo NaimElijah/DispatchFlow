@@ -32,7 +32,7 @@ class SeedConfigurationIT {
     private OrdersForDate ordersForDate;
 
     @Test
-    void GivenTheApplication_WhenFleetFactsReadsTheRegister_ThenItAnswersTheSeededDepot() {
+    void GivenTheApplication_WhenPlanningsFactsAreRead_ThenTheSeedStandInsAnswer() {
         RegisterFacts register = fleetFacts.register();
 
         assertThat(register.depots()).hasSize(1);

@@ -54,7 +54,11 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>A bad entry fails the context's start with a message that names the entry (fail fast): no
  * seeded day is better than one that a solve would misread. The entries are built through the
- * kernel's factories, so the same rules that guard real data guard the seed.
+ * kernel's factories, so the same rules that guard real data guard the seed, and no order ID,
+ * vehicle ID or driver account repeats, nor does one vehicle take two drivers. The committed file
+ * rosters the five seeded Driver accounts of {@code seeded-accounts.properties}
+ * ({@code …e001} to {@code …e005}), so a day solved under {@code just core-run} sends its routes to
+ * accounts that exist.
  *
  * @param register the register every answer copies: the depot and vehicles, all active
  * @param drivers the rostered drivers, with their shift as wall-clock times
@@ -114,10 +118,13 @@ record SeedDay(
         try {
             root = mapper.readTree(json);
         } catch (JacksonException broken) {
-            // The parser's message quotes the file's text; only where it broke goes into the message.
-            throw new IllegalStateException("The seed file " + source + " isn't JSON, at line "
-                    + broken.getLocation().getLineNr() + ", column "
-                    + broken.getLocation().getColumnNr());
+            // The parser's message quotes the file's text, and a wrongly named file may hold a secret,
+            // so only where it broke goes into the message, never the parser's exception. A
+            // StreamConstraintsException (nesting over 500, or a number of over 1,000 digits) carries
+            // no location, so then even that is left out.
+            var at = broken.getLocation();
+            String where = at == null ? "" : ", at line " + at.getLineNr() + ", column " + at.getColumnNr();
+            throw new IllegalStateException("The seed file " + source + " isn't JSON" + where);
         }
         if (!root.isObject()) {
             throw refused(source, "the file", "isn't a JSON object");
@@ -135,18 +142,34 @@ record SeedDay(
         Set<UUID> vehicleIds = new HashSet<>();
         for (JsonNode node : array(root, "vehicles", "the file", source)) {
             VehicleFact built = vehicle(node, depots, source);
+            if (!vehicleIds.add(built.vehicle().value())) {
+                throw refused(source, "vehicle " + built.vehicle().value(), "is listed twice");
+            }
             vehicles.add(built);
-            vehicleIds.add(built.vehicle().value());
         }
 
         List<SeededDriver> drivers = new ArrayList<>();
+        Set<UUID> driverAccounts = new HashSet<>();
+        Set<UUID> drivenVehicles = new HashSet<>();
         for (JsonNode node : array(root, "drivers", "the file", source)) {
-            drivers.add(driver(node, vehicleIds, source));
+            SeededDriver built = driver(node, vehicleIds, source);
+            if (!driverAccounts.add(built.driver().value())) {
+                throw refused(source, "driver " + built.driver().value(), "is listed twice");
+            }
+            if (!drivenVehicles.add(built.vehicle().value())) {
+                throw refused(source, "driver " + built.driver().value(), "drives a vehicle another driver drives");
+            }
+            drivers.add(built);
         }
 
         List<SeededOrder> orders = new ArrayList<>();
+        Set<UUID> orderIds = new HashSet<>();
         for (JsonNode node : array(root, "orders", "the file", source)) {
-            orders.add(order(node, source));
+            SeededOrder built = order(node, source);
+            if (!orderIds.add(built.order().value())) {
+                throw refused(source, "order " + built.order().value(), "is listed twice");
+            }
+            orders.add(built);
         }
 
         return new SeedDay(
@@ -263,7 +286,7 @@ record SeedDay(
         try {
             return GeoPoint.of(latitude, longitude);
         } catch (RuleViolation outOfRange) {
-            throw refused(source, entry, "has a location that isn't WGS 84 degrees");
+            throw refused(source, entry, "has a location that isn't WGS 84 degrees", outOfRange);
         }
     }
 
@@ -280,7 +303,7 @@ record SeedDay(
         try {
             return Weight.kilograms(number(node, field, entry, source).decimalValue());
         } catch (RuleViolation badWeight) {
-            throw refused(source, entry, "has a " + field + " that is not a positive weight in range");
+            throw refused(source, entry, "has a " + field + " that is not a positive weight in range", badWeight);
         }
     }
 
@@ -288,7 +311,7 @@ record SeedDay(
         try {
             return Volume.litres(number(node, field, entry, source).decimalValue());
         } catch (RuleViolation badVolume) {
-            throw refused(source, entry, "has a " + field + " that is not a positive volume in range");
+            throw refused(source, entry, "has a " + field + " that is not a positive volume in range", badVolume);
         }
     }
 
@@ -296,12 +319,22 @@ record SeedDay(
         try {
             return Priority.of(intValue(node, "priority", entry, source));
         } catch (RuleViolation badPriority) {
-            throw refused(source, entry, "has a priority outside 1 to 5");
+            throw refused(source, entry, "has a priority outside 1 to 5", badPriority);
         }
     }
 
     private static PlainText plainName(JsonNode node, String field, String entry, String source) {
-        return PlainText.of(TextKind.NAME, requiredText(node, field, entry, source));
+        String raw = requiredText(node, field, entry, source);
+        PlainText name;
+        try {
+            name = PlainText.of(TextKind.NAME, raw);
+        } catch (RuleViolation badName) {
+            throw refused(source, entry, "has a " + field + " that is not plain text in range", badName);
+        }
+        if (name.isEmpty()) {
+            throw refused(source, entry, "has a blank " + field);
+        }
+        return name;
     }
 
     private static UUID uuid(JsonNode node, String field, String entry, String source) {
@@ -348,7 +381,13 @@ record SeedDay(
     }
 
     private static int intValue(JsonNode node, String field, String entry, String source) {
-        return number(node, field, entry, source).asInt();
+        // The core's JSON refuses a decimal where a whole number is meant and a number too big for the
+        // column (accept-float-as-int=false); reading the tree by hand skips those, so check here.
+        JsonNode value = number(node, field, entry, source);
+        if (!value.canConvertToInt()) {
+            throw refused(source, entry, "has a " + field + " that is not a whole number");
+        }
+        return value.intValue();
     }
 
     private static JsonNode required(JsonNode root, String field, String entry, String source) {
@@ -369,6 +408,10 @@ record SeedDay(
 
     private static IllegalStateException refused(String source, String entry, String reason) {
         return new IllegalStateException("The seed file " + source + ": " + entry + " " + reason);
+    }
+
+    private static IllegalStateException refused(String source, String entry, String reason, Throwable cause) {
+        return new IllegalStateException("The seed file " + source + ": " + entry + " " + reason, cause);
     }
 
     /**
