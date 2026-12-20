@@ -728,13 +728,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > replaced, and one that can't load is started again after a pause; a body over 2 MiB is refused with
 > 413. It also amends ADR-131 decision 3: the worker fills the solver registry, not `create_app()`.
 >
-> ADR-200, on 2026-12-19, records #342's reading of Esri's agreement and accepts it. Stored
+> ADR-200, on 2026-12-20, records #342's reading of Esri's agreement and accepts it. Stored
 > geocodes may be shown on our own map and kept after the subscription ends, on conditions: they
-> are never merged into open-licensed data such as OpenStreetMap's, never committed to the
-> repository, and shown with "Powered by Esri". Only the account's owner signs in, and each user
-> of a key has one of their own, expiring with January 2027. Esri's pages disagree on whether it
-> bills results or requests, so a lookup asks for two candidates, not three, and costs at most two
-> stored geocodes. It amends ADR-173 decision 1 and its cost.
+> are never merged into open-licensed data such as OpenStreetMap's, never published, and shown with
+> "Powered by Esri". #175's accuracy figures stay with the team. A lookup asks for two candidates,
+> not three, so it costs at most two stored geocodes, and two close candidates at different places
+> are ambiguous whatever their types. The account has no second sign-in factor. It amends ADR-173
+> decisions 1, 2 and 9 and its cost. Real addresses still wait for Q-42.
 >
 > ADR-201, on 2026-12-19, follows the audit of #198 and #204. A depot's hour or a travel-time peak's
 > that falls in the hour the clock skips is sent to the optimizer as the first moment after it

@@ -133,6 +133,8 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
   hosted elsewhere unless [NFR-262] accepts it as an exception, and every outside service
   that receives company data is named in the data inventory (NFR-217). Fonts and map tiles load
   from our own host, and error reports go to our own GlitchTip.
+- Real Esri calls are charged to a team member's own card, with no cap: use the `fake` geocoder, and
+  call Esri only when the task can't be done without it, as few times as possible (ADR-200).
 - Parameterised queries only. Never build a query, command or path by concatenating input.
 - Pin dependencies and commit the lockfiles. `just audit` scans them, and CI fails on a known
   vulnerability; an accepted one goes into that folder's `osv-scanner.toml` with its reason and
