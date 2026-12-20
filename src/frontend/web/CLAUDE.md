@@ -22,7 +22,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   `notFoundComponent: NotFoundPage` on its route, or the shell is lost ([ADR-144]).
 - Imports point from `src/` to `features/`, `routes/`, `components/` and `lib/`, never back; no
   feature imports another; only tests import `src/test/` (`eslint.config.js`, pinned by
-  `src/test/importDirection.test.ts`; `import()` is not checked). What two features need goes in
+  `src/test/lint/importDirection.test.ts`; `import()` is not checked). What two features need goes in
   `lib/`, `components/` or a package ([ADR-144]).
 - **Sign-in** stands outside the shell: parent its route on `rootRoute` and list it beside
   `shellRoute` in `routeTree.ts`, keep the session in `lib/`, reaching routes through the router
@@ -53,7 +53,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   never through a file picker (NFR-222).
 - A call goes through `lib/coreClient.ts`'s `coreClient`, with its path written as the contract's
   literal, and reads its answer with `answerOf` (ADR-154, ADR-161, ADR-162). ESLint refuses every
-  other way to the server, `fetchFromCore` included (`src/test/fetchGlobal.test.ts`). The event
+  other way to the server, `fetchFromCore` included (`src/test/lint/fetchGlobal.test.ts`). The event
   stream needs plain `fetch` and eventsource-parser, since `EventSource` cannot send an
   `Authorization` header ([TS §10]); only `lib/coreCalls.ts` may call `fetch`.
 - ESLint keeps Day.js in `DatesLanguage.tsx` and takes Zod from `@dispatchflow/schemas` only.
@@ -73,7 +73,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   and nothing else calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
 - jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
   accessibility tree in tests: query its options and days by their text or label.
-- A lint test at a path no file has lints through `src/test/lintAs.ts`: typed ESLint can't read it.
+- A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
 - Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`: add a stand-in there for each
   component you import, such as `Source`. Never call `setRTLTextPlugin` (ADR-189).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.

@@ -1,6 +1,6 @@
 # ADR-173: Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-200
 - **Date:** 2026-12-04
 
 ## Context

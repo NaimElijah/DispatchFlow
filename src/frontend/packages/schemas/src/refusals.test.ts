@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { z } from './zod.ts'
 import { exampleSchema } from './example.ts'
+import { requestSolveSchema } from './requestSolve.ts'
 import { refusalOf } from './refusals.ts'
 
 const SENTINEL = 'translated by the error map'
@@ -41,6 +42,17 @@ test('GivenTheExampleFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCome
   ])
   for (const issue of issues) {
     expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+  }
+})
+
+test('GivenASolveRequestLeftWrong_WhenParsedWithAnErrorMap_ThenItsMessageComesFromTheMap', () => {
+  for (const limitSeconds of [null, 4, 61, 7.5]) {
+    const result = requestSolveSchema.safeParse({ limitSeconds }, { error: () => SENTINEL })
+
+    expect(
+      result.error?.issues.map((issue) => issue.message),
+      String(limitSeconds),
+    ).toEqual([SENTINEL])
   }
 })
 

@@ -11,8 +11,6 @@ import java.util.regex.Pattern;
  * DomainError} and fails loudly. Its message holds the optimizer's code only, never the request's
  * orders or places (NFR-19), and the code is refused unless it is one, in capitals and underscores
  * as the optimizer's codes are, so a value the optimizer echoed never reaches a log line through it.
- *
- * <p>To Be Implemented.
  */
 public final class OptimizerRefusedRequest extends RuntimeException {
 
@@ -33,8 +31,18 @@ public final class OptimizerRefusedRequest extends RuntimeException {
         this.code = code;
     }
 
+    /**
+     * Whether a text is a refusal code, so an adapter can tell before it creates the error.
+     *
+     * @param text the text, such as a refusal's {@code code}
+     * @return whether it is a capital, then up to 63 capitals, digits and underscores
+     */
+    public static boolean isCode(String text) {
+        return CODE.matcher(text).matches();
+    }
+
     private static String checked(String code) {
-        if (!CODE.matcher(Objects.requireNonNull(code, "code")).matches()) {
+        if (!isCode(Objects.requireNonNull(code, "code"))) {
             throw new IllegalArgumentException("the optimizer's refusal code is not a code");
         }
         return code;

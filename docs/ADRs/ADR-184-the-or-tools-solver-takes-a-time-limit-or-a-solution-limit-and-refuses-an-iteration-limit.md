@@ -1,6 +1,6 @@
 # ADR-184: The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-194
 - **Date:** 2026-12-09
 
 ## Context

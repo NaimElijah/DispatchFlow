@@ -40,7 +40,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = IntegrationTest.STAND_IN_DISPATCHER)
+@SpringBootTest(properties = {IntegrationTest.STAND_IN_DISPATCHER, IntegrationTest.NO_OPTIMIZER})
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
 @Import(TestcontainersConfiguration.class)
@@ -53,4 +53,11 @@ public @interface IntegrationTest {
      * suite run as another role. A meta-annotation for another entry sets its own.
      */
     String STAND_IN_DISPATCHER = "dispatchflow.stand-in.account=dispatcher";
+
+    /**
+     * The optimizer's address, a closed loopback port, set where it outranks the environment, so a
+     * {@code DISPATCHFLOW_OPTIMIZER_BASEURL} exported for {@code just core-run} never sends a test's
+     * solve to a running optimizer: it ends as <em>optimizer unavailable</em> (#198).
+     */
+    String NO_OPTIMIZER = "dispatchflow.optimizer.base-url=http://127.0.0.1:1";
 }
