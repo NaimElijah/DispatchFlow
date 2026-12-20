@@ -1,0 +1,256 @@
+package com.dispatchflow.planning.adapter.out.osrm;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+import ch.qos.logback.classic.Level;
+import com.dispatchflow.CapturedLogs;
+import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
+import com.dispatchflow.planning.application.port.out.TravelMatrix;
+import com.dispatchflow.shared.GeoPoint;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.mock.env.MockEnvironment;
+
+/**
+ * Planning's OSRM adapter against a stub OSRM on loopback (#178): the call it makes, and what it makes
+ * of each status, code and transport failure, none of which may name a point (NFR-19). {@link
+ * OsrmTableTest} covers the tables' contents. No Spring context and no database.
+ */
+class OsrmTravelTimesTest {
+
+    private static final GeoPoint DEPOT = GeoPoint.of(31.252, 34.7915);
+    private static final GeoPoint NORTH = GeoPoint.of(31.262, 34.7915);
+    private static final List<GeoPoint> TWO = List.of(DEPOT, NORTH);
+
+    /** Pieces of the two points as a URL writes them, which no message and no log line may hold. */
+    private static final List<String> PLACES = List.of("31.252", "31.262", "34.7915", "/table/");
+
+    private static final String TWO_POINTS_CALL =
+            "/table/v1/driving/34.7915,31.252;34.7915,31.262?annotations=duration,distance&skip_waypoints=true";
+
+    private static final String TABLE = """
+            {"code":"Ok","durations":[[0,60.4],[71,0]],"distances":[[0,500],[612.5,0]]}""";
+
+    /** Long enough for an answer on loopback, with none of the failure tests waiting for it. */
+    private static final String PATIENT = "10s";
+
+    private static final String SHORT_TIMEOUT = "300ms";
+
+    /** Longer than {@link #SHORT_TIMEOUT}. */
+    private static final int PAST_THE_TIMEOUT_MILLIS = 2_000;
+
+    private static final int BODY_PIECES = 5;
+
+    @RegisterExtension
+    static final WireMockExtension osrm = WireMockExtension.newInstance()
+            .options(wireMockConfig().dynamicPort().bindAddress("127.0.0.1"))
+            .build();
+
+    @RegisterExtension
+    final CapturedLogs logs = CapturedLogs.of(OsrmTravelTimes.class);
+
+    @AfterEach
+    void clearTheInterrupt() {
+        // A test that interrupts its thread clears it itself; this keeps a failed one from leaking it.
+        Thread.interrupted();
+    }
+
+    private static OsrmTravelTimes adapter(String baseUrl, String timeout) {
+        return new OsrmTravelTimes(new OsrmConnection(new MockEnvironment()
+                .withProperty(OsrmConnection.BASE_URL, baseUrl)
+                .withProperty(OsrmConnection.TIMEOUT, timeout)));
+    }
+
+    private static OsrmTravelTimes adapter(String timeout) {
+        return adapter("http://127.0.0.1:" + osrm.getPort(), timeout);
+    }
+
+    private static void answer(ResponseDefinitionBuilder response) {
+        osrm.stubFor(get(anyUrl()).willReturn(response));
+    }
+
+    /** The failure is the port's error for the reason, logged once at WARN, and names no point. */
+    private void assertUnavailable(Throwable thrown, String reason) {
+        assertThat(thrown)
+                .isInstanceOf(RoadNetworkUnavailable.class)
+                .hasMessage(reason)
+                .hasNoCause()
+                .hasNoSuppressedExceptions();
+        assertThat(logs.events()).hasSize(1);
+        assertThat(logs.at(Level.WARN)).singleElement().satisfies(event -> {
+            assertThat(CapturedLogs.keyValues(event)).containsEntry("reason", reason);
+            assertThat(CapturedLogs.textsOf(event))
+                    .allSatisfy(text -> assertThat(text).doesNotContain(PLACES));
+        });
+    }
+
+    @Test
+    void GivenTwoPoints_WhenBetween_ThenOneCallWithLongitudeFirstAndTheMatrix() {
+        answer(okJson(TABLE));
+
+        TravelMatrix matrix = adapter(PATIENT).between(TWO);
+
+        assertThat(matrix.locations()).containsExactly(DEPOT, NORTH);
+        assertThat(matrix.seconds()).containsExactly(0, 61, 71, 0);
+        assertThat(matrix.metres()).containsExactly(0, 500, 613, 0);
+        osrm.verify(1, getRequestedFor(urlEqualTo(TWO_POINTS_CALL)));
+        osrm.verify(1, getRequestedFor(anyUrl()));
+        assertThat(logs.events()).isEmpty();
+    }
+
+    @Test
+    void GivenACoordinateNearZero_WhenBetween_ThenItIsSentInPlainDigits() {
+        answer(okJson(TABLE));
+
+        adapter(PATIENT).between(List.of(GeoPoint.of(0.000012, -0.000023), NORTH));
+
+        osrm.verify(getRequestedFor(urlEqualTo("/table/v1/driving/-0.000023,0.000012;34.7915,31.262"
+                + "?annotations=duration,distance&skip_waypoints=true")));
+    }
+
+    @Test
+    void GivenOnePoint_WhenBetween_ThenAZeroMatrixWithNoCall() {
+        TravelMatrix matrix = adapter(PATIENT).between(List.of(DEPOT));
+
+        assertThat(matrix).isEqualTo(new TravelMatrix(List.of(DEPOT), List.of(0), List.of(0)));
+        osrm.verify(0, getRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void GivenNoPoint_WhenBetween_ThenAnEmptyMatrixWithNoCall() {
+        TravelMatrix matrix = adapter(PATIENT).between(List.of());
+
+        assertThat(matrix).isEqualTo(new TravelMatrix(List.of(), List.of(), List.of()));
+        osrm.verify(0, getRequestedFor(anyUrl()));
+    }
+
+    static Stream<Arguments> answersWithNoTable() {
+        return Stream.of(
+                Arguments.argumentSet(
+                        "400 with OSRM's code, whose message names a place",
+                        aResponse()
+                                .withStatus(400)
+                                .withHeader("Content-Type", "application/json")
+                                .withBody("{\"code\":\"TooBig\",\"message\":\"near 34.7915,31.252\"}"),
+                        "OSRM answered 400 TooBig"),
+                Arguments.argumentSet(
+                        "a code other than Ok",
+                        okJson("{\"code\":\"NoTable\",\"message\":\"No table\"}"),
+                        "OSRM answered 200 NoTable"),
+                Arguments.argumentSet(
+                        "a code that is no code", okJson("{\"code\":\"34.7915,31.252\"}"), "OSRM answered 200"),
+                Arguments.argumentSet("no code", okJson("{}"), "OSRM answered 200"),
+                Arguments.argumentSet(
+                        "a proxy's page",
+                        aResponse()
+                                .withStatus(502)
+                                .withHeader("Content-Type", "text/html")
+                                .withBody("<p>31.252</p>"),
+                        "OSRM answered 502"),
+                Arguments.argumentSet("503 with no body", aResponse().withStatus(503), "OSRM answered 503"),
+                Arguments.argumentSet(
+                        "a redirect",
+                        aResponse().withStatus(302).withHeader("Location", "/elsewhere"),
+                        "OSRM answered 302"),
+                Arguments.argumentSet("an empty 200", aResponse().withStatus(200), OsrmTable.UNREADABLE),
+                Arguments.argumentSet(
+                        "broken JSON", okJson("{\"code\":\"Ok\",\"durations\":[[31.252"), OsrmTable.UNREADABLE),
+                Arguments.argumentSet(
+                        "a table over other points",
+                        okJson("{\"code\":\"Ok\",\"durations\":[[0]],\"distances\":[[0]]}"),
+                        OsrmTable.UNREADABLE),
+                Arguments.argumentSet(
+                        "a malformed content type",
+                        aResponse().withHeader("Content-Type", "nonsense").withBody(TABLE),
+                        OsrmTable.UNREADABLE));
+    }
+
+    @ParameterizedTest
+    @MethodSource("answersWithNoTable")
+    void GivenAnAnswerWithNoTable_WhenBetween_ThenRoadNetworkUnavailableWithTheStatusOrCodeAlone(
+            ResponseDefinitionBuilder answer, String reason) {
+        answer(answer);
+
+        Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
+
+        assertUnavailable(thrown, reason);
+    }
+
+    @Test
+    void GivenOsrmIsDown_WhenBetween_ThenRoadNetworkUnavailableNamingNoPoint() {
+        // Port 1 is closed on loopback, so the connection is refused at once.
+        Throwable thrown =
+                catchThrowable(() -> adapter("http://127.0.0.1:1", PATIENT).between(TWO));
+
+        assertUnavailable(thrown, OsrmTravelTimes.UNREACHABLE);
+    }
+
+    @Test
+    void GivenTheConnectionBreaks_WhenBetween_ThenRoadNetworkUnavailable() {
+        answer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+
+        Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
+
+        assertUnavailable(thrown, OsrmTravelTimes.CONNECTION_LOST);
+    }
+
+    static Stream<Arguments> lateAnswers() {
+        return Stream.of(
+                Arguments.argumentSet("no status", okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS)),
+                Arguments.argumentSet(
+                        "part of the body",
+                        okJson(TABLE).withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("lateAnswers")
+    void GivenOsrmTimesOut_WhenBetween_ThenRoadNetworkUnavailable(ResponseDefinitionBuilder late) {
+        answer(late);
+
+        Throwable thrown = catchThrowable(() -> adapter(SHORT_TIMEOUT).between(TWO));
+
+        assertUnavailable(thrown, OsrmTravelTimes.PAST_THE_TIMEOUT);
+    }
+
+    @Test
+    void GivenAnInterruptedThread_WhenBetween_ThenItLeavesNamingNoPointAndTheThreadStaysInterrupted() {
+        // The answer is late, so the call is still waiting when it meets the interrupt.
+        answer(okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        OsrmTravelTimes adapter = adapter(PATIENT);
+
+        Thread.currentThread().interrupt();
+        Throwable thrown = catchThrowable(() -> adapter.between(TWO));
+        boolean stillInterrupted = Thread.interrupted();
+
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasNoCause();
+        assertThat(thrown.getMessage()).doesNotContain(PLACES);
+        assertThat(stillInterrupted).as("the thread is still interrupted").isTrue();
+        assertThat(logs.events())
+                .as("the lines logged for the core's own shutdown")
+                .isEmpty();
+    }
+
+    @Test
+    void GivenAReoptimizationsRows_WhenFrom_ThenToBeImplemented() {
+        assertThatThrownBy(() -> adapter(PATIENT).from(List.of(DEPOT), TWO))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+}
