@@ -28,7 +28,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
 
     Raises:
         SystemExit: When an argument is missing or malformed, from argparse.
-        NotEnoughAddressesError: When the box holds fewer addresses than the orders asked for.
+        NotEnoughAddressesError: When the box holds too few addresses for the orders and depot.
     """
     parsed = _parser().parse_args(arguments)
     box = BoundingBox(*parsed.box) if parsed.box else BEER_SHEVA_BOX

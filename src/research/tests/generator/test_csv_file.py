@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dispatchflow_research.generator.addresses import Address
 from dispatchflow_research.generator.csv_file import TABLE_A1_COLUMNS, write_csv
-from dispatchflow_research.generator.day import SyntheticDay, SyntheticOrder
+from dispatchflow_research.generator.day import SyntheticDay, SyntheticDepot, SyntheticOrder
 
 ORDER = SyntheticOrder(
     reference="SYN-0001",
@@ -19,7 +19,8 @@ ORDER = SyntheticOrder(
     service_minutes=5,
     priority=3,
 )
-DAY = SyntheticDay(date=date(2026, 11, 10), orders=(ORDER,), vehicles=())
+DEPOT = SyntheticDepot("Depot", Address(text="הרצל 1, באר שבע", longitude=34.80, latitude=31.24))
+DAY = SyntheticDay(date=date(2026, 11, 10), orders=(ORDER,), depot=DEPOT, vehicles=(), drivers=())
 
 
 def rows(path: Path) -> list[list[str]]:

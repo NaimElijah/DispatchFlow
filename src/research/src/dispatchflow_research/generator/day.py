@@ -10,10 +10,17 @@ commit it ran:
 - its service takes 3 to 10 minutes, drawn evenly;
 - its priority is drawn by `PRIORITY_WEIGHTS`: mostly the default, 3, as BR-53 sets it;
 - its customer's name comes from Faker's `he_IL` names;
-- its phone is drawn evenly from `PHONE_RANGE` (NFR-207), and no two orders of a day share one,
-  since a shared phone is a sign of a duplicate customer (FR-212, FR-318);
-- every vehicle has `VEHICLE_CAPACITY_KG` and `VEHICLE_CAPACITY_L`, and works `SHIFT`, which holds
-  every window, on the day's date (ADR-088).
+- its phone is drawn evenly from `PHONE_RANGE` (NFR-207), and nobody in a day shares one, customer
+  or driver, since a shared phone is a sign of a duplicate customer (FR-212, FR-318);
+- the one depot stands at an address drawn with the orders' and given to none of them;
+- every vehicle starts and ends at the depot, with `VEHICLE_CAPACITY_KG` and `VEHICLE_CAPACITY_L`;
+- every vehicle has one driver, named and given a phone as a customer is, who works `SHIFT`, which
+  holds every window, on the day's date (ADR-088).
+
+The capacities don't bind: 200 orders on 15 vehicles fill about a sixth of the fleet's kilograms and
+a fourteenth of its litres. A study of the capacity limits needs smaller vehicles or heavier orders.
+
+The depot, the vehicles and the drivers are values in Python only: the CSV holds the orders alone.
 
 The same addresses, parameters and seed always give the same day. The seed drives one
 `random.Random` and one Faker instance of this call's own, never the global ones.
@@ -52,18 +59,32 @@ may send to them (NFR-206). Decided on #159, 2026-12-11.
 """
 LOCAL_PHONE_DIGITS: Final = 10
 """A local Israeli mobile number: a trunk 0 and nine digits."""
-HUNDREDTHS: Final = 2
+DECIMAL_PLACES: Final = 2
+DEPOT_NAME: Final = "Depot"
 REFERENCE_PREFIX: Final = "SYN-"
 FAKER_LOCALE: Final = "he_IL"
 
 
 @dataclass(frozen=True)
 class DayParameters:
-    """What a day holds: its date and how many orders and vehicles."""
+    """What a day holds: its date and how many orders and vehicles.
+
+    Raises:
+        ValueError: When a count is below 1, naming it.
+    """
 
     date: date
-    orders: int
-    vehicles: int
+    order_count: int
+    vehicle_count: int
+
+    def __post_init__(self) -> None:
+        """Refuses a count below 1."""
+        for name, count in (
+            ("order_count", self.order_count),
+            ("vehicle_count", self.vehicle_count),
+        ):
+            if count < 1:
+                raise ValueError(f"{name} must be at least 1, but is {count}")
 
 
 @dataclass(frozen=True)
@@ -83,31 +104,60 @@ class SyntheticOrder:
 
 
 @dataclass(frozen=True)
+class SyntheticDepot:
+    """The place the day's vehicles leave from and return to."""
+
+    name: str
+    address: Address
+
+
+@dataclass(frozen=True)
 class SyntheticVehicle:
-    """One vehicle: its name, its capacities and its shift on the day's date."""
+    """One vehicle: its name, its capacities, and the depots it starts and ends at."""
 
     name: str
     capacity_kg: Decimal
     capacity_l: Decimal
-    shift_start: time
-    shift_end: time
+    start_depot: SyntheticDepot
+    end_depot: SyntheticDepot
+
+
+@dataclass(frozen=True)
+class SyntheticShift:
+    """When a driver works on a date, in Israel local time (ADR-088)."""
+
+    date: date
+    start: time
+    end: time
+
+
+@dataclass(frozen=True)
+class SyntheticDriver:
+    """One driver: a name, a phone, a shift, and the vehicle they drive by default."""
+
+    name: str
+    phone: str
+    shift: SyntheticShift
+    default_vehicle: SyntheticVehicle
 
 
 @dataclass(frozen=True)
 class SyntheticDay:
-    """A day's orders and vehicles, on one date in Israel local time (ADR-088)."""
+    """A day's orders and fleet, on one date in Israel local time (ADR-088)."""
 
     date: date
     orders: tuple[SyntheticOrder, ...]
+    depot: SyntheticDepot
     vehicles: tuple[SyntheticVehicle, ...]
+    drivers: tuple[SyntheticDriver, ...]
 
 
 class NotEnoughAddressesError(ValueError):
-    """Raised when a day asks for more orders than there are distinct addresses to put them at."""
+    """Raised when there are too few distinct addresses for a day's orders and its depot."""
 
 
 def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int) -> SyntheticDay:
-    """Builds a day, each order at a different address drawn from the ones given.
+    """Builds a day, its orders and its depot each at a different one of the addresses.
 
     Args:
         addresses: Distinct addresses, as `read_addresses` returns them, in a fixed order.
@@ -118,42 +168,58 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
         The day.
 
     Raises:
-        NotEnoughAddressesError: When there are fewer addresses than orders.
-        ValueError: When there are more orders than phones in `PHONE_RANGE`.
+        NotEnoughAddressesError: When there are fewer addresses than orders and the depot need.
+        ValueError: When the customers and drivers together outnumber the phones in `PHONE_RANGE`.
     """
-    if len(addresses) < parameters.orders:
+    phone_count = parameters.order_count + parameters.vehicle_count
+    if phone_count > len(PHONE_RANGE):
+        raise ValueError(
+            f"a day of {parameters.order_count} orders and {parameters.vehicle_count} drivers "
+            f"needs {phone_count} phones, but the range holds {len(PHONE_RANGE)}"
+        )
+    address_count = parameters.order_count + 1
+    if len(addresses) < address_count:
         raise NotEnoughAddressesError(
-            f"a day of {parameters.orders} orders needs as many distinct addresses, "
-            f"but only {len(addresses)} addresses were given"
+            f"a day of {parameters.order_count} orders and a depot needs {address_count} distinct "
+            f"addresses, but only {len(addresses)} addresses were given"
         )
     draws = random.Random(seed)
-    names = Faker(FAKER_LOCALE)
-    names.seed_instance(seed)
-    places = draws.sample(list(addresses), parameters.orders)
-    phones = draws.sample(PHONE_RANGE, parameters.orders)
+    name_faker = Faker(FAKER_LOCALE)
+    name_faker.seed_instance(seed)
+    depot_address, *places = draws.sample(list(addresses), address_count)
+    phones = draws.sample(PHONE_RANGE, phone_count)
+    customer_phones = phones[: parameters.order_count]
+    driver_phones = phones[parameters.order_count :]
     orders = tuple(
-        _order(number, address, phone, draws, names)
-        for number, (address, phone) in enumerate(zip(places, phones, strict=True), 1)
+        _order(number, address, phone, draws, name_faker)
+        for number, (address, phone) in enumerate(zip(places, customer_phones, strict=True), 1)
     )
+    depot = SyntheticDepot(DEPOT_NAME, depot_address)
     vehicles = tuple(
-        SyntheticVehicle(f"V{number:02d}", VEHICLE_CAPACITY_KG, VEHICLE_CAPACITY_L, *SHIFT)
-        for number in range(1, parameters.vehicles + 1)
+        SyntheticVehicle(
+            name=f"V{number:02d}",
+            capacity_kg=VEHICLE_CAPACITY_KG,
+            capacity_l=VEHICLE_CAPACITY_L,
+            start_depot=depot,
+            end_depot=depot,
+        )
+        for number in range(1, parameters.vehicle_count + 1)
     )
-    return SyntheticDay(parameters.date, orders, vehicles)
-
-
-def national_number(phone: str) -> int:
-    """A local phone's national significant number: its digits without the trunk 0."""
-    return int("".join(character for character in phone if character.isdigit()))
+    shift = SyntheticShift(parameters.date, *SHIFT)
+    drivers = tuple(
+        SyntheticDriver(name_faker.name(), _phone(phone), shift, vehicle)
+        for vehicle, phone in zip(vehicles, driver_phones, strict=True)
+    )
+    return SyntheticDay(parameters.date, orders, depot, vehicles, drivers)
 
 
 def _order(
-    number: int, address: Address, phone: int, draws: random.Random, names: Faker
+    number: int, address: Address, phone: int, draws: random.Random, name_faker: Faker
 ) -> SyntheticOrder:
     window_start, window_end = draws.choice(WINDOW_TEMPLATES)
     return SyntheticOrder(
         reference=f"{REFERENCE_PREFIX}{number:04d}",
-        customer_name=names.name(),
+        customer_name=name_faker.name(),
         address=address,
         phone=_phone(phone),
         window_start=window_start,
@@ -171,4 +237,4 @@ def _phone(number: int) -> str:
 
 
 def _hundredths(count: int) -> Decimal:
-    return Decimal(count).scaleb(-HUNDREDTHS)
+    return Decimal(count).scaleb(-DECIMAL_PLACES)
