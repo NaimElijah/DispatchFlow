@@ -616,10 +616,12 @@ src/research/
     __init__.py   the package marker
     benchmark/    the benchmark harness (declared, empty)
     simulation/   the disruption simulation (declared, empty)
-    generator/    the order generator (declared, empty)
+    generator/    the order generator: addresses.py reads the houses, day.py draws a day, csv_file.py
+                  writes it, and __main__.py is the command
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)
+  tests/generator/  the generator's tests, on tiny extracts that extracts.py writes
   tests/test_environment.py
 ```
 
