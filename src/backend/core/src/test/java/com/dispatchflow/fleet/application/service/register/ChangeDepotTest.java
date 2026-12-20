@@ -12,6 +12,7 @@ import com.dispatchflow.audit.application.service.AuditLogService;
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
 import com.dispatchflow.fleet.application.port.out.InMemoryFleetRegisterRepository;
+import com.dispatchflow.fleet.domain.FleetError.BlankDepotName;
 import com.dispatchflow.fleet.domain.FleetError.UnknownDepot;
 import com.dispatchflow.fleet.domain.register.DepotName;
 import com.dispatchflow.fleet.domain.register.FleetRegister;
@@ -84,6 +85,30 @@ class ChangeDepotTest {
                 () -> changeDepot().change(dispatcher, UNKNOWN, "Renamed", Optional.empty(), Version.of(0)),
                 new UnknownDepot(UNKNOWN));
         assertRecorded(AuditOutcome.refused(new UnknownDepot(UNKNOWN)), List.of(NamedRecord.of(UNKNOWN)));
+    }
+
+    @Test
+    void GivenADepotWithALocation_WhenChangedWithNoLocation_ThenItIsCleared() {
+        FleetRegister register = FleetRegister.empty();
+        register.addDepot(DEPOT, DepotName.of("North"), Optional.of(POINT), Optional.empty());
+        registers.holding(asSaved(register));
+
+        Version after = changeDepot().change(dispatcher, DEPOT, "North", Optional.empty(), Version.of(0));
+
+        assertThat(after).isEqualTo(Version.of(1));
+        assertThat(registers.get().orElseThrow().depots().getFirst().location()).isEmpty();
+        assertRecorded(AuditOutcome.succeeded(), List.of(NamedRecord.of(DEPOT)));
+    }
+
+    @Test
+    void GivenABlankName_WhenChanged_ThenBlankDepotNameAndTheRecordNamesTheDepot() {
+        holdingADepotNamed("North");
+
+        assertRefused(
+                () -> changeDepot().change(dispatcher, DEPOT, "   ", Optional.empty(), Version.of(0)),
+                new BlankDepotName());
+        assertRecorded(AuditOutcome.refused(new BlankDepotName()), List.of(NamedRecord.of(DEPOT)));
+        assertThat(registers.get().orElseThrow().depots().getFirst().name()).isEqualTo(DepotName.of("North"));
     }
 
     private void holdingADepotNamed(String name) {

@@ -56,7 +56,10 @@ class FleetViewsPersistenceIT {
     private static final DepotId FIRST = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-0000000000bb"));
     private static final DepotId SECOND = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-0000000000aa"));
     private static final DepotId RETIRED = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-0000000000cc"));
+    // VAN sorts after VAN2 by ID but is added first, so a read in ID order would reverse them.
     private static final VehicleId VAN = VehicleId.of(UUID.fromString("0190a5e2-0000-7000-9000-0000000000a1"));
+    private static final VehicleId VAN2 = VehicleId.of(UUID.fromString("0190a5e2-0000-7000-9000-0000000000a0"));
+    private static final VehicleId RETIRED_VAN = VehicleId.of(UUID.fromString("0190a5e2-0000-7000-9000-0000000000a9"));
     private static final GeoPoint POINT = GeoPoint.of(31.25, 34.79);
     private static final DepotHours DAY = DepotHours.of(LocalTime.of(6, 0), LocalTime.of(20, 0));
     private static final Capacity CAPACITY =
@@ -89,6 +92,8 @@ class FleetViewsPersistenceIT {
             register.addDepot(SECOND, DepotName.of("South"), Optional.empty(), Optional.empty());
             register.addVehicle(
                     VAN, new VehicleDetails(VehicleName.of("Van 1"), Plate.of("P1"), CAPACITY, FIRST, SECOND));
+            register.addVehicle(
+                    VAN2, new VehicleDetails(VehicleName.of("Van 2"), Plate.of("P2"), CAPACITY, SECOND, FIRST));
         });
 
         RegisterView view = views.register();
@@ -99,10 +104,35 @@ class FleetViewsPersistenceIT {
                         new DepotRow(FIRST, DepotName.of("North"), Optional.of(POINT), Optional.of(DAY), true),
                         new DepotRow(SECOND, DepotName.of("South"), Optional.empty(), Optional.empty(), true));
         assertThat(view.vehicles())
-                .containsExactly(new VehicleRow(
-                        VAN,
-                        new VehicleDetails(VehicleName.of("Van 1"), Plate.of("P1"), CAPACITY, FIRST, SECOND),
-                        true));
+                .containsExactly(
+                        new VehicleRow(
+                                VAN,
+                                new VehicleDetails(VehicleName.of("Van 1"), Plate.of("P1"), CAPACITY, FIRST, SECOND),
+                                true),
+                        new VehicleRow(
+                                VAN2,
+                                new VehicleDetails(VehicleName.of("Van 2"), Plate.of("P2"), CAPACITY, SECOND, FIRST),
+                                true));
+    }
+
+    @Test
+    void GivenARetiredVehicle_WhenRead_ThenItComesBackInactive() {
+        change(register -> {
+            register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.empty());
+            register.addVehicle(
+                    VAN, new VehicleDetails(VehicleName.of("Van 1"), Plate.of("P1"), CAPACITY, FIRST, FIRST));
+            register.addVehicle(
+                    RETIRED_VAN, new VehicleDetails(VehicleName.of("Old Van"), Plate.of("P9"), CAPACITY, FIRST, FIRST));
+            register.retireVehicle(RETIRED_VAN, PlanUses.none(), RETIRED_ON, RETIRED_AT);
+        });
+
+        RegisterView view = views.register();
+
+        assertThat(view.vehicles())
+                .extracting(VehicleRow::vehicle, VehicleRow::active)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(VAN, true),
+                        org.assertj.core.groups.Tuple.tuple(RETIRED_VAN, false));
     }
 
     @Test
