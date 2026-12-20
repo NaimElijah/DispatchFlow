@@ -23,6 +23,17 @@ const REQUESTED_AT = '2026-11-25T10:00:00Z'
 
 const SEARCH_STARTED_AT = '2026-11-25T10:00:04Z'
 
+/** The limit of a solve that was running before the test, unlike the form's own 45 seconds. */
+const RUNNING_LIMIT_SECONDS = 30
+
+/** The paths of the fake core's operations, for `server.use` and {@link PlanningCore.count}. */
+export const paths = {
+  plans: '/api/v1/plans',
+  plan: `/api/v1/plans/${PLAN_ID}`,
+  solves: `/api/v1/plans/${PLAN_ID}/solves`,
+  progress: `/api/v1/solve-jobs/${JOB_ID}`,
+} as const
+
 /** A refusal as the core sends one. */
 export function refusal(status: number, code: string, params: Record<string, unknown> = {}) {
   return HttpResponse.json(
@@ -33,12 +44,30 @@ export function refusal(status: number, code: string, params: Record<string, unk
       code,
       params,
       traceId: '0af7651916cd43dd8448eb211c80319c',
-    },
+    } satisfies Schemas['Problem'],
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 }
 
-/** A job's progress as the core answers it: its phase, and how long its search has run. */
+/** A plan as a date's list names it. */
+export function listed(status: PlanStatus, planId: string = PLAN_ID): Schemas['DatePlan'] {
+  return { planId, status, openedAt: REQUESTED_AT }
+}
+
+/** The answer to a date's plans, oldest first. */
+export function plansOnDate(date: string, plans: readonly Schemas['DatePlan'][]) {
+  return HttpResponse.json({ date, plans } satisfies Schemas['DatePlans'])
+}
+
+/** The answer to a solve that is queued as a job. */
+export function queuedAs(jobId: string) {
+  return HttpResponse.json({ jobId } satisfies Schemas['RequestedSolve'], {
+    status: 202,
+    headers: { Location: `/api/v1/solve-jobs/${jobId}` },
+  })
+}
+
+/** A job's progress as the core answers it: its phase, and the server's time. */
 interface FakeProgress {
   readonly phase: SolvePhase
   readonly asOf: string
@@ -64,7 +93,7 @@ export function searchingFor(seconds: number): FakeProgress {
 
 /** A job that ended with a result. */
 export function succeeded(): FakeProgress {
-  const endedAt = '2026-11-25T10:00:49Z'
+  const endedAt = '2026-11-25T10:00:34Z'
   return {
     phase: {
       kind: 'SUCCEEDED',
@@ -82,6 +111,17 @@ export function failed(failureReason: string): FakeProgress {
   return { phase: { kind: 'FAILED', failureReason, endedAt }, asOf: endedAt }
 }
 
+/** The answer to a job's progress. */
+export function progressOf(jobId: string, limitSeconds: number, progress: FakeProgress) {
+  return HttpResponse.json({
+    jobId,
+    planId: PLAN_ID,
+    limitSeconds,
+    requestedAt: REQUESTED_AT,
+    ...progress,
+  } satisfies Schemas['SolveProgress'])
+}
+
 /** The planning operations of a core that holds one date's plan and one job, for a test to drive. */
 export interface PlanningCore {
   /** The plan's state, or `undefined` while the date has no plan. */
@@ -90,24 +130,19 @@ export interface PlanningCore {
   version: number
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
+  /** The job's limit: what the last solve asked for. */
+  limitSeconds: number
   /** Every request the screen sent, in order. */
   readonly requests: readonly Request[]
   /** How many requests of a method went to a path. */
   readonly count: (method: string, path: string) => number
 }
 
-/** The paths of the fake core's operations, for {@link PlanningCore.count}. */
-export const paths = {
-  plans: '/api/v1/plans',
-  plan: `/api/v1/plans/${PLAN_ID}`,
-  solves: `/api/v1/plans/${PLAN_ID}/solves`,
-  progress: `/api/v1/solve-jobs/${JOB_ID}`,
-} as const
-
 /**
- * Starts a fake core over the planning operations, for one test: opening the date's plan and
- * requesting its solve change what its reads answer, each change moves the plan's version, and a
- * solve sent with another version is refused as stale, as the real core does.
+ * Starts a fake core over the planning operations, for one test. As in the real one, opening the
+ * date's plan and requesting its solve change what its reads answer, each change moves the plan's
+ * version, and it refuses a second plan for the date, a solve sent with another version, and a solve
+ * of a plan in another state. Its answers are typed by the contract.
  *
  * @param status the state of the date's plan, left out for a date with no plan
  */
@@ -117,6 +152,7 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     status,
     version: 0,
     progress: queued(),
+    limitSeconds: RUNNING_LIMIT_SECONDS,
     requests,
     count: (method, path) =>
       requests.filter((sent) => sent.method === method && new URL(sent.url).pathname === path)
@@ -128,23 +164,28 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
   server.use(
     http.get(paths.plans, ({ request }) => {
       record(request)
-      const date = new URL(request.url).searchParams.get('date')
-      const plans =
-        core.status === undefined || date !== PLAN_DATE
-          ? []
-          : [{ planId: PLAN_ID, status: core.status, openedAt: REQUESTED_AT }]
-      return HttpResponse.json({ date, plans })
+      const date = new URL(request.url).searchParams.get('date') ?? ''
+      return plansOnDate(
+        date,
+        core.status === undefined || date !== PLAN_DATE ? [] : [listed(core.status)],
+      )
     }),
     http.post(paths.plans, ({ request }) => {
       record(request)
+      if (core.status !== undefined && core.status.kind !== 'CANCELLED') {
+        return refusal(422, 'PLAN_ALREADY_EXISTS', { date: PLAN_DATE, existing: PLAN_ID })
+      }
       core.status = { kind: 'DRAFT' }
-      return HttpResponse.json(
-        { planId: PLAN_ID },
-        { status: 201, headers: { Location: paths.plan, ETag: etag() } },
-      )
+      return HttpResponse.json({ planId: PLAN_ID } satisfies Schemas['OpenedPlan'], {
+        status: 201,
+        headers: { Location: paths.plan, ETag: etag() },
+      })
     }),
     http.get(paths.plan, ({ request }) => {
       record(request)
+      if (core.status === undefined) {
+        return refusal(404, 'NOT_FOUND')
+      }
       return HttpResponse.json(
         {
           planId: PLAN_ID,
@@ -153,31 +194,27 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
           routes: [],
           dropped: [],
           excluded: [],
-        },
+        } satisfies Schemas['PlanWorkspace'],
         { headers: { ETag: etag() } },
       )
     }),
-    http.post(paths.solves, ({ request }) => {
+    http.post(paths.solves, async ({ request }) => {
       record(request)
       if (request.headers.get('If-Match') !== etag()) {
         return refusal(412, 'STALE_VERSION')
       }
+      if (core.status?.kind !== 'DRAFT' && core.status?.kind !== 'READY') {
+        return refusal(422, 'PLAN_NOT_DRAFT_OR_READY', { plan: PLAN_ID })
+      }
+      const { limitSeconds } = (await request.json()) as Required<Schemas['RequestSolveRequest']>
+      core.limitSeconds = limitSeconds
       core.status = { kind: 'SOLVING', jobId: JOB_ID }
       core.version += 1
-      return HttpResponse.json(
-        { jobId: JOB_ID },
-        { status: 202, headers: { Location: paths.progress } },
-      )
+      return queuedAs(JOB_ID)
     }),
     http.get(paths.progress, ({ request }) => {
       record(request)
-      return HttpResponse.json({
-        jobId: JOB_ID,
-        planId: PLAN_ID,
-        limitSeconds: 45,
-        requestedAt: REQUESTED_AT,
-        ...core.progress,
-      })
+      return progressOf(JOB_ID, core.limitSeconds, core.progress)
     }),
   )
   return core

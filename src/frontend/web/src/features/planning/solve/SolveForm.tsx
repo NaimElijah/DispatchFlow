@@ -20,9 +20,9 @@ export interface SolveFormProps {
   readonly onSubmitted: () => void
   /** Called with the solve job's ID once the solve is queued. */
   readonly onRequested: (jobId: string) => void
-  /** Called when the plan had changed since it was read, so the request was refused. */
+  /** Called when the request was refused because the plan had changed, for the screen to read it. */
   readonly onPlanChanged: () => void
-  /** Called when the plan may no longer be as it was read, for the screen to read it again. */
+  /** Called when the plan may not be as it was read, for the screen to read it again. */
   readonly onPlanOutdated: () => void
 }
 
@@ -60,16 +60,12 @@ export function SolveForm({
           try {
             await solve.mutateAsync({ body, etag })
           } catch (error) {
-            if (error instanceof RequestError) {
-              const { kind } = error.failure
-              if (kind === 'stale') {
-                solve.reset()
-                onPlanChanged()
-              }
-              // No answer, or a busy core, says nothing new of the plan; any other answer may.
-              if (kind !== 'network' && kind !== 'busy') {
-                onPlanOutdated()
-              }
+            if (error instanceof RequestError && error.failure.kind === 'stale') {
+              solve.reset()
+              onPlanChanged()
+            } else {
+              // A refusal can mean the plan moved on, and a lost answer that the solve is stored.
+              onPlanOutdated()
             }
             throw error
           }

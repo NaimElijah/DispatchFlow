@@ -667,7 +667,7 @@ src/frontend/web/
                          (coreClient.ts), the one query cache
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
-                         check, the tests of the lint rules and the linter they share (lintAs.ts),
+                         check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
                          the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
                          as every test sees them, with drawnMaps.ts, the props of each map drawn
@@ -678,7 +678,7 @@ a feature parents its routes on the shell's `shellRoute`, the shell imports no f
 imports another, nothing below `src/` imports the modules that assemble the app, and only tests
 import `src/test/`. Only `components/map/` imports react-map-gl's `Map` or MapLibre itself, so every
 map goes through `BaseMap`. `eslint.config.js` refuses each static import that breaks these, and
-`src/test/importDirection.test.ts` pins them
+`src/test/lint/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
 bounded context ([TS §10](tech_stack.md#10-web-app)): `access`, `fleet`, `orders` and `planning`

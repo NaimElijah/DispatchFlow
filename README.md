@@ -244,10 +244,11 @@ from, with the [roadmap](docs/roadmap.md) for dates:
 
 The main path: a dispatcher requests a solve, the core queues a solve job, sends the whole
 problem with its travel-time matrix to the optimizer, keeps only a validated result, and pushes
-progress to the web app over server-sent events
+progress to the web app over server-sent events, which the web app polls for until they are built
 ([ADR-052](docs/ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md),
 [ADR-044](docs/ADRs/ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md),
-[ADR-026](docs/ADRs/ADR-026-server-sent-events-and-push-for-live-updates.md)).
+[ADR-026](docs/ADRs/ADR-026-server-sent-events-and-push-for-live-updates.md),
+[ADR-202](docs/ADRs/ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md)).
 
 ## Tech stack
 

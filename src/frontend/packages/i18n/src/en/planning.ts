@@ -10,9 +10,10 @@ const solveAgain = 'Solve again. If it keeps happening, tell your administrator.
  * `requestedAt` does the same with `<time>`.
  *
  * `status` names each state of a plan by the contract's `PlanStatus` kind, and `phase` what a solve
- * is doing by its `SolvePhase` kind: one that has ended is finishing until the plan takes its end. `solveFailures` holds the text and next step of each reason a
- * solve fails with (FR-65, NFR-69), keyed as the contract's `SolveFailed.failureReason` names it; a
- * reason with no entry shows `unknownSolveFailure`.
+ * is doing by its `SolvePhase` kind: one that has ended is finishing until the plan takes its end.
+ * `solveFailures` holds the text and next step of each reason a solve fails with (FR-65, NFR-69),
+ * keyed as the contract's `SolveFailed.failureReason` names it; a reason with no entry shows
+ * `unknownSolveFailure`.
  */
 export const planning = {
   heading: 'Plan for <date>{{date}}</date>',

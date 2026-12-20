@@ -1,13 +1,17 @@
-import { screen, within } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw/http'
-import { expect, test } from 'vitest'
+import { http } from 'msw/http'
+import { expect, onTestFinished, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
   failed,
   JOB_ID,
   paths,
   PLAN_PATH,
+  progressOf,
+  queued,
+  queuedAs,
   startPlanningCore,
   succeeded,
 } from '../../../test/planningCore.ts'
@@ -24,10 +28,7 @@ function coreWhoseSolvesEndAtOnce(reason: string) {
   server.use(
     http.post(paths.solves, () => {
       core.version += 2
-      return HttpResponse.json(
-        { jobId: JOB_ID },
-        { status: 202, headers: { Location: paths.progress } },
-      )
+      return queuedAs(JOB_ID)
     }),
   )
   return core
@@ -66,18 +67,9 @@ test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRu
     http.post(paths.solves, ({ request }) => {
       versions.push(request.headers.get('If-Match'))
       core.status = { kind: 'SOLVING', jobId: secondJob }
-      return HttpResponse.json({ jobId: secondJob }, { status: 202 })
+      return queuedAs(secondJob)
     }),
-    http.get(`/api/v1/solve-jobs/${secondJob}`, () =>
-      HttpResponse.json({
-        jobId: secondJob,
-        planId: paths.plan.split('/').at(-1),
-        limitSeconds: 45,
-        requestedAt: '2026-11-25T10:01:00Z',
-        phase: { kind: 'QUEUED' },
-        asOf: '2026-11-25T10:01:00Z',
-      }),
-    ),
+    http.get(`/api/v1/solve-jobs/${secondJob}`, () => progressOf(secondJob, 45, queued())),
   )
   await user.click(await screen.findByRole('button', { name: 'Solve' }))
 
@@ -105,4 +97,23 @@ test('GivenAPlanSolvedEarlier_WhenTheScreenOpens_ThenNoOutcomeIsClaimed', async 
   expect(await screen.findByText('Plan status: ready')).toBeDefined()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(core.count('GET', paths.progress)).toBe(0)
+})
+
+test('GivenAFailedSolveOnTheScreen_WhenAnotherDispatcherSolvesThePlan_ThenTheOldReasonGoes', async () => {
+  const user = userEvent.setup()
+  const core = coreWhoseSolvesEndAtOnce('OPTIMIZER_UNAVAILABLE')
+  renderApp({ path: PLAN_PATH })
+  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await screen.findByRole('alert')
+  await screen.findByText('Plan status: draft')
+
+  // It was solved while this tab was hidden.
+  onTestFinished(() => focusManager.setFocused(undefined))
+  act(() => focusManager.setFocused(false))
+  core.version += 2
+  core.status = { kind: 'READY' }
+  act(() => focusManager.setFocused(true))
+
+  expect(await screen.findByText('Plan status: ready')).toBeDefined()
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 })

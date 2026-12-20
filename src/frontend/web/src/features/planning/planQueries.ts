@@ -22,7 +22,8 @@ export interface VersionedPlan {
 
 /**
  * The wait between two reads of a running solve, and of a plan about to take a solve's result:
- * short enough to follow a search of 5 to 60 seconds. #193's event stream replaces it.
+ * short enough to follow a search of 5 to 60 seconds. The event stream (#193) ends the polling
+ * (ADR-202).
  */
 export const SOLVE_READ_INTERVAL_MS = 2000
 
@@ -63,32 +64,52 @@ export function usePlansOnDate(date: PlanDate) {
 }
 
 /**
+ * Reads a date's plans again, when one may have been opened since.
+ *
+ * @param date the delivery date
+ * @returns what starts the read; its promise settles once the read has
+ */
+export function useReadPlansAgain(date: PlanDate): () => Promise<void> {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: plansOnDateKey(date) })
+}
+
+/**
  * Opens a date's plan (FR-15), and then reads the date's plans again, so the screen shows it. When
  * another dispatcher opened one first, the core refuses a second, and the same read shows theirs.
  *
  * @param date the delivery date
- * @param onOpened called once the date is known to have a plan, before the screen shows it
  */
-export function useOpenPlan(date: PlanDate, onOpened: () => void) {
-  const queryClient = useQueryClient()
-  const readPlansAgain = () => queryClient.invalidateQueries({ queryKey: plansOnDateKey(date) })
+export function useOpenPlan(date: PlanDate) {
+  const readPlansAgain = useReadPlansAgain(date)
 
   return useMutation<Answer<Schemas['OpenedPlan']>, Error, void>({
     mutationFn: async () => answerOf(await coreClient.POST('/plans', { body: { date } })),
-    // The returned promise keeps the button busy until the plan shows in its place.
-    onSuccess: () => {
-      onOpened()
-      return readPlansAgain()
-    },
+    // A returned promise keeps the button busy until the plan shows in its place.
+    onSuccess: readPlansAgain,
     onError: (error) => {
       if (hasCode(error, 'PLAN_ALREADY_EXISTS')) {
-        onOpened()
+        return readPlansAgain()
+      }
+      if (mayBeStored(error)) {
         void readPlansAgain()
       }
     },
     retry: false,
     networkMode: 'always',
+    throwOnError: isBug,
   })
+}
+
+/**
+ * Whether a write that failed may have been stored all the same: the core failed, or the connection
+ * was lost, which can happen after the request arrived. What it would have changed is then read again.
+ */
+function mayBeStored(error: Error): boolean {
+  return (
+    error instanceof RequestError &&
+    (error.failure.kind === 'unexpected' || error.failure.kind === 'network')
+  )
 }
 
 function hasCode(error: Error, code: string): boolean {
@@ -143,9 +164,12 @@ export function hasEnded({ phase }: SolveProgress): boolean {
 }
 
 /**
- * Follows a solve job: reads its progress at every interval until it ends (FR-222, ADR-026), and
- * then has its plan read again, so the screen shows what the solve left. The browser pauses the
- * reads while its tab is hidden, and reads at once when it shows again.
+ * Follows a solve job: reads its progress at every interval until it ends (FR-222, ADR-202), and
+ * then has its plan read again, so the screen shows what the solve left. TanStack Query pauses the
+ * reads while the browser's tab is hidden, and reads at once when it shows again.
+ *
+ * Until a first answer there is nothing to follow, so a first read that failed waits for the
+ * dispatcher to try again: each new try would take its message away and bring it back.
  *
  * @param jobId the job to follow, or `undefined` for none
  */
@@ -170,7 +194,7 @@ export function useSolveProgress(jobId: string | undefined) {
             return progress
           },
     refetchInterval: ({ state }) =>
-      (state.data !== undefined && hasEnded(state.data)) || isRefused(state.error)
+      state.data === undefined || hasEnded(state.data) || isRefused(state.error)
         ? false
         : SOLVE_READ_INTERVAL_MS,
     // An ended job never changes again.
@@ -183,7 +207,7 @@ export function useSolveProgress(jobId: string | undefined) {
  * Requests a plan's solve (FR-15, FR-19) at the version the plan was read at (BR-76).
  *
  * The answer says the plan is solving, with its job, so the plan shows so at once; it is also read
- * again, since its version moved. `onRequested` hears of the job from the answer itself: a solve can
+ * again, since its version moved, which also drops any read of it still on its way. `onRequested` hears of the job from the answer itself: a solve can
  * fail so soon that the plan is never read as solving.
  *
  * @param planId the plan's ID

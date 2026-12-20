@@ -426,10 +426,11 @@ The planning page's map loads them: the tiles by range requests, then the fonts 
 
 ## Data flow
 
-No request crosses a component today but `just infra-check`'s probes, which go through the web
-app's dev server to the core, and, under `just dev`, the planning page's `/map/` requests for the
-tiles, fonts and sprite, which the dev server passes to the `tiles` service. Three probes, the seven operations `core` serves and the persistence adapters
-are tested, each inside its own component:
+Two kinds of request cross a component today: the web app's planning page calls the core and, under
+`just dev`, asks the `tiles` service for its tiles, fonts and sprite. Both go through the web app's
+dev server, as `just infra-check`'s probes do. The core's call to the optimizer isn't reached yet: a
+solve fails before it, because `FleetFacts` and `OrdersForDate` aren't built (#210, #211). Three probes, the seven operations `core` serves, the planning page
+and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
   `src/backend/core/src/test/java/com/dispatchflow/DispatchFlowApplicationIT.java` asserts that
@@ -475,8 +476,10 @@ are tested, each inside its own component:
   solving, it reads `getSolveProgress` every 2 seconds until the job ends, and then `getPlan` until the
   plan is no longer solving with that job, because the plan takes the result a moment after the job
   ends. Between two answers it counts the search's seconds on from the server's `asOf`, up to the
-  limit. It pauses while its browser tab is hidden. `planQueries.ts` in `src/features/planning` holds
-  the calls, and #193's event stream replaces the polling.
+  limit. It pauses while its browser tab is hidden. It polls until #193 builds the event stream
+  ([ADR-202](../ADRs/ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md)).
+  `src/frontend/web/src/features/planning/planQueries.ts` holds the calls, and the page's tests run
+  against MSW.
 - A call to `placeCustomerLocation`: the same filter, session and interceptor run, and Spring MVC
   checks the body's latitude and longitude ranges and the `If-Match` against the generated
   `OrdersCustomersApi` before `CustomerController` starts. The controller builds the point and
@@ -737,7 +740,7 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   (`main`, `App`, `router`, `routeTree` and the rest), and only tests import `src/test/`.
   ESLint's `no-restricted-imports` in `src/frontend/web/eslint.config.js` checks every static
   import and re-export, type-only ones included, but not `import()` expressions, and
-  `src/test/importDirection.test.ts` pins each rule
+  `src/test/lint/importDirection.test.ts` pins each rule
   ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md),
   [ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 - **Only `@dispatchflow/api-client` talks to the server.** In every source file of the web app,
@@ -745,7 +748,7 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   `SharedWorker`, `WebTransport`, `RTCPeerConnection` and `fetchLater`, and those names and
   `sendBeacon` read from any object, but in `src/lib/coreCalls.ts` and the tests, refuses an import
   of `fetchFromCore` but in `src/lib/coreClient.ts`, and refuses a `coreClient` call whose path
-  isn't a string literal; `src/test/fetchGlobal.test.ts` pins each, and a test fails on a source
+  isn't a string literal; `src/test/lint/fetchGlobal.test.ts` pins each, and a test fails on a source
   file the lint can't read. The lint is a review aid: `Reflect.get`, a computed name and `import()`
   are out of its reach, and the content security policy's `connect-src`, which names only the app's
   origin and its GlitchTip ([ADR-069](../ADRs/ADR-069-sign-in-and-transport-security.md)), is what
@@ -753,7 +756,7 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   `no-import-type-side-effects` refuse a value from the generated file, allowing types, so nothing
   at run time needs it, and `generatedImports.test.ts` pins both. Typed ESLint's
   `switch-exhaustiveness-check` refuses a `switch` that misses a member of its union, in every
-  package and the web app, and `src/test/switchExhaustiveness.test.ts` pins it
+  package and the web app, and `src/test/lint/switchExhaustiveness.test.ts` pins it
   ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md),
   [ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)).
 - **Flyway owns the schema.** `core` sets `spring.jpa.hibernate.ddl-auto=validate`, so Hibernate

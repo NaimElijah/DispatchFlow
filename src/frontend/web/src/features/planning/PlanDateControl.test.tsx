@@ -18,8 +18,12 @@ test('GivenTheDateControl_WhenTomorrowIsChosen_ThenThePlanningRouteOpensThatDate
   ).toBeDefined()
   expect(router.state.location.pathname).toBe('/plans/2026-11-26')
   expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('26/11/2026')
-  // Back returns to the date shown before.
-  expect(router.history.length).toBe(2)
+
+  router.history.back()
+
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Plan for 20/11/2026' }),
+  ).toBeDefined()
 })
 
 test('GivenThePlanningLink_WhenOpened_ThenTheDateControlShowsTomorrowInIsrael', async () => {

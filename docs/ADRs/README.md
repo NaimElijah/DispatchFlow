@@ -15,7 +15,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-006](ADR-006-versioned-openapi-contracts.md) | Every API between components is a versioned OpenAPI contract, written first | Accepted; extended by ADR-026 and ADR-043; amended by ADR-037, ADR-123, ADR-159 and ADR-197 |
 | [ADR-007](ADR-007-postgresql-with-flyway-migrations.md) | PostgreSQL is the system of record, and Flyway migrations own its schema | Superseded by ADR-041 |
 | [ADR-024](ADR-024-one-delivery-company-no-multi-tenancy.md) | DispatchFlow serves one delivery company, with no multi-tenancy | Accepted |
-| [ADR-026](ADR-026-server-sent-events-and-push-for-live-updates.md) | Live updates use server-sent events and push, and clients act through HTTP POST | Accepted; extended by ADR-035 and ADR-083 |
+| [ADR-026](ADR-026-server-sent-events-and-push-for-live-updates.md) | Live updates use server-sent events and push, and clients act through HTTP POST | Accepted; extended by ADR-035, ADR-083 and ADR-202 |
+| [ADR-202](ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md) | The web app polls a solve until the event stream is built | Accepted |
 | [ADR-029](ADR-029-solver-objective-and-re-optimization-rules.md) | How both solvers trade drops, moved stops, lateness and travel time | Accepted; extended by ADR-032, ADR-048, ADR-049, ADR-053, ADR-091 and ADR-121 |
 | [ADR-030](ADR-030-admin-issued-credentials-and-token-revocation.md) | Admins issue drivers' credentials, and a revoked access token is refused at once | Superseded by ADR-036 |
 | [ADR-031](ADR-031-sms-through-an-israeli-provider-for-recipient-messages.md) | Messages to recipients go by SMS through an Israeli provider, from a two-way virtual number | Accepted |
@@ -742,5 +743,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > window (ADR-104) and a usual shift (ADR-103) are refused or skipped as before. It also records that
 > ADR-170's trigger was weighed and the value-free stand-in kept, and corrects ADR-198: the contract
 > doesn't refuse a value above BR-138's limits yet.
+>
+> ADR-202, on 2026-12-20, extends ADR-026 (#225): until #193 builds the event stream, the planning
+> page reads a solve's progress every 2 seconds until the job ends, and then the plan until it takes
+> the result. The time it shows between two answers stops at the limit. Nothing else polls.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
