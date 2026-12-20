@@ -30,8 +30,9 @@ How DispatchFlow is built, as it is today. What it must do is in
 > and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, `ServiceAreaCheckService`, and
 > `PreviewOrderImport`, which checks an uploaded order file's rows and keeps it as an hour-long
 > preview, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
-> and `core` serves three operations of the client API, `openPlan`, `requestSolve` and
-> `placeCustomerLocation`, which no screen calls yet. The design the team is heading for is in [Target design](#target-design); this file
+> and `core` serves seven operations of the client API — `openPlan`, `requestSolve`,
+> `placeCustomerLocation`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours` —
+> which no screen calls yet. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
 ## Architecture overview
@@ -61,7 +62,7 @@ today.
 
 | Component | Is | Does today |
 |---|---|---|
-| `core` (`src/backend/core`) | Spring Boot 4.1.3, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan`, `requestSolve` and `placeCustomerLocation` under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's OSRM, #191's stored matrices, #198's optimizer client and #196's order views (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
+| `core` (`src/backend/core`) | Spring Boot 4.1.3, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's `openPlan`, `requestSolve`, `placeCustomerLocation`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours` under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's OSRM, #191's stored matrices, #198's optimizer client and #196's order views (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
 | `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, and holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes a daily problem within capacity and time; `Solve` calls the solver, and no route calls `Solve` yet. Logs each request in one JSON line carrying its trace ID |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.22 through react-map-gl 8.1, and pmtiles 4.5 | Renders its shell: a header, the navigation, and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, fleet and settings, with not-found and error pages. It is in English, or in Hebrew right to left once its Settings page says so. The planning page shows its date over a map of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)); every page but planning and settings says it is not built yet, and no page calls the API ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces, which no screen uses yet, are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
@@ -178,8 +179,10 @@ of `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning` and 
 built ahead of their milestones, with the `events` packages of the six modules that raise events
 (not `audit` or `reporting`), and no use case calls them yet but Planning's `OpenPlan`,
 `RequestSolve`, `RunSolveJob` and `SolveRequestAssembler`'s daily request, Access's
-`AccountsService`, `SeedAccounts` and `CompanyService`, and Customers & Orders' `PreviewOrderImport`
-and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values.
+`AccountsService`, `SeedAccounts` and `CompanyService`, Customers & Orders' `PreviewOrderImport`
+and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values, and
+Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, whose `Change`s build the depot's name and
+hours and change the register.
 
 Each core module also has an `application` package, and the kernel has `shared/application`. They
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
@@ -211,18 +214,24 @@ Each module's root package holds only its `package-info` and a package-private
 `AuditLogService`, `PlanningConfiguration`'s names `OpenPlan`, `OpenPlanChange`, `RequestSolve`,
 `RequestSolveChange`, `RunSolveJob`, `RunSolveJobChange`, `SolveRequestAssembler` and
 `SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
-`SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
-`PlaceCustomerLocationChange`, `ServiceAreaCheckService` and `PreviewOrderImport`. A use case and its `Change` join it in the
+`SeedAccountsChange` and `CompanyService`, `OrdersConfiguration`'s names `PlaceCustomerLocation`,
+`PlaceCustomerLocationChange`, `ServiceAreaCheckService` and `PreviewOrderImport`, and
+`FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`,
+`ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`. A use case and
+its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService`, and `LiveOpsConfiguration`
-`ExecutionFactsService`, whose bodies still throw, and Planning's
+`ExecutionFactsService`, whose bodies still throw, and for a query class wired once its first read
+is built while its others throw, such as `FleetQueries`' `drivers` (ADR-194); and Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
-repository, `PlaceCustomerLocationChange` the customer repository, and `PreviewOrderImport` the
-import-batch, customer and order repositories: no other use case calls a persistence adapter. A success's record joins its
+repository, `PlaceCustomerLocationChange` the customer repository, `PreviewOrderImport` the
+import-batch, customer and order repositories, and Fleet's `AddDepotChange`, `ChangeDepotChange`
+and `ChangeDepotHoursChange` the fleet register, which `FleetQueries`' `register` reads through
+`JpaFleetViews`: no other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
 whose transaction can refuse is two classes, and each one-class skeleton that can refuse splits as
 its body is built ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)). Who writes it:
@@ -267,12 +276,13 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 47 still empty (45 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 46 still empty (44 in the modules, 2 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web`, `out/random` and `out/sse` now hold one,
 Planning's `in/job` holds the solve lanes' worker and `out/config` the configured solve values,
 Planning's `out/osrm` and `out/optimizer` hold stand-ins, Orders' `in/web` holds
-`CustomerController` and its `out/roaddata` the service area's boundary reader, and Access's
-`in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
+`CustomerController` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web`
+holds `FleetDepotController` and `FleetRegisterController` and its `out/persistence` the register's
+read adapter `JpaFleetViews`, and Access's `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
 named for the outside system or channel it talks to, `persistence` for the module's own database,
 or the technology it wraps when it calls nothing outside the process. Each module's packages and the
@@ -363,7 +373,9 @@ Components meet only at the two contracts under `contracts/`
   Planning's two operations, `openPlan` (`POST /plans`) and `requestSolve`
   (`POST /plans/{planId}/solves`), tagged `planning-plans`, and Customers & Orders'
   `placeCustomerLocation` (`PUT /customers/{customerId}/location`), tagged `orders-customers`, and
-  `core` serves all three. A contract
+  Fleet's `getFleetRegister` (`GET /fleet/register`), tagged `fleet-register`, and its `addDepot`,
+  `changeDepot` and `changeDepotHours` under `/fleet/depots`, tagged `fleet-depots`, and `core`
+  serves all seven. A contract
   change goes in the pull request with the consumers that call what it changes
   ([ADR-159](../ADRs/ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md)).
   A moment, and every time a solve works out, travels as an RFC 3339 instant; a time a person types
@@ -403,7 +415,7 @@ The planning page's map loads them: the tiles by range requests, then the fonts 
 
 No request crosses a component today but `just infra-check`'s probes, which go through the web
 app's dev server to the core, and, under `just dev`, the planning page's `/map/` requests for the
-tiles, fonts and sprite, which the dev server passes to the `tiles` service. Two probes, the three operations `core` serves and the persistence adapters
+tiles, fonts and sprite, which the dev server passes to the `tiles` service. Two probes, the seven operations `core` serves and the persistence adapters
 are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and

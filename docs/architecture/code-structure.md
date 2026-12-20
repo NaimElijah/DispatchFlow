@@ -82,8 +82,9 @@ build dependency that exists today.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares three operations,
-  Planning's `openPlan` and `requestSolve` and Customers & Orders' `placeCustomerLocation`, which
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares seven operations,
+  Planning's `openPlan` and `requestSolve`, Customers & Orders' `placeCustomerLocation`, and Fleet's
+  `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which
   `core` serves, and `contracts/optimization-api/v1` declares
   one: `GET /health/liveness`. `core` has no client for the optimization API yet.
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -294,7 +295,10 @@ src/backend/core/
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
-                                   register and roster a solve's tests read
+                                   register and roster a solve's tests read; application/service/
+                                   register/ the depot use-case tests, port/out/ the in-memory
+                                   register fake, adapter/in/web/ the controllers' integration
+                                   tests and out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
                                    orders a solve's tests read, application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
@@ -406,7 +410,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
 `SolveRequestAssembler` and their `Change`s, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, and `PreviewOrderImport`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, and `PreviewOrderImport`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -684,7 +688,7 @@ with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares three operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares seven operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s and the web app's are built
