@@ -32,8 +32,9 @@ enterprise-scale fleets.
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, which the core serves
-> as seven API operations and no screen calls yet, and the daily solve a worker sends to the optimizer. No planning
-> capability can be used from the apps.
+> as seven API operations, and the daily solve a worker sends to the optimizer. The web app's planning
+> page opens a date's plan, requests its solve and follows it; until the fleet's and the orders' reads
+> are built, every solve there ends as failed.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -217,12 +218,13 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core's optimizer client calls the optimizer's `POST /v1/solve`, and no screen calls the core.
+The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning page
+calls the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first seven operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape` and `placeCustomerLocation`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), with a client of the core generated from the contract that no page
-calls yet; and the phone app a heading. The domain layers, in the core and in the optimizer, are
+once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it through
+a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read

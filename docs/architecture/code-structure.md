@@ -653,9 +653,11 @@ src/frontend/web/
     routes/              the shell: the root route, shellRoute and its layout, /, the not-found
                          route and page, the error page
     features/<context>/  each area's pages and its routes.ts; access/ holds the Settings page,
-                         planning/ the /plans and /plans/$date routes and their dates
+                         planning/ the /plans and /plans/$date routes, their dates and the planning page:
+                         the plan's panel, its solve in solve/, and the calls behind them
+                         (planQueries.ts)
     components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
-                         DataTable, useNotifySaved, useLanguage; form/, the form, its save button and
+                         DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
                          map/, BaseMap, the map every screen draws on, and loadMapLibre, which
                          loads MapLibre once and sets up its tiles protocol and worker
@@ -666,6 +668,7 @@ src/frontend/web/
                          (queryClient.ts) and the versioned save (versionedSave.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check, the tests of the lint rules and the linter they share (lintAs.ts),
+                         planningCore.ts, a fake core over the planning operations,
                          the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
                          as every test sees them, with drawnMaps.ts, the props of each map drawn
 ```
@@ -708,7 +711,7 @@ presets), `i18n` (`@dispatchflow/i18n`, the English and Hebrew strings as TypeSc
 namespace per area in `src/en/` and `src/he/`, with `common` for the shared components and
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
-building blocks of every form's Zod schema) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
+building blocks of every form's Zod schema, and each form's own) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
 (`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
 with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the

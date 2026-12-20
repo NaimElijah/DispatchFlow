@@ -1,0 +1,210 @@
+import type { components } from '@dispatchflow/api-client'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { answerOf, type Answer, type SendResult } from '../../lib/coreCalls.ts'
+import { coreClient } from '../../lib/coreClient.ts'
+import { RequestError } from '../../lib/problems.ts'
+import { useVersionedSave } from '../../lib/versionedSave.ts'
+import type { PlanDate } from './planDate.ts'
+
+type Schemas = components['schemas']
+
+/** A plan as the planning screen reads it: its state, routes, drops and excluded vehicles. */
+export type PlanWorkspace = Schemas['PlanWorkspace']
+
+/** Where a solve job is, as the server last said. */
+export type SolveProgress = Schemas['SolveProgress']
+
+/** A plan, and the version it was read at, which its next change sends back (ADR-057). */
+export interface VersionedPlan {
+  readonly plan: PlanWorkspace
+  readonly etag: string
+}
+
+/**
+ * The wait between two reads of a running solve, and of a plan about to take a solve's result:
+ * short enough to follow a search of 5 to 60 seconds. #193's event stream replaces it.
+ */
+export const SOLVE_READ_INTERVAL_MS = 2000
+
+const plansOnDateKey = (date: PlanDate) => ['plans', 'onDate', date] as const
+const planKey = (planId: string) => ['plans', 'byId', planId] as const
+const solveProgressKey = (jobId: string) => ['solveJobs', jobId] as const
+
+/** A failed call shows on the screen; anything else a read throws is a bug, for the error page. */
+const isBug = (error: Error) => !(error instanceof RequestError)
+
+/**
+ * The body of a successful answer.
+ *
+ * @throws Error when there is none, which the contract rules out for every operation read here
+ */
+function bodyOf<TData>({ data }: Answer<TData>): TData {
+  if (data === undefined) {
+    throw new Error('The core answered a planning call with no body')
+  }
+  return data
+}
+
+/**
+ * Reads a date's plans, oldest first: at most one that isn't cancelled, after the cancelled ones
+ * (BR-34).
+ */
+export function usePlansOnDate(date: PlanDate) {
+  return useQuery({
+    queryKey: plansOnDateKey(date),
+    queryFn: async ({ signal }) => {
+      const result = await coreClient.GET('/plans', { params: { query: { date } }, signal })
+      // openapi-fetch types a read-only list as an object without its methods (#407), so the body is
+      // read as the contract's own type.
+      return bodyOf(answerOf(result as SendResult<Schemas['DatePlans']>)).plans
+    },
+    throwOnError: isBug,
+  })
+}
+
+/**
+ * Opens a date's plan (FR-15), and then reads the date's plans again, so the screen shows it. When
+ * another dispatcher opened one first, the core refuses a second, and the same read shows theirs.
+ *
+ * @param date the delivery date
+ * @param onOpened called once the date is known to have a plan, before the screen shows it
+ */
+export function useOpenPlan(date: PlanDate, onOpened: () => void) {
+  const queryClient = useQueryClient()
+  const readPlansAgain = () => queryClient.invalidateQueries({ queryKey: plansOnDateKey(date) })
+
+  return useMutation<Answer<Schemas['OpenedPlan']>, Error, void>({
+    mutationFn: async () => answerOf(await coreClient.POST('/plans', { body: { date } })),
+    // The returned promise keeps the button busy until the plan shows in its place.
+    onSuccess: () => {
+      onOpened()
+      return readPlansAgain()
+    },
+    onError: (error) => {
+      if (hasCode(error, 'PLAN_ALREADY_EXISTS')) {
+        onOpened()
+        void readPlansAgain()
+      }
+    },
+    retry: false,
+    networkMode: 'always',
+  })
+}
+
+function hasCode(error: Error, code: string): boolean {
+  return (
+    error instanceof RequestError &&
+    error.failure.kind === 'refused' &&
+    error.failure.problem.code === code
+  )
+}
+
+/**
+ * Reads a plan with its version.
+ *
+ * A plan takes its solve's result a moment after the job ends, so one read then can still find it
+ * solving. While that lasts, the plan is read again at every interval.
+ *
+ * @param planId the plan's ID
+ * @param endedJobId the solve job the screen knows has ended, if any
+ */
+export function usePlan(planId: string, endedJobId: string | undefined) {
+  return useQuery({
+    queryKey: planKey(planId),
+    queryFn: async ({ signal }): Promise<VersionedPlan> => {
+      const result = await coreClient.GET('/plans/{planId}', {
+        params: { path: { planId } },
+        signal,
+      })
+      // Read as the contract's own type, for the lists in it (#407).
+      const answer = answerOf(result as SendResult<PlanWorkspace>)
+      if (answer.etag === null) {
+        throw new Error('The core answered a plan with no ETag')
+      }
+      return { plan: bodyOf(answer), etag: answer.etag }
+    },
+    refetchInterval: ({ state }) => {
+      const status = state.data?.plan.status
+      const awaitsResult = status?.kind === 'SOLVING' && status.jobId === endedJobId
+      return awaitsResult && !isRefused(state.error) ? SOLVE_READ_INTERVAL_MS : false
+    },
+    throwOnError: isBug,
+  })
+}
+
+/** Whether the core itself refused a read, so asking it the same again changes nothing. */
+function isRefused(error: Error | null): boolean {
+  return error instanceof RequestError && error.failure.kind === 'refused'
+}
+
+/** Whether a solve job is over, with a result or without one. */
+export function hasEnded({ phase }: SolveProgress): boolean {
+  return phase.kind === 'SUCCEEDED' || phase.kind === 'FAILED'
+}
+
+/**
+ * Follows a solve job: reads its progress at every interval until it ends (FR-222, ADR-026), and
+ * then has its plan read again, so the screen shows what the solve left. The browser pauses the
+ * reads while its tab is hidden, and reads at once when it shows again.
+ *
+ * @param jobId the job to follow, or `undefined` for none
+ */
+export function useSolveProgress(jobId: string | undefined) {
+  return useQuery({
+    queryKey: solveProgressKey(jobId ?? ''),
+    queryFn:
+      jobId === undefined
+        ? skipToken
+        : async ({ signal, client }): Promise<SolveProgress> => {
+            const progress = bodyOf(
+              answerOf(
+                await coreClient.GET('/solve-jobs/{jobId}', {
+                  params: { path: { jobId } },
+                  signal,
+                }),
+              ),
+            )
+            if (hasEnded(progress)) {
+              void client.invalidateQueries({ queryKey: planKey(progress.planId) })
+            }
+            return progress
+          },
+    refetchInterval: ({ state }) =>
+      (state.data !== undefined && hasEnded(state.data)) || isRefused(state.error)
+        ? false
+        : SOLVE_READ_INTERVAL_MS,
+    // An ended job never changes again.
+    staleTime: ({ state }) => (state.data !== undefined && hasEnded(state.data) ? Infinity : 0),
+    throwOnError: isBug,
+  })
+}
+
+/**
+ * Requests a plan's solve (FR-15, FR-19) at the version the plan was read at (BR-76).
+ *
+ * The answer says the plan is solving, with its job, so the plan shows so at once; it is also read
+ * again, since its version moved. `onRequested` hears of the job from the answer itself: a solve can
+ * fail so soon that the plan is never read as solving.
+ *
+ * @param planId the plan's ID
+ * @param onRequested called with the new solve job's ID
+ */
+export function useRequestSolve(planId: string, onRequested: (jobId: string) => void) {
+  const queryClient = useQueryClient()
+
+  return useVersionedSave<Schemas['RequestSolveRequest'], Schemas['RequestedSolve'], string>({
+    send: (body, header) =>
+      coreClient.POST('/plans/{planId}/solves', { params: { path: { planId }, header }, body }),
+    onSaved: ({ data }) => {
+      if (data !== undefined) {
+        const { jobId } = data
+        queryClient.setQueryData<VersionedPlan>(
+          planKey(planId),
+          (read) => read && { ...read, plan: { ...read.plan, status: { kind: 'SOLVING', jobId } } },
+        )
+        onRequested(jobId)
+      }
+      void queryClient.invalidateQueries({ queryKey: planKey(planId) })
+    },
+  })
+}
