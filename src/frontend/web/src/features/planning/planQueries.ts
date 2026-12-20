@@ -206,9 +206,10 @@ export function useSolveProgress(jobId: string | undefined) {
 /**
  * Requests a plan's solve (FR-15, FR-19) at the version the plan was read at (BR-76).
  *
- * The answer says the plan is solving, with its job, so the plan shows so at once; it is also read
- * again, since its version moved, which also drops any read of it still on its way. `onRequested` hears of the job from the answer itself: a solve can
- * fail so soon that the plan is never read as solving.
+ * The answer says the plan is solving, with its job, so the plan shows so at once. It is also read
+ * again, since its version moved, which drops any read of it still on its way too. `onRequested`
+ * hears of the job from the answer itself: a solve can fail so soon that the plan is never read as
+ * solving.
  *
  * @param planId the plan's ID
  * @param onRequested called with the new solve job's ID

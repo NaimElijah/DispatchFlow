@@ -277,6 +277,24 @@ describe('reading the plan', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
+  test('GivenTheCoreOutOfReachAsASolveIsAccepted_WhenTriedOnce_ThenTheSolveIsFollowed', async () => {
+    const user = userEvent.setup()
+    startPlanningCore({ kind: 'DRAFT' })
+    renderApp({ path: PLAN_PATH })
+    const solve = await screen.findByRole('button', { name: 'Solve' })
+    let reachable = false
+    const unlessReachable = () => (reachable ? undefined : HttpResponse.error())
+    server.use(http.get(paths.plan, unlessReachable), http.get(paths.progress, unlessReachable))
+    await user.click(solve)
+    await screen.findByText('The server could not be reached.')
+
+    reachable = true
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('Waiting in the queue')).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   test('GivenAPlanWithNoVersion_WhenItIsRead_ThenTheErrorPageShows', async () => {
     silenceTheErrorReport()
     const core = startPlanningCore({ kind: 'DRAFT' })

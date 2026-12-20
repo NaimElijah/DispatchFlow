@@ -31,7 +31,11 @@ export function SolveControls({ planId, date }: SolveControlsProps) {
     <>
       <ReadFailure
         error={planRead.error ?? progress.error}
-        onRetry={() => void (planRead.error === null ? progress : planRead).refetch()}
+        onRetry={() => {
+          for (const failed of [planRead, progress].filter(({ error }) => error !== null)) {
+            void failed.refetch()
+          }
+        }}
       />
       {planChanged && (
         <Alert color="yellow" title={t('solve.planChanged.text')}>

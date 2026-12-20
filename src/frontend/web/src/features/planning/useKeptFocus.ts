@@ -18,7 +18,7 @@ export function useKeptFocus<TElement extends HTMLElement>() {
       return
     }
     const observer = new MutationObserver(() => {
-      if (holdsFocus.current && !part.contains(document.activeElement)) {
+      if (holdsFocus.current && document.activeElement === document.body) {
         part.focus()
       }
     })
