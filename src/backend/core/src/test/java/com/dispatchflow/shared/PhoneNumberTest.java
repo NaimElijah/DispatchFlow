@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.dispatchflow.shared.SharedKernelError.InvalidPhoneNumber;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class PhoneNumberTest {
@@ -106,9 +107,17 @@ class PhoneNumberTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"052-765-4321", "+972 52 765 4321", "00972-52-765-4321", "972527654321"})
-    void GivenANumberInAnyForm_WhenItsSearchDigitsAreTaken_ThenTheyAreAnchoredToTheCountryCode(String typed) {
-        assertThat(PhoneNumber.searchDigitsOf(typed)).isEqualTo("972527654321");
+    @CsvSource({
+        "052-765-4321, 527654321",
+        "'+972 52 765 4321', 972527654321",
+        "00972-52-765-4321, 972527654321",
+        "972527654321, 972527654321",
+        "0123, 123",
+        "'00 1 212 555 1234', 12125551234"
+    })
+    void GivenANumberInAnyForm_WhenItsSearchDigitsAreTaken_ThenALeading00OrZeroIsDropped(
+            String typed, String expected) {
+        assertThat(PhoneNumber.searchDigitsOf(typed)).isEqualTo(expected);
     }
 
     @ParameterizedTest

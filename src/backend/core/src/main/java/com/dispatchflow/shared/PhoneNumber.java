@@ -86,14 +86,15 @@ public final class PhoneNumber implements PersonalData {
      *
      * <p>A text that holds a letter is never a phone search, so a name or address search that
      * happens to hold a digit does not match every phone; it answers the empty string. Otherwise it
-     * keeps the digits and anchors them to Israel's country code: a leading {@code 00972} or {@code
-     * +972} becomes {@code 972}, and a leading national {@code 0} becomes {@code 972}. So {@code
-     * 052-765-4321}, {@code +972 52 765 4321} and {@code 00972-52-765-4321} all give {@code
-     * 972527654321}, which the stored {@code +972527654321} contains.
+     * keeps the digits and drops a leading international {@code 00} prefix, or else a leading
+     * national {@code 0}, and nothing more. So {@code 052-765-4321} gives {@code 527654321}, {@code
+     * +972 52 765 4321} gives {@code 972527654321}, {@code 00972-52-765-4321} gives {@code
+     * 972527654321} and a fragment {@code 0123} gives {@code 123} — each contained in the stored
+     * E.164, so a dispatcher who types the end of a number still finds it.
      *
      * @param typed the search text as the dispatcher typed it
-     * @return the digits to match, anchored to the country code, or empty when the text holds a
-     *     letter or no digit
+     * @return the digits to match, with any leading {@code 00} or {@code 0} dropped, or empty when
+     *     the text holds a letter or no digit
      */
     public static String searchDigitsOf(String typed) {
         Objects.requireNonNull(typed, "typed");
@@ -101,14 +102,11 @@ public final class PhoneNumber implements PersonalData {
             return "";
         }
         String digits = typed.replaceAll("\\D", "");
-        if (digits.startsWith("00972")) {
+        if (digits.startsWith("00")) {
             return digits.substring(2);
         }
-        if (digits.isEmpty() || digits.startsWith("972")) {
-            return digits;
-        }
         if (digits.startsWith("0")) {
-            return "972" + digits.substring(1);
+            return digits.substring(1);
         }
         return digits;
     }
