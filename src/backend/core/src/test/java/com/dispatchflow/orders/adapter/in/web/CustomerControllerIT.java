@@ -238,10 +238,13 @@ class CustomerControllerIT {
         MvcTestResult result = postCustomer(registerBody("QXBADPHONE חנות", "not-a-phone", "רחוב 9, תל אביב"));
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
         assertThat(read(result, "$.code")).isEqualTo("INVALID_PHONE_NUMBER");
-        // The refused registration stored no customer.
+        // The refused registration stored no customer, but its refusal is recorded (ADR-149).
         assertThat(readList(searchCustomers("QXBADPHONE", 50), "$.customers[*].customerId"))
                 .isEmpty();
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_PHONE_NUMBER");
     }
 
     @Test
@@ -277,6 +280,8 @@ class CustomerControllerIT {
         MvcTestResult found = searchCustomers("רח' QXFULLADDR", 50);
 
         assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(found).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+        assertThat(found).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
         assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
     }
 
@@ -285,6 +290,8 @@ class CustomerControllerIT {
         MvcTestResult result = searchCustomers("QX\u0000NUL", 50);
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
         assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
     }
 
@@ -294,7 +301,9 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
         assertThat(read(result, "$.code")).isEqualTo("BLANK_CONTACT_NAME");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED BLANK_CONTACT_NAME");
     }
 
     @Test
@@ -305,7 +314,10 @@ class CustomerControllerIT {
         MvcTestResult result = postCustomer(body);
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
         assertThat(read(result, "$.code")).isEqualTo("INVALID_DAILY_WINDOW");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_DAILY_WINDOW");
     }
 
     @Test
@@ -317,6 +329,7 @@ class CustomerControllerIT {
         MvcTestResult registered = postCustomer(body);
 
         assertThat(registered).hasStatus(HttpStatus.CREATED);
+        assertThat(registered).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
         String id = read(registered, "$.customerId");
         assertThat(registered).headers().hasValue(HttpHeaders.LOCATION, "/api/v1/customers/" + id);
         assertThat(registered).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
@@ -325,6 +338,8 @@ class CustomerControllerIT {
         assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED");
         transactions.inTransaction(() -> {
             Customer stored = customers.get(customer).orElseThrow();
+            // The typed "052-765-4321" is stored in E.164.
+            assertThat(stored.phone().orElseThrow().e164()).isEqualTo("+972527654321");
             // The form's window and a 10-minute service time of 600 seconds, not the company's.
             assertThat(stored.orderDefaults())
                     .isEqualTo(new OrderDefaults(
@@ -336,6 +351,55 @@ class CustomerControllerIT {
         // The 201's entity tag is usable: it guards the next change through.
         MvcTestResult located = put(id, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
         assertThat(located).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void GivenANameWithABidiCharacter_WhenRegisterCustomer_Then422ForbiddenCharactersAndItsRefusalIsRecorded() {
+        // U+202E (right-to-left override) passes the contract but the name refuses it (ADR-111).
+        MvcTestResult result = postCustomer(registerBody("QXBIDI‮ חנות", "052-765-4341", "רחוב 9, תל אביב"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.code")).isEqualTo("TEXT_HAS_FORBIDDEN_CHARACTERS");
+        assertThat(read(result, "$.params.kind")).isEqualTo("NAME");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED TEXT_HAS_FORBIDDEN_CHARACTERS");
+    }
+
+    @Test
+    void GivenATextOfOnlyAsciiSpaces_WhenSearched_Then400() {
+        MvcTestResult result = searchCustomers("   ", 50);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+    }
+
+    @Test
+    void GivenARetiredCustomer_WhenSearchedByName_ThenTheAnswerShowsItRetiredAndWhole() {
+        CustomerId customer = aFlaggedCustomer(16, true);
+
+        MvcTestResult found = searchCustomers("Customer 16", 50);
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(readList(found, "$.customers[*].customerId"))
+                .containsExactly(customer.value().toString());
+        assertThat(read(found, "$.customers[0].name")).isEqualTo("Customer 16");
+        assertThat(read(found, "$.customers[0].phone")).isEqualTo("+972527000016");
+        assertThat(read(found, "$.customers[0].address")).contains("רגר 16");
+        assertThat(readBoolean(found, "$.customers[0].retired")).isTrue();
+    }
+
+    @Test
+    void GivenATextWithSpacesAroundIt_WhenSearched_ThenItIsStrippedAndFindsTheCustomer() {
+        MvcTestResult registered = postCustomer(registerBody("חנות QXTRIM", "052-765-4342", "רחוב 9, תל אביב"));
+        assertThat(registered).hasStatus(HttpStatus.CREATED);
+        String id = read(registered, "$.customerId");
+
+        // The spaces around the token are stripped, so the search still finds the customer (M28).
+        MvcTestResult found = searchCustomers(" QXTRIM ", 50);
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
     }
 
     private MvcTestResult postCustomer(String body) {
@@ -415,6 +479,18 @@ class CustomerControllerIT {
         });
     }
 
+    private static String traceIdOf(MvcTestResult result) {
+        return read(result, "$.traceId");
+    }
+
+    /** The outcome and error code of each audit record of the call, keyed by its trace ID. */
+    private List<String> recordedOutcomes(String traceId) {
+        return owner.sql("SELECT outcome || ' ' || coalesce(error_code, '') FROM audit.audit_record WHERE trace_id = ?")
+                .param(traceId)
+                .query(String.class)
+                .list();
+    }
+
     /** The outcome and error code of each audit record that names the customer. */
     private List<String> recordedOutcomesNaming(CustomerId customer) {
         return owner.sql("""
@@ -426,6 +502,15 @@ class CustomerControllerIT {
 
     /** One string of an answer's JSON body. */
     private static String read(MvcTestResult result, String path) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), path);
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
+    /** One boolean of an answer's JSON body. */
+    private static boolean readBoolean(MvcTestResult result, String path) {
         try {
             return JsonPath.read(result.getResponse().getContentAsString(), path);
         } catch (UnsupportedEncodingException unreadable) {

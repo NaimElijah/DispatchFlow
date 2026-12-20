@@ -101,6 +101,8 @@ class OrdersViewsPersistenceIT {
 
         List<CustomerId> found = ids(views.customersMatching(token, 50));
 
+        // An anonymized row holds no name, phone or address (customer_anonymized_holds_nothing, V7),
+        // so the token no longer matches it regardless of the query's state <> 'ANONYMIZED' (M17).
         assertThat(found).containsExactly(retired);
     }
 
@@ -137,6 +139,47 @@ class OrdersViewsPersistenceIT {
                 .update();
 
         assertThatThrownBy(() -> views.customersMatching("QXDAMAGED", 50)).isInstanceOf(StoredStateInvalid.class);
+    }
+
+    @Test
+    void GivenAPhoneEndingInDigitsThatStartWithZero_WhenSearchedByThoseDigits_ThenTheCustomerIsFound() {
+        // Stored +972527650123; "0123" drops its leading 0 to "123", which the E.164 contains (item 18).
+        CustomerId customer = seed(8, ContactName.of("QXZERO מרכז"), PhoneNumber.parse("052-765-0123"));
+
+        assertThat(ids(views.customersMatching("0123", 50))).contains(customer);
+    }
+
+    @Test
+    void GivenATextOfUnicodeSpace_WhenSearched_ThenNoCustomerIsFound() {
+        // U+3000 passes the contract's \S but strips to empty, which must not match everyone (item 19).
+        assertThat(views.customersMatching("　", 50)).isEmpty();
+    }
+
+    @Test
+    void GivenThreeCustomersSharingAToken_WhenSearched_ThenTheyComeBackInNameOrder() {
+        CustomerId third = seed(10, ContactName.of("QXORDER 3"), PhoneNumber.parse("03-444-4444"));
+        CustomerId first = seed(11, ContactName.of("QXORDER 1"), PhoneNumber.parse("03-555-5555"));
+        CustomerId second = seed(12, ContactName.of("QXORDER 2"), PhoneNumber.parse("03-666-6666"));
+
+        // Seeded out of name order; the SQL orders by name then ID (FR-134, M03).
+        assertThat(ids(views.customersMatching("QXORDER", 50))).containsExactly(first, second, third);
+    }
+
+    @Test
+    void GivenANameWithAnUnderscore_WhenSearchedForThatUnderscore_ThenOnlyTheLiteralMatchIsFound() {
+        CustomerId underscore = seed(13, ContactName.of("QX_ESC אחד"), PhoneNumber.parse("03-777-7777"));
+        seed(14, ContactName.of("QXAESC שני"), PhoneNumber.parse("03-888-8888"));
+
+        // The underscore is escaped, so it matches itself, not any one character (M20).
+        assertThat(ids(views.customersMatching("QX_ESC", 50))).containsExactly(underscore);
+    }
+
+    @Test
+    void GivenASearchForPunctuationAlone_WhenSearched_ThenOnlyNamesHoldingItAreFound() {
+        // A "-" has no digit and an empty normalized form, so only the name branch runs; the
+        // empty-text guard keeps it from listing every customer (M21). Holds in the shared database.
+        assertThat(views.customersMatching("-", 50))
+                .allSatisfy(summary -> assertThat(summary.name().text()).contains("-"));
     }
 
     private CustomerId seed(int n, ContactName name, PhoneNumber phone) {
