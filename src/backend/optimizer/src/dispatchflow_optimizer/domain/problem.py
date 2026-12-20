@@ -369,10 +369,14 @@ class Problem:
         for order, order_exclusion in enumerate(orders.exclusion):
             if order_exclusion is OrderExclusion.MISSING_LOCATION:
                 continue
-            if unreachable[order] != (order_exclusion is OrderExclusion.UNREACHABLE_LOCATION):
+            # An order flagged outside the service area is unreachable whatever its roads.
+            excluded = bool(unreachable[order] or orders.outside_service_area[order])
+            if excluded != (order_exclusion is OrderExclusion.UNREACHABLE_LOCATION):
                 raise InvalidProblemError(
                     f"orders.exclusion[{order}] is {order_exclusion}, but the matrices make it "
-                    f"{'unreachable' if unreachable[order] else 'reachable'}"
+                    f"{'unreachable' if unreachable[order] else 'reachable'} and it is "
+                    f"{'' if orders.outside_service_area[order] else 'not '}flagged outside the "
+                    "service area"
                 )
 
 

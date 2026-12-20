@@ -3,3 +3,4 @@
 optimization-api/v1/openapi.yaml:
   operation-4xx-response:
     - '#/paths/~1health~1liveness/get/responses'
+    - '#/paths/~1health~1readiness/get/responses'

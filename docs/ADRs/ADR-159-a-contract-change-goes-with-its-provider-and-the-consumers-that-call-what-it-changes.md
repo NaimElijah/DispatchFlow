@@ -1,6 +1,6 @@
 # ADR-159: A contract change goes with its provider and the consumers that call what it changes
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-197
 - **Date:** 2026-11-28
 
 ## Context

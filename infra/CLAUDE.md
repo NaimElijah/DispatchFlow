@@ -24,6 +24,8 @@
 - A moved `geofabrik_extract` needs `israel_extract_sha256` retaken from the new download in the
   same change; [ADR-185] says when it moves. The `osrm` service loads its files at start, so
   restart it after `just data`.
+- The fake Esri's stubs (`deploy/wiremock/`) are written by hand with invented values, never copied
+  from an Esri answer: the repository is public ([ADR-200]).
 - ruff enforces Google-style docstrings (`deploy/ruff.toml`); tests are exempt.
 
 ## Commands
@@ -41,3 +43,4 @@ Run them from the repository root, `uv` through `mise exec --` so the pinned Pyt
 [ADR-167]: ../docs/ADRs/ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md
 [ADR-169]: ../docs/ADRs/ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md
 [ADR-185]: ../docs/ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md
+[ADR-200]: ../docs/ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md

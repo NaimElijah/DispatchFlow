@@ -1,7 +1,7 @@
-# Built from the repository's root, so the build sees the client API's contract, which the core's
-# interfaces are generated from at every build (ADR-140 decision 2, ADR-160). The build keeps the
-# checkout's layout, so the pom's paths up to the root hold here as they do in a checkout:
-# Dockerfile.dockerignore lets in only this folder and that contract.
+# Built from the repository's root, so the build sees the two contracts the core generates from at
+# every build: the client API's interfaces (ADR-140 decision 2, ADR-160) and the optimizer client
+# (ADR-043). The build keeps the checkout's layout, so the pom's paths up to the root hold here as
+# they do in a checkout: Dockerfile.dockerignore lets in only this folder and those contracts.
 FROM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /build/src/backend/core
 # Without unzip, the Maven wrapper fetches the .tar.gz, not the zip whose SHA-256 it pins, which
@@ -35,6 +35,7 @@ COPY src/backend/core/.mvn/ .mvn/
 COPY src/backend/core/mvnw src/backend/core/pom.xml ./
 RUN ./mvnw -B -ntp dependency:go-offline
 COPY contracts/client-api/v1/ /build/contracts/client-api/v1/
+COPY contracts/optimization-api/v1/ /build/contracts/optimization-api/v1/
 COPY src/backend/core/src/ src/
 # Tests and the formatting check run in CI, where Docker is available for the integration tests; the
 # image only packages, so an unformatted file never stops the dev stack from starting.

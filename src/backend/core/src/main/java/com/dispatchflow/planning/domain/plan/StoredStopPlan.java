@@ -13,11 +13,13 @@ import java.time.Duration;
  * The columns one {@link StopPlan} is stored in, inside its stop's row (ADR-127 decision 3): the
  * date its three times count from, each time's seconds, and the leg into the stop. {@link StopTimes}
  * keeps its three times on one date, so the date is stored once. Its values check rules, so {@link
- * #stopPlan()} rebuilds them through {@link StoredStateInvalid#whileRestoring}. A solved stop is
- * stored this way; it is package-private, not nested, so that every aggregate of this package can.
+ * #stopPlan()} rebuilds them through {@link StoredStateInvalid#whileRestoring}. A plan's stop and a
+ * solved stop are stored this way, so it is not nested in one of them. It is public only for the
+ * module's read side, which selects it and calls that getter; only Hibernate and this package's
+ * aggregates make one (ADR-178 decision 2).
  */
 @Embeddable
-class StoredStopPlan {
+public class StoredStopPlan {
 
     private DeliveryDate timesDate;
 
@@ -55,7 +57,7 @@ class StoredStopPlan {
      * @throws StoredStateInvalid when its times are before the day or out of order, or its leg is
      *     negative
      */
-    StopPlan stopPlan() {
+    public StopPlan stopPlan() {
         return StoredStateInvalid.whileRestoring(
                 StopPlan.class,
                 () -> new StopPlan(

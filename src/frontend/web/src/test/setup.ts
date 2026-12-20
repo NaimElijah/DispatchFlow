@@ -1,5 +1,5 @@
 import { notifications } from '@mantine/notifications'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { drawnMaps } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
@@ -7,6 +7,11 @@ import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from
 
 // Taken before any test can install fake timers, which would leave the yield below pending forever.
 const realSetTimeout = globalThis.setTimeout
+
+// How long `findBy…` and `waitFor` wait. Testing Library's 1 s failed the first whole-app test of a
+// file on a busy computer, where the first render alone can take that long (#225). What never shows
+// still fails, by name, before the test's own 10 s run out (vite.config.ts).
+configure({ asyncUtilTimeout: 5_000 })
 
 // jsdom has no matchMedia, and MantineProvider calls it for the colour scheme. This one, as
 // Mantine's Vitest guide gives it, matches no media query: the desktop layout, light scheme.

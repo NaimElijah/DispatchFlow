@@ -20,6 +20,7 @@ import com.dispatchflow.shared.ProposalId;
 import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.VehicleId;
+import com.dispatchflow.shared.application.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -42,8 +43,6 @@ public interface PlanningViews {
     /**
      * The plans of a date (FR-15, BR-34).
      *
-     * <p>To Be Implemented.
-     *
      * @param date the date
      * @return the date's plans, possibly none
      */
@@ -51,8 +50,6 @@ public interface PlanningViews {
 
     /**
      * One plan's workspace (FR-24, FR-25, FR-143, FR-151, FR-223, FR-232).
-     *
-     * <p>To Be Implemented.
      *
      * @param plan the plan
      * @return the workspace, or empty when no plan has the ID
@@ -72,18 +69,15 @@ public interface PlanningViews {
     /**
      * One solve job's progress (FR-142).
      *
-     * <p>To Be Implemented.
-     *
      * @param job the job
-     * @param asOf the server's time of the answer
+     * @param clock the server's clock, read once the job has been, so no time of its phase is after
+     *     the answer's
      * @return the progress, or empty when no job has the ID
      */
-    Optional<SolveProgressView> progress(JobId job, Instant asOf);
+    Optional<SolveProgressView> progress(JobId job, Clock clock);
 
     /**
      * One route as the plan holds it now (FR-24, FR-72, FR-153).
-     *
-     * <p>To Be Implemented.
      *
      * @param route the route
      * @return the route, or empty when no plan holds it

@@ -1,8 +1,8 @@
 """The OR-Tools solver routes a daily problem within each vehicle's capacity (BR-05, FR-17).
 
-Every search here but one ends on a solution limit, never a wall clock, so a slow machine gives the
-same answer (NFR-82). The one is the time-limit test, which asserts nothing the clock decides
-(ADR-184).
+Every search here but two ends on a solution limit, never a wall clock, so a slow machine gives the
+same answer (NFR-82). The two are the time-limit tests, which assert nothing the clock decides
+(ADR-184, ADR-194).
 """
 
 import importlib.metadata
@@ -28,6 +28,7 @@ from dispatchflow_optimizer.application.ports import (
     TimeLimit,
     UnsupportedBudgetError,
 )
+from dispatchflow_optimizer.domain.drops import Capacity, Displaced, DropReason
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
 from tests.domain.builders import DayBuilder, LiveDay
@@ -35,6 +36,9 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 
 BUDGET = SolutionLimit(100)
 SEED = 7
+EVERY_ORDER_SERVED = SolutionLimit(10)
+"""A search long enough that a small day leaves out no order that fits: the first solution may drop
+one (ADR-194 decision 3)."""
 
 
 def solve(problem: Problem) -> SearchResult:
@@ -50,6 +54,16 @@ def served(solution: Solution) -> set[int]:
 def assert_accepted(problem: Problem, solution: Solution) -> None:
     report = problem.validate(solution)
     assert report.accepted, report.violations
+
+
+def solved_and_accepted(problem: Problem) -> Solution:
+    solution = solve(problem).solution
+    assert_accepted(problem, solution)
+    return solution
+
+
+def reasons(problem: Problem, solution: Solution) -> dict[int, DropReason]:
+    return {order: problem.explain_drop(order, solution) for order in solution.dropped}
 
 
 def test_given_the_solver_when_asked_its_name_and_version_then_ortools_and_the_installed_one() -> (
@@ -181,6 +195,21 @@ def test_given_a_capacity_too_large_for_int64_when_solved_then_solver_failed() -
     assert failure.value.kind is SearchFailure.SOLVER_FAILED
 
 
+@pytest.mark.parametrize("fixed_vehicle_cost", [2e18, 1e19], ids=["the penalty", "both"])
+def test_given_a_drop_penalty_too_large_for_int64_when_solved_then_solver_failed(
+    fixed_vehicle_cost: float,
+) -> None:
+    # The penalty grows from the fixed cost (BR-126), so it passes int64 first.
+    day = DayBuilder(fixed_vehicle_cost=fixed_vehicle_cost)
+    day.vehicle()
+    day.order(100, priority=1)
+
+    with pytest.raises(SearchFailedError) as failure:
+        solve(day.build())
+
+    assert failure.value.kind is SearchFailure.SOLVER_FAILED
+
+
 def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
     day = DayBuilder()
     vehicle = day.vehicle()
@@ -207,9 +236,7 @@ def test_given_a_reoptimization_problem_when_solved_then_refused_as_not_built() 
         OrToolsSolver().solve(problem, None, BUDGET, SEED)
 
 
-def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_within_budget() -> (
-    None
-):
+def test_given_a_load_a_milligram_over_capacity_when_solved_then_one_order_displaced() -> None:
     # 0.299999 kg is 299.999 g. Adding the validator's 1 mg tolerance before flooring made it
     # 300 g, so OR-Tools packed 0.1 + 0.2 kg, which the validator then refused as BR-05.
     day = DayBuilder()
@@ -218,38 +245,35 @@ def test_given_a_load_a_milligram_over_capacity_when_solved_then_no_solution_wit
     day.order(200, weight=0.2)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert list(reasons(problem, solution).values()) == [Displaced()]
 
 
-def test_given_a_load_a_gram_over_capacity_when_solved_then_no_solution_within_budget() -> None:
+def test_given_a_load_a_gram_over_capacity_when_solved_then_dropped_for_capacity() -> None:
     # Catches a capacity rounded up, or off by 1 or 10 g.
     day = DayBuilder()
     day.vehicle(weight=1.0, volume=10)
-    day.order(100, weight=1.001)
+    order = day.order(100, weight=1.001)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert reasons(problem, solution) == {order: Capacity(1.001, 1.0, 1.0, 10.0)}
 
 
-def test_given_fractional_grams_over_capacity_when_solved_then_no_solution_within_budget() -> None:
+def test_given_fractional_grams_over_capacity_when_solved_then_two_orders_displaced() -> None:
     # 3 x 0.4 g is 1.2 g on a 1 g vehicle. Each demand rounds up to 1 g; rounded down or to the
-    # nearest gram, each would be 0 g and all three would fit.
+    # nearest gram, each would be 0 g, all three would be packed, and the validator would refuse.
     day = DayBuilder()
     day.vehicle(weight=0.001, volume=10)
     for at in (100, 200, 300):
         day.order(at, weight=0.000_4, volume=0.1)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert list(reasons(problem, solution).values()) == [Displaced(), Displaced()]
 
 
 def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equal_load_served() -> (
@@ -268,35 +292,29 @@ def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equa
     assert_accepted(problem, result.solution)
 
 
-def test_given_more_load_than_the_fleet_carries_when_solved_then_no_solution_within_budget() -> (
-    None
-):
+def test_given_more_load_than_the_fleet_carries_when_solved_then_one_order_displaced() -> None:
+    # Until drops (#176) this day failed whole; now the order that doesn't fit is dropped.
     day = DayBuilder()
     day.vehicle(weight=100, volume=1_000)
     day.order(100, weight=60)
     day.order(200, weight=60)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
-    assert "ortools" in str(failure.value)
+    assert list(reasons(problem, solution).values()) == [Displaced()]
 
 
-def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_no_solution_within_budget() -> (
-    None
-):
+def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_dropped_for_capacity() -> None:
     # Catches a volume capacity rounded up, or off by a millilitre, which weight alone can't show.
     day = DayBuilder()
     day.vehicle(weight=100, volume=1.0)
-    day.order(100, weight=1, volume=1.001)
+    order = day.order(100, weight=1, volume=1.001)
     problem = day.build()
 
-    with pytest.raises(SearchFailedError) as failure:
-        solve(problem)
+    solution = solved_and_accepted(problem)
 
-    assert failure.value.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
+    assert reasons(problem, solution) == {order: Capacity(1.0, 1.001, 100.0, 1.0)}
 
 
 def test_given_a_day_cheapest_insertion_cannot_pack_when_solved_then_every_order_served() -> None:
@@ -372,9 +390,8 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
     day.no_road(day.location_of(near), day.location_of(far))
     problem = day.build()
 
-    # The time dimension forbids the pair, so the first solution is the only one, and the search
-    # would never count a second (ADR-184).
-    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+    # Past the first solution, which with drops may leave `near` out rather than reorder (#176).
+    result = solve(problem)
 
     assert [route.stops for route in result.solution.routes] == [(far, near)]
     assert_accepted(problem, result.solution)
@@ -394,8 +411,12 @@ def test_given_the_reached_budget_when_solved_again_then_the_same_solution_and_r
     assert replayed == first
 
 
-def test_given_a_day_that_runs_out_of_moves_when_solved_then_reached_counts_its_solutions() -> None:
-    # Catches the budget handed back as `reached`: one order has fewer than 100 solutions.
+def test_given_a_one_order_day_when_solved_past_its_first_solution_then_the_stall_ends_the_search() -> (  # noqa: E501 -- the case in full
+    None
+):
+    # ADR-194: with the order droppable, guided local search never runs out of moves, so only the
+    # stall limit ends this search; without it the test hangs. It also catches the budget handed
+    # back as `reached`: one order has fewer than 100 solutions.
     day = DayBuilder()
     day.vehicle()
     day.order(100)
@@ -406,11 +427,30 @@ def test_given_a_day_that_runs_out_of_moves_when_solved_then_reached_counts_its_
 
     assert isinstance(first.reached, SolutionLimit)
     assert first.reached.solutions < 100
+    assert served(first.solution) == {0}
+    assert_accepted(problem, first.solution)
     assert replayed == first
 
 
+def test_given_a_one_order_day_and_an_hour_long_time_limit_when_solved_then_it_returns_at_the_stall() -> (  # noqa: E501 -- the case in full
+    None
+):
+    # ADR-194 decision 2: the stall ends a timed search too. This test is on a clock, as the next
+    # one is: it asserts nothing the clock decides, and without the stall it hangs.
+    day = DayBuilder()
+    day.vehicle()
+    day.order(100)
+    problem = day.build()
+
+    timed = OrToolsSolver().solve(problem, None, TimeLimit(3_600), SEED)
+    replayed = OrToolsSolver().solve(problem, None, timed.reached, SEED)
+
+    assert_accepted(problem, timed.solution)
+    assert replayed == timed
+
+
 def test_given_a_time_limit_when_solved_then_reached_replays_the_same_solution() -> None:
-    # The one test on a clock (ADR-184): it asserts nothing the clock decides, only that the
+    # On a clock (ADR-184): it asserts nothing the clock decides, only that the
     # solution is accepted and that its `reached` replays it. Catches a limit too short to find a
     # first solution, such as seconds read as milliseconds. A limit read too long only slows it, and
     # an ignored one hangs until CI's job timeout.
@@ -604,9 +644,7 @@ def days_that_fit(draw: st.DrawFn) -> Problem:
 def test_given_any_day_that_fits_when_solved_then_every_order_served_and_accepted(
     problem: Problem,
 ) -> None:
-    # The first solution: guided local search does not stop on its own, and a hard day may never
-    # reach a larger count without a clock (NFR-82).
-    result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
+    result = OrToolsSolver().solve(problem, None, EVERY_ORDER_SERVED, SEED)
 
     assert served(result.solution) == set(range(len(problem.orders.exclusion)))
     assert_accepted(problem, result.solution)
@@ -691,17 +729,12 @@ def capacity_at(load: float, orders: int, largest: float, margin: str) -> float:
 @PROPERTY_SETTINGS
 @seed(PROPERTY_SEED)
 @given(drawn=days_at_capacity())
-def test_given_any_day_at_capacity_when_solved_then_a_solution_is_accepted_or_none_found(
+def test_given_any_day_at_capacity_when_solved_then_its_solution_is_accepted(
     drawn: tuple[Problem, bool],
 ) -> None:
     problem, every_vehicle_roomy = drawn
 
-    try:
-        result = OrToolsSolver().solve(problem, None, SolutionLimit(1), SEED)
-    except SearchFailedError as error:
-        assert not every_vehicle_roomy, "a day whose planted packing fits found no solution"
-        assert error.kind is SearchFailure.NO_SOLUTION_WITHIN_BUDGET
-        return
+    result = OrToolsSolver().solve(problem, None, EVERY_ORDER_SERVED, SEED)
 
     if every_vehicle_roomy:
         assert served(result.solution) == set(range(len(problem.orders.exclusion)))

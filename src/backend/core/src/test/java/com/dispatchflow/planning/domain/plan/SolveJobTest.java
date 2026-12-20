@@ -19,6 +19,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizat
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.statsWithoutAReachedCount;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.planning.domain.PlanningError;
 import com.dispatchflow.planning.domain.PlanningError.DriverRoutedTwice;
+import com.dispatchflow.planning.domain.PlanningError.InvalidSolveStats;
 import com.dispatchflow.planning.domain.PlanningError.JobAlreadyEnded;
 import com.dispatchflow.planning.domain.PlanningError.JobNotBuildingMatrix;
 import com.dispatchflow.planning.domain.PlanningError.JobNotQueued;
@@ -141,6 +143,40 @@ class SolveJobTest {
 
         assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Failed(noSolution, Optional.of(someStats()), ended));
         assertThat(job.result()).isEmpty();
+    }
+
+    @Test
+    void GivenAFailedAnswersStatsWithNoReachedCount_WhenTheJobFails_ThenTheFailedPhaseKeepsThem() {
+        SolveJob job = aJob().running();
+        Instant ended = NOW.plusSeconds(60);
+        SolveFailure solverFailed = SolveFailure.of(SolveFailureReason.SOLVER_FAILED);
+
+        job.fail(solverFailed, Optional.of(statsWithoutAReachedCount()), ended);
+
+        assertThat(job.phase())
+                .isEqualTo(new SolveJob.Phase.Failed(solverFailed, Optional.of(statsWithoutAReachedCount()), ended));
+    }
+
+    @Test
+    void GivenARefusedSolutionsStatsWithNoReachedCount_WhenTheJobFails_ThenInvalidSolveStats() {
+        SolveJob job = aJob().running();
+        SolveFailure rejected = SolveFailure.rejected(List.of(Violation.onOrder(RuleCode.ORDER_ONCE, O1)));
+
+        assertRefused(
+                () -> job.fail(rejected, Optional.of(statsWithoutAReachedCount()), NOW.plusSeconds(60)),
+                new InvalidSolveStats());
+        assertThat(job.phase()).isInstanceOf(SolveJob.Phase.Running.class);
+    }
+
+    @Test
+    void GivenStatsWithNoReachedCount_WhenADailyJobSucceeds_ThenInvalidSolveStats() {
+        SolveJob job = aJob().running();
+
+        assertRefused(
+                () -> job.succeed(standardSolution(), anObjective(), statsWithoutAReachedCount(), NOW.plusSeconds(60)),
+                new InvalidSolveStats());
+        assertThat(job.phase()).isInstanceOf(SolveJob.Phase.Running.class);
+        assertThat(job.pendingEvents()).isEmpty();
     }
 
     @Test

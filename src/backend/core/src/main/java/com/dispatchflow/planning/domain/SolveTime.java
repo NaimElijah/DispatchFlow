@@ -3,6 +3,7 @@ package com.dispatchflow.planning.domain;
 import com.dispatchflow.planning.domain.PlanningError.TimeBeforeTheDay;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.RuleViolation;
+import java.time.Instant;
 import java.util.Objects;
 
 /**
@@ -48,5 +49,16 @@ public record SolveTime(DeliveryDate date, long seconds) {
      */
     public boolean pastTheDay() {
         return seconds > date.lengthInSeconds();
+    }
+
+    /**
+     * The instant these seconds name, as {@code DaySeconds.toInstant()} gives one for a time that
+     * lies in the day. It is exact on a clock-change day, because the seconds are elapsed ones, and it
+     * falls on a later day for a time past the date's end (ADR-155).
+     *
+     * @return the date's local midnight plus the elapsed seconds
+     */
+    public Instant toInstant() {
+        return date.midnight().toInstant().plusSeconds(seconds);
     }
 }
