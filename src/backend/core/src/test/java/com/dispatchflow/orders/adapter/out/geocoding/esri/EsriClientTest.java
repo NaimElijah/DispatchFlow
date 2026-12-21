@@ -228,6 +228,20 @@ class EsriClientTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void GivenEsriBusyOrDownWithAPageLargerThanTheCap_WhenLookingUp_ThenItIsBusyOrDownNotUnreadable(int status) {
+        answer(aResponse().withStatus(status).withBody("<html>" + " ".repeat(EsriClient.MOST_BYTES) + "</html>"));
+
+        assertThatThrownBy(() -> client().lookUp(QUERY))
+                .isInstanceOf(GeocoderUnavailable.class)
+                .hasMessage("status " + status);
+        assertThat(logs.at(Level.ERROR)).isEmpty();
+        assertThat(logs.at(Level.WARN))
+                .singleElement()
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line)).containsEntry("status", status));
+    }
+
+    @ParameterizedTest
     @ValueSource(
             strings = {
                 "not json",

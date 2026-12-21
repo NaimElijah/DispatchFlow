@@ -153,11 +153,12 @@ public final class EsriClient {
             return Optional.empty();
         }
         Answer answer = send(query);
+        if (answer.status() == HttpStatus.TOO_MANY_REQUESTS.value() || answer.status() >= 500) {
+            // Busy or down is read from the status alone, so a large error page still logs as such.
+            throw unavailable(log.atWarn(), "status " + answer.status(), answer.status(), null, null);
+        }
         if (answer.body().length > MOST_BYTES) {
             throw unreadable(answer.status());
-        }
-        if (answer.status() == HttpStatus.TOO_MANY_REQUESTS.value() || answer.status() >= 500) {
-            throw unavailable(log.atWarn(), "status " + answer.status(), answer.status(), null, null);
         }
         if (answer.status() != HttpStatus.OK.value()) {
             Integer code = errorCode(answer.body());
