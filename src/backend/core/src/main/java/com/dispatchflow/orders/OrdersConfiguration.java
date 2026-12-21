@@ -4,8 +4,11 @@ import com.dispatchflow.orders.application.service.ServiceAreaCheckService;
 import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocationChange;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomerChange;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
+import com.dispatchflow.orders.application.service.order.StopOrdersService;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -20,11 +23,13 @@ import org.springframework.context.annotation.Import;
  * <p>{@code OrdersForDateService} is wired before its body is built, because Planning's daily solve
  * takes it (ADR-187 decision 9): its body still throws, and #211 builds it without touching this
  * list. {@code ServiceAreaCheckService} was wired early for the same reason, and #209 built it.
+ * {@code StopOrdersService} is wired the same way, because Planning's {@code RouteQueries} takes it
+ * for a route's printout, which nothing calls yet: #232 builds it.
  *
- * <p>{@code CustomerQueries} is wired once {@code flagged}, the first of its bodies an adapter
- * calls, is built (#219), because the customer controller serves it (ADR-194). Its other reads
- * still throw, no adapter calls them until the ticket that builds them, and those tickets leave
- * this list as it is.
+ * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
+ * search}, which #196 builds, and its {@code flagged}, which #219 builds, while its other reads
+ * ({@code show}, {@code likelyDuplicates} and {@code geocodingBacklog}) still throw until their
+ * tickets build them.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -33,6 +38,9 @@ import org.springframework.context.annotation.Import;
     PlaceCustomerLocation.class,
     PlaceCustomerLocationChange.class,
     PreviewOrderImport.class,
-    ServiceAreaCheckService.class
+    RegisterCustomer.class,
+    RegisterCustomerChange.class,
+    ServiceAreaCheckService.class,
+    StopOrdersService.class
 })
 class OrdersConfiguration {}

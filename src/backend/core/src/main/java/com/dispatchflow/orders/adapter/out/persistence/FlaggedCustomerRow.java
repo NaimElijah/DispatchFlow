@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One flag of one active customer, as {@link Customers#flaggedRows} reads it without loading the
+ * One flag of one active customer, as {@link CustomerSummaries#flaggedRows} reads it without loading the
  * customer: a customer with three flags is three rows. Its name, address and point are personal
  * data, so it prints redacted.
  *

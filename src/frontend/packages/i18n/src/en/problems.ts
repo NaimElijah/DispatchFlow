@@ -123,7 +123,19 @@ export const problems = {
       text: 'This is not a point on the map.',
       nextStep: 'Place the location again.',
     },
-    // Customers & Orders: changing a customer, such as placing its location by hand.
+    // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
+    INVALID_DAILY_WINDOW: {
+      text: 'The delivery window ends before it starts.',
+      nextStep: 'Choose an end time later than the start time.',
+    },
+    BLANK_CONTACT_NAME: {
+      text: 'A customer name is needed.',
+      nextStep: "Enter the customer's name, then save again.",
+    },
+    BLANK_ADDRESS: {
+      text: 'A customer address is needed.',
+      nextStep: "Enter the customer's address, then save again.",
+    },
     CUSTOMER_RETIRED: {
       text: 'This customer has been retired, so it can no longer be changed.',
       nextStep: 'If deliveries to this address go on, add it as a new customer.',
@@ -135,6 +147,23 @@ export const problems = {
     OUTSIDE_SERVICE_AREA: {
       text: 'This point is outside the area the company delivers to.',
       nextStep: 'Place the location inside the service area on the map.',
+    },
+    // Planning: opening a date's plan and requesting its solve.
+    DATE_IN_PAST: {
+      text: 'The date {{date}} has already passed.',
+      nextStep: 'Choose today or a later date.',
+    },
+    PLAN_ALREADY_EXISTS: {
+      text: 'There is already a plan for {{date}}.',
+      nextStep: 'Reload the page to open it.',
+    },
+    PLAN_NOT_DRAFT_OR_READY: {
+      text: 'This plan cannot be solved in its current state.',
+      nextStep: 'If a solve is running, wait for it to end. Otherwise, choose another date.',
+    },
+    SOLVE_QUEUE_FULL: {
+      text: 'The queue is full: it holds at most {{limit}} waiting solves.',
+      nextStep: 'Try again once one of them has started.',
     },
     // Raised only by the app's own checks, before anything is sent.
     INCOMPLETE_TIME_WINDOW: {

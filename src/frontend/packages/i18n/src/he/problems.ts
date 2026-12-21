@@ -116,6 +116,18 @@ export const problems: Strings<typeof english> = {
       text: 'זו אינה נקודה על המפה.',
       nextStep: 'יש למקם את המיקום מחדש.',
     },
+    INVALID_DAILY_WINDOW: {
+      text: 'חלון המשלוח מסתיים לפני שהוא מתחיל.',
+      nextStep: 'יש לבחור שעת סיום מאוחרת משעת ההתחלה.',
+    },
+    BLANK_CONTACT_NAME: {
+      text: 'יש להזין שם לקוח.',
+      nextStep: 'יש להזין את שם הלקוח ולשמור שוב.',
+    },
+    BLANK_ADDRESS: {
+      text: 'יש להזין כתובת לקוח.',
+      nextStep: 'יש להזין את כתובת הלקוח ולשמור שוב.',
+    },
     CUSTOMER_RETIRED: {
       text: 'הלקוח הוצא משימוש, ולכן אי אפשר לשנות אותו.',
       nextStep: 'אם המשלוחים לכתובת הזו נמשכים, יש להוסיף אותה כלקוח חדש.',
@@ -127,6 +139,22 @@ export const problems: Strings<typeof english> = {
     OUTSIDE_SERVICE_AREA: {
       text: 'הנקודה נמצאת מחוץ לאזור שבו החברה מבצעת משלוחים.',
       nextStep: 'יש למקם את המיקום בתוך אזור השירות שעל המפה.',
+    },
+    DATE_IN_PAST: {
+      text: 'התאריך {{date}} כבר עבר.',
+      nextStep: 'יש לבחור את היום או תאריך מאוחר יותר.',
+    },
+    PLAN_ALREADY_EXISTS: {
+      text: 'כבר קיימת תוכנית ליום {{date}}.',
+      nextStep: 'יש לטעון את הדף מחדש כדי לפתוח אותה.',
+    },
+    PLAN_NOT_DRAFT_OR_READY: {
+      text: 'אי אפשר לחשב מסלולים לתוכנית במצבה הנוכחי.',
+      nextStep: 'אם מתבצע חישוב, יש להמתין לסיומו. אחרת, יש לבחור תאריך אחר.',
+    },
+    SOLVE_QUEUE_FULL: {
+      text: 'התור מלא: הוא מכיל לכל היותר {{limit}} חישובים שממתינים.',
+      nextStep: 'יש לנסות שוב אחרי שאחד מהם יתחיל.',
     },
     INCOMPLETE_TIME_WINDOW: {
       text: 'בחלון מולאה רק אחת משתי השעות.',

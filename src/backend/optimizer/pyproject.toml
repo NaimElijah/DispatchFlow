@@ -14,6 +14,7 @@ dependencies = [
     "fastapi>=0.162.0",
     "numpy>=2.5.4",
     "ortools==9.15.6755",
+    "pydantic>=2.14",
     "pydantic-settings>=2.16.3",
     "structlog>=26.1.0",
     "uvicorn>=0.54.0",
@@ -23,13 +24,39 @@ dependencies = [
 requires = ["uv_build>=0.12.7,<0.13.0"]
 build-backend = "uv_build"
 
+# datamodel-codegen reads this table: `just optimizer-gen` and the image's gen stage name only the
+# input and the output (ADR-195).
+[tool.datamodel-codegen]
+input-file-type = "openapi"
+output-model-type = "pydantic_v2.BaseModel"
+target-python-version = "3.14"
+snake-case-field = true
+use-annotated = true
+use-standard-collections = true
+use-union-operator = true
+disable-timestamp = true
+# Pydantic otherwise reads "2" as 2 and "no" as false, and the contract refuses both (ADR-073).
+strict-types = ["int", "float", "bool"]
+# The strict types don't reach an enum class, which still reads "86400" as a day's length. A
+# literal refuses it, and still takes 86400.0, which JSON Schema counts as the same number.
+enum-field-as-literal = "all"
+# An optional field is left out, never null: without these, a null pin reads as no pin. The target
+# takes Pydantic's own sentinel, which was experimental before 2.14.
+use-missing-sentinel = true
+target-pydantic-version = "2.14"
+# The default fetches a remote $ref, and no one reviews the generated code.
+allow-remote-refs = false
+formatters = ["builtin"]
+
 [dependency-groups]
 dev = [
+    "datamodel-code-generator>=0.112.0",
     "httpx2>=2.16.0",
     "hypothesis>=6.170.15",
     "import-linter>=2.16",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "pyyaml>=6.0.5",
     "ruff>=0.17.3",
     "vrplib>=2.2.0",
 ]
@@ -42,6 +69,8 @@ exclude-newer-package = { grimp = "2026-11-13T00:00:00Z" }
 
 [tool.ruff]
 line-length = 100
+# Generated from the contract (ADR-195): its format and docstrings are the generator's.
+extend-exclude = ["src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py"]
 
 [tool.ruff.lint]
 # PTH123 (open), T20 (print), S102 (exec), S307 (eval) and TID251 hold the domain only: see
@@ -83,6 +112,11 @@ mypy_path = ["src"]
 module = ["vrplib", "vrplib.*"]
 ignore_missing_imports = true
 
+# PyYAML ships no type information either, and only the tests read YAML: the contract's examples.
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true
+
 # OR-Tools 9.15 ships SWIG bindings without a py.typed marker, so mypy can't read their types.
 # Only the ortools solver adapter imports it (import-linter).
 [[tool.mypy.overrides]]
@@ -95,6 +129,13 @@ testpaths = ["tests"]
 # importlib mode does not otherwise allow.
 pythonpath = ["."]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+# A parametrized test with no cases is an error: by default pytest skips it, so a check over the
+# contract's examples would pass with none of them read.
+empty_parameter_set_mark = "fail_at_collect"
+# A test that hangs, as one on a worker process can, prints every thread's stack and ends the run.
+# It is past the 60 seconds a lane test waits, so that test's own message comes first.
+faulthandler_timeout = 180
+faulthandler_exit_on_timeout = true
 
 # TS §2.1 and §2.2, ADR-040: the domain stays free of frameworks, transport and solver packages,
 # and dependencies point inward only.
@@ -225,6 +266,19 @@ forbidden_modules = [
     "uvicorn",
 ]
 
+# ADR-195: the generated models stay in the HTTP adapter.
+[[tool.importlinter.contracts]]
+name = "Only the HTTP adapter imports the models generated from the contract"
+type = "forbidden"
+source_modules = [
+    "dispatchflow_optimizer.domain",
+    "dispatchflow_optimizer.application",
+    "dispatchflow_optimizer.adapters.outbound",
+    "dispatchflow_optimizer.adapters.inbound.worker",
+    "dispatchflow_optimizer.adapters.inbound.logs",
+]
+forbidden_modules = ["dispatchflow_optimizer.adapters.inbound.http.generated"]
+
 # FR-286: PyVRP is the study's reference solver and never enters the product, so no part of the
 # service imports it. tests/test_dependency_boundary.py keeps it out of the environment and lock.
 [[tool.importlinter.contracts]]
@@ -253,8 +307,8 @@ containers = ["dispatchflow_optimizer"]
 layers = ["adapters", "application", "domain"]
 
 # One layers contract can't hold the adapters apart from each other (ADR-040: "never on each
-# other"). The HTTP adapter may import the solvers, because create_app() fills the registry, but no
-# outbound adapter imports an inbound one, and no solver imports another (ADR-131).
+# other"). The worker may import the solvers, because it fills the registry (ADR-199 decision 7),
+# but no outbound adapter imports an inbound one, and no solver imports another (ADR-131).
 [[tool.importlinter.contracts]]
 name = "No outbound adapter imports an inbound one"
 type = "layers"

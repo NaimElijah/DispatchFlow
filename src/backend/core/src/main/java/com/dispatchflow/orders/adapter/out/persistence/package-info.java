@@ -1,12 +1,12 @@
 /**
  * Orders' persistence adapter (ADR-126, ADR-127): the JPA implementations of the repositories of
  * {@code Customer}, {@code Order} and {@code ImportBatch}, over the tables of the {@code orders}
- * schema, with the auto-applied converters of Orders' single-column values and the JSON converter
- * of an import row's errors (ADR-127 decision 7).
+ * schema; its auto-applied converters of Orders' single-column values and of an import row's errors
+ * live in the {@code converter} subpackage (ADR-125, ADR-127 decision 7).
  *
- * <p>It implements {@code OrdersViews} in {@code JpaOrdersViews}, of which only the flagged
- * customers are built, and will also implement {@code GeocodeRequests}, which no class implements
- * yet.
+ * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search
+ * and flagged customers so far (ADR-178), and {@code GeocodeRequestsStandIn}, the stand-in for
+ * {@code GeocodeRequests} until #208 builds the geocoding outbox.
  *
  * <p>Hibernate reads the registration below when it scans this package, so a customer's {@code
  * DailyWindow}, whose constructor checks a rule, is rebuilt through {@code

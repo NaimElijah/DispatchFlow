@@ -34,23 +34,81 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * Customers &amp; Orders' read adapter (DL §3.6, ADR-126, ADR-178): each view reads the module's own
- * tables without loading an aggregate, and rebuilds a stored value through the code its aggregate
- * rebuilds it with on load. So far it reads the flagged customers (#219). The other views are built
- * by the tickets that name them, #196's {@code customersMatching} among them, in this class.
+ * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
+ * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
+ * rebuilds it with on load. So far it finds customers for the search (FR-134) and reads the flagged
+ * customers (FR-63, #219); the rest is still to build, so every other read throws {@code To Be
+ * Implemented.} as its signature does. {@code OrdersForDateService} and #213 build theirs without
+ * touching this class.
  */
 @Component
 class JpaOrdersViews implements OrdersViews {
 
-    private final Customers customers;
+    private static final String NOT_BUILT = "To Be Implemented.";
+
+    private final CustomerSummaries customers;
+
+    JpaOrdersViews(CustomerSummaries customers) {
+        this.customers = Objects.requireNonNull(customers, "customers");
+    }
+
+    @Override
+    public List<CustomerSummary> customersMatching(String text, int limit) {
+        // A text of only non-ASCII whitespace (U+3000, say) passes the contract's \S pattern but
+        // strips to empty, which would otherwise ILIKE '%%' and match every customer.
+        String trimmed = text.strip();
+        if (trimmed.isEmpty()) {
+            return List.of();
+        }
+        return customers
+                .search(
+                        escapeLike(trimmed),
+                        NormalizedAddress.searchTextOf(trimmed),
+                        PhoneNumber.searchDigitsOf(trimmed),
+                        limit)
+                .stream()
+                .map(StoredCustomerSummary::toSummary)
+                .toList();
+    }
 
     /**
-     * Creates the adapter.
-     *
-     * @param customers the Spring Data interface over {@code orders.customer}
+     * Escapes {@code LIKE}'s wildcards so a {@code \}, {@code %} or {@code _} in the search text
+     * matches itself in the name, rather than standing for any run of characters or any one
+     * character. The query names {@code \} as its escape, so the backslash is doubled first.
      */
-    JpaOrdersViews(Customers customers) {
-        this.customers = Objects.requireNonNull(customers, "customers");
+    private static String escapeLike(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    @Override
+    public List<OrderFact> uncancelledOn(DeliveryDate date) {
+        throw new UnsupportedOperationException(NOT_BUILT);
+    }
+
+    @Override
+    public OrderChanges changesSince(DeliveryDate date, Instant since) {
+        throw new UnsupportedOperationException(NOT_BUILT);
+    }
+
+    @Override
+    public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+        throw new UnsupportedOperationException(NOT_BUILT);
+    }
+
+    @Override
+    public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+        throw new UnsupportedOperationException(NOT_BUILT);
+    }
+
+    @Override
+    public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+        throw new UnsupportedOperationException(NOT_BUILT);
+    }
+
+    @Override
+    public List<CustomerSummary> likelyDuplicatesOf(
+            PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
+        throw new UnsupportedOperationException(NOT_BUILT);
     }
 
     /**
@@ -82,114 +140,23 @@ class JpaOrdersViews implements OrdersViews {
                 Version.of(first.version()));
     }
 
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    @Override
-    public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    @Override
-    public OrderChanges changesSince(DeliveryDate date, Instant since) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    @Override
-    public List<StopOrderFact> stopOrders(List<OrderId> orders) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    @Override
-    public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until #196 builds it
-     */
-    @Override
-    public List<CustomerSummary> customersMatching(String text, int limit) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    @Override
-    public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    @Override
-    public List<CustomerSummary> likelyDuplicatesOf(
-            PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until #396 builds it, once #208 creates the geocoding outbox
-     */
     @Override
     public GeocodingBacklog geocodingBacklog(LocalDate today) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        throw new UnsupportedOperationException(NOT_BUILT);
     }
 
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        throw new UnsupportedOperationException(NOT_BUILT);
     }
 
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
     @Override
     public Optional<OrderDetail> order(OrderId order) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        throw new UnsupportedOperationException(NOT_BUILT);
     }
 
-    /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
     @Override
     public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        throw new UnsupportedOperationException(NOT_BUILT);
     }
 }

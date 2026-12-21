@@ -15,12 +15,23 @@ export interface QueryClientOptions {
  * the same way by `main.tsx` and by the tests' helpers, so the two cannot drift apart. A read is
  * tried again only as `retryRead` allows; a write is never tried again.
  *
+ * A read runs whether or not the browser thinks it is online, as a versioned save does, so a lost
+ * connection shows on the screen. TanStack Query would otherwise hold it back and report nothing: a
+ * solve would look as if it still ran, and a page would load for ever. What was read is read again
+ * once the connection is back.
+ *
  * @param options what a test changes, such as no wait between a read's tries
  */
 export function createQueryClient({ retryDelay }: QueryClientOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: retryRead, ...(retryDelay === undefined ? {} : { retryDelay }) },
+      queries: {
+        networkMode: 'always',
+        // Off by default once reads always run.
+        refetchOnReconnect: true,
+        retry: retryRead,
+        ...(retryDelay === undefined ? {} : { retryDelay }),
+      },
     },
   })
 }

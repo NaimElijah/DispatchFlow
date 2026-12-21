@@ -3,6 +3,7 @@ package com.dispatchflow.orders.application.service.customer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.TestActors;
+import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.orders.application.api.OrderChanges;
 import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.orders.application.api.RecipientContactFact;
@@ -15,9 +16,11 @@ import com.dispatchflow.orders.application.port.out.ImportPreviewView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
+import com.dispatchflow.orders.application.port.out.customer.CustomerList;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.Location;
 import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
@@ -28,6 +31,7 @@ import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.FixedClock;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -36,29 +40,54 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The customer screens' reads, against a view that answers what it was given: the use case hands on
- * the view's answer as it is, in the view's order (FR-63, FR-149).
+ * The customer screens' reads over fake {@link OrdersViews}. {@link CustomerQueries#search} asks for
+ * one more than the limit, so an extra match sets {@code more} and the extra one is dropped from the
+ * answer (FR-134). {@link CustomerQueries#flagged} hands on the view's answer as it is, in the view's
+ * order (FR-63, FR-149).
  */
 class CustomerQueriesTest {
 
-    private static final Instant NOW = Instant.parse("2027-03-10T08:00:00Z");
-    private static final LocalDate TODAY = LocalDate.of(2027, 3, 10);
+    private static final long ID_PREFIX = 0x0190a5e200007000L;
+    private static final PhoneNumber PHONE = PhoneNumber.parse("052-345-6780");
+    private static final Address ADDRESS = Address.of("הנביאים 10, ירושלים");
 
-    private static FlaggedCustomer aFlaggedCustomer(String name, AddressFlag flag) {
-        return new FlaggedCustomer(
-                CustomerId.of(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8))),
-                ContactName.of(name),
-                Address.of("Herzl 30, Be'er Sheva"),
-                new Location.Geocoded(GeoPoint.of(31.25, 34.79), MatchQuality.PARTIAL),
-                Set.of(flag),
-                Version.of(3));
+    private final Actor dispatcher = TestActors.dispatcher();
+    private final Clock clock = new FixedClock(Instant.parse("2027-06-15T06:00:00Z"), LocalDate.of(2027, 6, 15));
+
+    @Test
+    void GivenFiftyOneMatches_WhenSearchedWithLimit50_ThenFiftyComeBackWithMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(51)), clock);
+
+        CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
+
+        assertThat(found.more()).isTrue();
+        // The first 50 come back, not rows 2 to 51: the extra one is dropped from the end.
+        assertThat(found.customers())
+                .containsExactlyElementsOf(summaries(51).subList(0, CustomerQueries.MAX_SEARCH_RESULTS));
     }
 
-    private static CustomerQueries queriesOver(List<FlaggedCustomer> flagged) {
-        return new CustomerQueries(new FlaggedOnlyViews(flagged), new FixedClock(NOW, TODAY));
+    @Test
+    void GivenExactlyFiftyMatches_WhenSearchedWithLimit50_ThenFiftyComeBackWithoutMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(50)), clock);
+
+        CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
+
+        assertThat(found.customers()).hasSize(CustomerQueries.MAX_SEARCH_RESULTS);
+        assertThat(found.more()).isFalse();
+    }
+
+    @Test
+    void GivenNoMatch_WhenSearched_ThenAnEmptyListWithoutMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(List.of()), clock);
+
+        CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
+
+        assertThat(found.customers()).isEmpty();
+        assertThat(found.more()).isFalse();
     }
 
     @Test
@@ -79,6 +108,96 @@ class CustomerQueriesTest {
                 queriesOver(List.of()).flagged(TestActors.dispatcher()).customers();
 
         assertThat(listed).isEmpty();
+    }
+
+    private static FlaggedCustomer aFlaggedCustomer(String name, AddressFlag flag) {
+        return new FlaggedCustomer(
+                CustomerId.of(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8))),
+                ContactName.of(name),
+                Address.of("Herzl 30, Be'er Sheva"),
+                new Location.Geocoded(GeoPoint.of(31.25, 34.79), MatchQuality.PARTIAL),
+                Set.of(flag),
+                Version.of(3));
+    }
+
+    private CustomerQueries queriesOver(List<FlaggedCustomer> flagged) {
+        return new CustomerQueries(new FlaggedOnlyViews(flagged), clock);
+    }
+
+    private static List<CustomerSummary> summaries(int count) {
+        return IntStream.rangeClosed(1, count)
+                .mapToObj(n -> new CustomerSummary(
+                        CustomerId.of(new UUID(ID_PREFIX, n)),
+                        ContactName.of("לקוח " + n),
+                        PHONE,
+                        ADDRESS,
+                        new Customer.State.Active()))
+                .toList();
+    }
+
+    /** An {@link OrdersViews} that answers a search with the first {@code limit} of its customers. */
+    private record MatchingCustomers(List<CustomerSummary> all) implements OrdersViews {
+
+        @Override
+        public List<CustomerSummary> customersMatching(String text, int limit) {
+            return all.subList(0, Math.min(limit, all.size()));
+        }
+
+        @Override
+        public List<OrderFact> uncancelledOn(DeliveryDate date) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public OrderChanges changesSince(DeliveryDate date, Instant since) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CustomerSummary> likelyDuplicatesOf(
+                PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<FlaggedCustomer> flaggedCustomers() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public GeocodingBacklog geocodingBacklog(LocalDate today) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<OrderRow> ordersOn(DeliveryDate date) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<OrderDetail> order(OrderId order) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     /** Answers the flagged customers it was given; every other read is outside these tests. */

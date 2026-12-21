@@ -57,7 +57,9 @@ class ModularityTest {
             "adapter.out.persistence",
             "adapter.out.sse",
             "adapter.out.clock",
-            "adapter.out.optimizer");
+            "adapter.out.optimizer",
+            "adapter.out.optimizer.api",
+            "adapter.out.optimizer.model");
 
     /**
      * What every module and {@code web} may use of the kernel: its base package, which no named

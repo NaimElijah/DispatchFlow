@@ -63,6 +63,7 @@ the pinned Python and uv run.
 | `just research-check` | ruff format check, ruff lint, mypy strict, pytest |
 | `just research-format` | ruff format and `ruff check --fix` |
 | `mise exec -- uv run --locked pytest tests/test_x.py::test_name` | One test |
+| `mise exec -- uv run --locked python -m dispatchflow_research.generator --help` | A synthetic day's orders as CSV; write it under the root `data/`, which git ignores. Pass the full `israel-and-palestine-<pin>.osm.pbf`, never the `beer-sheva.osm.pbf` clip: the clip cuts town boundaries, and houses there are dropped silently |
 
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.

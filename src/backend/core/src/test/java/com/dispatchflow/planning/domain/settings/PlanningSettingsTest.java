@@ -3,11 +3,13 @@ package com.dispatchflow.planning.domain.settings;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.planning.domain.PlanningError.BufferTooHigh;
 import com.dispatchflow.planning.domain.PlanningError.InvalidTravelBuckets;
 import com.dispatchflow.planning.domain.PlanningError.NegativeBuffer;
 import com.dispatchflow.planning.domain.PlanningError.NegativeDepartureAllowance;
 import com.dispatchflow.planning.domain.PlanningError.NonPositiveFixedVehicleCost;
 import com.dispatchflow.planning.domain.PlanningError.NonPositiveTravelFactor;
+import com.dispatchflow.planning.domain.PlanningError.TravelFactorTooHigh;
 import com.dispatchflow.planning.domain.SolveLimit;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -83,6 +85,26 @@ class PlanningSettingsTest {
     @Test
     void GivenANegativeBuffer_WhenBuilt_ThenNegativeBuffer() {
         assertRefused(() -> Buffer.percent(new BigDecimal("-0.01")), new NegativeBuffer());
+    }
+
+    @Test
+    void GivenAFactorAboveFive_WhenBuilt_ThenTravelFactorTooHigh() {
+        assertRefused(() -> TravelFactor.of(new BigDecimal("5.01")), new TravelFactorTooHigh());
+    }
+
+    @Test
+    void GivenAFactorOfExactlyFive_WhenBuilt_ThenItIsKept() {
+        assertThat(TravelFactor.of(new BigDecimal("5.00")).value()).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void GivenABufferAboveAHundredPercent_WhenBuilt_ThenBufferTooHigh() {
+        assertRefused(() -> Buffer.percent(new BigDecimal("100.01")), new BufferTooHigh());
+    }
+
+    @Test
+    void GivenABufferOfExactlyAHundredPercent_WhenBuilt_ThenItIsKept() {
+        assertThat(Buffer.percent(new BigDecimal("100.0")).percent()).isEqualByComparingTo("100");
     }
 
     @Test
