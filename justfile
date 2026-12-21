@@ -1,5 +1,5 @@
-# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml), so a check that
-# passes here passes there. `just` lists them all.
+# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml and secrets.yml),
+# so a check that passes here passes there. `just` lists them all.
 
 # Every recipe line runs through `mise exec`, with JAVA_HOME set to mise.toml's Java and its tools
 # first on PATH (ADR-182). A tool not yet installed is installed on first use, except in CI, where
