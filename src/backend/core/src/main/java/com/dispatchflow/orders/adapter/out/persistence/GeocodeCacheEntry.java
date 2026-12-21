@@ -15,9 +15,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One row of {@code orders.geocode_cache}: a provider's answer for one cut address text (ADR-085,
- * ADR-173 decision 3). It is an adapter table, not an aggregate (ADR-204): no version, no events, no
- * load check of its own. {@link JpaGeocodeCache} rebuilds the point through {@code
- * StoredStateInvalid}, so a damaged row is an incident, not a refusal.
+ * ADR-173 decision 3). It is an adapter table, not an aggregate (ADR-204): no events, no load check
+ * of its own, and no version, since a lost update of its last use costs one lookup at most. {@link
+ * JpaGeocodeCache} rebuilds the point through {@code StoredStateInvalid}, so a damaged row is an
+ * incident, not a refusal.
  *
  * <p>The address and the point are personal data (NFR-19), so their columns carry {@link
  * PersonalColumn} and the data inventory lists them (ADR-181).

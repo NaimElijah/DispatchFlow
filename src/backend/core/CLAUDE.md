@@ -116,12 +116,12 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 - A solve's seconds of the day convert with `ZonedDateTime`, a depot's or peak's skipped hour to the
   first moment after it (ADR-201). Stored: instants `timestamptz`, local date-times `timestamp(6)`,
   dates `date`, times of day `time`, a solve's seconds `bigint` beside a `date`, in UTC (ADR-088, [TS §6.3]).
-- Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): every `save` but a session's
+- Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): each root's `save` but a session's
   contact-only one goes through `VersionedSave`, which moves it by 1; `StaleVersion.requireCurrent`
   checks a sent version and marks the error. `STALE_VERSION` answers 412 to `If-Match` or
   `If-None-Match`, 409 to a body version, never retried. The call wrapper re-runs any other, and a
   failed lock wait (by thrown type, not cause), up to 3 times until a read-write transaction of the
-  try commits, then 503; after such a commit a race answers 500 ([ADR-140], ADR-142).
+  try commits, then 503; after such a commit a race answers 500 ([ADR-140], ADR-142, ADR-204).
 - The stand-in session acts as a `seeded-accounts.properties` entry only under exactly `dev` or
   exactly `test`, for a request whose `Host` is loopback, from its own origin or no browser, with no
   `Authorization` or refresh cookie; each run names its account, the `dev` file none. It boots
@@ -131,16 +131,16 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   and refuse a token lifetime but 15 minutes unless `dev` is alone ([ADR-140]). Only `e2e` has its
   endpoints, and refuses a deployed environment (NFR-206). Test each refusal.
 - No Lombok. A new setting follows the rule atop `infra/deploy/compose.dev.yaml`.
-- Persistence is JPA ([ADR-126], [ADR-127], [TS §6.3]): a port's `@Component` works over a
+- Persistence is JPA ([ADR-126], [ADR-127], ADR-204, [TS §6.3]): a port's `@Component` works over a
   package-private Spring Data `Repository<Root, UUID>` with `save` and its queries, never
   `@Repository`, whose exception translation rewraps a port's `IllegalArgumentException`.
   `PersistenceRules` checks the mapping, a `*PersistenceIT` the stored state; a load check refuses a
   list gap first. A flushing call (an `add`, native SQL, a query of a changed table) writes every
-  changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed
-  stored error or field needs a migration. For an error an import can raise, change the stored form
-  `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
-  A personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`),
-  and its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
+  changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed stored
+  error or field needs a migration. For an error an import can raise, change the stored form
+  `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178. A
+  personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`), and
+  its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
 - The optimizer adapter is plain synchronous HTTP, never retried, its timeout the solve's limit plus
   the configured grace, milliseconds in a test ([TS §6.5], ADR-051; `OptimizerRouteOptimizerTest`).
 - The geocoder sends Esri only the cut address text, by POST form, the key in `Authorization:

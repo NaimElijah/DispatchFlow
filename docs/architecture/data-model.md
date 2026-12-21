@@ -73,7 +73,7 @@ Every table is one of five kinds, and its kind decides its key.
 | Child entity | An `@Entity` the root owns through `@OneToMany` and `@OrderColumn`, listed by `position` | Its own `id uuid` |
 | Value rows | An `@ElementCollection` of a value with no ID of its own ([ADR-127][ADR-127], decision 3) | None of its own: a unique over the owner and `position`, or over what the value is |
 | Record | An `@Immutable` entity in the module's persistence adapter, inserted and never updated, with no version ([ADR-127][ADR-127], decision 6) | The record's natural key, or a UUID the adapter draws |
-| Adapter table | An `@Entity` in an adapter's persistence package that no domain type maps, updated in place, with no version ([ADR-204][ADR-204], Proposed) | Its natural key, as an `@IdClass` |
+| Adapter table | An `@Entity` in an adapter's persistence package that no domain type maps, updated in place, with no version ([ADR-204][ADR-204]) | Its natural key, as an `@IdClass` |
 
 ### Keys and versions
 
