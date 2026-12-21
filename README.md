@@ -29,12 +29,13 @@ enterprise-scale fleets.
 > **Pre-alpha: the repository holds working skeletons, the domain layer, the core's persistence and a
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
-> every push and on every pull request into `dev` or `main`. The application layer is declared but
+> every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
-> its solve and the planning screen's reads, and placing a customer's location, registering a customer
-> and searching customers, reading the fleet register and adding and changing depots, which the core serves as thirteen API operations, and the daily solve a worker
+> its solve and the planning screen's reads, and placing a customer's location, registering a customer,
+> searching customers and listing the flagged addresses, reading the fleet register and adding and changing depots, which the core serves as fourteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
-> page opens a date's plan, requests its solve and follows it; until the fleet's and the orders' reads
+> page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
+> the flagged customers; until the fleet's and the orders' reads
 > are built, every solve there ends as failed.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
@@ -123,6 +124,10 @@ just dev                                          # build, start, wait until hea
 The three passwords must each be filled in, and the two roles' passwords must differ; make all
 three differ, as `.env.example` says. A first start that stopped on them leaves the database
 without its roles, so run `just db-reset` before `just dev` again.
+
+Geocoding runs against a fake Esri, the stack's `wiremock` service, unless `DISPATCHFLOW_GEOCODER_MODE`
+is `real` in `.env`; real lookups are charged to a team member's card, so keep the fake
+([`infra/deploy/wiremock/README.md`](infra/deploy/wiremock/README.md), ADR-200).
 
 | Command | What it does |
 |---|---|
@@ -220,16 +225,17 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning page
-calls the core.
+and its list of flagged addresses
+call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirteen operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it through
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first fourteen operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it, and the list of flagged addresses, both through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
-side reads its own for the planning screen, Customers & Orders' its own for the customer search, and Fleet's its own for the register.
+side reads its own for the planning screen, Customers & Orders' its own for the customer search and the flagged addresses, and Fleet's its own for the register.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 
@@ -330,6 +336,9 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
+| `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
+| `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
+| `DISPATCHFLOW_ESRI_API_KEY` | Esri's key, a secret: only in a git-ignored `.env` | none | In `real` mode |
 | `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
 
 The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
@@ -341,6 +350,11 @@ The optimizer's address has no default. `just dev` sets `http://optimizer:8000` 
 `src/backend/core/src/test/resources/core-run.properties`; a variable you export for that run
 overrides it. While no optimizer answers there, a solve that reaches it ends as *optimizer
 unavailable*.
+
+The fake Esri's address has no default either. `just dev` sets
+`http://wiremock:8089/arcgis/rest/services/World/GeocodeServer` for its core, and `just core-run` reads
+`http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer`, the port the dev stack's `wiremock` service publishes,
+from the same file.
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
@@ -426,8 +440,11 @@ comments. The rules apply to people and to coding assistants alike.
 | Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
-Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
-request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
+Test names follow Given/When/Then. CI runs every row above on every push to `dev` and `main`, and
+every row but the secret scan on every pull request into them; the secret scan runs on every push
+to any branch
+([ADR-206](docs/ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)).
+Any red job fails its check. `toolchain.yml` also runs `just setup` and
 the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
 whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
@@ -487,7 +504,7 @@ checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
 [ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
 [ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
-Cost: every contributor installs mise, and CI builds every component on every push.
+Cost: every contributor installs mise, and CI builds every component on every pull request.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
 the [ADR index](docs/ADRs/README.md). It also lists ADR-037 to ADR-047, accepted in this round, on
@@ -535,8 +552,9 @@ Known limitations:
 ## Contributing
 
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
-issue templates (feature, bug, spike) and the pull request template. Run `just check` before you
-push. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
+issue templates (feature, bug, spike) and the pull request template. Before you push, run the
+[checks of what the push changes](.claude/skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md);
+CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).

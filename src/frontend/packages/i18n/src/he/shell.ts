@@ -12,6 +12,7 @@ export const shell: Strings<typeof english> = {
     planning: 'תכנון',
     orders: 'הזמנות',
     import: 'ייבוא',
+    flagged: 'כתובות מסומנות',
     fleet: 'צי רכב',
     settings: 'הגדרות',
   },

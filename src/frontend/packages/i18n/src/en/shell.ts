@@ -12,6 +12,7 @@ export const shell = {
     planning: 'Planning',
     orders: 'Orders',
     import: 'Import',
+    flagged: 'Flagged addresses',
     fleet: 'Fleet',
     settings: 'Settings',
   },

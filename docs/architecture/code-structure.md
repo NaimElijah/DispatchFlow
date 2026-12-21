@@ -47,7 +47,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
 | `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
-| `.github/` | The CI workflow, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
+| `.github/` | The CI workflow, the secret scan, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
 | `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
 | `mise.toml`, `mise.lock` | Every toolchain's exact version, which `mise install` installs, and each download's checksum ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirteen operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares fourteen operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers` and `placeCustomerLocation` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -165,7 +165,8 @@ src/backend/core/
                                    every module's root holds the same, as <Module>Configuration
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
-    orders/                        domain/ (flat), events/, application/ and adapter/
+    orders/                        domain/ (flat), events/, application/, with the geocoder's
+                                   ports in port/out/geocoding/, and adapter/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
@@ -312,8 +313,9 @@ src/backend/core/
                                    orders a solve's tests read (the seed stand-in for OrdersForDate is
                                    under seed/, #113), application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
-                                   adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
-                                   tests under adapter/out/
+                                   adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
+                                   tests under adapter/out/geocoding/, and the stand-ins' tests
+                                   under adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
@@ -433,13 +435,16 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search and `flagged`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
 a built use case needs whole, which join it before their bodies are built: Fleet's
 `FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
-Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9);
+Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
+and the query services wired once the first body an adapter calls is built, whose other bodies
+still throw: Customers & Orders' `CustomerQueries`, whose `search` and `flagged` are built, and
+Fleet's `FleetQueries`, whose `register` is built (ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
@@ -453,8 +458,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 45 of them are still
-empty, 44 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 42 of them are still
+empty, 41 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
@@ -467,7 +472,8 @@ which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundS
 address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search is built (#196, ADR-178), its `GeocodeRequestsStandIn`,
+file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search and flagged customers are built (#196, #219, ADR-178), its `GeocodeRequestsStandIn`,
+and `JpaGeocodeCache`, the geocode cache's adapter (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
 `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the register's read adapter,
@@ -500,7 +506,11 @@ sit below `web`, so every module's controllers and `sse` adapter reach them with
 Each of the eight modules has an
 `adapter/out/persistence/` package ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). A module's package holds:
 
-- the `Jpa…` classes, which implement the module's repository and record ports;
+- the `Jpa…` classes, which implement the module's repository and record ports, and
+  `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
+  Data interface of its own into package-private records (`JpaOrdersViews` through
+  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, `JpaFleetViews` through
+  `FleetRegisterRows`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
@@ -676,7 +686,8 @@ src/frontend/web/
     features/<context>/  each area's pages and its routes.ts; access/ holds the Settings page,
                          planning/ the /plans and /plans/$date routes, their dates and the planning page:
                          the plan's panel, its solve in solve/, and the calls behind them
-                         (planQueries.ts)
+                         (planQueries.ts), orders/
+                         the flagged-addresses list and its query
     components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
@@ -738,7 +749,7 @@ with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares thirteen operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares fourteen operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

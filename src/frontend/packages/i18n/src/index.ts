@@ -12,11 +12,13 @@
  */
 import { access as englishAccess } from './en/access.ts'
 import { common as englishCommon } from './en/common.ts'
+import { orders as englishOrders } from './en/orders.ts'
 import { planning as englishPlanning } from './en/planning.ts'
 import { problems as englishProblems } from './en/problems.ts'
 import { shell as englishShell } from './en/shell.ts'
 import { access as hebrewAccess } from './he/access.ts'
 import { common as hebrewCommon } from './he/common.ts'
+import { orders as hebrewOrders } from './he/orders.ts'
 import { planning as hebrewPlanning } from './he/planning.ts'
 import { problems as hebrewProblems } from './he/problems.ts'
 import { shell as hebrewShell } from './he/shell.ts'
@@ -53,6 +55,7 @@ export const resources = {
     problems: englishProblems,
     access: englishAccess,
     planning: englishPlanning,
+    orders: englishOrders,
   },
   he: {
     shell: hebrewShell,
@@ -60,6 +63,7 @@ export const resources = {
     problems: hebrewProblems,
     access: hebrewAccess,
     planning: hebrewPlanning,
+    orders: hebrewOrders,
   },
 } as const satisfies Record<Language, object>
 

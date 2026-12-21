@@ -158,6 +158,7 @@ class LogScrubberTest {
                 "passwordHash",
                 "tokenHash",
                 "phoneHash",
+                "apiKey",
                 "driverContact",
                 "positionFix",
                 "reply",

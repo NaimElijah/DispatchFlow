@@ -5,8 +5,8 @@ import type { LanguageSetting } from '../lib/languageSetting.ts'
 /** What every route and page reaches through the router's context. */
 export interface RouterContext {
   /**
-   * The one server-state cache, in memory only (NFR-269). Sign-in clears it when a refresh is
-   * refused or the session ends.
+   * The one server-state cache, in memory only (NFR-230). Sign-in clears it when a refresh is
+   * refused or the session ends (NFR-269).
    */
   queryClient: QueryClient
   /** The current instant, injected so that a date such as tomorrow's plan is testable. */

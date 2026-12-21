@@ -40,7 +40,13 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = {IntegrationTest.STAND_IN_DISPATCHER, IntegrationTest.NO_OPTIMIZER})
+@SpringBootTest(
+        properties = {
+            IntegrationTest.STAND_IN_DISPATCHER,
+            IntegrationTest.NO_OPTIMIZER,
+            IntegrationTest.FAKE_GEOCODER,
+            IntegrationTest.NO_FAKE_GEOCODER
+        })
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
 @Import(TestcontainersConfiguration.class)
@@ -60,4 +66,19 @@ public @interface IntegrationTest {
      * solve to a running optimizer: it ends as <em>optimizer unavailable</em> (#198).
      */
     String NO_OPTIMIZER = "dispatchflow.optimizer.base-url=http://127.0.0.1:1";
+
+    /**
+     * The geocoder's mode, the fake, set where it outranks the environment, so a {@code
+     * DISPATCHFLOW_GEOCODER_MODE=real} exported for the demo never makes the suite call Esri, pay for
+     * a lookup or send a test address out (ADR-139 decision 4, ADR-173 decision 4). The {@code test}
+     * profile refuses {@code real} besides.
+     */
+    String FAKE_GEOCODER = "dispatchflow.geocoder.mode=fake";
+
+    /**
+     * The fake's address, a closed loopback port, so a test that reaches the geocoder through the
+     * context never depends on a WireMock left running: a lookup there ends as the geocoder being
+     * unavailable. A test that needs answers runs its own WireMock and builds the client on it.
+     */
+    String NO_FAKE_GEOCODER = "dispatchflow.esri.fake-base-url=http://127.0.0.1:1";
 }

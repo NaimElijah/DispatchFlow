@@ -1,5 +1,5 @@
-# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml), so a check that
-# passes here passes there. `just` lists them all.
+# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml and secrets.yml),
+# so a check that passes here passes there. `just` lists them all.
 
 # Every recipe line runs through `mise exec`, with JAVA_HOME set to mise.toml's Java and its tools
 # first on PATH (ADR-182). A tool not yet installed is installed on first use, except in CI, where
@@ -301,6 +301,7 @@ dev: _dev-env _dev-data
     @echo "Web app:    http://$({{ dev_stack }} port web 5173)"
     @echo "Core:       http://$({{ dev_stack }} port core 8080)"
     @echo "Optimizer:  http://$({{ dev_stack }} port optimizer 8000)"
+    @echo "Fake Esri:  http://$({{ dev_stack }} port wiremock 8089)"
     @echo "Tiles:      http://$({{ dev_stack }} port tiles 8090)"
     @echo "OSRM:       http://$({{ dev_stack }} port osrm 5000)"
     @echo "PostgreSQL: $({{ dev_stack }} port postgres 5432)"

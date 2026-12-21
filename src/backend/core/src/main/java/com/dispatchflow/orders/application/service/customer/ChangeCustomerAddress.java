@@ -3,7 +3,7 @@ package com.dispatchflow.orders.application.service.customer;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.RuleViolation;

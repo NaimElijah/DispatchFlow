@@ -52,7 +52,7 @@ What this round leaves to later rounds (section 12):
 
 Every Alpha screen appears in a task. The routes are the ones each screen's ticket names; "for
 example" means the ticket leaves the path to its builder. The menu on `dev` today holds *Planning*,
-*Orders*, *Import*, *Fleet* and *Settings* (`src/frontend/web/src/routes/AppLayout.tsx`).
+*Orders*, *Import*, *Flagged addresses*, *Fleet* and *Settings* (`src/frontend/web/src/routes/AppLayout.tsx`).
 
 - **Seven tickets ask for a menu entry.** #203, #207, #212, #217, #218, #219 and #226 ask that their
   screen be reachable from the shell's menu, and that their pull request name the path (decided on
@@ -67,7 +67,7 @@ example" means the ticket leaves the path to its builder. The menu on `dev` toda
 | Driver form | [#218][I-218] | `/fleet/drivers` | To confirm at the dry run | 1 |
 | A date's roster | [#226][I-226] | `/fleet/roster/$date` | To confirm at the dry run | 1 |
 | Customer form | [#203][I-203] | For example `/customers/new` | To confirm at the dry run | 2 |
-| Flagged addresses | [#219][I-219] | `/customers/flagged` | To confirm at the dry run | 2 |
+| Flagged addresses | [#219][I-219] | `/customers/flagged` | The menu's *Flagged addresses* | 2 |
 | Place a location by dragging | [#220][I-220] | `/customers/$customerId/location` | #219's *Place location* link | 2 |
 | Place a location without dragging | [#227][I-227] | The same screen as #220 | #219's *Place location* link | 2 |
 | Import: upload and the rejected rows | [#224][I-224] | For example `/orders/import` | *Import* | 3 |

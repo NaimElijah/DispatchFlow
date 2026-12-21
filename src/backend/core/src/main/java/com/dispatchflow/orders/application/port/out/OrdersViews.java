@@ -110,15 +110,15 @@ public interface OrdersViews {
     /**
      * Every active customer whose address carries a flag (FR-63, FR-149).
      *
-     * <p>To Be Implemented.
-     *
      * @return the flagged customers, each once, ordered by name
      */
     List<FlaggedCustomer> flaggedCustomers();
 
     /**
      * The geocoding outbox's backlog on one Israel day: how many requests wait, and whether the
-     * day's tries reached {@value GeocodeRequests#DAILY_LOOKUPS} (NFR-135, FR-64).
+     * day's tries reached {@value
+     * com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests#DAILY_LOOKUPS} (NFR-135,
+     * FR-64).
      *
      * <p>To Be Implemented.
      *

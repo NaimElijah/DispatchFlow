@@ -1,6 +1,6 @@
 # ADR-182: mise installs every toolchain, git hooks check each commit, and CI scans for secrets
 
-- **Status:** Accepted; amended by ADR-183
+- **Status:** Accepted; amended by ADR-183 and ADR-206
 - **Date:** 2026-12-09
 
 ## Context
