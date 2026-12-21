@@ -1,14 +1,19 @@
 package com.dispatchflow.orders.application.service.customer;
 
 import com.dispatchflow.audit.application.api.AuditLog;
+import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.ServiceAreas;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
+import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.GeocodeResult;
+import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
  * The transactions of {@link GeocodeCustomers}, which hold none of its outside calls (ADR-129
  * decision 3): one claims the due requests, and each customer's answer is recorded in one of its
  * own, with its audit record, so one stale save doesn't hold back the rest.
- *
- * <p>To Be Implemented.
  */
 @Transactional
 public class GeocodeCustomersChange {
@@ -51,21 +54,23 @@ public class GeocodeCustomersChange {
      * GeocodeRequests#DAILY_LOOKUPS} lookups (NFR-135). Each is marked tried at {@code now}, so a
      * request the job doesn't finish comes due again (FR-64).
      *
-     * <p>To Be Implemented.
-     *
      * @param now the time of the job
      * @return the claimed requests, oldest first; none once the day's cap is reached
      */
     public List<GeocodeRequest> claimDue(Instant now) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        LocalDate today = IsraelDateTime.at(now).date().value();
+        int left = GeocodeRequests.DAILY_LOOKUPS - geocodeRequests.triedOn(today);
+        if (left <= 0) {
+            return List.of();
+        }
+        return geocodeRequests.due(now, left);
     }
 
     /**
      * Records one request's answer: {@code Customer.recordGeocode} with the service area, which
      * flags the doubtful ones (FR-63), the customer's save with its audit record, and the request
-     * done. An answer for an address the customer no longer has changes no customer (BR-104).
-     *
-     * <p>To Be Implemented.
+     * done. An answer for an address the customer no longer has, or for a customer whose location
+     * was placed by hand, changes no customer and writes no audit record (BR-104, BR-13).
      *
      * @param request the claimed request
      * @param result the answer built from the geocoder's and the road network's, or {@code
@@ -76,6 +81,16 @@ public class GeocodeCustomersChange {
      *     stays, and comes due again
      */
     public void record(GeocodeRequest request, GeocodeResult result, Instant now, CallContext call) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        CustomerId id = request.customer();
+        // The outbox's foreign key keeps the customer, and nothing deletes one.
+        Customer customer = customers
+                .get(id)
+                .orElseThrow(() -> new IllegalStateException(
+                        "a geocoding request names customer " + id.value() + ", which is not stored"));
+        if (customer.recordGeocode(result, serviceAreas.current())) {
+            customers.save(customer);
+            auditLog.succeeded(call, now, List.of(AuditedRecord.of(id)));
+        }
+        geocodeRequests.done(request);
     }
 }

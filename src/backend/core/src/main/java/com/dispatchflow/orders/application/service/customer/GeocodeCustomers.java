@@ -3,10 +3,19 @@ package com.dispatchflow.orders.application.service.customer;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.orders.application.port.out.customer.RoadSnap;
 import com.dispatchflow.orders.application.port.out.customer.RoadSnapUnavailable;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
+import com.dispatchflow.orders.domain.GeocodeResult;
+import com.dispatchflow.orders.domain.NormalizedAddress;
+import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.application.Clock;
+import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 
 /**
  * The geocoding job, which works the outbox (FR-12, FR-13, FR-63, FR-64, NFR-135, DL §12): it
@@ -24,11 +33,13 @@ import com.dispatchflow.shared.application.Clock;
  *
  * <p>The {@link Geocoder} and the {@link RoadSnap} are outside calls, so this class opens no
  * transaction: {@link GeocodeCustomersChange} claims the due requests in one, and records each
- * customer's answer in one of its own (ADR-129).
- *
- * <p>To Be Implemented.
+ * customer's answer in one of its own (ADR-129). A {@link StaleVersion} on one customer's save
+ * leaves that request for its next try and the job goes on with the rest.
  */
 public final class GeocodeCustomers {
+
+    /** How long the job retries a provider it can't reach before it gives up on a request (FR-64). */
+    static final Duration RETRY_WINDOW = Duration.ofHours(24);
 
     private final Geocoder geocoder;
     private final RoadSnap roadSnap;
@@ -53,12 +64,49 @@ public final class GeocodeCustomers {
     /**
      * Works the due requests.
      *
-     * <p>To Be Implemented.
-     *
      * @param call the job's server step
      * @return how many requests were answered or given up on
      */
     public int geocodeDue(CallContext call) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        Instant now = clock.now();
+        int finished = 0;
+        for (GeocodeRequest request : change.claimDue(now)) {
+            Optional<GeocodeResult> result = answer(request, now);
+            if (result.isPresent() && recorded(request, result.get(), now, call)) {
+                finished++;
+            }
+        }
+        return finished;
+    }
+
+    /**
+     * The answer for one request, from the geocoder and, for a point found, the road network; empty
+     * while an outage is still within {@link #RETRY_WINDOW} of the request.
+     */
+    private Optional<GeocodeResult> answer(GeocodeRequest request, Instant now) {
+        NormalizedAddress address = request.address();
+        try {
+            Optional<GeocodeMatch> match = geocoder.lookUp(address);
+            if (match.isEmpty()) {
+                return Optional.of(new GeocodeResult.NotFound(address));
+            }
+            GeoPoint at = match.get().at();
+            return Optional.of(new GeocodeResult.Found(address, at, match.get().quality(), roadSnap.metresToRoad(at)));
+        } catch (GeocoderUnavailable | RoadSnapUnavailable unavailable) {
+            // FR-64: the claim marked the request tried, so it comes due again in 15 minutes, until 24 hours pass.
+            boolean givenUp = !now.isBefore(request.requestedAt().plus(RETRY_WINDOW));
+            return givenUp ? Optional.of(new GeocodeResult.GaveUp(address)) : Optional.empty();
+        }
+    }
+
+    /** Records one answer in its own transaction; {@code false} when the customer changed meanwhile. */
+    private boolean recorded(GeocodeRequest request, GeocodeResult result, Instant now, CallContext call) {
+        try {
+            change.record(request, result, now, call);
+            return true;
+        } catch (StaleVersion stale) {
+            // The request stays and comes due again, when the customer's current version is read anew.
+            return false;
+        }
     }
 }

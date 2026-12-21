@@ -1,0 +1,357 @@
+package com.dispatchflow.orders.application.service.customer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.dispatchflow.audit.application.api.CallContext;
+import com.dispatchflow.audit.application.service.AppendedAuditRecords;
+import com.dispatchflow.audit.application.service.AuditLogService;
+import com.dispatchflow.audit.domain.AuditOutcome;
+import com.dispatchflow.audit.domain.NamedRecord;
+import com.dispatchflow.orders.application.port.out.CustomerRepository;
+import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
+import com.dispatchflow.orders.application.port.out.customer.RoadSnap;
+import com.dispatchflow.orders.application.port.out.customer.RoadSnapUnavailable;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
+import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
+import com.dispatchflow.orders.domain.AddressFlag;
+import com.dispatchflow.orders.domain.Customer;
+import com.dispatchflow.orders.domain.CustomerBuilder;
+import com.dispatchflow.orders.domain.CustomerMatch;
+import com.dispatchflow.orders.domain.Location;
+import com.dispatchflow.orders.domain.MatchQuality;
+import com.dispatchflow.orders.domain.NormalizedAddress;
+import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.application.FixedClock;
+import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The geocoding job against in-memory fakes and a fixed clock (FR-12, FR-63, FR-64, NFR-135): a
+ * found point becomes the location, flagged when the match is partial, far from a road or outside
+ * the service area; no match flags it; an outage leaves the request for 24 hours and then gives
+ * up; a hand-placed location stays; the day's cap holds; and a stale save leaves the request for
+ * its next try.
+ */
+class GeocodeCustomersTest {
+
+    /** 21 December 2026 at 12:00 in Israel. */
+    private static final Instant NOW = Instant.parse("2026-12-21T10:00:00Z");
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 21);
+    private static final CallContext CALL =
+            CallContext.serverStep("geocodeCustomers", "5eedc0de5eedc0de5eedc0de5eedc0de");
+    private static final double NEAR_A_ROAD = 12;
+
+    private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+    private final InMemoryGeocodeRequests requests = new InMemoryGeocodeRequests();
+    private final FakeGeocoder geocoder = new FakeGeocoder();
+    private final AppendedAuditRecords appended = new AppendedAuditRecords();
+    private RoadSnap roadSnap = point -> NEAR_A_ROAD;
+    private CustomerRepository saving = customers;
+
+    private int geocodeDue() {
+        GeocodeCustomersChange change =
+                new GeocodeCustomersChange(requests, saving, () -> CustomerBuilder.AREA, new AuditLogService(appended));
+        return new GeocodeCustomers(geocoder, roadSnap, new FixedClock(NOW, TODAY), change).geocodeDue(CALL);
+    }
+
+    /** Holds a customer whose address is waiting, requested at {@code requestedAt}. */
+    private Customer waiting(CustomerBuilder built, Instant requestedAt) {
+        Customer customer = built.build();
+        customers.holding(customer);
+        requests.request(customer.id(), address(customer), requestedAt);
+        return customer;
+    }
+
+    private Customer waiting() {
+        return waiting(CustomerBuilder.aCustomer(), NOW.minusSeconds(30));
+    }
+
+    private static NormalizedAddress address(Customer customer) {
+        return customer.normalizedAddress().orElseThrow();
+    }
+
+    private Customer stored(Customer customer) {
+        return customers.get(customer.id()).orElseThrow();
+    }
+
+    @Test
+    void GivenAnExactMatchNearARoad_WhenGeocoding_ThenTheLocationIsStoredWithNoFlag() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isEqualTo(1);
+        assertThat(stored(customer).location())
+                .isEqualTo(new Location.Geocoded(CustomerBuilder.INSIDE, MatchQuality.EXACT));
+        assertThat(stored(customer).flags()).isEmpty();
+        assertThat(requests.waiting()).isEmpty();
+        assertThat(appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(appended.only().records()).containsExactly(NamedRecord.of(customer.id()));
+        assertThat(appended.only().at()).isEqualTo(NOW);
+    }
+
+    @Test
+    void GivenAPartialMatch_WhenGeocoding_ThenThePartialMatchFlagIsSet() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.PARTIAL);
+
+        geocodeDue();
+
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.PARTIAL_MATCH);
+        assertThat(stored(customer).location())
+                .isEqualTo(new Location.Geocoded(CustomerBuilder.INSIDE, MatchQuality.PARTIAL));
+    }
+
+    @Test
+    void GivenAnAmbiguousMatch_WhenGeocoding_ThenTheAmbiguousMatchFlagIsSet() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.AMBIGUOUS);
+
+        geocodeDue();
+
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.AMBIGUOUS_MATCH);
+    }
+
+    @Test
+    void GivenAPointOver300MetresFromARoad_WhenGeocoding_ThenTheFarFromRoadFlagIsSet() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        roadSnap = point -> Customer.FAR_FROM_ROAD_METRES + 1;
+
+        geocodeDue();
+
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.FAR_FROM_ROAD);
+    }
+
+    @Test
+    void GivenAPointOutsideTheArea_WhenGeocoding_ThenTheOutsideServiceAreaFlagIsSet() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.OUTSIDE, MatchQuality.EXACT);
+
+        geocodeDue();
+
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.OUTSIDE_SERVICE_AREA);
+        assertThat(stored(customer).location())
+                .isEqualTo(new Location.Geocoded(CustomerBuilder.OUTSIDE, MatchQuality.EXACT));
+    }
+
+    @Test
+    void GivenNoMatch_WhenGeocoding_ThenTheNoMatchFlagIsSet() {
+        Customer customer = waiting();
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isEqualTo(1);
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+        assertThat(stored(customer).location()).isEqualTo(new Location.Missing());
+        assertThat(requests.waiting()).isEmpty();
+    }
+
+    @Test
+    void GivenNoMatch_WhenGeocoding_ThenTheRoadNetworkIsNotAsked() {
+        waiting();
+        roadSnap = point -> {
+            throw new AssertionError("no point to snap");
+        };
+
+        assertThat(geocodeDue()).isEqualTo(1);
+    }
+
+    @Test
+    void GivenTheGeocoderDownForAnHour_WhenGeocoding_ThenTheRequestWaits() {
+        Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minus(Duration.ofHours(1)));
+        geocoder.down();
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isZero();
+        assertThat(requests.waiting()).hasSize(1);
+        assertThat(stored(customer).flags()).isEmpty();
+        assertThat(appended.records()).isEmpty();
+    }
+
+    @Test
+    void GivenTheGeocoderDownJustUnder24Hours_WhenGeocoding_ThenTheRequestStillWaits() {
+        waiting(CustomerBuilder.aCustomer(), NOW.minus(Duration.ofHours(24)).plusSeconds(1));
+        geocoder.down();
+
+        assertThat(geocodeDue()).isZero();
+        assertThat(requests.waiting()).hasSize(1);
+    }
+
+    @Test
+    void GivenTheGeocoderDownFor24Hours_WhenGeocoding_ThenTheCustomerIsFlaggedNoMatch() {
+        Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minus(Duration.ofHours(24)));
+        geocoder.down();
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isEqualTo(1);
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+        assertThat(stored(customer).location()).isEqualTo(new Location.Missing());
+        assertThat(requests.waiting()).isEmpty();
+    }
+
+    @Test
+    void GivenTheRoadNetworkDownForAnHour_WhenGeocoding_ThenTheRequestWaits() {
+        Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minus(Duration.ofHours(1)));
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        roadSnap = point -> {
+            throw new RoadSnapUnavailable("status 503");
+        };
+
+        assertThat(geocodeDue()).isZero();
+        assertThat(requests.waiting()).hasSize(1);
+        assertThat(stored(customer).location()).isEqualTo(new Location.Missing());
+    }
+
+    @Test
+    void GivenTheRoadNetworkDownFor24Hours_WhenGeocoding_ThenTheCustomerIsFlaggedNoMatch() {
+        Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minus(Duration.ofHours(25)));
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        roadSnap = point -> {
+            throw new RoadSnapUnavailable("status 503");
+        };
+
+        assertThat(geocodeDue()).isEqualTo(1);
+        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+    }
+
+    @Test
+    void GivenAHandPlacedLocation_WhenAnAnswerArrives_ThenTheLocationStays() {
+        Customer customer =
+                waiting(CustomerBuilder.aCustomer().placedByHandAt(CustomerBuilder.INSIDE), NOW.minusSeconds(30));
+        geocoder.answers(address(customer), CustomerBuilder.ALSO_INSIDE, MatchQuality.EXACT);
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isEqualTo(1);
+        assertThat(stored(customer).location()).isEqualTo(new Location.HandPlaced(CustomerBuilder.INSIDE));
+        assertThat(requests.waiting()).isEmpty();
+        assertThat(appended.records()).isEmpty();
+    }
+
+    @Test
+    void Given1000LookupsToday_WhenGeocoding_ThenNothingIsClaimed() {
+        waiting();
+        requests.withTriedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS);
+
+        assertThat(geocodeDue()).isZero();
+        assertThat(geocoder.lookUps).isEmpty();
+        assertThat(requests.waiting()).hasSize(1);
+        assertThat(requests.triedOn(TODAY)).isEqualTo(GeocodeRequests.DAILY_LOOKUPS);
+    }
+
+    @Test
+    void Given999LookupsToday_WhenGeocoding_ThenOneRequestIsClaimed() {
+        Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minusSeconds(60));
+        requests.request(customer.id(), address(customer), NOW.minusSeconds(30));
+        requests.withTriedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS - 1);
+
+        assertThat(geocodeDue()).isEqualTo(1);
+        assertThat(geocoder.lookUps).hasSize(1);
+        assertThat(requests.waiting()).extracting(GeocodeRequest::requestedAt).containsExactly(NOW.minusSeconds(30));
+        assertThat(requests.triedOn(TODAY)).isEqualTo(GeocodeRequests.DAILY_LOOKUPS);
+    }
+
+    @Test
+    void GivenLookupsYesterdayInIsrael_WhenGeocodingToday_ThenTheyDontCount() {
+        waiting();
+        requests.withTriedOn(TODAY.minusDays(1), GeocodeRequests.DAILY_LOOKUPS);
+
+        assertThat(geocodeDue()).isEqualTo(1);
+    }
+
+    @Test
+    void GivenAStaleVersionOnSave_WhenRecording_ThenTheRequestStaysForItsNextTry() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        saving = new ChangedElsewhere(customers);
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isZero();
+        assertThat(requests.waiting()).hasSize(1);
+        assertThat(appended.records()).isEmpty();
+    }
+
+    /** A geocoder that answers what a test told it, no match otherwise, or is down. */
+    private static final class FakeGeocoder implements Geocoder {
+
+        private final List<NormalizedAddress> lookUps = new ArrayList<>();
+        private final Map<NormalizedAddress, GeocodeMatch> matches = new HashMap<>();
+        private boolean down;
+
+        void answers(NormalizedAddress address, GeoPoint at, MatchQuality quality) {
+            matches.put(address, new GeocodeMatch(at, quality));
+        }
+
+        void down() {
+            down = true;
+        }
+
+        @Override
+        public Optional<GeocodeMatch> lookUp(NormalizedAddress address) {
+            lookUps.add(address);
+            if (down) {
+                throw new GeocoderUnavailable("status 503");
+            }
+            return Optional.ofNullable(matches.get(address));
+        }
+
+        @Override
+        public int forgetUnusedSince(Instant cutoff) {
+            throw new UnsupportedOperationException("the job never forgets");
+        }
+    }
+
+    /** Customers that another change saved between the job's read and its save. */
+    private record ChangedElsewhere(InMemoryCustomerRepository customers) implements CustomerRepository {
+
+        @Override
+        public Optional<Customer> get(CustomerId id) {
+            return customers.get(id);
+        }
+
+        @Override
+        public void add(Customer customer) {
+            customers.add(customer);
+        }
+
+        @Override
+        public void save(Customer customer) {
+            throw new StaleVersion("Customer", customer.id().value());
+        }
+
+        @Override
+        public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
+            return customers.candidatesAt(address);
+        }
+
+        @Override
+        public Optional<DeliveryDate> lastDeliveryDateOf(CustomerId customer) {
+            return customers.lastDeliveryDateOf(customer);
+        }
+
+        @Override
+        public List<CustomerId> dueForAnonymization(Instant now) {
+            return customers.dueForAnonymization(now);
+        }
+    }
+}
