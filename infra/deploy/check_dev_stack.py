@@ -108,6 +108,8 @@ MISE_TOML = REPOSITORY / "mise.toml"
 FRONTEND_PACKAGE = REPOSITORY / "src/frontend/package.json"
 OPTIMIZER_DOCKERFILE = REPOSITORY / "src/backend/optimizer/Dockerfile"
 CORE_PROPERTIES = REPOSITORY / "src/backend/core/src/main/resources/application.properties"
+# The core's pom, whose wiremock.version Dependabot bumps, and the stack's fake Esri must follow.
+CORE_POM = REPOSITORY / "src/backend/core/pom.xml"
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
 # The project the static checks resolve the file under, which starts nothing: a default network
@@ -281,6 +283,9 @@ COPIED_SETTINGS_PREFIXES = ("DISPATCHFLOW_SOLVE_", "DISPATCHFLOW_OPTIMIZER_GRACE
 TESTS_POSTGRES_TAG = re.compile(
     r'POSTGRES_IMAGE\s*=\s*DockerImageName\.parse\("(?P<image>[^"]+)"\)'
 )
+# The core's test WireMock, which the stack's fake Esri runs as an image of the same version.
+POM_WIREMOCK_VERSION = re.compile(r"<wiremock\.version>(?P<version>[^<]+)</wiremock\.version>")
+WIREMOCK_IMAGE = "wiremock/wiremock"
 TESTS_POSTGRES_COMMAND = re.compile(r"POSTGRES_COMMAND\s*=\s*\{(?P<body>[^}]*)\}")
 JAVA_STRING = re.compile(r'"([^"]*)"')
 NODE_BASE_MAJOR = re.compile(r"^FROM node:(?P<major>\d+)", re.MULTILINE)
@@ -411,6 +416,7 @@ class Sources:
     justfile_text: str
     caddyfile_text: str
     core_properties_text: str
+    core_pom_text: str
 
 
 def main(arguments: list[str]) -> int:
@@ -522,6 +528,7 @@ def check_static(environment: dict[str, str]) -> None:
         justfile_text=read(JUSTFILE),
         caddyfile_text=read(TILES_CADDYFILE),
         core_properties_text=read(CORE_PROPERTIES),
+        core_pom_text=read(CORE_POM),
     )
     problems = static_problems(
         compose_configuration(environment, interpolate=True),
@@ -586,6 +593,7 @@ def static_problems(
         *unlisted_keys(keys, sources.env_example_text),
         *unmapped_secrets(keys),
         *tag_problems(resolved, sources.testcontainers_text),
+        *wiremock_tag_problems(resolved, sources.core_pom_text),
         *core_default_problems(written, sources.core_properties_text),
         *toolchain_pin_problems(
             sources.mise_text,
@@ -1264,6 +1272,28 @@ def tag_problems(configuration: Configuration, testcontainers_text: str) -> list
             f"the stack runs {stack_postgres} but the tests {found}: bump both together"
         )
     return problems
+
+
+def wiremock_tag_problems(configuration: Configuration, pom_text: str) -> list[str]:
+    """The stack's WireMock image when it is not the core's test WireMock's version.
+
+    Dependabot bumps the pom's wiremock.version alone, so the stubs the tests check would run on one
+    version and the fake Esri on another until a bump of one copy fails here (#165).
+
+    Args:
+        configuration: the file as Compose resolves it.
+        pom_text: the core's pom.xml, which names the tests' WireMock.
+
+    Returns:
+        The problem when the two differ, or when either is missing.
+    """
+    stack_wiremock = configuration["services"].get("wiremock", {}).get("image")
+    tests_wiremock = POM_WIREMOCK_VERSION.search(pom_text)
+    expected = f"{WIREMOCK_IMAGE}:{tests_wiremock.group('version')}" if tests_wiremock else None
+    if expected is None or stack_wiremock != expected:
+        found = expected or "no wiremock.version"
+        return [f"the stack runs {stack_wiremock} but the tests {found}: bump both together"]
+    return []
 
 
 def environment_name(property_key: str) -> str:

@@ -438,6 +438,47 @@ def test_given_matching_tags_when_tags_are_checked_then_none_is_named() -> None:
     assert check.tag_problems(postgres_stack(), TESTS_AT_18_7) == []
 
 
+POM_ON_WIREMOCK_3_13_3 = """
+<properties>
+		<wiremock.version>3.13.3</wiremock.version>
+</properties>
+"""
+
+
+def wiremock_stack(image: str) -> check.Configuration:
+    """A stack whose fake Esri runs the given image."""
+    return services(wiremock={"image": image})
+
+
+def test_given_the_poms_wiremock_version_when_tags_are_checked_then_none_is_named() -> None:
+    assert (
+        check.wiremock_tag_problems(
+            wiremock_stack("wiremock/wiremock:3.13.3"), POM_ON_WIREMOCK_3_13_3
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("image", "pom", "found"),
+    [
+        (
+            "wiremock/wiremock:3.13.3",
+            POM_ON_WIREMOCK_3_13_3.replace("3.13.3", "3.13.4"),
+            "wiremock/wiremock:3.13.4",
+        ),
+        ("wiremock/wiremock:3.13.3-alpine", POM_ON_WIREMOCK_3_13_3, "wiremock/wiremock:3.13.3"),
+        ("wiremock/wiremock:3.13.3", "<properties/>", "no wiremock.version"),
+    ],
+)
+def test_given_a_wiremock_tag_the_pom_lacks_when_tags_are_checked_then_it_is_named(
+    image: str, pom: str, found: str
+) -> None:
+    assert check.wiremock_tag_problems(wiremock_stack(image), pom) == [
+        f"the stack runs {image} but the tests {found}: bump both together"
+    ]
+
+
 @pytest.mark.parametrize(
     ("tests", "found"),
     [
@@ -1946,6 +1987,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         justfile_text=JUSTFILE_ON_PINS,
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
         core_properties_text="dispatchflow.solve.lateness-rate=5\n",
+        core_pom_text=POM_ON_WIREMOCK_3_13_3.replace("3.13.3", "3.13.4"),
     )
 
     problems = " | ".join(
@@ -2005,6 +2047,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "core mounts /run/host-services/ssh-auth.sock, outside the repository",
         "migrate runs in the root group",
         "core sets privileged through a variable",
+        "the stack runs None but the tests wiremock/wiremock:3.13.4",
     ]:
         assert named in problems, named
 

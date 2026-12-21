@@ -67,8 +67,7 @@
 # - A service that publishes a port adds the line that prints its address to `just dev`, in the
 #   root justfile.
 #
-# Still to join: wiremock (#165, 8089), from ADR-042's table, and Mailpit with the first ticket
-# that sends an email.
+# Still to join: Mailpit, from ADR-042's table, with the first ticket that sends an email.
 
 name: dispatchflow
 
@@ -292,10 +291,13 @@ services:
   wiremock:
     # The fake Esri (ADR-173 decision 4): WireMock answers findAddressCandidates from the stubs in
     # wiremock/mappings/, written by hand with invented addresses, never copied from an Esri answer
-    # (ADR-200). Its image matches the core's test WireMock, 3.13.3. It keeps no request journal, and
-    # the catch-all stub answers every other address, so no request reaches its log. README.md beside
-    # the stubs says how to add one.
-    image: wiremock/wiremock:3.13.3-alpine
+    # (ADR-200). Its image is the version of the core's test WireMock, which check_dev_stack.py holds
+    # to the pom's wiremock.version, and the tag built for amd64, arm64 and arm, so an Apple Silicon
+    # Mac runs it natively; the -alpine tag is amd64 only. It keeps no request journal, and the
+    # catch-all stub answers every other address, so no request reaches its log. Its admin API on the
+    # loopback could take a proxy stub, so it may proxy to no address at all. README.md beside the
+    # stubs says how to add one.
+    image: wiremock/wiremock:3.13.3
     <<: *hardening
     # nobody: the image runs as root otherwise, port 8089 needs no privilege, and it only reads.
     user: "65534:65534"
@@ -306,6 +308,8 @@ services:
       - /home/wiremock
       - --no-request-journal
       - --disable-banner
+      - --deny-proxy-targets
+      - "*,0.0.0.0-255.255.255.255"
     volumes:
       - ./wiremock:/home/wiremock:ro
     ports:
