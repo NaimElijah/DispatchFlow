@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.application.port.out;
+package com.dispatchflow.orders.application.port.out.geocoding;
 
 import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.shared.GeoPoint;
@@ -10,8 +10,6 @@ import java.util.Objects;
  * (FR-12, FR-63, ADR-085). The distance to the nearest road is not the provider's to answer: {@code
  * RoadSnap} asks the road network for it. The point is a customer's location, so it prints
  * redacted.
- *
- * <p>To Be Implemented.
  *
  * @param at the point found
  * @param quality how well the address matched; a partial or ambiguous match is flagged (FR-63)

@@ -6,7 +6,8 @@
  *
  * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search
  * and flagged customers so far (ADR-178), and {@code GeocodeRequestsStandIn}, the stand-in for
- * {@code GeocodeRequests} until #208 builds the geocoding outbox.
+ * {@code GeocodeRequests} until #208 builds the geocoding outbox. {@code JpaGeocodeCache} keeps the
+ * geocode cache, an adapter table mapped by an entity with its natural key (ADR-204).
  *
  * <p>Hibernate reads the registration below when it scans this package, so a customer's {@code
  * DailyWindow}, whose constructor checks a rule, is rebuilt through {@code

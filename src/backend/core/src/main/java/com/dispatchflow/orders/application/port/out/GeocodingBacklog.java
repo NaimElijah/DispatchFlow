@@ -8,7 +8,8 @@ package com.dispatchflow.orders.application.port.out;
  * <p>To Be Implemented.
  *
  * @param waiting how many requests wait in the outbox, 0 or more
- * @param capReached whether today's {@value GeocodeRequests#DAILY_LOOKUPS} lookups are used up, so
- *     the ones waiting wait for the next Israel day (NFR-135)
+ * @param capReached whether today's {@value
+ *     com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests#DAILY_LOOKUPS} lookups
+ *     are used up, so the ones waiting wait for the next Israel day (NFR-135)
  */
 public record GeocodingBacklog(int waiting, boolean capReached) {}

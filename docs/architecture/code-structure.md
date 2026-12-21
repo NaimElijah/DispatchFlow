@@ -165,7 +165,8 @@ src/backend/core/
                                    every module's root holds the same, as <Module>Configuration
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
-    orders/                        domain/ (flat), events/, application/ and adapter/
+    orders/                        domain/ (flat), events/, application/, with the geocoder's
+                                   ports in port/out/geocoding/, and adapter/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
@@ -310,8 +311,9 @@ src/backend/core/
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
                                    orders a solve's tests read, application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
-                                   adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
-                                   tests under adapter/out/
+                                   adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
+                                   tests under adapter/out/geocoding/, and the stand-ins' tests
+                                   under adapter/out/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
@@ -447,8 +449,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 45 of them are still
-empty, 44 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 42 of them are still
+empty, 41 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
@@ -462,6 +464,7 @@ address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` a
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search and flagged customers are built (#196, #219, ADR-178), its `GeocodeRequestsStandIn`,
+and `JpaGeocodeCache`, the geocode cache's adapter (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
 `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the register's read adapter,

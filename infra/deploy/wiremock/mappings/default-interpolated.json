@@ -1,0 +1,13 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": { "SingleLine": { "equalTo": "רחוב המשוער 40 באר שבע" } }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "spatialReference": { "wkid": 4326, "latestWkid": 4326 }, "candidates": [{ "address": "רחוב המשוער 40, באר שבע", "location": { "x": 34.7998, "y": 31.2563 }, "score": 95, "attributes": { "Score": 95, "Addr_type": "StreetAddressExt" } }] }
+  }
+}

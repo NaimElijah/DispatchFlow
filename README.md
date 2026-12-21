@@ -125,6 +125,10 @@ The three passwords must each be filled in, and the two roles' passwords must di
 three differ, as `.env.example` says. A first start that stopped on them leaves the database
 without its roles, so run `just db-reset` before `just dev` again.
 
+Geocoding runs against a fake Esri, the stack's `wiremock` service, unless `DISPATCHFLOW_GEOCODER_MODE`
+is `real` in `.env`; real lookups are charged to a team member's card, so keep the fake
+([`infra/deploy/wiremock/README.md`](infra/deploy/wiremock/README.md), ADR-200).
+
 | Command | What it does |
 |---|---|
 | `just dev` | Builds and starts every service, waits until each one is healthy and the migrate step has finished, prints where each listens, then watches for edits |
@@ -332,6 +336,9 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
+| `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
+| `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
+| `DISPATCHFLOW_ESRI_API_KEY` | Esri's key, a secret: only in a git-ignored `.env` | none | In `real` mode |
 | `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
 
 The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
@@ -343,6 +350,11 @@ The optimizer's address has no default. `just dev` sets `http://optimizer:8000` 
 `src/backend/core/src/test/resources/core-run.properties`; a variable you export for that run
 overrides it. While no optimizer answers there, a solve that reaches it ends as *optimizer
 unavailable*.
+
+The fake Esri's address has no default either. `just dev` sets
+`http://wiremock:8089/arcgis/rest/services/World/GeocodeServer` for its core, and `just core-run` reads
+`http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer`, the port the dev stack's `wiremock` service publishes,
+from the same file.
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
