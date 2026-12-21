@@ -33,7 +33,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 
 | Path | Holds |
 |---|---|
-| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.3, Maven |
+| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.4, Maven |
 | `src/backend/optimizer/` | The optimization service: Python 3.14, FastAPI, NumPy, uv |
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
@@ -303,13 +303,15 @@ src/backend/core/
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
-                                   register and roster a solve's tests read; application/service/
+                                   register and roster a solve's tests read (the seed stand-in for
+                                   FleetFacts is under seed/, #113); application/service/
                                    register/ the depot use-case tests, application/port/out/
                                    InMemoryFleetRegisterRepository, the in-memory register fake,
                                    adapter/in/web/ the controllers' integration tests and
                                    out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read, application/port/out/ the in-memory
+                                   orders a solve's tests read (the seed stand-in for OrdersForDate is
+                                   under seed/, #113), application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
                                    adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
                                    tests under adapter/out/geocoding/, and the stand-ins' tests
@@ -324,12 +326,17 @@ src/backend/core/
                                    tests use and the tests' straight-line travel times, which
                                    TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
                                    a day to solve, beside SolveRequestAssemblerTest;
-                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT, and
+                                   solvejob/ holds RunSolveJobTest, RunSolveJobChangeIT, RunSolveJobIT
+                                   and RunSolveJobDefectIT, and
                                    plan/reaction/ the tests of what a job's end does to its plan
     audit/                         the same as access/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
+    seed/                          SeedDay, the SeededFleetFacts and SeededOrdersForDate stand-ins and
+                                   their SeedConfiguration, which TestcontainersConfiguration imports,
+                                   with their tests; they read resources/seed/day.json (#113) and
+                                   #210 and #211 delete them
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
                                    TraceIdsTest, a fresh trace ID is never all zeros; and
@@ -361,7 +368,8 @@ src/backend/core/
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's
                                          connection as app and the owner's pool, which Flyway runs
-                                         on
+                                         on; it imports the tests' straight-line travel times and the
+                                         seed stand-ins (#197, #113)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
     DatabaseOwner.java                   the qualifier of the owner's pool and JdbcClient, which a
                                          test's own damage SQL runs on
@@ -390,6 +398,8 @@ src/backend/core/
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183)
+    seed/                          day.json, the one depot, five vehicles and twenty Be'er Sheva
+                                   orders the seed stand-ins read (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -721,8 +731,10 @@ the audit ignores, each with a reason and an expiry date. The minimatch and glob
 accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
 [ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
 and [ADR-176](../ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
-and the zod entry in
-[ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md). Its
+the zod entry in
+[ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md), and the
+parse5 and plist entries in
+[ADR-208](../ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).

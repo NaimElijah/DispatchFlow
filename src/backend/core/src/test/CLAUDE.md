@@ -1,7 +1,10 @@
 # Core tests
 
 - `*Test` classes are Surefire unit tests; `*IT` classes, Failsafe tests against a real PostgreSQL
-  in Docker, carry `@IntegrationTest` and share one context, or `@TomcatIntegrationTest` for Tomcat.
+  in Docker, carry `@IntegrationTest` and share one context and container, but for
+  `@TomcatIntegrationTest`, which needs a real Tomcat, and `RunSolveJobDefectIT`, whose `@MockitoBean`
+  override changes the context-cache key and so gives it a context and database of its own. A new
+  bean override is a deliberate choice of a fresh context, not an accident.
 - Test in layers ([DL §14], [TS §17.1]):
   - Domain tests use no Spring and no mocks. Aggregates take values, `now` and new IDs as
     parameters. Every invariant in [DL §4] has a test that breaks it and asserts the module's named

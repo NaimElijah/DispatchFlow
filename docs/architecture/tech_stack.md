@@ -799,7 +799,7 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | Spring Boot | 4.1.x, then 4.2.x in January | 4.1 released 10 June 2026, OSS support to 31 July 2027; 4.2 scheduled for 19 November 2026, OSS support to 31 December 2027 |
 | Spring Modulith | 2.1.x with Boot 4.1 (2.1 GA on 11 June 2026) | The 2.2 line follows Boot 4.2 |
 | PostgreSQL | 18 | 19 is due on 19 November 2026; don't switch during the project |
-| Hibernate, Spring Data JPA | 7.4.15 and 4.1.3, as Spring Boot 4.1.3 manages them | Read from the resolved build on 9 December 2026; Jakarta Persistence 3.2.0 comes with them |
+| Hibernate, Spring Data JPA | 7.4.18 and 4.1.4, as Spring Boot 4.1.4 manages them | Read from the resolved build on 22 December 2026; Jakarta Persistence 3.2.0 comes with them |
 | Flyway, JUnit, Testcontainers | The versions Spring Boot manages | |
 | Python | 3.14 | OR-Tools has no 3.15 wheels; 3.13 is ending bug-fix support |
 | OR-Tools | 9.15.6755, pinned exactly | The latest on PyPI |

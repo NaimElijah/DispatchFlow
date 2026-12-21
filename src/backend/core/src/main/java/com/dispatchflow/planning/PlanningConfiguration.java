@@ -32,7 +32,8 @@ import org.springframework.context.annotation.Import;
  * needs them whole (ADR-187 decision 9). {@code PlanQueries}, {@code RouteQueries} and {@code
  * RouteQueriesChange} are wired the same way: the planning screen's reads are built, and no handler
  * calls the ones that still throw. A route's line also needs Fleet's and Customers &amp; Orders' facts,
- * whose services throw until #210 and #211: no plan holds a route before then.
+ * whose services throw until #210 and #211: no plan holds a route before then under {@code just dev},
+ * though the tests' and {@code just core-run}'s seed stand-ins serve them already (#113).
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
