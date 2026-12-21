@@ -39,18 +39,23 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * RunSolveJobTest} proves only over fakes.
  *
  * <p>The mock replaces the primary {@code seededFleetFacts} bean by name, since the production
- * {@code FleetFactsService} is a second {@code FleetFacts} bean. The seeded {@code OrdersForDate}
- * stays, so the assembler reads its orders, then reaches the throwing {@code register()}
- * ({@code SolveRequestAssemblerChange}). It ends every unfinished daily job before and after, as
- * {@code RunSolveJobIT} does, so it claims its own job in the shared database.
+ * {@code FleetFactsService} is a second {@code FleetFacts} bean; {@code enforceOverride} fails the
+ * start if that bean is ever renamed, rather than leaving a second, non-primary {@code FleetFacts}.
+ * The seeded {@code OrdersForDate} stays, so the assembler reads its orders, then reaches the
+ * throwing {@code register()} ({@code SolveRequestAssemblerChange}).
+ *
+ * <p>The bean override gives this class a Spring context and a PostgreSQL container of its own, not
+ * the one every other {@code *IT} shares: it is the one exception besides {@code
+ * @TomcatIntegrationTest} ({@code src/test/CLAUDE.md}, {@link IntegrationTest}). So it needs no date
+ * kept apart from another test's, though it still ends every unfinished daily job before and after.
  */
 @IntegrationTest
 class RunSolveJobDefectIT {
 
-    /** Far enough ahead that no other test's plan is on it, and apart from RunSolveJobIT's. */
+    /** A far date, so the seed's orders placed on it stay well inside DeliveryDate's range. */
     private static final LocalDate DATE = LocalDate.of(9_200, 2, 1);
 
-    @MockitoBean(name = "seededFleetFacts")
+    @MockitoBean(name = "seededFleetFacts", enforceOverride = true)
     private FleetFacts fleetFacts;
 
     @Autowired

@@ -326,7 +326,8 @@ src/backend/core/
                                    tests use and the tests' straight-line travel times, which
                                    TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
                                    a day to solve, beside SolveRequestAssemblerTest;
-                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT, and
+                                   solvejob/ holds RunSolveJobTest, RunSolveJobChangeIT, RunSolveJobIT
+                                   and RunSolveJobDefectIT, and
                                    plan/reaction/ the tests of what a job's end does to its plan
     audit/                         the same as access/
     reporting/                     the same as access/

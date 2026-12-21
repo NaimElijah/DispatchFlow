@@ -95,6 +95,7 @@ class SeededOrdersForDateTest {
         SeededOrdersForDate standIn = fromCommittedFile();
 
         assertThatThrownBy(() -> standIn.changesSince(A_DATE, Instant.EPOCH))
-                .isInstanceOf(UnsupportedOperationException.class);
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("The seed stand-in serves only uncancelledOn(date).");
     }
 }

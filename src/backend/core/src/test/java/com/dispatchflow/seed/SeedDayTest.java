@@ -47,15 +47,21 @@ class SeedDayTest {
 
     @Test
     void GivenBytesThatAreNotJson_WhenLoaded_ThenTheMessageNamesOnlyWhereItBroke() {
-        assertThatThrownBy(() -> SeedDay.read(MAPPER, "{\"secret\": }".getBytes(UTF_8), "test"))
+        // A bare token Jackson quotes in its own message ("Unrecognized token 's3cr3tValue'"), so the
+        // test fails if the code ever appends the parser's message or chains it as the cause.
+        assertThatThrownBy(() -> SeedDay.read(MAPPER, "{\"key\": s3cr3tValue}".getBytes(UTF_8), "test"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageStartingWith("The seed file test isn't JSON")
-                .hasMessageNotContaining("secret");
+                .hasMessageNotContaining("s3cr3tValue")
+                .hasNoCause();
     }
 
     private static Stream<Arguments> brokenEntries() {
         String tooLongName = "A".repeat(101);
         return Stream.of(
+                // Nesting past the parser's limit throws with no location: the no-location path, which
+                // once threw a NullPointerException, must leave the line and column out (item 1d).
+                Arguments.of("[".repeat(501), "The seed file test isn't JSON"),
                 Arguments.of("[]", "The seed file test: the file isn't a JSON object"),
                 Arguments.of(
                         envelope("\"vehicles\":[],\"drivers\":[],\"orders\":[]"),
@@ -87,6 +93,22 @@ class SeedDayTest {
                                 "",
                                 ""),
                         "The seed file test: the depot closes before it opens"),
+                Arguments.of(
+                        day(
+                                DEPOT.replace(
+                                        "\"opens\":\"08:00\",\"closes\":\"18:00\"",
+                                        "\"opens\":\"08:00\",\"closes\":\"08:00\""),
+                                "",
+                                "",
+                                ""),
+                        "The seed file test: the depot closes before it opens"),
+                Arguments.of(
+                        day(
+                                DEPOT,
+                                vehicle(V).replace("\"startDepot\":\"" + D + "\"", "\"startDepot\":\"" + OTHER + "\""),
+                                "",
+                                ""),
+                        "The seed file test: vehicle " + V + " starts or ends at a depot the seed has no depot for"),
                 Arguments.of(
                         day(
                                 DEPOT,
@@ -137,11 +159,23 @@ class SeedDayTest {
                                         "\"windowStart\":\"12:00\",\"windowEnd\":\"10:00\"")),
                         "The seed file test: order " + O + " has a window that ends before it starts"),
                 Arguments.of(
+                        day(
+                                DEPOT,
+                                "",
+                                "",
+                                ORDER.replace(
+                                        "\"windowStart\":\"09:00\",\"windowEnd\":\"12:00\"",
+                                        "\"windowStart\":\"10:00\",\"windowEnd\":\"10:00\"")),
+                        "The seed file test: order " + O + " has a window that ends before it starts"),
+                Arguments.of(
                         day(DEPOT, "", "", ORDER.replace("\"serviceMinutes\":8", "\"serviceMinutes\":0")),
                         "The seed file test: order " + O + " has a service time that is not positive"),
                 Arguments.of(
                         day(DEPOT, "", "", ORDER.replace("\"serviceMinutes\":8", "\"serviceMinutes\":8.9")),
                         "The seed file test: order " + O + " has a serviceMinutes that is not a whole number"),
+                Arguments.of(
+                        day(DEPOT, "", "", ORDER.replace("\"serviceMinutes\":8", "\"serviceMinutes\":3000000000")),
+                        "The seed file test: order " + O + " has a serviceMinutes that is out of range"),
                 Arguments.of(
                         day(DEPOT, "", "", ORDER.replace("\"priority\":3", "\"priority\":2.7")),
                         "The seed file test: order " + O + " has a priority that is not a whole number"),

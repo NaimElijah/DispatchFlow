@@ -118,10 +118,10 @@ record SeedDay(
         try {
             root = mapper.readTree(json);
         } catch (JacksonException broken) {
-            // The parser's message quotes the file's text, and a wrongly named file may hold a secret,
-            // so only where it broke goes into the message, never the parser's exception. A
-            // StreamConstraintsException (nesting over 500, or a number of over 1,000 digits) carries
-            // no location, so then even that is left out.
+            // The parser's message can quote any part of the file, so it is dropped: only where it
+            // broke goes into the message. A field's own refusal quotes just that field, which is safe.
+            // A StreamConstraintsException (deep nesting, or a number of over 1,000 digits) carries no
+            // location, so then even that is left out.
             var at = broken.getLocation();
             String where = at == null ? "" : ", at line " + at.getLineNr() + ", column " + at.getColumnNr();
             throw new IllegalStateException("The seed file " + source + " isn't JSON" + where);
@@ -381,11 +381,15 @@ record SeedDay(
     }
 
     private static int intValue(JsonNode node, String field, String entry, String source) {
-        // The core's JSON refuses a decimal where a whole number is meant and a number too big for the
-        // column (accept-float-as-int=false); reading the tree by hand skips those, so check here.
+        // The core's JSON refuses a decimal where a whole number is meant (accept-float-as-int=false)
+        // and a number too big for the column; reading the tree by hand skips those, so check here: a
+        // float such as 8.0 or 1e1 is not a whole number, and a value past int range is out of range.
         JsonNode value = number(node, field, entry, source);
-        if (!value.canConvertToInt()) {
+        if (!value.isIntegralNumber()) {
             throw refused(source, entry, "has a " + field + " that is not a whole number");
+        }
+        if (!value.canConvertToInt()) {
+            throw refused(source, entry, "has a " + field + " that is out of range");
         }
         return value.intValue();
     }

@@ -6,6 +6,8 @@ import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.fleet.application.api.FleetFacts;
 import com.dispatchflow.fleet.application.api.RegisterFacts;
 import com.dispatchflow.orders.application.api.OrdersForDate;
+import com.dispatchflow.orders.application.port.out.ServiceAreas;
+import com.dispatchflow.orders.domain.ServiceArea;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import java.time.LocalDate;
@@ -17,7 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  * {@link SeedConfiguration}: in the running application the seed stand-ins win over the production
  * {@code FleetFactsService} and {@code OrdersForDateService}, so Planning reads the seeded register,
  * roster and orders before #210 and #211 build the real reads (#113). The same stand-ins serve
- * {@code just core-run}, through {@code TestcontainersConfiguration}.
+ * {@code just core-run}, through {@code TestcontainersConfiguration}. Every seeded point lies inside
+ * the service area, so a solve of the seeded day drops none as outside it (#168).
  */
 @IntegrationTest
 class SeedConfigurationIT {
@@ -31,6 +34,9 @@ class SeedConfigurationIT {
     @Autowired
     private OrdersForDate ordersForDate;
 
+    @Autowired
+    private ServiceAreas serviceAreas;
+
     @Test
     void GivenTheApplication_WhenPlanningsFactsAreRead_ThenTheSeedStandInsAnswer() {
         RegisterFacts register = fleetFacts.register();
@@ -40,5 +46,20 @@ class SeedConfigurationIT {
         assertThat(register.vehicles()).hasSize(5);
         assertThat(fleetFacts.rosterOn(A_DATE).drivers()).hasSize(5);
         assertThat(ordersForDate.uncancelledOn(A_DATE)).hasSize(20);
+    }
+
+    @Test
+    void GivenTheApplication_WhenTheSeededDepotAndOrdersAreRead_ThenEachLiesInsideTheServiceArea() {
+        ServiceArea area = serviceAreas.current();
+
+        assertThat(fleetFacts.register().depots().getFirst().location())
+                .hasValueSatisfying(location -> assertThat(area.contains(location))
+                        .as("the seeded depot is inside the service area")
+                        .isTrue());
+        assertThat(ordersForDate.uncancelledOn(A_DATE))
+                .allSatisfy(order -> assertThat(order.location())
+                        .hasValueSatisfying(location -> assertThat(area.contains(location))
+                                .as("a seeded order is inside the service area")
+                                .isTrue()));
     }
 }

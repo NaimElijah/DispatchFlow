@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.TestActors;
 import com.dispatchflow.fleet.application.api.DepotFact;
 import com.dispatchflow.fleet.application.api.DepotFact.OpeningHours;
 import com.dispatchflow.fleet.application.api.DriverStatusFact;
@@ -25,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -139,15 +141,35 @@ class SeededFleetFactsTest {
     }
 
     @Test
+    void GivenTheSeedFile_WhenTheRosterIsRead_ThenItsDriversAreTheSeededDriverAccounts() {
+        List<AccountId> rostered = fromCommittedFile().rosterOn(A_DATE).drivers().stream()
+                .map(RosteredDriver::driver)
+                .toList();
+
+        assertThat(rostered)
+                .containsExactly(
+                        TestActors.of("driver").account(),
+                        TestActors.of("driver-2").account(),
+                        TestActors.of("driver-3").account(),
+                        TestActors.of("driver-4").account(),
+                        TestActors.of("driver-5").account());
+    }
+
+    @Test
     void GivenTheSeedStandIn_WhenAMethodItDoesNotServeIsCalled_ThenItThrowsUnsupported() {
         SeededFleetFacts standIn = fromCommittedFile();
         AccountId driver = AccountId.of(UUID.fromString("0198c3a0-5d1e-7a01-8a00-00000000e001"));
         VehicleId vehicle = VehicleId.of(UUID.fromString("22222222-2222-2222-2222-222222220001"));
+        String message = "The seed stand-in serves only register() and rosterOn(date).";
 
-        assertThatThrownBy(() -> standIn.driverOn(A_DATE, driver)).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> standIn.driverOn(A_DATE, driver))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage(message);
         assertThatThrownBy(() -> standIn.assignability(A_DATE, vehicle, driver))
-                .isInstanceOf(UnsupportedOperationException.class);
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage(message);
         assertThatThrownBy(() -> standIn.changesSince(A_DATE, Instant.EPOCH))
-                .isInstanceOf(UnsupportedOperationException.class);
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage(message);
     }
 }
