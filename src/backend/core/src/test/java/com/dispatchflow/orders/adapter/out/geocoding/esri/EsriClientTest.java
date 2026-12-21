@@ -270,12 +270,16 @@ class EsriClientTest {
 
     @Test
     void GivenAnAnswerLargerThanTheCap_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError() {
-        answer(okJson("{\"padding\": \"" + "x".repeat(EsriClient.MOST_BYTES) + "\"}"));
+        // A valid answer, padded past the cap: without the cap it would map to a match.
+        answer(okJson(ONE_POINT_ADDRESS + " ".repeat(EsriClient.MOST_BYTES)));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
                 .hasMessage(EsriClient.UNREADABLE);
-        assertThat(logs.at(Level.ERROR)).hasSize(1);
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line ->
+                        assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", EsriClient.UNREADABLE));
     }
 
     @Test
