@@ -11,7 +11,7 @@ export interface AppProps {
   router: AppRouter
   /** The app's i18next instance, already set to the language to open in. */
   i18n: i18n
-  /** The one server-state cache, in memory only and never persisted (NFR-269). */
+  /** The one server-state cache, in memory only and never persisted (NFR-230). */
   queryClient: QueryClient
 }
 

@@ -4,6 +4,7 @@ import static com.dispatchflow.orders.domain.OrdersTestData.CUSTOMER;
 import static com.dispatchflow.orders.domain.OrdersTestData.DEFAULTS;
 import static com.dispatchflow.shared.AsSaved.asSaved;
 
+import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.PhoneNumber;
 import java.time.Instant;
@@ -62,6 +63,18 @@ public final class CustomerBuilder {
 
     public static CustomerBuilder aCustomer() {
         return new CustomerBuilder();
+    }
+
+    /**
+     * The customer an import row created (FR-311), under the keys a test outside this package gives
+     * it: registered through the import's own command, so it has no note and no location and carries
+     * the location-check flag.
+     *
+     * @return the customer, never saved
+     */
+    public static Customer registeredFromImport(
+            CustomerId id, ContactName name, PhoneNumber phone, Address address, OrderDefaults defaults, Instant now) {
+        return Customer.registerFromImport(id, name, phone, address, defaults, now);
     }
 
     CustomerBuilder createdAt(Instant at) {

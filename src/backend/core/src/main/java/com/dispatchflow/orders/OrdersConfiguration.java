@@ -27,9 +27,9 @@ import org.springframework.context.annotation.Import;
  * for a route's printout, which nothing calls yet: #232 builds it.
  *
  * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
- * search}, which #196 builds, while its other reads ({@code show}, {@code likelyDuplicates}, {@code
- * flagged} and {@code geocodingBacklog}) still throw until their tickets build them, #219 the
- * flagged customers among them.
+ * search}, which #196 builds, and its {@code flagged}, which #219 builds, while its other reads
+ * ({@code show}, {@code likelyDuplicates} and {@code geocodingBacklog}) still throw until their
+ * tickets build them.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({

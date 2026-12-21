@@ -586,17 +586,10 @@ public class Customer extends AggregateRoot implements PersonalData {
      * Where the customer is.
      *
      * @return its location
+     * @throws StoredStateInvalid when the stored columns fit no location
      */
     public Location location() {
-        return switch (locationKind) {
-            case MISSING -> new Location.Missing();
-            case GEOCODED ->
-                new Location.Geocoded(
-                        Objects.requireNonNull(locationPoint, "a geocoded location has a point"),
-                        Objects.requireNonNull(matchQuality, "a geocoded location has a match quality"));
-            case HAND_PLACED ->
-                new Location.HandPlaced(Objects.requireNonNull(locationPoint, "a hand-placed location has a point"));
-        };
+        return Location.ofStored(locationKind.name(), locationPoint, matchQuality);
     }
 
     /**

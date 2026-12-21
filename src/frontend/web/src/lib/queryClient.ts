@@ -11,7 +11,7 @@ export interface QueryClientOptions {
 }
 
 /**
- * The app's one server-state cache, in memory only and never persisted (NFR-269, ADR-076), made
+ * The app's one server-state cache, in memory only and never persisted (NFR-230, ADR-076), made
  * the same way by `main.tsx` and by the tests' helpers, so the two cannot drift apart. A read is
  * tried again only as `retryRead` allows; a write is never tried again.
  *
