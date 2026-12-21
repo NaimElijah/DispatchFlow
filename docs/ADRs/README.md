@@ -122,8 +122,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-085](ADR-085-govmap-geocodes-addresses-with-nominatim-as-the-fallback.md) | GovMap geocodes addresses, and self-hosted Nominatim replaces it only if GovMap's terms fail | Accepted; amended by ADR-121, ADR-139 and ADR-173 |
 | [ADR-086](ADR-086-csv-imports-upload-then-confirm-within-an-hour.md) | An order import is two calls, upload then confirm within an hour, and writes every row or none | Accepted; extended by ADR-102; amended by ADR-139 and ADR-172 |
 | [ADR-139](ADR-139-govmap-geocoding-comes-into-the-alpha.md) | GovMap geocoding comes into the Alpha, behind the `Geocoder` port, and the demo reaches the real GovMap | Accepted; amended by ADR-173 |
-| [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; amended by ADR-200 |
+| [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; amended by ADR-200 and ADR-205 |
 | [ADR-200](ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md) | Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates | Accepted |
+| [ADR-205](ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md) | A door code's cut reaches its digits, and a marker stuck to its number is cut | Accepted |
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
@@ -750,5 +751,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-202, on 2026-12-20, extends ADR-026 (#225): until #193 builds the event stream, the planning
 > page reads a solve's progress every 2 seconds until the job ends, and then the plan until it takes
 > the result. The time it shows between two answers stops at the limit. Nothing else polls.
+>
+> ADR-205, on 2026-12-20, amends ADR-173 decision 1 after PR #428's review found door codes still
+> reaching Esri (NFR-288). A code marker is cut up to its first word holding a digit, within 3
+> words, and the digit words right after it; an apartment, floor or entrance marker keeps the one
+> word after it; `דירה מספר` and its kin are markers; and a marker stuck to its number, such as
+> `דירה4`, is cut.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

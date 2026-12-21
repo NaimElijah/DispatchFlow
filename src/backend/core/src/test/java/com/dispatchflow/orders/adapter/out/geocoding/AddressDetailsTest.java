@@ -8,8 +8,10 @@ import com.dispatchflow.orders.domain.NormalizedAddress;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+/** {@link AddressDetails} cuts each marker's detail as ADR-173 decision 1, amended by ADR-205, says. */
 class AddressDetailsTest {
 
     private static Optional<String> cut(String typed) {
@@ -61,6 +63,81 @@ class AddressDetailsTest {
     @Test
     void GivenNoMarker_WhenCut_ThenTheTextIsUnchanged() {
         assertThat(cut("Derech Hebron 60, Be'er Sheva")).contains("derech hebron 60 be׳ er sheva");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "קוד כניסה",
+                "קוד דלת",
+                "קוד",
+                "קודן",
+                "דירה מספר",
+                "קומה מספר",
+                "כניסה מספר",
+                "דירה",
+                "קומה",
+                "כניסה"
+            })
+    void GivenEachHebrewMarker_WhenCutWithItsNumber_ThenTheMarkerAndTheNumberGo(String marker) {
+        assertThat(cut("הרצל 30 " + marker + " 7 אופקים")).contains("הרצל 30 אופקים");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "entrance code",
+                "door code",
+                "code",
+                "apartment no",
+                "apt no",
+                "floor no",
+                "apartment",
+                "apt",
+                "flat",
+                "floor",
+                "entrance"
+            })
+    void GivenEachLatinMarker_WhenCutWithItsNumber_ThenTheMarkerAndTheNumberGo(String marker) {
+        assertThat(cut("Herzl 30 " + marker + " 7 Ofakim")).contains("herzl 30 ofakim");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "הרצל 30, קוד הכניסה: 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, דירה מס' 4, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קוד בניין 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קוד לבניין 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קוד דלת 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קוד 12-34, אופקים | הרצל 30 אופקים",
+                "Herzl 30, door code is 1234, Ofakim | herzl 30 ofakim"
+            })
+    void GivenACodeWithWordsBeforeItsDigits_WhenCut_ThenEveryWordUpToTheDigitsGoes(String typed, String asked) {
+        assertThat(cut(typed)).contains(asked);
+    }
+
+    @Test
+    void GivenACodeWithNoDigitWithinItsWindow_WhenCut_ThenOnlyTheOneWordAfterItGoes() {
+        assertThat(cut("הרצל 30 קוד סודי מאוד מאוד 5 אופקים")).contains("הרצל 30 מאוד מאוד 5 אופקים");
+    }
+
+    @Test
+    void GivenAnEntranceLetterBeforeTheStreet_WhenCut_ThenTheStreetAndItsNumberStay() {
+        assertThat(cut("כניסה ב הרצל 30 אופקים")).contains("הרצל 30 אופקים");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "הרצל 30, דירה4, קוד1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30 קודן5678 אופקים | הרצל 30 אופקים",
+                "Herzl 30 apt4 Ofakim | herzl 30 ofakim"
+            })
+    void GivenAMarkerStuckToItsNumber_WhenCut_ThenTheWordGoes(String typed, String asked) {
+        assertThat(cut(typed)).contains(asked);
     }
 
     @ParameterizedTest
