@@ -1292,7 +1292,8 @@ def wiremock_tag_problems(configuration: Configuration, pom_text: str) -> list[s
     expected = f"{WIREMOCK_IMAGE}:{tests_wiremock.group('version')}" if tests_wiremock else None
     if expected is None or stack_wiremock != expected:
         found = expected or "no wiremock.version"
-        return [f"the stack runs {stack_wiremock} but the tests {found}: bump both together"]
+        runs = f"runs {stack_wiremock}" if stack_wiremock else "has no wiremock service"
+        return [f"the stack {runs} but the tests {found}: bump both together"]
     return []
 
 

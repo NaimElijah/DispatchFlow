@@ -79,8 +79,8 @@ x-logging: &logging
     max-file: "3"
 
 # Every service holds no Linux capability and can't gain one: those built from our own images run
-# as the non-root dispatchflow (ADR-019), tiles and osrm as nobody, and postgres as its image's postgres user
-# from the start (ADR-169).
+# as the non-root dispatchflow (ADR-019), tiles, osrm and wiremock as nobody, and postgres as its
+# image's postgres user from the start (ADR-169).
 x-hardening: &hardening
   cap_drop:
     - ALL

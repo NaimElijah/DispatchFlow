@@ -459,6 +459,15 @@ def test_given_the_poms_wiremock_version_when_tags_are_checked_then_none_is_name
     )
 
 
+def test_given_no_wiremock_service_when_tags_are_checked_then_the_missing_service_is_named() -> (
+    None
+):
+    assert check.wiremock_tag_problems(services(), POM_ON_WIREMOCK_3_13_3) == [
+        "the stack has no wiremock service but the tests wiremock/wiremock:3.13.3:"
+        " bump both together"
+    ]
+
+
 @pytest.mark.parametrize(
     ("image", "pom", "found"),
     [
@@ -2047,7 +2056,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "core mounts /run/host-services/ssh-auth.sock, outside the repository",
         "migrate runs in the root group",
         "core sets privileged through a variable",
-        "the stack runs None but the tests wiremock/wiremock:3.13.4",
+        "the stack has no wiremock service but the tests wiremock/wiremock:3.13.4",
     ]:
         assert named in problems, named
 
