@@ -79,10 +79,22 @@ public final class EsriClient {
     /** The reason a failure carries when no connection opened or it broke. */
     static final String UNREACHABLE = "unreachable";
 
+    /**
+     * The most bytes of an answer read: two candidates take under 2 KiB, so more is no answer of
+     * Esri's, and an unbounded read could exhaust the heap.
+     */
+    static final int MOST_BYTES = 64 * 1024;
+
     /** The reason a failure carries when the answer can't be read. */
     static final String UNREADABLE = "unreadable answer";
 
     private static final String BEARER = "Bearer ";
+
+    /** The widest longitude, in degrees, either side of the prime meridian. */
+    private static final double LONGITUDE_LIMIT = 180;
+
+    /** The widest latitude, in degrees, either side of the equator. */
+    private static final double LATITUDE_LIMIT = 90;
 
     /** The log line's fields. */
     private static final String STATUS = "status";
@@ -117,6 +129,9 @@ public final class EsriClient {
                 .build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(httpClient);
         requests.setReadTimeout(Objects.requireNonNull(readTimeout, "readTimeout"));
+        // Spring sends Accept-Encoding and inflates the answer by default, which would let a small
+        // answer grow past MOST_BYTES before it is counted.
+        requests.enableCompression(false);
         this.restClient = RestClient.builder().requestFactory(requests).build();
     }
 
@@ -138,6 +153,9 @@ public final class EsriClient {
             return Optional.empty();
         }
         Answer answer = send(query);
+        if (answer.body().length > MOST_BYTES) {
+            throw unreadable(answer.status());
+        }
         if (answer.status() == HttpStatus.TOO_MANY_REQUESTS.value() || answer.status() >= 500) {
             throw unavailable(log.atWarn(), "status " + answer.status(), answer.status(), null, null);
         }
@@ -175,7 +193,7 @@ public final class EsriClient {
                     })
                     .body(form)
                     .exchange((request, response) -> new Answer(
-                            response.getStatusCode().value(), response.getBody().readAllBytes()));
+                            response.getStatusCode().value(), response.getBody().readNBytes(MOST_BYTES + 1)));
         } catch (RestClientException failed) {
             String reason = causedBy(failed, HttpTimeoutException.class) ? TIMEOUT : UNREACHABLE;
             throw unavailable(log.atWarn(), reason, null, null, failed);
@@ -183,9 +201,11 @@ public final class EsriClient {
     }
 
     /**
-     * The candidates of a 200's body, checked against the shape #342 recorded.
+     * The candidates of a 200's body, checked against the shape #342 recorded, each point within
+     * WGS 84's range.
      *
-     * @throws GeocoderUnavailable when the body holds an {@code error} object or can't be read
+     * @throws GeocoderUnavailable when the body holds an {@code error} object, can't be read, or puts a
+     *     point out of range
      */
     private List<EsriCandidate> candidates(byte[] body) {
         JsonNode root = parse(body);
@@ -208,6 +228,9 @@ public final class EsriClient {
             JsonNode score = candidate.path("score");
             JsonNode addrType = candidate.path("attributes").path("Addr_type");
             if (!x.isNumber() || !y.isNumber() || !score.isNumber() || !addrType.isString()) {
+                throw unreadable();
+            }
+            if (Math.abs(x.doubleValue()) > LONGITUDE_LIMIT || Math.abs(y.doubleValue()) > LATITUDE_LIMIT) {
                 throw unreadable();
             }
             read.add(new EsriCandidate(x.doubleValue(), y.doubleValue(), score.doubleValue(), addrType.stringValue()));
@@ -243,7 +266,11 @@ public final class EsriClient {
     }
 
     private static GeocoderUnavailable unreadable() {
-        return unavailable(log.atError(), UNREADABLE, HttpStatus.OK.value(), null, null);
+        return unreadable(HttpStatus.OK.value());
+    }
+
+    private static GeocoderUnavailable unreadable(int status) {
+        return unavailable(log.atError(), UNREADABLE, status, null, null);
     }
 
     /** Logs one value-free line, and makes the failure the outbox retries. */

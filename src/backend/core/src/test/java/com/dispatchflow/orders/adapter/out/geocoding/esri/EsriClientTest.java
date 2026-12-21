@@ -43,6 +43,7 @@ class EsriClientTest {
     private static final String KEY = "invented-test-key-0001";
     private static final String TEXT = "רחוב הדוגמה 1 עיר הדוגמה";
     private static final GeocodeQuery QUERY = new GeocodeQuery(TEXT);
+    private static final String FIRST_WORD = TEXT.split(" ")[0];
     private static final String SERVER_PATH = "/arcgis/rest/services/World/GeocodeServer";
     /** Long enough for a cold JVM's first call, so no request lands late in the next test's journal. */
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
@@ -237,7 +238,11 @@ class EsriClientTest {
                 "{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": 34.5}, \"score\": 99,"
                         + " \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}",
                 "{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": 34.5, \"y\": 31.5},"
-                        + " \"score\": 99, \"attributes\": {}}]}"
+                        + " \"score\": 99, \"attributes\": {}}]}",
+                "{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": 34.5, \"y\": 31.5},"
+                        + " \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}",
+                "{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"y\": 31.5}, \"score\": 99,"
+                        + " \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}"
             })
     void GivenAMalformedBody_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError(String body) {
         answer(okJson(body));
@@ -247,6 +252,79 @@ class EsriClientTest {
                 .hasMessage(EsriClient.UNREADABLE);
         assertThat(logs.at(Level.ERROR)).hasSize(1);
         assertNoLineHoldsTheKeyOrTheAddress();
+    }
+
+    @Test
+    void GivenAPointOutOfRange_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError() {
+        answer(okJson("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": 181,"
+                + " \"y\": 31.5}, \"score\": 99, \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}"));
+
+        assertThatThrownBy(() -> client().lookUp(QUERY))
+                .isInstanceOf(GeocoderUnavailable.class)
+                .hasMessage(EsriClient.UNREADABLE);
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line ->
+                        assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", EsriClient.UNREADABLE));
+    }
+
+    @Test
+    void GivenAnAnswerLargerThanTheCap_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError() {
+        answer(okJson("{\"padding\": \"" + "x".repeat(EsriClient.MOST_BYTES) + "\"}"));
+
+        assertThatThrownBy(() -> client().lookUp(QUERY))
+                .isInstanceOf(GeocoderUnavailable.class)
+                .hasMessage(EsriClient.UNREADABLE);
+        assertThat(logs.at(Level.ERROR)).hasSize(1);
+    }
+
+    @Test
+    void GivenALookUp_WhenSent_ThenNoCompressedAnswerIsAskedFor() {
+        answer(okJson(ONE_POINT_ADDRESS));
+
+        client().lookUp(QUERY);
+
+        assertThat(sent().getHeader("Accept-Encoding"))
+                .satisfiesAnyOf(
+                        encoding -> assertThat(encoding).isNull(),
+                        encoding -> assertThat(encoding).doesNotContain("gzip").doesNotContain("deflate"));
+    }
+
+    @Test
+    void GivenA404WithAnHtmlBody_WhenLookingUp_ThenGeocoderUnavailableLoggedAtErrorWithItsStatus() {
+        answer(aResponse()
+                .withStatus(404)
+                .withHeader("Content-Type", "text/html")
+                .withBody("<html><body>Not Found</body></html>"));
+
+        assertThatThrownBy(() -> client().lookUp(QUERY))
+                .isInstanceOf(GeocoderUnavailable.class)
+                .hasMessage("status 404");
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line)).containsEntry("status", 404));
+    }
+
+    @Test
+    void GivenAWebMercatorWkidWithAWgs84LatestWkid_WhenLookingUp_ThenTheAnswerIsReadAsWgs84() {
+        answer(okJson(ONE_POINT_ADDRESS.replace(
+                "\"wkid\": 4326, \"latestWkid\": 4326", "\"wkid\": 102100, \"latestWkid\": 4326")));
+
+        assertThat(client().lookUp(QUERY)).isPresent();
+    }
+
+    @Test
+    void GivenAMalformedAnswerThatQuotesTheAddress_WhenLookingUp_ThenNeitherTheLogNorTheExceptionHoldsIt() {
+        // An unquoted word is a token the parser names in its message, so a raw cause would quote it.
+        answer(okJson("{\"candidates\": " + TEXT + "}"));
+
+        assertThatThrownBy(() -> client().lookUp(QUERY))
+                .isInstanceOf(GeocoderUnavailable.class)
+                .satisfies(thrown -> assertThat(String.valueOf(thrown)).doesNotContain(FIRST_WORD));
+        assertThat(logs.events())
+                .isNotEmpty()
+                .allSatisfy(line -> assertThat(CapturedLogs.textsOf(line))
+                        .allSatisfy(text -> assertThat(text).doesNotContain(FIRST_WORD)));
     }
 
     @Test

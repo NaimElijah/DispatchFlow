@@ -87,8 +87,8 @@ final class EsriCandidates {
         try {
             return GeoPoint.of(candidate.latitude(), candidate.longitude());
         } catch (RuleViolation outOfRange) {
-            // The refusal names no coordinate, but an answer out of range is unreadable, not a refusal.
-            throw new GeocoderUnavailable("unreadable answer");
+            // EsriClient refuses a point out of range, logging it; this guards a caller that doesn't.
+            throw new GeocoderUnavailable(EsriClient.UNREADABLE);
         }
     }
 
