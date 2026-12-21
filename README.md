@@ -317,7 +317,7 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #178, #191 and #208), the core starts only under the `dev` or
+are built (#193, #178 and #191), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
