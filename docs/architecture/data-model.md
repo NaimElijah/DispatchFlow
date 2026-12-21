@@ -41,8 +41,9 @@ named after its package. Each module then adds its tables in one migration of it
 | `V17` | `V17__solve_job_seed_in_range.sql` | `planning`: a solve job's seed within the optimizer's range |
 | `V18` | `V18__solve_job_stats_without_a_reached_count.sql` | `planning`: a solve job's stats with or without a replay count |
 | `V19` | `V19__orders_geocode_cache.sql` | `orders`: the geocode cache |
+| `V20` | `V20__orders_geocode_requests.sql` | `orders`: the geocoding outbox and its count of tries per day |
 
-Every number from `V1` to `V19` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V20` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -193,8 +194,9 @@ Every table is one of five kinds, and its kind decides its key.
 - **Columns the database fills.** `fleet.driver.registration_order` and `messaging.opt_out.appended`
   are `GENERATED ALWAYS AS IDENTITY`. The entities do not write them, and a query orders by them.
 - **State no entity maps.** `reporting.baseline.outcome` is a column its default writes and the key
-  `baseline_settles_its_plan` reads, and `messaging.counted_answer` is a table only native SQL
-  writes and reads ([ADR-128][ADR-128], decision 2). Neither holds personal data.
+  `baseline_settles_its_plan` reads, and `messaging.counted_answer` and `orders.geocode_tries` are
+  tables only native SQL writes and reads ([ADR-128][ADR-128], decision 2; ADR-204 decision 8).
+  None holds personal data.
   `PersonalColumnsIT` fails on a column of a module schema that no entity maps and these choices
   don't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
   `ddl-auto=validate` and `just core-schema-draft` don't see them or the two dates above, so a
@@ -530,7 +532,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7, V14, V19)
+### `orders` (V7, V14, V19, V20)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -540,6 +542,7 @@ names its customer by ID only.
 ```mermaid
 erDiagram
     customer ||--o{ customer_address_flag : "is flagged"
+    customer ||--o{ geocode_request : "waits to be geocoded"
     import_batch ||--o{ import_row : "previews"
     import_batch ||--o{ import_rejected_row : "keeps once confirmed"
     customer {
@@ -568,6 +571,17 @@ erDiagram
         text provider PK
         text quality
     }
+    geocode_request {
+        uuid id PK
+        uuid customer_id FK
+        text address_norm
+        timestamptz requested_at
+        timestamptz tried_at
+    }
+    geocode_tries {
+        date day PK
+        integer tried
+    }
 ```
 
 | Table | Holds | Key |
@@ -579,6 +593,8 @@ erDiagram
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
 | `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
 | `geocode_cache` | A geocoder's found answer for one cut address text: the point, our match quality, the provider's own answer type and score, when it was fetched and last used (FR-13, ADR-173 decision 3). An adapter table, which no aggregate maps; a lookup inserts a row and moves its last use, and nothing deletes one until retention is built (NFR-259) | `(address_norm, provider)` |
+| `geocode_request` | The geocoding outbox: a customer's normalized address waiting to be geocoded, when it was requested and last tried (FR-12, FR-64, DL §12). An adapter table, which no aggregate maps; a registration writes a row in its transaction, the geocoding job claims the due ones and deletes each once it is answered or given up on | `id`, a UUID the adapter assigns; a unique on `(customer_id, address_norm, requested_at)` |
+| `geocode_tries` | How many requests the geocoding job claimed on each Israel day, which NFR-135 caps at 1,000. An adapter table in native SQL, with no personal data (ADR-204 decision 8) | `day` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
   the others have one. `customer_location_point_whole` has latitude and longitude both null or both
@@ -611,6 +627,13 @@ erDiagram
   a row's last use at or after its fetch. The key holds the provider, `esri` or `esri-fake`, so an
   answer the fake gave is never served once Esri is selected. `address_norm`, `lat` and `lon` are
   personal data, which the data inventory lists; `app` may read, insert and update, and not delete.
+- **The geocoding outbox.** `geocode_request_tried_after_requested` keeps a try at or after its
+  request, and `geocode_request_once` names a request by its customer, address and time, which is
+  how the job deletes it. The job claims the oldest due rows with `FOR UPDATE SKIP LOCKED`, so two
+  runs never claim one, and adds them to the Israel day's `geocode_tries` in one upsert;
+  `geocode_tries_not_negative` keeps a count at 0 or more. `address_norm` is personal data, which
+  the data inventory lists; `app` may read, insert, update and delete requests, and read, insert
+  and update counts.
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
   (`customer_order_uncancelled_by_date`), the hourly sweep of open previews

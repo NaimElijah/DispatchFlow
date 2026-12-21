@@ -151,7 +151,7 @@ class TransactionTest {
     }
 
     @Test
-    void GivenTheProductionClasses_WhenTheLockTakingMethodsArePicked_ThenTheyAreTheNine() {
+    void GivenTheProductionClasses_WhenTheLockTakingMethodsArePicked_ThenTheyAreTheEleven() {
         assertThat(ProductionClasses.ALL.stream()
                         .flatMap(type -> type.getMethods().stream())
                         .filter(method -> method.getMethodCallsFromSelf().stream()
@@ -166,7 +166,9 @@ class TransactionTest {
                         "JpaSolveJobRepository.capacityUnderLock",
                         "JpaSolveJobRepository.claimNext",
                         "JpaAlertRepository.addUnlessKeyTaken",
-                        "JpaPlanRepository.add");
+                        "JpaPlanRepository.add",
+                        "JpaGeocodeRequests.due",
+                        "JpaGeocodeRequests.triedOn");
     }
 
     /**

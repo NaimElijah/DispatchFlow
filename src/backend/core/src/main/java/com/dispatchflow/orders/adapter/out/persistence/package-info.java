@@ -5,9 +5,10 @@
  * live in the {@code converter} subpackage (ADR-125, ADR-127 decision 7).
  *
  * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search
- * and flagged customers so far (ADR-178), and {@code GeocodeRequestsStandIn}, the stand-in for
- * {@code GeocodeRequests} until #208 builds the geocoding outbox. {@code JpaGeocodeCache} keeps the
- * geocode cache, an adapter table mapped by an entity with its natural key (ADR-204).
+ * and flagged customers so far (ADR-178). {@code JpaGeocodeCache} keeps the geocode cache, an
+ * adapter table mapped by an entity with its natural key (ADR-204), and {@code JpaGeocodeRequests}
+ * the geocoding outbox, an adapter table mapped by an entity with no version, beside its day's
+ * count in native SQL (ADR-204 decision 8).
  *
  * <p>Hibernate reads the registration below when it scans this package, so a customer's {@code
  * DailyWindow}, whose constructor checks a rule, is rebuilt through {@code
