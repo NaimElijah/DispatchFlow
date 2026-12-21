@@ -107,6 +107,22 @@ curl http://localhost:8080/actuator/health   # {"groups":["liveness","readiness"
 curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
 
+To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
+terminal, and open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
+then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
+and the page then says "The plan is ready." It doesn't show the routes yet; the core does:
+
+```bash
+curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
+curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stops and dropped orders
+```
+
+Under `just core-run`, every date has the same vehicles, drivers and orders, from
+[`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's and the orders'
+reads are built (#210, #211). With no optimizer running, the solve ends as *optimizer unavailable*,
+and the plan keeps the routes it had, if any. The map stays blank, because only `just dev` serves
+its tiles, and stopping `just core-run` deletes its database, plans included.
+
 `just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
 ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
 `logs/optimizer.log`, which hold every field and which git ignores
