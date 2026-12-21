@@ -495,8 +495,10 @@ Each of the eight modules has an
 `adapter/out/persistence/` package ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). A module's package holds:
 
 - the `Jpa…` classes, which implement the module's repository and record ports, and
-  `Jpa<Module>Views`, the module's query-port adapter, which reads through the root's Spring Data
-  interface into package-private `…Row` records (`JpaOrdersViews`, `FlaggedCustomerRow`);
+  `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
+  Data interface of its own into package-private records (`JpaOrdersViews` through
+  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, `JpaFleetViews` through
+  `FleetRegisterRows`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
