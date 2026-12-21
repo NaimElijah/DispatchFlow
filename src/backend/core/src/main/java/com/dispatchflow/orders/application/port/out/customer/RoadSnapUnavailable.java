@@ -9,8 +9,6 @@ import java.util.Objects;
  * request in the outbox and tries it again 15 minutes later, for 24 hours (FR-64, DL §12). Its
  * message and its cause never hold the point (NFR-19): the adapter wraps the I/O error without the
  * HTTP client's message, which holds the URL's coordinates.
- *
- * <p>To Be Implemented.
  */
 public final class RoadSnapUnavailable extends RuntimeException {
 

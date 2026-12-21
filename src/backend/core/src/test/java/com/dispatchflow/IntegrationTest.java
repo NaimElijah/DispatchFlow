@@ -45,7 +45,8 @@ import org.springframework.test.context.ActiveProfiles;
             IntegrationTest.STAND_IN_DISPATCHER,
             IntegrationTest.NO_OPTIMIZER,
             IntegrationTest.FAKE_GEOCODER,
-            IntegrationTest.NO_FAKE_GEOCODER
+            IntegrationTest.NO_FAKE_GEOCODER,
+            IntegrationTest.NO_OSRM
         })
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
@@ -81,4 +82,11 @@ public @interface IntegrationTest {
      * unavailable. A test that needs answers runs its own WireMock and builds the client on it.
      */
     String NO_FAKE_GEOCODER = "dispatchflow.esri.fake-base-url=http://127.0.0.1:1";
+
+    /**
+     * OSRM's address, a closed loopback port, set where it outranks the environment, so a {@code
+     * DISPATCHFLOW_OSRM_BASEURL} exported for {@code just core-run} never sends a test's point to a
+     * running OSRM: a snap there ends as the road network being unavailable.
+     */
+    String NO_OSRM = "dispatchflow.osrm.base-url=http://127.0.0.1:1";
 }
