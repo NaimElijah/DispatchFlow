@@ -20,12 +20,8 @@ import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.application.FixedClock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -33,10 +29,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLEngine;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509ExtendedTrustManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.mock.env.MockEnvironment;
@@ -107,9 +99,8 @@ class GeocodingAdapterTest {
     }
 
     /**
-     * The adapter in real mode under a production profile, its Esri the https WireMock. The client's
-     * HTTP client takes the default TLS context when it is built, so that context trusts WireMock's
-     * certificate only while the adapter is built, and is put back after.
+     * The adapter in real mode under a production profile, its Esri the https WireMock, trusted only
+     * while the adapter is built.
      */
     private GeocodingAdapter realAdapter() {
         MockEnvironment environment = new MockEnvironment();
@@ -123,52 +114,8 @@ class GeocodingAdapterTest {
         environment.setActiveProfiles("prod");
         EsriProperties esriProperties = new EsriProperties(environment);
         GeocoderProperties geocoder = new GeocoderProperties(environment, esriProperties);
-        try {
-            SSLContext usual = SSLContext.getDefault();
-            SSLContext.setDefault(trustingWireMock());
-            try {
-                return new GeocodingAdapter(
-                        cache, new FixedClock(NOW, LocalDate.of(2026, 12, 20)), geocoder, esriProperties);
-            } finally {
-                SSLContext.setDefault(usual);
-            }
-        } catch (GeneralSecurityException failed) {
-            throw new IllegalStateException("No TLS context for the https WireMock", failed);
-        }
-    }
-
-    /**
-     * A TLS context that trusts any certificate, for WireMock's self-signed one, which names no host.
-     * An extended trust manager checks the host itself, so this one skips that too.
-     */
-    private static SSLContext trustingWireMock() throws GeneralSecurityException {
-        TrustManager trustAll = new X509ExtendedTrustManager() {
-            @Override
-            public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) {}
-
-            @Override
-            public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) {}
-
-            @Override
-            public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {}
-
-            @Override
-            public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {}
-
-            @Override
-            public void checkClientTrusted(X509Certificate[] chain, String authType) {}
-
-            @Override
-            public void checkServerTrusted(X509Certificate[] chain, String authType) {}
-
-            @Override
-            public X509Certificate[] getAcceptedIssuers() {
-                return new X509Certificate[0];
-            }
-        };
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, new TrustManager[] {trustAll}, new SecureRandom());
-        return context;
+        return TrustingWireMock.build(() ->
+                new GeocodingAdapter(cache, new FixedClock(NOW, LocalDate.of(2026, 12, 20)), geocoder, esriProperties));
     }
 
     private static NormalizedAddress address(String typed) {

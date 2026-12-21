@@ -17,21 +17,34 @@ answer, since the repository is public ([ADR-200]).
   spaces, abbreviations such as `רח'` expanded, and a geresh followed by a space (`ז׳ בוטינסקי`).
 - **What is answered:** Esri's shape, `{"spatialReference": {"wkid": 4326}, "candidates": [...]}`,
   each candidate with `location.x` (longitude), `location.y` (latitude), `score` and
-  `attributes.Addr_type`. The core asks for two candidates, so a stub gives one or two.
+  `attributes.Addr_type`. The core asks for two candidates, so a stub gives one or two. A failure
+  stub answers as Esri fails: a bad key is a `200` whose body holds `error.code` 498, the shape #342
+  recorded ([ADR-200]); #342 recorded no body for a 403, a 429 or a 500, so those stubs answer a bare
+  status.
 - **Priorities:** every stub takes priority 1; `default-no-match.json`, the catch-all, takes 10 and
   answers no candidate to any other address.
 
-| Stub | Text | Answer |
-|---|---|---|
-| `default-exact.json` | `רחוב הדוגמה 12 באר שבע` | A house match, EXACT |
-| `default-partial.json` | `שדרות הבדיה באר שבע` | A street match, PARTIAL |
-| `default-ambiguous.json` | `רחוב התאומים 3 באר שבע` | Two close scores far apart, AMBIGUOUS |
-| `default-apostrophe.json` | `רחוב ז׳ בוטינסקי הבדוי 7 באר שבע` | A house match typed with an apostrophe |
-| `default-no-match.json` | Anything else | No candidate |
+| Stub | Text | `Addr_type`, score | The core reads it as |
+|---|---|---|---|
+| `default-exact.json` | `רחוב הדוגמה 12 באר שבע` | `PointAddress`, 100 | EXACT |
+| `default-house-low-score.json` | `רחוב הדמיון 8 באר שבע` | `PointAddress`, 85 | PARTIAL: a house scored under 90 |
+| `default-interpolated.json` | `רחוב המשוער 40 באר שבע` | `StreetAddressExt`, 95 | EXACT |
+| `default-partial.json` | `שדרות הבדיה באר שבע` | `StreetName`, 95 | PARTIAL |
+| `default-locality.json` | `רחוב שלא נמצא 1 באר שבע` | `Locality`, 80 | PARTIAL: the town alone |
+| `default-ambiguous.json` | `רחוב התאומים 3 באר שבע` | Two `PointAddress`, 97 and 96, 3 km apart | AMBIGUOUS |
+| `default-apostrophe.json` | `רחוב ז׳ בוטינסקי הבדוי 7 באר שבע` | `PointAddress`, 99, typed with an apostrophe | EXACT |
+| `default-expired-key.json` | `רחוב המפתח הפג 1 באר שבע` | A `200` with `error.code` 498 | Unavailable, `esri 498` |
+| `default-forbidden.json` | `רחוב האסור 1 באר שבע` | A bare `403` | Unavailable, `status 403` |
+| `default-busy.json` | `רחוב העומס 1 באר שבע` | A bare `429` | Unavailable, `status 429`, retried |
+| `default-down.json` | `רחוב התקלה 1 באר שבע` | A bare `500` | Unavailable, `status 500`, retried |
+| `default-no-match.json` | Anything else | No candidate | No match |
 
-`FakeEsriStubsTest` in the core types each address as a dispatcher would, runs it through the core's
-cutter and Esri client against these files, and fails on a stub the core never reaches, two stubs
-with one text, or a second catch-all. Add a row to it, and to the table above, with a new stub.
+The demo day's addresses (#179) must not use any text above.
+
+`FakeEsriStubsTest` in the core types an address for each stub as a dispatcher would, runs it through
+the core's cutter and Esri client against these files, and checks the answer. It fails when a stub's
+text is none that its typed addresses are sent as, when two stubs share a text, and on a second
+catch-all. Add a typed address to it, and a row to the table above, with a new stub.
 
 ## After a change
 
