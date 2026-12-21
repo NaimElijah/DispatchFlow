@@ -142,6 +142,37 @@ class AddressDetailsTest {
         assertThat(cut(typed)).contains(asked);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {"הרצל 30, קוד12-34, אופקים | הרצל 30 אופקים", "Herzl 30, code12-34, Ofakim | herzl 30 ofakim"})
+    void GivenACodeMarkerStuckToASplitCode_WhenCut_ThenEveryPartOfTheCodeGoes(String typed, String asked) {
+        assertThat(cut(typed)).contains(asked);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "הרצל 30, אופקים, הקוד: 1234 | הרצל 30 אופקים",
+                "הרצל 30, הקוד הוא 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30 דירה 4 וקוד 1234 אופקים | הרצל 30 אופקים",
+                "הרצל 30, בקוד 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, והקוד לדלת: 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, הקוד1234, אופקים | הרצל 30 אופקים"
+            })
+    void GivenACodeMarkerAfterAPrefixLetter_WhenCut_ThenTheMarkerAndTheCodeGo(String typed, String asked) {
+        assertThat(cut(typed)).contains(asked);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {"הר הקודש 5, ירושלים | הר הקודש 5 ירושלים", "בכניסה, הרצל 30, אופקים | בכניסה הרצל 30 אופקים"})
+    void GivenAWordThatOnlyLooksLikeAPrefixedMarker_WhenCut_ThenItStays(String typed, String asked) {
+        assertThat(cut(typed)).contains(asked);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"דירה 4", "קומה 2 כניסה ב"})
     void GivenOnlyDoorDetails_WhenCut_ThenNothingIsLeftToLookUp(String typed) {

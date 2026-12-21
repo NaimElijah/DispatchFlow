@@ -19,8 +19,13 @@ import java.util.Optional;
  *       digit, within {@value #CODE_WINDOW} words, and the words holding a digit right after that
  *       one, so {@code קוד הכניסה 1234} and {@code קוד 12 34} go whole. With no such word, it goes
  *       with the one word after it, as the others do.
- *   <li>A one-word marker stuck to its number, such as {@code דירה4} or {@code קוד1234}, is one word,
- *       and goes alone.
+ *   <li>A code marker's first word may carry one or two of the prefix letters {@code ו}, {@code ה},
+ *       {@code ב}, {@code ל} and {@code ש}, so {@code הקוד}, {@code וקוד} and {@code והקוד} are code
+ *       markers too. An apartment, floor or entrance marker never takes one: {@code בכניסה הרצל 30}
+ *       would lose its street.
+ *   <li>A one-word marker stuck to its number, such as {@code דירה4} or {@code הקוד1234}, is one word.
+ *       An apartment, floor or entrance one goes alone; a code one goes with the words holding a digit
+ *       right after it, so {@code קוד12-34} goes whole.
  * </ul>
  *
  * <p>It reads the normalized text (FR-398), where every punctuation mark is already a space, words
@@ -86,6 +91,12 @@ final class AddressDetails {
             .sorted(Comparator.comparingInt(Marker::length).reversed())
             .toList();
 
+    /** The Hebrew letters a code marker's first word may carry in front of it (ADR-205, as amended). */
+    private static final String PREFIX_LETTERS = "והבלש";
+
+    /** The most prefix letters a code marker's first word may carry, as in {@code והקוד}. */
+    private static final int MOST_PREFIX_LETTERS = 2;
+
     private static final String SPACE = " ";
 
     private AddressDetails() {}
@@ -109,8 +120,8 @@ final class AddressDetails {
                     kept.addAll(marker.get().words());
                 }
                 at = detailEnd;
-            } else if (stuckToItsNumber(words.get(at))) {
-                at++;
+            } else if (stuckToItsNumber(words.get(at)).isPresent()) {
+                at = stuckToItsNumber(words.get(at)).get() == Kind.CODE ? afterDigitWords(words, at + 1) : at + 1;
             } else {
                 kept.add(words.get(at));
                 at++;
@@ -124,8 +135,33 @@ final class AddressDetails {
     private static Optional<Marker> longestMarkerAt(List<String> words, int at) {
         return LONGEST_FIRST.stream()
                 .filter(marker -> at + marker.length() <= words.size()
-                        && words.subList(at, at + marker.length()).equals(marker.words()))
+                        && startsWith(words.get(at), marker)
+                        && words.subList(at + 1, at + marker.length())
+                                .equals(marker.words().subList(1, marker.length())))
                 .findFirst();
+    }
+
+    /** Whether a word is a marker's first word, after a code marker's prefix letters. */
+    private static boolean startsWith(String word, Marker marker) {
+        return stems(word, marker.kind()).contains(marker.words().getFirst());
+    }
+
+    /**
+     * The words a word may be, once a code marker's prefix letters are taken off: the word itself, and
+     * for a code marker the word without one or two leading prefix letters.
+     */
+    private static List<String> stems(String word, Kind kind) {
+        List<String> stems = new ArrayList<>(MOST_PREFIX_LETTERS + 1);
+        stems.add(word);
+        if (kind == Kind.CODE) {
+            for (int prefix = 1; prefix <= MOST_PREFIX_LETTERS && prefix < word.length(); prefix++) {
+                if (PREFIX_LETTERS.indexOf(word.charAt(prefix - 1)) < 0) {
+                    break;
+                }
+                stems.add(word.substring(prefix));
+            }
+        }
+        return stems;
     }
 
     /**
@@ -140,25 +176,37 @@ final class AddressDetails {
             int windowEnd = Math.min(words.size(), from + CODE_WINDOW);
             for (int digits = from; digits < windowEnd; digits++) {
                 if (holdsADigit(words.get(digits))) {
-                    int end = digits + 1;
-                    while (end < words.size() && holdsADigit(words.get(end))) {
-                        end++;
-                    }
-                    return end;
+                    return afterDigitWords(words, digits + 1);
                 }
             }
         }
         return from + 1;
     }
 
-    /** Whether a word is a one-word marker with its number written right after it, such as {@code apt4}. */
-    private static boolean stuckToItsNumber(String word) {
+    /** Where the words holding a digit that start at {@code from} end. */
+    private static int afterDigitWords(List<String> words, int from) {
+        int end = from;
+        while (end < words.size() && holdsADigit(words.get(end))) {
+            end++;
+        }
+        return end;
+    }
+
+    /**
+     * The kind of the one-word marker a word is, with its number written right after it, such as
+     * {@code apt4} or {@code הקוד1234}; empty when it is none.
+     */
+    private static Optional<Kind> stuckToItsNumber(String word) {
         return MARKERS.stream()
                 .filter(marker -> marker.length() == 1)
-                .map(marker -> marker.words().getFirst())
-                .anyMatch(marker -> word.length() > marker.length()
-                        && word.startsWith(marker)
-                        && Character.isDigit(word.charAt(marker.length())));
+                .filter(marker -> stems(word, marker.kind()).stream().anyMatch(stem -> {
+                    String first = marker.words().getFirst();
+                    return stem.length() > first.length()
+                            && stem.startsWith(first)
+                            && Character.isDigit(stem.charAt(first.length()));
+                }))
+                .map(Marker::kind)
+                .findFirst();
     }
 
     private static boolean holdsADigit(String word) {

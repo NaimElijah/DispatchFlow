@@ -762,6 +762,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > reaching Esri (NFR-288). A code marker is cut up to its first word holding a digit, within 3
 > words, and the digit words right after it; an apartment, floor or entrance marker keeps the one
 > word after it; `דירה מספר` and its kin are markers; and a marker stuck to its number, such as
-> `דירה4`, is cut.
+> `דירה4`, is cut. The second review corrected it on 2026-12-21, before it reached `dev`: a code
+> marker also matches after one or two of the prefix letters ו, ה, ב, ל and ש (`הקוד`, `והקוד`),
+> and a code marker stuck to its number takes the digit words after it (`קוד12-34`).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
