@@ -29,7 +29,7 @@ enterprise-scale fleets.
 > **Pre-alpha: the repository holds working skeletons, the domain layer, the core's persistence and a
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
-> every push and on every pull request into `dev` or `main`. The application layer is declared but
+> every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
 > searching customers and listing the flagged addresses, reading the fleet register and adding and changing depots, which the core serves as fourteen API operations, and the daily solve a worker
@@ -440,8 +440,11 @@ comments. The rules apply to people and to coding assistants alike.
 | Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
-Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
-request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
+Test names follow Given/When/Then. CI runs every row above on every push to `dev` and `main`, and
+every row but the secret scan on every pull request into them; the secret scan runs on every push
+to any branch
+([ADR-206](docs/ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)).
+Any red job fails its check. `toolchain.yml` also runs `just setup` and
 the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
 whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
@@ -501,7 +504,7 @@ checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
 [ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
 [ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
-Cost: every contributor installs mise, and CI builds every component on every push.
+Cost: every contributor installs mise, and CI builds every component on every pull request.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
 the [ADR index](docs/ADRs/README.md). It also lists ADR-037 to ADR-047, accepted in this round, on

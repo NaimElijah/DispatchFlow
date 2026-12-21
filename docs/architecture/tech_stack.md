@@ -145,7 +145,7 @@ screens and documents use the same words.
 .lefthook/                        the commit-msg hook's script
 renovate.json
 .github/
-  workflows/                      CI pipelines: ci.yml, pr-title.yml, toolchain.yml
+  workflows/                      CI pipelines: ci.yml, secrets.yml, pr-title.yml, toolchain.yml
   CODEOWNERS  pull_request_template.md  ISSUE_TEMPLATE/
 contracts/
   client-api/v1/openapi.yaml      OpenAPI: web and phone apps ↔ core (ADR-006)
@@ -738,7 +738,8 @@ Java DSL) and JMeter (GUI-first, XML plans).
 - **Accepted vulnerabilities** are listed in a file, each with its reason and an expiry date (NFR-104).
 - **GPL and AGPL services** (the Grafana stack, and Nominatim as Esri's fallback) run
   unmodified as separate containers. Record them in the licence check ([ADR-074](../ADRs/ADR-074-dependency-licences-checked-against-an-allow-list.md)).
-- **Open: CI minutes, to decide at M5.** CI runs twice for a branch with an open pull request, and a
+- **Open: CI minutes, to decide at M5.** CI builds each push to a pull request once
+  ([ADR-206](../ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)), and a
   private repository's allowance is 2,000 minutes a month (Free) or 3,000 (Pro). Decide once the
   end-to-end jobs exist and their run times are known ([22](#22-open-decisions)).
 
