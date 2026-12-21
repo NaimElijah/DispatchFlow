@@ -1,0 +1,74 @@
+package com.dispatchflow.orders.adapter.in.job;
+
+import com.dispatchflow.audit.application.api.CallContext;
+import com.dispatchflow.orders.application.service.customer.GeocodeCustomers;
+import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.TraceIds;
+import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Works the geocoding outbox on a short fixed delay, under a fresh trace ID each run (FR-12, DL
+ * §12). The delay is how soon a new customer is looked up, not FR-64's 15-minute retry spacing,
+ * which the outbox applies to each request it has tried.
+ *
+ * <p>The schedule runs wherever {@code SchedulingConfiguration} turns scheduling on: in {@code dev}
+ * and {@code just core-run}, never under {@code test}, where a test calls {@link
+ * GeocodeCustomers#geocodeDue} itself. A run that fails is logged with no value (NFR-19), and the
+ * next run tries again; the outbox keeps every request it hadn't finished.
+ *
+ * <p>It assumes one core instance, as the event registry's retries do; a second would only skip the
+ * requests the first holds.
+ */
+@Component
+public final class GeocodeCustomersSchedule {
+
+    /** How long after one run ends the next starts, in seconds. */
+    static final long POLL_DELAY_SECONDS = 10;
+
+    /** The step the job's audit records and log lines name. */
+    static final String STEP = "geocodeCustomers";
+
+    private static final Logger log = LoggerFactory.getLogger(GeocodeCustomersSchedule.class);
+
+    private final GeocodeCustomers geocodeCustomers;
+
+    /**
+     * Creates the schedule.
+     *
+     * @param geocodeCustomers the geocoding job
+     */
+    GeocodeCustomersSchedule(GeocodeCustomers geocodeCustomers) {
+        this.geocodeCustomers = Objects.requireNonNull(geocodeCustomers, "geocodeCustomers");
+    }
+
+    /** Runs the job once, and logs how many requests it answered or gave up on, when any. */
+    @Scheduled(fixedDelay = POLL_DELAY_SECONDS, timeUnit = TimeUnit.SECONDS)
+    public void geocodeDue() {
+        String traceId = TraceIds.fresh();
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
+            runOnce(traceId);
+        }
+    }
+
+    private void runOnce(String traceId) {
+        try {
+            int finished = geocodeCustomers.geocodeDue(CallContext.serverStep(STEP, traceId));
+            if (finished > 0) {
+                log.atInfo().addKeyValue("finished", finished).log("Geocoding requests answered or given up on");
+            }
+        } catch (RuntimeException failed) {
+            // The next run tries again; an exception's message may quote a row, so only its type is logged.
+            log.atError()
+                    .addKeyValue("exception", failed.getClass().getSimpleName())
+                    .setCause(ValueFreeException.of(failed))
+                    .log("A geocoding run failed");
+        }
+    }
+}
