@@ -112,6 +112,8 @@ class AddressDetailsTest {
                 "הרצל 30, קוד לבניין 1234, אופקים | הרצל 30 אופקים",
                 "הרצל 30, קוד דלת 1234, אופקים | הרצל 30 אופקים",
                 "הרצל 30, קוד 12-34, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קוד דלת הוא בערך 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קוד כניסה הוא בערך 1234, אופקים | הרצל 30 אופקים",
                 "Herzl 30, door code is 1234, Ofakim | herzl 30 ofakim"
             })
     void GivenACodeWithWordsBeforeItsDigits_WhenCut_ThenEveryWordUpToTheDigitsGoes(String typed, String asked) {
