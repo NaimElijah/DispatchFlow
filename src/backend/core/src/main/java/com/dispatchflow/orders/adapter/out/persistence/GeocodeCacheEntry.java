@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence.geocoding;
+package com.dispatchflow.orders.adapter.out.persistence;
 
 import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.shared.PersonalColumn;

@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence.geocoding;
+package com.dispatchflow.orders.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
