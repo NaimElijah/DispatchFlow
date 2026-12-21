@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
@@ -32,6 +34,9 @@ import org.springframework.stereotype.Component;
  *   <li>{@code real} needs a key that isn't blank and an {@code https} base URL, and never the
  *       fake's.
  * </ul>
+ *
+ * <p>Once the guards pass it logs one INFO line naming the mode and nothing else, so a core calling
+ * Esri, and paying for it, shows it in its log.
  *
  * <p>The demo runs {@code real} under {@code dev}, so the key never joins the stand-ins' provider
  * credentials, whose presence stops a {@code dev} core (ADR-147).
@@ -58,6 +63,8 @@ final class GeocoderProperties {
     static final Set<String> FAKE_PROFILES = Set.of(StandInProfiles.DEV, TEST_PROFILE, "e2e", "schema-draft");
 
     private static final String HTTPS = "https";
+
+    private static final Logger log = LoggerFactory.getLogger(GeocoderProperties.class);
 
     /** The geocoders the core can call. */
     enum Mode {
@@ -110,6 +117,7 @@ final class GeocoderProperties {
                             + " that uses the fake sets its address"));
             this.apiKey = null;
         }
+        log.atInfo().addKeyValue("mode", mode.name().toLowerCase(Locale.ROOT)).log("Geocoder mode chosen");
     }
 
     /**

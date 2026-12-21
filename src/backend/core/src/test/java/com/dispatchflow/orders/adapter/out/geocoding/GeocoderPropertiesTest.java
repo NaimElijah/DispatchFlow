@@ -3,12 +3,15 @@ package com.dispatchflow.orders.adapter.out.geocoding;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.orders.adapter.out.geocoding.esri.EsriProperties;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
@@ -22,6 +25,9 @@ import org.springframework.mock.env.MockEnvironment;
 class GeocoderPropertiesTest {
 
     private static final String KEY = "invented-test-key-0003";
+
+    @RegisterExtension
+    final CapturedLogs logs = CapturedLogs.of(GeocoderProperties.class);
 
     private static final String FAKE_URL = "http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer";
 
@@ -222,5 +228,16 @@ class GeocoderPropertiesTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("test profile")
                 .hasMessageNotContaining(KEY);
+    }
+
+    @Test
+    void GivenRealModeWithAKey_WhenBound_ThenOneInfoLineNamesTheModeAndNothingElse() {
+        started(environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "prod"));
+
+        assertThat(logs.at(Level.INFO)).singleElement().satisfies(line -> {
+            assertThat(CapturedLogs.keyValues(line)).containsOnly(Map.entry("mode", "real"));
+            assertThat(CapturedLogs.textsOf(line))
+                    .allSatisfy(text -> assertThat(text).doesNotContain(KEY).doesNotContain("arcgis"));
+        });
     }
 }
