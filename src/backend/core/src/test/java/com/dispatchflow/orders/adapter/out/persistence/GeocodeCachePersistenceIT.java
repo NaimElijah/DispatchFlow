@@ -5,16 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
+import com.dispatchflow.Transactions;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeCache;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeQuery;
 import com.dispatchflow.orders.application.port.out.geocoding.ProviderAnswer;
 import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.shared.GeoPoint;
-import com.dispatchflow.shared.StoredStateInvalid;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,6 +38,7 @@ class GeocodeCachePersistenceIT {
     private static final Instant LATER = Instant.parse("2026-12-21T09:30:00Z");
     private static final String ESRI = "esri";
     private static final String FAKE = "esri-fake";
+    private static final Duration WAIT = Duration.ofSeconds(30);
 
     @Autowired
     private GeocodeCache cache;
@@ -43,6 +49,9 @@ class GeocodeCachePersistenceIT {
     @Autowired
     @DatabaseOwner
     private JdbcClient owner;
+
+    @Autowired
+    private Transactions transactions;
 
     private static GeocodeQuery invented() {
         return new GeocodeQuery("רחוב הדוגמה " + UUID.randomUUID() + " עיר הדוגמה");
@@ -89,6 +98,17 @@ class GeocodeCachePersistenceIT {
     }
 
     @Test
+    void GivenAStoredAnswer_WhenFoundWithAnEarlierTime_ThenItsLastUseDoesNotMoveBack() {
+        GeocodeQuery query = invented();
+        cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.0), LATER);
+
+        cache.find(query, ESRI, FETCHED);
+
+        assertThat(((java.sql.Timestamp) row(query, ESRI).get("last_used_at")).toInstant())
+                .isEqualTo(LATER);
+    }
+
+    @Test
     void GivenAnAnswerWithNoScore_WhenStored_ThenItsScoreIsNull() {
         GeocodeQuery query = invented();
 
@@ -119,35 +139,49 @@ class GeocodeCachePersistenceIT {
     }
 
     @Test
-    void GivenASecondAnswerForTheSameTextAndProvider_WhenStored_ThenItReplacesTheFirst() {
+    void GivenASecondAnswerForTheSameTextAndProvider_WhenStored_ThenTheFirstIsKept() {
         GeocodeQuery query = invented();
         cache.store(query, ESRI, answer(MatchQuality.PARTIAL, 80.0), FETCHED);
 
         cache.store(query, ESRI, answer(MatchQuality.EXACT, 98.0), LATER);
 
-        assertThat(row(query, ESRI)).containsEntry("quality", "EXACT").containsEntry("answer_score", 98.0);
+        assertThat(row(query, ESRI)).containsEntry("quality", "PARTIAL").containsEntry("answer_score", 80.0);
     }
 
     @Test
-    void GivenARowWhosePointIsOutOfRange_WhenFound_ThenTheStoredStateIsInvalid() {
+    void GivenAnotherRunStoringTheSameKey_WhenItCommitsWhileThisStoreWaits_ThenThisStoreReturnsAndTheFirstAnswerStays()
+            throws Exception {
         GeocodeQuery query = invented();
-        cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.0), FETCHED);
-        owner.sql("ALTER TABLE orders.geocode_cache DROP CONSTRAINT geocode_cache_point_in_range")
-                .update();
-        try {
-            owner.sql("UPDATE orders.geocode_cache SET lat = 95 WHERE address_norm = ?")
-                    .param(query.text())
-                    .update();
+        try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
+            Future<?> waiting = transactions.inTransaction(() -> {
+                jdbc.sql("""
+                                INSERT INTO orders.geocode_cache (address_norm, provider, lat, lon, quality,
+                                    answer_type, answer_score, fetched_at, last_used_at)
+                                VALUES (?, 'esri', 31.25, 34.79, 'EXACT', 'PointAddress', 99.0, now(), now())
+                                """).param(query.text()).update();
+                Future<?> store =
+                        secondRun.submit(() -> cache.store(query, ESRI, answer(MatchQuality.PARTIAL, 80.0), LATER));
+                awaitASessionBlockedByThisOne();
+                return store;
+            });
 
-            assertThatThrownBy(() -> cache.find(query, ESRI, LATER)).isInstanceOf(StoredStateInvalid.class);
-        } finally {
-            owner.sql("DELETE FROM orders.geocode_cache WHERE address_norm = ?")
-                    .param(query.text())
-                    .update();
-            owner.sql("ALTER TABLE orders.geocode_cache ADD CONSTRAINT geocode_cache_point_in_range"
-                            + " CHECK (lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180)")
-                    .update();
+            waiting.get(WAIT.toSeconds(), TimeUnit.SECONDS);
         }
+
+        assertThat(row(query, ESRI)).containsEntry("quality", "EXACT").containsEntry("answer_score", 99.0);
+    }
+
+    @Test
+    void GivenAPointOutOfRange_WhenWritten_ThenItIsRefused() {
+        GeocodeQuery query = invented();
+
+        assertThatThrownBy(() -> owner.sql("""
+                                INSERT INTO orders.geocode_cache (address_norm, provider, lat, lon, quality,
+                                    answer_type, fetched_at, last_used_at)
+                                VALUES (?, 'esri', 31, 181, 'EXACT', 'PointAddress', now(), now())
+                                """).param(query.text()).update())
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("geocode_cache_point_in_range");
     }
 
     @Test
@@ -174,5 +208,24 @@ class GeocodeCachePersistenceIT {
                                 """).param(query.text()).update())
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("geocode_cache_used_after_fetched");
+    }
+
+    /** Waits a bounded time, polling, until another session waits for a lock this one holds. */
+    private void awaitASessionBlockedByThisOne() {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (sessionsBlockedByThisOne() == 0) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("no session waited for the cache's key within " + WAIT);
+            }
+            Thread.onSpinWait();
+        }
+    }
+
+    /** Read from {@code pg_locks}, which shows the locks as they are, even inside one transaction. */
+    private int sessionsBlockedByThisOne() {
+        return jdbc.sql("""
+                        SELECT count(*) FROM pg_catalog.pg_locks
+                        WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
+                        """).query(Integer.class).single();
     }
 }

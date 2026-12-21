@@ -9,20 +9,26 @@ import com.dispatchflow.shared.StoredStateInvalid;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 /**
  * Keeps the geocode cache in {@code orders.geocode_cache}, keyed by the cut address text and the
  * provider (FR-13, ADR-085, ADR-173 decision 3).
  *
- * <p>The geocoder is called outside any transaction (ADR-129), and this adapter opens none of its
- * own: each repository call runs in Spring Data's own short one. So a hit is one read and one write
- * of its last use, and nothing here takes a lock. Two lookups of one new address at once would both
- * ask the provider, and the second write would fail on the key; the geocoding job looks addresses up
- * one at a time, so that waits for a job that doesn't.
+ * <p>The geocoder is called outside any transaction (ADR-129, as ADR-204 amends it), and this adapter
+ * opens none of its own: each repository call runs in Spring Data's own short one. So a hit is one
+ * read and one write of its last use, and nothing here takes a lock. Two runs that look up one new
+ * address at once, such as two customers of one building, both ask the provider, and both store: the
+ * first answer stored is kept, and the second store finds it, or meets it on the key, and returns
+ * (ADR-204).
  */
 @Component
 class JpaGeocodeCache implements GeocodeCache {
+
+    /** The table's primary key, whose violation means another run stored this key first. */
+    static final String PRIMARY_KEY = "geocode_cache_pkey";
 
     private final GeocodeCacheEntries entries;
 
@@ -50,7 +56,20 @@ class JpaGeocodeCache implements GeocodeCache {
 
     @Override
     public void store(GeocodeQuery query, String provider, ProviderAnswer answer, Instant fetchedAt) {
+        if (entries.findById(new GeocodeCacheKey(query.text(), provider)).isPresent()) {
+            return;
+        }
         GeoPoint at = answer.match().at();
+        try {
+            insert(query, provider, answer, at, fetchedAt);
+        } catch (DataIntegrityViolationException refused) {
+            if (!violatesThePrimaryKey(refused)) {
+                throw refused;
+            }
+        }
+    }
+
+    private void insert(GeocodeQuery query, String provider, ProviderAnswer answer, GeoPoint at, Instant fetchedAt) {
         entries.save(new GeocodeCacheEntry(
                 query.text(),
                 provider,
@@ -60,6 +79,20 @@ class JpaGeocodeCache implements GeocodeCache {
                 answer.answerType(),
                 answer.answerScore(),
                 fetchedAt));
+    }
+
+    /**
+     * Whether the refusal is this table's key, which another run's row holds. Spring turns Hibernate's
+     * {@link ConstraintViolationException} into a {@link DataIntegrityViolationException}, never a
+     * {@code DuplicateKeyException}, so the constraint's name is read from the cause.
+     */
+    private static boolean violatesThePrimaryKey(DataIntegrityViolationException refused) {
+        for (Throwable cause = refused.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                return PRIMARY_KEY.equals(violation.getConstraintName());
+            }
+        }
+        return false;
     }
 
     /** The row's point, rebuilt as stored state: one out of range is an incident, not a refusal. */

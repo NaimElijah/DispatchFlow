@@ -12,7 +12,7 @@ import java.util.Optional;
  * <p>An entry is keyed by the cut text and the provider that answered, so one building shares one
  * entry, and an answer the fake gave is never served once the real provider is selected. Only found
  * answers are kept: a miss is asked again next time. Each call runs in its own short transaction, as
- * the geocoder is called outside any (ADR-129): nothing here takes a lock.
+ * the geocoder is called outside any (ADR-129, ADR-204): nothing here takes a lock.
  */
 public interface GeocodeCache {
 
@@ -28,7 +28,8 @@ public interface GeocodeCache {
     Optional<GeocodeMatch> find(GeocodeQuery query, String provider, Instant usedAt);
 
     /**
-     * Keeps a provider's answer. A second answer for the same text and provider replaces the first.
+     * Keeps a provider's answer. The first answer stored for a text and provider is kept: a second,
+     * such as one another run fetched at the same time, is dropped and the call returns normally.
      *
      * @param query the cut text
      * @param provider the provider that answered

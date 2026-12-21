@@ -196,7 +196,7 @@ class GeocodingAdapterTest {
 
         @Override
         public void store(GeocodeQuery query, String provider, ProviderAnswer answer, Instant fetchedAt) {
-            rows.put(query.text() + "|" + provider, answer);
+            rows.putIfAbsent(query.text() + "|" + provider, answer);
             storedAt.add(fetchedAt);
         }
     }
