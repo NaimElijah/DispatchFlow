@@ -143,7 +143,7 @@ route included.
 
 | ID | Requirement | Priority | Size | Enforced by |
 |---|---|---|---|---|
-| FR-04 | A dispatcher can define depots, each with a location. | Must |  |  |
+| FR-04 | A dispatcher can define depots, each with a location. | Must |  | `AddDepotTest`, `ChangeDepotTest`, `FleetDepotControllerIT`, `FleetRegisterControllerIT` (adding a depot and changing its name and location, read back on the register) |
 | FR-05 | A dispatcher can register vehicles, each with a weight capacity, a volume capacity, a start depot and an end depot. | Must |  |  |
 | FR-06 | A dispatcher can register drivers, each with a shift start, a shift end and an assigned vehicle. | Must |  |  |
 | FR-07 | A dispatcher can mark a vehicle unavailable during the day, so that re-optimization ([FR-35]: re-optimize after a disruption) redistributes its remaining stops. | Must |  |  |
@@ -171,7 +171,7 @@ route included.
 | FR-82 | A dispatcher can mark a driver unavailable during the day, so that re-optimization ([FR-35]: re-optimize after a disruption) redistributes their remaining stops. | Must |  |  |
 | FR-194 | A driver marked unavailable counts as no driver under [BR-20] (routes publish only with their solved vehicle and driver). | Must |  |  |
 | FR-114 | Shifts and time windows can cross midnight. (Would change [FR-190]: valid shift times, [BR-35]: valid time window and service duration, [BR-102]: plans complete at midnight.) [Q-40] (pilot protocol) | Could |  |  |
-| FR-129 | A depot can have opening hours. Routes leave it no earlier than it opens and return no later than it closes ([BR-46]: routes keep to depot hours). | Should |  |  |
+| FR-129 | A depot can have opening hours. Routes leave it no earlier than it opens and return no later than it closes ([BR-46]: routes keep to depot hours). | Should |  | `ChangeDepotHoursTest`, `FleetDepotControllerIT`, `FleetRegisterControllerIT` (a depot's opening hours set on add or changed, and read back on the register) |
 | FR-195 | An order that cannot be served because of a depot's hours is dropped with the reason *depot hours*. | Should |  |  |
 | FR-196 | A manual edit that breaks a depot's opening hours is flagged ([FR-233]: violations flagged after an edit). | Should |  |  |
 | FR-130 | A dispatcher sets a depot's location by address, geocoded as a customer's is ([FR-12]: geocode every address), or by placing its pin on the map ([FR-14]: drag a pin to fix a match). | Should |  |  |
@@ -771,7 +771,7 @@ Rules are grouped by subject.
 | <a id="nfr-223"></a>NFR-223 | Emails that carry a link token have link and open tracking turned off. Priority: Must. |  |  |
 | <a id="nfr-224"></a>NFR-224 | Only setting the password, or confirming the email, spends a token; a newer link of a kind voids older ones of that kind, and an email or password change, a deactivation or ending a user's sessions voids every unspent link. Priority: Must. |  |  |
 | <a id="nfr-92"></a>NFR-92 | Every refusal of a refresh token looks the same. |  |  |
-| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records); `PlaceCustomerLocationTest`, `CustomerControllerIT` (`placeCustomerLocation`'s records); `RegisterCustomerTest`, `CustomerControllerIT` (`registerCustomer`'s success and refusal records) |
+| <a id="nfr-23"></a>NFR-23 | Every API call that changes something, and every sign-in, refresh and sign-out, leaves one audit record. Reads are not audited. |  | `OpenPlanTest`, `RequestSolveTest`, `PlanControllerIT` (`openPlan`'s and `requestSolve`'s records); `PlaceCustomerLocationTest`, `CustomerControllerIT` (`placeCustomerLocation`'s records); `RegisterCustomerTest`, `CustomerControllerIT` (`registerCustomer`'s success and refusal records); `AddDepotTest`, `ChangeDepotTest`, `ChangeDepotHoursTest`, `FleetDepotControllerIT` (the depot operations' success and refusal records, and the interceptor's refused `addDepot`) |
 | <a id="nfr-229"></a>NFR-229 | AWS Systems Manager (SSM) records who opened each session on the VM and when (CloudTrail), and records no session stream, so the reads made inside a session are not audited. |  |  |
 | <a id="nfr-265"></a>NFR-265 | Every human account that can deploy or release the app, at AWS, GitHub, Expo, Apple, Google, Mend and the domain's registrar, requires a second sign-in factor. Priority: Must. |  |  |
 | <a id="nfr-93"></a>NFR-93 | An audit record holds when, the acting user and session when known, the app and its version as the client declares them, the operation, the records it names, its outcome and its trace id. |  | `AuditRecordTest`, `AuditLogServiceTest`, `AuditRecordsPersistenceIT`, `AggregateRecordsTest` and `CallRetryTest` (a race's record), `PlanControllerIT` (the client a call declares); the apps' side: `@dispatchflow/api-client`'s `client.test.ts` |

@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
  * driver record, active or retired. A retired record is shown so it can be read, and is not offered
  * for new plans (FR-193).
  *
- * <p>To Be Implemented.
+ * <p>{@link #register} is built; {@link #drivers} waits for #201.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class FleetQueries {
@@ -30,15 +30,13 @@ public class FleetQueries {
     }
 
     /**
-     * The fleet register.
-     *
-     * <p>To Be Implemented.
+     * The fleet register (FR-56, FR-193).
      *
      * @param actor the signed-in user acting
-     * @return every depot and vehicle
+     * @return every depot and vehicle, with the register's version once it is stored
      */
     public RegisterView register(Actor actor) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return views.register();
     }
 
     /**
