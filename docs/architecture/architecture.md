@@ -32,7 +32,7 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`,
 > and `CompanyService`, which answers the company's profile from the one row the migration creates,
 > and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, `CustomerQueries`, of which
-> only the flagged customers are built, `ServiceAreaCheckService`, and
+> the search and the flagged customers are built, `ServiceAreaCheckService`, and
 > `PreviewOrderImport`, which checks an uploaded order file's rows and keeps it as an hour-long
 > preview, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves fourteen operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
