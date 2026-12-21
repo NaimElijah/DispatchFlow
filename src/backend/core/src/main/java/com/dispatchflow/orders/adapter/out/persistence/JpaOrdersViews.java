@@ -44,10 +44,13 @@ import org.springframework.stereotype.Component;
 @Component
 class JpaOrdersViews implements OrdersViews {
 
-    private static final String NOT_BUILT = "To Be Implemented.";
-
     private final CustomerSummaries customers;
 
+    /**
+     * Creates the adapter.
+     *
+     * @param customers the Spring Data interface over {@code orders.customer} for the views' reads
+     */
     JpaOrdersViews(CustomerSummaries customers) {
         this.customers = Objects.requireNonNull(customers, "customers");
     }
@@ -80,35 +83,65 @@ class JpaOrdersViews implements OrdersViews {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public OrderChanges changesSince(DeliveryDate date, Instant since) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<StopOrderFact> stopOrders(List<OrderId> orders) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<CustomerSummary> likelyDuplicatesOf(
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
@@ -140,23 +173,43 @@ class JpaOrdersViews implements OrdersViews {
                 Version.of(first.version()));
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until #396 builds it, once #208 creates the geocoding outbox
+     */
     @Override
     public GeocodingBacklog geocodingBacklog(LocalDate today) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public Optional<OrderDetail> order(OrderId order) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 }
