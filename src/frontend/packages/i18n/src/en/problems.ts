@@ -148,6 +148,19 @@ export const problems = {
       text: 'This point is outside the area the company delivers to.',
       nextStep: 'Place the location inside the service area on the map.',
     },
+    // Customers & Orders: placing an order.
+    NO_SERVICE_TIME: {
+      text: 'This order has no service time, and its customer has no default one.',
+      nextStep: "Enter the order's service time, then save again.",
+    },
+    DUPLICATE_ORDER_REFERENCE: {
+      text: 'Another order on {{date}} already has this reference.',
+      nextStep: 'Check the reference, or leave it empty.',
+    },
+    DATE_FULL: {
+      text: 'The date {{date}} already holds the most orders a day can take: {{limit}}.',
+      nextStep: 'Choose another date, or cancel an order on this one.',
+    },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {
       text: 'The date {{date}} has already passed.',

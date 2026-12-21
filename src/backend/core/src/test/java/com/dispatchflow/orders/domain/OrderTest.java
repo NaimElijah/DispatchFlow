@@ -105,6 +105,7 @@ class OrderTest {
             assertThat(order.serviceTime()).isEqualTo(ServiceTime.ofSeconds(180));
             assertThat(order.attempt()).isEqualTo(Attempt.FIRST);
             assertThat(order.state()).isEqualTo(new Order.State.Active());
+            assertThat(order.placedAt()).isEqualTo(NOW);
             assertThat(order.lastChangedAt()).isEqualTo(NOW);
             assertThat(order.savedVersion()).isEmpty();
             assertThat(order.pendingEvents()).isEmpty();
@@ -237,6 +238,7 @@ class OrderTest {
                             before.attempt(),
                             before.state(),
                             false,
+                            before.placedAt(),
                             LATER));
             assertThat(order.pendingEvents()).isEmpty();
         }
@@ -292,6 +294,15 @@ class OrderTest {
                             TOMORROW,
                             NEXT_WEEK,
                             1));
+        }
+
+        @Test
+        void GivenAnOrderPlacedThenRescheduled_WhenItsJoinTimeIsRead_ThenItIsTheRescheduleTime() {
+            Order order = anOrder().build();
+
+            order.reschedule(tenToNoon(NEXT_WEEK), emptyDate(NEXT_WEEK), NO_FACT, TODAY, LATER);
+
+            assertThat(order.placedAt()).isEqualTo(LATER);
         }
 
         @Test
@@ -459,6 +470,25 @@ class OrderTest {
             assertThat(order.pendingEvents())
                     .extracting(event -> ((OrderPutBack) event).attempt())
                     .containsExactly(2);
+        }
+
+        @Test
+        void GivenADroppedOrder_WhenPutBackOnAnotherDate_ThenItsJoinTimeIsThePutBackTime() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(NEXT_WEEK), emptyDate(NEXT_WEEK), TODAY, LATER);
+
+            assertThat(order.placedAt()).isEqualTo(LATER);
+        }
+
+        @Test
+        void GivenADroppedOrder_WhenPutBackOnItsOwnDate_ThenItKeepsTheTimeItJoinedTheDate() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(TOMORROW), emptyDate(TOMORROW), TODAY, LATER);
+
+            assertThat(order.placedAt()).isEqualTo(NOW);
+            assertThat(order.lastChangedAt()).isEqualTo(LATER);
         }
 
         @Test

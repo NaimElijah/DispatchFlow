@@ -21,9 +21,8 @@ import java.util.Optional;
  * Operations from Planning's {@code PublishedRoutes}, as its revision took them. Its location is a
  * kernel {@link GeoPoint}, so it prints redacted.
  *
- * <p>{@code Order} holds only its last change time, so {@code placedAt} has no source yet: the
- * time the order joined its date, set by {@code place}, {@code reschedule} and a put-back to
- * another date (BR-71), is not recorded yet.
+ * <p>{@code placedAt} reads {@code Order.placedAt}, the time the order joined its date, which
+ * {@code place}, {@code reschedule} and a put-back to another date set (BR-71).
  *
  * <p>To Be Implemented.
  *

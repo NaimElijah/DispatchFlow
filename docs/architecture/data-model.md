@@ -18,8 +18,9 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V15`,
-`V17` and `V18` change `planning`'s solve job, and `V16` seeds `access`'s company profile:
+([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders` and `V20`
+adds a column to its orders, `V15`, `V17` and `V18` change `planning`'s solve job, and `V16` seeds
+`access`'s company profile:
 
 | Version | File | Module |
 |---|---|---|
@@ -41,8 +42,9 @@ named after its package. Each module then adds its tables in one migration of it
 | `V17` | `V17__solve_job_seed_in_range.sql` | `planning`: a solve job's seed within the optimizer's range |
 | `V18` | `V18__solve_job_stats_without_a_reached_count.sql` | `planning`: a solve job's stats with or without a replay count |
 | `V19` | `V19__orders_geocode_cache.sql` | `orders`: the geocode cache |
+| `V20` | `V20__orders_placed_at.sql` | `orders`: the time an order joined its date |
 
-Every number from `V1` to `V19` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V20` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -530,7 +532,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7, V14, V19)
+### `orders` (V7, V14, V19, V20)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -552,6 +554,7 @@ erDiagram
         uuid customer "no foreign key"
         date date
         text state
+        timestamptz placed_at
     }
     import_row {
         integer position
@@ -574,7 +577,7 @@ erDiagram
 |---|---|---|
 | `customer` | A customer: name, phone, address and its normalized form, note, location kind and point, match quality, default window and service time, state | `id` |
 | `customer_address_flag` | The doubts about a customer's location, each flag once. Value rows | `(customer_id, flag)` |
-| `customer_order` | An order: customer, date, window, weight, volume, service time, priority, recipient and access details, attempt, state. `order` is reserved in PostgreSQL | `id` |
+| `customer_order` | An order: customer, date, window, weight, volume, service time, priority, recipient and access details, attempt, state, the time it joined its date (`placed_at`, BR-71) and its last change. `order` is reserved in PostgreSQL | `id` |
 | `import_batch` | An uploaded file: its hash, encoding (`UTF_8` or `WINDOWS_1255`), preview time, state | `id` |
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
 | `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
@@ -588,7 +591,10 @@ erDiagram
   `normalized_address` are both null or both set. `customer_anonymized_holds_nothing`: an
   `ANONYMIZED` customer has a `MISSING` location and none of its personal columns.
 - **An order's state.** `customer_order_cancelled_at`: a `CANCELLED` order has `cancelled_at`. The
-  window is `starts_at` and `ends_at`, because PostgreSQL reserves `end`.
+  window is `starts_at` and `ends_at`, because PostgreSQL reserves `end`. `placed_at` (V20) is when
+  the order joined its date: placing it, rescheduling it and putting it back to another date set it,
+  and a publication compares it with the solve's request (BR-71). The load check refuses a
+  `cancelled_at` or a `placed_at` after `last_changed_at`.
 - **One reference per date** (FR-211). `customer_order_reference_unique_on_date` is a partial
   unique index on `(date, reference)` over the uncancelled orders that have a reference. Placing,
   moving and putting back an order read the date's orders under its lock first, so the index is

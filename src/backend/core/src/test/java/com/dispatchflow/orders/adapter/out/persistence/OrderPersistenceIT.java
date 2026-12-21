@@ -148,6 +148,7 @@ class OrderPersistenceIT {
         assertThat(loaded.attempt()).isEqualTo(added.attempt());
         assertThat(loaded.isCancelled()).isEqualTo(added.isCancelled());
         assertThat(loaded.reference()).isEqualTo(added.reference());
+        assertThat(loaded.placedAt()).isEqualTo(added.placedAt());
         assertThat(loaded.version()).isEqualTo(Version.of(0));
         assertThat(loaded.pendingEvents()).isEmpty();
     }
@@ -377,7 +378,13 @@ class OrderPersistenceIT {
                         1_006,
                         Base.CANCELLED,
                         "cancelled_at = last_changed_at + interval '1 second'",
-                        "the order was cancelled after its last change"));
+                        "the order was cancelled after its last change"),
+                Arguments.of(
+                        "a join to its date after the last change",
+                        1_008,
+                        Base.PLACED,
+                        "placed_at = last_changed_at + interval '1 second'",
+                        "the order joined its date after its last change"));
     }
 
     @ParameterizedTest(name = "{0}")

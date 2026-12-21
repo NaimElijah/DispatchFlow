@@ -15,9 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * its own read port, so Planning and Live Operations never read its schema (DL §2.3 rules 1 and 3,
  * BR-22).
  *
- * <p>{@link OrderFact#placedAt} has no source yet, because {@code Order} holds only its last change
- * time: the time the order joined its date, set by {@code place}, {@code reschedule} and a
- * put-back to another date (BR-71), is not recorded yet.
+ * <p>{@link OrderFact#placedAt} is the time the order joined its date, which {@code place}, {@code
+ * reschedule} and a put-back to another date set (BR-71), stored in its {@code placed_at} column.
  *
  * <p>To Be Implemented.
  */
