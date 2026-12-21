@@ -1,7 +1,9 @@
 package com.dispatchflow.orders.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -122,6 +124,27 @@ class NormalizedAddressTest {
 
         assertThat(withJoiner.text()).isEqualTo("הר\u200dצל 5");
         assertThat(NormalizedAddress.of(withJoiner)).isEqualTo(NormalizedAddress.of(Address.of("הרצל 5")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("steps")
+    void GivenAStoredNormalizedText_WhenRestored_ThenItEqualsTheAddressItWasNormalizedFrom(
+            String step, String typed, String normalized) {
+        NormalizedAddress original = NormalizedAddress.of(Address.of(typed));
+
+        assertThat(NormalizedAddress.ofStored(original.text())).isEqualTo(original);
+    }
+
+    static Stream<String> notNormalized() {
+        return Stream.of("רח' הרצל 5", " הרצל 5", "הרצל  5", "HaYarkon 12", "הרצל, 5", "", " ", "\u05f3");
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @MethodSource("notNormalized")
+    void GivenAStoredTextNotInNormalForm_WhenRestored_ThenItIsStoredStateInvalid(String stored) {
+        assertThatThrownBy(() -> NormalizedAddress.ofStored(stored))
+                .isInstanceOf(StoredStateInvalid.class)
+                .hasMessageNotContaining("הרצל");
     }
 
     @Test

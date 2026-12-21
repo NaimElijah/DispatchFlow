@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.domain;
 
 import com.dispatchflow.shared.PersonalData;
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Objects;
@@ -38,8 +39,9 @@ import org.jspecify.annotations.Nullable;
  * flat, or Be'er Sheva's neighbourhood ד׳), ק׳ (a floor, or a town's קריית) or ב״ש (באר שבע, or בית
  * שמש), stays out, because expanding it wrongly would merge two customers.
  *
- * <p>It is a class with one factory, so a normalized address is always computed from an {@link
- * Address} and never typed. It is personal data: {@link #toString()} hides it.
+ * <p>It is a class whose one factory for new values computes it from an {@link Address}, so it is
+ * never typed; {@link #ofStored} only rebuilds a text that is already in normal form. It is personal
+ * data: {@link #toString()} hides it.
  */
 public final class NormalizedAddress implements PersonalData {
 
@@ -91,6 +93,23 @@ public final class NormalizedAddress implements PersonalData {
      */
     public static NormalizedAddress of(Address address) {
         return new NormalizedAddress(normalize(address.text()));
+    }
+
+    /**
+     * Rebuilds a normalized address that an adapter stored by its {@link #text()}, such as the
+     * geocoding outbox's (#208). Normalizing a normalized text changes nothing, so a text that
+     * normalization would still change, or one with no letter or digit, was never one of ours.
+     *
+     * @param stored the text as stored
+     * @return the normalized address, equal to the one whose text was stored
+     * @throws StoredStateInvalid when the text isn't in normal form or holds no letter or digit
+     */
+    public static NormalizedAddress ofStored(String stored) {
+        if (stored.codePoints().noneMatch(Character::isLetterOrDigit)
+                || !normalize(stored).equals(stored)) {
+            throw new StoredStateInvalid(NormalizedAddress.class, "a stored normalized address is not in normal form");
+        }
+        return new NormalizedAddress(stored);
     }
 
     /**
