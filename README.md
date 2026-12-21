@@ -36,8 +36,8 @@ enterprise-scale fleets.
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
 > the flagged customers; until the fleet's and the orders' reads
-> are built, every solve under `just dev` ends as failed, while `just core-run` and the tests solve a
-> seeded day (#113).
+> are built, every solve under `just dev` ends as failed, while `just core-run`, with
+> `just optimizer-run` beside it, solves a seeded day (#113).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 

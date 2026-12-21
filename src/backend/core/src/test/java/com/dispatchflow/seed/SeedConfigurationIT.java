@@ -19,8 +19,10 @@ import org.springframework.beans.factory.annotation.Autowired;
  * {@link SeedConfiguration}: in the running application the seed stand-ins win over the production
  * {@code FleetFactsService} and {@code OrdersForDateService}, so Planning reads the seeded register,
  * roster and orders before #210 and #211 build the real reads (#113). The same stand-ins serve
- * {@code just core-run}, through {@code TestcontainersConfiguration}. Every seeded point lies inside
- * the service area, so a solve of the seeded day drops none as outside it (#168).
+ * {@code just core-run}, through {@code TestcontainersConfiguration}. {@code SeedDay.ordersOn} sets
+ * every order's {@code outsideServiceArea} to {@code false} and never checks it, so the depot and
+ * every seeded order are checked against the service area here, which keeps that {@code false} true
+ * (#168).
  */
 @IntegrationTest
 class SeedConfigurationIT {

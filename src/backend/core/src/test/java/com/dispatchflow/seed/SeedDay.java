@@ -382,7 +382,7 @@ record SeedDay(
 
     private static int intValue(JsonNode node, String field, String entry, String source) {
         // The core's JSON refuses a decimal where a whole number is meant (accept-float-as-int=false)
-        // and a number too big for the column; reading the tree by hand skips those, so check here: a
+        // and a number too big for an int; reading the tree by hand skips those, so check here: a
         // float such as 8.0 or 1e1 is not a whole number, and a value past int range is out of range.
         JsonNode value = number(node, field, entry, source);
         if (!value.isIntegralNumber()) {

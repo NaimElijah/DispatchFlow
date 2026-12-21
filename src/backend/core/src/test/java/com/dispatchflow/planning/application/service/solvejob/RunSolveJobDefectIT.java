@@ -52,7 +52,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @IntegrationTest
 class RunSolveJobDefectIT {
 
-    /** A far date, so the seed's orders placed on it stay well inside DeliveryDate's range. */
+    /** Far ahead, because Plan.open refuses a past date (BR-118) and this test runs on the real clock. */
     private static final LocalDate DATE = LocalDate.of(9_200, 2, 1);
 
     @MockitoBean(name = "seededFleetFacts", enforceOverride = true)
