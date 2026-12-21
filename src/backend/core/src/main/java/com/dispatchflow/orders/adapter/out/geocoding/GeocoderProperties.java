@@ -1,5 +1,6 @@
 package com.dispatchflow.orders.adapter.out.geocoding;
 
+import com.dispatchflow.StandInProfiles;
 import com.dispatchflow.orders.adapter.out.geocoding.esri.EsriProperties;
 import java.net.URI;
 import java.util.Arrays;
@@ -27,8 +28,9 @@ import org.springframework.stereotype.Component;
  *   <li>{@code fake} needs exactly one active profile, {@code dev}, {@code test}, {@code e2e} or
  *       {@code schema-draft}, matched as the stand-ins match their own profiles: a deployment that
  *       forgot the mode fails at startup rather than retrying for 24 hours against a fake that isn't
- *       there (FR-64);
- *   <li>{@code real} needs a key that isn't blank and an {@code https} base URL.
+ *       there (FR-64), and it needs the fake's base URL, which each run sets;
+ *   <li>{@code real} needs a key that isn't blank and an {@code https} base URL, and never the
+ *       fake's.
  * </ul>
  *
  * <p>The demo runs {@code real} under {@code dev}, so the key never joins the stand-ins' provider
@@ -47,13 +49,13 @@ final class GeocoderProperties {
     static final String ESRI_FAKE = "esri-fake";
 
     /** The profile every integration test runs under, which refuses {@code real}. */
-    static final String TEST_PROFILE = "test";
+    static final String TEST_PROFILE = StandInProfiles.TEST;
 
     /**
      * The profiles that may run the fake, one at a time: the stand-ins' two, the end-to-end tests'
      * and the schema draft's (ADR-121 decision 5).
      */
-    static final Set<String> FAKE_PROFILES = Set.of("dev", TEST_PROFILE, "e2e", "schema-draft");
+    static final Set<String> FAKE_PROFILES = Set.of(StandInProfiles.DEV, TEST_PROFILE, "e2e", "schema-draft");
 
     private static final String HTTPS = "https";
 
@@ -102,7 +104,10 @@ final class GeocoderProperties {
                         + FAKE_PROFILES.stream().sorted().toList()
                         + ", so set it to real anywhere else");
             }
-            this.baseUrl = esri.fakeBaseUrl();
+            this.baseUrl = esri.fakeBaseUrl()
+                    .orElseThrow(() -> new IllegalStateException("The geocoder's " + MODE + " is fake, but "
+                            + EsriProperties.FAKE_BASE_URL + " (DISPATCHFLOW_ESRI_FAKEBASEURL) is unset: the run"
+                            + " that uses the fake sets its address"));
             this.apiKey = null;
         }
     }
