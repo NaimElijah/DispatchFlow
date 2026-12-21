@@ -128,6 +128,7 @@ class GeocodingAdapterTest {
     }
 
     private static String sentSingleLine() {
+        assertThat(esri.getAllServeEvents()).hasSize(1);
         String body = esri.getAllServeEvents().getFirst().getRequest().getBodyAsString();
         for (String pair : body.split("&")) {
             String[] parts = pair.split("=", 2);
@@ -231,6 +232,7 @@ class GeocodingAdapterTest {
 
         realAdapter().lookUp(address(FIXTURE));
 
+        assertThat(realEsri.getAllServeEvents()).hasSize(1);
         assertThat(realEsri.getAllServeEvents().getFirst().getRequest().getHeader("Authorization"))
                 .isEqualTo("Bearer " + KEY);
     }
@@ -241,6 +243,7 @@ class GeocodingAdapterTest {
 
         fakeAdapterWithAKey().lookUp(address(FIXTURE));
 
+        assertThat(esri.getAllServeEvents()).hasSize(1);
         assertThat(esri.getAllServeEvents().getFirst().getRequest().containsHeader("Authorization"))
                 .isFalse();
     }

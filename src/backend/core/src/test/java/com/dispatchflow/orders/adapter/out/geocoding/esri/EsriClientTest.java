@@ -32,6 +32,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -268,10 +269,11 @@ class EsriClientTest {
         assertNoLineHoldsTheKeyOrTheAddress();
     }
 
-    @Test
-    void GivenAPointOutOfRange_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError() {
-        answer(okJson("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": 181,"
-                + " \"y\": 31.5}, \"score\": 99, \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}"));
+    @ParameterizedTest(name = "x {0}, y {1}")
+    @CsvSource({"181, 31.5", "-181, 31.5", "34.5, 91", "34.5, -91"})
+    void GivenAPointOutOfRange_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError(String x, String y) {
+        answer(okJson("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": " + x
+                + ", \"y\": " + y + "}, \"score\": 99, \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}"));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -328,7 +330,10 @@ class EsriClientTest {
         answer(okJson(ONE_POINT_ADDRESS.replace(
                 "\"wkid\": 4326, \"latestWkid\": 4326", "\"wkid\": 102100, \"latestWkid\": 4326")));
 
-        assertThat(client().lookUp(QUERY)).isPresent();
+        assertThat(client().lookUp(QUERY)).hasValueSatisfying(answer -> {
+            assertThat(answer.match().at().latitude()).isEqualTo(31.5);
+            assertThat(answer.match().at().longitude()).isEqualTo(34.5);
+        });
     }
 
     @Test
