@@ -552,8 +552,9 @@ Known limitations:
 ## Contributing
 
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
-issue templates (feature, bug, spike) and the pull request template. Run `just check` before you
-push. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
+issue templates (feature, bug, spike) and the pull request template. Before you push, run the
+[checks of what the push changes](.claude/skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md);
+CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).
