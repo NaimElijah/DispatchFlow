@@ -157,7 +157,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-023](ADR-023-accept-minimatch-and-glob-advisories.md) | Accept the minimatch and glob advisories in the frontends' tooling until 2027-01-31 | Accepted; extended by ADR-095; amended by ADR-163 |
 | [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 |
 | [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 |
-| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted |
+| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted; extended by ADR-208 |
+| [ADR-208](ADR-208-take-tomcat-11-0-29-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md) | Take Tomcat 11.0.29 and accept the parse5 and plist advisories in the phone app's tooling until 2027-01-31 | Accepted |
 | [ADR-134](ADR-134-the-audit-resolves-the-cores-pom-from-a-mirror-of-maven-central.md) | The audit resolves the core's pom from Google's mirror of Maven Central | Accepted; extended by ADR-151 |
 | [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138, ADR-151, ADR-182 and ADR-206 |
 | [ADR-138](ADR-138-the-admin-bypass-returns-to-always-because-a-pull-request-bypass-refuses-the-promotion.md) | The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main` | Accepted; extended by ADR-191 |
@@ -779,5 +780,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > check, only what failed or never ran and what the fix touched runs again, and `/sync-with-dev`
 > runs no check.
 > It amends ADR-025, ADR-033 and ADR-122.
+>
+> ADR-208, on 2026-12-21, clears the audit that three advisories turned red while #113 changed no
+> dependency. The core takes Tomcat 11.0.29, the in-range fix for a 9.1 RewriteValve flaw, through
+> Boot's `tomcat.version` property; the phone app accepts parse5's GHSA-wp8c-jm64-5g84 and plist's
+> GHSA-rwwr-mcmf-whxp until 2027-01-31, both dev- or build-only, their fixes majors their parents
+> (jsdom, simple-plist) do not accept. It extends ADR-163 and ADR-176.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

@@ -19,6 +19,11 @@
 		     the JVM's own zone happens to be UTC. -->
 		<argLine>-Duser.timezone=Asia/Jerusalem</argLine>
 		<java.version>25</java.version>
+		<!-- Override Boot 4.1.3's managed Tomcat (11.0.27) with the patch that fixes GHSA-hjgg-fgrg-v37h
+		     (CVE-2026-118028, 9.1): a RewriteValve execution-after-redirect that just audit fails on
+		     (ADR-208). Boot's own property name, so the whole embedded Tomcat moves together. Drop this
+		     once Boot's BOM reaches 11.0.29 or later. -->
+		<tomcat.version>11.0.29</tomcat.version>
 		<archunit.version>1.5.1</archunit.version>
 		<!-- The standalone jar: it shades its own Jetty 11 and Jackson 2, which Boot's BOM would otherwise
 		     re-version under WireMock (#198). -->
