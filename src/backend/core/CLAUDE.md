@@ -116,12 +116,12 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
 - A solve's seconds of the day convert with `ZonedDateTime`, a depot's or peak's skipped hour to the
   first moment after it (ADR-201). Stored: instants `timestamptz`, local date-times `timestamp(6)`,
   dates `date`, times of day `time`, a solve's seconds `bigint` beside a `date`, in UTC (ADR-088, [TS §6.3]).
-- Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): each root's `save` but a session's
-  contact-only one goes through `VersionedSave`, which moves it by 1; `StaleVersion.requireCurrent`
-  checks a sent version and marks the error. `STALE_VERSION` answers 412 to `If-Match` or
-  `If-None-Match`, 409 to a body version, never retried. The call wrapper re-runs any other, and a
-  failed lock wait (by thrown type, not cause), up to 3 times until a read-write transaction of the
-  try commits, then 503; after such a commit a race answers 500 ([ADR-140], ADR-142, ADR-204).
+- Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): each root's `save` (ADR-204) but a
+  session's contact-only one goes through `VersionedSave`, which moves it by 1;
+  `StaleVersion.requireCurrent` checks a sent version and marks the error. `STALE_VERSION` answers
+  412 to `If-Match` or `If-None-Match`, 409 to a body version, never retried. The call wrapper
+  re-runs any other, and a failed lock wait (by type, not cause), up to 3 times until a read-write
+  transaction of the try commits, then 503; once one has, a race answers 500 ([ADR-140], ADR-142).
 - The stand-in session acts as a `seeded-accounts.properties` entry only under exactly `dev` or
   exactly `test`, for a request whose `Host` is loopback, from its own origin or no browser, with no
   `Authorization` or refresh cookie; each run names its account, the `dev` file none. It boots

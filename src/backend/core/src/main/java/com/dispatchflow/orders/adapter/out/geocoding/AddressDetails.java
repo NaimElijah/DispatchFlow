@@ -28,7 +28,8 @@ import java.util.Optional;
  *       right after it, so {@code קוד12-34} goes whole.
  * </ul>
  *
- * <p>It reads the normalized text (FR-398), where every punctuation mark is already a space, words
+ * <p>It reads the normalized text (FR-398), where every punctuation mark but {@code ׳} and {@code ״} is
+ * already a space, words
  * are split by one space, Latin is lower case and {@code דיר׳}, {@code כנ׳} and {@code מס׳} are
  * written out. A marker matches only as whole words, so a street whose name holds a marker word keeps
  * it. Where markers overlap, the longest wins: {@code דירה מספר 4} cuts all three words. A marker
