@@ -44,7 +44,11 @@ class EsriClientTest {
     private static final String TEXT = "רחוב הדוגמה 1 עיר הדוגמה";
     private static final GeocodeQuery QUERY = new GeocodeQuery(TEXT);
     private static final String SERVER_PATH = "/arcgis/rest/services/World/GeocodeServer";
-    private static final Duration READ_TIMEOUT = Duration.ofMillis(300);
+    /** Long enough for a cold JVM's first call, so no request lands late in the next test's journal. */
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
+
+    /** The forced-timeout test's alone, which waits this long for an answer delayed past it. */
+    private static final Duration SHORT_READ_TIMEOUT = Duration.ofMillis(300);
 
     private static final String ONE_POINT_ADDRESS = """
             {"spatialReference": {"wkid": 4326, "latestWkid": 4326},
@@ -66,6 +70,10 @@ class EsriClientTest {
 
     private static EsriClient client() {
         return new EsriClient(URI.create(esri.baseUrl() + SERVER_PATH), KEY, Duration.ofSeconds(2), READ_TIMEOUT);
+    }
+
+    private static EsriClient clientThatTimesOutSoon() {
+        return new EsriClient(URI.create(esri.baseUrl() + SERVER_PATH), KEY, Duration.ofSeconds(2), SHORT_READ_TIMEOUT);
     }
 
     private static void answer(ResponseDefinitionBuilder response) {
@@ -160,9 +168,9 @@ class EsriClientTest {
     void
             GivenAForcedTimeout_WhenLookingUp_ThenGeocoderUnavailableAndNeitherTheCapturedLogNorTheExceptionTextHoldsTheKeyOrTheAddress() {
         answer(okJson(ONE_POINT_ADDRESS)
-                .withFixedDelay((int) READ_TIMEOUT.multipliedBy(4).toMillis()));
+                .withFixedDelay((int) SHORT_READ_TIMEOUT.multipliedBy(4).toMillis()));
 
-        assertThatThrownBy(() -> client().lookUp(QUERY))
+        assertThatThrownBy(() -> clientThatTimesOutSoon().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
                 .hasMessage(EsriClient.TIMEOUT);
         assertThat(logs.at(Level.WARN))
