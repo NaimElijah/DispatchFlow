@@ -33,7 +33,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 
 | Path | Holds |
 |---|---|
-| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.3, Maven |
+| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.4, Maven |
 | `src/backend/optimizer/` | The optimization service: Python 3.14, FastAPI, NumPy, uv |
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
@@ -731,8 +731,10 @@ the audit ignores, each with a reason and an expiry date. The minimatch and glob
 accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
 [ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
 and [ADR-176](../ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
-and the zod entry in
-[ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md). Its
+the zod entry in
+[ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md), and the
+parse5 and plist entries in
+[ADR-208](../ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).
