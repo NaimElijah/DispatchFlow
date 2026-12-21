@@ -143,4 +143,57 @@ class EsriCandidatesTest {
         // One degree of latitude is about 111.2 km on the mean sphere.
         assertThat(EsriCandidates.metresBetween(a, b)).isBetween(111_100.0, 111_300.0);
     }
+
+    /** Degrees of latitude per metre, on the mean sphere the mapping measures with. */
+    private static final double DEGREES_PER_METRE = 1 / 111_195.0;
+
+    @Test
+    void GivenTwoCandidatesExactly5PointsApartAtDifferentPlaces_WhenMapped_ThenTheMatchIsAmbiguous() {
+        assertThat(mapped(candidate("PointAddress", 100), new EsriCandidate(TWO_KM_EAST, LATITUDE, 95, "PointAddress"))
+                        .match()
+                        .quality())
+                .isEqualTo(MatchQuality.AMBIGUOUS);
+    }
+
+    @Test
+    void GivenEqualScores150MetresApart_WhenMapped_ThenTheMatchIsAmbiguous() {
+        double north = LATITUDE + 150 * DEGREES_PER_METRE;
+
+        assertThat(mapped(candidate("PointAddress", 98), new EsriCandidate(LONGITUDE, north, 98, "PointAddress"))
+                        .match()
+                        .quality())
+                .isEqualTo(MatchQuality.AMBIGUOUS);
+    }
+
+    @Test
+    void GivenEqualScores80MetresApart_WhenMapped_ThenTheMatchIsExact() {
+        double north = LATITUDE + 80 * DEGREES_PER_METRE;
+
+        assertThat(mapped(candidate("PointAddress", 98), new EsriCandidate(LONGITUDE, north, 98, "PointAddress"))
+                        .match()
+                        .quality())
+                .isEqualTo(MatchQuality.EXACT);
+    }
+
+    @Test
+    void GivenAPointAddressScoring89Point9_WhenMapped_ThenTheMatchIsPartial() {
+        assertThat(mapped(candidate("PointAddress", 89.9)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
+    }
+
+    @Test
+    void GivenTwoPointsOneDegreeOfLongitudeApartAtLatitude31_WhenMeasured_ThenTheDistanceShrinksWithTheLatitude() {
+        EsriCandidate a = new EsriCandidate(34, 31, 100, "PointAddress");
+        EsriCandidate b = new EsriCandidate(35, 31, 100, "PointAddress");
+
+        // 111.2 km times cos 31°, about 95.3 km: a meridian alone would miss the cosine.
+        assertThat(EsriCandidates.metresBetween(a, b)).isBetween(95_200.0, 95_400.0);
+    }
+
+    @Test
+    void GivenACandidate_WhenPrinted_ThenItsPointIsHidden() {
+        assertThat(new EsriCandidate(34.5678, 31.2345, 99, "PointAddress").toString())
+                .isEqualTo("EsriCandidate[redacted]")
+                .doesNotContain("34.5678")
+                .doesNotContain("31.2345");
+    }
 }
