@@ -7,9 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The geocode cache's key, as JPA's {@code @IdClass} reads it: the cut address text and the provider
- * that answered. An id class keeps the two as plain attributes of {@link GeocodeCacheEntry}, so only
- * the address's column carries {@code @PersonalColumn}; an embedded key would mark the provider's
- * too. The address is personal data, so it prints redacted.
+ * that answered. It is an id class, not an embedded key, because {@code StoredPlanRevision} already
+ * maps its two-column key that way, so the code keeps one style (ADR-204). The address is personal
+ * data, so it prints redacted.
  */
 final class GeocodeCacheKey implements Serializable {
 

@@ -21,6 +21,7 @@ import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.spi.NavigablePath;
 
 /**
  * Every column the JPA mapping reads or writes, read from Hibernate's own mapping model rather than
@@ -51,7 +52,8 @@ final class MappedColumns {
      * The names Hibernate gives an {@code @IdClass} key: its identifier part, and the virtual attribute
      * that mirrors the key class.
      */
-    private static final Set<String> ID_CLASS_PARTS = Set.of(EntityIdentifierMapping.ID_ROLE_NAME, "_identifierMapper");
+    private static final Set<String> ID_CLASS_PARTS =
+            Set.of(EntityIdentifierMapping.ID_ROLE_NAME, NavigablePath.IDENTIFIER_MAPPER_PROPERTY);
 
     /** Ends the path of the column that ties a collection's row to its owner's. */
     private static final String OWNER_COLUMN_SUFFIX = "[owner]";
