@@ -5,7 +5,8 @@
 
 ## Context
 
-Decided on 2026-12-20.
+Decided on 2026-12-20. Corrected on 2026-12-21, before it reached `dev`, by the second review of
+PR #428: decision 5's first answer, and the Hard and Risk consequences.
 
 [ADR-126] maps every aggregate with JPA, and [ADR-127] says how: an aggregate root's `UUID` key,
 `AggregateRoot`'s `@Version`, and a port's `@Component` over a package-private Spring Data
@@ -56,7 +57,12 @@ around it.
      outside one when it writes. The cache's `find`, which moves a row's last use, and its `store`
      write with no service around them, as this decision allows.
    - A first answer stored is kept: a second `store` of one key, such as one from another run that
-     looked the same building up at once, finds the row or meets the primary key, and returns.
+     looked the same building up at once, finds the row or meets the primary key, and returns. But
+     for a moment: if the first run's row commits between the second's check and its write, the
+     second's write replaces it. Both answers come from one provider for one text, so either is
+     right.
+   - `store` runs outside any transaction, and refuses to run inside one: there the insert would
+     meet another run's row only at the caller's commit, and fail it.
 6. **The cache's key and its providers.** This **extends** [ADR-173] decision 3: the key is the
    cut text ([ADR-205]) plus the provider, and the providers are `esri`, `esri-fake`, so a fake
    answer is never served in `real` mode, and later `nominatim`. How the pilot's composite reads
@@ -74,14 +80,16 @@ around it.
 - **Easy:** the cache's mapping is checked as the aggregates' are: `PersistenceRules`,
   `PersonalColumnsIT`, and `GeocodeCachePersistenceIT` for its stored state.
 - **Hard:** a row deleted by retention (NFR-259) needs a bulk delete, which a derived query does one
-  row at a time; the cache's retention, still unbuilt, chooses between a `@Modifying` query in a
-  service's transaction and native SQL when it is built.
+  row at a time. `ForgetUnusedGeocodes` deletes through `Geocoder` before any transaction, and
+  `TransactionRules` keeps `Geocoder` out of transactional classes, so the delete can't rely on a
+  service's transaction: the cache's retention, still unbuilt, runs it as one native SQL statement
+  of its own when it is built, beside the entity that still maps the table.
 - **Cost:** one entity, one key class and one repository per adapter table, beside its migration.
 - **Risk:**
   - Two runs that look one new address up at once, as #208's claiming of requests with
     `FOR UPDATE SKIP LOCKED` allows, both ask the provider and pay for two lookups. The second store
-    keeps the first answer and returns, so nothing fails; `GeocodeCachePersistenceIT` holds the race
-    open on the key and checks it.
+    keeps the first answer and returns, so nothing fails, but for the moment decision 5 names;
+    `GeocodeCachePersistenceIT` holds the race open on the key and checks it.
   - Erasure on request ([NFR-49]): a cache row holds no customer ID, and `app` has no `DELETE` on
     the table, so a personal-data request can't find or delete a customer's cached address today.
     It stays until NFR-259's yearly deletion of unused rows. [#429][ISSUE-429] deletes the rows by

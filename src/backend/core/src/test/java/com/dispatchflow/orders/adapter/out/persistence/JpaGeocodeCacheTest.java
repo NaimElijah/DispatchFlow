@@ -12,11 +12,14 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * {@link JpaGeocodeCache}'s handling of a refused insert, against a fake
+ * {@link JpaGeocodeCache}'s handling of a refused insert and of an open transaction, against a fake
  * {@link GeocodeCacheEntries} that refuses every save. {@code GeocodeCachePersistenceIT} covers the
  * stored state against PostgreSQL.
  */
@@ -27,6 +30,11 @@ class JpaGeocodeCacheTest {
     private static final Instant FETCHED = Instant.parse("2026-12-21T08:00:00Z");
     private static final ProviderAnswer ANSWER =
             new ProviderAnswer(new GeocodeMatch(GeoPoint.of(31.25, 34.79), MatchQuality.EXACT), "PointAddress", 99.0);
+
+    @AfterEach
+    void closeTheTransaction() {
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+    }
 
     /** A repository that finds nothing and refuses every save on the named constraint. */
     private static GeocodeCacheEntries refusing(String constraint) {
@@ -57,5 +65,15 @@ class JpaGeocodeCacheTest {
 
         assertThatThrownBy(() -> cache.store(QUERY, ESRI, ANSWER, FETCHED))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void GivenAnOpenTransaction_WhenStoring_ThenItIsRefusedBeforeTheRowIsRead() {
+        JpaGeocodeCache cache = new JpaGeocodeCache(refusing(JpaGeocodeCache.PRIMARY_KEY));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+
+        assertThatThrownBy(() -> cache.store(QUERY, ESRI, ANSWER, FETCHED))
+                .isInstanceOf(IllegalTransactionStateException.class)
+                .hasMessageContaining("outside any transaction");
     }
 }

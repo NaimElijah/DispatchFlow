@@ -28,13 +28,21 @@ public interface GeocodeCache {
     Optional<GeocodeMatch> find(GeocodeQuery query, String provider, Instant usedAt);
 
     /**
-     * Keeps a provider's answer. The first answer stored for a text and provider is kept: a second,
-     * such as one another run fetched at the same time, is dropped and the call returns normally.
+     * Keeps a provider's answer. Call it outside any transaction: inside one, the insert would wait for
+     * that transaction's commit, and a second run's row on the key would fail the caller's commit
+     * instead of being met here.
+     *
+     * <p>The first answer stored for a text and provider is kept: a second, such as one another run
+     * fetched at the same time, is dropped and the call returns normally. But for a moment: if the
+     * first run's row commits between the second's check and its write, the second's write replaces
+     * it. Both answers come from one provider for one text, so either is right (ADR-204).
      *
      * @param query the cut text
      * @param provider the provider that answered
      * @param answer its answer, with its own answer type and score
      * @param fetchedAt when the provider answered, which is also its first use
+     * @throws org.springframework.transaction.IllegalTransactionStateException when a transaction is
+     *     open on this thread
      */
     void store(GeocodeQuery query, String provider, ProviderAnswer answer, Instant fetchedAt);
 }

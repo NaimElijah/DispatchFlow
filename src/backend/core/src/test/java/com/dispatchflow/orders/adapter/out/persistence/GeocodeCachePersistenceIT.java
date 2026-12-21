@@ -100,9 +100,11 @@ class GeocodeCachePersistenceIT {
     @Test
     void GivenAStoredAnswer_WhenFoundWithAnEarlierTime_ThenItsLastUseDoesNotMoveBack() {
         GeocodeQuery query = invented();
-        cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.0), LATER);
+        cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.0), FETCHED);
+        cache.find(query, ESRI, LATER);
 
-        cache.find(query, ESRI, FETCHED);
+        // Between the fetch and the last use: a guard that compared with the fetch would move it.
+        cache.find(query, ESRI, FETCHED.plus(Duration.between(FETCHED, LATER).dividedBy(2)));
 
         assertThat(((java.sql.Timestamp) row(query, ESRI).get("last_used_at")).toInstant())
                 .isEqualTo(LATER);

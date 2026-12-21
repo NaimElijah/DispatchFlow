@@ -12,6 +12,8 @@ import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Keeps the geocode cache in {@code orders.geocode_cache}, keyed by the cut address text and the
@@ -21,8 +23,9 @@ import org.springframework.stereotype.Component;
  * opens none of its own: each repository call runs in Spring Data's own short one. So a hit is one
  * read and one write of its last use, and nothing here takes a lock. Two runs that look up one new
  * address at once, such as two customers of one building, both ask the provider, and both store: the
- * first answer stored is kept, and the second store finds it, or meets it on the key, and returns
- * (ADR-204).
+ * first answer stored is kept, and the second store finds it, or meets it on the key, and returns,
+ * but for a moment, as {@link GeocodeCache#store} says (ADR-204). A store inside a caller's
+ * transaction would meet the key only at that commit, so it is refused.
  */
 @Component
 class JpaGeocodeCache implements GeocodeCache {
@@ -56,6 +59,10 @@ class JpaGeocodeCache implements GeocodeCache {
 
     @Override
     public void store(GeocodeQuery query, String provider, ProviderAnswer answer, Instant fetchedAt) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalTransactionStateException(
+                    "GeocodeCache.store must run outside any transaction, so it meets another run's row on the key");
+        }
         if (entries.findById(new GeocodeCacheKey(query.text(), provider)).isPresent()) {
             return;
         }
