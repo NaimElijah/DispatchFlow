@@ -31,10 +31,11 @@ enterprise-scale fleets.
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
 > every push and on every pull request into `dev` or `main`. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
-> its solve and the planning screen's reads, and placing a customer's location, registering a customer
-> and searching customers, reading the fleet register and adding and changing depots, which the core serves as thirteen API operations, and the daily solve a worker
+> its solve and the planning screen's reads, and placing a customer's location, registering a customer,
+> searching customers and listing the flagged addresses, reading the fleet register and adding and changing depots, which the core serves as fourteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
-> page opens a date's plan, requests its solve and follows it; until the fleet's and the orders' reads
+> page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
+> the flagged customers; until the fleet's and the orders' reads
 > are built, every solve there ends as failed.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
@@ -224,16 +225,17 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning page
-calls the core.
+and its list of flagged addresses
+call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirteen operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it through
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first fourteen operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it, and the list of flagged addresses, both through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
-side reads its own for the planning screen, Customers & Orders' its own for the customer search, and Fleet's its own for the register.
+side reads its own for the planning screen, Customers & Orders' its own for the customer search and the flagged addresses, and Fleet's its own for the register.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 

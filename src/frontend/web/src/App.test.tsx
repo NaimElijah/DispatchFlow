@@ -75,6 +75,7 @@ test('GivenTheNavigation_WhenALinkIsFollowed_ThenItsPageShowsAndOnlyItsItemIsCur
   for (const [link, heading] of [
     ['Orders', 'Orders'],
     ['Import', 'Import'],
+    ['Flagged addresses', 'Flagged addresses'],
     ['Fleet', 'Fleet'],
     ['Planning', 'Plan for 26/11/2026'],
     ['Settings', 'Settings'],

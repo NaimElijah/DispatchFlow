@@ -74,6 +74,11 @@ export function AppLayout() {
           onClick={menu.close}
         />
         <NavigationLink to="/orders/import" label={t('navigation.import')} onClick={menu.close} />
+        <NavigationLink
+          to="/customers/flagged"
+          label={t('navigation.flagged')}
+          onClick={menu.close}
+        />
         <NavigationLink to="/fleet" label={t('navigation.fleet')} onClick={menu.close} />
         <NavigationLink to="/settings" label={t('navigation.settings')} onClick={menu.close} />
       </nav>

@@ -110,8 +110,6 @@ public interface OrdersViews {
     /**
      * Every active customer whose address carries a flag (FR-63, FR-149).
      *
-     * <p>To Be Implemented.
-     *
      * @return the flagged customers, each once, ordered by name
      */
     List<FlaggedCustomer> flaggedCustomers();

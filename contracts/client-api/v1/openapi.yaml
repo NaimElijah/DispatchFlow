@@ -41,8 +41,8 @@ tags:
       The fleet register (Fleet): read every depot and vehicle, active or retired.
   - name: orders-customers
     description: >-
-      The company's customers (Customers & Orders): register a customer, find customers, and place a
-      customer's location by hand.
+      The company's customers (Customers & Orders): register a customer, find customers, list the
+      customers whose address is flagged, and place a customer's location by hand.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): list a date's plans, open one, read one, and request its
@@ -167,6 +167,37 @@ paths:
                 $ref: '#/components/schemas/CustomerSearchResult'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /customers/flagged:
+    get:
+      operationId: listFlaggedCustomers
+      summary: List the customers whose address is flagged
+      description: >-
+        Every active customer whose address carries at least one flag, ordered by name: what a
+        dispatcher checks before a solve (FR-63, FR-149). No flag stops a solve (FR-216), and a
+        hand-placed location carries none (FR-217), so placing one takes the customer off the list.
+        Each customer carries its `etag`, which placing its location sends as `If-Match` (BR-76).
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The flagged customers, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlaggedCustomers'
         '401':
           $ref: '#/components/responses/AccessTokenRefused'
         '503':
@@ -855,8 +886,7 @@ components:
         always exists: an operation whose first save sends `If-None-Match: *` declares its own
         pair of headers.
       schema:
-        type: string
-        pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        $ref: '#/components/schemas/EntityTag'
     XApp:
       name: X-App
       in: header
@@ -886,8 +916,7 @@ components:
         sends it back as `If-Match`, exactly as it came (BR-76, ADR-057, ADR-157).
       required: true
       schema:
-        type: string
-        pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        $ref: '#/components/schemas/EntityTag'
     RetryAfter:
       description: The seconds to wait before trying again.
       required: true
@@ -1229,6 +1258,91 @@ components:
         retired:
           type: boolean
           description: True for a retired customer, shown but never chosen for a new order (BR-43).
+    FlaggedCustomers:
+      type: object
+      required:
+        - customers
+      properties:
+        customers:
+          type: array
+          description: The flagged customers, each once, ordered by name.
+          items:
+            $ref: '#/components/schemas/FlaggedCustomer'
+    FlaggedCustomer:
+      type: object
+      description: >-
+        One active customer whose address is flagged. Its name, address and location are personal
+        data: a client keeps them in memory only and never logs them (NFR-19, NFR-230).
+      required:
+        - customerId
+        - name
+        - address
+        - flags
+        - etag
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        name:
+          type: string
+        address:
+          type: string
+          description: The address as it was typed.
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+          description: >-
+            Where the customer is, its geocoded point. Left out when the address has no location
+            yet, as after no match.
+        flags:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: The address's flags, at least one.
+          items:
+            $ref: '#/components/schemas/AddressFlag'
+        etag:
+          $ref: '#/components/schemas/EntityTag'
+          description: >-
+            The customer's version as a strong entity tag, `"<version>"`, as its `ETag` would carry
+            it. Placing the customer's location sends it back as `If-Match`, exactly as it came
+            (BR-76, ADR-121 P22).
+    GeoPoint:
+      type: object
+      description: A point on the globe in WGS 84 degrees.
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    EntityTag:
+      type: string
+      pattern: '^"(0|[1-9][0-9]{0,17})"$'
+      description: >-
+        A record's version as one strong entity tag, `"<version>"` (BR-76, ADR-057, ADR-157).
+    AddressFlag:
+      type: string
+      description: >-
+        A doubt about a customer's location (FR-63, DL §17): `NO_MATCH`, the geocoder found none;
+        `PARTIAL_MATCH`, it placed the address only roughly, unsure of the house or finding only
+        the street or the town (ADR-173); `AMBIGUOUS_MATCH`, it found several candidates;
+        `OUTSIDE_SERVICE_AREA`, the point lies outside the service area (FR-320); `FAR_FROM_ROAD`,
+        the point is far from the nearest road; `CREATED_BY_IMPORT`, an import created the
+        customer, so its location is to be checked by hand (FR-311).
+      enum:
+        - NO_MATCH
+        - PARTIAL_MATCH
+        - AMBIGUOUS_MATCH
+        - OUTSIDE_SERVICE_AREA
+        - FAR_FROM_ROAD
+        - CREATED_BY_IMPORT
     PlaceCustomerLocationRequest:
       type: object
       additionalProperties: false
@@ -1971,22 +2085,6 @@ components:
             (NFR-19).
           items:
             $ref: '#/components/schemas/GeoPoint'
-    GeoPoint:
-      type: object
-      required:
-        - latitude
-        - longitude
-      properties:
-        latitude:
-          type: number
-          format: double
-          minimum: -90
-          maximum: 90
-        longitude:
-          type: number
-          format: double
-          minimum: -180
-          maximum: 180
     DepotId:
       type: string
       format: uuid
