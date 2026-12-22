@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { formatTimeRange } from '@dispatchflow/formatters'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { renderComponent } from '../test/renderComponent.tsx'
 import { DataTable } from './DataTable.tsx'
 import { createDataTableColumns } from './dataTableColumns.ts'
@@ -159,5 +160,34 @@ describe('DataTable', () => {
       undefined,
       undefined,
     ])
+  })
+
+  test('GivenRowsThatCanBeClicked_WhenOneIsClickedOrItsButtonIsPressedByKey_ThenItIsThatRowOnce', async () => {
+    const user = userEvent.setup()
+    const onRowClick = vi.fn<(row: Row) => void>()
+    const withButton = helper.columns([
+      helper.accessor('row', {
+        header: 'Row',
+        cell: ({ getValue }) => <button type="button">{`Row ${getValue()}`}</button>,
+      }),
+      helper.accessor('address', { header: 'Address' }),
+    ])
+    renderComponent(
+      <DataTable
+        caption="Rows"
+        columns={withButton}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="None"
+        onRowClick={onRowClick}
+      />,
+    )
+
+    await user.click(screen.getByText('ORD-2026-0042'))
+    expect(onRowClick.mock.calls).toEqual([[rows[3]]])
+
+    screen.getByRole('button', { name: 'Row 3' }).focus()
+    await user.keyboard('{Enter}')
+    expect(onRowClick.mock.calls).toEqual([[rows[3]], [rows[1]]])
   })
 })
