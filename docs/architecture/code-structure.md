@@ -713,8 +713,9 @@ src/frontend/web/
                          route and page, the error page
     features/<context>/  each area's pages and its routes.ts;
                          planning/ the /plans and /plans/$date routes and the planning page:
-                         the plan's panel, its solve in solve/, and the calls behind them
-                         (planQueries.ts), orders/
+                         the plan's panel, its solve in solve/, the dropped orders and excluded
+                         vehicles in dropped/, and the calls behind them (planQueries.ts,
+                         useFleetRegister.ts, map/useOrdersOnDate.ts), orders/
                          the flagged-addresses list and its query
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
                          NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
@@ -731,6 +732,7 @@ src/frontend/web/
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
+                         contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
                          as every test sees them, with drawnMaps.ts, the props of each map drawn
 ```
@@ -776,7 +778,8 @@ building blocks of every form's Zod schema, and each form's own) ([ADR-153](../A
 (`@dispatchflow/map-style`: `buildMapStyle`, the MapLibre style both apps draw their maps
 with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), and `routeColour`,
 each route's one colour, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)) and `api-client`
-(`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
+(`@dispatchflow/api-client`, the client of the core: `createCoreClient`, whose answers keep the
+contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
 `api-client` generates its types before lint and test. `contracts/client-api/v1` declares sixteen operations: `core` generates its

@@ -32,6 +32,8 @@ export const paths = {
   plan: `/api/v1/plans/${PLAN_ID}`,
   solves: `/api/v1/plans/${PLAN_ID}/solves`,
   progress: `/api/v1/solve-jobs/${JOB_ID}`,
+  orders: '/api/v1/orders',
+  register: '/api/v1/fleet/register',
 } as const
 
 /** A refusal as the core sends one. */
@@ -122,12 +124,52 @@ export function progressOf(jobId: string, limitSeconds: number, progress: FakePr
   } satisfies Schemas['SolveProgress'])
 }
 
+/** An order of {@link PLAN_DATE}, as the date's list has it; a test names what it is about. */
+export function orderOnDate(
+  orderId: string,
+  details: Partial<Schemas['DateOrder']> = {},
+): Schemas['DateOrder'] {
+  return {
+    orderId,
+    customerId: '0193a5b0-0000-7000-8000-00000000c001',
+    window: { start: '08:00', end: '09:00' },
+    weight: 12,
+    volume: 40,
+    priority: 3,
+    leaveAtDoor: false,
+    cancelled: false,
+    flags: [],
+    ...details,
+  }
+}
+
+/** A vehicle of the fleet register, under its name. */
+export function vehicleNamed(vehicleId: string, name: string): Schemas['VehicleView'] {
+  const depotId = '0193a5b0-0000-7000-8000-00000000d001'
+  return {
+    vehicleId,
+    name,
+    plate: '12-345-67',
+    capacityKg: 400,
+    capacityLitres: 2000,
+    startDepotId: depotId,
+    endDepotId: depotId,
+    active: true,
+  }
+}
+
 /** The planning operations of a core that holds one date's plan and one job, for a test to drive. */
 export interface PlanningCore {
   /** The plan's state, or `undefined` while the date has no plan. */
   status: PlanStatus | undefined
   /** The plan's version, which its `ETag` carries. */
   version: number
+  /** The orders the plan leaves unserved, and the vehicles its last solve left out. */
+  dropped: readonly Schemas['DroppedOrder'][]
+  excluded: readonly Schemas['ExcludedVehicle'][]
+  /** The date's orders and the fleet register's vehicles, which name what the plan leaves out. */
+  orders: readonly Schemas['DateOrder'][]
+  vehicles: readonly Schemas['VehicleView'][]
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
   /** The job's limit: what the last solve asked for. */
@@ -151,6 +193,10 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
   const core: PlanningCore = {
     status,
     version: 0,
+    dropped: [],
+    excluded: [],
+    orders: [],
+    vehicles: [],
     progress: queued(),
     limitSeconds: RUNNING_LIMIT_SECONDS,
     requests,
@@ -192,8 +238,8 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
           date: PLAN_DATE,
           status: core.status,
           routes: [],
-          dropped: [],
-          excluded: [],
+          dropped: core.dropped,
+          excluded: core.excluded,
         } satisfies Schemas['PlanWorkspace'],
         { headers: { ETag: etag() } },
       )
@@ -215,6 +261,21 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     http.get(paths.progress, ({ request }) => {
       record(request)
       return progressOf(JOB_ID, core.limitSeconds, core.progress)
+    }),
+    http.get(paths.orders, ({ request }) => {
+      record(request)
+      const date = new URL(request.url).searchParams.get('date') ?? ''
+      return HttpResponse.json({
+        date,
+        orders: date === PLAN_DATE ? core.orders : [],
+      } satisfies Schemas['DateOrders'])
+    }),
+    http.get(paths.register, ({ request }) => {
+      record(request)
+      return HttpResponse.json({
+        depots: [],
+        vehicles: core.vehicles,
+      } satisfies Schemas['FleetRegister'])
     }),
   )
   return core

@@ -1,20 +1,11 @@
-import contract from '../../../../../../../contracts/client-api/v1/openapi.yaml?raw'
 import { languages } from '@dispatchflow/i18n'
 import { expect, test } from 'vitest'
 import { createI18n } from '../../../i18n.ts'
+import { codesInContractTable } from '../../../test/contractTable.ts'
 import { solveFailureText } from './solveFailureText.ts'
 
-/**
- * The reasons the contract's table under `SolveFailed.failureReason` lists. The generated type is a
- * plain string, because the list may grow (ADR-155), so the contract's own text is read.
- */
-function contractReasons(): string[] {
-  const schema = /^ {4}SolveFailed:\r?\n(?:(?: {5,}.*)?\r?\n)+/m.exec(contract)?.[0] ?? ''
-  return [...schema.matchAll(/^\s+\| `([A-Z_]+)` \|/gm)].map((row) => row[1])
-}
-
 test('GivenEachReasonTheContractLists_WhenWorded_ThenBothLanguagesHaveTheirOwnText', () => {
-  const reasons = contractReasons()
+  const reasons = codesInContractTable('SolveFailed')
   expect(reasons).toContain('NO_ORDERS')
   expect(reasons).toContain('REQUEST_REFUSED')
 

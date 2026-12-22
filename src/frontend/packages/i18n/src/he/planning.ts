@@ -104,4 +104,60 @@ export const planning: Strings<typeof english> = {
     text: 'חישוב המסלולים נכשל.',
     nextStep: solveAgain,
   },
+  timeOnDate: '{{time}} ביום {{date}}',
+  dropped: {
+    title: 'הזמנות שלא שובצו',
+    none: 'כל ההזמנות בתוכנית הזאת שובצו.',
+    loadingOrders: 'ההזמנות נטענות',
+    unnamedOrder: 'הזמנה שפרטיה לא נמצאו',
+    reasons: {
+      MISSING_LOCATION: '<reason>אין מיקום:</reason> לכתובת של הלקוח עדיין אין מיקום',
+      NO_VEHICLE_AVAILABLE: {
+        alone: '<reason>אין רכב:</reason> אף רכב לא יכול לצאת למסלול בתאריך הזה',
+        withExcluded:
+          '<reason>אין רכב:</reason> אף רכב לא יכול לצאת למסלול בתאריך הזה; הרכבים שנשארו בחוץ מופיעים למטה',
+      },
+      UNREACHABLE_LOCATION:
+        '<reason>אין גישה:</reason> אף רכב לא יכול להגיע אליה בכביש ולחזור למרכז ההפצה שלו',
+      REMOVED_BY_DISPATCHER: '<reason>הוסרה:</reason> סדרן הוציא אותה מהמסלול שלה',
+      PIN_NOT_HONOURED: {
+        vehicleOut:
+          '<reason>הצמדה:</reason> לרכב שאליו היא מוצמדת<vehicle/> אין מסלול בתוכנית הזאת',
+        vehicleUnable: '<reason>הצמדה:</reason> הרכב שאליו היא מוצמדת<vehicle/> לא יכול לשרת אותה',
+        driverOut: '<reason>הצמדה:</reason> לנהג שאליו היא מוצמדת אין מסלול בתוכנית הזאת',
+        driverUnable: '<reason>הצמדה:</reason> הנהג שאליו היא מוצמדת לא יכול לשרת אותה',
+      },
+      CAPACITY: {
+        weight: '<reason>קיבולת:</reason> {{weight}}; הרכב הגדול ביותר נושא {{largestWeight}}',
+        volume: '<reason>קיבולת:</reason> {{volume}}; הרכב הגדול ביותר נושא {{largestVolume}}',
+        weightAndVolume:
+          '<reason>קיבולת:</reason> {{weight}} וגם {{volume}}; הרכבים הגדולים ביותר נושאים {{largestWeight}} וגם {{largestVolume}}',
+        noOneVehicle:
+          '<reason>קיבולת:</reason> {{weight}} וגם {{volume}}; אין רכב אחד שנושא את שניהם, אף שהגדולים ביותר נושאים {{largestWeight}} וגם {{largestVolume}}',
+      },
+      TIME_WINDOW:
+        '<reason>חלון זמן:</reason> הוא מסתיים בשעה {{windowEnd}}; ההגעה המוקדמת ביותר היא בשעה {{earliestArrival}}',
+      SHIFT:
+        '<reason>משמרת:</reason> החזרה המאוחרת ביותר היא בשעה {{latestReturn}}; החזרה המוקדמת ביותר האפשרית היא בשעה {{earliestReturn}}',
+      DEPOT_HOURS:
+        '<reason>שעות מרכז ההפצה:</reason> מרכז ההפצה נסגר בשעה {{depotCloses}}; החזרה המוקדמת ביותר היא בשעה {{earliestReturn}}',
+      VEHICLE_LIMIT: '<reason>מגבלת רכב:</reason> מגבלה על הרכבים לא מאפשרת לשבץ אותה',
+      DISPLACED: '<reason>אין מקום:</reason> לבדה היא הייתה נכנסת, אבל הזמנות אחרות תפסו את מקומה',
+    },
+  },
+  excluded: {
+    title: 'רכבים שנשארו בחוץ',
+    loadingVehicles: 'הרכבים נטענים',
+    unnamedVehicle: 'רכב שפרטיו לא נמצאו',
+    causes: {
+      DEPOT_WITHOUT_LOCATION: 'למרכז ההפצה שממנו הוא יוצא או שאליו הוא חוזר אין מיקום.',
+      NO_ROAD_BETWEEN_DEPOTS: 'אין דרך ממרכז ההפצה שממנו הוא יוצא אל זה שאליו הוא חוזר.',
+      VEHICLE_UNAVAILABLE: 'הוא סומן כלא זמין לפני שהגיע לתחנה כלשהי.',
+      NO_DRIVER: 'הוא נשאר בלי נהג לפני שהגיע לתחנה כלשהי.',
+      SHIFT_RAN_OUT: 'המשמרת של הנהג שלו נגמרה לפני שהגיע לתחנה כלשהי.',
+      ROUTE_FINISHED: 'הנהג שלו סיים את המסלול.',
+      WITHDRAWN: 'הוא הוצא מהמסלול שלו אחרי שכבר הגיע לתחנות.',
+    },
+    unknownCause: 'החישוב השאיר את הרכב הזה בחוץ.',
+  },
 }

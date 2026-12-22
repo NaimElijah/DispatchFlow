@@ -453,9 +453,9 @@ call's own middleware or `Request` did, the wrapper refuses a request outside th
 `X-App-Version`, and sends an `Accept` that always holds `application/problem+json`
 ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)).
 The web app builds its `coreClient` from it, sending through `fetchFromCore`, and its planning page
-calls five operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve` and
-`getSolveProgress`, and its flagged-addresses page calls `listFlaggedCustomers`. The phone app
-makes no request. The `core`
+calls seven operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`,
+`getSolveProgress`, `listOrdersOnDate` and `getFleetRegister`. Its flagged-addresses page calls
+`listFlaggedCustomers`. The phone app makes no request. The `core`
 health probe at `/actuator/health` is in neither contract. The one link between components that
 exists is in the build: `research` installs `optimizer` as an editable path dependency
 ([code-structure.md](code-structure.md#how-the-components-depend-on-each-other)). In the
@@ -528,6 +528,11 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   ([ADR-202](../ADRs/ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md)).
   `src/frontend/web/src/features/planning/planQueries.ts` holds the calls, and the page's tests run
   against MSW.
+- The planning page lists what a solved plan leaves out: each dropped order with its reason and fact,
+  and each excluded vehicle with its cause (FR-144, FR-197). `getPlan` gives both by ID alone, so the
+  page reads `listOrdersOnDate` for the orders' references and addresses, once for each version of
+  the plan, and `getFleetRegister` for the vehicles' names. It reads neither when it has nothing to
+  name, and a read that fails leaves the reasons on the screen.
 - A call to `placeCustomerLocation`: the same filter, session and interceptor run, and Spring MVC
   checks the body's latitude and longitude ranges and the `If-Match` against the generated
   `OrdersCustomersApi` before `CustomerController` starts. The controller builds the point and
