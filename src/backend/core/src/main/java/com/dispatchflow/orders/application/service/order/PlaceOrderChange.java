@@ -88,13 +88,14 @@ public class PlaceOrderChange {
      *     CustomerRetired} (FR-193); then a value the domain refused, in the form's order — the
      *     kernel's {@code DateOutOfRange} for the date, {@code NonexistentLocalTime} then {@code
      *     InvalidTimeWindow} for the window (BR-111), {@code NonPositiveQuantity} or {@code
-     *     QuantityOutOfRange} for the weight then the volume, {@code NonPositiveServiceTime}, {@code
-     *     PriorityOutOfRange}, {@code TextTooLong} or {@code TextHasForbiddenCharacters} for the
-     *     reference then the note, {@code BlankContactName} or a text error for the recipient's name,
-     *     {@code InvalidPhoneNumber} for its phone, a text error for the floor, apartment or entrance
-     *     code; then, as {@link Order#place} orders them, {@code DateInPast} (BR-116), {@code
-     *     NonexistentLocalTime} for the customer's default window, {@code NoServiceTime} (BR-124),
-     *     {@code DuplicateOrderReference} (FR-211) and {@code DateFull} (BR-101)
+     *     QuantityOutOfRange} for the weight then the volume, {@code NonPositiveServiceTime} or
+     *     {@code ServiceTimeTooLong}, {@code PriorityOutOfRange}, {@code TextTooLong} or {@code
+     *     TextHasForbiddenCharacters} for the reference then the note, {@code BlankContactName} or a
+     *     text error for the recipient's name, {@code InvalidPhoneNumber} for its phone, a text error
+     *     for the floor, apartment or entrance code; then, as {@link Order#place} orders them, {@code
+     *     DateInPast} (BR-116), {@code NonexistentLocalTime} for the customer's default window, {@code
+     *     NoServiceTime} (BR-124), {@code DuplicateOrderReference} (FR-211) and {@code DateFull}
+     *     (BR-101)
      */
     public PlacedOrder apply(Actor actor, Command command) {
         Customer customer = customers

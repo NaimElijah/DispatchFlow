@@ -538,17 +538,17 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   `CustomerControllerIT` test them.
 - A call to `placeOrder`: the same filter, session and interceptor run, and Spring MVC checks the
   body against the generated `OrdersOrdersApi`, so a priority outside 1 to 5 or a service time
-  under a minute answers 400. `OrderController` parses the window's two `HH:mm` times and passes
-  the rest to `PlaceOrder` as plain values, which runs `PlaceOrderChange` through `Refusals`: one
-  transaction loads the customer, takes its defaults through `Customer.activeDefaults`, so a
-  retired or anonymized customer is refused (FR-193), builds the form's values, and then takes the
-  date's lock: `JpaOrderRepository.capacityUnderLock` takes the transaction-scoped advisory lock
-  `orders:date-capacity` on the date and reads its uncancelled orders and references
-  (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a missing service time, a
-  reference taken on the date and a date already holding 200 orders (BR-101, BR-116, BR-124,
-  FR-211); the order is added, with the time it joined its date in `placed_at` (BR-71), the success
-  record written, and the lock released when the transaction commits, so a second placing on the
-  date waits for it and counts the first. The controller answers 201 with the order's `Location`
+  outside 1 to 1,440 minutes answers 400. `OrderController` parses the window's two `HH:mm` times
+  and passes the rest to `PlaceOrder` as plain values, which runs `PlaceOrderChange` through
+  `Refusals`: one transaction loads the customer, takes its defaults through
+  `Customer.activeDefaults`, so a retired or anonymized customer is refused (FR-193), builds the
+  form's values, and then takes the date's lock: `JpaOrderRepository.capacityUnderLock` takes the
+  transaction-scoped advisory lock `orders:date-capacity` on the date and reads its uncancelled
+  orders and references (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a missing
+  service time, a reference taken on the date and a date already holding 200 orders (BR-101, BR-116,
+  BR-124, FR-211); the order is added, with the time it joined its date in `placed_at` (BR-71), the
+  success record written, and the lock released when the transaction commits, so a second placing on
+  the date waits for it and counts the first. The controller answers 201 with the order's `Location`
   and `ETag`; a refusal answers 404 or 422, its record naming the customer. `PlaceOrderTest`,
   `OrderPersistenceIT` and `OrderControllerIT` test it.
 - A call to `listFlaggedCustomers`: the same filter, session and interceptor run, then

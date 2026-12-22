@@ -119,7 +119,7 @@ public class CompanyProfile extends AggregateRoot {
      * An Admin sets the service duration a new customer starts with (FR-184). Existing customers
      * keep their own.
      *
-     * @param newTime the new default, checked positive by {@link DefaultServiceTime}
+     * @param newTime the new default, checked by {@link DefaultServiceTime}
      */
     public void changeDefaultServiceTime(DefaultServiceTime newTime) {
         defaultServiceTime = Objects.requireNonNull(newTime, "newTime");

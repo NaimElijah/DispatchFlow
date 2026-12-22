@@ -277,7 +277,8 @@ class ImportRowParserTest {
                 refusal(WEIGHT_KG, "0", new FieldRefused(WEIGHT_KG, FieldRefusal.NON_POSITIVE_QUANTITY)),
                 refusal(WEIGHT_KG, "1.234", new FieldRefused(WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE)),
                 refusal(PRIORITY, "9", new FieldRefused(PRIORITY, FieldRefusal.PRIORITY_OUT_OF_RANGE)),
-                refusal(SERVICE_MIN, "0", new FieldRefused(SERVICE_MIN, FieldRefusal.NON_POSITIVE_SERVICE_TIME)));
+                refusal(SERVICE_MIN, "0", new FieldRefused(SERVICE_MIN, FieldRefusal.NON_POSITIVE_SERVICE_TIME)),
+                refusal(SERVICE_MIN, "1441", new FieldRefused(SERVICE_MIN, FieldRefusal.SERVICE_TIME_TOO_LONG)));
     }
 
     @ParameterizedTest(name = "{1}")
@@ -287,6 +288,24 @@ class ImportRowParserTest {
                 .isInstanceOfSatisfying(
                         ImportRow.Unreadable.class,
                         unreadable -> assertThat(unreadable.fieldErrors()).containsExactly(expected));
+    }
+
+    @Test
+    void GivenARowWithAServiceTimeOfADay_WhenParsed_ThenItIsKept() {
+        assertThat(parser.parse(rowWith(SERVICE_MIN, "1440")))
+                .isInstanceOfSatisfying(
+                        ImportRow.Parsed.class,
+                        row -> assertThat(row.line().order().serviceTime()).contains(ServiceTime.ofSeconds(86_400)));
+    }
+
+    /** The import has no contract to check its cells, so only the domain can refuse one (BR-140). */
+    @Test
+    void GivenARowWithAServiceTimeOverADay_WhenParsed_ThenItsColumnIsRefused() {
+        assertThat(parser.parse(rowWith(SERVICE_MIN, "2147483647")))
+                .isInstanceOfSatisfying(
+                        ImportRow.Unreadable.class,
+                        row -> assertThat(row.fieldErrors())
+                                .containsExactly(new FieldRefused(SERVICE_MIN, FieldRefusal.SERVICE_TIME_TOO_LONG)));
     }
 
     @Test

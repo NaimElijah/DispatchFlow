@@ -20,6 +20,7 @@ import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.NonPositiveServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
 import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
+import com.dispatchflow.orders.domain.OrdersError.ServiceTimeTooLong;
 import com.dispatchflow.orders.domain.OrdersError.WindowNotOnDate;
 import com.dispatchflow.orders.domain.RowErrors;
 import com.dispatchflow.orders.domain.RowNumber;
@@ -94,6 +95,7 @@ class RowErrorsConverterTest {
                         new QuantityOutOfRange(Measure.VOLUME),
                         new PriorityOutOfRange(9),
                         new NonPositiveServiceTime(0),
+                        new ServiceTimeTooLong(86_401),
                         new FieldMissing(ImportColumn.ADDRESS),
                         new FieldUnreadable(ImportColumn.DATE),
                         new FieldRefused(ImportColumn.WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE),
@@ -194,6 +196,10 @@ class RowErrorsConverterTest {
                     NonPositiveServiceTime.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NonPositiveServiceTime\",\"value\":"
                             + "{\"seconds\":0}}]"),
+            entry(
+                    ServiceTimeTooLong.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$ServiceTimeTooLong\",\"value\":"
+                            + "{\"seconds\":86401}}]"),
             entry(
                     FieldMissing.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldMissing\",\"value\":"
@@ -431,7 +437,8 @@ class RowErrorsConverterTest {
             entry(FieldRefusal.NON_POSITIVE_QUANTITY, "NON_POSITIVE_QUANTITY"),
             entry(FieldRefusal.QUANTITY_OUT_OF_RANGE, "QUANTITY_OUT_OF_RANGE"),
             entry(FieldRefusal.PRIORITY_OUT_OF_RANGE, "PRIORITY_OUT_OF_RANGE"),
-            entry(FieldRefusal.NON_POSITIVE_SERVICE_TIME, "NON_POSITIVE_SERVICE_TIME"));
+            entry(FieldRefusal.NON_POSITIVE_SERVICE_TIME, "NON_POSITIVE_SERVICE_TIME"),
+            entry(FieldRefusal.SERVICE_TIME_TOO_LONG, "SERVICE_TIME_TOO_LONG"));
 
     @Test
     void GivenEveryImportColumn_WhenStoredInAFieldMissing_ThenItsPinnedNameRoundTrips() {

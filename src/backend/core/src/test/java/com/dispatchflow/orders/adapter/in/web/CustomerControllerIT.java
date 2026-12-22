@@ -364,6 +364,22 @@ class CustomerControllerIT {
     }
 
     @Test
+    void GivenADefaultServiceTimeOf1440Minutes_WhenRegisterCustomer_Then201() {
+        assertThat(postCustomer(bodyWithDefaultServiceTime("052-765-4343", 1440)))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1441, Integer.MAX_VALUE})
+    void GivenADefaultServiceTimeOver1440Minutes_WhenRegisterCustomer_Then400AtTheServiceTime(int minutes) {
+        MvcTestResult result = postCustomer(bodyWithDefaultServiceTime("052-765-4344", minutes));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/serviceTimeMinutes");
+    }
+
+    @Test
     void GivenANumberAsTheName_WhenRegisterCustomer_Then400AtTheNameAndNoCustomerStored() {
         MvcTestResult result =
                 postCustomer("{\"name\":438438,\"phone\":\"052-765-4350\",\"address\":\"רחוב 9, תל אביב\"}");
@@ -624,6 +640,11 @@ class CustomerControllerIT {
 
     private static String registerBody(String name, String phone, String address) {
         return "{\"name\":\"" + name + "\",\"phone\":\"" + phone + "\",\"address\":\"" + address + "\"}";
+    }
+
+    private static String bodyWithDefaultServiceTime(String phone, int minutes) {
+        return "{\"name\":\"QXDAY חנות\",\"phone\":\"" + phone + "\",\"address\":\"רחוב 9, תל אביב\",\"defaults\":"
+                + "{\"window\":{\"start\":\"08:00\",\"end\":\"20:00\"},\"serviceTimeMinutes\":" + minutes + "}}";
     }
 
     /** A form of texts alone, as a JSON object. */

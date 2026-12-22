@@ -720,6 +720,7 @@ Rules are grouped by subject.
 | BR-96 | **Leaving *dropped*, continued.** An order also leaves *dropped* when a late report is accepted ([BR-27]: late outcomes are still accepted), when a dispatcher records its outcome ([FR-73]: dispatcher records an outcome), puts it on a route by hand ([FR-235]: put a dropped order on a route by hand) or undoes the edit that dropped it ([FR-145]: undo and redo edits), and when its plan is cancelled ([FR-337]: what cancelling a plan does). |  |  |
 | BR-35 | **Valid order data.** An order's time window starts before it ends and lies on the order's date, and its service duration is positive. (For windows that cross midnight, see [FR-114]: shifts and windows crossing midnight.) |  |  |
 | BR-124 | **Blank service duration.** An order with no service duration takes its customer's default ([FR-89]: default service duration per customer), and is refused with the reason when there is none. |  | `PlaceOrderTest` (an order placed with no service time takes its customer's default), `OrderTest` (refused when neither has one) |
+| BR-140 | **Longest service duration.** A service duration is at most 24 hours (1,440 minutes), whether an order's own, a customer's default ([FR-89]: default service duration per customer) or the company's ([FR-184]: default for new customers). A longer one is refused with the reason, and an import rejects its row. Priority: Must. |  | `OrderValuesTest` and `CompanyValuesTest` (a day is kept, one second more refused), `OrderControllerIT` and `CustomerControllerIT` (1,440 minutes accepted, 1,441 refused at the field), `ImportRowParserTest`: `GivenARowWithAServiceTimeOverADay_WhenParsed_ThenItsColumnIsRefused` |
 | BR-97 | **Invalid orders refused.** An order with invalid data is refused with its reason. |  |  |
 | BR-116 | **No past dates.** An order placed, moved or put back on a past date is refused with the reason. Priority: Must. |  | `PlaceOrderTest`, `OrderControllerIT` (an order placed on a past date is refused, today worked out in Israel) |
 | BR-37 | **History stays.** A plan that is completed, or whose date has passed, keeps the values it was solved and reported with, after the fleet or a customer changes. ([ADR-052]: past plans keep their values) |  |  |
@@ -1354,6 +1355,7 @@ DispatchFlow deliberately does not:
 [FR-172]: #company-users-and-roles
 [FR-174]: #company-users-and-roles
 [FR-183]: #company-users-and-roles
+[FR-184]: #company-users-and-roles
 [FR-190]: #fleet-depots-and-shifts
 [FR-195]: #fleet-depots-and-shifts
 [FR-199]: #fleet-depots-and-shifts

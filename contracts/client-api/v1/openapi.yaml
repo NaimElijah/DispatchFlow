@@ -1288,10 +1288,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long a stop at this customer takes, in whole minutes (FR-89). A value below 1
-            answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME` could, so no client meets
-            that code.
+            How long a stop at this customer takes, in whole minutes (FR-89), at most a day
+            (BR-140). A value outside 1 to 1440 answers 400 before the rules' own
+            `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets those
+            codes here.
     DailyWindow:
       type: object
       additionalProperties: false
@@ -1467,10 +1469,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long the stop takes, in whole minutes, or left out for the customer's default
-            (BR-124). A value below 1 answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME`
-            could, so no client meets that code.
+            How long the stop takes, in whole minutes and at most a day (BR-140), or left out for
+            the customer's default (BR-124). A value outside 1 to 1440 answers 400 before the rules'
+            own `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets
+            those codes here.
         priority:
           type: integer
           minimum: 1

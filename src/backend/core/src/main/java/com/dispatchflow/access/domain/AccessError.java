@@ -139,4 +139,11 @@ public sealed interface AccessError extends DomainError {
      * @param seconds the refused duration, in seconds
      */
     record NonPositiveDefaultServiceTime(long seconds) implements AccessError {}
+
+    /**
+     * A new customer's default service duration longer than a day (BR-140).
+     *
+     * @param seconds the refused duration, in seconds
+     */
+    record DefaultServiceTimeTooLong(long seconds) implements AccessError {}
 }

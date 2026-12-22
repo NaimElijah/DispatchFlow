@@ -269,6 +269,28 @@ class OrderControllerIT {
                 .containsExactly("REFUSED QUANTITY_OUT_OF_RANGE");
     }
 
+    @Test
+    void GivenAServiceTimeOf1440Minutes_WhenPlacingAnOrder_Then201() {
+        CustomerId customer = aCustomer(26, false);
+
+        MvcTestResult placed = postOrder(bodyWithServiceTime(customer, dateOf(26), 1440));
+
+        assertThat(placed).hasStatus(HttpStatus.CREATED);
+        OrderId order = OrderId.of(UUID.fromString(read(placed, "$.orderId")));
+        transactions.inTransaction(() ->
+                assertThat(orders.get(order).orElseThrow().serviceTime()).isEqualTo(ServiceTime.ofSeconds(86_400)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1441, 27", "2147483647, 28"})
+    void GivenAServiceTimeOver1440Minutes_WhenPlacingAnOrder_Then400AtTheServiceTime(int minutes, int n) {
+        MvcTestResult result = postOrder(bodyWithServiceTime(aCustomer(n, false), dateOf(n), minutes));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/serviceTimeMinutes");
+    }
+
     /**
      * The contract refuses a property it doesn't declare, so a name that comes back is one the form can
      * find its field by.
@@ -349,6 +371,12 @@ class OrderControllerIT {
 
     private static String bareBody(String customer, LocalDate date) {
         return "{\"customerId\":\"" + customer + "\",\"date\":\"" + date + "\",\"weight\":12.5,\"volume\":40}";
+    }
+
+    /** A bare form with its own service time. */
+    private static String bodyWithServiceTime(CustomerId customer, LocalDate date, int minutes) {
+        return "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + date
+                + "\",\"weight\":12.5,\"volume\":40,\"serviceTimeMinutes\":" + minutes + "}";
     }
 
     /** A bare form with one more text. */
