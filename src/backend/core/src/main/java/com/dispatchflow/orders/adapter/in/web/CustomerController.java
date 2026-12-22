@@ -8,32 +8,26 @@ import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
 import com.dispatchflow.orders.application.service.customer.RegisteredCustomer;
-import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersCustomersApi;
-import com.dispatchflow.shared.adapter.in.web.model.AddressFlagDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerDefaultsDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerSearchResultDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerSummaryDto;
 import com.dispatchflow.shared.adapter.in.web.model.DailyWindowDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomerDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomersDto;
-import com.dispatchflow.shared.adapter.in.web.model.GeoPointDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceCustomerLocationRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisterCustomerRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisteredCustomerDto;
 import java.net.URI;
 import java.time.LocalTime;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -145,19 +139,9 @@ class CustomerController implements OrdersCustomersApi {
                 flagged.customer().value(),
                 flagged.name().text(),
                 flagged.address().text(),
-                flagged.location()
-                        .point()
-                        .map(point -> new GeoPointDto(point.latitude(), point.longitude()))
-                        .orElse(null),
-                flagsOf(flagged.flags()),
+                CustomerLocationMapper.pointOf(flagged.location().point()),
+                CustomerLocationMapper.flagsOf(flagged.flags()),
                 entityTag(flagged.version()));
-    }
-
-    /** The flags, in the domain's order, which the view keeps; the contract's enum names each one. */
-    private static Set<AddressFlagDto> flagsOf(Set<AddressFlag> flags) {
-        return flags.stream()
-                .map(flag -> AddressFlagDto.fromValue(flag.name()))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**

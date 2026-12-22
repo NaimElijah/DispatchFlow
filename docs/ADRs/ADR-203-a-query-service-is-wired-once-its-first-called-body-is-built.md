@@ -1,6 +1,6 @@
 # ADR-203: A query or use-case service is wired once its first called body is built
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-214
 - **Date:** 2026-12-17
 
 ## Context

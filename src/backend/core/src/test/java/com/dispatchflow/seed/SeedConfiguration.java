@@ -1,22 +1,21 @@
 package com.dispatchflow.seed;
 
 import com.dispatchflow.fleet.application.api.FleetFacts;
-import com.dispatchflow.orders.application.api.OrdersForDate;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Registers the seed stand-ins {@link SeededFleetFacts} and {@link SeededOrdersForDate} for every
- * integration test and {@code just core-run}, which {@link
- * com.dispatchflow.TestcontainersConfiguration} imports (#113). The seed file is read once, here,
- * into one {@link SeedDay} the two stand-ins share.
+ * Registers the seed stand-in {@link SeededFleetFacts} for every integration test and {@code just
+ * core-run}, which {@link com.dispatchflow.TestcontainersConfiguration} imports (#113). The seed
+ * file is read once, here, into one {@link SeedDay}.
  *
- * <p>Both stand-ins are primary, so they win over the production {@code FleetFactsService} and
- * {@code OrdersForDateService}, whose bodies throw until #210 and #211 build them, so Planning can
- * run the background solve of ARD §5.2 (FR-15 to FR-19) end to end before then. #210 and #211 delete
- * this configuration and its stand-ins with the seed file.
+ * <p>The stand-in is primary, so it wins over the production {@code FleetFactsService}, whose
+ * bodies throw until #210 builds them, so Planning can run the background solve of ARD §5.2 (FR-15
+ * to FR-19) end to end before then. The date's orders are the real ones, which Customers &amp;
+ * Orders' {@code OrdersForDateService} reads from its tables (#211), so a test that solves places
+ * its own. #210 deletes this configuration and its stand-in with the seed file.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class SeedConfiguration {
@@ -42,17 +41,5 @@ public class SeedConfiguration {
     @Primary
     FleetFacts seededFleetFacts(SeedDay day) {
         return new SeededFleetFacts(day);
-    }
-
-    /**
-     * The orders-for-date stand-in.
-     *
-     * @param day the seeded day
-     * @return the stand-in, primary over Customers &amp; Orders' own service
-     */
-    @Bean
-    @Primary
-    OrdersForDate seededOrdersForDate(SeedDay day) {
-        return new SeededOrdersForDate(day);
     }
 }
