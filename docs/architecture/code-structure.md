@@ -45,7 +45,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
-| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/`, `design/` (pictures of the web app's screens) and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
+| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/`, `design/` (the web app's design: pictures of its screens and how to build one) and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
 | `.github/` | The CI workflow, the secret scan, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
 | `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
@@ -705,20 +705,25 @@ src/frontend/web/
     i18next.d.ts         types t() keys against the strings
     appVersion.d.ts      types __APP_VERSION__, the release every call names
     DocumentLanguage.tsx keeps <html lang> and the direction in step with the language
-    styles/theme.css     what Mantine would inject as <style>: the font and the hiddenFrom rules
-    routes/              the shell: the root route, shellRoute and its layout, /, the not-found
+    styles/theme.css     the design's colours, under our names and Mantine's, and what Mantine
+                         would inject as <style>: the font and the hiddenFrom rules
+    assets/              the logo, cut from docs/brand/
+    routes/              the shell: the root route, shellRoute and its layout, the menu (areas.ts),
+                         the bar's delivery date and language switch, /, the not-found
                          route and page, the error page
-    features/<context>/  each area's pages and its routes.ts; access/ holds the Settings page,
-                         planning/ the /plans and /plans/$date routes, their dates and the planning page:
+    features/<context>/  each area's pages and its routes.ts;
+                         planning/ the /plans and /plans/$date routes and the planning page:
                          the plan's panel, its solve in solve/, and the calls behind them
                          (planQueries.ts), orders/
                          the flagged-addresses list and its query
-    components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
+    components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
+                         NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
                          map/, BaseMap, the map every screen draws on, and loadMapLibre, which
                          loads MapLibre once and sets up its tiles protocol and worker
-    lib/                 the code no layer owns: the language setting, the refusal reader
+    lib/                 the code no layer owns: the language setting, the delivery date's type
+                         and arithmetic (deliveryDate.ts), the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
                          answer reader of every call (coreCalls.ts), the one client of the core
                          (coreClient.ts), the one query cache
@@ -738,8 +743,8 @@ map goes through `BaseMap`. `eslint.config.js` refuses each static import that b
 `src/test/lint/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
-bounded context ([TS §10](tech_stack.md#10-web-app)): `access`, `fleet`, `orders` and `planning`
-hold their routes and pages, and `audit`, `liveops`, `messaging` and `reporting` are placeholders
+bounded context ([TS §10](tech_stack.md#10-web-app)): `fleet`, `orders` and `planning`
+hold their routes and pages, and `access`, `audit`, `liveops`, `messaging` and `reporting` are placeholders
 ([ADR-130][ADR-130]). `src/test/setup.ts` starts the
 tests' one MSW server, `src/test/server.ts`, over the handlers in `src/test/handlers.ts`; a
 request no handler answers fails its test, and so does a `<style>` element left in the document.
@@ -768,8 +773,9 @@ namespace per area in `src/en/` and `src/he/`, with `common` for the shared comp
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
 building blocks of every form's Zod schema, and each form's own) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
-(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
-with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
+(`@dispatchflow/map-style`: `buildMapStyle`, the MapLibre style both apps draw their maps
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), and `routeColour`,
+each route's one colour, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;

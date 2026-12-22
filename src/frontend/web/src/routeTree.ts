@@ -1,4 +1,3 @@
-import { accessRoutes } from './features/access/routes.ts'
 import { fleetRoutes } from './features/fleet/routes.ts'
 import { ordersRoutes } from './features/orders/routes.ts'
 import { planningRoutes } from './features/planning/routes.ts'
@@ -19,7 +18,6 @@ export const routeTree = rootRoute.addChildren([
     ...planningRoutes,
     ...ordersRoutes,
     ...fleetRoutes,
-    ...accessRoutes,
     notFoundRoute,
   ]),
 ])

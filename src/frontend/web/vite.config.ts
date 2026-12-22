@@ -87,6 +87,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     testTimeout: TEST_TIMEOUT_MS,
+    // Vitest gives every stylesheet as empty but these two, which themeContrast.test.ts reads.
+    css: { include: [/src\/styles\/theme\.css/, /@mantine\/core\/styles\.css/] },
     // Far from Israel and from UTC, where CI runs, so a date or time read in the computer's zone
     // rather than Israel's fails on every computer, an Israeli one included (ADR-088).
     env: { TZ: 'America/New_York' },

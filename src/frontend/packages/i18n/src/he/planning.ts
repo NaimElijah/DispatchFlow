@@ -8,7 +8,6 @@ const solveAgain = 'יש לחשב שוב. אם זה חוזר, יש לפנות ל
 export const planning: Strings<typeof english> = {
   heading: 'תוכנית ליום <date>{{date}}</date>',
   title: 'תוכנית ליום {{date}}',
-  deliveryDate: 'תאריך חלוקה',
   loading: 'התוכנית נטענת',
   noPlan: 'אין תוכנית לתאריך הזה.',
   openPlan: 'פתיחת תוכנית',

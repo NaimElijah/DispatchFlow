@@ -1,3 +1,4 @@
+import { resources } from '@dispatchflow/i18n'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
@@ -220,4 +221,22 @@ test('GivenAPlanPublishedMeanwhile_WhenTheSolveIsRefused_ThenThePlanShowsAsItIs'
 
   expect(await screen.findByText('Plan status: published')).toBeDefined()
   expect(screen.queryByRole('button', { name: 'Solve' })).toBeNull()
+})
+
+test('GivenARefusedLimit_WhenTheLanguageIsChangedInTheBar_ThenTheRefusalTurnsHebrewAndTheInputStays', async () => {
+  const user = userEvent.setup()
+  startPlanningCore({ kind: 'DRAFT' })
+  renderApp({ path: PLAN_PATH })
+  const limit = await limitField()
+  await user.clear(limit)
+  await user.type(limit, '4')
+  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  expect(await screen.findByText(/less than the smallest value allowed/)).toBeDefined()
+
+  await user.click(screen.getByRole('button', { name: 'עברית' }))
+
+  const hebrew = resources.he.problems.codes.TOO_SMALL
+  expect(await screen.findByText(`${hebrew.text} ${hebrew.nextStep}`)).toBeDefined()
+  expect(screen.queryByText(/less than the smallest value allowed/)).toBeNull()
+  expect(limit).toHaveProperty('value', '4')
 })

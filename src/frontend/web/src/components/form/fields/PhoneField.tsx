@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import { useState } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import type { FieldProps } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** A number typed without a country code is Israeli. */
 const PHONE_REGION = 'IL'
@@ -58,7 +59,7 @@ export function PhoneField<TValues extends FieldValues, TParsed = TValues>({
       label={label}
       description={description}
       required={required}
-      error={fieldState.error?.message}
+      error={useFieldErrorText(fieldState.error)}
     />
   )
 }

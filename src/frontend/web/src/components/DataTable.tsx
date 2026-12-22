@@ -1,5 +1,6 @@
 import { Table } from '@mantine/core'
 import { useTable, type CellContext, type RowData } from '@tanstack/react-table'
+import classes from './DataTable.module.css'
 import {
   dataTableFeatures,
   type DataTableColumns,
@@ -34,6 +35,12 @@ function textCell<TRow extends RowData>({
   )
 }
 
+/**
+ * Why a row stands out: it is the one `selected`, which a screen reader hears as the current one,
+ * or it was `refused`, which only tints it, so a cell of the row must say so in words (NFR-46).
+ */
+export type RowMark = 'selected' | 'refused'
+
 /** What a table shows. */
 export interface DataTableProps<TRow extends RowData> {
   /** The table's name, which screen readers read first, such as "Refused rows". */
@@ -46,6 +53,8 @@ export interface DataTableProps<TRow extends RowData> {
   readonly getRowId: (row: TRow) => string
   /** What the table says when it has no row, such as "Every row was imported." */
   readonly emptyText: string
+  /** Which rows stand out, and why; none when left out. */
+  readonly markOf?: (row: TRow) => RowMark | undefined
 }
 
 /**
@@ -60,6 +69,7 @@ export function DataTable<TRow extends RowData>({
   rows,
   getRowId,
   emptyText,
+  markOf,
 }: DataTableProps<TRow>) {
   const table = useTable({
     features: dataTableFeatures,
@@ -71,7 +81,7 @@ export function DataTable<TRow extends RowData>({
   const tableRows = table.getRowModel().rows
 
   return (
-    <Table captionSide="top">
+    <Table captionSide="top" classNames={classes}>
       <Table.Caption>{caption}</Table.Caption>
       <Table.Thead>
         {table.getHeaderGroups().map((group) => (
@@ -90,15 +100,22 @@ export function DataTable<TRow extends RowData>({
             <Table.Td colSpan={table.getAllLeafColumns().length}>{emptyText}</Table.Td>
           </Table.Tr>
         ) : (
-          tableRows.map((row) => (
-            <Table.Tr key={row.id}>
-              {row.getAllCells().map((cell) => (
-                <Table.Td key={cell.id}>
-                  <table.FlexRender cell={cell} />
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          ))
+          tableRows.map((row) => {
+            const mark = markOf?.(row.original)
+            return (
+              <Table.Tr
+                key={row.id}
+                data-mark={mark}
+                aria-current={mark === 'selected' ? true : undefined}
+              >
+                {row.getAllCells().map((cell) => (
+                  <Table.Td key={cell.id}>
+                    <table.FlexRender cell={cell} />
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+            )
+          })
         )}
       </Table.Tbody>
     </Table>

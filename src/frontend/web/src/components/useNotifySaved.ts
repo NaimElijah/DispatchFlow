@@ -47,7 +47,7 @@ export function useNotifySaved(): (notice: SavedNotice) => void {
   return useCallback(
     ({ text, action }: SavedNotice) => {
       if (action === undefined) {
-        notifications.show({ message: text, color: 'teal', withCloseButton: false })
+        notifications.show({ message: text, color: 'green', withCloseButton: false })
         return
       }
       const returnTo = document.activeElement
@@ -61,7 +61,7 @@ export function useNotifySaved(): (notice: SavedNotice) => void {
             action.onClick()
           },
         }),
-        color: 'teal',
+        color: 'green',
         autoClose: false,
         withCloseButton: true,
         closeButtonProps: { 'aria-label': t('close') },

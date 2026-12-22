@@ -10,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { FieldProps } from './fieldProps.ts'
 import { TimeField } from './TimeField.tsx'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 import classes from './TimeWindowField.module.css'
 
 /** A time window as the form holds it: its two ends, `HH:mm` each, or empty for none. */
@@ -45,7 +46,7 @@ export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>(
   const errorId = useId()
   const { errors } = useFormState({ control, name })
   const windowError: FieldError | undefined = get(errors, name)
-  const error = windowError?.message
+  const error = useFieldErrorText(windowError)
   // The window's own path joined with an end's key is that end's path in the same form.
   const end = (key: keyof TimeWindowValue) => `${name}.${key}` as FieldPathByValue<TValues, string>
   const group = { name, errorId: error === undefined ? undefined : errorId }

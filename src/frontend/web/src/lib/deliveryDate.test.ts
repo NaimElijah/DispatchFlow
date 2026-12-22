@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { isPlanDate, tomorrowInIsrael } from './planDate.ts'
+import { deliveryDateAfter, isDeliveryDate, tomorrowInIsrael } from './deliveryDate.ts'
 
 describe('tomorrowInIsrael', () => {
   test('GivenMiddayInIsrael_WhenTomorrowIsAsked_ThenItIsTheNextDay', () => {
@@ -29,14 +29,44 @@ describe('tomorrowInIsrael', () => {
   })
 })
 
-describe('isPlanDate', () => {
-  test('GivenRealDates_WhenChecked_ThenEachIsAPlanDate', () => {
-    for (const text of ['2026-11-26', '2028-02-29', '2026-12-31', '2027-01-01']) {
-      expect(isPlanDate(text), text).toBe(true)
+/** A date the test writes, as the type the helper takes. */
+function deliveryDate(text: string) {
+  if (!isDeliveryDate(text)) {
+    throw new Error(`The test's own date ${text} is not one`)
+  }
+  return text
+}
+
+describe('deliveryDateAfter', () => {
+  test('GivenADate_WhenDaysAreAdded_ThenItIsThatManyDaysLaterAcrossMonthsYearsAndLeapDays', () => {
+    for (const [date, days, expected] of [
+      ['2026-11-26', 1, '2026-11-27'],
+      ['2026-11-30', 1, '2026-12-01'],
+      ['2026-12-31', 1, '2027-01-01'],
+      ['2027-01-01', -1, '2026-12-31'],
+      ['2028-02-28', 1, '2028-02-29'],
+      ['2027-02-28', 1, '2027-03-01'],
+    ] as const) {
+      expect(deliveryDateAfter(deliveryDate(date), days), `${date} and ${days}`).toBe(expected)
     }
   })
 
-  test('GivenTextsThatAreNotRealDates_WhenChecked_ThenNoneIsAPlanDate', () => {
+  // The suite runs in New York's zone, whose clocks change on these nights (vite.config.ts).
+  test('GivenANightTheBrowsersClocksChange_WhenADayIsAdded_ThenTheNextDateFollows', () => {
+    expect(deliveryDateAfter(deliveryDate('2026-03-08'), 1)).toBe('2026-03-09')
+    expect(deliveryDateAfter(deliveryDate('2026-11-01'), 1)).toBe('2026-11-02')
+    expect(deliveryDateAfter(deliveryDate('2026-11-02'), -1)).toBe('2026-11-01')
+  })
+})
+
+describe('isDeliveryDate', () => {
+  test('GivenRealDates_WhenChecked_ThenEachIsADeliveryDate', () => {
+    for (const text of ['2026-11-26', '2028-02-29', '2026-12-31', '2027-01-01']) {
+      expect(isDeliveryDate(text), text).toBe(true)
+    }
+  })
+
+  test('GivenTextsThatAreNotRealDates_WhenChecked_ThenNoneIsADeliveryDate', () => {
     for (const text of [
       '2027-02-29',
       '2026-02-30',
@@ -50,7 +80,7 @@ describe('isPlanDate', () => {
       ' 2026-11-26',
       '',
     ]) {
-      expect(isPlanDate(text), text).toBe(false)
+      expect(isDeliveryDate(text), text).toBe(false)
     }
   })
 })
