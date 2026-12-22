@@ -4,12 +4,15 @@ import { answerOf, type Answer, type SendResult } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
-import type { PlanDate } from './planDate.ts'
+import type { DeliveryDate } from '../../lib/deliveryDate.ts'
 
 type Schemas = components['schemas']
 
 /** A plan as the planning screen reads it: its state, routes, drops and excluded vehicles. */
 export type PlanWorkspace = Schemas['PlanWorkspace']
+
+/** The name of a plan's state, as the contract's `PlanStatus` gives it. */
+export type PlanStatusKind = PlanWorkspace['status']['kind']
 
 /** Where a solve job is, as the server last said. */
 export type SolveProgress = Schemas['SolveProgress']
@@ -27,7 +30,7 @@ export interface VersionedPlan {
  */
 export const SOLVE_READ_INTERVAL_MS = 2000
 
-const plansOnDateKey = (date: PlanDate) => ['plans', 'onDate', date] as const
+const plansOnDateKey = (date: DeliveryDate) => ['plans', 'onDate', date] as const
 const planKey = (planId: string) => ['plans', 'byId', planId] as const
 const solveProgressKey = (jobId: string) => ['solveJobs', jobId] as const
 
@@ -50,7 +53,7 @@ function bodyOf<TData>({ data }: Answer<TData>): TData {
  * Reads a date's plans, oldest first: at most one that isn't cancelled, after the cancelled ones
  * (BR-34).
  */
-export function usePlansOnDate(date: PlanDate) {
+export function usePlansOnDate(date: DeliveryDate) {
   return useQuery({
     queryKey: plansOnDateKey(date),
     queryFn: async ({ signal }) => {
@@ -69,7 +72,7 @@ export function usePlansOnDate(date: PlanDate) {
  * @param date the delivery date
  * @returns what starts the read; its promise settles once the read has
  */
-export function useReadPlansAgain(date: PlanDate): () => Promise<void> {
+export function useReadPlansAgain(date: DeliveryDate): () => Promise<void> {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: plansOnDateKey(date) })
 }
@@ -80,7 +83,7 @@ export function useReadPlansAgain(date: PlanDate): () => Promise<void> {
  *
  * @param date the delivery date
  */
-export function useOpenPlan(date: PlanDate) {
+export function useOpenPlan(date: DeliveryDate) {
   const readPlansAgain = useReadPlansAgain(date)
 
   return useMutation<Answer<Schemas['OpenedPlan']>, Error, void>({

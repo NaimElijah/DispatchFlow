@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
+  JOB_ID,
   listed,
   paths,
   PLAN_DATE,
@@ -14,7 +15,7 @@ import {
 } from '../../test/planningCore.ts'
 import { renderApp, TEST_NOW } from '../../test/renderApp.tsx'
 import { server } from '../../test/server.ts'
-import { tomorrowInIsrael } from './planDate.ts'
+import { tomorrowInIsrael } from '../../lib/deliveryDate.ts'
 
 /** The panel the planning page shows above its map. */
 function panel() {
@@ -238,6 +239,23 @@ describe('reading the plan', () => {
       expect(await screen.findByText(words), kind).toBeDefined()
       expect(screen.queryByRole('button', { name: 'Solve' }), kind).toBeNull()
       expect(screen.queryByRole('button', { name: 'Open a plan' }), kind).toBeNull()
+      unmount()
+    }
+  })
+
+  test('GivenEachPlanStatus_WhenThePanelShows_ThenItsBadgeHasThatStatusesTone', async () => {
+    for (const [status, words, tone] of [
+      [{ kind: 'DRAFT' }, 'Plan status: draft', 'plain'],
+      [{ kind: 'SOLVING', jobId: JOB_ID }, 'Plan status: solving', 'plain'],
+      [{ kind: 'READY' }, 'Plan status: ready', 'good'],
+      [{ kind: 'PUBLISHED' }, 'Plan status: published', 'good'],
+      [{ kind: 'COMPLETED' }, 'Plan status: completed', 'good'],
+      [{ kind: 'ABANDONED' }, 'Plan status: abandoned, never published', 'plain'],
+    ] as const) {
+      startPlanningCore(status)
+      const { unmount } = renderApp({ path: PLAN_PATH })
+
+      expect((await screen.findByText(words)).dataset.tone, status.kind).toBe(tone)
       unmount()
     }
   })

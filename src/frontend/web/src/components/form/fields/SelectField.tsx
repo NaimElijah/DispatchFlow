@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { FieldProps } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** One choice of a select field: the value the form holds, and the words the user sees. */
 export interface SelectOption {
@@ -53,7 +54,7 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
       label={label}
       description={description}
       required={required}
-      error={fieldState.error?.message}
+      error={useFieldErrorText(fieldState.error)}
     />
   )
 }

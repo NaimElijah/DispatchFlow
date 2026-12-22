@@ -1,0 +1,23 @@
+.caption {
+  margin-block: 0 0.5rem;
+  color: var(--app-color-text-secondary);
+  text-align: start;
+}
+
+.thead {
+  background-color: var(--app-color-table-head);
+}
+
+.th {
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+}
+
+.tr[data-mark='selected'] {
+  background-color: var(--app-color-brand-tint);
+}
+
+.tr[data-mark='refused'] {
+  background-color: var(--app-color-refused-tint);
+}

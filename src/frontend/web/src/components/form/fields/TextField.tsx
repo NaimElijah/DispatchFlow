@@ -1,6 +1,7 @@
 import { TextInput } from '@mantine/core'
 import { useController, type FieldValues } from 'react-hook-form'
 import type { FieldProps } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /**
  * A one-line text field bound to the form. Its label names it, and its error, under it, is tied to
@@ -25,7 +26,7 @@ export function TextField<TValues extends FieldValues, TParsed = TValues>({
       label={label}
       description={description}
       required={required}
-      error={fieldState.error?.message}
+      error={useFieldErrorText(fieldState.error)}
     />
   )
 }

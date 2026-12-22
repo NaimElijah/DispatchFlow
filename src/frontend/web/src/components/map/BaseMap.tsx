@@ -2,7 +2,12 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildMapStyle } from '@dispatchflow/map-style'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AttributionControl, Map as MapLibreMap, NavigationControl } from 'react-map-gl/maplibre'
+import {
+  AttributionControl,
+  Map as MapLibreMap,
+  NavigationControl,
+  type ViewState,
+} from 'react-map-gl/maplibre'
 import { useLanguage } from '../useLanguage.ts'
 import { mapUrlsOn } from './mapPaths.ts'
 import { loadMapLibre } from './loadMapLibre.ts'
@@ -17,8 +22,8 @@ const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 1
  * credit always shows, and the credits stay open at every width: a compact control would hide them
  * behind a button on a narrow map once dragged. The canvas takes the keyboard, and its name and buttons are translated.
  *
- * The map fills its parent, which gives it its size. A language change draws a new map, since
- * MapLibre takes its button labels only when created; only the Settings page changes the language.
+ * The map fills its parent, which gives it its size. A language change draws a new map at the view
+ * the last one was left at, since MapLibre takes its button labels only when created.
  *
  * Each map loads MapLibre once, when mounted, since react-map-gl reads `mapLib` only then. When
  * that load fails, the map throws it while rendering, so the page's error boundary shows it, and
@@ -32,6 +37,7 @@ export function BaseMap({ children }: { children?: ReactNode }) {
   const language = useLanguage()
   const { t } = useTranslation('common')
   const [mapLibre] = useState(loadMapLibre)
+  const [view, setView] = useState<Partial<ViewState>>(CENTRAL_BEER_SHEVA_VIEW)
   // Wrapped, since a rejection's reason may be anything, undefined included.
   const [failure, setFailure] = useState<{ error: unknown }>()
   useEffect(() => {
@@ -64,7 +70,8 @@ export function BaseMap({ children }: { children?: ReactNode }) {
       key={language}
       mapLib={mapLibre}
       mapStyle={style}
-      initialViewState={CENTRAL_BEER_SHEVA_VIEW}
+      initialViewState={view}
+      onMoveEnd={({ viewState }) => setView(viewState)}
       locale={locale}
       attributionControl={false}
     >

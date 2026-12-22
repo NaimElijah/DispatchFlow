@@ -1,6 +1,7 @@
+import { resources } from '@dispatchflow/i18n'
 import { phoneNumber, requiredText, weightKg } from '@dispatchflow/schemas'
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -197,6 +198,22 @@ describe('SchemaForm', () => {
     expect(screen.getByRole('textbox', { name: 'Phone' }).getAttribute('aria-invalid')).not.toBe(
       'true',
     )
+  })
+
+  test('GivenTheServersRefusalOnAField_WhenTheLanguageChanges_ThenItTurnsHebrewAndTheInputStays', async () => {
+    const user = userEvent.setup()
+    const params = { field: 'name', kind: 'NAME' }
+    answerSaves(() => json(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
+    const { i18n } = renderComponent(<ContactForm etag='"3"' />)
+    await fillAndSave(user)
+    await screen.findByText(/This text has characters that cannot be stored/)
+
+    await act(() => i18n.changeLanguage('he'))
+
+    const { text, nextStep } = resources.he.problems.codes.TEXT_HAS_FORBIDDEN_CHARACTERS
+    expect(screen.getByText(`${text} ${nextStep}`)).toBeDefined()
+    expect(screen.queryByText(/This text has characters that cannot be stored/)).toBeNull()
+    expectInputKept()
   })
 
   test('GivenAnItemForAFieldTheFormLacks_WhenReceived_ThenTheSummaryListsIt', async () => {

@@ -87,6 +87,25 @@ export function problemText(
   }
 }
 
+/** A refusal as a form keeps it until a field words it: its code, and the values its text needs. */
+export interface KeptRefusal {
+  readonly code: string
+  readonly params: Readonly<Record<string, unknown>>
+}
+
+/**
+ * Writes a refusal as the one text that Zod and React Hook Form carry with an error. It is never
+ * shown: a field reads it back with {@link readRefusal} and words it in the language on screen.
+ */
+export function refusalAsText(code: string, params: KeptRefusal['params'] = {}): string {
+  return JSON.stringify({ code, params } satisfies KeptRefusal)
+}
+
+/** Reads back what {@link refusalAsText} wrote. */
+export function readRefusal(text: string): KeptRefusal {
+  return JSON.parse(text) as KeptRefusal
+}
+
 /** A refusal in one line, as a field shows it under its input: its text, then its next step. */
 export function fieldErrorText(
   t: TFunction<'problems'>,

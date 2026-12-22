@@ -99,7 +99,7 @@ stays the authority.
 | FR-388 | A new email takes effect only once a link sent to it is used, within 1 hour of sending; the old address is told, without naming the new one. | Must |  |  |
 | FR-411 | Requests for an email-change link are limited to 5 an hour per account that requests them. | Must |  |  |
 | FR-392 | Sessions end ([NFR-90]: role, password or email change revokes sessions) when the new email takes effect, and an address another account holds is refused only then, the request being answered the same either way. | Must |  |  |
-| FR-124 | A user can choose their interface language, Hebrew or English ([NFR-27]: Hebrew and English interface). | Should |  |  |
+| FR-124 | A user can choose their interface language, Hebrew or English ([NFR-27]: Hebrew and English interface). | Should |  | `LanguageSwitch.test.tsx` (the web app, kept in the browser and not yet on the account) |
 | FR-181 | A user's language choice follows them to every device they sign in on. | Should |  |  |
 | FR-182 | A new user starts with the company's default language ([FR-125]: the company settings page). | Should |  |  |
 | FR-125 | An Admin can see and change the company's settings in one place: name, dispatch phone ([FR-199]: call dispatch from the app), default interface language and the time window a new customer starts with ([FR-08]: create customers). | Must |  |  |
@@ -984,7 +984,7 @@ protocol).
 | <a id="nfr-139"></a>NFR-139 | No prompt on the driver screens of either app hides the route until the driver answers it, and that includes the confirmation of [FR-97] (driver confirms a route change). |  |  |
 | <a id="nfr-140"></a>NFR-140 | The phone app's driver screens (use while moving, one-handed use, sunlight readability, prompts), background location, offline work, background alerts and encrypted storage are checked by hand on real phones with a scripted checklist before each pilot build. |  |  |
 | <a id="nfr-221"></a>NFR-221 | The checklist of [NFR-140] (hand checklist on real phones) also walks the phone app's Admin and Dispatcher screens, its verified app links ([NFR-213]: links open only verified apps), and the web app's driver screens in the browsers of [NFR-219] (phone browsers for the driver screens). Priority: Must. |  |  |
-| <a id="nfr-46"></a>NFR-46 | Both clients meet WCAG 2.2 level AA. ([ADR-070]: security and accessibility standards) |  |  |
+| <a id="nfr-46"></a>NFR-46 | Both clients meet WCAG 2.2 level AA. ([ADR-070]: security and accessibility standards) |  | `themeContrast.test.ts` (the contrast of the web app's text and field edges), `routeColour.test.ts` (a route's colour on the map) |
 | <a id="nfr-141"></a>NFR-141 | Automated WCAG 2.2 level AA checks of both clients run in CI. |  |  |
 | <a id="nfr-142"></a>NFR-142 | A team member audits by hand the WCAG 2.2 level AA criteria the automated checks do not cover, before the pilot, and it passes with no Level A or AA failures. |  |  |
 | <a id="nfr-68"></a>NFR-68 | Dates are shown as DD/MM/YYYY, times on a 24-hour clock, distances in kilometres, weights in kilograms, volumes in litres and money in shekels (₪), in both interface languages. Priority: Should. |  |  |

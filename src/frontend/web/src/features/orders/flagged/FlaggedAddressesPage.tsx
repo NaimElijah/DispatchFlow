@@ -1,9 +1,11 @@
-import { Button, Group, List, NativeSelect, Stack, Text, Title } from '@mantine/core'
+import { Button, Group, List, NativeSelect, Stack, Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
+import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
@@ -138,12 +140,15 @@ export function FlaggedAddressesPage() {
   )
 }
 
-/** The page's heading above what it shows. */
+/** The page's heading above a card with what it shows. */
 function PageFrame({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = useTranslation('shell')
   return (
     <Stack>
-      <Title order={1}>{title}</Title>
-      {children}
+      <PageHeader title={title} path={[t('navigation.customers'), title]} />
+      <Card>
+        <Stack>{children}</Stack>
+      </Card>
     </Stack>
   )
 }

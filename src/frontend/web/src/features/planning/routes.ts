@@ -1,6 +1,6 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import { shellRoute } from '../../routes/shellRoute.ts'
-import { isPlanDate, tomorrowInIsrael } from './planDate.ts'
+import { isDeliveryDate, tomorrowInIsrael } from '../../lib/deliveryDate.ts'
 import { PlanPage } from './PlanPage.tsx'
 
 /**
@@ -28,7 +28,7 @@ export const planRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'plans/$date',
   params: {
-    parse: ({ date }) => (isPlanDate(date) ? { date } : false),
+    parse: ({ date }) => (isDeliveryDate(date) ? { date } : false),
     stringify: ({ date }) => ({ date }),
   },
   component: PlanPage,

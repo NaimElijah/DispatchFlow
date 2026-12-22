@@ -1,5 +1,6 @@
 import type { buildMapStyle } from '@dispatchflow/map-style'
 import { act, screen } from '@testing-library/react'
+import type { ViewStateChangeEvent } from 'react-map-gl/maplibre'
 import { describe, expect, test, vi } from 'vitest'
 import { drawnMaps } from '../../test/drawnMaps.ts'
 import { renderComponent } from '../../test/renderComponent.tsx'
@@ -41,6 +42,18 @@ describe('BaseMap', () => {
     renderComponent(<BaseMap />, { language: 'he' })
 
     expect(await screen.findByText('Powered by Esri')).toBeDefined()
+  })
+
+  test('GivenAMapMovedByTheUser_WhenTheLanguageChanges_ThenTheNewMapOpensWhereTheLastWasLeft', async () => {
+    const { i18n } = renderComponent(<BaseMap />)
+    await screen.findByText('Powered by Esri')
+    const viewState = { longitude: 35.2, latitude: 31.8, zoom: 9 }
+
+    act(() => drawnMaps.at(-1)?.onMoveEnd?.({ viewState } as unknown as ViewStateChangeEvent))
+    await act(() => i18n.changeLanguage('he'))
+
+    expect(screen.getByRole('region', { name: 'מפה' })).toBeDefined()
+    expect(drawnMaps.at(-1)?.initialViewState).toEqual(viewState)
   })
 
   test('GivenANarrowMapThatIsDragged_WhenRendered_ThenTheCreditsStayOpen', async () => {

@@ -5,6 +5,7 @@ import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../useLanguage.ts'
 import type { FieldProps, NumberFieldPath } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** What a number field takes beyond every field's props. */
 export interface NumberFieldProps<TValues extends FieldValues, TParsed = TValues> extends Omit<
@@ -85,7 +86,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
       }
       description={description}
       required={required}
-      error={fieldState.error?.message}
+      error={useFieldErrorText(fieldState.error)}
       decimalScale={decimals}
       allowDecimal={decimals > 0}
       allowNegative={false}

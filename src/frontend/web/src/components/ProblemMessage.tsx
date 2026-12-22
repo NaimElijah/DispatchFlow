@@ -148,12 +148,12 @@ export function ProblemMessage({
           </Text>
         )}
         {action === 'reload' && onReload !== undefined && (
-          <Button variant="light" color="red" onClick={onReload} w="fit-content">
+          <Button variant="outline" color="red" onClick={onReload} w="fit-content">
             {tCommon('reload')}
           </Button>
         )}
         {action === 'retry' && onRetry !== undefined && (
-          <Button variant="light" color="red" onClick={onRetry} w="fit-content">
+          <Button variant="outline" color="red" onClick={onRetry} w="fit-content">
             {tCommon('tryAgain')}
           </Button>
         )}

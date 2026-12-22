@@ -18,7 +18,6 @@ const solveAgain = 'Solve again. If it keeps happening, tell your administrator.
 export const planning = {
   heading: 'Plan for <date>{{date}}</date>',
   title: 'Plan for {{date}}',
-  deliveryDate: 'Delivery date',
   loading: 'Loading the plan',
   noPlan: 'There is no plan for this date.',
   openPlan: 'Open a plan',
