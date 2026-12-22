@@ -34,7 +34,8 @@ Every operation follows these; [ADR-140], [ADR-155] and [ADR-157] hold the reaso
     `If-Match`, answers 400;
   - 413, with its own code, for a body over its size limit; the proof and report operations'
     limits sit above the domain's own;
-  - 422 for a refused rule; 401, with exactly `WWW-Authenticate: Bearer` and one code, for any
+  - 422 for a refused rule, whose `params.field` names the property of a refused text or phone
+    (ADR-215); 401, with exactly `WWW-Authenticate: Bearer` and one code, for any
     refused access token (an open operation ignores `Authorization`); 403 for the role, step-up,
     own-route and `GRANT_LIMIT_EXCEEDED` refusals;
 - `ETag`, `If-Match` and `If-None-Match`: a failed `If-Match` or `If-None-Match` answers 412

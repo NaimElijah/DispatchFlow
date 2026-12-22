@@ -394,7 +394,7 @@ class OrderControllerIT {
     private CustomerId aCustomer(int n, boolean retired) {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
-                ContactName.of("Order customer " + n),
+                ContactName.of("Buyer " + n),
                 PhoneNumber.ofStored("+97252%07d".formatted(8_000_000 + n)),
                 Address.of("רגר " + n + ", באר שבע"),
                 Optional.empty(),

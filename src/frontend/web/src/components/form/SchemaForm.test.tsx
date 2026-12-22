@@ -188,11 +188,12 @@ describe('SchemaForm', () => {
 
     await fillAndSave(user)
 
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Name' }).getAttribute('aria-invalid')).toBe(
-        'true',
-      )
+    const name = await screen.findByRole('textbox', {
+      name: 'Name',
+      description:
+        'This text has characters that cannot be stored. Remove any unusual characters, then save again.',
     })
+    expect(name.getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByRole('textbox', { name: 'Phone' }).getAttribute('aria-invalid')).not.toBe(
       'true',
     )

@@ -77,7 +77,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   phone in `RuleViolation.inField` with its property's name (ADR-215). It passes `CurrentActor`'s
   `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21; tests use
   `TestActors`). `just core-gen` writes these and the optimizer client to `target/`. Changing use
-  cases call their port's `save` or `add`, which publish events; fakes, `SaveEvents.publish`.
+  cases call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
   with `shared.adapter.in.web.Problems` and takes `@Order(HandlerOrder.MODULE)` (ADR-142).
 - Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]):

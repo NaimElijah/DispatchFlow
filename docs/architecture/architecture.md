@@ -910,8 +910,8 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   case builds the value through `RuleViolation.inField`, and the web app's `planProblem` puts the
   refusal on that field
   ([ADR-215](../ADRs/ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md)).
-  The body's `instance`, the request's path, is set by Spring, and by `Problems.at` for `ErrorEndpoint`
-  (ADR-142, decision 5). The handlers run in `HandlerOrder`'s order: each module's
+  The body's `instance`, the request's path, is set by Spring, and by `Problems.at` for
+  `ErrorEndpoint` (ADR-142, decision 5). The handlers run in `HandlerOrder`'s order: each module's
   own, `web`'s handler of the contract's breaks, which replaces Spring Boot's handler of Spring
   MVC's errors, the kernel's, and `UnexpectedErrorHandler` last, so a response never names the
   cause. Spring asks each handler for the thrown type and then for its causes, before it asks the

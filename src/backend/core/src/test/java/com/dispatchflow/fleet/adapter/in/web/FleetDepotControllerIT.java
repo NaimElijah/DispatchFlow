@@ -12,6 +12,7 @@ import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -359,18 +360,20 @@ class FleetDepotControllerIT {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusedNames")
-    void GivenARefusedName_WhenAddDepot_Then422NamesTheName(String code, String refused) {
+    void GivenARefusedName_WhenAddDepot_Then422NamesTheName(String code, String refused, Map<String, Object> params) {
         MvcTestResult result = postDepot(null, "*", "{\"name\":\"" + refused + "\"}");
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo(code);
-        assertThat(read(result, "$.params.field")).isEqualTo("name");
+        Map<String, Object> answered = readValue(result, "$.params");
+        assertThat(answered).isEqualTo(params);
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED " + code);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusedNames")
-    void GivenARefusedName_WhenChangeDepot_Then422NamesTheName(String code, String refused) {
+    void GivenARefusedName_WhenChangeDepot_Then422NamesTheName(
+            String code, String refused, Map<String, Object> params) {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 28));
         aRegisterWith(depot.value(), "North");
 
@@ -378,15 +381,18 @@ class FleetDepotControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo(code);
-        assertThat(read(result, "$.params.field")).isEqualTo("name");
+        Map<String, Object> answered = readValue(result, "$.params");
+        assertThat(answered).isEqualTo(params);
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED " + code);
     }
 
     static Stream<Arguments> refusedNames() {
         return Stream.of(
-                Arguments.of("BLANK_DEPOT_NAME", "   "),
-                Arguments.of("TEXT_HAS_FORBIDDEN_CHARACTERS", "North\u202Edepot"),
-                Arguments.of("TEXT_TOO_LONG", "N".repeat(101)));
+                Arguments.of("BLANK_DEPOT_NAME", "   ", Map.of("field", "name")),
+                Arguments.of(
+                        "TEXT_HAS_FORBIDDEN_CHARACTERS", "North\u202Edepot", Map.of("field", "name", "kind", "NAME")),
+                Arguments.of(
+                        "TEXT_TOO_LONG", "N".repeat(101), Map.of("field", "name", "kind", "NAME", "maxLength", 100)));
     }
 
     private MvcTestResult postDepot(

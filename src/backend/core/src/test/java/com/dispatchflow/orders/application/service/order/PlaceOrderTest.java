@@ -4,6 +4,7 @@ import static com.dispatchflow.orders.domain.CustomerBuilder.aCustomer;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.dispatchflow.TestActors;
 import com.dispatchflow.access.application.api.Actor;
@@ -36,6 +37,7 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.SharedKernelError.InvalidPhoneNumber;
 import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
@@ -48,6 +50,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -344,6 +347,44 @@ class PlaceOrderTest {
 
         assertThat(orders.locked()).isEmpty();
         assertRecorded(AuditOutcome.refused(new InvalidPhoneNumber()), NamedRecord.of(customer.id()));
+    }
+
+    /** One refusal answers a form with several, so it is the first in the form's order. */
+    @Test
+    void GivenEveryTextAndPhoneRefused_WhenCorrectedOneByOne_ThenEachRefusalNamesTheFirstStillRefused() {
+        Form form = Form.bare(held(aCustomer().build()).id());
+        Optional<String> refused = Optional.of("a\u202Eb");
+        form.reference = refused;
+        form.note = refused;
+        form.recipientName = refused;
+        form.recipientPhone = refused;
+        form.floor = refused;
+        form.apartment = refused;
+        form.entranceCode = refused;
+        List<Runnable> corrections = List.of(
+                () -> form.reference = Optional.empty(),
+                () -> form.note = Optional.empty(),
+                () -> form.recipientName = Optional.empty(),
+                () -> form.recipientPhone = Optional.empty(),
+                () -> form.floor = Optional.empty(),
+                () -> form.apartment = Optional.empty(),
+                () -> form.entranceCode = Optional.empty());
+
+        List<String> named = new ArrayList<>();
+        for (Runnable correction : corrections) {
+            named.add(fieldRefusedIn(form));
+            correction.run();
+        }
+
+        assertThat(named)
+                .containsExactly(
+                        "reference", "note", "recipientName", "recipientPhone", "floor", "apartment", "entranceCode");
+    }
+
+    private String fieldRefusedIn(Form form) {
+        RuleViolation refusal =
+                catchThrowableOfType(RuleViolation.class, () -> placeOrder().place(dispatcher, form.command()));
+        return refusal.field().orElseThrow();
     }
 
     @Test

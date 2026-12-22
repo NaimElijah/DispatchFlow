@@ -42,8 +42,8 @@ public final class RuleViolation extends RuntimeException {
      * Builds a value from one field of a request, naming the field in the refusal when the value is
      * refused.
      *
-     * @param field the name the use case's command gives the value, which is the request's property
-     *     too, such as {@code recipientName}; never the value itself, since the answer carries it
+     * @param field the name of the request's property that holds the value, such as {@code
+     *     recipientName}; never the value itself, since the answer carries it
      * @param build the code that builds the value
      * @param <T> what is built
      * @return what {@code build} returned

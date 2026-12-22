@@ -137,6 +137,15 @@ describe('planProblem', () => {
     expect(plan.onFields.map(({ path }) => path)).toEqual(['note'])
   })
 
+  test('GivenAListedRefusalThatNamesItsField_WhenPlanned_ThenItLandsThereAndNotInTheSummary', () => {
+    const params = { field: 'note' }
+
+    const plan = planProblem<Values>(invalidRequest([{ code: 'TEXT_TOO_LONG', params }]), schema)
+
+    expect(plan.onFields).toEqual([{ path: 'note', code: 'TEXT_TOO_LONG', params }])
+    expect(plan.items).toEqual([])
+  })
+
   test.each([
     ['no field of the form', 'floor'],
     ['a name every object inherits', 'constructor'],
