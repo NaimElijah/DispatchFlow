@@ -345,9 +345,13 @@ The application-wide `web` package, `com.dispatchflow.web`, is no module. It hol
   under `/api/`, a refusal included
   ([ADR-160](../ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md),
   [ADR-157](../ADRs/ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md));
-- `ServedJson`, which makes the served JSON converter refuse unknown properties and duplicate keys
-  leave an absent value out of what it writes, and write each instant in UTC with no fraction of a second
-  or three digits of one (ADR-155), and `BodySizeLimit`, which caps at 1 MiB a request body that a converter reads. No handler takes
+- `ServedJson`, which makes the served JSON converter refuse unknown properties, duplicate keys and a
+  value in another form than the contract's, leave an absent value out of what it writes, and write
+  each instant in UTC with no fraction of a second or three digits of one (ADR-155);
+  `ServedParameters`, which reads the values of a path, a query and a header in the contract's form
+  too; `ContractForms`, which holds those forms for both
+  ([ADR-212](../ADRs/ADR-212-a-requests-value-is-read-only-in-the-form-the-contract-gives-it.md));
+  and `BodySizeLimit`, which caps at 1 MiB a request body that a converter reads. No handler takes
   a streaming parameter (`ApplicationRules` rule 16), and Spring's form-content filter is off; a
   form POST's parameters, which Spring reads before any converter, and a multipart body have caps
   of their own (see below);

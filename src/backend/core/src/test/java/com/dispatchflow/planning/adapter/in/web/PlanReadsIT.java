@@ -53,6 +53,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -406,13 +407,44 @@ class PlanReadsIT {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {"/plans/not-an-id", "/solve-jobs/not-an-id", "/routes/not-an-id/shape", "/plans?date=15-06"})
-    void GivenAnIdOrADateOfAnotherForm_WhenItIsRead_Then400(String path) {
-        MvcTestResult answer = mvc.get().uri("/api/v1" + path).exchange();
+    @CsvSource(
+            ignoreLeadingAndTrailingWhitespace = false,
+            value = {
+                "/plans/{value},planId,path,not-an-id",
+                "/plans/{value},planId,path,1-1-1-1-1",
+                "/plans/{value},planId,path, 0194d6f0-0000-7000-8000-00000000dead ",
+                "/solve-jobs/{value},jobId,path,1-1-1-1-1",
+                "/routes/{value}/shape,routeId,path,1-1-1-1-1",
+                "/plans?date={value},date,query,15-06",
+                "/plans?date={value},date,query,2035-05-07T10:00:00",
+                "/plans?date={value},date,query,2035-05-07Z",
+                "/plans?date={value},date,query,2035-05-07+03:00",
+                "/plans?date={value},date,query, 2035-05-07 ",
+                "/plans?date={value},date,query,+02035-05-07",
+                "/plans?date={value},date,query,''"
+            })
+    void GivenAnIdOrADateOfAnotherForm_WhenItIsRead_Then400NamingTheParameter(
+            String path, String parameter, String place, String value) {
+        MvcTestResult answer = mvc.get().uri("/api/v1" + path, value).exchange();
 
         assertThat(answer).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(answer, "$.code", String.class)).isEqualTo("INVALID_REQUEST");
+        assertThat(read(answer, "$.errors[0].code", String.class)).isEqualTo("WRONG_TYPE");
+        assertThat(read(answer, "$.errors[0].parameter", Map.class)).isEqualTo(Map.of("name", parameter, "in", place));
+    }
+
+    /** RFC 9562 has an ID's hexadecimal digits read in either case. */
+    @Test
+    void GivenAnIdInCapitals_WhenItIsRead_ThenItIsTheSameRecord() {
+        Plan draft = planKeyed(51).draft();
+
+        MvcTestResult answer = mvc.get()
+                .uri(PLANS + "/" + draft.id().value().toString().toUpperCase(Locale.ROOT))
+                .exchange();
+
+        assertThat(answer).hasStatusOk();
+        assertThat(read(answer, "$.planId", String.class))
+                .isEqualTo(draft.id().value().toString());
     }
 
     @Test

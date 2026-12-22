@@ -216,9 +216,14 @@ src/backend/core/
                                    (ADR-160)
       NoStoreFilter.java           Cache-Control: no-store, no-transform on every /api/ answer
                                    (ADR-157, ADR-160)
-      ServedJson.java              the served JSON converter refuses unknown and duplicate keys,
+      ServedJson.java              the served JSON converter refuses unknown and duplicate keys
+                                   and a value in another form than the contract's (ADR-212),
                                    leaves absent values out, and writes each instant in UTC
                                    to the millisecond (ADR-155)
+      ServedParameters.java        reads a path's, a query's and a header's values only in the
+                                   contract's form (ADR-212)
+      ContractForms.java           the contract's form of a date, an ID and a whole number, which
+                                   those two read through
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or

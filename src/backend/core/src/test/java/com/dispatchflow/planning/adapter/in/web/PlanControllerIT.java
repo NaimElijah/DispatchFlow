@@ -191,6 +191,37 @@ class PlanControllerIT {
                 .isEqualTo("/date");
     }
 
+    /** A lenient reader takes each form for the date, and opens its plan (#438). */
+    @ParameterizedTest
+    @MethodSource("aDateInOtherForms")
+    void GivenADateInAnotherForm_WhenOpeningAPlan_Then400AtTheDate(String date) {
+        MvcTestResult result = mvc.post()
+                .uri(PLANS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":" + date + "}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/date");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_REQUEST");
+        assertThat(mvc.get().uri(PLANS + "?date={date}", dateOf(95)).exchange())
+                .bodyJson()
+                .extractingPath("$.plans")
+                .asArray()
+                .isEmpty();
+    }
+
+    private static Stream<String> aDateInOtherForms() {
+        LocalDate date = dateOf(95);
+        return Stream.of(
+                "\"" + date + "T10:00:00\"",
+                "\"" + date + "T23:30:00Z\"",
+                "[" + date.getYear() + "," + date.getMonthValue() + "," + date.getDayOfMonth() + "]",
+                "\" " + date + " \"");
+    }
+
     @Test
     void GivenAPropertyTheContractDoesNotDeclare_WhenOpenPlan_Then400UnknownProperty() {
         MvcTestResult result = mvc.post()

@@ -820,7 +820,7 @@ Rules are grouped by subject.
 | <a id="nfr-106"></a>NFR-106 | Any cookie that carries a session is Secure, HttpOnly and SameSite=Lax or Strict. Priority: Must. |  |  |
 | <a id="nfr-107"></a>NFR-107 | A change made with a session cookie needs anti-forgery protection. Priority: Must. |  |  |
 | <a id="nfr-108"></a>NFR-108 | Cross-origin requests are accepted only from named origins. Priority: Must. |  |  |
-| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  | `PlanControllerIT` (its 400s), `ContractErrorHandlerTest`; in the optimizer, `test_problems` (its 400s) and `test_contract_examples` (each value of the request examples sent as another JSON type, and each part that isn't nullable as null) |
+| <a id="nfr-56"></a>NFR-56 | A request that breaks its OpenAPI contract ([NFR-21]: versioned OpenAPI contracts) is refused with the reason before anything acts on it. ([ADR-073]: runtime contract validation) Priority: Should. |  | `PlanControllerIT`, `PlanReadsIT`, `CustomerControllerIT` and `OrderControllerIT` (their 400s), `ContractErrorHandlerTest`, `RequestBodyTypesTest` (each field of every request body sent as another JSON type), `ServedJsonTest` and `ServedParametersTest`; in the optimizer, `test_problems` (its 400s) and `test_contract_examples` (each value of the request examples sent as another JSON type, and each part that isn't nullable as null) |
 
 ### Performance and scale
 
