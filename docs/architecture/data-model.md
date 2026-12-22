@@ -639,7 +639,10 @@ erDiagram
   runs never claim one, and adds them to the Israel day's `geocode_tries` in one upsert;
   `geocode_tries_not_negative` keeps a count at 0 or more. `address_norm` is personal data, which
   the data inventory lists; `app` may read, insert, update and delete requests, and read, insert
-  and update counts.
+  and update counts. A waiting request's `address_norm` must stay in normal form, so a change to the
+  normalizer, such as a new abbreviation, rewrites this column too, as it rewrites the customers'.
+  A row the job can't rebuild is marked tried, left out of the claim and logged at ERROR by its
+  customer, so it never stops the others.
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
   (`customer_order_uncancelled_by_date`), the hourly sweep of open previews

@@ -18,7 +18,6 @@ import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.PhoneNumber;
-import com.dispatchflow.shared.StoredStateInvalid;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,7 +32,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -45,6 +47,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * with an empty outbox, since other tests' customers write requests too.
  */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class GeocodeRequestsPersistenceIT {
 
     /** 21 December 2026 at 10:00 in Israel. */
@@ -210,15 +213,26 @@ class GeocodeRequestsPersistenceIT {
     }
 
     @Test
-    void GivenAStoredAddressNotInNormalForm_WhenClaimed_ThenItIsStoredStateInvalid() {
-        GeocodeRequest written = request("הרצל 16, באר שבע", MORNING);
+    void GivenOneStoredAddressNotInNormalFormAmongThree_WhenClaimed_ThenTheOtherTwoAreClaimedAndItIsLoggedByItsCustomer(
+            CapturedOutput output) {
+        GeocodeRequest before = request("הרצל 18, באר שבע", MORNING.minusSeconds(30));
+        GeocodeRequest damaged = request("הרצל 16, באר שבע", MORNING.minusSeconds(20));
+        GeocodeRequest after = request("הרצל 19, באר שבע", MORNING.minusSeconds(10));
         owner.sql("UPDATE orders.geocode_request SET address_norm = 'הרצל, 16' WHERE customer_id = ?")
-                .param(written.customer().value())
+                .param(damaged.customer().value())
                 .update();
 
-        assertThatThrownBy(() -> claim(MORNING, 10))
-                .isInstanceOf(StoredStateInvalid.class)
-                .hasMessageNotContaining("הרצל");
+        List<GeocodeRequest> claimed = claim(MORNING, 10);
+
+        assertThat(claimed).extracting(GeocodeRequest::customer).containsExactly(before.customer(), after.customer());
+        assertThat(triedOn(LocalDate.of(2026, 12, 21))).isEqualTo(2);
+        assertThat(claim(MORNING.plusSeconds(10), 10)).isEmpty();
+        assertThat(output.getAll().lines().filter(line -> line.contains("could not be rebuilt")))
+                .isNotEmpty()
+                .allSatisfy(line -> assertThat(line)
+                        .contains("\"level\":\"ERROR\"")
+                        .contains("\"customer\":\"" + damaged.customer().value() + "\""));
+        assertThat(output.getAll()).doesNotContain("הרצל");
     }
 
     @Test
