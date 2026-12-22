@@ -80,9 +80,11 @@ class RouteViewTest {
         assertThat(route(CheckState.NOT_YET_CHECKED, TIMES, SECOND).travel()).isEmpty();
     }
 
+    /** A route whose last stop was taken off keeps the times it had, and nobody drives it. */
     @Test
     void GivenARouteWithNoStops_WhenItsTravelIsSummed_ThenThereIsNone() {
         assertThat(route(CheckState.CHECKED, Optional.empty()).travel()).isEmpty();
+        assertThat(route(CheckState.CHECKED, TIMES).travel()).isEmpty();
     }
 
     private static RouteView route(CheckState check, Optional<RoutePlan> times, RouteView.Stop... stops) {

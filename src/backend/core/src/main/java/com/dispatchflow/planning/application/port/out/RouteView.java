@@ -86,12 +86,14 @@ public record RouteView(
      *
      * <p>There is a sum only for a route the validator judged as it is now, and timed whole. A route
      * that lost a stop since is not yet checked (FR-395): it keeps its other stops' old legs, which no
-     * longer join up.
+     * longer join up. So this takes a checked route's legs as joined up, which three commands of
+     * {@code Plan} that nothing calls yet would break (#457).
      *
-     * @return the sums, or empty when a leg is missing or may be out of date
+     * @return the sums, or empty when a leg is missing or may be out of date, and for a route with no
+     *     stops, which isn't driven
      */
     public Optional<Travel> travel() {
-        if (check != CheckState.CHECKED || times.isEmpty()) {
+        if (check != CheckState.CHECKED || times.isEmpty() || stops.isEmpty()) {
             return Optional.empty();
         }
         List<TravelLeg> legs = new ArrayList<>();
@@ -111,7 +113,7 @@ public record RouteView(
      * How far a route goes and how long it drives for, together, so neither shows without the other.
      *
      * @param metres its distance by road
-     * @param driving its travel time with the plan's buffer, without waiting or service (FR-322)
+     * @param driving its travel time with the plan's buffer, without waiting or service (FR-401)
      */
     public record Travel(long metres, Duration driving) {
 

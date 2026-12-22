@@ -80,11 +80,14 @@ public record PlanWorkspaceView(
 
     /** What the validator says of a plan's routes. */
     public enum RuleCheck {
-        /** It judged every route as it is, and none breaks a rule. */
+        /**
+         * It knows of no broken rule, and no route waits to be judged again. A shift confirmed as broken
+         * at a hand-over (FR-304) and a stop that a late report added (BR-89, BR-130) don't show in it.
+         */
         EVERY_RULE_KEPT,
         /** The plan has an open violation, so it can't be published (BR-17). */
         RULES_BROKEN,
-        /** No violation is known, but a route changed since it was last judged. */
+        /** No violation is known, but a route waits to be judged again. */
         NOT_YET_CHECKED
     }
 }

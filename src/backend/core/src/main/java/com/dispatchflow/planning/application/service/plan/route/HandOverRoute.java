@@ -47,6 +47,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).
  *
+ * <p>An available evaluation marks every route checked and changes no times, so a route that lost a
+ * stop keeps its old legs, and {@code RouteView.travel} would sum them: #457 comes with this use case.
+ *
  * <p>To Be Implemented.
  */
 public final class HandOverRoute {

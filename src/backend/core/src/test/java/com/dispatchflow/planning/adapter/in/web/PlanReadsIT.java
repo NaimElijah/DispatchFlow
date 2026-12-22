@@ -268,6 +268,14 @@ class PlanReadsIT {
                 .noneMatch(route -> route.containsKey("distanceMetres") || route.containsKey("drivingSeconds"));
     }
 
+    /** Its last hand-over broke the new driver's shift, which the dispatcher confirmed (FR-304). */
+    @Test
+    void GivenABrokenShiftConfirmedAtAHandOver_WhenGetPlan_ThenNoRuleIsSaidToBeBroken() {
+        Plan published = planKeyed(26).publishedWithFacts();
+
+        assertThat(read(getPlan(published.id()), "$.ruleCheck", String.class)).isEqualTo("EVERY_RULE_KEPT");
+    }
+
     @Test
     void GivenAStopTakenOffAReadyPlan_WhenGetPlan_ThenItsRouteIsNotYetCheckedAndHasNoDistance() {
         Plan ready = planKeyed(19).ready();

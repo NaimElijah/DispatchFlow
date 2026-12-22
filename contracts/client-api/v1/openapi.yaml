@@ -1949,10 +1949,12 @@ components:
     RuleCheck:
       type: string
       description: >-
-        What the validator says of a plan's routes (BR-42, FR-395). `EVERY_RULE_KEPT`: it checked
-        every route as it is, and none breaks a rule. `RULES_BROKEN`: the plan has an open violation.
-        `NOT_YET_CHECKED`: it knows of no violation, but a route changed since it was last checked. A
-        client shows this and never works it out from the plan's state.
+        What the validator says of a plan's routes (BR-42, FR-395). `EVERY_RULE_KEPT`: it knows of no
+        broken rule, and no route waits to be checked again. It leaves out a shift that a dispatcher
+        confirmed as broken at a hand-over (FR-304), and a stop that a late report put on a route,
+        which isn't checked (BR-89, BR-130). `RULES_BROKEN`: the plan has an open violation.
+        `NOT_YET_CHECKED`: it knows of no violation, but a route waits to be checked again. A client
+        shows this and never works it out from the plan's state.
       enum:
         - EVERY_RULE_KEPT
         - RULES_BROKEN
@@ -1997,13 +1999,14 @@ components:
           description: >-
             Its planned distance by road, from its start depot through its stops to its end depot
             (FR-232). Absent when the validator hasn't timed the whole route as it is now, such as
-            after a stop left it, even if the route's times are still there.
+            after a stop left it, even if the route's times are still there; and for a route with no
+            stops, which isn't driven.
         drivingSeconds:
           type: integer
           format: int64
           minimum: 0
           description: >-
-            Its planned driving time along the same way: travel with its safety margin (FR-322),
+            Its planned driving time along the same way: travel with its safety margin (FR-401),
             without waiting or service. Absent when `distanceMetres` is.
         stops:
           type: array
