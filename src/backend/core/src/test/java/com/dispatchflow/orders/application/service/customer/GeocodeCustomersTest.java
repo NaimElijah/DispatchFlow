@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.application.service.customer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
@@ -37,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -55,6 +57,7 @@ class GeocodeCustomersTest {
     private static final CallContext CALL =
             CallContext.serverStep("geocodeCustomers", "5eedc0de5eedc0de5eedc0de5eedc0de");
     private static final double NEAR_A_ROAD = 12;
+    private static final CustomerId SECOND = CustomerId.of(UUID.fromString("00000000-0000-4000-8000-0000000000b2"));
 
     private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
     private final InMemoryGeocodeRequests requests = new InMemoryGeocodeRequests();
@@ -79,6 +82,12 @@ class GeocodeCustomersTest {
 
     private Customer waiting() {
         return waiting(CustomerBuilder.aCustomer(), NOW.minusSeconds(30));
+    }
+
+    /** Holds a second customer, at another address, whose request is newer than {@link #waiting()}'s. */
+    private Customer waitingSecond() {
+        return waiting(
+                CustomerBuilder.aCustomer().withIdAndAddress(SECOND, "רח' ביאליק 3, תל אביב"), NOW.minusSeconds(20));
     }
 
     private static NormalizedAddress address(Customer customer) {
@@ -291,15 +300,49 @@ class GeocodeCustomersTest {
         assertThat(appended.records()).isEmpty();
     }
 
+    @Test
+    void
+            GivenTheOlderRequestsLookupFailingUnexpectedly_WhenGeocoding_ThenTheNextIsStillAnsweredAndTheFailureIsThrown() {
+        Customer failing = waiting();
+        Customer next = waitingSecond();
+        geocoder.breaksOn(address(failing));
+        geocoder.answers(address(next), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+
+        assertThatThrownBy(this::geocodeDue).isInstanceOf(IllegalStateException.class);
+
+        assertThat(stored(next).location())
+                .isEqualTo(new Location.Geocoded(CustomerBuilder.INSIDE, MatchQuality.EXACT));
+        assertThat(requests.waiting()).extracting(GeocodeRequest::customer).containsExactly(failing.id());
+    }
+
+    @Test
+    void GivenTwoRequestsFailingUnexpectedly_WhenGeocoding_ThenTheFirstFailureIsThrownWithTheSecondSuppressed() {
+        Customer first = waiting();
+        Customer second = waitingSecond();
+        geocoder.breaksOn(address(first));
+        geocoder.breaksOn(address(second));
+
+        assertThatThrownBy(this::geocodeDue)
+                .isInstanceOf(IllegalStateException.class)
+                .satisfies(thrown -> assertThat(thrown.getSuppressed()).hasSize(1));
+        assertThat(geocoder.lookUps).containsExactly(address(first), address(second));
+    }
+
     /** A geocoder that answers what a test told it, no match otherwise, or is down. */
     private static final class FakeGeocoder implements Geocoder {
 
         private final List<NormalizedAddress> lookUps = new ArrayList<>();
         private final Map<NormalizedAddress, GeocodeMatch> matches = new HashMap<>();
+        private final List<NormalizedAddress> broken = new ArrayList<>();
         private boolean down;
 
         void answers(NormalizedAddress address, GeoPoint at, MatchQuality quality) {
             matches.put(address, new GeocodeMatch(at, quality));
+        }
+
+        /** Fails on one address with an error the job doesn't expect, as a lock timeout would. */
+        void breaksOn(NormalizedAddress address) {
+            broken.add(address);
         }
 
         void down() {
@@ -309,6 +352,9 @@ class GeocodeCustomersTest {
         @Override
         public Optional<GeocodeMatch> lookUp(NormalizedAddress address) {
             lookUps.add(address);
+            if (broken.contains(address)) {
+                throw new IllegalStateException("broken");
+            }
             if (down) {
                 throw new GeocoderUnavailable("status 503");
             }

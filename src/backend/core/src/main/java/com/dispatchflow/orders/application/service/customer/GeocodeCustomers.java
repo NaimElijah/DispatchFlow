@@ -16,6 +16,7 @@ import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The geocoding job, which works the outbox (FR-12, FR-13, FR-63, FR-64, NFR-135, DL §12): it
@@ -62,19 +63,36 @@ public final class GeocodeCustomers {
     }
 
     /**
-     * Works the due requests.
+     * Works the due requests. A request that fails in a way the job doesn't expect, such as a lock
+     * timeout or a customer that fails its load check, stays for its next try, and the job goes on
+     * with the rest, so one request never stops the others.
      *
      * @param call the job's server step
      * @return how many requests were answered or given up on
+     * @throws RuntimeException the first unexpected failure, once every claimed request was tried,
+     *     with any later ones added as suppressed
      */
     public int geocodeDue(CallContext call) {
         Instant now = clock.now();
         int finished = 0;
+        @Nullable RuntimeException firstFailure = null;
         for (GeocodeRequest request : change.claimDue(now)) {
-            Optional<GeocodeResult> result = answer(request, now);
-            if (result.isPresent() && recorded(request, result.get(), now, call)) {
-                finished++;
+            try {
+                Optional<GeocodeResult> result = answer(request, now);
+                if (result.isPresent() && recorded(request, result.get(), now, call)) {
+                    finished++;
+                }
+            } catch (RuntimeException failed) {
+                // The application layer can't log: the schedule logs the thrown failure, value-free.
+                if (firstFailure == null) {
+                    firstFailure = failed;
+                } else {
+                    firstFailure.addSuppressed(failed);
+                }
             }
+        }
+        if (firstFailure != null) {
+            throw firstFailure;
         }
         return finished;
     }
