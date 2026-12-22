@@ -34,8 +34,8 @@ enterprise-scale fleets.
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
 > searching customers and listing the flagged addresses, placing an order and listing a date's orders, reading the fleet register and adding and changing depots, which the core serves as sixteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
-> page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
-> the flagged customers; until the fleet's reads
+> page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
+> reasons, and its flagged-addresses page lists the flagged customers; until the fleet's reads
 > are built, every solve under `just dev` ends as failed, while `just core-run`, with
 > `just optimizer-run` beside it, solves the orders placed on a date with a seeded fleet (#113, #211).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
@@ -129,7 +129,8 @@ curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
 
 Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
 then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
-and the page then says "The plan is ready." It doesn't show the routes yet; the core does:
+and the page then says "The plan is ready.", with the orders the solve dropped and why. It doesn't
+show the routes yet; the core does:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
