@@ -656,7 +656,9 @@ src/research/
 ```
 
 `test_environment.py` checks that the research environment holds both `dispatchflow_optimizer` and
-`pyvrp`. Benchmark instances live in the git-ignored `data/` at the repository root, not here
+`pyvrp`, and that `pyvrp` solves a small problem without the matplotlib it declares
+([ADR-209](../ADRs/ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md)).
+Benchmark instances live in the git-ignored `data/` at the repository root, not here
 ([ADR-123](../ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md),
 [ADR-130][ADR-130]).
 
