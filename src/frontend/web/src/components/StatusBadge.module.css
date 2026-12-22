@@ -1,0 +1,25 @@
+.badge {
+  display: inline-block;
+  padding-block: 0.125rem;
+  padding-inline: 0.625rem;
+  background-color: var(--app-color-plain-badge);
+  border-radius: 1rem;
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+}
+
+.badge[data-tone='good'] {
+  background-color: var(--app-color-good-badge);
+  color: var(--app-color-good);
+}
+
+.badge[data-tone='warning'] {
+  background-color: var(--app-color-warning-badge);
+  color: var(--app-color-warning);
+}
+
+.badge[data-tone='refused'] {
+  background-color: var(--app-color-refused-badge);
+  color: var(--app-color-refused);
+}

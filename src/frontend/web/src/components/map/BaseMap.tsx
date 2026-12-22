@@ -18,7 +18,7 @@ const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 1
  * behind a button on a narrow map once dragged. The canvas takes the keyboard, and its name and buttons are translated.
  *
  * The map fills its parent, which gives it its size. A language change draws a new map, since
- * MapLibre takes its button labels only when created; only the Settings page changes the language.
+ * MapLibre takes its button labels only when created; only the top bar's switch changes the language.
  *
  * Each map loads MapLibre once, when mounted, since react-map-gl reads `mapLib` only then. When
  * that load fails, the map throws it while rendering, so the page's error boundary shows it, and

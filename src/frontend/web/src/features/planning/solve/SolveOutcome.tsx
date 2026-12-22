@@ -12,7 +12,7 @@ export function SolveOutcome({ phase }: { readonly phase: SolveProgress['phase']
 
   if (phase.kind === 'SUCCEEDED') {
     return (
-      <Alert color="teal" title={t('solve.succeeded.text')}>
+      <Alert color="green" title={t('solve.succeeded.text')}>
         {t('solve.succeeded.nextStep')}
       </Alert>
     )

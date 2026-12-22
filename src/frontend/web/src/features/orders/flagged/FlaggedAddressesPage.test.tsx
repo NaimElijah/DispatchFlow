@@ -289,13 +289,13 @@ describe('the flagged addresses', () => {
     expect(screen.queryByText('Loading the flagged addresses…')).toBeNull()
   })
 
-  test('GivenTheShell_WhenChoosingFlaggedAddressesInTheMenu_ThenTheListOpens', async () => {
+  test('GivenTheShell_WhenChoosingCustomersInTheMenu_ThenTheListOpens', async () => {
     answering([DOUBTFUL])
     renderApp({ path: '/orders' })
 
     await userEvent.click(
       within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', {
-        name: 'Flagged addresses',
+        name: 'Customers',
       }),
     )
 
@@ -313,7 +313,7 @@ describe('the flagged addresses', () => {
     expect(within(table).getByText('לא נמצאה התאמה')).toBeDefined()
     expect(
       within(screen.getByRole('navigation', { name: 'ראשי' })).getByRole('link', {
-        name: 'כתובות מסומנות',
+        name: 'לקוחות',
       }),
     ).toBeDefined()
   })

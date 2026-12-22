@@ -14,7 +14,7 @@ import {
 } from '../../test/planningCore.ts'
 import { renderApp, TEST_NOW } from '../../test/renderApp.tsx'
 import { server } from '../../test/server.ts'
-import { tomorrowInIsrael } from './planDate.ts'
+import { tomorrowInIsrael } from '../../lib/deliveryDate.ts'
 
 /** The panel the planning page shows above its map. */
 function panel() {

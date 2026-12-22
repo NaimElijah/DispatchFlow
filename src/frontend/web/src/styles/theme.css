@@ -12,6 +12,115 @@
     'Heebo Variable', -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial,
     sans-serif, Apple Color Emoji, Segoe UI Emoji;
   --mantine-font-family-headings: var(--mantine-font-family);
+  --mantine-h1-font-size: 1.375rem;
+  --mantine-h2-font-size: 1.125rem;
+  --mantine-h3-font-size: 1rem;
+  --mantine-h4-font-size: 0.9375rem;
+}
+
+/*
+ * The design's colours (ADR-216). docs/design/README.md says what each is for, and
+ * themeContrast.test.ts holds each text colour to WCAG 2.2 AA on the backgrounds it sits on. Take a
+ * colour from here, or from Mantine's own names below, and write no other in a screen.
+ */
+:root {
+  --app-color-brand: #0f4c5c;
+  --app-color-brand-hover: #0b3a46;
+  --app-color-brand-tint: #e6f1f2;
+  --app-color-brand-tint-hover: #d5e6e8;
+  --app-color-text: #1b2430;
+  --app-color-text-secondary: #5b6873;
+  --app-color-page: #f4f6f7;
+  --app-color-card: #ffffff;
+  --app-color-table-head: #fafbfc;
+  --app-color-line: #e1e6e9;
+  --app-color-field-line: #8a96a0;
+  --app-color-accent: #e8a33d;
+
+  --app-color-plain-badge: #eef1f3;
+  --app-color-good: #1f7a45;
+  --app-color-good-tint: #f2faf5;
+  --app-color-good-badge: #e3f4ea;
+  --app-color-good-line: #cdebd8;
+  --app-color-warning: #8f5b00;
+  --app-color-warning-tint: #fffbf3;
+  --app-color-warning-badge: #fdf1dc;
+  --app-color-warning-line: #f0d9ad;
+  --app-color-refused: #b3263a;
+  --app-color-refused-tint: #fff6f7;
+  --app-color-refused-badge: #fbe0e5;
+  --app-color-refused-line: #f2c6cd;
+
+  --app-shadow-bar: 0 1px 2px rgb(27 36 48 / 6%);
+
+  --mantine-primary-color-filled: var(--app-color-brand);
+  --mantine-primary-color-filled-hover: var(--app-color-brand-hover);
+  --mantine-primary-color-light: var(--app-color-brand-tint);
+  --mantine-primary-color-light-hover: var(--app-color-brand-tint-hover);
+  --mantine-primary-color-light-color: var(--app-color-brand);
+
+  /* The greys Mantine draws its lines with: a table's and a card's, then a field's and a box's. */
+  --mantine-color-gray-3: var(--app-color-line);
+  --mantine-color-gray-4: var(--app-color-field-line);
+
+  /* The calendar writes Friday and Saturday in this red. */
+  --mantine-color-red-6: var(--app-color-refused);
+}
+
+/*
+ * The same colours under the names Mantine's components read. `brand` is ours, the primary colour
+ * AppProviders.tsx names. `green`, `yellow` and `red` are Mantine's own names, so a component's
+ * plain `color="red"` takes the design's. The selector is Mantine's own for the light scheme.
+ */
+:root[data-mantine-color-scheme='light'] {
+  --mantine-color-text: var(--app-color-text);
+  --mantine-color-default-color: var(--app-color-text);
+  --mantine-color-dimmed: var(--app-color-text-secondary);
+  --mantine-color-placeholder: var(--app-color-text-secondary);
+  --mantine-color-anchor: var(--app-color-brand);
+  --mantine-color-error: var(--app-color-refused);
+  --mantine-color-default-border: var(--app-color-field-line);
+
+  --mantine-color-brand-text: var(--app-color-brand);
+  --mantine-color-brand-filled: var(--app-color-brand);
+  --mantine-color-brand-filled-hover: var(--app-color-brand-hover);
+  --mantine-color-brand-light: var(--app-color-brand-tint);
+  --mantine-color-brand-light-hover: var(--app-color-brand-tint-hover);
+  --mantine-color-brand-light-color: var(--app-color-brand);
+  --mantine-color-brand-outline: var(--app-color-brand);
+  --mantine-color-brand-outline-hover: var(--app-color-brand-tint);
+
+  --mantine-color-green-text: var(--app-color-good);
+  --mantine-color-green-filled: var(--app-color-good);
+  --mantine-color-green-filled-hover: #19633a;
+  --mantine-color-green-light: var(--app-color-good-tint);
+  --mantine-color-green-light-hover: var(--app-color-good-badge);
+  --mantine-color-green-light-color: var(--app-color-good);
+  --mantine-color-green-outline: var(--app-color-good);
+  --mantine-color-green-outline-hover: var(--app-color-good-tint);
+
+  --mantine-color-yellow-text: var(--app-color-warning);
+  --mantine-color-yellow-filled: var(--app-color-warning);
+  --mantine-color-yellow-filled-hover: #754a00;
+  --mantine-color-yellow-light: var(--app-color-warning-tint);
+  --mantine-color-yellow-light-hover: var(--app-color-warning-badge);
+  --mantine-color-yellow-light-color: var(--app-color-warning);
+  --mantine-color-yellow-outline: var(--app-color-warning);
+  --mantine-color-yellow-outline-hover: var(--app-color-warning-tint);
+
+  --mantine-color-red-text: var(--app-color-refused);
+  --mantine-color-red-filled: var(--app-color-refused);
+  --mantine-color-red-filled-hover: #931f30;
+  --mantine-color-red-light: var(--app-color-refused-tint);
+  --mantine-color-red-light-hover: var(--app-color-refused-badge);
+  --mantine-color-red-light-color: var(--app-color-refused);
+  --mantine-color-red-outline: var(--app-color-refused);
+  --mantine-color-red-outline-hover: var(--app-color-refused-tint);
+}
+
+/* An alert is a tinted card, so it takes a line in its own colour, as a card does. */
+.mantine-Alert-root {
+  border-color: color-mix(in srgb, var(--alert-color) 25%, transparent);
 }
 
 /*

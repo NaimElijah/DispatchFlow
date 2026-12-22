@@ -10,4 +10,7 @@
 .mapArea {
   flex: 1;
   min-block-size: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--app-color-line);
+  border-radius: var(--mantine-radius-default);
 }

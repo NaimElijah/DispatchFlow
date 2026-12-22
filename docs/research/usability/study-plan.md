@@ -51,13 +51,15 @@ What this round leaves to later rounds (section 12):
 ## 3. Screens and tasks
 
 Every Alpha screen appears in a task. The routes are the ones each screen's ticket names; "for
-example" means the ticket leaves the path to its builder. The menu on `dev` today holds *Planning*,
-*Orders*, *Import*, *Flagged addresses*, *Fleet* and *Settings* (`src/frontend/web/src/routes/AppLayout.tsx`).
+example" means the ticket leaves the path to its builder. The menu on `dev` today is a top bar with
+*Plan*, *Orders*, *Customers* and *Fleet*, and a row under it that lists an area's pages when it has
+several (`src/frontend/web/src/routes/areas.ts`, [ADR-216]). *Orders* opens on the orders, with
+*Import* in its row, and *Customers* on the flagged addresses.
 
 - **Seven tickets ask for a menu entry.** #203, #207, #212, #217, #218, #219 and #226 ask that their
   screen be reachable from the shell's menu, and that their pull request name the path (decided on
   2026-12-10).
-- **The rest are reached already:** through *Import*, *Planning*, or #219's *Place location* link.
+- **The rest are reached already:** through *Orders*, *Plan*, or #219's *Place location* link.
 - **The dry run fills in the last column but one** from what was built.
 
 | Screen | Ticket | Route | Reached from the menu by | Task |
@@ -67,16 +69,16 @@ example" means the ticket leaves the path to its builder. The menu on `dev` toda
 | Driver form | [#218][I-218] | `/fleet/drivers` | To confirm at the dry run | 1 |
 | A date's roster | [#226][I-226] | `/fleet/roster/$date` | To confirm at the dry run | 1 |
 | Customer form | [#203][I-203] | For example `/customers/new` | To confirm at the dry run | 2 |
-| Flagged addresses | [#219][I-219] | `/customers/flagged` | The menu's *Flagged addresses* | 2 |
+| Flagged addresses | [#219][I-219] | `/customers/flagged` | *Customers* | 2 |
 | Place a location by dragging | [#220][I-220] | `/customers/$customerId/location` | #219's *Place location* link | 2 |
 | Place a location without dragging | [#227][I-227] | The same screen as #220 | #219's *Place location* link | 2 |
-| Import: upload and the rejected rows | [#224][I-224] | For example `/orders/import` | *Import* | 3 |
-| Import: confirm or discard | [#231][I-231] | The same screen as #224 | *Import* | 3 |
+| Import: upload and the rejected rows | [#224][I-224] | For example `/orders/import` | *Orders*, then *Import* | 3 |
+| Import: confirm or discard | [#231][I-231] | The same screen as #224 | *Orders*, then *Import* | 3 |
 | Order form | [#212][I-212] | For example `/orders/new` | To confirm at the dry run | 3 |
-| Planning: solve and watch the progress | [#225][I-225] | `/plans/$date` | *Planning* | 4 |
-| Planning: each route's stop list | [#233][I-233] | `/plans/$date` | *Planning* | 4 |
-| Planning: the dropped orders | [#234][I-234] | `/plans/$date` | *Planning* | 4 |
-| Planning: the layout around the map | [#235][I-235] | `/plans/$date` | *Planning* | 4 |
+| Planning: solve and watch the progress | [#225][I-225] | `/plans/$date` | *Plan* | 4 |
+| Planning: each route's stop list | [#233][I-233] | `/plans/$date` | *Plan* | 4 |
+| Planning: the dropped orders | [#234][I-234] | `/plans/$date` | *Plan* | 4 |
+| Planning: the layout around the map | [#235][I-235] | `/plans/$date` | *Plan* | 4 |
 
 Only if built by the dry run:
 
@@ -90,7 +92,7 @@ Only if built by the dry run:
 
 A step or task added at the dry run gets its own section in both forms and its own observer sheet.
 It must still fit section 7's 75 minutes, and its Hebrew text joins the back-translation (section
-11). The interface language is set on *Settings* before each session (section 6), so Settings is
+11). The interface language is set in the top bar before each session (section 6), so the switch is
 part of the setup, not of a task.
 
 ## 4. Participants
@@ -166,8 +168,7 @@ Before each session, about 15 minutes:
    - the depot;
    - vehicles 1 to 4 and drivers 1 to 4;
    - tomorrow's roster with drivers 1 to 4.
-6. **Set the language:** on *Settings*, set *Interface language* to the language the participant
-   chose.
+6. **Set the language:** in the top bar, press *EN* or *עב*, the language the participant chose.
 7. **Set up the browser:**
    - a new window at 100% zoom;
    - a screen of at least 1366×768 ([#235][I-235]);
@@ -449,6 +450,7 @@ Decided on 2026-12-10.
 
 [ADR-173]: ../../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-186]: ../../ADRs/ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md
+[ADR-216]: ../../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md
 [FR-48]: ../../requirements/requirements.md#research-and-evaluation
 [FR-284]: ../../requirements/requirements.md#research-and-evaluation
 [FR-285]: ../../requirements/requirements.md#research-and-evaluation

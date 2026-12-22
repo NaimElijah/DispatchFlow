@@ -36,12 +36,12 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   translations are not HTML-escaped. Render text as text, or markup through `Trans`.
 - **No `<style>` element** (`setup.ts` fails the test that adds one; ADR-069's policy refuses it):
   no `AppShell`, `Grid`, `SimpleGrid` or responsive style props; use a CSS module. A theme change
-  is a CSS variable in `src/styles/theme.css`: `createTheme` reaches no CSS ([ADR-143]).
+  is a CSS variable in `src/styles/theme.css`: `createTheme` reaches no CSS ([ADR-143], ADR-216).
 - A page title, path or search parameter carries IDs and dates only, never personal data: the
   browser keeps them in its history, which sign-out cannot clear ([ADR-076]).
 - **Text on screen** comes through `useTranslation('<namespace>')`, never as a literal, and a page
   names its browser tab with `usePageTitle`.
-- **Language.** The app opens in English, and only the Settings page changes it. The choice is kept
+- **Language.** The app opens in English, and only the top bar's switch changes it. The choice is kept
   under `dispatchflow.language`, the one key the app writes to browser storage, until FR-124 keeps
   it on the account ([ADR-143]).
 - Mixed-direction text sits in `<bdi>` (NFR-136), and fonts come through Fontsource ([TS §10]).

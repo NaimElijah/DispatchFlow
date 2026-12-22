@@ -11,7 +11,7 @@ test('GivenAnUnknownPath_WhenOpened_ThenTheNotFoundPageShows', async () => {
 })
 
 test('GivenAnUnknownAddressUnderAnArea_WhenOpened_ThenNoNavigationItemIsCurrent', async () => {
-  for (const path of ['/plans/2026-02-30', '/settings/x', '/fleet/x']) {
+  for (const path of ['/plans/2026-02-30', '/orders/x', '/fleet/x']) {
     const { unmount } = renderApp({ path })
     await screen.findByRole('heading', { level: 1, name: 'Page not found' })
 

@@ -138,4 +138,26 @@ describe('DataTable', () => {
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('table').closest('[dir="ltr"]')).toBeNull()
   })
+
+  test('GivenASelectedAndARefusedRow_WhenShown_ThenOnlyTheSelectedOneIsTheCurrentRow', () => {
+    renderComponent(
+      <DataTable
+        caption="Rows"
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="No rows."
+        markOf={({ row }) => (row === 2 ? 'selected' : row === 3 ? 'refused' : undefined)}
+      />,
+    )
+
+    const [, ...shown] = screen.getAllByRole('row')
+    expect(shown.map((row) => row.getAttribute('aria-current'))).toEqual(['true', null, null, null])
+    expect(shown.map(({ dataset }) => dataset.mark)).toEqual([
+      'selected',
+      'refused',
+      undefined,
+      undefined,
+    ])
+  })
 })

@@ -1,0 +1,30 @@
+.control {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--app-color-field-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+.date {
+  min-block-size: 1.75rem;
+  block-size: 1.75rem;
+  padding-inline: 0.5rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Triangles drawn from borders, whose logical sides turn them round in Hebrew by themselves. */
+.previous,
+.next {
+  inline-size: 0;
+  block-size: 0;
+  border-block: 0.3125rem solid transparent;
+}
+
+.previous {
+  border-inline-end: 0.4375rem solid currentcolor;
+}
+
+.next {
+  border-inline-start: 0.4375rem solid currentcolor;
+}

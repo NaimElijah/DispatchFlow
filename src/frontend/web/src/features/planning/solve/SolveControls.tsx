@@ -1,17 +1,31 @@
 import { Alert, Loader, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
+import { StatusBadge } from '../../../components/StatusBadge.tsx'
+import type { Tone } from '../../../components/tone.ts'
 import { OpenPlan } from '../OpenPlan.tsx'
-import type { PlanDate } from '../planDate.ts'
+import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
+import type { PlanStatusKind } from '../planQueries.ts'
 import { ReadFailure } from '../ReadFailure.tsx'
 import { RunningSolve } from './RunningSolve.tsx'
 import { SolveForm } from './SolveForm.tsx'
 import { SolveOutcome } from './SolveOutcome.tsx'
 import { useFollowedSolve } from './useFollowedSolve.ts'
 
+/** What each state's badge says by its colour. */
+const STATUS_TONES = {
+  DRAFT: 'plain',
+  SOLVING: 'warning',
+  READY: 'good',
+  PUBLISHED: 'good',
+  COMPLETED: 'good',
+  CANCELLED: 'plain',
+  ABANDONED: 'plain',
+} as const satisfies Record<PlanStatusKind, Tone>
+
 /** The plan whose solves the controls request and follow. */
 export interface SolveControlsProps {
   readonly planId: string
-  readonly date: PlanDate
+  readonly date: DeliveryDate
 }
 
 /**
@@ -47,7 +61,9 @@ export function SolveControls({ planId, date }: SolveControlsProps) {
       {/* One live region that is always there, so each change of state or phase is announced. */}
       <div role="status">
         {status !== undefined && (
-          <Text fw={500}>{t('planStatus', { status: t(`status.${status.kind}`) })}</Text>
+          <StatusBadge tone={STATUS_TONES[status.kind]}>
+            {t('planStatus', { status: t(`status.${status.kind}`) })}
+          </StatusBadge>
         )}
         {solving && progress.data !== undefined && (
           <Text size="sm">{t(`solve.phase.${progress.data.phase.kind}`)}</Text>
