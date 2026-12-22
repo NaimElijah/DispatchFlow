@@ -264,7 +264,9 @@ src/backend/core/
                                    within 0 to 2,147,483,647; V18 lets a job's stats come with
                                    or without a replay count; V19 adds orders.geocode_cache
                                    (ADR-173); V20 adds orders.customer_order.placed_at, the time
-                                   an order joined its date (BR-71)
+                                   an order joined its date (BR-71); V21 adds
+                                   orders.geocode_request and orders.geocode_tries, the geocoding
+                                   outbox and its daily count (ADR-204)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -321,8 +323,10 @@ src/backend/core/
                                    under seed/, #113), application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
                                    adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
-                                   tests under adapter/out/geocoding/, and the stand-ins' tests
-                                   under adapter/out/
+                                   tests under adapter/out/geocoding/, the geocoding schedule's
+                                   under adapter/in/job/, OSRM's road snap's under
+                                   adapter/out/osrm/, and the outbox's GeocodeRequestsPersistenceIT
+                                   under adapter/out/persistence/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
@@ -473,8 +477,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 42 of them are still
-empty, 41 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 40 of them are still
+empty, 39 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
@@ -486,7 +490,10 @@ which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundS
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
 address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
+and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
+`GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `out/osrm`'s
+`OsrmRoadSnap`, which asks OSRM's `nearest` how far a found point lies from a road, with
+`RoadSnapConnection`, its bound address, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
 file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search and flagged customers are built (#196, #219, ADR-178), `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's

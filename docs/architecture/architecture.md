@@ -31,8 +31,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > answers whether accounts may drive and lists the active Driver accounts, `SeedAccounts`, with
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`,
 > and `CompanyService`, which answers the company's profile from the one row the migration creates,
-> and Customers & Orders' `PlaceCustomerLocation`, `RegisterCustomer` and `PlaceOrder`, each with
-> its `Change`, `CustomerQueries`, of which the search and the flagged customers are built,
+> and Customers & Orders' `PlaceCustomerLocation`, `RegisterCustomer`, `PlaceOrder` and
+> `GeocodeCustomers`, the geocoding job, each with its `Change`, `CustomerQueries`, of which the search and the flagged customers are built,
 > `ServiceAreaCheckService`, and `PreviewOrderImport`, which checks an uploaded order file's rows
 > and keeps it as an hour-long preview, and Fleet's `AddDepot`, `ChangeDepot` and
 > `ChangeDepotHours`, each with its `Change`, and `FleetQueries`' `register`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
@@ -52,7 +52,8 @@ only client of the optimizer ([ADR-002](../ADRs/ADR-002-core-backend-and-separat
 Today the core and the optimizer each start and answer a health probe, and the core's persistence
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
 daily problem within capacity and time and drops what doesn't fit, called by its `Solve` use case,
-which `POST /v1/solve` runs. The core's optimizer client calls that operation. No other component
+which `POST /v1/solve` runs. The core's optimizer client calls that operation, and its geocoding
+job calls OSRM's `nearest`, to measure how far a found point lies from a road. No other component
 calls another.
 
 ```mermaid
@@ -61,6 +62,7 @@ flowchart LR
     mobile["mobile"] -.->|"client API"| core
     core -->|"optimization API: solve"| optimizer["optimizer"]
     core -->|"JDBC"| pg[("PostgreSQL")]
+    core -->|"HTTP: nearest"| osrm["osrm"]
     research["research"] -->|"path dependency"| optimizer
 ```
 
@@ -83,7 +85,7 @@ today.
 `getSolveProgress` and its `RouteController` `getRouteShape`, and Customers & Orders'
 `CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`) and `FleetRegisterController` (`getFleetRegister`).
 
-`core`'s `src/main/resources/db/migration/` holds twenty Flyway migrations:
+`core`'s `src/main/resources/db/migration/` holds twenty-one Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
 negative position in every stored list, `V11` grants `app` what each adapter runs, and `V12` adds
 the audit trail's purge function and its cutoff, owned by `dispatchflow_owner`, of which `app` may
@@ -98,7 +100,9 @@ and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
 `V17` keeps a job's seed within 0 to 2,147,483,647, `V18` lets a job's stats come with or
 without a replay count, `V19` adds `orders.geocode_cache`, the geocoder's cache
 ([ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md)),
-and `V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71). The 20 aggregate roots are
+`V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71), and `V21`
+adds `orders.geocode_request` and `orders.geocode_tries`, the geocoding outbox and its count of tries
+per Israel day (FR-64, NFR-135, ADR-204). The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -241,7 +245,8 @@ Each module's root package holds only its `package-info` and a package-private
 `SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
 `SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
 `PlaceCustomerLocationChange`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`,
-`RegisterCustomerChange`, `PlaceOrder`, `PlaceOrderChange` and `CustomerQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`. A use case and its `Change` join it in the
+`RegisterCustomerChange`, `PlaceOrder`, `PlaceOrderChange`, `GeocodeCustomers`,
+`GeocodeCustomersChange` and `CustomerQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService` and `StopOrdersService`, and
@@ -253,7 +258,8 @@ call the plan, solve-job and planning-settings repositories and `StoredMatrices`
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
 repository, `PlaceCustomerLocationChange` the customer repository, `PreviewOrderImport` the
 import-batch, customer and order repositories, `RegisterCustomerChange` the customer
-repository, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
+repository and the geocoding outbox, `GeocodeCustomersChange` the customer repository and the
+geocoding outbox, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
 `PlanningViews`, and `CustomerQueries`' search and flagged customers through Customers & Orders' `OrdersViews`, the
 core's first read adapters
 ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)), and Fleet's `AddDepotChange`, `ChangeDepotChange` and `ChangeDepotHoursChange` call the fleet register, which `FleetQueries`' `register` reads through `JpaFleetViews`. No other use case calls a persistence adapter. A success's record joins its
@@ -301,7 +307,7 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 44 still empty (43 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 40 still empty (39 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web` now holds its controllers, their mappers and its error handler, and its
 `out/random` and `out/sse` one class each,
 Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
@@ -403,7 +409,8 @@ end-to-end tests' control endpoints. Nothing depends on `web`, and it uses only 
 ## Communication
 
 Components meet only at the two contracts under `contracts/`
-([ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md)):
+([ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md)), and the core meets OSRM at its own
+HTTP service, `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085):
 
 - `contracts/client-api/v1/openapi.yaml` has `/api/v1` as its `servers` entry. Its `paths` holds
   Planning's six operations, `listPlansOnDate` (`GET /plans`), `openPlan` (`POST /plans`), `getPlan`
@@ -457,9 +464,10 @@ The planning page's map loads them: the tiles by range requests, then the fonts 
 
 ## Data flow
 
-Two kinds of request cross a component today: the web app's planning page and its list of flagged addresses call the
+Three kinds of request cross a component today: the web app's planning page and its list of flagged addresses call the
 core and, under
-`just dev`, asks the `tiles` service for its tiles, fonts and sprite. Both go through the web app's
+`just dev`, asks the `tiles` service for its tiles, fonts and sprite, and the core's geocoding job
+asks OSRM's `nearest` how far a found point lies from a road. Both go through the web app's
 dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached in the
 tests and under `just core-run`, where the seed serves Fleet's and Customers & Orders' facts (#113);
 under `just dev` its image carries no seed, so a solve still fails before the call, because
@@ -529,7 +537,7 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   window to `RegisterCustomer` as plain values, which runs `RegisterCustomerChange` through
   `Refusals`: one transaction builds those values — so a blank name, an invalid phone or an
   inverted window is refused with its code and recorded — takes the company's defaults when the
-  form sends none, stores the customer and writes the success record; the controller answers 201
+  form sends none, stores the customer, writes its geocoding request and the success record; the controller answers 201
   with the new `ETag`. `searchCustomers` reads through `CustomerQueries`, whose search asks
   `JpaOrdersViews` for one more customer than the limit and scans `orders.customer` by name, E.164
   phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
@@ -631,12 +639,13 @@ flagged addresses and the persistence adapters are tested, each inside its own c
 - Geocoding a new customer (FR-12, FR-63, FR-64). Registering one writes a request to
   `orders.geocode_request` in its own transaction, through `JpaGeocodeRequests`.
   `GeocodeCustomersSchedule` runs `GeocodeCustomers` 10 seconds after its last run ends: it claims
-  the due requests (`FOR UPDATE SKIP LOCKED`, at most what is left of NFR-135's 1,000 lookups that
-  Israel day, counted in `orders.geocode_tries`), looks each up and asks `OsrmRoadSnap` how far its
+  the due requests (`FOR UPDATE SKIP LOCKED`, at most 20 a run and at most what is left of
+  NFR-135's 1,000 lookups that Israel day, counted in `orders.geocode_tries`, ADR-213), skips one
+  whose customer moved or was placed by hand meanwhile, looks each other up and asks `OsrmRoadSnap` how far its
   point is from a road, outside any transaction, then records each customer in a transaction of its
   own (`GeocodeCustomersChange`). A request the geocoder or OSRM can't answer is tried again 15
-  minutes later, and given up as no match after 24 hours. The ConfirmOrderImport's requests come
-  with #213. `GeocodingAdapter`
+  minutes later, and given up as no match after 24 hours. A confirmed import writes no request yet:
+  `ConfirmOrderImport` is #213's to build. `GeocodingAdapter`
   cuts the normalized address's apartment, floor, entrance and code details (`AddressDetails`,
   [ADR-205](../ADRs/ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md)),
   and an address of door details alone answers no match. It reads `orders.geocode_cache` by the cut
@@ -695,7 +704,7 @@ can't be written yet: in the development stack a solve stops earlier, at the roa
 | pyosmium 4.4.0 (`osmium` on PyPI) | `research`'s generator | Reads house addresses and town boundaries from the full extract `just data` keeps in `data/osm/`, `israel-and-palestine-<pin>.osm.pbf` with the justfile's `geofabrik_extract` as the pin, never from the `beer-sheva.osm.pbf` clip beside it, which cuts the boundaries of towns on its edge. A BSD 2-clause licence; the addresses are OpenStreetMap data under the ODbL 1.0 |
 | Faker 40.83.0 | `research`'s generator | Customers' names in Hebrew (`he_IL`), seeded per day. MIT licence |
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `tiles` service; `just data` | Serves `data/tiles/` and answers the PMTiles reader's range requests ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)). Its shell, `wget` and `tar` run the `just data` steps the pmtiles image can't. Apache License 2.0 |
-| OSRM 26.11.0 (`ghcr.io/project-osrm/osrm-backend:26.11.0-debian`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `osrm` service; `just data` | Prepares the road network with its car profile and serves travel times and routes. A BSD 2-clause licence |
+| OSRM 26.11.0 (`ghcr.io/project-osrm/osrm-backend:26.11.0-debian`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `osrm` service; `just data`; the core's `OsrmRoadSnap` | Prepares the road network with its car profile and serves travel times and routes, and the core's geocoding job the distance from a found point to a road. A BSD 2-clause licence |
 | osmium-tool 1.18.0-1 (Debian trixie's package, in `infra/osrm/Dockerfile`: [ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)) | `just data` | Clips Geofabrik's extract to `infra/osrm/beer-sheva.geojson`. A GPL-3.0-or-later licence; it runs only on the laptop, and nothing ships it |
 | Geofabrik's Israel and Palestine extract of 1 December 2026 (pinned with its hash: [ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)) | `just data`, for OSRM; `research`'s generator, for houses and town boundaries | The road network, the houses and the boundaries, from OpenStreetMap under ODbL 1.0 |
 | go-pmtiles 1.31.2 (`protomaps/go-pmtiles`, pinned by digest) | `just data` | Cuts Be'er Sheva's tiles from the pinned Protomaps build. A BSD 3-clause licence |
