@@ -7,6 +7,7 @@ import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocatio
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomerChange;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
+import com.dispatchflow.orders.application.service.order.OrderQueries;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
 import com.dispatchflow.orders.application.service.order.PlaceOrder;
 import com.dispatchflow.orders.application.service.order.PlaceOrderChange;
@@ -22,20 +23,23 @@ import org.springframework.context.annotation.Import;
  * package-private and lists only this module's {@code application.service} classes ({@code
  * ApplicationRules} rule 15).
  *
- * <p>{@code OrdersForDateService} is wired before its body is built, because Planning's daily solve
- * takes it (ADR-187 decision 9): its body still throws, and #211 builds it without touching this
- * list. {@code ServiceAreaCheckService} was wired early for the same reason, and #209 built it.
+ * <p>{@code OrdersForDateService} was wired before its body was built, because Planning's daily solve
+ * takes it (ADR-187 decision 9), and #211 built its {@code uncancelledOn}; its {@code changesSince}
+ * still throws, which only re-optimization calls. {@code ServiceAreaCheckService} was wired early for
+ * the same reason, and #209 built it.
  * {@code StopOrdersService} is wired the same way, because Planning's {@code RouteQueries} takes it
  * for a route's printout, which nothing calls yet: #232 builds it.
  *
  * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
  * search}, which #196 builds, and its {@code flagged}, which #219 builds, while its other reads
  * ({@code show}, {@code likelyDuplicates} and {@code geocodingBacklog}) still throw until their
- * tickets build them.
+ * tickets build them. {@code OrderQueries} is wired the same way: its {@code ofDate}, which #211
+ * builds, while its {@code show} still throws until its ticket builds it.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
     CustomerQueries.class,
+    OrderQueries.class,
     OrdersForDateService.class,
     PlaceCustomerLocation.class,
     PlaceCustomerLocationChange.class,

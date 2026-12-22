@@ -24,8 +24,6 @@ import java.util.Optional;
  * <p>{@code placedAt} reads {@code Order.placedAt}, the time the order joined its date, which
  * {@code place}, {@code reschedule} and a put-back to another date set (BR-71).
  *
- * <p>To Be Implemented.
- *
  * @param order the order
  * @param attempt its current attempt (FR-258)
  * @param location its customer's coordinates, or empty when they are not known yet, so the order

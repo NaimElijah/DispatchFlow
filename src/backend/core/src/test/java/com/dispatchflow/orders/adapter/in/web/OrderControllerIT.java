@@ -11,16 +11,20 @@ import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
+import com.dispatchflow.orders.domain.CustomerBuilder;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.ExternalReference;
+import com.dispatchflow.orders.domain.GeocodeResult;
 import com.dispatchflow.orders.domain.InUse;
+import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
@@ -30,12 +34,15 @@ import com.dispatchflow.shared.Weight;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -48,9 +55,10 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * The order operation of the generated {@code OrdersOrdersApi}, placing an order (FR-09), as the
- * stand-in Dispatcher against PostgreSQL: the contract's validation, the statuses and headers,
- * what the call stores, and the audit record of each outcome.
+ * The order operations of the generated {@code OrdersOrdersApi}, placing an order (FR-09) and
+ * listing a date's orders (FR-76, #211), as the stand-in Dispatcher against PostgreSQL: the
+ * contract's validation, the statuses and headers, what the call stores or reads, and the audit
+ * record of each placing's outcome.
  *
  * <p>The database is shared and never cleaned, so test {@code n} keys its own customer under
  * {@link #KEY_PREFIX} and places its orders on its own delivery date, {@code dateOf(n)}, years
@@ -239,6 +247,118 @@ class OrderControllerIT {
         assertThat(read(result, "$.params.measure")).isEqualTo(measure);
         assertThat(recordedOutcomesNaming("CUSTOMER", customer.value()))
                 .containsExactly("REFUSED QUANTITY_OUT_OF_RANGE");
+    }
+
+    // --- a date's orders (FR-76, #211)
+
+    @Test
+    void
+            GivenOrdersOnADate_WhenListOrdersOnDateIsCalled_ThenEachCarriesItsReferenceAddressWindowKgLitresLocationAndFlags() {
+        int n = 20;
+        GeoPoint placedHere = GeoPoint.of(32.08, 34.78);
+        CustomerId located = aCustomer(n, false);
+        change(located, customer -> customer.placeLocation(placedHere, CustomerBuilder.AREA));
+        CustomerId unlocated = aCustomer(n + 1, false);
+        change(
+                unlocated,
+                customer -> customer.recordGeocode(
+                        new GeocodeResult.NotFound(
+                                NormalizedAddress.of(customer.address().orElseThrow())),
+                        CustomerBuilder.AREA));
+        String late = read(
+                postOrder("{\"customerId\":\"" + located.value() + "\",\"date\":\"" + dateOf(n) + "\","
+                        + "\"window\":{\"start\":\"13:00\",\"end\":\"15:30\"},\"weight\":3.25,\"volume\":7,"
+                        + "\"priority\":1,\"reference\":\"SHOP-2001\"}"),
+                "$.orderId");
+        String early = read(postOrder(bareBody(unlocated.value().toString(), dateOf(n))), "$.orderId");
+
+        MvcTestResult listed = getOrders(dateOf(n).toString());
+
+        assertThat(listed).hasStatus(HttpStatus.OK);
+        assertThat(listed).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+        assertThat(listed).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.date")
+                .asString()
+                .isEqualTo(dateOf(n).toString());
+        // Ordered by window: the customer's default, 09:00 to 17:00, comes before 13:00 to 15:30.
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.orders[*].orderId")
+                .asArray()
+                .containsExactly(early, late);
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.orders[1]")
+                .convertTo(Map.class)
+                .satisfies(order -> {
+                    assertThat(order)
+                            .containsEntry("customerId", located.value().toString());
+                    assertThat(order).containsEntry("customerName", "Order customer " + n);
+                    assertThat(order).containsEntry("address", "רגר " + n + ", באר שבע");
+                    assertThat(order).containsEntry("reference", "SHOP-2001");
+                    assertThat(order).containsEntry("window", Map.of("start", "13:00", "end", "15:30"));
+                    assertThat(order).containsEntry("weight", 3.25);
+                    assertThat(order).containsEntry("volume", 7);
+                    assertThat(order).containsEntry("priority", 1);
+                    assertThat(order).containsEntry("leaveAtDoor", false);
+                    assertThat(order).containsEntry("cancelled", false);
+                    assertThat(order).containsEntry("location", Map.of("latitude", 32.08, "longitude", 34.78));
+                    assertThat(order).containsEntry("flags", List.of());
+                    assertThat(order).doesNotContainKey("status");
+                });
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.orders[0]")
+                .convertTo(Map.class)
+                .satisfies(order -> {
+                    assertThat(order).containsEntry("window", Map.of("start", "09:00", "end", "17:00"));
+                    assertThat(order).containsEntry("weight", 12.5);
+                    assertThat(order).containsEntry("volume", 40);
+                    assertThat(order).containsEntry("priority", 3);
+                    assertThat(order).doesNotContainKeys("reference", "location");
+                    assertThat(order).containsEntry("flags", List.of("NO_MATCH"));
+                });
+    }
+
+    @Test
+    void GivenADateWithNoOrder_WhenListOrdersOnDateIsCalled_Then200WithNoOrders() {
+        MvcTestResult listed = getOrders(dateOf(22).toString());
+
+        assertThat(listed).hasStatus(HttpStatus.OK);
+        assertThat(listed).bodyJson().extractingPath("$.orders").asArray().isEmpty();
+    }
+
+    @Test
+    void GivenAYearPast9999_WhenListOrdersOnDateIsCalled_Then422DateOutOfRange() {
+        // A bare "+" in a query is a space, so the expanded year is sent encoded.
+        MvcTestResult listed = getOrders("%2B10000-01-01");
+
+        assertThat(listed).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(listed).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(listed).bodyJson().extractingPath("$.code").asString().isEqualTo("DATE_OUT_OF_RANGE");
+    }
+
+    @Test
+    void GivenADateThatIsNoDate_WhenListOrdersOnDateIsCalled_Then400() {
+        assertThat(getOrders("2033-02-30")).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    private MvcTestResult getOrders(String encodedDate) {
+        return mvc.get()
+                .uri(URI.create("/api/v1/orders?date=" + encodedDate))
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    private void change(CustomerId id, Consumer<Customer> change) {
+        transactions.inTransaction(() -> {
+            Customer customer = customers.get(id).orElseThrow();
+            change.accept(customer);
+            customers.save(customer);
+            return customer;
+        });
     }
 
     private MvcTestResult postOrder(String body) {

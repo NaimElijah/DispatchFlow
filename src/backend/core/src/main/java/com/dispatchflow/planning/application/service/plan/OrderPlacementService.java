@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link #placementOf} reads only the plans of the date the caller names, so an order's old date
  * never answers for it after a reschedule.
  *
- * <p>To Be Implemented. ADR-121 settles it.
+ * <p>{@link #placementOf} is To Be Implemented; ADR-121 settles it. {@link #placementsOn} answers no
+ * entry until its read is built.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrderPlacementService implements OrderPlacement {
@@ -49,10 +50,13 @@ public class OrderPlacementService implements OrderPlacement {
     /**
      * {@inheritDoc}
      *
-     * <p>To Be Implemented.
+     * <p>It answers no entry for now, so the order list shows every order not cancelled as
+     * unplanned: the list's operation leaves the status out until this is built (#211). Reading
+     * where the date's plans hold its orders through {@link PlanningViews} is later work, which no
+     * Alpha ticket builds.
      */
     @Override
     public List<OrderPlacementFact> placementsOn(DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return List.of();
     }
 }

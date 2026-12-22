@@ -1,19 +1,37 @@
 package com.dispatchflow.orders.adapter.in.web;
 
 import com.dispatchflow.access.application.api.CurrentActor;
+import com.dispatchflow.orders.application.port.out.DateOrdersView;
+import com.dispatchflow.orders.application.port.out.OrderRow;
+import com.dispatchflow.orders.application.service.order.OrderQueries;
 import com.dispatchflow.orders.application.service.order.PlaceOrder;
 import com.dispatchflow.orders.application.service.order.PlacedOrder;
+import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.AddressFlag;
+import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.domain.ExternalReference;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersOrdersApi;
+import com.dispatchflow.shared.adapter.in.web.model.AddressFlagDto;
+import com.dispatchflow.shared.adapter.in.web.model.DateOrderDto;
+import com.dispatchflow.shared.adapter.in.web.model.DateOrdersDto;
+import com.dispatchflow.shared.adapter.in.web.model.GeoPointDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderWindowDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderWindowViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceOrderRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlacedOrderDto;
 import java.net.URI;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,8 +40,14 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Serves the company's orders, the generated {@code OrdersOrdersApi}: its one controller
  * (ApplicationRules rule 22), so every order operation of the {@code orders-orders} tag lands here.
- * It places an order (FR-09). It maps the contract's types to the use case's and back, and decides
- * nothing.
+ * It places an order (FR-09) and lists a date's orders (FR-76). It maps the contract's types to the
+ * use cases' and back, and decides nothing.
+ *
+ * <p>Listing passes the query's date plain, since only the domain can refuse its year (ADR-160
+ * decision 8). Each order's window goes out as its two local times of day on its date, as a form
+ * sends it (ADR-155): every way an order gets a window holds whole minutes, so {@code HH:mm} loses
+ * nothing. The list leaves out the status the query derives, because Planning's placements and
+ * Live Operations' stop facts it is derived from are not read yet (#211).
  *
  * <p>Placing passes the form's date, quantities and texts to the use case as plain values: each is
  * a value only the domain can refuse, so the use case builds it inside its recorded attempt, where
@@ -47,10 +71,55 @@ class OrderController implements OrdersOrdersApi {
     private static final String ORDER_PATH = ClientApi.BASE_PATH + "/orders/{orderId}";
     private static final String QUOTE = "\"";
 
-    private final PlaceOrder placeOrder;
+    private static final DateTimeFormatter HOUR_AND_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
-    OrderController(PlaceOrder placeOrder) {
+    private final PlaceOrder placeOrder;
+    private final OrderQueries orderQueries;
+
+    OrderController(PlaceOrder placeOrder, OrderQueries orderQueries) {
         this.placeOrder = placeOrder;
+        this.orderQueries = orderQueries;
+    }
+
+    @Override
+    public ResponseEntity<DateOrdersDto> listOrdersOnDate(
+            LocalDate date, @Nullable String xApp, @Nullable String xAppVersion) {
+        DateOrdersView view = orderQueries.ofDate(CurrentActor.get(), date);
+        return ResponseEntity.ok(new DateOrdersDto(
+                view.date().value(),
+                view.orders().stream().map(line -> dtoOf(line.order())).toList()));
+    }
+
+    private static DateOrderDto dtoOf(OrderRow row) {
+        return new DateOrderDto(
+                row.order().value(),
+                row.customer().value(),
+                row.customerName().map(ContactName::text).orElse(null),
+                row.address().map(Address::text).orElse(null),
+                row.reference().map(ExternalReference::text).orElse(null),
+                windowOf(row.window()),
+                row.weight().kilograms(),
+                row.volume().litres(),
+                row.priority().level(),
+                row.leaveAtDoor(),
+                row.cancelled(),
+                row.location()
+                        .map(point -> new GeoPointDto(point.latitude(), point.longitude()))
+                        .orElse(null),
+                flagsOf(row.flags()));
+    }
+
+    private static OrderWindowViewDto windowOf(TimeWindow window) {
+        return new OrderWindowViewDto(
+                window.start().time().format(HOUR_AND_MINUTE),
+                window.end().time().format(HOUR_AND_MINUTE));
+    }
+
+    /** The flags, in the domain's order, which the row keeps; the contract's enum names each one. */
+    private static Set<AddressFlagDto> flagsOf(Set<AddressFlag> flags) {
+        return flags.stream()
+                .map(flag -> AddressFlagDto.fromValue(flag.name()))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     @Override

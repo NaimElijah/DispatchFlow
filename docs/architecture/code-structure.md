@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares fifteen operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares sixteen operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation` and `placeOrder` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder` and `listOrdersOnDate` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -335,10 +335,9 @@ src/backend/core/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
-    seed/                          SeedDay, the SeededFleetFacts and SeededOrdersForDate stand-ins and
-                                   their SeedConfiguration, which TestcontainersConfiguration imports,
-                                   with their tests; they read resources/seed/day.json (#113) and
-                                   #210 and #211 delete them
+    seed/                          SeedDay, the SeededFleetFacts stand-in and its SeedConfiguration,
+                                   which TestcontainersConfiguration imports, with their tests; they
+                                   read resources/seed/day.json (#113) and #210 deletes them
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
                                    TraceIdsTest, a fresh trace ID is never all zeros; and
@@ -373,7 +372,7 @@ src/backend/core/
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's connection as app and
                                          the owner's pool, which Flyway runs on; it imports the
-                                         tests' straight-line travel times and the seed stand-ins
+                                         tests' straight-line travel times and the seed stand-in
                                          (#197, #113)
     LoopbackPortPublisher.java           publishes every port of every container Testcontainers
                                          starts on 127.0.0.1 alone, Ryuk's included (#441)
@@ -407,8 +406,8 @@ src/backend/core/
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183)
-    seed/                          day.json, the one depot, five vehicles and twenty Be'er Sheva
-                                   orders the seed stand-ins read (#113)
+    seed/                          day.json, the one depot, five vehicles and rostered drivers the
+                                   seed stand-in reads (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -482,7 +481,7 @@ which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundS
 address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search and flagged customers are built (#196, #219, ADR-178), its `GeocodeRequestsStandIn`,
+file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers and a date's orders are built (#196, #219, #211, ADR-178), its `GeocodeRequestsStandIn`,
 and `JpaGeocodeCache`, the geocode cache's adapter (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
@@ -519,7 +518,8 @@ Each of the eight modules has an
 - the `Jpa…` classes, which implement the module's repository and record ports, and
   `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
   Data interface of its own into package-private records (`JpaOrdersViews` through
-  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, `JpaFleetViews` through
+  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, and through
+  `DateOrderRows` into `DateOrderRow`, `JpaFleetViews` through
   `FleetRegisterRows`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
@@ -760,7 +760,7 @@ with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares fifteen operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares sixteen operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

@@ -45,7 +45,8 @@ tags:
       customers whose address is flagged, and place a customer's location by hand.
   - name: orders-orders
     description: >-
-      The company's orders (Customers & Orders): place an order for a customer on a delivery date.
+      The company's orders (Customers & Orders): place an order for a customer on a delivery date,
+      and list a date's orders.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): list a date's plans, open one, read one, and request its
@@ -270,6 +271,59 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedProblem'
   /orders:
+    get:
+      operationId: listOrdersOnDate
+      summary: List a date's orders
+      description: >-
+        Every order of one delivery date, cancelled ones included, ordered by window, each with its
+        customer's location and flags, so the planning screens can show the orders a solve plans,
+        and place each stop on the map (FR-76). Planning answers a plan's stops and dropped orders
+        by order ID only; this read gives each one its reference, address, window, kg and litres.
+        It leaves out the order's status and ETA, which need reads that are not built yet; adding
+        them later is not breaking.
+      tags:
+        - orders-orders
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: The delivery date.
+          schema:
+            $ref: '#/components/schemas/DeliveryDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The date's orders, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DateOrders'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too
+            (sent as `%2B10000-01-01`, since a bare `+` in a query is a space).
+            `params` has the `date`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
     post:
       operationId: placeOrder
       summary: Place an order
@@ -1524,6 +1578,98 @@ components:
       properties:
         orderId:
           $ref: '#/components/schemas/OrderId'
+    DateOrders:
+      type: object
+      required:
+        - date
+        - orders
+      properties:
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        orders:
+          type: array
+          description: >-
+            The date's orders, cancelled ones included, each once, ordered by the window's start,
+            then its end.
+          items:
+            $ref: '#/components/schemas/DateOrder'
+    DateOrder:
+      type: object
+      description: >-
+        One order of a date, with its customer's location and flags (FR-76). Its customer's name,
+        address and location and its reference are personal data: a client keeps them in memory
+        only and never logs them (NFR-19, NFR-230).
+      required:
+        - orderId
+        - customerId
+        - window
+        - weight
+        - volume
+        - priority
+        - leaveAtDoor
+        - cancelled
+        - flags
+      properties:
+        orderId:
+          $ref: '#/components/schemas/OrderId'
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        customerName:
+          type: string
+          description: The customer's name; left out once the customer is anonymized (BR-98).
+        address:
+          type: string
+          description: >-
+            The customer's address as it was typed; left out once the customer is anonymized
+            (BR-98).
+        reference:
+          type: string
+          description: The order's reference in an outside system, if it has one (FR-85).
+        window:
+          $ref: '#/components/schemas/OrderWindowView'
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 1, the highest, to 5 (BR-53).
+        leaveAtDoor:
+          type: boolean
+          description: >-
+            Whether it may be left at the door, as stored: an imported row whose door column is yes
+            stores true (FR-364).
+        cancelled:
+          type: boolean
+          description: Whether it is cancelled (FR-58).
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+          description: >-
+            Where its customer is, geocoded or placed by hand. Left out while the customer has no
+            location, so a solve drops the order as missing location (BR-14).
+        flags:
+          type: array
+          uniqueItems: true
+          description: >-
+            Its customer's address flags, possibly none; a hand-placed location has none (FR-63,
+            FR-217).
+          items:
+            $ref: '#/components/schemas/AddressFlag'
+    OrderWindowView:
+      type: object
+      required:
+        - start
+        - end
+      description: >-
+        An order's window, as local times of day on its delivery date in Israel (ADR-088,
+        ADR-155): its own, or its customer's default when placing took it (BR-49).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
     PlaceCustomerLocationRequest:
       type: object
       additionalProperties: false
