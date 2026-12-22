@@ -21,6 +21,12 @@ dependencies = [
 requires = ["uv_build>=0.12.7,<0.13.0"]
 build-backend = "uv_build"
 
+[tool.uv]
+# PyVRP declares matplotlib but imports it only to draw plots, and matplotlib brings in pillow, which
+# GHSA-rr9w-vmjp-9cg9 affects up to 13.0.0. Only PyVRP's request is dropped: declaring matplotlib
+# above, for the study's figures, installs it, and this entry then goes (ADR-209).
+exclude-dependencies = [{ package = { name = "pyvrp" }, dependencies = ["matplotlib"] }]
+
 [tool.uv.sources]
 dispatchflow-optimizer = { path = "../backend/optimizer", editable = true }
 
