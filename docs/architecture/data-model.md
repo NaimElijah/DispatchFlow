@@ -575,10 +575,9 @@ erDiagram
         text quality
     }
     geocode_request {
-        uuid id PK
-        uuid customer_id FK
-        text address_norm
-        timestamptz requested_at
+        uuid customer_id PK, FK
+        text address_norm PK
+        timestamptz requested_at PK
         timestamptz tried_at
     }
     geocode_tries {
@@ -596,7 +595,7 @@ erDiagram
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
 | `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
 | `geocode_cache` | A geocoder's found answer for one cut address text: the point, our match quality, the provider's own answer type and score, when it was fetched and last used (FR-13, ADR-173 decision 3). An adapter table, which no aggregate maps; a lookup inserts a row and moves its last use, and nothing deletes one until retention is built (NFR-259) | `(address_norm, provider)` |
-| `geocode_request` | The geocoding outbox: a customer's normalized address waiting to be geocoded, when it was requested and last tried (FR-12, FR-64, DL §12). An adapter table, which no aggregate maps; a registration writes a row in its transaction, the geocoding job claims the due ones and deletes each once it is answered or given up on | `id`, a UUID the adapter assigns; a unique on `(customer_id, address_norm, requested_at)` |
+| `geocode_request` | The geocoding outbox: a customer's normalized address waiting to be geocoded, when it was requested and last tried (FR-12, FR-64, DL §12). An adapter table, which no aggregate maps; a registration writes a row in its transaction, the geocoding job claims the due ones and deletes each once it is answered or given up on | `(customer_id, address_norm, requested_at)` |
 | `geocode_tries` | How many requests the geocoding job claimed on each Israel day, which NFR-135 caps at 1,000. An adapter table in native SQL, with no personal data (ADR-204 decision 8) | `day` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
@@ -634,8 +633,8 @@ erDiagram
   answer the fake gave is never served once Esri is selected. `address_norm`, `lat` and `lon` are
   personal data, which the data inventory lists; `app` may read, insert and update, and not delete.
 - **The geocoding outbox.** `geocode_request_tried_after_requested` keeps a try at or after its
-  request, and `geocode_request_once` names a request by its customer, address and time, which is
-  how the job deletes it. The job claims the oldest due rows with `FOR UPDATE SKIP LOCKED`, so two
+  request, and its key names a request by its customer, address and time, which is how the job
+  deletes it; ties between requests made at one instant are broken by the customer. The job claims the oldest due rows with `FOR UPDATE SKIP LOCKED`, so two
   runs never claim one, and adds them to the Israel day's `geocode_tries` in one upsert;
   `geocode_tries_not_negative` keeps a count at 0 or more. `address_norm` is personal data, which
   the data inventory lists; `app` may read, insert, update and delete requests, and read, insert

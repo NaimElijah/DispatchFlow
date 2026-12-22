@@ -7,7 +7,6 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
-import com.dispatchflow.shared.application.IdGenerator;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,22 +35,19 @@ class JpaGeocodeRequests implements GeocodeRequests {
     private static final String CUSTOMER = "customer";
 
     private final GeocodeRequestEntries entries;
-    private final IdGenerator ids;
 
     /**
      * Creates the adapter.
      *
      * @param entries the Spring Data interface
-     * @param ids the source of each row's ID
      */
-    JpaGeocodeRequests(GeocodeRequestEntries entries, IdGenerator ids) {
+    JpaGeocodeRequests(GeocodeRequestEntries entries) {
         this.entries = Objects.requireNonNull(entries, "entries");
-        this.ids = Objects.requireNonNull(ids, "ids");
     }
 
     @Override
     public void request(CustomerId customer, NormalizedAddress address, Instant at) {
-        entries.save(new GeocodeRequestEntry(ids.next(), customer.value(), address.text(), at));
+        entries.save(new GeocodeRequestEntry(customer.value(), address.text(), at));
     }
 
     /**

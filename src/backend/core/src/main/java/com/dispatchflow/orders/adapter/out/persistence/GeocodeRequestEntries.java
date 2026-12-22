@@ -14,7 +14,7 @@ import org.springframework.data.repository.Repository;
  * statements of the day's count in {@code orders.geocode_tries} (ADR-204 decision 8). Each runs in
  * the caller's transaction.
  */
-interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, UUID> {
+interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, GeocodeRequestKey> {
 
     /**
      * Inserts a request.
@@ -35,7 +35,7 @@ interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, UUID> {
     @Query(value = """
             SELECT * FROM orders.geocode_request
             WHERE tried_at IS NULL OR tried_at <= :triedBy
-            ORDER BY requested_at, id
+            ORDER BY requested_at, customer_id
             LIMIT :max
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
