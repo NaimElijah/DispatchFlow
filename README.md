@@ -29,14 +29,15 @@ enterprise-scale fleets.
 > **Pre-alpha: the repository holds working skeletons, the domain layer, the core's persistence and a
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
-> every push and on every pull request into `dev` or `main`. The application layer is declared but
+> every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
 > searching customers and listing the flagged addresses, reading the fleet register and adding and changing depots, which the core serves as fourteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
 > the flagged customers; until the fleet's and the orders' reads
-> are built, every solve there ends as failed.
+> are built, every solve under `just dev` ends as failed, while `just core-run`, with
+> `just optimizer-run` beside it, solves a seeded day (#113).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -105,6 +106,22 @@ Success looks like this:
 curl http://localhost:8080/actuator/health   # {"groups":["liveness","readiness"],"status":"UP"}
 curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
+
+To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
+terminal, and open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
+then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
+and the page then says "The plan is ready." It doesn't show the routes yet; the core does:
+
+```bash
+curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
+curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stops and dropped orders
+```
+
+Under `just core-run`, every date has the same vehicles, drivers and orders, from
+[`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's and the orders'
+reads are built (#210, #211). With no optimizer running, the solve ends as *optimizer unavailable*,
+and the plan keeps the routes it had, if any. The map stays blank, because only `just dev` serves
+its tiles, and stopping `just core-run` deletes its database, plans included.
 
 `just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
 ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
@@ -261,7 +278,7 @@ progress to the web app over server-sent events, which the web app polls for unt
 
 | Layer | Technology | Version | Why |
 |---|---|---|---|
-| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.3, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
+| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.4, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
 | Database | PostgreSQL 18.7; Flyway (version from the Spring Boot parent) | 18.7 | Relational data with real constraints; versioned SQL migrations |
 | Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
 | Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
@@ -440,8 +457,11 @@ comments. The rules apply to people and to coding assistants alike.
 | Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
-Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
-request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
+Test names follow Given/When/Then. CI runs every row above on every push to `dev` and `main`, and
+every row but the secret scan on every pull request into them; the secret scan runs on every push
+to any branch
+([ADR-206](docs/ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)).
+Any red job fails its check. `toolchain.yml` also runs `just setup` and
 the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
 whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
@@ -501,7 +521,7 @@ checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
 [ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
 [ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
-Cost: every contributor installs mise, and CI builds every component on every push.
+Cost: every contributor installs mise, and CI builds every component on every pull request.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
 the [ADR index](docs/ADRs/README.md). It also lists ADR-037 to ADR-047, accepted in this round, on
@@ -536,21 +556,24 @@ definition and demo script of the Alpha (M0 to M5).
 Known limitations:
 
 - Nothing is deployed; there is no staging or production environment yet.
-- Six vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
-  until 2027-01-31. All six were accepted: one minimatch and one glob advisory in ADR-023, zod
-  in ADR-095, a second glob and a second minimatch advisory in ADR-163, and a third glob advisory
-  in ADR-176. The reasons are in `src/frontend/mobile/osv-scanner.toml`
+- Eight vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
+  until 2027-01-31. All eight were accepted: one minimatch and one glob advisory in ADR-023, zod
+  in ADR-095, a second glob and a second minimatch advisory in ADR-163, a third glob advisory
+  in ADR-176, and the parse5 and plist advisories in ADR-208. The reasons are in
+  `src/frontend/mobile/osv-scanner.toml`
   ([ADR-016](docs/ADRs/ADR-016-dependency-audit-with-osv-scanner.md),
   [ADR-023](docs/ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
   [ADR-095](docs/ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md),
   [ADR-163](docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
-  [ADR-176](docs/ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md)).
+  [ADR-176](docs/ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
+  [ADR-208](docs/ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md)).
 
 ## Contributing
 
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
-issue templates (feature, bug, spike) and the pull request template. Run `just check` before you
-push. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
+issue templates (feature, bug, spike) and the pull request template. Before you push, run the
+[checks of what the push changes](.claude/skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md);
+CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).

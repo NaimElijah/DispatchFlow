@@ -145,7 +145,7 @@ screens and documents use the same words.
 .lefthook/                        the commit-msg hook's script
 renovate.json
 .github/
-  workflows/                      CI pipelines: ci.yml, pr-title.yml, toolchain.yml
+  workflows/                      CI pipelines: ci.yml, secrets.yml, pr-title.yml, toolchain.yml
   CODEOWNERS  pull_request_template.md  ISSUE_TEMPLATE/
 contracts/
   client-api/v1/openapi.yaml      OpenAPI: web and phone apps ↔ core (ADR-006)
@@ -738,7 +738,8 @@ Java DSL) and JMeter (GUI-first, XML plans).
 - **Accepted vulnerabilities** are listed in a file, each with its reason and an expiry date (NFR-104).
 - **GPL and AGPL services** (the Grafana stack, and Nominatim as Esri's fallback) run
   unmodified as separate containers. Record them in the licence check ([ADR-074](../ADRs/ADR-074-dependency-licences-checked-against-an-allow-list.md)).
-- **Open: CI minutes, to decide at M5.** CI runs twice for a branch with an open pull request, and a
+- **Open: CI minutes, to decide at M5.** CI builds each push to a pull request once
+  ([ADR-206](../ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)), and a
   private repository's allowance is 2,000 minutes a month (Free) or 3,000 (Pro). Decide once the
   end-to-end jobs exist and their run times are known ([22](#22-open-decisions)).
 
@@ -798,13 +799,13 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | Spring Boot | 4.1.x, then 4.2.x in January | 4.1 released 10 June 2026, OSS support to 31 July 2027; 4.2 scheduled for 19 November 2026, OSS support to 31 December 2027 |
 | Spring Modulith | 2.1.x with Boot 4.1 (2.1 GA on 11 June 2026) | The 2.2 line follows Boot 4.2 |
 | PostgreSQL | 18 | 19 is due on 19 November 2026; don't switch during the project |
-| Hibernate, Spring Data JPA | 7.4.15 and 4.1.3, as Spring Boot 4.1.3 manages them | Read from the resolved build on 9 December 2026; Jakarta Persistence 3.2.0 comes with them |
+| Hibernate, Spring Data JPA | 7.4.18 and 4.1.4, as Spring Boot 4.1.4 manages them | Read from the resolved build on 22 December 2026; Jakarta Persistence 3.2.0 comes with them |
 | Flyway, JUnit, Testcontainers | The versions Spring Boot manages | |
 | Python | 3.14 | OR-Tools has no 3.15 wheels; 3.13 is ending bug-fix support |
 | OR-Tools | 9.15.6755, pinned exactly | The latest on PyPI |
 | NumPy, SciPy | 2.5.x, 1.18.x | Both need Python 3.12 or later |
 | Numba | 0.68.x | Has 3.14 wheels |
-| PyVRP | 0.14.x | Harness only |
+| PyVRP | 0.14.x | Harness only, without the matplotlib it declares until the study adopts it ([ADR-209](../ADRs/ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md)) |
 | FastAPI, Pydantic | 0.168.x, 2.14.x | |
 | structlog, pydantic-settings | 26.1.x, 2.16.x | Both released at least three days before adoption ([ADR-046](../ADRs/ADR-046-renovate-replaces-dependabot-and-targets-dev.md)); pydantic-settings brings python-dotenv, and no settings class reads a `.env` file |
 | pandas | 3.1.x | Copy-on-write and the string dtype are the defaults since 3.0 |

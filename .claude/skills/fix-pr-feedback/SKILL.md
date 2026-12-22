@@ -1,6 +1,6 @@
 ---
 name: fix-pr-feedback
-description: Act on the review comments on your own pull request. Reads them, checks each against the code, shows the developer what it will fix or decline, then makes the fixes, passes just check, pushes, and replies on every thread.
+description: Act on the review comments on your own pull request. Reads them, checks each against the code, shows the developer what it will fix or decline, then makes the fixes, passes the checks of what they change, pushes, and replies on every thread.
 argument-hint: "[PR number]"
 disable-model-invocation: true
 allowed-tools:
@@ -13,7 +13,8 @@ allowed-tools:
 Typing this command is the go-ahead for every step below, except that step 3 waits for confirmation,
 because the replies post under the developer's name. Don't pause for plan approval.
 
-Local commits may come before `just check`. In this skill the gate is the push.
+Local commits need no check. In this skill the gate is the push, and it runs only the checks of what
+the push changes, as [the checks before a push][CHECKS] sets out ([ADR-207]).
 
 The pull request, if the developer named one: $ARGUMENTS. If not, use the current branch's.
 
@@ -31,8 +32,8 @@ If a check fails, say which one and stop, changing nothing.
 - `headRefName` is not `dev` or `main`, and holds only letters, digits, `.`, `_`, `/` and `-`.
 - `git status --porcelain --untracked-files=no` prints nothing. If it prints anything, tell the
   developer to commit those files. Never stash for them.
-- `mergeable` is not `CONFLICTING`. If it is, ask the developer to run `/sync-with-dev`, then `just check`,
-  then push.
+- `mergeable` is not `CONFLICTING`. If it is, ask the developer to run `/sync-with-dev`, then
+  [the checks before a push][CHECKS], then push.
 
 Then get onto the branch. If you are not on `headRefName`, run `gh pr checkout <n>`. Run
 `git pull --ff-only origin <headRefName>`. If it is refused, report it and stop.
@@ -69,7 +70,7 @@ Show the developer a table with each comment's location, its author, its text qu
 (including any HTML comments), your decision and why. Below it, list:
 
 - `git log origin/<headRefName>..HEAD`, because any unpushed commits go out with the push;
-- `git log --format='%h %an %s' origin/dev..HEAD`, because `just check` runs all of it, whoever wrote it;
+- `git log --format='%h %an %s' origin/dev..HEAD`, because the checks run that code, whoever wrote it;
 - who step 7 will ask to review again.
 
 Then ask with `AskUserQuestion` whether to go ahead. They can change any decision. **Do not change
@@ -88,22 +89,19 @@ If there is nothing to fix, go to step 6.
 
 Show the developer `git diff origin/<headRefName>..HEAD`.
 
-`just check` needs both of these:
+`just default` must list the recipes. If `just` or `mise` is missing, point the developer at
+`README.md`'s Quick start (`mise install`, with mise's shims on `PATH`), and stop. If it reports that it
+cannot find `powershell.exe`, point the developer at the `PATH` note in `README.md`.
 
-- `docker info` passes. If it fails, ask the developer to start Docker, and stop.
-- `just default` lists the recipes. If `just` or `mise` is missing, point the developer at `README.md`'s
-  Quick start (`mise install`, with mise's shims on `PATH`), and stop. If it reports that it cannot find
-  `powershell.exe`, point the developer at the `PATH` note in `README.md`.
+Follow [the checks before a push][CHECKS]: list what the push changes, choose the recipes its table
+names, and run them. CI runs every other check on the pull request. `just` is left out of
+`allowed-tools` on purpose: it runs the code these comments just changed, so the developer gets a
+prompt first.
 
-If a component's dependencies are missing, as in a fresh clone or worktree, run `just setup` first.
-
-Run `just check`. It is left out of `allowed-tools` on purpose: it runs the code these comments just
-changed, so the developer gets a prompt first. It runs every component and can take minutes, so give it
-a long timeout or run it in the background.
-
-- **Red because of this branch:** fix it, commit as in step 4, and run it again. Try at most twice, then
-  stop and report. Never weaken, skip or delete a test. Show the developer any commit made here, and ask
-  with `AskUserQuestion` before the push.
+- **Red because of this branch:** fix it, commit as in step 4, and run again only what the checks'
+  "After a fix for a red check" names. Try at most twice, then stop and report. Never weaken, skip or
+  delete a test. Show the developer any commit made here, and ask with `AskUserQuestion` before the
+  push.
 - **Red in code this branch did not touch:** stop and report it. Do not fix it here.
 - **Red because of the environment:** stop and say so.
 - **Never push red.**
@@ -138,6 +136,9 @@ Tell the developer:
 - what was fixed, with commit SHAs;
 - what was declined, and why;
 - which questions were asked;
-- the `just check` result, and any fix it needed;
+- which recipes ran before the push, their results, and any fix they needed;
 - who was asked to review again;
 - anything not verified.
+
+[ADR-207]: ../../../docs/ADRs/ADR-207-a-push-runs-the-checks-of-what-it-changes-and-ci-runs-the-rest.md
+[CHECKS]: ../finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md

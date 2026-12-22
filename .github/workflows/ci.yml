@@ -1,6 +1,7 @@
-# Every job runs the same `just` recipe we run locally, so CI checks exactly what `just check`
-# checks. Actions are pinned to full commit SHAs; Dependabot keeps them current. Checkouts keep no
-# credentials, because no step pushes, and every job has a timeout, so a hung run stops early.
+# Every job runs the same `just` recipe we run locally, so this workflow and secrets.yml check
+# exactly what `just check` checks. Actions are pinned to full commit SHAs; Dependabot keeps them
+# current. Checkouts keep no credentials, because no step pushes, and every job has a timeout, so a
+# hung run stops early.
 #
 # Each job installs its tools from mise.toml, at the versions every laptop runs, through mise's
 # action, which checks the mise it downloads against the release's signed checksums and installs the
@@ -9,15 +10,20 @@
 # in for without a word.
 name: CI
 
+# A branch is built through its pull request, once per push; a push alone builds only dev and main
+# (ADR-206). A branch with no pull request yet is built when one is opened, and secrets.yml still
+# scans each of its pushes.
 on:
   push:
+    branches: [dev, main]
   pull_request:
     branches: [dev, main]
 
 permissions:
   contents: read
 
-# A newer push to a pull request cancels its older run; every push to dev or main keeps its own.
+# A newer push to a pull request cancels its older run. A run on dev or main is never cancelled once
+# it starts, but a newer push replaces one still waiting.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -188,23 +194,3 @@ jobs:
           key: uv-infra-${{ hashFiles('src/backend/optimizer/uv.lock') }}
           restore-keys: uv-infra-
       - run: just infra-check
-
-  # The pushed branch's whole history, so a secret pushed and removed since is still found: it was
-  # exposed when it was pushed, and is rotated (NFR-103, NFR-105, ADR-072). Each branch is scanned
-  # on its own pushes, so one branch's finding never fails another's check.
-  secrets:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      # Downloaded and checked against mise.lock on every run, never restored from a cache that an
-      # earlier run could have written, since this job is what finds a leaked secret.
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-        with:
-          version: ${{ env.MISE_VERSION }}
-          install_args: gitleaks just
-          cache: false
-      - run: just secrets

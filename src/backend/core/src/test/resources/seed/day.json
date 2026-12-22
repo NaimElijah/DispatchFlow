@@ -1,0 +1,107 @@
+{
+  "placedAt": "2026-01-05T06:00:00Z",
+  "lastChangedAt": "2026-01-05T06:00:00Z",
+  "depot": {
+    "id": "11111111-1111-1111-1111-111111111111",
+    "latitude": 31.2518,
+    "longitude": 34.7913,
+    "opens": "08:00",
+    "closes": "18:00"
+  },
+  "vehicles": [
+    {
+      "id": "22222222-2222-2222-2222-222222220001",
+      "name": "Van 1",
+      "weightKg": 1000,
+      "volumeL": 5000,
+      "startDepot": "11111111-1111-1111-1111-111111111111",
+      "endDepot": "11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222220002",
+      "name": "Van 2",
+      "weightKg": 1000,
+      "volumeL": 5000,
+      "startDepot": "11111111-1111-1111-1111-111111111111",
+      "endDepot": "11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222220003",
+      "name": "Van 3",
+      "weightKg": 1200,
+      "volumeL": 6000,
+      "startDepot": "11111111-1111-1111-1111-111111111111",
+      "endDepot": "11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222220004",
+      "name": "Truck 1",
+      "weightKg": 3500,
+      "volumeL": 18000,
+      "startDepot": "11111111-1111-1111-1111-111111111111",
+      "endDepot": "11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222220005",
+      "name": "Truck 2",
+      "weightKg": 3500,
+      "volumeL": 18000,
+      "startDepot": "11111111-1111-1111-1111-111111111111",
+      "endDepot": "11111111-1111-1111-1111-111111111111"
+    }
+  ],
+  "drivers": [
+    {
+      "account": "0198c3a0-5d1e-7a01-8a00-00000000e001",
+      "shiftStart": "08:00",
+      "shiftEnd": "16:00",
+      "vehicle": "22222222-2222-2222-2222-222222220001"
+    },
+    {
+      "account": "0198c3a0-5d1e-7a01-8a00-00000000e002",
+      "shiftStart": "08:00",
+      "shiftEnd": "16:00",
+      "vehicle": "22222222-2222-2222-2222-222222220002"
+    },
+    {
+      "account": "0198c3a0-5d1e-7a01-8a00-00000000e003",
+      "shiftStart": "09:00",
+      "shiftEnd": "17:00",
+      "vehicle": "22222222-2222-2222-2222-222222220003"
+    },
+    {
+      "account": "0198c3a0-5d1e-7a01-8a00-00000000e004",
+      "shiftStart": "08:00",
+      "shiftEnd": "17:00",
+      "vehicle": "22222222-2222-2222-2222-222222220004"
+    },
+    {
+      "account": "0198c3a0-5d1e-7a01-8a00-00000000e005",
+      "shiftStart": "10:00",
+      "shiftEnd": "18:00",
+      "vehicle": "22222222-2222-2222-2222-222222220005"
+    }
+  ],
+  "orders": [
+    {"id": "44444444-4444-4444-4444-444444440001", "latitude": 31.2530, "longitude": 34.7880, "windowStart": "09:00", "windowEnd": "12:00", "weightKg": 12, "volumeL": 60, "serviceMinutes": 8, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440002", "latitude": 31.2495, "longitude": 34.7925, "windowStart": "09:30", "windowEnd": "12:30", "weightKg": 25, "volumeL": 120, "serviceMinutes": 10, "priority": 2},
+    {"id": "44444444-4444-4444-4444-444444440003", "latitude": 31.2560, "longitude": 34.7960, "windowStart": "10:00", "windowEnd": "13:00", "weightKg": 8, "volumeL": 40, "serviceMinutes": 5, "priority": 4},
+    {"id": "44444444-4444-4444-4444-444444440004", "latitude": 31.2440, "longitude": 34.7890, "windowStart": "08:30", "windowEnd": "11:30", "weightKg": 40, "volumeL": 300, "serviceMinutes": 12, "priority": 1},
+    {"id": "44444444-4444-4444-4444-444444440005", "latitude": 31.2600, "longitude": 34.7850, "windowStart": "11:00", "windowEnd": "14:00", "weightKg": 15, "volumeL": 80, "serviceMinutes": 7, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440006", "latitude": 31.2580, "longitude": 34.8010, "windowStart": "10:30", "windowEnd": "13:30", "weightKg": 20, "volumeL": 100, "serviceMinutes": 9, "priority": 2},
+    {"id": "44444444-4444-4444-4444-444444440007", "latitude": 31.2410, "longitude": 34.7960, "windowStart": "09:00", "windowEnd": "12:00", "weightKg": 5, "volumeL": 20, "serviceMinutes": 5, "priority": 5},
+    {"id": "44444444-4444-4444-4444-444444440008", "latitude": 31.2470, "longitude": 34.8040, "windowStart": "12:00", "windowEnd": "15:00", "weightKg": 30, "volumeL": 150, "serviceMinutes": 11, "priority": 2},
+    {"id": "44444444-4444-4444-4444-444444440009", "latitude": 31.2635, "longitude": 34.7920, "windowStart": "11:30", "windowEnd": "14:30", "weightKg": 18, "volumeL": 90, "serviceMinutes": 8, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440010", "latitude": 31.2390, "longitude": 34.7830, "windowStart": "08:00", "windowEnd": "11:00", "weightKg": 22, "volumeL": 110, "serviceMinutes": 10, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440011", "latitude": 31.2520, "longitude": 34.8080, "windowStart": "13:00", "windowEnd": "16:00", "weightKg": 9, "volumeL": 45, "serviceMinutes": 6, "priority": 4},
+    {"id": "44444444-4444-4444-4444-444444440012", "latitude": 31.2680, "longitude": 34.7980, "windowStart": "10:00", "windowEnd": "13:00", "weightKg": 14, "volumeL": 70, "serviceMinutes": 7, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440013", "latitude": 31.2350, "longitude": 34.7900, "windowStart": "09:30", "windowEnd": "12:30", "weightKg": 35, "volumeL": 200, "serviceMinutes": 12, "priority": 1},
+    {"id": "44444444-4444-4444-4444-444444440014", "latitude": 31.2560, "longitude": 34.7790, "windowStart": "11:00", "windowEnd": "14:00", "weightKg": 11, "volumeL": 55, "serviceMinutes": 6, "priority": 4},
+    {"id": "44444444-4444-4444-4444-444444440015", "latitude": 31.2450, "longitude": 34.8110, "windowStart": "12:30", "windowEnd": "15:30", "weightKg": 16, "volumeL": 85, "serviceMinutes": 8, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440016", "latitude": 31.2720, "longitude": 34.7870, "windowStart": "08:30", "windowEnd": "11:30", "weightKg": 7, "volumeL": 30, "serviceMinutes": 5, "priority": 5},
+    {"id": "44444444-4444-4444-4444-444444440017", "latitude": 31.2300, "longitude": 34.7960, "windowStart": "10:30", "windowEnd": "13:30", "weightKg": 28, "volumeL": 140, "serviceMinutes": 10, "priority": 2},
+    {"id": "44444444-4444-4444-4444-444444440018", "latitude": 31.2610, "longitude": 34.8060, "windowStart": "13:30", "windowEnd": "16:30", "weightKg": 13, "volumeL": 65, "serviceMinutes": 7, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440019", "latitude": 31.2500, "longitude": 34.7760, "windowStart": "09:00", "windowEnd": "12:00", "weightKg": 19, "volumeL": 95, "serviceMinutes": 9, "priority": 3},
+    {"id": "44444444-4444-4444-4444-444444440020", "latitude": 31.2660, "longitude": 34.8120, "windowStart": "11:00", "windowEnd": "14:00", "weightKg": 24, "volumeL": 115, "serviceMinutes": 10, "priority": 2}
+  ]
+}

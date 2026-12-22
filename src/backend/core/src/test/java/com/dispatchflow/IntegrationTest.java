@@ -14,7 +14,9 @@ import org.springframework.test.context.ActiveProfiles;
  * Marks an integration test: the whole application against a real PostgreSQL container, driven
  * through {@code MockMvcTester}. Every {@code *IT} uses this one annotation, so they share one
  * cached Spring context and one container instead of starting their own, but for one that needs a
- * real Tomcat, which takes {@link TomcatIntegrationTest} and its context.
+ * real Tomcat, which takes {@link TomcatIntegrationTest} and its context, and {@code
+ * RunSolveJobDefectIT}, whose {@code @MockitoBean} override changes the cache key and so gets a
+ * context and container of its own.
  *
  * <p>The core connects as {@code app}, so every adapter call runs on the grants the migrations give
  * it, and Flyway runs as the owner ({@link TestcontainersConfiguration}, ADR-145). A test that must
