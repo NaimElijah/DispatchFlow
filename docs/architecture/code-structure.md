@@ -375,6 +375,8 @@ src/backend/core/
                                          Israel's zone set by its own main, a text console with
                                          the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
+    DaysAhead.java                       the days after today that each IT placing orders on the
+                                         real clock takes (BR-141)
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's connection as app and
                                          the owner's pool, which Flyway runs on; it imports the

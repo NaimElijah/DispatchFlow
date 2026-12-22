@@ -173,14 +173,21 @@ class OrderTest {
 
         /** The next year has no 29 February, so its 28th is the same day a year on. */
         @Test
-        void GivenLeapDayToday_WhenPlacedOn28FebruaryNextYear_ThenItIsPlacedAndTheDayAfterIsRefused() {
+        void GivenLeapDayToday_WhenPlacedOn28FebruaryNextYear_ThenItIsPlaced() {
             LocalDate leapDay = LocalDate.of(2028, 2, 29);
             DeliveryDate latest = DeliveryDate.of(LocalDate.of(2029, 2, 28));
-            DeliveryDate dayAfter = DeliveryDate.of(LocalDate.of(2029, 3, 1));
 
             Order order = Order.place(ORDER, CUSTOMER, details(latest), DEFAULTS, emptyDate(latest), leapDay, NOW);
 
             assertThat(order.date()).isEqualTo(latest);
+        }
+
+        @Test
+        void GivenLeapDayToday_WhenPlacedOn1MarchNextYear_ThenDateTooFarAhead() {
+            LocalDate leapDay = LocalDate.of(2028, 2, 29);
+            DeliveryDate latest = DeliveryDate.of(LocalDate.of(2029, 2, 28));
+            DeliveryDate dayAfter = DeliveryDate.of(LocalDate.of(2029, 3, 1));
+
             assertRefused(
                     () -> Order.place(ORDER, CUSTOMER, details(dayAfter), DEFAULTS, emptyDate(dayAfter), leapDay, NOW),
                     new DateTooFarAhead(dayAfter, latest));

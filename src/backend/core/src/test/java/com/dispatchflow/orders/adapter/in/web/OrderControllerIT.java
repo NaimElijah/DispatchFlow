@@ -70,7 +70,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  *
  * <p>The database is shared and never cleaned, so test {@code n} keys its own customer under
  * {@link #KEY_PREFIX} and places its orders on its own delivery date, {@code dateOf(n)}, one of
- * this class's {@link DaysAhead}.
+ * this class's {@link DaysAhead}. One test alone uses the latest date the core takes, a year ahead.
  */
 @IntegrationTest
 class OrderControllerIT {

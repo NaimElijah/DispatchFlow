@@ -12,7 +12,7 @@ import java.time.LocalDate;
  * <p>The database is shared, so each class takes days no other class takes:
  *
  * <ul>
- *   <li>{@code OrderControllerIT}: 10 to 99
+ *   <li>{@code OrderControllerIT}: 10 to 99, and the day a year ahead
  *   <li>{@code PlaceOrderIT}: 100
  *   <li>{@code RunSolveJobIT}: 110 and 111
  *   <li>{@code RunSolveJobDefectIT}: 120

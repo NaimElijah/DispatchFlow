@@ -403,7 +403,7 @@ paths:
             | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | `field` |
             | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | `field` |
             | `DATE_IN_PAST` | The date is before today (BR-116). | `date` |
-            | `DATE_TOO_FAR_AHEAD` | The date is more than one year after today, both in Israel (BR-141). | `date` and `latest`, the latest date allowed today |
+            | `DATE_TOO_FAR_AHEAD` | The date is more than one year after today in Israel (BR-141). A year after 29 February is 28 February. | `date` and `latest`, the latest date allowed today |
             | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
             | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
             | `DATE_FULL` | The date already holds 200 uncancelled orders (BR-101). | `date` and `limit` |

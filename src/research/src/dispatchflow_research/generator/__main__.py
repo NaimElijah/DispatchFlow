@@ -4,12 +4,12 @@ Run from `src/research`, after `just data` has put the extract in `data/osm/`::
 
     uv run --locked python -m dispatchflow_research.generator \
         --extract ../../data/osm/israel-and-palestine-<pin>.osm.pbf \
-        --date <today or later> --orders 200 --vehicles 15 --seed 1 --out ../../data/day.csv
+        --date <today to a year ahead> --orders 200 --vehicles 15 --seed 1 --out ../../data/day.csv
 
 The pin is the root justfile's `geofabrik_extract`. Pass that full extract, never the
 `beer-sheva.osm.pbf` clip beside it: the clip cuts the boundaries of towns on its edge, and their
-houses with no `addr:city` are dropped. The date is today's or later, since the import refuses an
-order for a past one (BR-116).
+houses with no `addr:city` are dropped. The date is from today to a year ahead, since the import
+refuses an order dated before or after that (BR-116, BR-141).
 
 The box defaults to `BEER_SHEVA_BOX`. argparse, since Typer arrives in Semester B (TS §8).
 """
@@ -68,7 +68,7 @@ def _parser() -> argparse.ArgumentParser:
         "--extract", type=Path, required=True, help="the country's full .osm.pbf file, never a clip"
     )
     parser.add_argument(
-        "--date", type=date.fromisoformat, required=True, help="YYYY-MM-DD, today or later"
+        "--date", type=date.fromisoformat, required=True, help="YYYY-MM-DD, today to a year ahead"
     )
     parser.add_argument(
         "--orders",
