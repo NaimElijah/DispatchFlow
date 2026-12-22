@@ -37,11 +37,11 @@ import org.springframework.context.annotation.Import;
  * until #210: no plan holds a route before then under {@code just dev}, though the tests' and {@code
  * just core-run}'s seed stand-in serves them already (#113).
  *
- * <p>{@code OrderPlacementService} is wired because Customers &amp; Orders' order list takes it
- * (#211): its {@code placementsOn} answers no entry, and its {@code placementOf} still throws, which
- * nothing calls yet. {@code PublishedRoutesService} is wired only because Live Operations' {@code
- * StopProgressService}, which the same list takes, needs it in its constructor: every body still
- * throws, and nothing calls one yet.
+ * <p>{@code OrderPlacementService} is wired before it is built because Customers &amp; Orders'
+ * order list takes it (ADR-214): its {@code placementsOn} answers no entry, and its {@code
+ * placementOf} still throws, which nothing calls yet. {@code PublishedRoutesService} is wired only
+ * because Live Operations' {@code StopProgressService}, which the same list takes, needs it in its
+ * constructor: every body still throws, and nothing calls one yet.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({

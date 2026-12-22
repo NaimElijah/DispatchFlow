@@ -169,6 +169,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-191](ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md) | `dev` reaches `main` by a merge commit, so every author's commits count, and the root CLAUDE.md holds up to 12,500 characters | Accepted |
 | [ADR-192](ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md) | The customer search scans the table, and `pg_trgm` is not adopted | Accepted |
 | [ADR-203](ADR-203-a-query-service-is-wired-once-its-first-called-body-is-built.md) | A query or use-case service is wired once its first called body is built | Accepted |
+| [ADR-214](ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md) | A class a built use case's constructor needs is wired before its bodies are built, and the order list's two unbuilt reads answer no entry | Proposed; would amend ADR-187 and ADR-203, and extend ADR-121 |
 | [ADR-037](ADR-037-flat-layout-under-src-with-deploy-and-infra.md) | The code moves to a flat layout under `src/`, with deployment in `deploy/` and Terraform in `infra/` | Superseded by ADR-123 |
 | [ADR-123](ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md) | The code keeps its grouped layout, and three components take new names | Accepted; extended by ADR-130 |
 | [ADR-038](ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md) | mise pins every toolchain, and the core moves to Java 25 | Accepted; extended by ADR-182 |

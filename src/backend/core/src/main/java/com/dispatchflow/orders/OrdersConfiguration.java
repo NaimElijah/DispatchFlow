@@ -28,13 +28,14 @@ import org.springframework.context.annotation.Import;
  * still throws, which only re-optimization calls. {@code ServiceAreaCheckService} was wired early for
  * the same reason, and #209 built it.
  * {@code StopOrdersService} is wired the same way, because Planning's {@code RouteQueries} takes it
- * for a route's printout, which nothing calls yet: #232 builds it.
+ * for a route's printout, which nothing calls yet: #232 builds it. ADR-214 makes this the rule: a
+ * class a built use case's constructor needs is wired before its own bodies are built.
  *
  * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
  * search}, which #196 builds, and its {@code flagged}, which #219 builds, while its other reads
  * ({@code show}, {@code likelyDuplicates} and {@code geocodingBacklog}) still throw until their
  * tickets build them. {@code OrderQueries} is wired the same way: its {@code ofDate}, which #211
- * builds, while its {@code show} still throws until its ticket builds it.
+ * built, while its {@code show} still throws until its ticket builds it.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
