@@ -35,7 +35,7 @@ class OrdersForDateServiceTest {
     void GivenTheViewsAnswerTwoOrders_WhenUncancelledOnIsAsked_ThenBothComeBack() {
         OrderFact located = fact(1, Optional.of(GeoPoint.of(31.25, 34.79)), false);
         OrderFact missing = fact(2, Optional.empty(), false);
-        DateOrdersViews views = new DateOrdersViews(DATE, List.of(located, missing), List.of());
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(located, missing), List.of());
 
         List<OrderFact> facts = new OrdersForDateService(views).uncancelledOn(DATE);
 
@@ -45,7 +45,7 @@ class OrdersForDateServiceTest {
 
     @Test
     void GivenTheViewsHoldNoOrderOnADate_WhenUncancelledOnIsAsked_ThenNoneComesBack() {
-        DateOrdersViews views = new DateOrdersViews(DATE, List.of(fact(1, Optional.empty(), false)), List.of());
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(fact(1, Optional.empty(), false)), List.of());
         DeliveryDate other = DeliveryDate.of(LocalDate.of(2035, 5, 8));
 
         assertThat(new OrdersForDateService(views).uncancelledOn(other)).isEmpty();

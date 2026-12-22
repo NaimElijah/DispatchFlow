@@ -30,6 +30,7 @@ import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.OrderDetails;
+import com.dispatchflow.orders.domain.Placement;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceArea;
 import com.dispatchflow.orders.domain.ServiceTime;
@@ -52,6 +53,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -667,6 +669,82 @@ class OrdersViewsPersistenceIT {
                                 invalid -> assertThat(invalid.subject()).isEqualTo("ContactName")));
     }
 
+    @Test
+    void
+            GivenAnOrderWithItsOwnServiceTimePutBackOnItsDateAnHourLater_WhenBothReadsAreRead_ThenEachTakesItsOwnColumns() {
+        int n = 13;
+        added(located(datedCustomer(n)));
+        // A service time of its own, unlike the customer's 300 seconds, and a door flag, set.
+        OrderId order = placed(n, 1, withServiceTime(bare(true), ServiceTime.ofSeconds(240)));
+        TimeWindow later = TimeWindow.on(dateOf(n), LocalTime.of(10, 0), LocalTime.of(13, 0));
+        Instant anHourLater = PLACED_AT.plusSeconds(3_600);
+        // Put back on its own date, it starts its second attempt and changes, but never left its
+        // date, so the time it joined stays (BR-71): each time column differs from the other.
+        transactions.inTransaction(() -> {
+            Order placedOrder = orders.get(order).orElseThrow();
+            placedOrder.putBack(
+                    new Placement.Dropped(Attempt.FIRST, Placement.PlanStatus.IN_FORCE),
+                    new StopState.NoFact(),
+                    later,
+                    orders.capacityUnderLock(dateOf(n)),
+                    TODAY,
+                    anHourLater);
+            orders.save(placedOrder);
+            return placedOrder;
+        });
+
+        assertThat(factsOn(n))
+                .containsExactly(new OrderFact(
+                        order,
+                        Attempt.FIRST.next(),
+                        Optional.of(INSIDE),
+                        false,
+                        later,
+                        Weight.kilograms(new BigDecimal("12.5")),
+                        Volume.litres(new BigDecimal("40")),
+                        Duration.ofSeconds(240),
+                        Priority.of(2),
+                        true,
+                        PLACED_AT,
+                        anHourLater));
+        assertThat(rowsOn(n)).singleElement().satisfies(row -> {
+            assertThat(row.attempt()).isEqualTo(Attempt.FIRST.next());
+            assertThat(row.window()).isEqualTo(later);
+            assertThat(row.leaveAtDoor()).isTrue();
+            assertThat(row.cancelled()).isFalse();
+        });
+    }
+
+    @Test
+    void GivenTwoOrdersWithTheSameWindowPlacedOutOfKeyOrder_WhenBothReadsAreRead_ThenTheyComeInKeyOrder() {
+        int n = 14;
+        added(located(datedCustomer(n)));
+        OrderId second = placed(n, 2, bare(false));
+        OrderId first = placed(n, 1, bare(false));
+
+        // The same window, so the order's ID decides, not the order they were placed in.
+        assertThat(factsOn(n)).extracting(OrderFact::order).containsExactly(first, second);
+        assertThat(rowsOn(n)).extracting(OrderRow::order).containsExactly(first, second);
+    }
+
+    @Test
+    void GivenAStoredCustomerNameTheNameRuleRefuses_WhenUncancelledOnIsRead_ThenTheSolveStillGetsTheOrder() {
+        int n = 15;
+        added(located(datedCustomer(n)));
+        OrderId order = placed(n, 1, bare(false));
+        List<OrderFact> read = new ArrayList<>();
+
+        // The solve reads no name, so a damaged one can't fail it; the damage is rolled back.
+        transactions.inRolledBackTransaction(() -> {
+            jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
+                    .param(datedCustomerId(n).value())
+                    .update();
+            read.addAll(views.uncancelledOn(dateOf(n)));
+        });
+
+        assertThat(read).extracting(OrderFact::order).containsExactly(order);
+    }
+
     private List<OrderFact> factsOn(int n) {
         return transactions.inTransaction(() -> views.uncancelledOn(dateOf(n)));
     }
@@ -730,6 +808,21 @@ class OrdersViewsPersistenceIT {
                 base.priority(),
                 base.leaveAtDoor(),
                 ExternalReference.of(reference),
+                base.recipient(),
+                base.note(),
+                base.access());
+    }
+
+    /** A service time of its own, which the customer's default doesn't replace. */
+    private static OrderDetails withServiceTime(OrderDetails base, ServiceTime serviceTime) {
+        return new OrderDetails(
+                base.window(),
+                base.weight(),
+                base.volume(),
+                Optional.of(serviceTime),
+                base.priority(),
+                base.leaveAtDoor(),
+                base.reference(),
                 base.recipient(),
                 base.note(),
                 base.access());

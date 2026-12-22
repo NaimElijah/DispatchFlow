@@ -34,7 +34,7 @@ import java.util.Optional;
  * @param rows what {@link #ordersOn} answers for the date
  * @param asked every date it was asked, in order
  */
-record DateOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows, List<DeliveryDate> asked)
+record FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows, List<DeliveryDate> asked)
         implements OrdersViews {
 
     private static final String NOT_READ = "Not read by these tests";
@@ -46,7 +46,7 @@ record DateOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> 
      * @param facts what {@link #uncancelledOn} answers for it
      * @param rows what {@link #ordersOn} answers for it
      */
-    DateOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows) {
+    FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows) {
         this(date, facts, rows, new ArrayList<>());
     }
 

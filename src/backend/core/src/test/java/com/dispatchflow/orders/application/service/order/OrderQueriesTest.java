@@ -1,5 +1,9 @@
 package com.dispatchflow.orders.application.service.order;
 
+import static com.dispatchflow.orders.application.spi.PlacementFact.PlanStatus.ABANDONED;
+import static com.dispatchflow.orders.application.spi.PlacementFact.PlanStatus.CANCELLED;
+import static com.dispatchflow.orders.application.spi.PlacementFact.PlanStatus.PUBLISHED;
+import static com.dispatchflow.orders.application.spi.PlacementFact.PlanStatus.UNPUBLISHED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -36,14 +40,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@link OrderQueries#ofDate} over a fake {@code OrdersViews} and fakes of Planning's {@link
  * OrderPlacement} and Live Operations' {@link StopProgress} (FR-76, BR-33, DL §9.6): it reads each
  * of the three once for the date, keeps the view's rows in the view's order, and derives each
- * order's status from them. Both sides answer no entry until their reads are built (#211), so every
- * order not cancelled is then unplanned.
+ * order's status from them, for each kind of placement and stop fact, on the first attempt and a
+ * later one. Both sides answer no entry until their reads are built (ADR-214), so every order not
+ * cancelled is then unplanned.
  */
 class OrderQueriesTest {
 
@@ -55,7 +64,7 @@ class OrderQueriesTest {
         OrderRow located = row(1, false, Optional.of(GeoPoint.of(31.25, 34.79)), Set.of());
         OrderRow cancelledAndFlagged =
                 row(2, true, Optional.empty(), Set.of(AddressFlag.NO_MATCH, AddressFlag.CREATED_BY_IMPORT));
-        DateOrdersViews views = new DateOrdersViews(DATE, List.of(), List.of(located, cancelledAndFlagged));
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of(located, cancelledAndFlagged));
         Placements placements = new Placements(List.of());
         Progress progress = new Progress(List.of());
 
@@ -77,7 +86,7 @@ class OrderQueriesTest {
         OrderRow droppedByAnAbandonedPlan = row(2, false, Optional.empty(), Set.of());
         OrderRow delivered = row(3, false, Optional.empty(), Set.of());
         OrderRow failedThoughCancelled = row(4, true, Optional.empty(), Set.of());
-        DateOrdersViews views = new DateOrdersViews(
+        FixedOrdersViews views = new FixedOrdersViews(
                 DATE, List.of(), List.of(planned, droppedByAnAbandonedPlan, delivered, failedThoughCancelled));
         Placements placements = new Placements(List.of(
                 new OrderPlacementFact(
@@ -96,10 +105,104 @@ class OrderQueriesTest {
                 .containsExactly(OrderStatus.PLANNED, OrderStatus.UNPLANNED, OrderStatus.DELIVERED, OrderStatus.FAILED);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("factsAndStatuses")
+    void GivenOnePlacementAndOneStopFact_WhenOfDateIsAsked_ThenTheOrdersStatusIsDerivedFromBoth(
+            String name, Attempt current, PlacementFact placement, StopProgressFact progress, OrderStatus expected) {
+        OrderRow order = row(1, current, false);
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of(order));
+        Placements placements = new Placements(List.of(new OrderPlacementFact(order.order(), placement)));
+        Progress stops = new Progress(List.of(new OrderStopProgress(order.order(), progress)));
+
+        DateOrdersView view = new OrderQueries(views, placements, stops).ofDate(TestActors.dispatcher(), DAY);
+
+        assertThat(view.orders()).extracting(OrderLine::status).containsExactly(expected);
+    }
+
+    static Stream<Arguments> factsAndStatuses() {
+        Attempt first = Attempt.FIRST;
+        Attempt second = Attempt.FIRST.next();
+        StopProgressFact none = new StopProgressFact.NoFact();
+        return Stream.of(
+                Arguments.of("not placed", first, new PlacementFact.NotPlaced(), none, OrderStatus.UNPLANNED),
+                Arguments.of(
+                        "planned on an unpublished plan",
+                        first,
+                        planned(first, UNPUBLISHED),
+                        none,
+                        OrderStatus.PLANNED),
+                Arguments.of(
+                        "planned on a published plan", first, planned(first, PUBLISHED), none, OrderStatus.PLANNED),
+                Arguments.of(
+                        "planned on an abandoned plan", first, planned(first, ABANDONED), none, OrderStatus.UNPLANNED),
+                Arguments.of(
+                        "planned on a cancelled plan", first, planned(first, CANCELLED), none, OrderStatus.UNPLANNED),
+                Arguments.of(
+                        "dropped by an unpublished plan",
+                        first,
+                        dropped(first, UNPUBLISHED),
+                        none,
+                        OrderStatus.DROPPED),
+                Arguments.of(
+                        "dropped by a published plan", first, dropped(first, PUBLISHED), none, OrderStatus.DROPPED),
+                Arguments.of(
+                        "dropped by a cancelled plan", first, dropped(first, CANCELLED), none, OrderStatus.UNPLANNED),
+                Arguments.of(
+                        "arrived, not yet delivered",
+                        first,
+                        planned(first, PUBLISHED),
+                        new StopProgressFact.Arrived(first),
+                        OrderStatus.PLANNED),
+                Arguments.of(
+                        "delivered",
+                        first,
+                        planned(first, PUBLISHED),
+                        new StopProgressFact.Delivered(first),
+                        OrderStatus.DELIVERED),
+                Arguments.of(
+                        "failed",
+                        first,
+                        planned(first, PUBLISHED),
+                        new StopProgressFact.Failed(first),
+                        OrderStatus.FAILED),
+                Arguments.of(
+                        "the first attempt planned, the second current",
+                        second,
+                        planned(first, PUBLISHED),
+                        none,
+                        OrderStatus.UNPLANNED),
+                Arguments.of(
+                        "the first attempt failed, the second planned",
+                        second,
+                        planned(second, PUBLISHED),
+                        new StopProgressFact.Failed(first),
+                        OrderStatus.PLANNED),
+                Arguments.of(
+                        "the first attempt delivered, the second dropped",
+                        second,
+                        dropped(second, UNPUBLISHED),
+                        new StopProgressFact.Delivered(first),
+                        OrderStatus.DROPPED),
+                Arguments.of(
+                        "the second attempt delivered",
+                        second,
+                        planned(second, PUBLISHED),
+                        new StopProgressFact.Delivered(second),
+                        OrderStatus.DELIVERED));
+    }
+
+    private static PlacementFact planned(Attempt attempt, PlacementFact.PlanStatus status) {
+        return new PlacementFact.Planned(attempt, status);
+    }
+
+    private static PlacementFact dropped(Attempt attempt, PlacementFact.PlanStatus status) {
+        return new PlacementFact.Dropped(attempt, status);
+    }
+
     @Test
     void GivenADateWithNoOrder_WhenOfDateIsAsked_ThenTheListIsEmpty() {
-        DateOrdersViews views =
-                new DateOrdersViews(DATE, List.of(), List.of(row(1, false, Optional.empty(), Set.of())));
+        FixedOrdersViews views =
+                new FixedOrdersViews(DATE, List.of(), List.of(row(1, false, Optional.empty(), Set.of())));
         LocalDate other = DAY.plusDays(1);
 
         DateOrdersView view = new OrderQueries(views, new Placements(List.of()), new Progress(List.of()))
@@ -111,7 +214,7 @@ class OrderQueriesTest {
 
     @Test
     void GivenAYearOutsideOneTo9999_WhenOfDateIsAsked_ThenTheDateIsRefusedBeforeAnyRead() {
-        DateOrdersViews views = new DateOrdersViews(DATE, List.of(), List.of());
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of());
         Placements placements = new Placements(List.of());
         Progress progress = new Progress(List.of());
 
@@ -125,7 +228,16 @@ class OrderQueriesTest {
         assertThat(progress.asked()).isEmpty();
     }
 
+    private static OrderRow row(int n, Attempt attempt, boolean cancelled) {
+        return row(n, attempt, cancelled, Optional.empty(), Set.of());
+    }
+
     private static OrderRow row(int n, boolean cancelled, Optional<GeoPoint> location, Set<AddressFlag> flags) {
+        return row(n, Attempt.FIRST, cancelled, location, flags);
+    }
+
+    private static OrderRow row(
+            int n, Attempt attempt, boolean cancelled, Optional<GeoPoint> location, Set<AddressFlag> flags) {
         return new OrderRow(
                 OrderId.of(new UUID(0x0211_0002L, n)),
                 CustomerId.of(new UUID(0x0211_0003L, n)),
@@ -137,7 +249,7 @@ class OrderQueriesTest {
                 Priority.byDefault(),
                 false,
                 Optional.empty(),
-                Attempt.FIRST,
+                attempt,
                 cancelled,
                 location,
                 flags);

@@ -17,11 +17,14 @@ import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.ExternalReference;
 import com.dispatchflow.orders.domain.GeocodeResult;
 import com.dispatchflow.orders.domain.InUse;
+import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.orders.domain.OrderDefaults;
+import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
+import com.dispatchflow.orders.domain.StopState;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
@@ -36,9 +39,11 @@ import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -277,9 +282,10 @@ class OrderControllerIT {
 
     @Test
     void
-            GivenOrdersOnADate_WhenListOrdersOnDateIsCalled_ThenEachCarriesItsReferenceAddressWindowKgLitresLocationAndFlags() {
+            GivenOrdersOnADate_WhenListOrdersOnDateIsCalled_ThenEachCarriesItsReferenceAddressWindowKgLitresDoorCancellationLocationAndFlags() {
         int n = 20;
         GeoPoint placedHere = GeoPoint.of(32.08, 34.78);
+        GeoPoint outside = GeoPoint.of(31.25, 34.79);
         CustomerId located = aCustomer(n, false);
         change(located, customer -> customer.placeLocation(placedHere, CustomerBuilder.AREA));
         CustomerId unlocated = aCustomer(n + 1, false);
@@ -289,12 +295,31 @@ class OrderControllerIT {
                         new GeocodeResult.NotFound(
                                 NormalizedAddress.of(customer.address().orElseThrow())),
                         CustomerBuilder.AREA));
+        CustomerId twoFlags = aCustomer(n + 2, false);
+        change(
+                twoFlags,
+                customer -> customer.recordGeocode(
+                        new GeocodeResult.Found(
+                                NormalizedAddress.of(customer.address().orElseThrow()),
+                                outside,
+                                MatchQuality.PARTIAL,
+                                12.5),
+                        CustomerBuilder.AREA));
+        CustomerId anonymized = aCustomer(n + 3, false);
         String late = read(
                 postOrder("{\"customerId\":\"" + located.value() + "\",\"date\":\"" + dateOf(n) + "\","
                         + "\"window\":{\"start\":\"13:00\",\"end\":\"15:30\"},\"weight\":3.25,\"volume\":7,"
                         + "\"priority\":1,\"reference\":\"SHOP-2001\"}"),
                 "$.orderId");
         String early = read(postOrder(bareBody(unlocated.value().toString(), dateOf(n))), "$.orderId");
+        // The form has no door flag, so this order is placed as an import row with "yes" places it.
+        String atTheDoor = placedAtTheDoor(n, twoFlags, dateOf(n), LocalTime.of(8, 0), LocalTime.of(8, 30));
+        String ofAnAnonymizedCustomer = read(
+                postOrder("{\"customerId\":\"" + anonymized.value() + "\",\"date\":\"" + dateOf(n) + "\","
+                        + "\"window\":{\"start\":\"16:00\",\"end\":\"18:00\"},\"weight\":1,\"volume\":1}"),
+                "$.orderId");
+        cancel(OrderId.of(UUID.fromString(late)));
+        change(anonymized, customer -> customer.anonymize(Optional.empty(), CREATED.plus(Duration.ofDays(800))));
 
         MvcTestResult listed = getOrders(dateOf(n).toString());
 
@@ -306,15 +331,42 @@ class OrderControllerIT {
                 .extractingPath("$.date")
                 .asString()
                 .isEqualTo(dateOf(n).toString());
-        // Ordered by window: the customer's default, 09:00 to 17:00, comes before 13:00 to 15:30.
+        // Ordered by window's start: 08:00, the customer's default 09:00 to 17:00, 13:00, 16:00.
         assertThat(listed)
                 .bodyJson()
                 .extractingPath("$.orders[*].orderId")
                 .asArray()
-                .containsExactly(early, late);
+                .containsExactly(atTheDoor, early, late, ofAnAnonymizedCustomer);
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.orders[0]")
+                .convertTo(Map.class)
+                .satisfies(order -> {
+                    assertThat(order)
+                            .containsEntry("customerId", twoFlags.value().toString());
+                    assertThat(order).containsEntry("window", Map.of("start", "08:00", "end", "08:30"));
+                    assertThat(order).containsEntry("leaveAtDoor", true);
+                    assertThat(order).containsEntry("cancelled", false);
+                    assertThat(order).containsEntry("location", Map.of("latitude", 31.25, "longitude", 34.79));
+                    assertThat(order).containsEntry("flags", List.of("PARTIAL_MATCH", "OUTSIDE_SERVICE_AREA"));
+                });
         assertThat(listed)
                 .bodyJson()
                 .extractingPath("$.orders[1]")
+                .convertTo(Map.class)
+                .satisfies(order -> {
+                    assertThat(order).containsEntry("window", Map.of("start", "09:00", "end", "17:00"));
+                    assertThat(order).containsEntry("weight", 12.5);
+                    assertThat(order).containsEntry("volume", 40);
+                    assertThat(order).containsEntry("priority", 3);
+                    assertThat(order).containsEntry("leaveAtDoor", false);
+                    assertThat(order).containsEntry("cancelled", false);
+                    assertThat(order).doesNotContainKeys("reference", "location");
+                    assertThat(order).containsEntry("flags", List.of("NO_MATCH"));
+                });
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.orders[2]")
                 .convertTo(Map.class)
                 .satisfies(order -> {
                     assertThat(order)
@@ -327,22 +379,21 @@ class OrderControllerIT {
                     assertThat(order).containsEntry("volume", 7);
                     assertThat(order).containsEntry("priority", 1);
                     assertThat(order).containsEntry("leaveAtDoor", false);
-                    assertThat(order).containsEntry("cancelled", false);
+                    assertThat(order).containsEntry("cancelled", true);
                     assertThat(order).containsEntry("location", Map.of("latitude", 32.08, "longitude", 34.78));
                     assertThat(order).containsEntry("flags", List.of());
                     assertThat(order).doesNotContainKey("status");
                 });
+        // Its customer anonymized, the order is still listed, without a name, an address or a point.
         assertThat(listed)
                 .bodyJson()
-                .extractingPath("$.orders[0]")
+                .extractingPath("$.orders[3]")
                 .convertTo(Map.class)
                 .satisfies(order -> {
-                    assertThat(order).containsEntry("window", Map.of("start", "09:00", "end", "17:00"));
-                    assertThat(order).containsEntry("weight", 12.5);
-                    assertThat(order).containsEntry("volume", 40);
-                    assertThat(order).containsEntry("priority", 3);
-                    assertThat(order).doesNotContainKeys("reference", "location");
-                    assertThat(order).containsEntry("flags", List.of("NO_MATCH"));
+                    assertThat(order)
+                            .containsEntry("customerId", anonymized.value().toString());
+                    assertThat(order).doesNotContainKeys("customerName", "address", "location");
+                    assertThat(order).containsEntry("flags", List.of());
                 });
     }
 
@@ -365,8 +416,36 @@ class OrderControllerIT {
     }
 
     @Test
-    void GivenADateThatIsNoDate_WhenListOrdersOnDateIsCalled_Then400() {
-        assertThat(getOrders("2033-02-30")).hasStatus(HttpStatus.BAD_REQUEST);
+    void GivenADateThatIsNoDate_WhenListOrdersOnDateIsCalled_Then400NamingTheDate() {
+        MvcTestResult listed = getOrders("2033-02-30");
+
+        assertThat(listed).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(listed).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(listed, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(listed, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.errors[0].parameter")
+                .convertTo(Map.class)
+                .isEqualTo(Map.of("name", "date", "in", "query"));
+    }
+
+    @Test
+    void GivenNoDate_WhenListOrdersOnDateIsCalled_Then400NamingTheMissingDate() {
+        MvcTestResult listed = mvc.get()
+                .uri("/api/v1/orders")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+
+        assertThat(listed).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(listed).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(listed, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(listed, "$.errors[0].code")).isEqualTo("MISSING_PARAMETER");
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.errors[0].parameter")
+                .convertTo(Map.class)
+                .isEqualTo(Map.of("name", "date", "in", "query"));
     }
 
     private MvcTestResult getOrders(String encodedDate) {
@@ -374,6 +453,44 @@ class OrderControllerIT {
                 .uri(URI.create("/api/v1/orders?date=" + encodedDate))
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
                 .exchange();
+    }
+
+    /** Places a 2 kg, 5 l order that may be left at the door, as an import row whose door is "yes" does. */
+    private String placedAtTheDoor(int n, CustomerId customer, LocalDate date, LocalTime start, LocalTime end) {
+        OrderId id = OrderId.of(new UUID(KEY_PREFIX + 1, n));
+        DeliveryDate on = DeliveryDate.of(date);
+        transactions.inTransaction(() -> {
+            Order order = Order.place(
+                    id,
+                    customer,
+                    new OrderDetails(
+                            Optional.of(TimeWindow.on(on, start, end)),
+                            Weight.kilograms(new BigDecimal("2")),
+                            Volume.litres(new BigDecimal("5")),
+                            Optional.empty(),
+                            Priority.of(3),
+                            true,
+                            Optional.empty(),
+                            Recipient.NONE,
+                            Optional.empty(),
+                            AccessDetails.NONE),
+                    DEFAULTS,
+                    orders.capacityUnderLock(on),
+                    LocalDate.ofInstant(CREATED, ZoneOffset.UTC),
+                    CREATED);
+            orders.add(order);
+            return order;
+        });
+        return id.value().toString();
+    }
+
+    private void cancel(OrderId id) {
+        transactions.inTransaction(() -> {
+            Order order = orders.get(id).orElseThrow();
+            order.cancel(new StopState.NoFact(), order.lastChangedAt().plusSeconds(60));
+            orders.save(order);
+            return order;
+        });
     }
 
     private void change(CustomerId id, Consumer<Customer> change) {

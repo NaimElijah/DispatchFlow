@@ -14,6 +14,7 @@ import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.Location;
+import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
@@ -34,6 +35,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,7 +51,7 @@ import org.springframework.stereotype.Component;
 class JpaOrdersViews implements OrdersViews {
 
     private final CustomerSummaries customers;
-    private final DateOrderRows dateOrders;
+    private final OrderCustomerFlagRows dateOrders;
 
     /**
      * Creates the adapter.
@@ -56,7 +59,7 @@ class JpaOrdersViews implements OrdersViews {
      * @param customers the Spring Data interface over {@code orders.customer} for the views' reads
      * @param dateOrders the Spring Data interface over a date's orders joined to their customers
      */
-    JpaOrdersViews(CustomerSummaries customers, DateOrderRows dateOrders) {
+    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows dateOrders) {
         this.customers = Objects.requireNonNull(customers, "customers");
         this.dateOrders = Objects.requireNonNull(dateOrders, "dateOrders");
     }
@@ -93,7 +96,8 @@ class JpaOrdersViews implements OrdersViews {
      * {@inheritDoc}
      *
      * <p>One query reads the date's uncancelled orders joined to their customers, a row for each of
-     * a customer's flags. An order's location is its customer's point, geocoded or placed by hand,
+     * a customer's flags, and reads no name, address or reference, which a solve doesn't use, so a
+     * damaged one can't fail it. An order's location is its customer's point, geocoded or placed by hand,
      * and empty while missing, so the solve drops it as missing location (BR-14). It lies outside
      * the service area when its customer carries that flag, which a hand-placed location never does
      * (FR-217). The window and service time are the order's own columns, where placing already put
@@ -101,19 +105,19 @@ class JpaOrdersViews implements OrdersViews {
      */
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        return byOrder(dateOrders.rowsOn(date, false)).stream()
+        return byOrder(dateOrders.uncancelledOn(date), OrderFactFlagRow::id).stream()
                 .map(JpaOrdersViews::factOf)
                 .toList();
     }
 
     /** One order's fact from its rows, which share every column but the flag. */
-    private static OrderFact factOf(List<DateOrderRow> rows) {
-        DateOrderRow first = rows.getFirst();
+    private static OrderFact factOf(List<OrderFactFlagRow> rows) {
+        OrderFactFlagRow first = rows.getFirst();
         return new OrderFact(
                 OrderId.of(first.id()),
                 first.attempt(),
-                locationOf(first),
-                flagsOf(rows).contains(AddressFlag.OUTSIDE_SERVICE_AREA),
+                locationOf(first.locationKind(), first.point(), first.quality()),
+                flagsOf(rows, OrderFactFlagRow::flag).contains(AddressFlag.OUTSIDE_SERVICE_AREA),
                 first.window(),
                 first.weight(),
                 first.volume(),
@@ -128,24 +132,25 @@ class JpaOrdersViews implements OrdersViews {
      * Groups a query's rows by order, keeping the query's order: each order's rows are together,
      * one per flag of its customer.
      */
-    private static List<List<DateOrderRow>> byOrder(List<DateOrderRow> rows) {
-        Map<UUID, List<DateOrderRow>> byOrder = new LinkedHashMap<>();
-        for (DateOrderRow row : rows) {
-            byOrder.computeIfAbsent(row.id(), id -> new ArrayList<>()).add(row);
+    private static <R> List<List<R>> byOrder(List<R> rows, Function<R, UUID> orderOf) {
+        Map<UUID, List<R>> byOrder = new LinkedHashMap<>();
+        for (R row : rows) {
+            byOrder.computeIfAbsent(orderOf.apply(row), id -> new ArrayList<>()).add(row);
         }
         return List.copyOf(byOrder.values());
     }
 
     /** The customer's point, rebuilt through the code its load rebuilds it with (ADR-178 decision 3). */
-    private static Optional<GeoPoint> locationOf(DateOrderRow row) {
-        return Location.ofStored(row.locationKind(), row.point(), row.quality()).point();
+    private static Optional<GeoPoint> locationOf(
+            String kind, @Nullable GeoPoint point, @Nullable MatchQuality quality) {
+        return Location.ofStored(kind, point, quality).point();
     }
 
     /** The customer's flags, from its rows; a customer with none has one row with a null flag. */
-    private static Set<AddressFlag> flagsOf(List<DateOrderRow> rows) {
+    private static <R> Set<AddressFlag> flagsOf(List<R> rows, Function<R, @Nullable AddressFlag> flagOf) {
         EnumSet<AddressFlag> flags = EnumSet.noneOf(AddressFlag.class);
-        for (DateOrderRow row : rows) {
-            AddressFlag flag = row.flag();
+        for (R row : rows) {
+            AddressFlag flag = flagOf.apply(row);
             if (flag != null) {
                 flags.add(flag);
             }
@@ -249,17 +254,22 @@ class JpaOrdersViews implements OrdersViews {
      * <p>One query reads the date's orders, cancelled ones included, joined to their customers, a
      * row for each of a customer's flags, ordered by the window's start, then its end, then the
      * order's ID. An anonymized customer has no name or address (BR-98), and no location.
+     *
+     * <p>No index serves it: the partial indexes on the date leave cancelled orders out. With about
+     * three years of full days, some 230,000 orders, it scans in about 24 ms, far under NFR-59's
+     * 500 ms, so an index waits until the list nears that budget, as the customer search's does
+     * (ADR-192).
      */
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
-        return byOrder(dateOrders.rowsOn(date, true)).stream()
+        return byOrder(dateOrders.listedOn(date), OrderCustomerFlagRow::id).stream()
                 .map(JpaOrdersViews::rowOf)
                 .toList();
     }
 
     /** One order's row from its rows, which share every column but the flag. */
-    private static OrderRow rowOf(List<DateOrderRow> rows) {
-        DateOrderRow first = rows.getFirst();
+    private static OrderRow rowOf(List<OrderCustomerFlagRow> rows) {
+        OrderCustomerFlagRow first = rows.getFirst();
         return new OrderRow(
                 OrderId.of(first.id()),
                 first.customer(),
@@ -273,8 +283,8 @@ class JpaOrdersViews implements OrdersViews {
                 Optional.ofNullable(first.reference()),
                 first.attempt(),
                 first.cancelled(),
-                locationOf(first),
-                flagsOf(rows));
+                locationOf(first.locationKind(), first.point(), first.quality()),
+                flagsOf(rows, OrderCustomerFlagRow::flag));
     }
 
     /**
