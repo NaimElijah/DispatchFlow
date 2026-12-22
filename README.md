@@ -117,7 +117,8 @@ depot; no screen does this yet, so use the API:
 curl -i -X POST http://localhost:8080/api/v1/customers -H 'Content-Type: application/json' \
   -d '{"name":"Dana Levi","phone":"050-0012345","address":"Herzl 1, Beer Sheva",
        "defaults":{"window":{"start":"08:00","end":"18:00"},"serviceTimeMinutes":5}}'
-# Its location, placed by hand, sending that ETag back.
+# Its location, placed by hand, sending that ETag back. The geocoding job may record its answer
+# first, within about 10 seconds, which moves the version to 1: on a 412, send "1".
 curl -i -X PUT http://localhost:8080/api/v1/customers/<customerId>/location \
   -H 'Content-Type: application/json' -H 'If-Match: "0"' -d '{"latitude":31.2530,"longitude":34.7880}'
 # Its order on tomorrow's date, which takes the customer's window and service time.
