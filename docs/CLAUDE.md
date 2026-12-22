@@ -18,6 +18,7 @@ What the system must do, how it is built, and why.
 | `operations/` | What running the system needs: the data inventory, the runbook and the ASVS self-check (`tech_stack.md`) | `data-inventory.md` is NFR-72's and NFR-217's inventory; the other files are written by the work that needs them |
 | `requirements/ARD/` | The Application Requirements Document (ARD), as a PDF | Built outside the repository; the PDF is the only file here |
 | `presentations/` | The proposal (`proposal/`), the 10 November ARD presentation (`10Nov/`) and the 1 December exam deck with its study guide (`meeting_1Dec/`) | Dated snapshots, never kept current |
+| `design/` | The web app's design, as pictures of six screens from the 1 December exam deck: planning, import, address fix, roster, driver and reports | A web screen takes its look from its picture; where the screen's ticket differs from the picture, the ticket wins. Their names and figures are sample data |
 | `brand/` | The DispatchFlow logo, its variants and its colour and type sheet | The sheet's fonts are the logo's only; the apps use Heebo ([ADR-143](ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)) |
 
 `architecture.md` is the overview. `bounded-contexts.md` and `optimization-engine.md` describe the
