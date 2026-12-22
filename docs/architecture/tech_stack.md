@@ -805,7 +805,7 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | OR-Tools | 9.15.6755, pinned exactly | The latest on PyPI |
 | NumPy, SciPy | 2.5.x, 1.18.x | Both need Python 3.12 or later |
 | Numba | 0.68.x | Has 3.14 wheels |
-| PyVRP | 0.14.x | Harness only |
+| PyVRP | 0.14.x | Harness only, without the matplotlib it declares until the study adopts it ([ADR-209](../ADRs/ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md)) |
 | FastAPI, Pydantic | 0.168.x, 2.14.x | |
 | structlog, pydantic-settings | 26.1.x, 2.16.x | Both released at least three days before adoption ([ADR-046](../ADRs/ADR-046-renovate-replaces-dependabot-and-targets-dev.md)); pydantic-settings brings python-dotenv, and no settings class reads a `.env` file |
 | pandas | 3.1.x | Copy-on-write and the string dtype are the defaults since 3.0 |

@@ -159,6 +159,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 and ADR-208 |
 | [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted; extended by ADR-208 |
 | [ADR-208](ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md) | Take Spring Boot 4.1.4 and accept the parse5 and plist advisories until 2027-01-31 | Accepted |
+| [ADR-209](ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md) | Research drops the matplotlib that PyVRP declares until the study draws its figures | Accepted |
 | [ADR-134](ADR-134-the-audit-resolves-the-cores-pom-from-a-mirror-of-maven-central.md) | The audit resolves the core's pom from Google's mirror of Maven Central | Accepted; extended by ADR-151 |
 | [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138, ADR-151, ADR-182 and ADR-206 |
 | [ADR-138](ADR-138-the-admin-bypass-returns-to-always-because-a-pull-request-bypass-refuses-the-promotion.md) | The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main` | Accepted; extended by ADR-191 |
@@ -789,5 +790,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > parse5 is dev-only, held on 7.x by `jest-environment-jsdom`'s `jsdom` range, and no plist in the
 > lockfile holds the flawed `parseBinary`, which only plist 5.0.0 has. It extends ADR-163 and
 > ADR-176.
+>
+> ADR-209, on 2026-12-22, clears a pillow advisory that has no fixed release yet, by removing pillow:
+> research leaves out the matplotlib that PyVRP declares, which brings pillow in and which nothing
+> uses until the study draws its figures.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
