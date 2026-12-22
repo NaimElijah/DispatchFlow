@@ -7,7 +7,6 @@ import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,19 +88,23 @@ final class OsrmRoadSnap implements RoadSnap {
      */
     @Autowired
     OsrmRoadSnap(RoadSnapConnection connection) {
-        this(connection.baseUrl(), RestClient.builder().requestFactory(timedRequests()));
+        this(connection.baseUrl(), CONNECT_TIMEOUT, READ_TIMEOUT);
     }
 
     /**
-     * Creates the adapter on a client a test builds.
+     * Creates the adapter with the given timeouts, which a test shortens; the client is otherwise
+     * the one the core runs, so it follows no redirect and asks for no compression.
      *
      * @param baseUrl OSRM's base URL
-     * @param client the HTTP client's builder
+     * @param connectTimeout how long a connection may take to open
+     * @param readTimeout how long a whole answer may take
      */
-    OsrmRoadSnap(URI baseUrl, RestClient.Builder client) {
+    OsrmRoadSnap(URI baseUrl, Duration connectTimeout, Duration readTimeout) {
         String base = baseUrl.toString();
         this.nearest = (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + NEAREST;
-        this.restClient = Objects.requireNonNull(client, "client").build();
+        this.restClient = RestClient.builder()
+                .requestFactory(timedRequests(connectTimeout, readTimeout))
+                .build();
     }
 
     @Override
@@ -179,13 +182,13 @@ final class OsrmRoadSnap implements RoadSnap {
         return new RoadSnapUnavailable(reason);
     }
 
-    private static JdkClientHttpRequestFactory timedRequests() {
+    private static JdkClientHttpRequestFactory timedRequests(Duration connectTimeout, Duration readTimeout) {
         HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(CONNECT_TIMEOUT)
+                .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(httpClient);
-        requests.setReadTimeout(READ_TIMEOUT);
+        requests.setReadTimeout(readTimeout);
         // Inflating a compressed answer would let it grow past MOST_BYTES before it is counted.
         requests.enableCompression(false);
         return requests;
