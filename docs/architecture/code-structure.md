@@ -361,15 +361,20 @@ src/backend/core/
     DatabaseRolesIT.java                 the two roles, the migrate command and the grants' guard
     DatabaseSessionGuardIT.java          each session the core refuses to start on, against PostgreSQL;
                                          DatabaseSessionGuardTest, the messages settings
+    TestcontainersConfigurationIT.java   the container and Testcontainers' own Ryuk are published on
+                                         loopback alone, and its superuser's password is random
+                                         (#434, #441)
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
                                          Israel's zone set by its own main, a text console with
                                          the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
-                                         stack's server settings, the core's
-                                         connection as app and the owner's pool, which Flyway runs
-                                         on; it imports the tests' straight-line travel times and the
-                                         seed stand-ins (#197, #113)
+                                         stack's server settings, the core's connection as app and
+                                         the owner's pool, which Flyway runs on; it imports the
+                                         tests' straight-line travel times and the seed stand-ins
+                                         (#197, #113)
+    LoopbackPortPublisher.java           publishes every port of every container Testcontainers
+                                         starts on 127.0.0.1 alone, Ryuk's included (#441)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
     DatabaseOwner.java                   the qualifier of the owner's pool and JdbcClient, which a
                                          test's own damage SQL runs on
@@ -389,6 +394,8 @@ src/backend/core/
                                    account, the loopback address, Flyway in the JVM, and the
                                    scheduled jobs and the solve worker off
     core-run.properties            `just core-run`'s stand-in account, below the environment
+    META-INF/services/             org.testcontainers.core.CreateContainerCmdModifier, which
+                                   registers LoopbackPortPublisher (#441)
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
@@ -654,7 +661,9 @@ src/research/
 ```
 
 `test_environment.py` checks that the research environment holds both `dispatchflow_optimizer` and
-`pyvrp`. Benchmark instances live in the git-ignored `data/` at the repository root, not here
+`pyvrp`, and that `pyvrp` solves a small problem without the matplotlib it declares
+([ADR-209](../ADRs/ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md)).
+Benchmark instances live in the git-ignored `data/` at the repository root, not here
 ([ADR-123](../ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md),
 [ADR-130][ADR-130]).
 
@@ -728,12 +737,9 @@ root: the two `tsconfig` files extend `@dispatchflow/tsconfig`, and `eslint.conf
 An Expo project. `src/index.ts` registers `src/App.tsx`, which renders a heading. `app.json`
 and `assets/` hold the Expo configuration and icons. `osv-scanner.toml` lists the vulnerabilities
 the audit ignores, each with a reason and an expiry date. The minimatch and glob entries were
-accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
-[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
-and [ADR-176](../ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
-the zod entry in
-[ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md), and the
-parse5 and plist entries in
+accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md) and
+[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
+and the parse5 and plist entries in
 [ADR-208](../ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
 are. It has no route folder:

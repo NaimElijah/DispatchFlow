@@ -107,6 +107,22 @@ curl http://localhost:8080/actuator/health   # {"groups":["liveness","readiness"
 curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
 
+To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
+terminal, and open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
+then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
+and the page then says "The plan is ready." It doesn't show the routes yet; the core does:
+
+```bash
+curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
+curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stops and dropped orders
+```
+
+Under `just core-run`, every date has the same vehicles, drivers and orders, from
+[`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's and the orders'
+reads are built (#210, #211). With no optimizer running, the solve ends as *optimizer unavailable*,
+and the plan keeps the routes it had, if any. The map stays blank, because only `just dev` serves
+its tiles, and stopping `just core-run` deletes its database, plans included.
+
 `just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
 ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
 `logs/optimizer.log`, which hold every field and which git ignores
@@ -540,16 +556,13 @@ definition and demo script of the Alpha (M0 to M5).
 Known limitations:
 
 - Nothing is deployed; there is no staging or production environment yet.
-- Eight vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
-  until 2027-01-31. All eight were accepted: one minimatch and one glob advisory in ADR-023, zod
-  in ADR-095, a second glob and a second minimatch advisory in ADR-163, a third glob advisory
-  in ADR-176, and the parse5 and plist advisories in ADR-208. The reasons are in
+- Six vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
+  until 2027-01-31. All six were accepted: one minimatch and one glob advisory in ADR-023, a
+  second of each in ADR-163, and the parse5 and plist advisories in ADR-208. The reasons are in
   `src/frontend/mobile/osv-scanner.toml`
   ([ADR-016](docs/ADRs/ADR-016-dependency-audit-with-osv-scanner.md),
   [ADR-023](docs/ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
-  [ADR-095](docs/ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md),
   [ADR-163](docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
-  [ADR-176](docs/ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
   [ADR-208](docs/ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md)).
 
 ## Contributing

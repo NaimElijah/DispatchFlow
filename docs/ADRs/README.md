@@ -155,10 +155,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-015](ADR-015-ci-one-workflow-one-job-per-component.md) | CI is one workflow with one job per component, and Dependabot keeps dependencies current | Accepted; extended by ADR-021; amended by ADR-046, ADR-135, ADR-151, ADR-182 and ADR-206 |
 | [ADR-016](ADR-016-dependency-audit-with-osv-scanner.md) | One OSV-Scanner pass audits every lockfile, and an accepted vulnerability expires | Accepted; extended by ADR-023 and ADR-072; amended by ADR-095 and ADR-134 |
 | [ADR-023](ADR-023-accept-minimatch-and-glob-advisories.md) | Accept the minimatch and glob advisories in the frontends' tooling until 2027-01-31 | Accepted; extended by ADR-095; amended by ADR-163 |
-| [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 |
+| [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 and ADR-211 |
 | [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 and ADR-208 |
-| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted; extended by ADR-208 |
+| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted; extended by ADR-208; amended by ADR-210 |
 | [ADR-208](ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md) | Take Spring Boot 4.1.4 and accept the parse5 and plist advisories until 2027-01-31 | Accepted |
+| [ADR-209](ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md) | Research drops the matplotlib that PyVRP declares until the study draws its figures | Accepted |
+| [ADR-210](ADR-210-drop-the-third-glob-exception-now-that-its-advisory-no-longer-covers-our-copies.md) | Drop the third glob exception, now that its advisory no longer covers our copies | Accepted |
+| [ADR-211](ADR-211-the-phone-apps-lint-tooling-takes-zod-4-6-7-and-the-zod-exception-goes.md) | The phone app's lint tooling takes zod 4.6.7, and the zod exception goes | Accepted |
 | [ADR-134](ADR-134-the-audit-resolves-the-cores-pom-from-a-mirror-of-maven-central.md) | The audit resolves the core's pom from Google's mirror of Maven Central | Accepted; extended by ADR-151 |
 | [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138, ADR-151, ADR-182 and ADR-206 |
 | [ADR-138](ADR-138-the-admin-bypass-returns-to-always-because-a-pull-request-bypass-refuses-the-promotion.md) | The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main` | Accepted; extended by ADR-191 |
@@ -789,5 +792,16 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > parse5 is dev-only, held on 7.x by `jest-environment-jsdom`'s `jsdom` range, and no plist in the
 > lockfile holds the flawed `parseBinary`, which only plist 5.0.0 has. It extends ADR-163 and
 > ADR-176.
+>
+> ADR-209, on 2026-12-22, clears a pillow advisory that has no fixed release yet, by removing pillow:
+> research leaves out the matplotlib that PyVRP declares, which brings pillow in and which nothing
+> uses until the study draws its figures.
+>
+> ADR-210, on 2026-12-22, removes the phone app's exception for glob's GHSA-c6wh-w8c3-cv3g: its
+> range was narrowed to glob 14.0.0 to 14.0.5, which no lockfile holds. It amends ADR-176.
+>
+> ADR-211, on 2026-12-22, takes zod 4.6.7 in the phone app's lint tooling and removes the exception
+> for zod's GHSA-mrhx-c7xc-m3w5: `@expo/cli` no longer installs zod 3, and what still asks for zod
+> accepts 4. It amends ADR-095.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
