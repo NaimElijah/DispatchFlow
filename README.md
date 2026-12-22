@@ -163,7 +163,8 @@ on 127.0.0.1:8090. The tiles service serves what `just data` built in the checko
 `just dev`: run it once in each checkout before its first `just dev`, or every `/map/` file
 answers 404. OSRM answers on 127.0.0.1:5000 (`table`, `route` and `nearest`) from the road
 network `just data` prepared; a Mac whose AirPlay Receiver holds port 5000 sets
-`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`. OSRM loads the road network at start, so after a new
+`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`, and then sets `DISPATCHFLOW_OSRM_BASEURL` to that port
+for `just core-run`. OSRM loads the road network at start, so after a new
 `just data`, which prints this command at its end, restart it:
 `docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data restart osrm`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
 untested. `just dev` starts the tiles and osrm services under the `data` profile, and
@@ -352,6 +353,7 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: the customer's point travels in the URL (NFR-209) | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
 | `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
 | `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
@@ -372,6 +374,11 @@ The fake Esri's address has no default either. `just dev` sets
 `http://wiremock:8089/arcgis/rest/services/World/GeocodeServer` for its core, and `just core-run` reads
 `http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer`, the port the dev stack's `wiremock` service publishes,
 from the same file.
+
+OSRM's address has no default either. `just dev` sets `http://osrm:5000` for its core, and
+`just core-run` reads `http://127.0.0.1:5000`, the port the dev stack's osrm service publishes, from
+the same file. While no OSRM answers there, a found point waits, and the geocoding
+job tries it again 15 minutes later (FR-64).
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
