@@ -40,7 +40,7 @@ They are in `src/frontend/web/src/components/`.
 | `Card` | Every box of content. Its `tone` tints it: `good`, `warning` or `refused`. `outlineColour` outlines the chosen one, such as a route's card in its route's colour |
 | `StatusBadge` | A state in a small pill, always in words, or how many cards a heading has |
 | `NumberTiles`, `NumberTile` | The figures that sum a screen up, each with its name and an optional second line |
-| `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused` |
+| `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused`; `onRowClick` lets a row be chosen, with a button in one of its cells for the keyboard |
 | Mantine's `Button` | The page's one main action is filled. The others are `variant="default"` |
 | Mantine's `Alert` | A message about what just happened: `color="green"`, `"yellow"` or `"red"` |
 
@@ -58,7 +58,9 @@ They are the variables of `src/frontend/web/src/styles/theme.css`, which holds t
 | `--app-color-good`, `-warning`, `-refused` | Text that says so. Each has a `-tint` for a card, a `-badge` for a pill and a `-line` for an edge |
 
 - **A route's colour** is `routeColour(index)`, from `@dispatchflow/map-style`, on the map and
-  everywhere else. Its label always goes with it (FR-240).
+  everywhere else. Its label, the index itself, always goes with it (FR-240).
+- **A layer on the map** can't read a CSS variable, so it takes a colour through
+  `themeColour('--app-color-…')`, from `components/map/`.
 - **A new text colour or background** joins the list in `themeContrast.test.ts`, which holds text to
   4.5:1 (NFR-46).
 - **A driver's screen** needs 7:1 (NFR-138). On white, `--app-color-text` and `--app-color-brand` reach

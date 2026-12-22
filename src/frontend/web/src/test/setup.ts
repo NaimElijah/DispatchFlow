@@ -1,7 +1,8 @@
 import { notifications } from '@mantine/notifications'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
-import { drawnMaps } from './drawnMaps.ts'
+import { usePlanSelection } from '../features/planning/selectionStore.ts'
+import { forgetDrawnMaps } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
 import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
 
@@ -42,7 +43,10 @@ window.ResizeObserver = class {
 
 // jsdom has no WebGL, so no map draws in a test: every test sees react-map-gl's stand-in, and a
 // MapLibre that only records its setup, so no test loads the real library (#187 draws it).
-vi.mock('react-map-gl/maplibre', () => import('./mapLibreStub.tsx'))
+vi.mock('react-map-gl/maplibre', async () => ({
+  ...(await import('./mapLibreStub.tsx')),
+  ...(await import('./useMapStub.ts')),
+}))
 vi.mock('maplibre-gl', () => ({ addProtocol: vi.fn(), setWorkerUrl: vi.fn() }))
 
 beforeAll(() => {
@@ -83,10 +87,12 @@ afterEach(async () => {
     notifications.cleanQueue()
   })
   // What the app writes outside its React tree, which unmounting leaves behind: the language
-  // setting, the one thing it keeps in browser storage (ADR-143), and <html>'s language, direction
-  // and the tab's title, so no test passes on what an earlier one set.
+  // setting, the one thing it keeps in browser storage (ADR-143), the planning screen's selection,
+  // and <html>'s language, direction and the tab's title, so no test passes on what an earlier one
+  // set.
   localStorage.clear()
-  drawnMaps.length = 0
+  usePlanSelection.setState(usePlanSelection.getInitialState(), true)
+  forgetDrawnMaps()
   document.documentElement.removeAttribute('lang')
   document.documentElement.removeAttribute('dir')
   document.title = ''

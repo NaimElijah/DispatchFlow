@@ -55,6 +55,12 @@ export interface DataTableProps<TRow extends RowData> {
   readonly emptyText: string
   /** Which rows stand out, and why; none when left out. */
   readonly markOf?: (row: TRow) => RowMark | undefined
+  /**
+   * What a click anywhere on a row does, such as selecting it. A row itself takes no keyboard, so give
+   * one of its cells a `<button>` that names the row and has no handler of its own: its click, by
+   * pointer or by key, reaches the row (NFR-46).
+   */
+  readonly onRowClick?: (row: TRow) => void
 }
 
 /**
@@ -70,6 +76,7 @@ export function DataTable<TRow extends RowData>({
   getRowId,
   emptyText,
   markOf,
+  onRowClick,
 }: DataTableProps<TRow>) {
   const table = useTable({
     features: dataTableFeatures,
@@ -106,7 +113,9 @@ export function DataTable<TRow extends RowData>({
               <Table.Tr
                 key={row.id}
                 data-mark={mark}
+                data-clickable={onRowClick !== undefined || undefined}
                 aria-current={mark === 'selected' ? true : undefined}
+                onClick={onRowClick && (() => onRowClick(row.original))}
               >
                 {row.getAllCells().map((cell) => (
                   <Table.Td key={cell.id}>

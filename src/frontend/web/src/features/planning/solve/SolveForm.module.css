@@ -1,0 +1,39 @@
+/* One line above the map: the field's name and hint, its box, and the button. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* Mantine stacks a field's parts; here its name and hint stand beside the box, a refusal under all. */
+.row :global(.mantine-InputWrapper-root) {
+  display: grid;
+  grid-template-columns: auto 4.5rem;
+  column-gap: 0.75rem;
+  align-items: center;
+}
+
+.row :global(.mantine-InputWrapper-label) {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.row :global(.mantine-InputWrapper-description) {
+  grid-area: 2 / 1;
+  margin: 0;
+}
+
+.row :global(.mantine-Input-wrapper) {
+  grid-area: 1 / 2 / 3;
+  margin: 0;
+}
+
+.row :global(.mantine-InputWrapper-error) {
+  grid-column: 1 / -1;
+}
+
+/* A refusal's words wrap rather than push the button off the line. */
+.form {
+  max-inline-size: 28rem;
+}

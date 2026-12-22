@@ -1,16 +1,21 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { AttributionControlProps, MapProps } from 'react-map-gl/maplibre'
-import { drawnMaps } from './drawnMaps.ts'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type {
+  AttributionControlProps,
+  LayerProps,
+  MapProps,
+  MarkerProps,
+  SourceProps,
+} from 'react-map-gl/maplibre'
+import { drawnMaps, drawnOnMaps } from './drawnMaps.ts'
+import { MapAroundContext, useMapAround } from './mapAround.ts'
 
 /**
  * react-map-gl's MapLibre components as every test sees them, put in place by `setup.ts`: jsdom has
  * no WebGL, so a real map draws nothing and fails. The stand-in shows what a user would find
  * without the drawing: the map's named region, its buttons, its credits and its children, as
- * react-map-gl and MapLibre place them. A browser test draws the real map (#187).
+ * react-map-gl and MapLibre place them. As in the real one, what goes on a map breaks the page outside
+ * one. A browser test draws the real map (#187).
  */
-
-/** The labels the map was created with, which its buttons read, as MapLibre's controls do. */
-const MapLocale = createContext<Record<string, string> | undefined>(undefined)
 
 /**
  * Stands in for `Map`: the region MapLibre's canvas is, named as its locale names it when created,
@@ -23,6 +28,8 @@ export function Map(props: MapProps & { children?: ReactNode }) {
   const [locale] = useState(props.locale)
   const [mapLib] = useState(props.mapLib)
   const [created, setCreated] = useState(false)
+  // The labels it was created with, which its buttons read, as MapLibre's controls do.
+  const around = useMemo(() => ({ locale }), [locale])
   useEffect(() => {
     let mounted = true
     Promise.resolve(mapLib).then(
@@ -43,9 +50,9 @@ export function Map(props: MapProps & { children?: ReactNode }) {
     <div>
       <div role="region" aria-label={locale?.['Map.Title']} />
       {created && (
-        <MapLocale.Provider value={locale}>
+        <MapAroundContext.Provider value={around}>
           <div>{props.children}</div>
-        </MapLocale.Provider>
+        </MapAroundContext.Provider>
       )}
     </div>
   )
@@ -53,7 +60,7 @@ export function Map(props: MapProps & { children?: ReactNode }) {
 
 /** Stands in for `NavigationControl`: its three buttons, named from the map's locale. */
 export function NavigationControl() {
-  const locale = useContext(MapLocale)
+  const { locale } = useMapAround('NavigationControl')
   return (
     <div>
       {[
@@ -73,9 +80,31 @@ export function NavigationControl() {
  * is `false`, and jsdom has no width to tell.
  */
 export function AttributionControl({ customAttribution, compact }: AttributionControlProps) {
+  useMapAround('AttributionControl')
   if (compact !== false) {
     return null
   }
   const credits = typeof customAttribution === 'string' ? [customAttribution] : customAttribution
   return <div>{credits?.join(' | ')}</div>
+}
+
+/** Stands in for `Source`: its data goes to `drawnOnMaps`, and its layers render inside it. */
+export function Source(props: SourceProps & { children?: ReactNode }) {
+  useMapAround('Source')
+  drawnOnMaps.sources.push(props)
+  return <>{props.children}</>
+}
+
+/** Stands in for `Layer`, which draws on the canvas alone: a user finds nothing of it here. */
+export function Layer(props: LayerProps) {
+  useMapAround('Layer')
+  drawnOnMaps.layers.push(props)
+  return null
+}
+
+/** Stands in for `Marker`: what it holds, which MapLibre places over the map as page content. */
+export function Marker(props: MarkerProps) {
+  useMapAround('Marker')
+  drawnOnMaps.markers.push(props)
+  return <div>{props.children}</div>
 }

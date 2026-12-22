@@ -73,8 +73,8 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
 - jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
   accessibility tree in tests: query its options and days by their text or label.
 - A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
-- Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`: add a stand-in there for each
-  component you import, such as `Source`. Never call `setRTLTextPlugin` (ADR-189).
+- Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`, and its hook as `useMapStub.ts`:
+  add a stand-in there for each export you import. Never call `setRTLTextPlugin` (ADR-189).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
 ## Commands

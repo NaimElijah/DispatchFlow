@@ -14,7 +14,16 @@
   font-weight: 600;
 }
 
-.tr[data-mark='selected'] {
+.tr[data-clickable] {
+  cursor: pointer;
+}
+
+.tr[data-clickable]:hover {
+  background-color: var(--app-color-page);
+}
+
+.tr[data-mark='selected'],
+.tr[data-mark='selected']:hover {
   background-color: var(--app-color-brand-tint);
 }
 
