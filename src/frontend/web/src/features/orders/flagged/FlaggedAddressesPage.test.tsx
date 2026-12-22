@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
@@ -200,7 +200,8 @@ describe('the flagged addresses', () => {
 
   test('GivenASuccessWithNoBody_WhenTheListLoads_ThenNoEmptyStateShowsAndTheErrorPageDoes', async () => {
     // The thrown read reaches the router's error page, which React reports on the console.
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    onTestFinished(() => errors.mockRestore())
     server.use(
       http.get(
         FLAGGED_PATH,
