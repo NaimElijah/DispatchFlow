@@ -171,7 +171,7 @@ src/backend/core/
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
                                    PlanController, SolveJobController and
-                                   RouteController in in/web/, three of the core's six
+                                   RouteController in in/web/, three of the core's seven
                                    controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
@@ -257,7 +257,9 @@ src/backend/core/
                                    objective and stats (ADR-187); V16 inserts the one
                                    access.company_profile row (ADR-190); V17 keeps a job's seed
                                    within 0 to 2,147,483,647; V18 lets a job's stats come with
-                                   or without a replay count
+                                   or without a replay count; V19 adds orders.geocode_cache
+                                   (ADR-173); V20 adds orders.customer_order.placed_at, the time
+                                   an order joined its date (BR-71)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -434,7 +436,7 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`, `PlaceOrder` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
@@ -443,7 +445,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search and `flagged`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, and `CustomerQueries`' search and `flagged`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes

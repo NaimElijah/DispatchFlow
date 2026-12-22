@@ -21,6 +21,10 @@ import java.util.Optional;
  * records each date it locks in order, so a test can check the dates are locked in ascending order
  * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.asSaved} and keeps
  * the order, which {@link #get} answers.
+ *
+ * <p>Unlike PostgreSQL, {@link #capacityUnderLock} doesn't count the orders passed to {@link #add}:
+ * it answers only the capacity a test seeded. A test that places two orders on one date and expects
+ * the second to see the first seeds that capacity itself.
  */
 public final class InMemoryOrderRepository implements OrderRepository {
 

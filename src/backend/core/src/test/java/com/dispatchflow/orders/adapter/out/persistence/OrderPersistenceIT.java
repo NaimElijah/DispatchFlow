@@ -216,6 +216,30 @@ class OrderPersistenceIT {
         assertThat(stored.lastChangedAt()).isEqualTo(at(n, 1));
     }
 
+    @Test
+    void GivenAStoredOrder_WhenRescheduledAndSaved_ThenTheTimeItJoinedTheNewDateIsStored() {
+        int n = 11;
+        transactions.inTransaction(() -> repository.add(placed(n, 1)));
+        DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
+
+        transactions.inTransaction(() -> {
+            Order stored = repository.get(order(n, 1)).orElseThrow();
+            stored.reschedule(
+                    tenToNoon(next),
+                    repository.capacityUnderLock(next),
+                    NO_FACT,
+                    dateOf(n).value(),
+                    at(n, 5));
+            repository.save(stored);
+        });
+
+        Order loaded =
+                transactions.inTransaction(() -> repository.get(order(n, 1)).orElseThrow());
+        assertThat(loaded.date()).isEqualTo(next);
+        assertThat(loaded.placedAt()).isEqualTo(at(n, 5));
+        assertThat(loaded.lastChangedAt()).isEqualTo(at(n, 5));
+    }
+
     // --- a date's capacity under its lock (BR-101, BR-113, FR-211)
 
     @Test
@@ -431,6 +455,7 @@ class OrderPersistenceIT {
                         "a cancelled order with no cancellation time", 1_102, Base.CANCELLED, "cancelled_at = NULL"),
                 Arguments.of("an unknown state", 1_103, Base.PLACED, "state = 'HELD'"),
                 Arguments.of("an order with no window", 1_104, Base.PLACED, "starts_at = NULL"),
+                Arguments.of("an order with no time it joined its date", 1_106, Base.PLACED, "placed_at = NULL"),
                 Arguments.of(
                         "an anonymized order with a recipient",
                         1_002,

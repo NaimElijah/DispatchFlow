@@ -332,15 +332,17 @@ paths:
         '422':
           description: |-
             A rule refused the order, or a value the form sent. The first refusal answers, in this
-            order: the customer's, then the form's values, then the date's.
+            order: the customer's, then the form's values in the order the body lists them, then the
+            date's. A window's `start`, `end` and `localTime` come back as local date-times in
+            Israel, such as `2035-05-07T10:00:00`, though the request sends `HH:mm`.
 
             | Code | Rule | `params` |
             |---|---|---|
             | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it gets no new order (FR-193). | `customer`, its ID |
             | `CUSTOMER_RETIRED` | The customer is retired, so it gets no new order (FR-193). | `customer`, its ID |
             | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` instead, with the date's refusals. | `localTime` |
             | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
-            | `NONEXISTENT_LOCAL_TIME` | The window, the order's own or the customer's default, starts or ends in the hour the clock skips on the date (BR-111). | `localTime` |
             | `QUANTITY_OUT_OF_RANGE` | The weight or volume has more than two decimals, or is too large to store (BR-50). | `measure` |
             | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
             | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a control or bidi character (ADR-106). | `kind` |
@@ -1483,10 +1485,14 @@ components:
           description: The order's own delivery note, which its driver sees (FR-135).
         recipientName:
           type: string
-          description: Who receives the order, when not the customer (FR-87).
+          description: >-
+            Who receives the order, when not the customer (FR-87). Leave it out for none: a blank
+            name answers 422 `BLANK_CONTACT_NAME`, so leave an empty box out rather than send an empty string.
         recipientPhone:
           type: string
-          description: The recipient's phone, as typed (FR-87, FR-377).
+          description: >-
+            The recipient's phone, as typed (FR-87, FR-377). Leave it out for none: a blank phone
+            answers 422 `INVALID_PHONE_NUMBER`, so leave an empty box out rather than send an empty string.
         floor:
           type: string
           description: The floor to deliver to (FR-86).

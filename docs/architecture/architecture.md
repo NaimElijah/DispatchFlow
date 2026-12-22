@@ -31,10 +31,11 @@ How DispatchFlow is built, as it is today. What it must do is in
 > answers whether accounts may drive and lists the active Driver accounts, `SeedAccounts`, with
 > its `Change`, which stores the seeded accounts at startup under exactly `dev` or exactly `test`,
 > and `CompanyService`, which answers the company's profile from the one row the migration creates,
-> and Customers & Orders' `PlaceCustomerLocation`, with its `Change`, `CustomerQueries`, of which
-> the search and the flagged customers are built, `ServiceAreaCheckService`, and
-> `PreviewOrderImport`, which checks an uploaded order file's rows and keeps it as an hour-long
-> preview, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
+> and Customers & Orders' `PlaceCustomerLocation`, `RegisterCustomer` and `PlaceOrder`, each with
+> its `Change`, `CustomerQueries`, of which the search and the flagged customers are built,
+> `ServiceAreaCheckService`, and `PreviewOrderImport`, which checks an uploaded order file's rows
+> and keeps it as an hour-long preview, and Fleet's `AddDepot`, `ChangeDepot` and
+> `ChangeDepotHours`, each with its `Change`, and `FleetQueries`' `register`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves fifteen operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`,
 > `searchCustomers`, `placeOrder`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, the last nine of
@@ -82,7 +83,7 @@ today.
 `getSolveProgress` and its `RouteController` `getRouteShape`, and Customers & Orders'
 `CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`) and `FleetRegisterController` (`getFleetRegister`).
 
-`core`'s `src/main/resources/db/migration/` holds eighteen Flyway migrations:
+`core`'s `src/main/resources/db/migration/` holds twenty Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
 negative position in every stored list, `V11` grants `app` what each adapter runs, and `V12` adds
 the audit trail's purge function and its cutoff, owned by `dispatchflow_owner`, of which `app` may
@@ -94,8 +95,10 @@ and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)),
 `V16` inserts the company profile's one row, so every database has it from the first boot
 ([ADR-190](../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md)),
-`V17` keeps a job's seed within 0 to 2,147,483,647, and `V18` lets a job's stats come with or
-without a replay count. The 20 aggregate roots are
+`V17` keeps a job's seed within 0 to 2,147,483,647, `V18` lets a job's stats come with or
+without a replay count, `V19` adds `orders.geocode_cache`, the geocoder's cache
+([ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md)),
+and `V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71). The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -239,7 +242,7 @@ Each module's root package holds only its `package-info` and a package-private
 `SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
 `SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
 `PlaceCustomerLocationChange`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`,
-`RegisterCustomerChange` and `CustomerQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`. A use case and its `Change` join it in the
+`RegisterCustomerChange`, `PlaceOrder`, `PlaceOrderChange` and `CustomerQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `OrdersForDateService` and `StopOrdersService`, and
@@ -250,8 +253,8 @@ assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's 
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
 repository, `PlaceCustomerLocationChange` the customer repository, `PreviewOrderImport` the
-import-batch, customer and order repositories, and `RegisterCustomerChange` the customer
-repository; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
+import-batch, customer and order repositories, `RegisterCustomerChange` the customer
+repository, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
 `PlanningViews`, and `CustomerQueries`' search and flagged customers through Customers & Orders' `OrdersViews`, the
 core's first read adapters
 ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)), and Fleet's `AddDepotChange`, `ChangeDepotChange` and `ChangeDepotHoursChange` call the fleet register, which `FleetQueries`' `register` reads through `JpaFleetViews`. No other use case calls a persistence adapter. A success's record joins its

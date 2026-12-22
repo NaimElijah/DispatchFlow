@@ -341,7 +341,8 @@ public class Order extends AggregateRoot implements PersonalData {
      *
      * @param change the new values
      * @param progress what has happened at its stop, from Live Operations
-     * @param now the time of the change
+     * @param now the time of the change; a time before the order joined its date, from a clock that
+     *     stepped back, is recorded as the joining's, so it never changed before it joined (ADR-115)
      * @throws RuleViolation with {@link OrderAnonymized}, {@link OrderAlreadyCancelled}, {@link
      *     StopAlreadyHasFact} (BR-92) or {@link WindowNotOnDate} (BR-35), in that order
      */
@@ -359,7 +360,7 @@ public class Order extends AggregateRoot implements PersonalData {
         receiveBy(change.recipient());
         note = change.note().orElse(null);
         accessBy(change.access());
-        lastChangedAt = now;
+        lastChangedAt = notBeforeJoining(now);
         requireInvariants();
     }
 
@@ -401,17 +402,19 @@ public class Order extends AggregateRoot implements PersonalData {
      * Cancels the order (FR-58). Planning takes its stop off at once (FR-207, FR-316).
      *
      * @param progress what has happened at its stop, from Live Operations
-     * @param now the time of the cancellation
+     * @param now the time of the cancellation; a time before the order joined its date, from a
+     *     clock that stepped back, is recorded as the joining's, in its state and its event (ADR-115)
      * @throws RuleViolation with {@link OrderAnonymized}, {@link OrderAlreadyCancelled} or {@link
      *     StopAlreadyHasFact} (BR-92), in that order
      */
     public void cancel(StopState progress, Instant now) {
         refuseUnlessOpen(progress);
+        Instant at = notBeforeJoining(now);
         state = StateKind.CANCELLED;
-        cancelledAt = now;
-        lastChangedAt = now;
+        cancelledAt = at;
+        lastChangedAt = at;
         requireInvariants();
-        raise(OrderCancelled.class, id, eventId -> new OrderCancelled(eventId, now, id(), date, attempt.number()));
+        raise(OrderCancelled.class, id, eventId -> new OrderCancelled(eventId, at, id(), date, attempt.number()));
     }
 
     /**
@@ -428,7 +431,8 @@ public class Order extends AggregateRoot implements PersonalData {
      * @param window the window on the target date
      * @param target the target date's uncancelled orders, read under its lock
      * @param today today in {@code Asia/Jerusalem}
-     * @param now the time of the put-back
+     * @param now the time of the put-back; on its own date, a time before the order joined it, from a
+     *     clock that stepped back, is recorded as the joining's (ADR-115)
      * @throws RuleViolation with the first of, in this order: {@link OrderAnonymized}, {@link
      *     OrderAlreadyCancelled}, {@link OnlyFailedOrDroppedOrdersArePutBack}, {@link DateInPast}
      *     (BR-116), {@link WindowNotOnDate} (BR-35), {@link DuplicateOrderReference} (FR-211),
@@ -456,7 +460,7 @@ public class Order extends AggregateRoot implements PersonalData {
         date = to;
         this.window = window;
         attempt = attempt.next();
-        lastChangedAt = now;
+        lastChangedAt = notBeforeJoining(now);
         requireInvariants();
         // On its own date the next solve or re-optimization replaces the old attempt's drop, so only
         // a move leaves another date's plan holding it (ADR-115).
@@ -487,6 +491,14 @@ public class Order extends AggregateRoot implements PersonalData {
         externalReference = null;
         anonymized = true;
         requireInvariants();
+    }
+
+    /**
+     * The time of a change; one from a clock that stepped back is recorded as the joining's, so the
+     * order never changes before it joined its date (ADR-115).
+     */
+    private Instant notBeforeJoining(Instant now) {
+        return now.isBefore(placedAt) ? placedAt : now;
     }
 
     private void refuseUnlessUncancelled() {

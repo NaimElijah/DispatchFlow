@@ -25,11 +25,12 @@ import org.springframework.web.util.UriComponentsBuilder;
  * It places an order (FR-09). It maps the contract's types to the use case's and back, and decides
  * nothing.
  *
- * <p>Placing passes the form's date, quantities, service time, priority and texts to the use case
- * as plain values: each is a value only the domain can refuse, so the use case builds it inside its
- * recorded attempt, where a bad one — a year outside 1 to 9999, a window in the skipped hour, an
- * over-long text or an invalid phone — is refused with its code and leaves an audit record (FR-377,
- * ADR-150 decision 4, ADR-160 decision 8). The window's two wall-clock times the contract's {@code
+ * <p>Placing passes the form's date, quantities and texts to the use case as plain values: each is
+ * a value only the domain can refuse, so the use case builds it inside its recorded attempt, where
+ * a bad one — a year outside 1 to 9999, a window in the skipped hour, a weight with three decimals,
+ * an over-long text or an invalid phone — is refused with its code and leaves an audit record
+ * (FR-377, ADR-150 decision 4, ADR-160 decision 8). The service time and the priority go plain
+ * beside them, though the contract's bounds have already refused a bad one with a 400. The window's two wall-clock times the contract's {@code
  * HH:mm} pattern has already checked, so this parses them here; the use case places them on the
  * date.
  *

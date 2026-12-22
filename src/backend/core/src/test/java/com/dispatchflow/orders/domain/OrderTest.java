@@ -49,6 +49,7 @@ import com.dispatchflow.shared.Priority;
 import com.dispatchflow.shared.SharedKernelError.NonexistentLocalTime;
 import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -71,6 +72,9 @@ class OrderTest {
     private static final Placement NOT_PLACED = new Placement.NotPlaced();
     private static final Placement DROPPED_IN_FORCE = new Placement.Dropped(Attempt.FIRST, PlanStatus.IN_FORCE);
     private static final StopState FAILED_FIRST = new StopState.Failed(Attempt.FIRST);
+
+    /** A second before {@code NOW}, the time the built orders joined their date: a clock that stepped back. */
+    private static final Instant STEPPED_BACK = NOW.minusSeconds(1);
 
     /** A refused call leaves the order and its pending events as they were. */
     private static void assertRefusedUnchanged(Order order, ThrowingCallable call, DomainError expected) {
@@ -210,6 +214,16 @@ class OrderTest {
 
     @Nested
     class Changing {
+
+        @Test
+        void GivenAClockThatSteppedBack_WhenChanged_ThenTheChangeIsRecordedAtTheJoinTime() {
+            Order order = anOrder().build();
+
+            order.change(changeOn(TOMORROW), NO_FACT, STEPPED_BACK);
+
+            assertThat(order.lastChangedAt()).isEqualTo(NOW);
+            assertThat(order.placedAt()).isEqualTo(NOW);
+        }
 
         @Test
         void GivenAnActiveOrder_WhenChanged_ThenItHoldsTheNewValuesAndTheChangeTime() {
@@ -376,6 +390,19 @@ class OrderTest {
     class Cancelling {
 
         @Test
+        void GivenAClockThatSteppedBack_WhenCancelled_ThenTheCancellationIsRecordedAtTheJoinTime() {
+            Order order = anOrder().build();
+
+            order.cancel(NO_FACT, STEPPED_BACK);
+
+            assertThat(order.state()).isEqualTo(new Order.State.Cancelled(NOW));
+            assertThat(order.lastChangedAt()).isEqualTo(NOW);
+            assertThat(order.pendingEvents())
+                    .containsExactly(new OrderCancelled(
+                            new EventId("OrderCancelled", ORDER.value(), Version.of(1), 0), NOW, ORDER, TOMORROW, 1));
+        }
+
+        @Test
         void GivenAnActiveOrder_WhenCancelled_ThenItIsCancelledAndRaisesOrderCancelled() {
             Order order = anOrder().build();
 
@@ -409,6 +436,17 @@ class OrderTest {
 
     @Nested
     class PuttingBack {
+
+        @Test
+        void GivenAClockThatSteppedBack_WhenPutBackOnItsOwnDate_ThenThePutBackIsRecordedAtTheJoinTime() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(TOMORROW), emptyDate(TOMORROW), TODAY, STEPPED_BACK);
+
+            assertThat(order.attempt()).isEqualTo(Attempt.of(2));
+            assertThat(order.lastChangedAt()).isEqualTo(NOW);
+            assertThat(order.placedAt()).isEqualTo(NOW);
+        }
 
         @Test
         void GivenAFailedOrder_WhenPutBackOnAnotherDate_ThenItStartsTheNextAttemptThereAndRaisesOrderPutBack() {

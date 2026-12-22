@@ -33,6 +33,7 @@ import com.dispatchflow.shared.application.IdGenerator;
 import com.dispatchflow.shared.application.NotFound;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -41,7 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
  * order, stores it and writes the audit record of its success, all in one transaction (DL §5, §6.1,
  * TS §6.2, ADR-060, ADR-129, ADR-149). The lock is taken last of the reads and held until the
  * transaction ends, so two placings on one date can't both take its last place or one reference
- * (BR-101, FR-211); how long a second one waits is #106's to decide.
+ * (BR-101, FR-211): a second one waits up to 2 seconds, then the call is re-run, and answers 503
+ * once its retries are spent (ADR-136).
  */
 @Transactional
 public class PlaceOrderChange {
@@ -81,14 +83,16 @@ public class PlaceOrderChange {
      * @return the new order's ID and the version its first entity tag carries
      * @throws NotFound when no customer has the ID
      * @throws RuleViolation with the first of, in this order: {@code CustomerAnonymized} or {@code
-     *     CustomerRetired} (FR-193); a value the domain refused — the kernel's {@code
-     *     DateOutOfRange}, {@code NonexistentLocalTime} or {@code InvalidTimeWindow} for the window
-     *     (BR-111), {@code NonPositiveQuantity} or {@code QuantityOutOfRange}, {@code
-     *     NonPositiveServiceTime}, {@code PriorityOutOfRange}, {@code TextTooLong} or {@code
-     *     TextHasForbiddenCharacters}, {@code BlankContactName} or {@code InvalidPhoneNumber} for
-     *     the recipient; then {@code DateInPast} (BR-116), {@code NonexistentLocalTime} for the
-     *     default window, {@code NoServiceTime} (BR-124), {@code DuplicateOrderReference} (FR-211)
-     *     and {@code DateFull} (BR-101), as {@link Order#place} orders them
+     *     CustomerRetired} (FR-193); then a value the domain refused, in the form's order — the
+     *     kernel's {@code DateOutOfRange} for the date, {@code NonexistentLocalTime} then {@code
+     *     InvalidTimeWindow} for the window (BR-111), {@code NonPositiveQuantity} or {@code
+     *     QuantityOutOfRange} for the weight then the volume, {@code NonPositiveServiceTime}, {@code
+     *     PriorityOutOfRange}, {@code TextTooLong} or {@code TextHasForbiddenCharacters} for the
+     *     reference then the note, {@code BlankContactName} or a text error for the recipient's name,
+     *     {@code InvalidPhoneNumber} for its phone, a text error for the floor, apartment or entrance
+     *     code; then, as {@link Order#place} orders them, {@code DateInPast} (BR-116), {@code
+     *     NonexistentLocalTime} for the customer's default window, {@code NoServiceTime} (BR-124),
+     *     {@code DuplicateOrderReference} (FR-211) and {@code DateFull} (BR-101)
      */
     public PlacedOrder apply(Actor actor, Command command) {
         Customer customer = customers
@@ -108,25 +112,35 @@ public class PlaceOrderChange {
     }
 
     /**
-     * The form's values, built in the order the contract lists their fields. Leave-at-door orders
-     * are not in the Alpha, so none is placed (FR-364).
+     * The form's values, built in the order the contract lists their fields, so the first one the
+     * domain refuses is the first in the form. Leave-at-door orders are not in the Alpha, so none is
+     * placed (FR-364).
      */
     private static OrderDetails detailsOf(Command command, DeliveryDate date) {
+        Optional<TimeWindow> window = command.window().map(given -> TimeWindow.on(date, given.start(), given.end()));
+        Weight weight = Weight.kilograms(command.weightKilograms());
+        Volume volume = Volume.litres(command.volumeLitres());
+        Optional<ServiceTime> serviceTime =
+                command.serviceTimeMinutes().map(minutes -> ServiceTime.ofSeconds(minutes * SECONDS_PER_MINUTE));
+        Priority priority = command.priority().map(Priority::of).orElseGet(Priority::byDefault);
+        Optional<ExternalReference> reference = command.reference().flatMap(ExternalReference::of);
+        Optional<DriverNote> note = command.note().flatMap(DriverNote::of);
+        Optional<ContactName> recipientName = command.recipientName().map(ContactName::of);
+        Optional<PhoneNumber> recipientPhone = command.recipientPhone().map(PhoneNumber::parse);
+        AccessDetails access = new AccessDetails(
+                command.floor().flatMap(Floor::of),
+                command.apartment().flatMap(Apartment::of),
+                command.entranceCode().flatMap(EntranceCode::of));
         return new OrderDetails(
-                command.window().map(window -> TimeWindow.on(date, window.start(), window.end())),
-                Weight.kilograms(command.weightKilograms()),
-                Volume.litres(command.volumeLitres()),
-                command.serviceTimeMinutes().map(minutes -> ServiceTime.ofSeconds(minutes * SECONDS_PER_MINUTE)),
-                command.priority().map(Priority::of).orElseGet(Priority::byDefault),
+                window,
+                weight,
+                volume,
+                serviceTime,
+                priority,
                 false,
-                command.reference().flatMap(ExternalReference::of),
-                new Recipient(
-                        command.recipientName().map(ContactName::of),
-                        command.recipientPhone().map(PhoneNumber::parse)),
-                command.note().flatMap(DriverNote::of),
-                new AccessDetails(
-                        command.floor().flatMap(Floor::of),
-                        command.apartment().flatMap(Apartment::of),
-                        command.entranceCode().flatMap(EntranceCode::of)));
+                reference,
+                new Recipient(recipientName, recipientPhone),
+                note,
+                access);
     }
 }

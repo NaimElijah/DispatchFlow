@@ -12,10 +12,12 @@ import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.DailyWindow;
+import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.ExternalReference;
 import com.dispatchflow.orders.domain.InUse;
 import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.orders.domain.OrderDefaults;
+import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
@@ -23,6 +25,7 @@ import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
 import com.dispatchflow.shared.TimeWindow;
+import com.dispatchflow.shared.Volume;
 import com.dispatchflow.shared.Weight;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
@@ -34,6 +37,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -49,7 +54,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  *
  * <p>The database is shared and never cleaned, so test {@code n} keys its own customer under
  * {@link #KEY_PREFIX} and places its orders on its own delivery date, {@code dateOf(n)}, years
- * ahead of the real clock and of every other test's dates.
+ * ahead of the real clock and on dates no other test uses.
  */
 @IntegrationTest
 class OrderControllerIT {
@@ -109,13 +114,18 @@ class OrderControllerIT {
             assertThat(stored.window())
                     .isEqualTo(TimeWindow.on(DeliveryDate.of(dateOf(1)), LocalTime.of(10, 0), LocalTime.of(12, 30)));
             assertThat(stored.weight()).isEqualTo(Weight.kilograms(new BigDecimal("3.25")));
+            assertThat(stored.volume()).isEqualTo(Volume.litres(new BigDecimal("7")));
             // Four minutes are 240 seconds, the order's own, not the customer's 300.
             assertThat(stored.serviceTime()).isEqualTo(ServiceTime.ofSeconds(240));
             assertThat(stored.priority()).isEqualTo(Priority.of(1));
             assertThat(stored.leaveAtDoor()).isFalse();
             assertThat(stored.reference()).isEqualTo(ExternalReference.of("SHOP-1001"));
+            assertThat(stored.note()).isEqualTo(DriverNote.of("לא לצלצל"));
             // The typed "052-345-6789" is stored in E.164.
-            assertThat(stored.recipient().phone().orElseThrow().e164()).isEqualTo("+972523456789");
+            assertThat(stored.recipient())
+                    .isEqualTo(new Recipient(
+                            Optional.of(ContactName.of("דנה לוי")),
+                            Optional.of(PhoneNumber.ofStored("+972523456789"))));
             assertThat(stored.access()).isEqualTo(AccessDetails.of("3", "12", "1234#"));
             assertThat(stored.placedAt()).isEqualTo(stored.lastChangedAt());
         });
@@ -214,17 +224,21 @@ class OrderControllerIT {
         assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
     }
 
-    @Test
-    void GivenAWeightWithThreeDecimals_WhenPlacingAnOrder_Then422QuantityOutOfRange() {
-        CustomerId customer = aCustomer(9, false);
-        String body = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(9)
-                + "\",\"weight\":1.125,\"volume\":1}";
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"weight, 1.125, 1, WEIGHT, 9", "volume, 1, 1.125, VOLUME, 10"})
+    void GivenAQuantityWithThreeDecimals_WhenPlacingAnOrder_Then422QuantityOutOfRangeNamingIt(
+            String field, String weight, String volume, String measure, int n) {
+        CustomerId customer = aCustomer(n, false);
+        String body = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(n) + "\",\"weight\":" + weight
+                + ",\"volume\":" + volume + "}";
 
         MvcTestResult result = postOrder(body);
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("QUANTITY_OUT_OF_RANGE");
-        assertThat(read(result, "$.params.measure")).isEqualTo("WEIGHT");
+        assertThat(read(result, "$.params.measure")).isEqualTo(measure);
+        assertThat(recordedOutcomesNaming("CUSTOMER", customer.value()))
+                .containsExactly("REFUSED QUANTITY_OUT_OF_RANGE");
     }
 
     private MvcTestResult postOrder(String body) {
