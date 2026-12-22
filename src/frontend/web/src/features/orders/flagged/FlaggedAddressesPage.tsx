@@ -1,4 +1,4 @@
-import { Button, Group, List, NativeSelect, Stack, Text } from '@mantine/core'
+import { List, Stack, Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,43 +9,9 @@ import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
-import { useFlaggedCustomers, type AddressFlag, type FlaggedCustomer } from './flaggedQueries.ts'
-
-/** Every address flag, in the order the filter offers them. */
-const ADDRESS_FLAGS = [
-  'NO_MATCH',
-  'PARTIAL_MATCH',
-  'AMBIGUOUS_MATCH',
-  'OUTSIDE_SERVICE_AREA',
-  'FAR_FROM_ROAD',
-  'CREATED_BY_IMPORT',
-] as const satisfies readonly AddressFlag[]
-
-/**
- * Which flagged customers the list shows: those flagged for any reason but an import, the list's
- * opening choice, those flagged for any reason, or those with one flag.
- */
-type FlagFilter = 'withoutImport' | 'any' | AddressFlag
-
-/** The flag every customer an import creates carries until its location is placed (FR-311). */
-const IMPORT_FLAG = 'CREATED_BY_IMPORT' satisfies AddressFlag
-
-function isFlagFilter(value: string): value is FlagFilter {
-  return (
-    value === 'withoutImport' || value === 'any' || ADDRESS_FLAGS.some((flag) => flag === value)
-  )
-}
-
-/** Whether the filter shows a customer. */
-function isShownBy(customer: FlaggedCustomer, filter: FlagFilter): boolean {
-  if (filter === 'any') {
-    return true
-  }
-  if (filter === 'withoutImport') {
-    return customer.flags.some((flag) => flag !== IMPORT_FLAG)
-  }
-  return customer.flags.includes(filter)
-}
+import { FlagFilterControl } from './FlagFilterControl.tsx'
+import { isShownBy, OPENING_FILTER, type FlagFilter } from './flagFilter.ts'
+import { useFlaggedCustomers, type FlaggedCustomer } from './flaggedQueries.ts'
 
 const columnHelper = createDataTableColumns<FlaggedCustomer>()
 
@@ -78,7 +44,7 @@ export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')
   usePageTitle(t('flagged.title'))
   const flagged = useFlaggedCustomers()
-  const [filter, setFilter] = useState<FlagFilter>('withoutImport')
+  const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
   const columns = useMemo(() => columnsFor(t), [t])
 
   if (flagged.isPending) {
@@ -107,28 +73,7 @@ export function FlaggedAddressesPage() {
   const shown = flagged.data.filter((customer) => isShownBy(customer, filter))
   return (
     <PageFrame title={t('flagged.title')}>
-      <Group align="end">
-        <NativeSelect
-          label={t('flagged.filter.label')}
-          value={filter}
-          onChange={(event) => {
-            const chosen = event.currentTarget.value
-            if (isFlagFilter(chosen)) {
-              setFilter(chosen)
-            }
-          }}
-          data={[
-            { value: 'withoutImport', label: t('flagged.filter.withoutImport') },
-            { value: 'any', label: t('flagged.filter.any') },
-            ...ADDRESS_FLAGS.map((flag) => ({ value: flag, label: t(`addressFlags.${flag}`) })),
-          ]}
-        />
-        {filter === 'any' ? null : (
-          <Button variant="default" onClick={() => setFilter('any')}>
-            {t('flagged.showEvery')}
-          </Button>
-        )}
-      </Group>
+      <FlagFilterControl value={filter} onChange={setFilter} />
       <DataTable
         caption={t('flagged.caption')}
         columns={columns}
