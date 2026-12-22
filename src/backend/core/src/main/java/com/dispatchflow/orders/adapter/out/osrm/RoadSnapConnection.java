@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Where OSRM answers, bound once at startup, so a missing or refused value stops the start, naming
- * its key. Orders reads the key Planning's OSRM adapter reads too (#178), through a class of its
- * own: one module never uses another's classes (DL §2.3), and both ask the same road network.
+ * its key. Orders reads the key Planning's OSRM adapter will read too once #178 builds it, through
+ * a class of its own: one module never uses another's classes (DL §2.3), and both ask the same road network.
  *
  * <p>The base URL has no default, as the optimizer's has none: the dev stack's Compose file points
  * it at the {@code osrm} service, {@code just core-run} at the port Compose publishes, and the tests

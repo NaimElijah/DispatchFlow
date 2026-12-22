@@ -176,7 +176,7 @@ class JpaOrdersViews implements OrdersViews {
     /**
      * To Be Implemented.
      *
-     * @throws UnsupportedOperationException always, until #396 builds it, once #208 creates the geocoding outbox
+     * @throws UnsupportedOperationException always, until #396 builds it over the geocoding outbox
      */
     @Override
     public GeocodingBacklog geocodingBacklog(LocalDate today) {
