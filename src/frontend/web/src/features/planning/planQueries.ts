@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, type Answer, type SendResult } from '../../lib/coreCalls.ts'
+import { answerOf, type Answer } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
@@ -56,12 +56,9 @@ function bodyOf<TData>({ data }: Answer<TData>): TData {
 export function usePlansOnDate(date: DeliveryDate) {
   return useQuery({
     queryKey: plansOnDateKey(date),
-    queryFn: async ({ signal }) => {
-      const result = await coreClient.GET('/plans', { params: { query: { date } }, signal })
-      // openapi-fetch types a read-only list as an object without its methods (#407), so the body is
-      // read as the contract's own type.
-      return bodyOf(answerOf(result as SendResult<Schemas['DatePlans']>)).plans
-    },
+    queryFn: async ({ signal }) =>
+      bodyOf(answerOf(await coreClient.GET('/plans', { params: { query: { date } }, signal })))
+        .plans,
     throwOnError: isBug,
   })
 }
@@ -136,12 +133,9 @@ export function usePlan(planId: string, endedJobId: string | undefined) {
   return useQuery({
     queryKey: planKey(planId),
     queryFn: async ({ signal }): Promise<VersionedPlan> => {
-      const result = await coreClient.GET('/plans/{planId}', {
-        params: { path: { planId } },
-        signal,
-      })
-      // Read as the contract's own type, for the lists in it (#407).
-      const answer = answerOf(result as SendResult<PlanWorkspace>)
+      const answer = answerOf(
+        await coreClient.GET('/plans/{planId}', { params: { path: { planId } }, signal }),
+      )
       if (answer.etag === null) {
         throw new Error('The core answered a plan with no ETag')
       }
