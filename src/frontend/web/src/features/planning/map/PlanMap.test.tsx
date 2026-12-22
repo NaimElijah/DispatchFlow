@@ -5,7 +5,10 @@ import { drawnOnMaps } from '../../../test/drawnMaps.ts'
 import {
   DEPOT_ID,
   depotNamed,
+  holdTheAnswerOf,
   orderOnDate,
+  paths,
+  PLAN_DATE,
   PLAN_PATH,
   routeServing,
   startPlanningCore,
@@ -113,6 +116,18 @@ describe('the plan on the map', () => {
 
   test('GivenASolvedPlan_WhenItLoads_ThenTheMapShowsItsStopsAndDepotsAndNoFarAwayDrop', async () => {
     renderApp({ path: PLAN_PATH })
+
+    await waitFor(() => expect(drawnOnMaps.boxesShown).toEqual([[34.77, 31.244, 34.812, 31.26]]))
+  })
+
+  // Fitted to the depot alone, it would stay there: it is fitted once for each version of the plan.
+  test('GivenTheOrdersAreStillOnTheirWay_WhenTheDepotsAreKnown_ThenTheMapWaitsForTheStops', async () => {
+    const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
+    renderApp({ path: PLAN_PATH })
+
+    await screen.findByText('Emek Sara')
+    expect(drawnOnMaps.boxesShown).toEqual([])
+    answer()
 
     await waitFor(() => expect(drawnOnMaps.boxesShown).toEqual([[34.77, 31.244, 34.812, 31.26]]))
   })

@@ -1,4 +1,5 @@
 import type { components } from '@dispatchflow/api-client'
+import type { JsonBodyType } from 'msw'
 import { http, HttpResponse } from 'msw/http'
 import { server } from './server.ts'
 
@@ -62,6 +63,23 @@ export function refusal(status: number, code: string, params: Record<string, unk
     } satisfies Schemas['Problem'],
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
+}
+
+/** Holds back the next answer of a read until the returned function is called. */
+export function holdTheAnswerOf(path: string, body: () => JsonBodyType) {
+  let release = () => {}
+  let asked = false
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.use(
+    http.get(path, async () => {
+      asked = true
+      await released
+      return HttpResponse.json(body())
+    }),
+  )
+  return Object.assign(() => release(), { wasAsked: () => asked })
 }
 
 /** A plan as a date's list names it. */
