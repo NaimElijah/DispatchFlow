@@ -7,7 +7,6 @@ import com.dispatchflow.orders.application.service.order.OrderQueries;
 import com.dispatchflow.orders.application.service.order.PlaceOrder;
 import com.dispatchflow.orders.application.service.order.PlacedOrder;
 import com.dispatchflow.orders.domain.Address;
-import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.ExternalReference;
 import com.dispatchflow.shared.CustomerId;
@@ -15,10 +14,8 @@ import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersOrdersApi;
-import com.dispatchflow.shared.adapter.in.web.model.AddressFlagDto;
 import com.dispatchflow.shared.adapter.in.web.model.DateOrderDto;
 import com.dispatchflow.shared.adapter.in.web.model.DateOrdersDto;
-import com.dispatchflow.shared.adapter.in.web.model.GeoPointDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderWindowDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderWindowViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceOrderRequestDto;
@@ -27,11 +24,8 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashSet;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,7 +41,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  * decision 8). Each order's window goes out as its two local times of day on its date, as a form
  * sends it (ADR-155): every way an order gets a window holds whole minutes, so {@code HH:mm} loses
  * nothing. The list leaves out the status the query derives, because Planning's placements and
- * Live Operations' stop facts it is derived from are not read yet (#211).
+ * Live Operations' stop facts it is derived from are not read yet (ADR-214).
  *
  * <p>Placing passes the form's date, quantities and texts to the use case as plain values: each is
  * a value only the domain can refuse, so the use case builds it inside its recorded attempt, where
@@ -61,7 +55,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  * <p>An order's version travels as a strong entity tag, {@code "<version>"}: the 201 sends the
  * new order's, version 0, which its next change sends back as {@code If-Match} (ADR-057, ADR-157).
  *
- * <p>The operation declares the client headers {@code X-App} and {@code X-App-Version}, which the
+ * <p>Every operation declares the client headers {@code X-App} and {@code X-App-Version}, which the
  * access interceptor has already read into the call's context for its audit record (ADR-082), so
  * the parameters go unused here.
  */
@@ -103,23 +97,14 @@ class OrderController implements OrdersOrdersApi {
                 row.priority().level(),
                 row.leaveAtDoor(),
                 row.cancelled(),
-                row.location()
-                        .map(point -> new GeoPointDto(point.latitude(), point.longitude()))
-                        .orElse(null),
-                flagsOf(row.flags()));
+                CustomerLocationMapper.pointOf(row.location()),
+                CustomerLocationMapper.flagsOf(row.flags()));
     }
 
     private static OrderWindowViewDto windowOf(TimeWindow window) {
         return new OrderWindowViewDto(
                 window.start().time().format(HOUR_AND_MINUTE),
                 window.end().time().format(HOUR_AND_MINUTE));
-    }
-
-    /** The flags, in the domain's order, which the row keeps; the contract's enum names each one. */
-    private static Set<AddressFlagDto> flagsOf(Set<AddressFlag> flags) {
-        return flags.stream()
-                .map(flag -> AddressFlagDto.fromValue(flag.name()))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     @Override
