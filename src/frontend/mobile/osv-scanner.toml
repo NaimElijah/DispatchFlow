@@ -25,16 +25,6 @@ code. The only fix is plist 5.0.1, which simple-plist does not accept: it declar
 5.0.0 in this lockfile must be fixed at once, not hidden by this entry (ADR-208)."""
 
 [[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-ignoreUntil = 2027-01-31
-reason = """zod 3.25.76 reaches us only through build tooling (@expo/cli, and
-eslint-plugin-react-hooks via eslint-config-expo), never the app bundle. At expo start it checks
-installed dev-tools plugins (none are installed) and an MCP tool schema of scalars, used only if
-EXPO_UNSTABLE_MCP_SERVER is set (it is not). The first fixed version is zod 4.6.6, and @expo/cli
-declares ^3.25.76. This entry matches the ID for every zod in the lockfile, so any zod the app
-uses must be declared and 4.6.6 or later (ADR-095)."""
-
-[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-01-31
 reason = """minimatch 3.1.5, 9.0.9 and 10.2.6 reach us only through build, lint and test tooling,

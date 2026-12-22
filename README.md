@@ -556,13 +556,12 @@ definition and demo script of the Alpha (M0 to M5).
 Known limitations:
 
 - Nothing is deployed; there is no staging or production environment yet.
-- Seven vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
-  until 2027-01-31. All seven were accepted: one minimatch and one glob advisory in ADR-023, zod
-  in ADR-095, a second glob and a second minimatch advisory in ADR-163, and the parse5 and plist
-  advisories in ADR-208. The reasons are in `src/frontend/mobile/osv-scanner.toml`
+- Six vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
+  until 2027-01-31. All six were accepted: one minimatch and one glob advisory in ADR-023, a
+  second of each in ADR-163, and the parse5 and plist advisories in ADR-208. The reasons are in
+  `src/frontend/mobile/osv-scanner.toml`
   ([ADR-016](docs/ADRs/ADR-016-dependency-audit-with-osv-scanner.md),
   [ADR-023](docs/ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
-  [ADR-095](docs/ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md),
   [ADR-163](docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
   [ADR-208](docs/ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md)).
 
