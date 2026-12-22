@@ -58,8 +58,8 @@ import org.springframework.web.util.UriComponentsBuilder;
  * service area refuses a point, inside the use case's recorded attempt (ADR-160 decision 8).
  *
  * <p>Listing the flagged: a location's point goes out only if it has one, so a customer geocoding
- * found nothing for carries no {@code location}. Each flag maps by name, so a flag the contract
- * lacks fails here, loudly, rather than going out unnamed.
+ * found nothing for carries no {@code location}. Each flag maps through an exhaustive switch, so
+ * a flag the domain gains fails the build until the contract names it.
  *
  * <p>Every operation declares the client headers {@code X-App} and {@code X-App-Version}, which the
  * access interceptor has already read into the call's context for its audit record (ADR-082), so

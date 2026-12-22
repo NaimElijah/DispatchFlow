@@ -23,10 +23,23 @@ final class CustomerLocationMapper {
         return point.map(p -> new GeoPointDto(p.latitude(), p.longitude())).orElse(null);
     }
 
-    /** The flags, in the domain's order, which the views keep; the contract's enum names each one. */
+    /** The flags, in the domain's order, which the views keep. */
     static Set<AddressFlagDto> flagsOf(Set<AddressFlag> flags) {
-        return flags.stream()
-                .map(flag -> AddressFlagDto.fromValue(flag.name()))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return flags.stream().map(CustomerLocationMapper::dtoOf).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * One flag as the contract names it. The switch is exhaustive, so a flag the domain gains fails
+     * the build here until the contract names it too, rather than failing a listing at run time.
+     */
+    private static AddressFlagDto dtoOf(AddressFlag flag) {
+        return switch (flag) {
+            case NO_MATCH -> AddressFlagDto.NO_MATCH;
+            case PARTIAL_MATCH -> AddressFlagDto.PARTIAL_MATCH;
+            case AMBIGUOUS_MATCH -> AddressFlagDto.AMBIGUOUS_MATCH;
+            case OUTSIDE_SERVICE_AREA -> AddressFlagDto.OUTSIDE_SERVICE_AREA;
+            case FAR_FROM_ROAD -> AddressFlagDto.FAR_FROM_ROAD;
+            case CREATED_BY_IMPORT -> AddressFlagDto.CREATED_BY_IMPORT;
+        };
     }
 }
