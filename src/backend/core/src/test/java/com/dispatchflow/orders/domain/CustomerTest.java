@@ -165,7 +165,7 @@ class CustomerTest {
         void GivenAPointExactly300MetresFromARoad_WhenRecorded_ThenItIsNotFlagged() {
             Customer customer = aCustomer().build();
 
-            customer.recordGeocode(found(MatchQuality.EXACT, Customer.FAR_FROM_ROAD_METRES), AREA);
+            customer.recordGeocode(found(MatchQuality.EXACT, 300), AREA);
 
             assertThat(customer.flags()).isEmpty();
         }

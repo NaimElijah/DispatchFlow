@@ -45,6 +45,14 @@ class RoadSnapConnectionTest {
     }
 
     @Test
+    void GivenAnHttpsVariable_WhenBound_ThenItIsTheBaseUrl() throws IOException {
+        RoadSnapConnection connection = new RoadSnapConnection(
+                environmentWith(Map.of("DISPATCHFLOW_OSRM_BASEURL", "https://osrm.internal:5443")));
+
+        assertThat(connection.baseUrl()).isEqualTo(URI.create("https://osrm.internal:5443"));
+    }
+
+    @Test
     void GivenTheCoresPropertiesAlone_WhenBound_ThenTheStartStopsNamingTheKey() {
         assertThatThrownBy(() -> new RoadSnapConnection(environmentWith(Map.of())))
                 .isInstanceOf(IllegalStateException.class)

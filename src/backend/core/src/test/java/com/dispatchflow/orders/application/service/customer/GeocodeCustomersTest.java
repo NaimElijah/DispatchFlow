@@ -14,7 +14,6 @@ import com.dispatchflow.orders.application.port.out.customer.RoadSnap;
 import com.dispatchflow.orders.application.port.out.customer.RoadSnapUnavailable;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
-import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
 import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
@@ -40,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -148,7 +148,7 @@ class GeocodeCustomersTest {
     void GivenAPointOver300MetresFromARoad_WhenGeocoding_ThenTheFarFromRoadFlagIsSet() {
         Customer customer = waiting();
         geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
-        roadSnap = point -> Customer.FAR_FROM_ROAD_METRES + 1;
+        roadSnap = point -> 301;
 
         geocodeDue();
 
@@ -282,24 +282,24 @@ class GeocodeCustomersTest {
     @Test
     void Given1000LookupsToday_WhenGeocoding_ThenNothingIsClaimed() {
         waiting();
-        requests.withTriedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS);
+        requests.withTriedOn(TODAY, 1_000);
 
         assertThat(geocodeDue()).isZero();
         assertThat(geocoder.lookUps).isEmpty();
         assertThat(requests.waiting()).hasSize(1);
-        assertThat(requests.triedOn(TODAY)).isEqualTo(GeocodeRequests.DAILY_LOOKUPS);
+        assertThat(requests.triedOn(TODAY)).isEqualTo(1_000);
     }
 
     @Test
     void Given999LookupsToday_WhenGeocoding_ThenOneRequestIsClaimed() {
         Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minusSeconds(60));
         requests.request(customer.id(), address(customer), NOW.minusSeconds(30));
-        requests.withTriedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS - 1);
+        requests.withTriedOn(TODAY, 999);
 
         assertThat(geocodeDue()).isEqualTo(1);
         assertThat(geocoder.lookUps).hasSize(1);
         assertThat(requests.waiting()).extracting(GeocodeRequest::requestedAt).containsExactly(NOW.minusSeconds(30));
-        assertThat(requests.triedOn(TODAY)).isEqualTo(GeocodeRequests.DAILY_LOOKUPS);
+        assertThat(requests.triedOn(TODAY)).isEqualTo(1_000);
     }
 
     @Test
@@ -334,9 +334,46 @@ class GeocodeCustomersTest {
     }
 
     @Test
+    void GivenARunAt0100InIsrael_WhenItsDaysCapIsReached_ThenNothingIsClaimed() {
+        // 01:00 on 21 December in Israel is still 20 December in UTC.
+        clock = new FixedClock(Instant.parse("2026-12-20T23:00:00Z"), TODAY);
+        waiting(CustomerBuilder.aCustomer(), Instant.parse("2026-12-20T22:59:00Z"));
+        requests.withTriedOn(TODAY, 1_000);
+
+        assertThat(geocodeDue()).isZero();
+        assertThat(geocoder.lookUps).isEmpty();
+    }
+
+    @Test
+    void GivenAStaleSaveThenAGoodOne_WhenGeocoding_ThenTheSecondIsStillRecorded() {
+        Customer changed = waiting();
+        Customer next = waitingSecond();
+        geocoder.answers(address(changed), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        geocoder.answers(address(next), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        saving = new ChangedElsewhere(customers, Set.of(changed.id()));
+
+        assertThat(geocodeDue()).isEqualTo(1);
+        assertThat(stored(next).location())
+                .isEqualTo(new Location.Geocoded(CustomerBuilder.INSIDE, MatchQuality.EXACT));
+        assertThat(requests.waiting()).extracting(GeocodeRequest::customer).containsExactly(changed.id());
+    }
+
+    @Test
+    void GivenAnOutageForOneAddressThenAGoodOne_WhenGeocoding_ThenTheSecondIsStillAnswered() {
+        Customer unlucky = waiting();
+        Customer next = waitingSecond();
+        geocoder.downFor(address(unlucky));
+        geocoder.answers(address(next), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+
+        assertThat(geocodeDue()).isEqualTo(1);
+        assertThat(geocoder.lookUps).containsExactly(address(unlucky), address(next));
+        assertThat(requests.waiting()).extracting(GeocodeRequest::customer).containsExactly(unlucky.id());
+    }
+
+    @Test
     void GivenLookupsYesterdayInIsrael_WhenGeocodingToday_ThenTheyDontCount() {
         waiting();
-        requests.withTriedOn(TODAY.minusDays(1), GeocodeRequests.DAILY_LOOKUPS);
+        requests.withTriedOn(TODAY.minusDays(1), 1_000);
 
         assertThat(geocodeDue()).isEqualTo(1);
     }
@@ -345,7 +382,7 @@ class GeocodeCustomersTest {
     void GivenAStaleVersionOnSave_WhenRecording_ThenTheRequestStaysForItsNextTry() {
         Customer customer = waiting();
         geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
-        saving = new ChangedElsewhere(customers);
+        saving = new ChangedElsewhere(customers, Set.of(customer.id()));
 
         int answered = geocodeDue();
 
@@ -417,6 +454,7 @@ class GeocodeCustomersTest {
         private final List<NormalizedAddress> lookUps = new ArrayList<>();
         private final Map<NormalizedAddress, GeocodeMatch> matches = new HashMap<>();
         private final List<NormalizedAddress> broken = new ArrayList<>();
+        private final List<NormalizedAddress> unreachable = new ArrayList<>();
         private boolean down;
 
         void answers(NormalizedAddress address, GeoPoint at, MatchQuality quality) {
@@ -426,6 +464,11 @@ class GeocodeCustomersTest {
         /** Fails on one address with an error the job doesn't expect, as a lock timeout would. */
         void breaksOn(NormalizedAddress address) {
             broken.add(address);
+        }
+
+        /** Is down for one address alone, as a provider's outage that ends between two lookups. */
+        void downFor(NormalizedAddress address) {
+            unreachable.add(address);
         }
 
         void down() {
@@ -438,7 +481,7 @@ class GeocodeCustomersTest {
             if (broken.contains(address)) {
                 throw new IllegalStateException("broken");
             }
-            if (down) {
+            if (down || unreachable.contains(address)) {
                 throw new GeocoderUnavailable("status 503");
             }
             return Optional.ofNullable(matches.get(address));
@@ -450,8 +493,9 @@ class GeocodeCustomersTest {
         }
     }
 
-    /** Customers that another change saved between the job's read and its save. */
-    private record ChangedElsewhere(InMemoryCustomerRepository customers) implements CustomerRepository {
+    /** Customers of which some another change saved between the job's read and its save. */
+    private record ChangedElsewhere(InMemoryCustomerRepository customers, Set<CustomerId> changed)
+            implements CustomerRepository {
 
         @Override
         public Optional<Customer> get(CustomerId id) {
@@ -465,7 +509,10 @@ class GeocodeCustomersTest {
 
         @Override
         public void save(Customer customer) {
-            throw new StaleVersion("Customer", customer.id().value());
+            if (changed.contains(customer.id())) {
+                throw new StaleVersion("Customer", customer.id().value());
+            }
+            customers.save(customer);
         }
 
         @Override
