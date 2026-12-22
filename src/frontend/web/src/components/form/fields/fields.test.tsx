@@ -1,7 +1,7 @@
 import {
-  durationMinutes,
   localDate,
   optionalTimeWindow,
+  serviceTimeMinutes,
   timeOfDay,
   weightKg,
 } from '@dispatchflow/schemas'
@@ -395,7 +395,7 @@ describe('fields', () => {
   test('GivenANumberWhoseSchemaTakesNoNull_WhenBoundToANumberField_ThenTheFormDoesNotCompile', () => {
     // `tsc -b` checks this: the field writes `null` to an emptied box, which `.optional()` alone
     // refuses as missing. The render only keeps the form in use.
-    const minutesSchema = z.object({ minutes: durationMinutes.optional() })
+    const minutesSchema = z.object({ minutes: serviceTimeMinutes.optional() })
     function MinutesForm() {
       const form = useSchemaForm(minutesSchema)
       return (

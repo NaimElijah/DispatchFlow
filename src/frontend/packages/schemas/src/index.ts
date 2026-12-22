@@ -10,7 +10,6 @@
 export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,
-  durationMinutes,
   localDate,
   optionalNumber,
   optionalPhoneNumber,
@@ -18,6 +17,7 @@ export {
   optionalTimeWindow,
   phoneNumber,
   requiredText,
+  serviceTimeMinutes,
   timeOfDay,
   timeWindow,
   volumeLitres,
