@@ -89,7 +89,7 @@ public final class GeocodeCustomers {
                     continue;
                 }
                 Optional<GeocodeResult> result = answer(request, now);
-                if (result.isPresent() && recorded(request, result.get(), now, call)) {
+                if (result.isPresent() && recorded(request, result.get(), call)) {
                     finished++;
                 }
             } catch (RuntimeException failed) {
@@ -128,9 +128,10 @@ public final class GeocodeCustomers {
     }
 
     /** Records one answer in its own transaction; {@code false} when the customer changed meanwhile. */
-    private boolean recorded(GeocodeRequest request, GeocodeResult result, Instant now, CallContext call) {
+    private boolean recorded(GeocodeRequest request, GeocodeResult result, CallContext call) {
         try {
-            change.record(request, result, now, call);
+            // The clock is read again, so the audit record carries the time of this change (NFR-93).
+            change.record(request, result, clock.now(), call);
             return true;
         } catch (StaleVersion stale) {
             // The request stays and comes due again, when the customer's current version is read anew.

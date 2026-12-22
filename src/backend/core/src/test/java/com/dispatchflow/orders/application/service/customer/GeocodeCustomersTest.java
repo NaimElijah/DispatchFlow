@@ -29,6 +29,7 @@ import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Duration;
@@ -66,11 +67,12 @@ class GeocodeCustomersTest {
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
     private RoadSnap roadSnap = point -> NEAR_A_ROAD;
     private CustomerRepository saving = customers;
+    private Clock clock = new FixedClock(NOW, TODAY);
 
     private int geocodeDue() {
         GeocodeCustomersChange change =
                 new GeocodeCustomersChange(requests, saving, () -> CustomerBuilder.AREA, new AuditLogService(appended));
-        return new GeocodeCustomers(geocoder, roadSnap, new FixedClock(NOW, TODAY), change).geocodeDue(CALL);
+        return new GeocodeCustomers(geocoder, roadSnap, clock, change).geocodeDue(CALL);
     }
 
     /** Holds a customer whose address is waiting, requested at {@code requestedAt}. */
@@ -358,6 +360,35 @@ class GeocodeCustomersTest {
                 .isInstanceOf(IllegalStateException.class)
                 .satisfies(thrown -> assertThat(thrown.getSuppressed()).hasSize(1));
         assertThat(geocoder.lookUps).containsExactly(address(first), address(second));
+    }
+
+    @Test
+    void GivenTimePassingDuringARun_WhenAnAnswerIsRecorded_ThenItsAuditRecordCarriesTheTimeOfTheChange() {
+        Customer customer = waiting();
+        geocoder.answers(address(customer), CustomerBuilder.INSIDE, MatchQuality.EXACT);
+        clock = new SecondPerRead();
+
+        geocodeDue();
+
+        assertThat(appended.only().at()).isAfter(NOW);
+    }
+
+    /** A clock one second later at each read, as a run that takes time sees it. */
+    private static final class SecondPerRead implements Clock {
+
+        private Instant next = NOW;
+
+        @Override
+        public Instant now() {
+            Instant now = next;
+            next = next.plusSeconds(1);
+            return now;
+        }
+
+        @Override
+        public LocalDate today() {
+            return TODAY;
+        }
     }
 
     /** A geocoder that answers what a test told it, no match otherwise, or is down. */
