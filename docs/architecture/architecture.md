@@ -296,8 +296,8 @@ answers 500 at ERROR, never the refusal's own status.
 `com.dispatchflow.SchedulingConfiguration` turns on the asynchronous listeners
 always, on Spring Boot's executor capped at 4 threads, with `MdcTaskDecorator` copying the caller's
 MDC to each, and the scheduled jobs unless `dispatchflow.scheduling.enabled` is off, as the
-integration tests set it. The solve lanes' worker is no scheduled job, which would hold the
-scheduler's one thread for a whole solve: `SolveLaneWorkers`, Planning's `in/job`
+integration tests set it. The solve lanes' worker is no scheduled job, which would hold one of
+the scheduler's two threads (ADR-213) for a whole solve: `SolveLaneWorkers`, Planning's `in/job`
 `ApplicationRunner`, starts a virtual thread per lane, and `dispatchflow.solve-worker.enabled`,
 which the integration tests also set off, gates it ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). Each
 service carries a class-level `@Transactional`, read-only where it changes nothing. A service that

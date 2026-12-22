@@ -1,6 +1,6 @@
 # ADR-213: A geocoding run claims at most 20 requests, and the scheduler has two threads
 
-- **Status:** Proposed; would extend ADR-187
+- **Status:** Accepted
 - **Date:** 2026-12-22
 
 ## Context
@@ -23,7 +23,7 @@ everything left of the day's 1,000 lookups (NFR-135), as #208's step 1 said. The
 
 ## Decision
 
-Decided on 2026-12-22, pending the team's acceptance.
+Decided on 2026-12-22. This extends [ADR-187].
 
 1. **A run claims at most 20 requests**, `GeocodeCustomersChange.REQUESTS_PER_RUN`, and fewer when
    less is left of the day's cap. The next run takes the rest 10 seconds later. At the geocoder's and
@@ -42,8 +42,10 @@ Decided on 2026-12-22, pending the team's acceptance.
 - **Easy:** a restart loses at most 20 of the day's tries, and a hanging geocoder no longer stops
   the event registry's retries. `SolveLaneWorkers`' Javadoc speaks of the scheduler's two threads,
   and `GeocodeCustomersSchedule`'s of a claim's locks ending when the claim commits.
-- **Hard:** two scheduled jobs can run at once, so no job may assume it runs alone. Each of the
-  core's jobs already claims its work under a lock or with `SKIP LOCKED`.
+- **Hard:** two scheduled jobs can run at once, so no job may assume it runs alone. Today's never
+  meet on a row: the event registry's retries take only failed publications, its purge only
+  completed ones and Modulith's staleness check only those still in flight, and the geocoding job
+  alone claims from its outbox.
 - **Cost:** a backlog of 1,000 requests takes 50 runs, about 10 minutes when the providers answer at
   once, and one more claim transaction for every 20 requests.
 - **Risk:** with the geocoder hanging, one thread is still held for minutes per run, so a third job
