@@ -3,6 +3,8 @@ package com.dispatchflow;
 import com.dispatchflow.planning.application.port.out.TravelTimesTestConfiguration;
 import com.dispatchflow.seed.SeedConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
+import java.util.List;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.flyway.autoconfigure.FlywayDataSource;
@@ -64,20 +66,33 @@ public class TestcontainersConfiguration {
     /** Where the container's entrypoint runs it, beside the roles' script, as the database first starts. */
     private static final String CONTAINER_ISOLATION_DEFAULT = "/docker-entrypoint-initdb.d/isolation-default.sql";
 
+    /**
+     * Where Docker publishes the database: on the loopback address, as the development stack does
+     * (ADR-151), and on any free port, so that two runs work side by side. Testcontainers names no
+     * address of its own, and Docker then publishes on every network interface (#434).
+     */
+    private static final String LOOPBACK_ON_ANY_FREE_PORT = "127.0.0.1::" + PostgreSQLContainer.POSTGRESQL_PORT;
+
     /** Flyway holds both while it migrates, its main and its migration connection; tests reuse them. */
     private static final int OWNER_POOL_SIZE = 2;
 
     /**
      * A new, unstarted PostgreSQL container that creates both roles as it first starts, for a test
-     * that needs an empty database of its own.
+     * that needs an empty database of its own. Only this machine reaches it, and its superuser gets a
+     * random password, as the two roles do, in place of the default Testcontainers gives everyone
+     * (#434).
      *
      * @param roles the roles, with their passwords
      * @return the container
      */
     static PostgreSQLContainer postgres(DatabaseRoles roles) {
-        return roles.createIn(new PostgreSQLContainer(POSTGRES_IMAGE).withCommand(POSTGRES_COMMAND))
+        PostgreSQLContainer postgres = roles.createIn(new PostgreSQLContainer(POSTGRES_IMAGE)
+                        .withCommand(POSTGRES_COMMAND)
+                        .withPassword(UUID.randomUUID().toString()))
                 .withCopyFileToContainer(
                         MountableFile.forClasspathResource(ISOLATION_DEFAULT), CONTAINER_ISOLATION_DEFAULT);
+        postgres.setPortBindings(List.of(LOOPBACK_ON_ANY_FREE_PORT));
+        return postgres;
     }
 
     @Bean

@@ -361,14 +361,16 @@ src/backend/core/
     DatabaseRolesIT.java                 the two roles, the migrate command and the grants' guard
     DatabaseSessionGuardIT.java          each session the core refuses to start on, against PostgreSQL;
                                          DatabaseSessionGuardTest, the messages settings
+    TestcontainersConfigurationIT.java   the container is published on loopback alone, and its
+                                         superuser's password is random (#434)
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
                                          Israel's zone set by its own main, a text console with
                                          the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
-                                         stack's server settings, the core's
-                                         connection as app and the owner's pool, which Flyway runs
-                                         on; it imports the tests' straight-line travel times and the
+                                         stack's server settings, published on 127.0.0.1 alone, the
+                                         core's connection as app and the owner's pool, which Flyway
+                                         runs on; it imports the tests' straight-line travel times and the
                                          seed stand-ins (#197, #113)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
     DatabaseOwner.java                   the qualifier of the owner's pool and JdbcClient, which a
