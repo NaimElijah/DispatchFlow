@@ -1,0 +1,131 @@
+/*
+ * The planning screen's grid. Logical properties only, so Hebrew puts the panel on the right by
+ * itself (NFR-27). It fills the shell's main area to its edges, as docs/design/planning.png does.
+ */
+.screen {
+  display: grid;
+  flex: 1;
+  /* The heading may be higher than the bar beside it, as while a solve runs: the map starts under the
+     bar all the same, so it never moves. */
+  grid-template-areas:
+    'heading bar'
+    'heading map'
+    'panel map'
+    'panel stops';
+  grid-template-rows: minmax(3.75rem, auto) auto minmax(18rem, 1fr) auto;
+  grid-template-columns: 21rem minmax(0, 1fr);
+  min-block-size: 0;
+  margin-block: calc(-1 * var(--main-padding-block));
+  margin-inline: calc(-1 * var(--main-padding-inline));
+}
+
+.heading,
+.bar {
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background-color: var(--app-color-card);
+}
+
+.heading {
+  grid-area: heading;
+}
+
+.bar {
+  grid-area: bar;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  border-block-end: 1px solid var(--app-color-line);
+}
+
+.solve {
+  margin-inline-start: auto;
+}
+
+/*
+ * The panel is as high as the map and the table beside it and scrolls on its own. Its content is
+ * placed over it, since content in the grid's flow would stretch the rows and scroll the whole page.
+ */
+.panel {
+  position: relative;
+  grid-area: panel;
+  background-color: var(--app-color-card);
+}
+
+.panelContent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.25rem 1rem 1rem;
+  overflow-y: auto;
+}
+
+/* The panel scrolls rather than squeeze what is in it. */
+.panelContent > * {
+  flex-shrink: 0;
+}
+
+/* The panel's own line stands between it and what is beside it. */
+.heading,
+.panel {
+  border-inline-end: 1px solid var(--app-color-line);
+}
+
+.panel:focus-visible,
+.solve:focus-visible {
+  outline: 2px solid var(--app-color-brand);
+  outline-offset: -2px;
+}
+
+.map {
+  grid-area: map;
+  min-block-size: 0;
+}
+
+/* About six stops show; the rest scroll. With no route chosen it is empty and takes no room. */
+.stops {
+  display: flex;
+  flex-direction: column;
+  grid-area: stops;
+  max-block-size: 15rem;
+  overflow: hidden;
+  background-color: var(--app-color-card);
+  border-block-start: 1px solid var(--app-color-line);
+}
+
+.stops:empty {
+  border: 0;
+}
+
+/* Below Mantine's `md` breakpoint (62em) there is no room side by side: one part under another. */
+@media (max-width: 61.99375em) {
+  .screen {
+    grid-template-areas:
+      'heading'
+      'bar'
+      'panel'
+      'map'
+      'stops';
+    grid-template-rows: auto auto auto 24rem auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panelContent {
+    position: static;
+  }
+
+  .heading,
+  .panel {
+    border-inline-end: 0;
+  }
+
+  .solve {
+    margin-inline-start: 0;
+  }
+
+  .stops {
+    max-block-size: none;
+  }
+}

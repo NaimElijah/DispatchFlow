@@ -1,6 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { AttributionControlProps, MapProps } from 'react-map-gl/maplibre'
-import { drawnMaps } from './drawnMaps.ts'
+import type {
+  AttributionControlProps,
+  LayerProps,
+  MapProps,
+  MarkerProps,
+  SourceProps,
+} from 'react-map-gl/maplibre'
+import { drawnMaps, drawnOnMaps } from './drawnMaps.ts'
 
 /**
  * react-map-gl's MapLibre components as every test sees them, put in place by `setup.ts`: jsdom has
@@ -78,4 +84,22 @@ export function AttributionControl({ customAttribution, compact }: AttributionCo
   }
   const credits = typeof customAttribution === 'string' ? [customAttribution] : customAttribution
   return <div>{credits?.join(' | ')}</div>
+}
+
+/** Stands in for `Source`: its data goes to `drawnOnMaps`, and its layers render inside it. */
+export function Source(props: SourceProps & { children?: ReactNode }) {
+  drawnOnMaps.sources.push(props)
+  return <>{props.children}</>
+}
+
+/** Stands in for `Layer`, which draws on the canvas alone: a user finds nothing of it here. */
+export function Layer(props: LayerProps) {
+  drawnOnMaps.layers.push(props)
+  return null
+}
+
+/** Stands in for `Marker`: what it holds, which MapLibre places over the map as page content. */
+export function Marker(props: MarkerProps) {
+  drawnOnMaps.markers.push(props)
+  return <div>{props.children}</div>
 }

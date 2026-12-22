@@ -11,6 +11,12 @@ type Schemas = components['schemas']
 /** A plan as the planning screen reads it: its state, routes, drops and excluded vehicles. */
 export type PlanWorkspace = Schemas['PlanWorkspace']
 
+/** One vehicle's route in a plan, with its stops in planned order. */
+export type Route = Schemas['Route']
+
+/** One order's place on a route. */
+export type Stop = Schemas['Stop']
+
 /** The name of a plan's state, as the contract's `PlanStatus` gives it. */
 export type PlanStatusKind = PlanWorkspace['status']['kind']
 
@@ -55,6 +61,15 @@ export function usePlansOnDate(date: DeliveryDate) {
         .plans,
     throwOnError: isBug,
   })
+}
+
+/**
+ * Reads a date's plans, and picks the one the screen is about: the date's one plan that isn't
+ * cancelled (BR-34), or none.
+ */
+export function usePlanOnDate(date: DeliveryDate) {
+  const plans = usePlansOnDate(date)
+  return { plans, plan: plans.data?.find(({ status }) => status.kind !== 'CANCELLED') }
 }
 
 /**
@@ -120,21 +135,24 @@ function hasCode(error: Error, code: string): boolean {
  * A plan takes its solve's result a moment after the job ends, so one read then can still find it
  * solving. While that lasts, the plan is read again at every interval.
  *
- * @param planId the plan's ID
+ * @param planId the plan's ID, or `undefined` for none, which reads nothing
  * @param endedJobId the solve job the screen knows has ended, if any
  */
-export function usePlan(planId: string, endedJobId: string | undefined) {
+export function usePlan(planId: string | undefined, endedJobId?: string) {
   return useQuery({
-    queryKey: planKey(planId),
-    queryFn: async ({ signal }): Promise<VersionedPlan> => {
-      const answer = answerOf(
-        await coreClient.GET('/plans/{planId}', { params: { path: { planId } }, signal }),
-      )
-      if (answer.etag === null) {
-        throw new Error('The core answered a plan with no ETag')
-      }
-      return { plan: bodyOf(answer), etag: answer.etag }
-    },
+    queryKey: planKey(planId ?? ''),
+    queryFn:
+      planId === undefined
+        ? skipToken
+        : async ({ signal }): Promise<VersionedPlan> => {
+            const answer = answerOf(
+              await coreClient.GET('/plans/{planId}', { params: { path: { planId } }, signal }),
+            )
+            if (answer.etag === null) {
+              throw new Error('The core answered a plan with no ETag')
+            }
+            return { plan: bodyOf(answer), etag: answer.etag }
+          },
     refetchInterval: ({ state }) => {
       const status = state.data?.plan.status
       const awaitsResult = status?.kind === 'SOLVING' && status.jobId === endedJobId

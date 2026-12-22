@@ -11,6 +11,7 @@ import {
   paths,
   PLAN_DATE,
   PLAN_PATH,
+  planStatus,
   refusal,
   startPlanningCore,
   succeeded,
@@ -245,16 +246,16 @@ describe('what a plan leaves out', () => {
   })
 
   test.each([
-    ['draft', { kind: 'DRAFT' }],
-    ['abandoned', { kind: 'ABANDONED' }],
+    ['Draft', { kind: 'DRAFT' }],
+    ['Abandoned, never published', { kind: 'ABANDONED' }],
   ] as const)(
     'GivenAPlanNeverSolvedThatIs %s_WhenShown_ThenNothingIsSaidOfItsDrops',
-    async (word, status) => {
+    async (state, status) => {
       core.status = status
       core.dropped = []
       renderApp({ path: PLAN_PATH })
 
-      expect(await screen.findByText(new RegExp(`Plan status: ${word}`))).toBeDefined()
+      expect(await screen.findByText(planStatus(state))).toBeDefined()
       expect(screen.queryByRole('region', { name: 'Dropped orders' })).toBeNull()
     },
   )
@@ -295,7 +296,7 @@ describe('what a plan leaves out', () => {
     core.dropped = [dropOf(placedSince, { kind: 'DISPLACED' })]
     core.version += 1
 
-    await user.click(screen.getByRole('button', { name: 'Solve' }))
+    await user.click(screen.getByRole('button', { name: 'Solve again' }))
 
     expect(await screen.findByText('BS-1061')).toBeDefined()
     expect(screen.queryByText('BS-1047')).toBeNull()
@@ -314,9 +315,7 @@ describe('what a plan leaves out', () => {
     await waitFor(() => expect(answer.wasAsked()).toBe(true))
     expect((await cardsIn('Dropped orders'))[0]).toContain('Capacity: 450 kg')
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-    expect(document.activeElement).toBe(
-      screen.getByRole('region', { name: 'What the plan leaves out' }),
-    )
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan details' }))
     answer()
 
     expect(await screen.findByText('BS-1047')).toBeDefined()
@@ -351,7 +350,7 @@ describe('what a plan leaves out', () => {
     renderApp({ path: PLAN_PATH })
     expect(await screen.findByText('BS-1047')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Solve again' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Dropped orders' })).toBeNull())
     // An order placed since the list was read is dropped in place of the first.
     const placedSince = '0193a5b0-0000-7000-8000-000000001060'

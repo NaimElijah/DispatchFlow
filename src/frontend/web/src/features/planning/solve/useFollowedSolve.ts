@@ -17,13 +17,24 @@ interface SeenEnd {
  * escapes it: when both happened before this screen read the plan again, as in a hidden tab, the API
  * doesn't say which version the failed solve left.
  *
- * @param planId the plan to follow
+ * @param planId the plan to follow, or `undefined` while the date has none
  */
-export function useFollowedSolve(planId: string) {
+export function useFollowedSolve(planId: string | undefined) {
+  const [followedPlanId, setFollowedPlanId] = useState(planId)
   const [followedJobId, setFollowedJobId] = useState<string>()
   const [seenEnd, setSeenEnd] = useState<SeenEnd>()
   const [refusedEtag, setRefusedEtag] = useState<string>()
   const [changedEtag, setChangedEtag] = useState<string>()
+
+  // Another plan took this one's place, as when one is opened after a cancelled one: nothing of the
+  // last plan's solves is about it, though its versions count from 0 again and may look the same.
+  if (planId !== followedPlanId) {
+    setFollowedPlanId(planId)
+    setFollowedJobId(undefined)
+    setSeenEnd(undefined)
+    setRefusedEtag(undefined)
+    setChangedEtag(undefined)
+  }
 
   const progress = useSolveProgress(followedJobId)
   const endedJobId = progress.data && hasEnded(progress.data) ? progress.data.jobId : undefined
