@@ -213,6 +213,30 @@ class CustomerTest {
         }
 
         @Test
+        void GivenItsOwnAddressAndNoHandPlacedLocation_WhenAsked_ThenItAwaitsAGeocode() {
+            Customer customer = aCustomer().build();
+
+            assertThat(customer.awaitsGeocodeOf(NormalizedAddress.of(CustomerBuilder.ADDRESS)))
+                    .isTrue();
+        }
+
+        @Test
+        void GivenAHandPlacedLocation_WhenAsked_ThenItAwaitsNoGeocode() {
+            Customer customer = aCustomer().placedByHandAt(ALSO_INSIDE).build();
+
+            assertThat(customer.awaitsGeocodeOf(NormalizedAddress.of(CustomerBuilder.ADDRESS)))
+                    .isFalse();
+        }
+
+        @Test
+        void GivenAnAddressTheCustomerNoLongerHas_WhenAsked_ThenItAwaitsNoGeocode() {
+            Customer customer = aCustomer().build();
+
+            assertThat(customer.awaitsGeocodeOf(NormalizedAddress.of(Address.of("הנביאים 2"))))
+                    .isFalse();
+        }
+
+        @Test
         void GivenAResultForAnAddressTheCustomerNoLongerHas_WhenRecorded_ThenItIsIgnored() {
             Customer customer = aCustomer().build();
             GeocodeResult stale = new GeocodeResult.Found(

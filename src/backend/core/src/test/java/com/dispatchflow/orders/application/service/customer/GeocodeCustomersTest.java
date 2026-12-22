@@ -18,6 +18,7 @@ import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
 import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
+import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.CustomerBuilder;
@@ -243,7 +244,7 @@ class GeocodeCustomersTest {
     }
 
     @Test
-    void GivenAHandPlacedLocation_WhenAnAnswerArrives_ThenTheLocationStays() {
+    void GivenAHandPlacedLocation_WhenGeocoding_ThenNothingIsLookedUpAndTheRequestIsDone() {
         Customer customer =
                 waiting(CustomerBuilder.aCustomer().placedByHandAt(CustomerBuilder.INSIDE), NOW.minusSeconds(30));
         geocoder.answers(address(customer), CustomerBuilder.ALSO_INSIDE, MatchQuality.EXACT);
@@ -251,7 +252,23 @@ class GeocodeCustomersTest {
         int answered = geocodeDue();
 
         assertThat(answered).isEqualTo(1);
+        assertThat(geocoder.lookUps).isEmpty();
         assertThat(stored(customer).location()).isEqualTo(new Location.HandPlaced(CustomerBuilder.INSIDE));
+        assertThat(requests.waiting()).isEmpty();
+        assertThat(appended.records()).isEmpty();
+    }
+
+    @Test
+    void GivenARequestForAnAddressTheCustomerNoLongerHas_WhenGeocoding_ThenNothingIsLookedUpAndTheRequestIsDone() {
+        Customer customer = CustomerBuilder.aCustomer().build();
+        customers.holding(customer);
+        requests.request(
+                customer.id(), NormalizedAddress.of(Address.of("רח' ביאליק 3, תל אביב")), NOW.minusSeconds(30));
+
+        int answered = geocodeDue();
+
+        assertThat(answered).isEqualTo(1);
+        assertThat(geocoder.lookUps).isEmpty();
         assertThat(requests.waiting()).isEmpty();
         assertThat(appended.records()).isEmpty();
     }

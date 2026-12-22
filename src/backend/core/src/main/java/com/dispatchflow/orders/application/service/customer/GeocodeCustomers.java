@@ -32,6 +32,10 @@ import org.jspecify.annotations.Nullable;
  * dispatcher to place its location by hand (FR-64). Past the day's cap the requests wait for the
  * next day, and the dispatcher is told through {@link CustomerQueries#geocodingBacklog} (NFR-135).
  *
+ * <p>Before each lookup it asks whether the answer would still be recorded: a customer whose
+ * address changed or whose location was placed by hand meanwhile has its request dropped with no
+ * lookup, so no such answer is paid for (ADR-200 decision 2).
+ *
  * <p>The {@link Geocoder} and the {@link RoadSnap} are outside calls, so this class opens no
  * transaction: {@link GeocodeCustomersChange} claims the due requests in one, and records each
  * customer's answer in one of its own (ADR-129). A {@link StaleVersion} on one customer's save
@@ -68,7 +72,8 @@ public final class GeocodeCustomers {
      * with the rest, so one request never stops the others.
      *
      * @param call the job's server step
-     * @return how many requests were answered or given up on
+     * @return how many requests were answered, given up on, or dropped because the customer no
+     *     longer has that address or has a hand-placed location
      * @throws RuntimeException the first unexpected failure, once every claimed request was tried,
      *     with any later ones added as suppressed
      */
@@ -78,6 +83,11 @@ public final class GeocodeCustomers {
         @Nullable RuntimeException firstFailure = null;
         for (GeocodeRequest request : change.claimDue(now)) {
             try {
+                if (!change.stillAwaited(request)) {
+                    change.drop(request);
+                    finished++;
+                    continue;
+                }
                 Optional<GeocodeResult> result = answer(request, now);
                 if (result.isPresent() && recorded(request, result.get(), now, call)) {
                     finished++;

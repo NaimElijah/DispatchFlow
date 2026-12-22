@@ -90,15 +90,41 @@ public class GeocodeCustomersChange {
      */
     public void record(GeocodeRequest request, GeocodeResult result, Instant now, CallContext call) {
         CustomerId id = request.customer();
-        // The outbox's foreign key keeps the customer, and nothing deletes one.
-        Customer customer = customers
-                .get(id)
-                .orElseThrow(() -> new IllegalStateException(
-                        "a geocoding request names customer " + id.value() + ", which is not stored"));
+        Customer customer = stored(id);
         if (customer.recordGeocode(result, serviceAreas.current())) {
             customers.save(customer);
             auditLog.succeeded(call, now, List.of(AuditedRecord.of(id)));
         }
         geocodeRequests.done(request);
+    }
+
+    /**
+     * Whether a request's answer would still be recorded: the customer still has that address and
+     * no hand-placed location (BR-104, BR-13). The job asks before the lookup, so an answer that
+     * would be thrown away is never paid for (ADR-200 decision 2).
+     *
+     * @param request the claimed request
+     * @return {@code true} when the request is still worth a lookup
+     */
+    @Transactional(readOnly = true)
+    public boolean stillAwaited(GeocodeRequest request) {
+        return stored(request.customer()).awaitsGeocodeOf(request.address());
+    }
+
+    /**
+     * Removes a request whose answer no longer matters, with no lookup and no change to the customer.
+     *
+     * @param request the claimed request
+     */
+    public void drop(GeocodeRequest request) {
+        geocodeRequests.done(request);
+    }
+
+    private Customer stored(CustomerId id) {
+        // The outbox's foreign key keeps the customer, and nothing deletes one.
+        return customers
+                .get(id)
+                .orElseThrow(() -> new IllegalStateException(
+                        "a geocoding request names customer " + id.value() + ", which is not stored"));
     }
 }
