@@ -34,7 +34,11 @@ function columnsFor(t: TFunction<'orders'>) {
     columnHelper.accessor('customerId', {
       header: t('flagged.columns.place'),
       cell: ({ getValue }) => (
-        <TextLink to="/customers/$customerId/location" params={{ customerId: getValue() }}>
+        <TextLink
+          to="/customers/$customerId/location"
+          params={{ customerId: getValue() }}
+          size="sm"
+        >
           {t('flagged.placeLink')}
         </TextLink>
       ),

@@ -15,7 +15,17 @@
   flex-direction: column;
   gap: var(--mantine-spacing-md);
   min-block-size: 0;
-  overflow-y: auto;
+}
+
+/*
+ * The box with Save and Cancel stays in sight at the bottom of the window while a long list of
+ * cards scrolls the page: the shell's column grows with its page, so the panel can't scroll alone.
+ */
+.placing {
+  position: sticky;
+  inset-block-end: 0;
+  padding-block-end: var(--mantine-spacing-xs);
+  background-color: var(--app-color-page);
 }
 
 .mapArea {

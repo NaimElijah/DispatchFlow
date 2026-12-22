@@ -13,7 +13,7 @@ export const orders: Strings<typeof english> = {
       flags: 'סימוני כתובת',
       place: 'מיקום',
     },
-    placeLink: 'מיקום ידני',
+    placeLink: 'קביעת מיקום',
     filter: {
       label: 'הצגת לקוחות שסומנו',
       withoutImport: 'מכל סיבה מלבד ייבוא',
@@ -29,7 +29,7 @@ export const orders: Strings<typeof english> = {
       'מוצגים {{shown}} מתוך {{total}} לקוחות מסומנים. סימון אף פעם לא חוסם את חישוב המסלולים.',
     cards: 'לקוחות מסומנים',
     check: 'לבדיקה',
-    heading: 'מיקום ידני של <name>{{name}}</name>',
+    heading: 'קביעת המיקום של <name>{{name}}</name>',
     instructions:
       'יש לגרור את המיקום אל כניסת המשלוחים ולשמור. מיקום שנקבע ידנית נשמר גם אחרי כל תשובה מאוחרת יותר של איתור הכתובת.',
     missing:

@@ -183,7 +183,10 @@ function CustomerCards({
                     <bdi>{customer.name}</bdi>
                   </TextLink>
                 </Group>
-                <bdi className={classes.address}>{customer.address}</bdi>
+                {/* A block around the address, so it aligns with the page's direction, not its own. */}
+                <Text className={classes.address}>
+                  <bdi>{customer.address}</bdi>
+                </Text>
                 {/* Each reason in words, never by colour alone (NFR-46). */}
                 <Text size="sm" className={classes.secondary}>
                   {customer.flags.map((flag) => t(`addressFlags.${flag}`)).join(' · ')}
@@ -246,53 +249,55 @@ function Placing({
       panel={
         <>
           {panelTop}
-          <Card>
-            <Stack gap="sm">
-              <h2 className={classes.boxHeading}>
-                <Trans
-                  t={t}
-                  i18nKey="placeLocation.heading"
-                  values={{ name: customer.name }}
-                  components={{ name: <bdi /> }}
-                />
-              </h2>
-              {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
-              <Text size="sm">{t('placeLocation.instructions')}</Text>
-              {failure !== undefined && (
-                <ProblemMessage operation="write" failure={failure} onReload={onReload} />
-              )}
-              {final && <BackToList />}
-              <Group gap="sm">
-                <Button
-                  disabled={candidate === undefined || final}
-                  loading={save.isPending}
-                  onClick={() => {
-                    if (candidate !== undefined) {
-                      save.mutate(
-                        { body: candidate, etag: customer.etag },
-                        {
-                          onError: (error) => {
-                            if (error instanceof RequestError && error.failure.kind === 'stale') {
-                              onReload()
-                            }
+          <div className={classes.placing}>
+            <Card>
+              <Stack gap="sm">
+                <h2 className={classes.boxHeading}>
+                  <Trans
+                    t={t}
+                    i18nKey="placeLocation.heading"
+                    values={{ name: customer.name }}
+                    components={{ name: <bdi /> }}
+                  />
+                </h2>
+                {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
+                <Text size="sm">{t('placeLocation.instructions')}</Text>
+                {failure !== undefined && (
+                  <ProblemMessage operation="write" failure={failure} onReload={onReload} />
+                )}
+                {final && <BackToList />}
+                <Group gap="sm">
+                  <Button
+                    disabled={candidate === undefined || final}
+                    loading={save.isPending}
+                    onClick={() => {
+                      if (candidate !== undefined) {
+                        save.mutate(
+                          { body: candidate, etag: customer.etag },
+                          {
+                            onError: (error) => {
+                              if (error instanceof RequestError && error.failure.kind === 'stale') {
+                                onReload()
+                              }
+                            },
                           },
-                        },
-                      )
-                    }
-                  }}
-                >
-                  {t('placeLocation.save')}
-                </Button>
-                <Button
-                  variant="default"
-                  disabled={candidate === undefined || save.isPending}
-                  onClick={() => setCandidate(undefined)}
-                >
-                  {t('placeLocation.cancel')}
-                </Button>
-              </Group>
-            </Stack>
-          </Card>
+                        )
+                      }
+                    }}
+                  >
+                    {t('placeLocation.save')}
+                  </Button>
+                  <Button
+                    variant="default"
+                    disabled={candidate === undefined || save.isPending}
+                    onClick={() => setCandidate(undefined)}
+                  >
+                    {t('placeLocation.cancel')}
+                  </Button>
+                </Group>
+              </Stack>
+            </Card>
+          </div>
         </>
       }
       map={
