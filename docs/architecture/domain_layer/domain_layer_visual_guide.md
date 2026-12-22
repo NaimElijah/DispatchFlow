@@ -1873,7 +1873,7 @@ pull request closes each one. The ones below are the ones a reader is most likel
 | Module | What is missing in the domain | Written in | Closed by |
 |---|---|---|---|
 | Orders | `Order.endPutBack`, and a put-back keeping the earlier attempt's date and window ([ADR-121](../../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md)) | `orders/application/service/order/EndSupersededPutBackService.java` | M8 |
-| Orders | A `Customer` method that changes the customer's fields; `Customer.activeDefaults()` | `orders/application/service/customer/ChangeCustomer.java`, `order/PlaceOrder.java` | M2 |
+| Orders | A `Customer` method that changes the customer's fields | `orders/application/service/customer/ChangeCustomer.java` | M2 |
 | Orders | A method that copies an order to another date | `orders/application/service/order/CopyOrdersFromDate.java` | unscheduled |
 | Planning | A default solver of each kind in `PlanningSettings`; until then `RequestSolve` runs OR-Tools and refuses another named solver | `planning/application/port/out/settings/SolversView.java`, `planning/application/service/plan/RequestSolveChange.java` | M4 |
 | Planning | A re-optimization's `SolveJob.succeed` keeps no stats, which NFR-11 records; a daily job keeps its objective and stats since #197 | `planning/application/service/solvejob/RunSolveJob.java` | M0 |
