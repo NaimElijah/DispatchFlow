@@ -131,6 +131,68 @@ class GeocodeRequestsPersistenceIT {
     }
 
     @Test
+    void GivenARequestTriedJustUnderFifteenMinutesAgo_WhenClaiming_ThenItIsNotDue() {
+        request("הרצל 21, באר שבע", MORNING);
+        claim(MORNING, 10);
+
+        assertThat(claim(MORNING.plus(Duration.ofMinutes(14).plusSeconds(59)), 10))
+                .isEmpty();
+    }
+
+    @Test
+    void GivenTheOlderRequestWrittenSecond_WhenClaimingOne_ThenTheOlderIsClaimed() {
+        request("הרצל 22, באר שבע", MORNING.minusSeconds(10));
+        GeocodeRequest older = request("הרצל 23, באר שבע", MORNING.minusSeconds(30));
+
+        assertThat(claim(MORNING, 1)).extracting(GeocodeRequest::customer).containsExactly(older.customer());
+    }
+
+    @Test
+    void GivenARunHoldingARow_WhenAnotherClaimsOnTheNextIsraelDay_ThenItSkipsTheRowWithoutWaiting() throws Exception {
+        CustomerId held = request("הרצל 24, באר שבע", MORNING.minusSeconds(20)).customer();
+        CustomerId free = request("הרצל 25, באר שבע", MORNING.minusSeconds(10)).customer();
+        Instant nextDay = MORNING.plus(Duration.ofDays(1));
+        try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
+            ClaimedWhileHeld claims = transactions.inTransaction(() -> {
+                List<GeocodeRequest> claimedFirst = requests.due(MORNING, 1);
+                // On another day the second run takes no lock this one holds but the row's, which it must skip.
+                Future<List<GeocodeRequest>> claimedSecond = secondRun.submit(() -> claim(nextDay, 10));
+                awaitDone(claimedSecond);
+                return new ClaimedWhileHeld(claimedFirst, claimedSecond);
+            });
+
+            assertThat(claims.first()).extracting(GeocodeRequest::customer).containsExactly(held);
+            assertThat(claims.second().get())
+                    .extracting(GeocodeRequest::customer)
+                    .containsExactly(free);
+        }
+    }
+
+    @Test
+    void GivenARegistrationThatRollsBack_WhenItsRequestWasWritten_ThenNoRequestIsLeft() {
+        CustomerId id = CustomerId.of(UUID.randomUUID());
+        Address address = Address.of("הרצל 26, באר שבע");
+
+        transactions.inRolledBackTransaction(() -> {
+            customers.add(Customer.register(
+                    id,
+                    ContactName.of("לקוח בדוי"),
+                    PhoneNumber.parse("052-345-6780"),
+                    address,
+                    Optional.empty(),
+                    DEFAULTS,
+                    MORNING));
+            requests.request(id, NormalizedAddress.of(address), MORNING);
+        });
+
+        assertThat(owner.sql("SELECT count(*) FROM orders.geocode_request WHERE customer_id = ?")
+                        .param(id.value())
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+    }
+
+    @Test
     void GivenARequestTriedFifteenMinutesAgo_WhenClaiming_ThenItIsDueAgain() {
         request("הרצל 3, באר שבע", MORNING);
         claim(MORNING, 10);
@@ -216,6 +278,19 @@ class GeocodeRequestsPersistenceIT {
     }
 
     @Test
+    void GivenTriesBeforeMidnightInIsraelInSummer_WhenCountingToday_ThenTheyDontCount() {
+        Instant justBeforeMidnight = israel(LocalDateTime.of(2027, 7, 14, 23, 59));
+        Instant justAfterMidnight = israel(LocalDateTime.of(2027, 7, 15, 0, 1));
+        request("הרצל 27, באר שבע", justBeforeMidnight.minusSeconds(60));
+        claim(justBeforeMidnight, 10);
+        request("הרצל 28, באר שבע", justBeforeMidnight);
+        claim(justAfterMidnight, 10);
+
+        assertThat(triedOn(LocalDate.of(2027, 7, 14))).isEqualTo(1);
+        assertThat(triedOn(LocalDate.of(2027, 7, 15))).isEqualTo(1);
+    }
+
+    @Test
     void GivenNoTriesOnADay_WhenCounting_ThenItIsZero() {
         assertThat(triedOn(LocalDate.of(2026, 12, 25))).isZero();
     }
@@ -279,6 +354,17 @@ class GeocodeRequestsPersistenceIT {
 
     private int triedOn(LocalDate day) {
         return transactions.inTransaction(() -> requests.triedOn(day));
+    }
+
+    /** Waits a bounded time, polling, until another run's claim has returned. */
+    private static void awaitDone(Future<?> run) {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (!run.isDone()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("the second run waited for this one's rows for " + WAIT);
+            }
+            Thread.onSpinWait();
+        }
     }
 
     /** Waits a bounded time, polling, until another session waits for a lock this one holds. */
