@@ -25,16 +25,6 @@ code. The only fix is plist 5.0.1, which simple-plist does not accept: it declar
 5.0.0 in this lockfile must be fixed at once, not hidden by this entry (ADR-208)."""
 
 [[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-ignoreUntil = 2027-01-31
-reason = """zod 3.25.76 reaches us only through build tooling (@expo/cli, and
-eslint-plugin-react-hooks via eslint-config-expo), never the app bundle. At expo start it checks
-installed dev-tools plugins (none are installed) and an MCP tool schema of scalars, used only if
-EXPO_UNSTABLE_MCP_SERVER is set (it is not). The first fixed version is zod 4.6.6, and @expo/cli
-declares ^3.25.76. This entry matches the ID for every zod in the lockfile, so any zod the app
-uses must be declared and 4.6.6 or later (ADR-095)."""
-
-[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-01-31
 reason = """minimatch 3.1.5, 9.0.9 and 10.2.6 reach us only through build, lint and test tooling,
@@ -70,14 +60,3 @@ patterns that embed literal text, through minimatch.escape() or escaped by hand.
 tree calls escape(), and every pattern comes from the repository itself. 3.1.5 is outside the
 advisory's range. The only fix is minimatch 11.0.8 or later, which those packages do not accept
 (ADR-163)."""
-
-[[IgnoredVulns]]
-id = "GHSA-c6wh-w8c3-cv3g"
-ignoreUntil = 2027-01-31
-reason = """glob 7.2.3, 10.5.0 and 13.0.7 are dev-only, never an app bundle: 13.0.7 through
-Jest 30.5.2, 10.5.0 through the test-exclude 7.0.2 copies under it, and 7.2.3 through test-exclude
-6.0.0 under babel-jest 29.7.0, which @react-native/jest-preset declares. The advisory's range starts
-at 0, but the code it describes, which pastes the root path into an ignore pattern, is only in glob
-14.0.0 to 14.0.5, and none of these copies holds it. The only fix is glob 14.0.6 or later, which
-none of their parents accepts (^13.0.6, ^10.4.1, ^7.1.4). A glob 14.0.0 to 14.0.5 in this lockfile
-must be fixed at once, not hidden by this entry (ADR-176)."""
