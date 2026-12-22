@@ -14,6 +14,12 @@ const solveAgain = 'Solve again. If it keeps happening, tell your administrator.
  * `solveFailures` holds the text and next step of each reason a solve fails with (FR-65, NFR-69),
  * keyed as the contract's `SolveFailed.failureReason` names it; a reason with no entry shows
  * `unknownSolveFailure`.
+ *
+ * `dropped.reasons` says why an order was dropped, by the contract's `DropReason` kind, with the
+ * fact behind it (FR-144, FR-223). In each, `<reason>` marks the reason's name, which the screen
+ * sets in bold. In a pin's, `<vehicle/>` stands where the pinned vehicle's name follows in
+ * brackets, when it is known. `excluded.causes` says why the solve left a vehicle out, keyed as the
+ * contract's `ExcludedVehicle.cause` names it; a cause with no entry shows `excluded.unknownCause`.
  */
 export const planning = {
   heading: 'Plan for <date>{{date}}</date>',
@@ -113,5 +119,66 @@ export const planning = {
   unknownSolveFailure: {
     text: 'The solve failed.',
     nextStep: solveAgain,
+  },
+  timeOnDate: '{{time}} on {{date}}',
+  leftOut: {
+    title: 'What the plan leaves out',
+    loadingName: 'Loading its details…',
+  },
+  dropped: {
+    title: 'Dropped orders',
+    none: 'Every order in this plan is served.',
+    unnamedOrder: 'An order whose details could not be found',
+    reasons: {
+      MISSING_LOCATION: "<reason>No location:</reason> its customer's address has no location yet",
+      NO_VEHICLE_AVAILABLE: {
+        alone: '<reason>No vehicle:</reason> no vehicle can drive a route on this date',
+        withExcluded:
+          '<reason>No vehicle:</reason> no vehicle can drive a route on this date; see the vehicles left out below',
+      },
+      UNREACHABLE_LOCATION:
+        '<reason>Unreachable:</reason> no vehicle can reach it by road and return to its depot',
+      REMOVED_BY_DISPATCHER: '<reason>Removed:</reason> a dispatcher took it off its route',
+      PIN_NOT_HONOURED: {
+        vehicleOut:
+          '<reason>Pin:</reason> the vehicle it is pinned to<vehicle/> drives no route in this plan',
+        vehicleUnable:
+          '<reason>Pin:</reason> the vehicle it is pinned to<vehicle/> cannot serve it',
+        driverOut: '<reason>Pin:</reason> the driver it is pinned to drives no route in this plan',
+        driverUnable: '<reason>Pin:</reason> the driver it is pinned to cannot serve it',
+      },
+      CAPACITY: {
+        weight:
+          '<reason>Capacity:</reason> {{weight}}; the largest vehicle holds {{largestWeight}}',
+        volume:
+          '<reason>Capacity:</reason> {{volume}}; the largest vehicle holds {{largestVolume}}',
+        weightAndVolume:
+          '<reason>Capacity:</reason> {{weight}} and {{volume}}; the largest vehicles hold {{largestWeight}} and {{largestVolume}}',
+        noOneVehicle:
+          '<reason>Capacity:</reason> {{weight}} and {{volume}}; no one vehicle holds both, though the largest hold {{largestWeight}} and {{largestVolume}}',
+      },
+      TIME_WINDOW:
+        '<reason>Time window:</reason> it ends at {{windowEnd}}; the earliest arrival is at {{earliestArrival}}',
+      SHIFT:
+        '<reason>Shift:</reason> the latest return the shift allows is at {{latestReturn}}; the earliest return is at {{earliestReturn}}',
+      DEPOT_HOURS:
+        '<reason>Depot hours:</reason> the depot closes at {{depotCloses}}; the earliest return is at {{earliestReturn}}',
+      VEHICLE_LIMIT: '<reason>Vehicle limit:</reason> a limit on the vehicles prevents serving it',
+      DISPLACED: '<reason>No room:</reason> it would fit alone, but other orders took its place',
+    },
+  },
+  excluded: {
+    title: 'Vehicles left out',
+    unnamedVehicle: 'A vehicle whose details could not be found',
+    causes: {
+      DEPOT_WITHOUT_LOCATION: 'Its start or end depot has no location.',
+      NO_ROAD_BETWEEN_DEPOTS: 'No road leads from its start depot to its end depot.',
+      VEHICLE_UNAVAILABLE: 'It was marked unavailable before it made a stop.',
+      NO_DRIVER: 'It was left without a driver before it made a stop.',
+      SHIFT_RAN_OUT: "Its driver's shift ran out before it made a stop.",
+      ROUTE_FINISHED: 'Its driver finished its route.',
+      WITHDRAWN: 'It was withdrawn from its route after it had made stops.',
+    },
+    unknownCause: 'The solve left this vehicle out.',
   },
 } as const

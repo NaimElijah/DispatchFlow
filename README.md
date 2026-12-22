@@ -34,8 +34,8 @@ enterprise-scale fleets.
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
 > searching customers and listing the flagged addresses, placing an order and listing a date's orders, reading the fleet register and adding and changing depots, which the core serves as sixteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
-> page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
-> the flagged customers; until the fleet's reads
+> page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
+> reasons, and its flagged-addresses page lists the flagged customers; until the fleet's reads
 > are built, every solve under `just dev` ends as failed, while `just core-run`, with
 > `just optimizer-run` beside it, solves the orders placed on a date with a seeded fleet (#113, #211).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
@@ -130,7 +130,8 @@ curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
 
 Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
 then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
-and the page then says "The plan is ready." It doesn't show the routes yet; the core does:
+and the page then says "The plan is ready.", with the orders the solve dropped and why. It doesn't
+show the routes yet; the core does:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
@@ -268,7 +269,7 @@ call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first sixteen operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
-at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it, and the list of flagged addresses, both through
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve, follows it and lists the orders it dropped and the vehicles it left out, and the list of flagged addresses, both through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.

@@ -4,7 +4,7 @@ import type { Tone } from './tone.ts'
 
 /** What a badge says, in words and in colour. */
 export interface StatusBadgeProps {
-  /** The state in words, already translated, such as "Ready". */
+  /** The state in words, already translated, such as "Ready", or how many cards a heading has. */
   readonly children: ReactNode
   /** What its colour says, `plain` when left out. */
   readonly tone?: Tone

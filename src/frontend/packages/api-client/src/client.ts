@@ -1,9 +1,9 @@
 import createClient, {
   defaultPathSerializer,
-  type Client,
   type Middleware,
   type PathSerializer,
 } from 'openapi-fetch'
+import type { CoreCall, HttpMethod } from './coreCall.ts'
 import type { paths } from './generated/client-api.ts'
 
 /** The path every operation of the client API's major version 1 sits under (ADR-160). */
@@ -41,9 +41,10 @@ export type AppName = 'web' | 'phone'
 
 /**
  * A client of the client API, typed by the contract's operations: openapi-fetch's own client, so
- * a call reads `{ data, error, response }`, without `use` and `eject`, which would let one feature
- * change every other feature's calls, and without `request`, which takes its path as its second
- * argument, out of the web app's literal-path lint. The type only keeps honest code from them: the
+ * a call reads `{ data, error, response }`, with each answer typed as the contract has it, lists
+ * included ({@link CoreCall}). It has no `use` and `eject`, which would let one feature change every
+ * other feature's calls, and no `request`, which takes its path as its second argument, out of the
+ * web app's literal-path lint. The type only keeps honest code from them: the
  * guarantee is the fetch the client wraps (ADR-162), which refuses, before anything is sent, a call
  * whose final URL is not under the origin's `/api/v1/`, whatever a call's own middleware or
  * `Request` did; {@link createCoreClient} lists what else a call is refused for. That check relies
@@ -57,7 +58,9 @@ export type AppName = 'web' | 'phone'
  * A success that isn't JSON throws openapi-fetch's bare `SyntaxError`, unless the app's fetch
  * rejects it first, as the web app's `fetchFromCore` does.
  */
-export type CoreClient = Omit<Client<paths>, 'use' | 'eject' | 'request'>
+export type CoreClient = {
+  readonly [TMethod in HttpMethod as Uppercase<TMethod>]: CoreCall<TMethod>
+}
 
 /** What {@link createCoreClient} needs from the app that calls the core. */
 export interface CoreClientOptions {
@@ -127,7 +130,8 @@ export function createCoreClient(options: CoreClientOptions): CoreClient {
     pathSerializer: refusingUnsafePathValues,
   })
   client.use(refusingReplacedOptions(baseUrl, fetchWithin))
-  return client
+  // The same object, with its answers' lists typed as lists: `CoreCall` says why.
+  return client as CoreClient
 }
 
 function isOrigin(text: string): boolean {
