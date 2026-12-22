@@ -25,6 +25,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class GeocodeCustomersChange {
 
+    /**
+     * The most requests one run claims (ADR-213). The next run takes the rest 10 seconds later, a
+     * restart loses at most this many of the day's tries, and 20 requests at the geocoder's and
+     * OSRM's worst timeouts still end well inside the 15 minutes before a claimed request is due
+     * again.
+     */
+    static final int REQUESTS_PER_RUN = 20;
+
     private final GeocodeRequests geocodeRequests;
     private final CustomerRepository customers;
     private final ServiceAreas serviceAreas;
@@ -50,8 +58,8 @@ public class GeocodeCustomersChange {
     }
 
     /**
-     * Claims the requests whose next try is due, at most what is left of the Israel day's {@value
-     * GeocodeRequests#DAILY_LOOKUPS} lookups (NFR-135). Each is marked tried at {@code now}, so a
+     * Claims the requests whose next try is due, at most {@value #REQUESTS_PER_RUN} and at most
+     * what is left of the Israel day's {@value GeocodeRequests#DAILY_LOOKUPS} lookups (NFR-135). Each is marked tried at {@code now}, so a
      * request the job doesn't finish comes due again (FR-64).
      *
      * @param now the time of the job
@@ -63,7 +71,7 @@ public class GeocodeCustomersChange {
         if (left <= 0) {
             return List.of();
         }
-        return geocodeRequests.due(now, left);
+        return geocodeRequests.due(now, Math.min(left, REQUESTS_PER_RUN));
     }
 
     /**

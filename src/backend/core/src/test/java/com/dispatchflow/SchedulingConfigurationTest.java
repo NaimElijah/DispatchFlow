@@ -41,6 +41,7 @@ import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
@@ -157,6 +158,15 @@ class SchedulingConfigurationTest {
                         .isEqualTo(Map.of(
                                 GeocodeCustomersSchedule.class.getName() + ".geocodeDue",
                                 new Schedule("fixed delay", Duration.ZERO, Duration.ofSeconds(10)))));
+    }
+
+    @Test
+    void GivenSchedulingOn_WhenTheSchedulerIsBuilt_ThenItHasTwoThreads() {
+        runner.withConfiguration(AutoConfigurations.of(TaskSchedulingAutoConfiguration.class))
+                .run(context -> assertThat(context.getBean(TASK_SCHEDULER, ThreadPoolTaskScheduler.class)
+                                .getScheduledThreadPoolExecutor()
+                                .getCorePoolSize())
+                        .isEqualTo(2));
     }
 
     @Test

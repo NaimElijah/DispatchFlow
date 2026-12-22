@@ -280,6 +280,21 @@ class GeocodeCustomersTest {
     }
 
     @Test
+    void GivenMoreThan20RequestsDue_WhenGeocoding_ThenOneRunClaimsOnly20() {
+        Customer customer = waiting();
+        for (int request = 1; request <= 20; request++) {
+            requests.request(
+                    customer.id(), address(customer), NOW.minusSeconds(30).plusMillis(request));
+        }
+
+        geocodeDue();
+
+        assertThat(geocoder.lookUps).hasSize(20);
+        assertThat(requests.waiting()).hasSize(1);
+        assertThat(requests.triedOn(TODAY)).isEqualTo(20);
+    }
+
+    @Test
     void GivenLookupsYesterdayInIsrael_WhenGeocodingToday_ThenTheyDontCount() {
         waiting();
         requests.withTriedOn(TODAY.minusDays(1), GeocodeRequests.DAILY_LOOKUPS);

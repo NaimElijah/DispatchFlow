@@ -93,6 +93,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187; amended by ADR-199 |
 | [ADR-199](ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md) | A lane's backstop covers every budget, a lane that can't take a job answers 503, and readiness waits for the worker | Accepted; amends ADR-051 and ADR-131 |
 | [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; amended by ADR-198 |
+| [ADR-213](ADR-213-a-geocoding-run-claims-at-most-20-requests-and-the-scheduler-has-two-threads.md) | A geocoding run claims at most 20 requests, and the scheduler has two threads | Proposed; would extend ADR-187 |
 | [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted; amended by ADR-201 |
 | [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 |
 | [ADR-053](ADR-053-plan-lifecycle-publishing-stability-drop-reasons-and-abandoned-plans.md) | A plan follows one lifecycle that ends in completed, cancelled or abandoned, and every drop has a reason | Accepted; amended by ADR-100 and ADR-101 |
@@ -808,5 +809,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-212, on 2026-12-22, has the core read each value of a request only in the contract's form: a
 > date with a time, a number for a text or a blank text for a number answers 400 `WRONG_TYPE` where it
 > is. It extends ADR-073 and ADR-140 (NFR-56).
+>
+> ADR-213, proposed on 2026-12-22, has a geocoding run claim at most 20 requests and gives Spring
+> Boot's scheduler two threads, so a hanging geocoder never holds up the event registry's retries.
+> It would extend ADR-187.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

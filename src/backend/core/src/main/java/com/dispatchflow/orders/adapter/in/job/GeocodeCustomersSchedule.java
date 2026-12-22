@@ -23,8 +23,11 @@ import org.springframework.stereotype.Component;
  * GeocodeCustomers#geocodeDue} itself. A run that fails is logged with no value (NFR-19), and the
  * next run tries again; the outbox keeps every request it hadn't finished.
  *
- * <p>It assumes one core instance, as the event registry's retries do; a second would only skip the
- * requests the first holds.
+ * <p>It assumes one core instance, as the event registry's retries do. A claim's row locks end when
+ * the claim commits, before its lookups, so a second instance would skip only the requests a claim
+ * is still taking; it is kept from claiming one twice by the request's 15 minutes between tries,
+ * which a run of at most {@code GeocodeCustomersChange.REQUESTS_PER_RUN} requests ends well within
+ * (ADR-213).
  */
 @Component
 public final class GeocodeCustomersSchedule {
