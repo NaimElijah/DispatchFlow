@@ -1,7 +1,7 @@
 import { notifications } from '@mantine/notifications'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
-import { drawnMaps } from './drawnMaps.ts'
+import { drawnMaps, drawnMarkers } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
 import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
 
@@ -87,6 +87,7 @@ afterEach(async () => {
   // and the tab's title, so no test passes on what an earlier one set.
   localStorage.clear()
   drawnMaps.length = 0
+  drawnMarkers.length = 0
   document.documentElement.removeAttribute('lang')
   document.documentElement.removeAttribute('dir')
   document.title = ''

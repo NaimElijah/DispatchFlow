@@ -6,6 +6,7 @@ import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { PageHeader } from '../../../components/PageHeader.tsx'
+import { TextLink } from '../../../components/TextLink.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
@@ -30,6 +31,14 @@ function columnsFor(t: TFunction<'orders'>) {
         </List>
       ),
     }),
+    columnHelper.accessor('customerId', {
+      header: t('flagged.columns.place'),
+      cell: ({ getValue }) => (
+        <TextLink to="/customers/$customerId/location" params={{ customerId: getValue() }}>
+          {t('flagged.placeLink')}
+        </TextLink>
+      ),
+    }),
   ])
 }
 
@@ -38,7 +47,8 @@ function columnsFor(t: TFunction<'orders'>) {
  * each with its reasons in words, for the dispatcher to check before a solve. A flag never blocks
  * the solve (FR-216). The list opens without the customers flagged only for an import, so after an
  * import it shows the doubtful addresses alone; one click shows every flagged customer, and the
- * filter narrows the list to one flag.
+ * filter narrows the list to one flag. Each customer's *Place location* opens the screen where the
+ * dispatcher drags its location into place (#220).
  */
 export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')

@@ -88,7 +88,7 @@ describe('the flagged addresses', () => {
       await screen.findByRole('heading', { level: 1, name: 'Flagged addresses' }),
     ).toBeDefined()
     const [dana, noa] = await shownRows()
-    expect(dana).toEqual(['Dana Levi', 'Herzl 5, Be’er Sheva', 'No match'])
+    expect(dana).toEqual(['Dana Levi', 'Herzl 5, Be’er Sheva', 'No match', 'Place location'])
     expect(noa[2]).toBe(
       'Placed only roughly: unsure of the house, or only the street or the town found' +
         'Outside the service area' +
@@ -288,6 +288,17 @@ describe('the flagged addresses', () => {
     answer()
     expect(await shownNames()).toEqual(['Dana Levi'])
     expect(screen.queryByText('Loading the flagged addresses…')).toBeNull()
+  })
+
+  test('GivenTheFlaggedList_WhenARowsPlaceLocationIsFollowed_ThenItsLocationPageOpens', async () => {
+    answering([DOUBTFUL])
+    const { router } = renderApp({ path: '/customers/flagged' })
+    const [row] = await screen.findAllByRole('row', { name: /Dana Levi/ })
+
+    await userEvent.click(within(row).getByRole('link', { name: 'Place location' }))
+
+    expect(await screen.findByRole('img', { name: 'Location of Dana Levi' })).toBeDefined()
+    expect(router.state.location.pathname).toBe(`/customers/${DOUBTFUL.customerId}/location`)
   })
 
   test('GivenTheShell_WhenChoosingCustomersInTheMenu_ThenTheListOpens', async () => {

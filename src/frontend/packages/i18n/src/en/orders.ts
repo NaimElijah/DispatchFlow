@@ -4,6 +4,10 @@
  *
  * The flag labels say each reason in words, never by colour alone (NFR-46), in DL §17's terms: an
  * address flag is a doubt about a customer's location.
+ *
+ * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
+ * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
+ * `<name>` marks the customer's name, which the screen isolates in its own `<bdi>` (NFR-136).
  */
 export const orders = {
   flagged: {
@@ -14,7 +18,9 @@ export const orders = {
       name: 'Customer',
       address: 'Address as typed',
       flags: 'Address flags',
+      place: 'Location',
     },
+    placeLink: 'Place location',
     filter: {
       label: 'Show customers flagged',
       withoutImport: 'For any reason but an import',
@@ -23,6 +29,25 @@ export const orders = {
     showEvery: 'Show every flagged customer',
     empty: 'No customer has a flagged address.',
     noneMatch: 'No flagged customer matches this filter.',
+  },
+  placeLocation: {
+    title: 'Addresses to check',
+    count: '{{shown}} of {{total}} flagged customers shown. A flag never blocks the solve.',
+    cards: 'Flagged customers',
+    check: 'Check',
+    heading: 'Place the location of <name>{{name}}</name>',
+    instructions:
+      'Drag the location to the delivery entrance, then save. A location placed by hand is kept over every later geocoding answer.',
+    missing:
+      'Geocoding found no location for this address, so the marker starts at the city centre. Drag it to the delivery entrance.',
+    marker: 'Location of {{name}}',
+    oldMarker: 'Location before the move',
+    save: 'Save location',
+    cancel: 'Cancel',
+    saved: 'The location is saved.',
+    notListed:
+      'This customer is not on the list of flagged addresses: its location is already placed, or the customer is retired.',
+    backToList: 'Back to the flagged addresses',
   },
   addressFlags: {
     NO_MATCH: 'No match',

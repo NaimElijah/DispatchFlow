@@ -1,0 +1,351 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw/http'
+import { describe, expect, test } from 'vitest'
+import type { Problem } from '@dispatchflow/api-client'
+import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
+import { drawnMaps } from '../../../test/drawnMaps.ts'
+import { draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
+import { renderApp } from '../../../test/renderApp.tsx'
+import { server } from '../../../test/server.ts'
+import type { FlaggedCustomer } from '../flagged/flaggedQueries.ts'
+import { placementOf } from './usePlaceLocation.ts'
+
+const FLAGGED_PATH = '/api/v1/customers/flagged'
+
+/** A customer geocoding placed only roughly: the demo's doubtful address. */
+const ROUGH: FlaggedCustomer = {
+  customerId: '0190a5e2-0000-7000-8000-000000000001',
+  name: 'Dana Levi',
+  address: 'Herzl 5, Be’er Sheva',
+  location: { latitude: 31.2433, longitude: 34.7965 },
+  flags: ['PARTIAL_MATCH'],
+  etag: '"1"',
+}
+
+/** A customer geocoding found nothing for, so it has no location yet. */
+const NO_MATCH: FlaggedCustomer = {
+  customerId: '0190a5e2-0000-7000-8000-000000000002',
+  name: 'Avi Cohen',
+  address: 'Rager 99, Be’er Sheva',
+  flags: ['NO_MATCH'],
+  etag: '"0"',
+}
+
+/** A customer an import created and geocoding placed, flagged only for the import. */
+const IMPORTED: FlaggedCustomer = {
+  customerId: '0190a5e2-0000-7000-8000-000000000003',
+  name: 'Noa Mizrahi',
+  address: 'Ha’Atzmaut 3, Be’er Sheva',
+  location: { latitude: 31.25, longitude: 34.78 },
+  flags: ['CREATED_BY_IMPORT'],
+  etag: '"4"',
+}
+
+/** Where the dispatcher drops the marker: the delivery entrance, inside the service area. */
+const ENTRANCE = { latitude: 31.2441, longitude: 34.7952 }
+
+function locationPath(customer: FlaggedCustomer): string {
+  return `/customers/${customer.customerId}/location`
+}
+
+/** Answers the flagged list with these customers, and counts each read. */
+function answering(...lists: (readonly FlaggedCustomer[])[]): { reads: () => number } {
+  let reads = 0
+  server.use(
+    http.get(FLAGGED_PATH, () => {
+      const customers = lists[Math.min(reads, lists.length - 1)]
+      reads += 1
+      return HttpResponse.json({ customers })
+    }),
+  )
+  return { reads: () => reads }
+}
+
+/** A problem the core answers with, as `application/problem+json`. */
+function problem(status: number, code: string, params: Problem['params'] = {}): Response {
+  const body: Problem = {
+    type: 'about:blank',
+    title: code,
+    status,
+    code,
+    params,
+    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+  }
+  return HttpResponse.json(body, {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}
+
+/** One placing as the core received it. */
+interface SentPlacing {
+  readonly customerId: string | readonly string[] | undefined
+  readonly ifMatch: string | null
+  readonly body: unknown
+}
+
+/** Answers each placing in turn with these answers, the last for every later one, and records each. */
+function answeringPlacings(...answers: (() => Response)[]): SentPlacing[] {
+  const sent: SentPlacing[] = []
+  server.use(
+    http.put('/api/v1/customers/:customerId/location', async ({ request, params }) => {
+      sent.push({
+        customerId: params.customerId,
+        ifMatch: request.headers.get('If-Match'),
+        body: await request.json(),
+      })
+      const answer = answers[Math.min(sent.length - 1, answers.length - 1)]
+      return answer()
+    }),
+  )
+  return sent
+}
+
+function stored(etag: string): () => Response {
+  return () => new HttpResponse(null, { status: 204, headers: { ETag: etag } })
+}
+
+/** The marker the dispatcher drags, once the page has drawn it. */
+async function marker(name: string): Promise<HTMLElement> {
+  return screen.findByRole('img', { name: `Location of ${name}` })
+}
+
+describe('placing a location', () => {
+  test('GivenAFlaggedCustomer_WhenThePageOpens_ThenTheMarkerSitsAtItsLocation', async () => {
+    answering([ROUGH])
+
+    renderApp({ path: locationPath(ROUGH) })
+
+    expect((await marker('Dana Levi')).dataset.testid).toBe('customer-location-marker')
+    expect(draggableMarker()).toMatchObject(ROUGH.location ?? {})
+    expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(ROUGH.location ?? {})
+    // Before a move there is nothing to save or cancel.
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
+    // Esri geocoded the point this page shows (NFR-289).
+    expect(screen.getByText('Powered by Esri')).toBeDefined()
+  })
+
+  test('GivenNoLocation_WhenThePageOpens_ThenTheMapStartsAtTheCityCentreAndSaysTheLocationIsMissing', async () => {
+    answering([NO_MATCH])
+
+    renderApp({ path: locationPath(NO_MATCH) })
+
+    await marker('Avi Cohen')
+    const centre = { latitude: 31.2518, longitude: 34.7913 }
+    expect(draggableMarker()).toMatchObject(centre)
+    expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(centre)
+    expect(
+      screen.getByText(/Geocoding found no location for this address/, { exact: false }),
+    ).toBeDefined()
+    // With no old location, there is no faded marker to move from.
+    expect(screen.queryByRole('img', { name: 'Location before the move' })).toBeNull()
+  })
+
+  test('GivenACustomerNotOnTheFlaggedList_WhenThePageOpens_ThenItSaysSoAndLinksBackToTheList', async () => {
+    answering([ROUGH])
+    const { router } = renderApp({ path: locationPath(NO_MATCH) })
+
+    expect(
+      await screen.findByText(/This customer is not on the list of flagged addresses/),
+    ).toBeDefined()
+    expect(screen.queryByRole('img', { name: /^Location of/ })).toBeNull()
+    await userEvent.click(screen.getByRole('link', { name: 'Back to the flagged addresses' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Flagged addresses' }),
+    ).toBeDefined()
+    expect(router.state.location.pathname).toBe('/customers/flagged')
+  })
+
+  test('GivenAnIdThatIsNoUuid_WhenThePageOpens_ThenTheNotFoundPageShows', async () => {
+    renderApp({ path: '/customers/not-an-id/location' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeDefined()
+  })
+
+  test('GivenADraggedMarker_WhenSaving_ThenThePointIsSentWithIfMatch', async () => {
+    answering([ROUGH], [])
+    const sent = answeringPlacings(stored('"2"'))
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+
+    dragMarkerTo(ENTRANCE)
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(sent).toEqual([{ customerId: ROUGH.customerId, ifMatch: '"1"', body: ENTRANCE }])
+  })
+
+  test('GivenADraggedMarker_WhenItIsDropped_ThenTheOldLocationStaysFadedAndTheMarkerMoves', async () => {
+    answering([ROUGH])
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+
+    dragMarkerTo(ENTRANCE)
+
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
+    expect(await screen.findByRole('img', { name: 'Location before the move' })).toBeDefined()
+  })
+
+  test('GivenADraggedMarker_WhenCancelling_ThenNothingIsSent', async () => {
+    answering([ROUGH])
+    const sent = answeringPlacings(stored('"2"'))
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    // The marker goes back to the customer's location, and nothing was saved.
+    expect(draggableMarker()).toMatchObject(ROUGH.location ?? {})
+    expect(screen.queryByRole('img', { name: 'Location before the move' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+    expect(sent).toEqual([])
+  })
+
+  test('GivenTheServerAnswers412_WhenSaving_ThenTheCustomerIsReloadedAndTheCandidateKept', async () => {
+    // The geocoding job saved the customer again after the list was read, so its version moved.
+    const regeocoded: FlaggedCustomer = {
+      ...ROUGH,
+      location: { latitude: 31.243, longitude: 34.797 },
+      etag: '"2"',
+    }
+    const list = answering([ROUGH], [regeocoded], [])
+    const sent = answeringPlacings(
+      () => problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
+      stored('"3"'),
+    )
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    expect(
+      await screen.findByText(
+        'Someone else changed this after it was opened here, so your changes were not saved.',
+      ),
+    ).toBeDefined()
+    await screen.findByRole('button', { name: 'Save location' })
+    // The customer was read again, and the dropped point is still the candidate.
+    expect(list.reads()).toBe(2)
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(sent.map(({ ifMatch, body }) => ({ ifMatch, body }))).toEqual([
+      { ifMatch: '"1"', body: ENTRANCE },
+      { ifMatch: '"2"', body: ENTRANCE },
+    ])
+  })
+
+  test('GivenTheServerAnswersOutsideServiceArea_WhenSaving_ThenTheMessageExplainsTheArea', async () => {
+    answering([ROUGH])
+    answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
+    const tooFar = { latitude: 32.0779, longitude: 34.774 }
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(tooFar)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    expect(
+      await screen.findByText('This point is outside the area the company delivers to.'),
+    ).toBeDefined()
+    expect(screen.getByText('Place the location inside the service area on the map.')).toBeDefined()
+    // The marker stays where it was dropped, so the dispatcher can move it from there.
+    expect(draggableMarker()).toMatchObject(tooFar)
+  })
+
+  test('GivenARetiredRefusal_WhenSaving_ThenItSaysSoAndLinksBackToTheList', async () => {
+    answering([ROUGH])
+    answeringPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    expect(
+      await screen.findByText(
+        'This customer has been retired, so it can no longer be changed or get new orders.',
+      ),
+    ).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Back to the flagged addresses' })).toBeDefined()
+    // Saving again would be refused again.
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+  })
+
+  test('GivenASave_WhenItSucceeds_ThenTheFlaggedListIsRefetched', async () => {
+    const list = answering([ROUGH, NO_MATCH], [NO_MATCH])
+    answeringPlacings(stored('"2"'))
+    const { router } = renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    // The list reads again without the placed customer, whose location now carries no flag.
+    const table = await screen.findByRole('table', { name: 'Customers whose address is flagged' })
+    expect(await within(table).findByText('Avi Cohen')).toBeDefined()
+    expect(within(table).queryByText('Dana Levi')).toBeNull()
+    expect(list.reads()).toBe(2)
+    expect(router.state.location.pathname).toBe('/customers/flagged')
+  })
+
+  test('GivenACustomerTheFilterWouldHide_WhenItsPageOpens_ThenItsCardStillShowsChosen', async () => {
+    answering([ROUGH, IMPORTED])
+
+    renderApp({ path: locationPath(IMPORTED) })
+
+    await marker('Noa Mizrahi')
+    const cards = screen.getByRole('list', { name: 'Flagged customers' })
+    // The list opens without the customers flagged only for an import, but the chosen one stays.
+    expect(within(cards).getByRole('link', { name: 'Noa Mizrahi' })).toHaveProperty(
+      'ariaCurrent',
+      'page',
+    )
+    expect(within(cards).getByRole('link', { name: 'Dana Levi' })).toBeDefined()
+    expect(screen.getByText('2 of 2 flagged customers shown. A flag never blocks the solve.'))
+  })
+
+  test('GivenTheCards_WhenChoosingAnotherCustomer_ThenItsLocationOpens', async () => {
+    answering([ROUGH, NO_MATCH])
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(
+      within(screen.getByRole('list', { name: 'Flagged customers' })).getByRole('link', {
+        name: 'Avi Cohen',
+      }),
+    )
+
+    // The other customer starts afresh, with no candidate carried over.
+    await marker('Avi Cohen')
+    expect(draggableMarker()).toMatchObject({ latitude: 31.2518, longitude: 34.7913 })
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+  })
+
+  test('GivenHebrew_WhenThePageOpens_ThenItsTextAndMarkerAreInHebrew', async () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    answering([ROUGH])
+
+    renderApp({ path: locationPath(ROUGH) })
+
+    expect(await screen.findByRole('img', { name: 'המיקום של Dana Levi' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1, name: 'כתובות לבדיקה' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'שמירת המיקום' })).toBeDefined()
+  })
+})
+
+describe('placementOf', () => {
+  test('GivenALngLat_WhenBuildingTheBody_ThenLatitudeAndLongitudeAreNotSwapped', () => {
+    expect(placementOf({ lng: 34.7965, lat: 31.2433 })).toEqual({
+      latitude: 31.2433,
+      longitude: 34.7965,
+    })
+  })
+})

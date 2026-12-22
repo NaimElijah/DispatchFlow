@@ -1,6 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { AttributionControlProps, MapProps } from 'react-map-gl/maplibre'
-import { drawnMaps } from './drawnMaps.ts'
+import type {
+  AttributionControlProps,
+  MapProps,
+  MarkerProps,
+  SourceProps,
+} from 'react-map-gl/maplibre'
+import { drawnMaps, drawnMarkers } from './drawnMaps.ts'
 
 /**
  * react-map-gl's MapLibre components as every test sees them, put in place by `setup.ts`: jsdom has
@@ -78,4 +83,23 @@ export function AttributionControl({ customAttribution, compact }: AttributionCo
   }
   const credits = typeof customAttribution === 'string' ? [customAttribution] : customAttribution
   return <div>{credits?.join(' | ')}</div>
+}
+
+/**
+ * Stands in for `Marker`: its children, the element MapLibre would place at the marker's point.
+ * Every render's props go to `drawnMarkers`, so a test reads the point and drags it there.
+ */
+export function Marker(props: MarkerProps) {
+  drawnMarkers.push(props)
+  return <div>{props.children}</div>
+}
+
+/** Stands in for `Source`: its layers, which draw nothing without WebGL. */
+export function Source({ children }: SourceProps) {
+  return <>{children}</>
+}
+
+/** Stands in for `Layer`, which draws only on the canvas, so a user finds nothing of it here. */
+export function Layer(): null {
+  return null
 }

@@ -1,5 +1,6 @@
 import { namedFlavor, type Flavor } from '@protomaps/basemaps'
 import { describe, expect, test } from 'vitest'
+import { MOVED_LOCATION_COLOUR } from './movedLocationColour.ts'
 import { MAX_ROUTE_INDEX, routeColour } from './routeColour.ts'
 
 const EVERY_INDEX = Array.from({ length: MAX_ROUTE_INDEX }, (_, position) => position + 1)
@@ -74,6 +75,14 @@ function contrast(one: string, other: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+/** Every colour of the light basemap a line is drawn over, each with its name. */
+function mapBackgrounds(): (readonly [string, string])[] {
+  const flavor = namedFlavor('light')
+  const landcover = Object.entries(flavor.landcover ?? {})
+  expect(landcover.length).toBeGreaterThan(0)
+  return [...BACKGROUNDS.map((name) => [name, flavor[name]] as const), ...landcover]
+}
+
 describe('routeColour', () => {
   test('GivenEveryRouteIndexFrom1To30_WhenAskingForItsColour_ThenThereAre30DistinctColours', () => {
     expect(MAX_ROUTE_INDEX).toBe(30)
@@ -98,10 +107,7 @@ describe('routeColour', () => {
   })
 
   test('GivenEveryRouteColour_WhenComparedWithTheMapsBackgrounds_ThenEachReaches3To1', () => {
-    const flavor = namedFlavor('light')
-    const landcover = Object.entries(flavor.landcover ?? {})
-    expect(landcover.length).toBeGreaterThan(0)
-    const backgrounds = [...BACKGROUNDS.map((name) => [name, flavor[name]] as const), ...landcover]
+    const backgrounds = mapBackgrounds()
     for (const index of EVERY_INDEX) {
       for (const [name, colour] of backgrounds) {
         expect(
@@ -109,6 +115,14 @@ describe('routeColour', () => {
           `route ${index} on ${name}`,
         ).toBeGreaterThanOrEqual(3)
       }
+    }
+  })
+})
+
+describe('MOVED_LOCATION_COLOUR', () => {
+  test('GivenTheMovedLocationsLine_WhenComparedWithTheMapsBackgrounds_ThenItReaches3To1', () => {
+    for (const [name, colour] of mapBackgrounds()) {
+      expect(contrast(MOVED_LOCATION_COLOUR, colour), name).toBeGreaterThanOrEqual(3)
     }
   })
 })

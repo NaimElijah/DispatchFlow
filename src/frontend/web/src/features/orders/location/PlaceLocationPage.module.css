@@ -1,0 +1,54 @@
+/*
+ * The panel on the start side and the map filling the rest, as docs/design/address-fix.png lays them
+ * out. Logical properties only, so the page mirrors in Hebrew with no rule of its own (NFR-27).
+ */
+.page {
+  display: flex;
+  flex: 1;
+  gap: var(--mantine-spacing-md);
+  min-block-size: 0;
+}
+
+.panel {
+  display: flex;
+  flex: 0 0 24rem;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.mapArea {
+  flex: 1;
+  min-block-size: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--app-color-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.address {
+  font-weight: 500;
+}
+
+.secondary {
+  color: var(--app-color-text-secondary);
+}
+
+.boxHeading {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+}
