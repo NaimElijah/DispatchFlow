@@ -9,7 +9,7 @@ versioned, loaded and saved, and how the stored state is tested is in [ADR-126][
 file does not restate them. Where this file and a migration differ, the migration wins.
 
 Every module has tables: `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning`
-and `reporting`, 73 in all. A ninth schema, `events`, holds the one table that belongs to no module,
+and `reporting`, 76 in all. A ninth schema, `events`, holds the one table that belongs to no module,
 Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 ## Conventions
@@ -18,8 +18,8 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders` and `V20`
-adds a column to its orders, `V15`, `V17` and `V18` change `planning`'s solve job, and `V16` seeds
+([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V20`
+adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change `planning`'s solve job, and `V16` seeds
 `access`'s company profile:
 
 | Version | File | Module |
@@ -144,6 +144,7 @@ Every table is one of five kinds, and its kind decides its key.
   so each module's locks have their own names and are released at commit
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
+  `orders:geocode-cap:<day>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED` and no lane lock: the lane's lock guards its count of queued jobs and
   which plans hold one, and a claim only moves a job from queued to started on the same plan, so a
@@ -534,7 +535,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7, V14, V19, V20)
+### `orders` (V7, V14, V19, V20, V21)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
