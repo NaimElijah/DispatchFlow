@@ -73,11 +73,11 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   user-facing refusal. No test checks this; review does.
 - A controller in `adapter/in/web` implements its module's generated `<Tag>Api`, one each
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
-  refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160). It passes
-  `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21;
-  tests use `TestActors`). `just core-gen` writes these and the optimizer client to `target/`.
-  Changing use cases call their port's `save` or `add`, which publish events; fakes call
-  `SaveEvents.publish`.
+  refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160), a text or
+  phone in `RuleViolation.inField` with its property's name (ADR-215). It passes `CurrentActor`'s
+  `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21; tests use
+  `TestActors`). `just core-gen` writes these and the optimizer client to `target/`. Changing use
+  cases call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
   with `shared.adapter.in.web.Problems` and takes `@Order(HandlerOrder.MODULE)` (ADR-142).
 - Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]):

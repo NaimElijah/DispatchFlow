@@ -56,7 +56,8 @@ class OrdersConvertersTest {
                 Arguments.of(new FloorConverter(), "x".repeat(101), "Floor"),
                 Arguments.of(new ApartmentConverter(), "", "Apartment"),
                 Arguments.of(new EntranceCodeConverter(), "\u0007", "EntranceCode"),
-                Arguments.of(new ServiceTimeConverter(), 0L, "ServiceTime"));
+                Arguments.of(new ServiceTimeConverter(), 0L, "ServiceTime"),
+                Arguments.of(new ServiceTimeConverter(), 86_401L, "ServiceTime"));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"}) // Each row pairs a converter with its own types.

@@ -72,11 +72,14 @@ class RegisterCustomerTest {
 
     private final Actor dispatcher = TestActors.dispatcher();
     private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
-    private final Company company = () -> FACTS;
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
     private final InMemoryGeocodeRequests geocodeRequests = new InMemoryGeocodeRequests();
 
     private RegisterCustomer registerCustomer() {
+        return registerCustomerOf(() -> FACTS);
+    }
+
+    private RegisterCustomer registerCustomerOf(Company company) {
         FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
         RegisterCustomerChange change = new RegisterCustomerChange(
@@ -104,6 +107,28 @@ class RegisterCustomerTest {
                 .customer();
 
         assertThat(customers.get(id).orElseThrow().orderDefaults()).isEqualTo(COMPANY_DEFAULTS);
+    }
+
+    /**
+     * The company's default and a customer's are two types with one limit (BR-140), in modules whose
+     * domains may not import each other. A lower limit on the customer's would refuse every customer
+     * registered without defaults.
+     */
+    @Test
+    void GivenACompanyDefaultOfExactlyADay_WhenRegisteredWithoutDefaults_ThenTheCustomerTakesIt() {
+        CompanyFacts facts = new CompanyFacts(
+                FACTS.name(),
+                FACTS.language(),
+                FACTS.defaultWindowOpens(),
+                FACTS.defaultWindowCloses(),
+                Optional.of(Duration.ofDays(1)));
+
+        CustomerId id = registerCustomerOf(() -> facts)
+                .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.empty(), Optional.empty()))
+                .customer();
+
+        assertThat(customers.get(id).orElseThrow().orderDefaults().serviceTime())
+                .contains(ServiceTime.ofSeconds(86_400));
     }
 
     @Test

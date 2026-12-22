@@ -44,7 +44,7 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
   readonly onSubmit: (values: TParsed) => Promise<unknown>
   /** The save the form sends: the form shows its pending state and its failure. */
   readonly save: FormSave
-  /** Maps a rule's code to its field, for the refusals the core gives no pointer for. */
+  /** Maps a rule's code to its field, for the refusals the core names no field for. */
   readonly fieldFor?: FieldFor<TValues>
   /**
    * Reloads the record the form changes, offered when someone else changed it first or the core

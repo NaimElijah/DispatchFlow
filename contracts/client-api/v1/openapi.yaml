@@ -45,7 +45,8 @@ tags:
       customers whose address is flagged, and place a customer's location by hand.
   - name: orders-orders
     description: >-
-      The company's orders (Customers & Orders): place an order for a customer on a delivery date.
+      The company's orders (Customers & Orders): place an order for a customer on a delivery date,
+      and list a date's orders.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): list a date's plans, open one, read one, and request its
@@ -108,11 +109,11 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | none |
-            | `BLANK_ADDRESS` | The address is blank once trimmed (FR-08). | none |
-            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a control or bidi character (ADR-106). | `kind` |
-            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | none |
+            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | `field` |
+            | `BLANK_ADDRESS` | The address holds no letter or digit (FR-08). | `field` |
+            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
             | `INVALID_DAILY_WINDOW` | The window's start is not before its end (BR-49). | `start` and `end` |
           headers:
             Cache-Control:
@@ -270,6 +271,59 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedProblem'
   /orders:
+    get:
+      operationId: listOrdersOnDate
+      summary: List a date's orders
+      description: >-
+        Every order of one delivery date, cancelled ones included, ordered by window, each with its
+        customer's location and flags, so the planning screens can show the orders a solve plans,
+        and place each stop on the map (FR-76). Planning answers a plan's stops and dropped orders
+        by order ID only; this read gives each one its reference, address, window, kg and litres.
+        It leaves out the order's status, which needs reads that are not built yet; adding it later
+        is not breaking. An order's ETA is never here: the screen takes it from Live Operations.
+      tags:
+        - orders-orders
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: The delivery date.
+          schema:
+            $ref: '#/components/schemas/DeliveryDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The date's orders, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DateOrders'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too
+            (sent as `%2B10000-01-01`, since a bare `+` in a query is a space).
+            `params` has the `date`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
     post:
       operationId: placeOrder
       summary: Place an order
@@ -344,10 +398,10 @@ paths:
             | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` instead, with the date's refusals. | `localTime` |
             | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
             | `QUANTITY_OUT_OF_RANGE` | The weight or volume has more than two decimals, or is too large to store (BR-50). | `measure` |
-            | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a control or bidi character (ADR-106). | `kind` |
-            | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | none |
-            | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | none |
+            | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | `field` |
+            | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | `field` |
             | `DATE_IN_PAST` | The date is before today (BR-116). | `date` |
             | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
             | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
@@ -804,9 +858,9 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | empty |
-            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `kind`, `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `kind` |
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
             | `INVALID_DEPOT_HOURS` | The closing time is not after the opening time (FR-129, BR-46). | `opens`, `closes`, each a full-precision `HH:mm:ss` |
           headers:
             Cache-Control:
@@ -865,9 +919,9 @@ paths:
             | Code | Rule | `params` |
             |---|---|---|
             | `UNKNOWN_DEPOT` | No active depot has the ID (FR-193, BR-43). | `depot`, its ID |
-            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | empty |
-            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `kind`, `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `kind` |
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -1179,7 +1233,10 @@ components:
             The values the code's text needs: IDs, numbers, booleans, short strings, enum names,
             ISO-8601 dates and times (Israel's local time unless an instant), lists of these, a
             nested refusal as `{code, params}` and a variant as `{kind, ...}`; never personal data,
-            a secret or a token. Empty when the code needs none.
+            a secret or a token. When a text or a phone is itself refused, `field` names the body's
+            property that held it, such as `recipientName`: the bare name, not a JSON Pointer
+            (ADR-215). A rule about the whole record, such as `DUPLICATE_ORDER_REFERENCE`, has no
+            `field`. Empty when there is nothing to carry.
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
@@ -1287,10 +1344,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long a stop at this customer takes, in whole minutes (FR-89). A value below 1
-            answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME` could, so no client meets
-            that code.
+            How long a stop at this customer takes, in whole minutes (FR-89), at most a day
+            (BR-140). A value outside 1 to 1440 answers 400 before the rules' own
+            `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets those
+            codes here.
     DailyWindow:
       type: object
       additionalProperties: false
@@ -1466,10 +1525,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long the stop takes, in whole minutes, or left out for the customer's default
-            (BR-124). A value below 1 answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME`
-            could, so no client meets that code.
+            How long the stop takes, in whole minutes and at most a day (BR-140), or left out for
+            the customer's default (BR-124). A value outside 1 to 1440 answers 400 before the rules'
+            own `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets
+            those codes here.
         priority:
           type: integer
           minimum: 1
@@ -1524,6 +1585,100 @@ components:
       properties:
         orderId:
           $ref: '#/components/schemas/OrderId'
+    DateOrders:
+      type: object
+      required:
+        - date
+        - orders
+      properties:
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        orders:
+          type: array
+          description: >-
+            The date's orders, cancelled ones included, each once, ordered by the window's start,
+            then its end.
+          items:
+            $ref: '#/components/schemas/DateOrder'
+    DateOrder:
+      type: object
+      description: >-
+        One order of a date, with its customer's location and flags (FR-76). Its customer's name,
+        address and location and its reference are personal data: a client keeps them in memory
+        only and never logs them (NFR-19, NFR-230).
+      required:
+        - orderId
+        - customerId
+        - window
+        - weight
+        - volume
+        - priority
+        - leaveAtDoor
+        - cancelled
+        - flags
+      properties:
+        orderId:
+          $ref: '#/components/schemas/OrderId'
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        customerName:
+          type: string
+          description: The customer's name; left out once the customer is anonymized (BR-98).
+        address:
+          type: string
+          description: >-
+            The customer's address as it was typed; left out once the customer is anonymized
+            (BR-98).
+        reference:
+          type: string
+          description: >-
+            The order's reference in an outside system, if it has one (FR-85); left out once the
+            order is anonymized (NFR-257).
+        window:
+          $ref: '#/components/schemas/OrderWindowView'
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 1, the highest, to 5 (BR-53).
+        leaveAtDoor:
+          type: boolean
+          description: >-
+            Whether it may be left at the door, as stored: an imported row whose door column is yes
+            stores true (FR-364).
+        cancelled:
+          type: boolean
+          description: Whether it is cancelled (FR-58).
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+          description: >-
+            Where its customer is, geocoded or placed by hand. Left out while the customer has no
+            location, so a solve drops the order as missing location (BR-14).
+        flags:
+          type: array
+          uniqueItems: true
+          description: >-
+            Its customer's address flags, possibly none; a hand-placed location has none (FR-63,
+            FR-217).
+          items:
+            $ref: '#/components/schemas/AddressFlag'
+    OrderWindowView:
+      type: object
+      required:
+        - start
+        - end
+      description: >-
+        An order's window, as local times of day on its delivery date in Israel (ADR-088,
+        ADR-155): its own, or its customer's default when placing took it (BR-49).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
     PlaceCustomerLocationRequest:
       type: object
       additionalProperties: false

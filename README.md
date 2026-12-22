@@ -32,12 +32,12 @@ enterprise-scale fleets.
 > every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
-> searching customers and listing the flagged addresses, placing an order, reading the fleet register and adding and changing depots, which the core serves as fifteen API operations, and the daily solve a worker
+> searching customers and listing the flagged addresses, placing an order and listing a date's orders, reading the fleet register and adding and changing depots, which the core serves as sixteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
-> the flagged customers; until the fleet's and the orders' reads
+> the flagged customers; until the fleet's reads
 > are built, every solve under `just dev` ends as failed, while `just core-run`, with
-> `just optimizer-run` beside it, solves a seeded day (#113).
+> `just optimizer-run` beside it, solves the orders placed on a date with a seeded fleet (#113, #211).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -108,7 +108,26 @@ curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
 
 To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
-terminal, and open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
+terminal. A solve plans the orders stored on its date, and `just core-run` starts with none, so
+place a few first. Each needs a customer, placed on the map inside Be'er Sheva, near the seeded
+depot; no screen does this yet, so use the API:
+
+```bash
+# A customer: the answer's customerId is its ID, and its ETag, "0", its version.
+curl -i -X POST http://localhost:8080/api/v1/customers -H 'Content-Type: application/json' \
+  -d '{"name":"Dana Levi","phone":"050-0012345","address":"Herzl 1, Beer Sheva",
+       "defaults":{"window":{"start":"08:00","end":"18:00"},"serviceTimeMinutes":5}}'
+# Its location, placed by hand, sending that ETag back.
+curl -i -X PUT http://localhost:8080/api/v1/customers/<customerId>/location \
+  -H 'Content-Type: application/json' -H 'If-Match: "0"' -d '{"latitude":31.2530,"longitude":34.7880}'
+# Its order on tomorrow's date, which takes the customer's window and service time.
+curl -i -X POST http://localhost:8080/api/v1/orders -H 'Content-Type: application/json' \
+  -d '{"customerId":"<customerId>","date":"<YYYY-MM-DD>","weight":10,"volume":50}'
+# The date's orders, each with its address, window, kg, litres and location.
+curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
+```
+
+Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
 then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
 and the page then says "The plan is ready." It doesn't show the routes yet; the core does:
 
@@ -117,9 +136,9 @@ curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan,
 curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stops and dropped orders
 ```
 
-Under `just core-run`, every date has the same vehicles, drivers and orders, from
-[`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's and the orders'
-reads are built (#210, #211). With no optimizer running, the solve ends as *optimizer unavailable*,
+Under `just core-run`, every date has the same vehicles and drivers, from
+[`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's reads are built
+(#210). A date with no orders ends its solve as *no orders*. With no optimizer running, the solve ends as *optimizer unavailable*,
 and the plan keeps the routes it had, if any. The map stays blank, because only `just dev` serves
 its tiles, and stopping `just core-run` deletes its database, plans included.
 
@@ -246,14 +265,14 @@ The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web 
 and its list of flagged addresses
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first fifteen operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first sixteen operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it, and the list of flagged addresses, both through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
-side reads its own for the planning screen, Customers & Orders' its own for the customer search and the flagged addresses, and Fleet's its own for the register.
+side reads its own for the planning screen, Customers & Orders' its own for the customer search, the flagged addresses and a date's orders, and Fleet's its own for the register.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 

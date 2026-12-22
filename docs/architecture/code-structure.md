@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares fifteen operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares sixteen operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation` and `placeOrder` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder` and `listOrdersOnDate` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -319,8 +319,9 @@ src/backend/core/
                                    adapter/in/web/ the controllers' integration tests and
                                    out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read (the seed stand-in for OrdersForDate is
-                                   under seed/, #113), application/port/out/ the in-memory
+                                   orders a solve's tests read, application/service/order/
+                                   OrderDesk, which places a solve's orders through the use cases,
+                                   and FixedOrdersViews, the views' fake, application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
                                    adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
                                    tests under adapter/out/geocoding/, the geocoding schedule's
@@ -344,10 +345,9 @@ src/backend/core/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
-    seed/                          SeedDay, the SeededFleetFacts and SeededOrdersForDate stand-ins and
-                                   their SeedConfiguration, which TestcontainersConfiguration imports,
-                                   with their tests; they read resources/seed/day.json (#113) and
-                                   #210 and #211 delete them
+    seed/                          SeedDay, the SeededFleetFacts stand-in and its SeedConfiguration,
+                                   which TestcontainersConfiguration imports, with their tests; they
+                                   read resources/seed/day.json (#113) and #210 deletes them
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
                                    TraceIdsTest, a fresh trace ID is never all zeros; and
@@ -382,7 +382,7 @@ src/backend/core/
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's connection as app and
                                          the owner's pool, which Flyway runs on; it imports the
-                                         tests' straight-line travel times and the seed stand-ins
+                                         tests' straight-line travel times and the seed stand-in
                                          (#197, #113)
     LoopbackPortPublisher.java           publishes every port of every container Testcontainers
                                          starts on 127.0.0.1 alone, Ryuk's included (#441)
@@ -416,8 +416,8 @@ src/backend/core/
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183)
-    seed/                          day.json, the one depot, five vehicles and twenty Be'er Sheva
-                                   orders the seed stand-ins read (#113)
+    seed/                          day.json, the one depot, five vehicles and rostered drivers the
+                                   seed stand-in reads (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -445,7 +445,7 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`, `PlaceOrder` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
@@ -454,16 +454,21 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, and `CustomerQueries`' search and `flagged`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `CustomerQueries`' search and `flagged`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
 a built use case needs whole, which join it before their bodies are built: Fleet's
 `FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
 Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
+and, under [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
+Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
+`PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
+`statesOn` answer no entry until they are built,
 and the query services wired once the first body an adapter calls is built, whose other bodies
 still throw: Customers & Orders' `CustomerQueries`, whose `search` and `flagged` are built, and
-Fleet's `FleetQueries`, whose `register` is built (ADR-203);
+`OrderQueries`, whose `ofDate` is built, and Fleet's `FleetQueries`, whose `register` is built
+(ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
@@ -494,7 +499,7 @@ and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 `GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `out/osrm`'s
 `OsrmRoadSnap`, which asks OSRM's `nearest` how far a found point lies from a road, with
 `RoadSnapConnection`, its bound address, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search and flagged customers are built (#196, #219, ADR-178), `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
+file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers and a date's orders are built (#196, #219, #211, ADR-178), `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
@@ -531,7 +536,8 @@ Each of the eight modules has an
 - the `Jpa…` classes, which implement the module's repository and record ports, and
   `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
   Data interface of its own into package-private records (`JpaOrdersViews` through
-  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, `JpaFleetViews` through
+  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, and through
+  `OrderCustomerFlagRows` into `OrderCustomerFlagRow` and `OrderFactFlagRow`, `JpaFleetViews` through
   `FleetRegisterRows`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
@@ -772,7 +778,7 @@ with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares fifteen operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares sixteen operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

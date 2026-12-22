@@ -144,6 +144,10 @@ export const problems: Strings<typeof english> = {
       text: 'להזמנה אין זמן שירות, וללקוח שלה אין זמן שירות ברירת מחדל.',
       nextStep: 'יש להזין את זמן השירות של ההזמנה ולשמור שוב.',
     },
+    SERVICE_TIME_TOO_LONG: {
+      text: 'זמן השירות ארוך מיממה.',
+      nextStep: 'יש להזין 1,440 דקות (24 שעות) לכל היותר.',
+    },
     DUPLICATE_ORDER_REFERENCE: {
       text: 'להזמנה אחרת ביום {{date}} כבר יש את המספר המזהה הזה.',
       nextStep: 'יש לבדוק את המספר המזהה, או להשאיר אותו ריק.',

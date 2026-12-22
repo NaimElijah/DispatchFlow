@@ -24,8 +24,8 @@ import org.testcontainers.utility.MountableFile;
  * {@code dispatchflow_owner}: one of the two exceptions ADR-145 makes to the migrate step, for the
  * tests and {@code just core-run} alone (ADR-146 decision 4). It also brings the tests' travel times,
  * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197), and the seed
- * stand-ins, {@link com.dispatchflow.seed.SeedConfiguration}, so Planning reads a day's fleet and
- * orders before #210 and #211 build the real reads (#113).
+ * stand-in, {@link com.dispatchflow.seed.SeedConfiguration}, so Planning reads a day's fleet before
+ * #210 builds the real read (#113). A date's orders are the ones stored on it (#211).
  */
 @TestConfiguration(proxyBeanMethods = false)
 @Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class, SeedConfiguration.class})

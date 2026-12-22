@@ -104,7 +104,7 @@ stays the authority.
 | FR-182 | A new user starts with the company's default language ([FR-125]: the company settings page). | Should |  |  |
 | FR-125 | An Admin can see and change the company's settings in one place: name, dispatch phone ([FR-199]: call dispatch from the app), default interface language and the time window a new customer starts with ([FR-08]: create customers). | Must |  |  |
 | FR-183 | An Admin can also see and change, in the same place, the departure allowance ([FR-67]: loading time before departure), fixed vehicle cost ([FR-21]: fixed cost per vehicle used) and default solve time limit within [NFR-06] (solve time limit range). | Should |  |  |
-| FR-184 | Where [FR-89] (default service duration per customer) is built, an Admin can also see and change there the service duration a new customer starts with, which must be positive. | Should |  |  |
+| FR-184 | Where [FR-89] (default service duration per customer) is built, an Admin can also see and change there the service duration a new customer starts with, which must be positive and within [BR-140] (longest service duration). | Should |  |  |
 | FR-185 | Where [FR-108] (savings in money) is built, an Admin can also see and change there the cost per kilometre and per driver-hour. | Should |  |  |
 | FR-186 | Each change to the company's settings is audited ([NFR-23]: audit records). | Should |  |  |
 | FR-126 | An Admin can view the company's audit records ([NFR-23]: audit records) and filter them by user, operation, record and date. | Could |  |  |
@@ -238,7 +238,7 @@ route included.
 | FR-86 | An order can carry a floor, an apartment and an entrance code, and the driver sees them at the stop. | Should |  |  |
 | FR-87 | An order can carry its own recipient name and phone, and the driver sees them at the stop beside the customer's contact. | Should |  |  |
 | FR-88 | A dispatcher can define a standing order that recurs on chosen weekdays. | Could |  |  |
-| FR-89 | A customer can have a default service duration, which must be positive, used for that customer's new orders. | Could |  |  |
+| FR-89 | A customer can have a default service duration, positive and within [BR-140] (longest service duration), used for that customer's new orders. | Could |  |  |
 | FR-110 | Pick-up and delivery jobs: an order is collected at one address and delivered to another, not only loaded at a depot. | Could |  |  |
 | FR-113 | An order can have several time windows. (Would change [BR-03]: service starts inside the time window, [BR-35]: valid time window and service duration.) | Could |  |  |
 | FR-116 | Another system can send orders to DispatchFlow through an API, a revisit trigger of [ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md) (versioned OpenAPI contracts). | Could |  |  |
@@ -263,7 +263,7 @@ route included.
 | FR-63 | Before a solve, the system flags to the dispatcher every address whose match is missing, partial or ambiguous, that lies outside the service area, or whose location is more than 300 m from the nearest road, a starting value. [Q-02] (geocoding provider) | Must |  | The listing: `OrdersViewsPersistenceIT`, `CustomerQueriesTest` and `CustomerControllerIT` (the active flagged customers, each with its flags, by name); `FlaggedAddressesPage.test.tsx` (each flag shown as text); raising them: `GeocodeCustomersTest` (each flag from the geocoder's match, the service area and the road), `OsrmRoadSnapTest` (the distance to the road) |
 | FR-216 | An address flag does not stop the solve. | Must |  |  |
 | FR-217 | A pin the dispatcher corrected ([BR-13]: hand-corrected locations win) clears that address's flag. | Must |  | `PlaceCustomerLocationTest`, `CustomerControllerIT` (a placed location clears the flags); `OrdersViewsPersistenceIT` (a hand-placed customer is left out of the flagged list) |
-| FR-320 | The service area is the company's area within the OpenStreetMap road-data extract, or the whole extract until a company is known; an address outside it drops as *unreachable location* ([FR-66]: unreachable locations are dropped) unless its pin is fixed. | Must |  | `PlaceCustomerLocationTest`, `BoundaryFileServiceAreasTest`, `ServiceAreaCheckServiceTest`, `CustomerControllerIT` (the service-area check), `OptimizerRouteOptimizerTest` (each order is sent with its flag) |
+| FR-320 | The service area is the company's area within the OpenStreetMap road-data extract, or the whole extract until a company is known; an address outside it drops as *unreachable location* ([FR-66]: unreachable locations are dropped) unless its pin is fixed. | Must |  | `PlaceCustomerLocationTest`, `BoundaryFileServiceAreasTest`, `ServiceAreaCheckServiceTest`, `CustomerControllerIT` (the service-area check), `OrdersViewsPersistenceIT` (a date's order is outside when its customer carries the outside-service-area flag, and a hand-placed customer's never is), `OptimizerRouteOptimizerTest` (each order is sent with its flag) |
 | FR-64 | If the geocoding provider cannot be reached, a customer is still saved without coordinates and the lookup is retried every 15 minutes for 24 hours, then stays flagged for a hand-placed pin if [FR-419] (the fallback geocoder) finds nothing either. | Should |  | `GeocodeCustomersTest`, `GeocodeRequestsPersistenceIT` (a request waits 15 minutes between tries, and is given up after 24 hours) |
 | FR-419 | When the geocoding provider finds no match, or is still unreachable after the retries of [FR-64] (geocoding retried while the provider is down), the system asks the fallback geocoder, hosted with the server ([NFR-209]: hosting in Israel), before it flags a miss ([ADR-173]: Esri geocodes in stored mode, Nominatim as the fallback; ADR pending: Nominatim's answers). | Should |  |  |
 | FR-218 | If the geocoding provider cannot be reached or finds no match, the dispatcher can place the customer's pin by hand. | Must |  | `PlaceCustomerLocationTest`, `CustomerControllerIT` (placing a location geocoding found nothing for) |
@@ -433,7 +433,7 @@ route included.
 | FR-74 | The map shows how old each vehicle's position is, marks it stale after 5 minutes by the server's clock, and says so when no position has been received. | Must |  |  |
 | FR-75 | A dispatcher can put a failed or dropped order back, for today's re-optimization or on another date. | Should |  |  |
 | FR-258 | A put-back order gets a new current stop on the same order, its date and window may change, and the earlier stop's outcome stays as recorded. | Should |  |  |
-| FR-76 | A dispatcher can see every order of a date with its state ([BR-33]: the order states) and, when it is on a route, its ETA. | Should |  |  |
+| FR-76 | A dispatcher can see every order of a date with its state ([BR-33]: the order states) and, when it is on a route, its ETA. | Should |  | `OrderQueriesTest`, `OrdersViewsPersistenceIT` and `OrderControllerIT` (`listOrdersOnDate` lists every order of the date, cancelled ones included, ordered by window, with its reference, address, window, kg, litres, and its customer's location and flags); not yet its state, which waits for Planning's placements and Live Operations' stop facts, nor its ETA |
 | FR-259 | A dispatcher can find an order by customer name or phone. | Should |  |  |
 | FR-101 | The dispatcher is alerted when a route has not started ([FR-68]: start and finish a route) 15 minutes after shift start plus the departure allowance ([FR-67]: loading time before departure). | Should |  |  |
 | FR-102 | The dispatcher is alerted immediately when a driver marks a stop *failed*. | Should |  |  |
@@ -641,7 +641,7 @@ Rules are grouped by subject.
 | BR-68 | **Re-checked times.** When the re-check at publishing finds nothing broken, the re-checked times are published: they equal the solved times unless the fleet changed since the solve, and then they follow it. |  |  |
 | BR-69 | **Plans without routes.** A plan without routes needs no re-check at publishing. |  |  |
 | BR-70 | **Re-check cannot run.** If the re-check at publishing cannot run, nothing is published. |  |  |
-| BR-22 | **Every order accounted for.** A plan is published only when it serves or drops every order of its date. |  |  |
+| BR-22 | **Every order accounted for.** A plan is published only when it serves or drops every order of its date. |  | Not yet: it waits for publishing. `OrdersViewsPersistenceIT` and `RunSolveJobIT` test the date's uncancelled orders it will be checked against, which a solve reads (`OrdersForDate.uncancelledOn`) |
 | BR-71 | **Late orders.** An order placed after the solve was requested refuses publishing: nothing is published, every such order is named, and the dispatcher solves again. |  |  |
 | BR-72 | **Order of refusals.** Publishing refusals fire in this order: changed vehicles ([BR-20]: routes publish only with their solved vehicle and driver), an order the plan does not account for ([BR-22]: every order served or dropped before publishing), flagged violations ([BR-17]: no publishing with violations; refused without a re-check), then the re-check ([BR-21]: re-check at publishing). |  |  |
 | BR-73 | **Orders after publishing.** Orders placed after publishing enter through re-optimization ([FR-11]: add orders to a published day). |  |  |
@@ -718,8 +718,9 @@ Rules are grouped by subject.
 | BR-94 | **Leaving *failed*.** An order leaves *failed* only through [FR-75] (put a failed or dropped order back) or a correction ([FR-333]: dispatcher corrects an outcome). |  |  |
 | BR-95 | **Leaving *dropped*.** An order leaves *dropped* through [FR-75] (put a failed or dropped order back), when a ready plan is solved again ([BR-60]: a ready plan may be solved again), when its date changes ([FR-57]: change an order) or when it is cancelled ([FR-58]: cancel an order). |  |  |
 | BR-96 | **Leaving *dropped*, continued.** An order also leaves *dropped* when a late report is accepted ([BR-27]: late outcomes are still accepted), when a dispatcher records its outcome ([FR-73]: dispatcher records an outcome), puts it on a route by hand ([FR-235]: put a dropped order on a route by hand) or undoes the edit that dropped it ([FR-145]: undo and redo edits), and when its plan is cancelled ([FR-337]: what cancelling a plan does). |  |  |
-| BR-35 | **Valid order data.** An order's time window starts before it ends and lies on the order's date, and its service duration is positive. (For windows that cross midnight, see [FR-114]: shifts and windows crossing midnight.) |  |  |
+| BR-35 | **Valid order data.** An order's time window starts before it ends and lies on the order's date, and its service duration is positive and within [BR-140] (longest service duration). (For windows that cross midnight, see [FR-114]: shifts and windows crossing midnight.) |  |  |
 | BR-124 | **Blank service duration.** An order with no service duration takes its customer's default ([FR-89]: default service duration per customer), and is refused with the reason when there is none. |  | `PlaceOrderTest` (an order placed with no service time takes its customer's default), `OrderTest` (refused when neither has one) |
+| BR-140 | **Longest service duration.** A service duration is at most 24 hours (1,440 minutes), whether an order's own, a customer's default ([FR-89]: default service duration per customer) or the company's ([FR-184]: default for new customers). A longer one is refused with the reason, and an import rejects its row. Priority: Must. |  | `OrderValuesTest` and `CompanyValuesTest` (a day is kept, one second more refused), `OrderControllerIT` and `CustomerControllerIT` (1,440 minutes accepted, 1,441 refused at the field), `ImportRowParserTest`: `GivenARowWithAServiceTimeOverADay_WhenParsed_ThenItsColumnIsRefused` |
 | BR-97 | **Invalid orders refused.** An order with invalid data is refused with its reason. |  |  |
 | BR-116 | **No past dates.** An order placed, moved or put back on a past date is refused with the reason. Priority: Must. |  | `PlaceOrderTest`, `OrderControllerIT` (an order placed on a past date is refused, today worked out in Israel) |
 | BR-37 | **History stays.** A plan that is completed, or whose date has passed, keeps the values it was solved and reported with, after the fleet or a customer changes. ([ADR-052]: past plans keep their values) |  |  |
@@ -1354,6 +1355,7 @@ DispatchFlow deliberately does not:
 [FR-172]: #company-users-and-roles
 [FR-174]: #company-users-and-roles
 [FR-183]: #company-users-and-roles
+[FR-184]: #company-users-and-roles
 [FR-190]: #fleet-depots-and-shifts
 [FR-195]: #fleet-depots-and-shifts
 [FR-199]: #fleet-depots-and-shifts
@@ -1568,6 +1570,7 @@ DispatchFlow deliberately does not:
 [BR-134]: #driver-reports-and-outcomes
 [BR-135]: #driver-reports-and-outcomes
 [BR-136]: #driver-reports-and-outcomes
+[BR-140]: #orders-records-and-history
 [NFR-01]: #nfr-01
 [NFR-03]: #nfr-03
 [NFR-04]: #nfr-04

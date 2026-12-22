@@ -4,8 +4,8 @@
  * schema; its auto-applied converters of Orders' single-column values and of an import row's errors
  * live in the {@code converter} subpackage (ADR-125, ADR-127 decision 7).
  *
- * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search
- * and flagged customers so far (ADR-178). {@code JpaGeocodeCache} keeps the geocode cache, an
+ * <p>It also holds {@code JpaOrdersViews}, which implements {@code OrdersViews}'s customer search,
+ * flagged customers and a date's orders so far (ADR-178). {@code JpaGeocodeCache} keeps the geocode cache, an
  * adapter table mapped by an entity with its natural key (ADR-204), and {@code JpaGeocodeRequests}
  * the geocoding outbox, an adapter table mapped by an entity with no version, beside its day's
  * count in native SQL (ADR-204 decision 8).
