@@ -9,7 +9,7 @@ export interface FitToPlanProps {
   /** The version of the plan the points belong to. */
   readonly planVersion: string
   readonly points: readonly GeoPoint[]
-  /** Whether no point is missing because a read failed. */
+  /** Whether no point is missing because its read failed, or is being tried again. */
   readonly isWhole: boolean
   /** What the map was last fitted to, kept outside the map, which a language change replaces. */
   readonly lastFitRef: RefObject<PlanFit | undefined>

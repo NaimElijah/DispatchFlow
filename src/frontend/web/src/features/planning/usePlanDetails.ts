@@ -23,6 +23,11 @@ export interface PlanDetails {
   readonly ordersAreRead: boolean
   /** The same of the fleet register. */
   readonly registerIsRead: boolean
+  /**
+   * Whether both are here, as last read. Not the same as no {@link error}, which is also gone while a
+   * read that failed is tried again.
+   */
+  readonly isComplete: boolean
   /** Why either couldn't be read, or `null`. */
   readonly error: Error | null
   /** Reads again what couldn't be read. */
@@ -68,6 +73,7 @@ export function usePlanDetails(plan: PlanWorkspace | undefined, date: DeliveryDa
     depots: depotsById,
     ordersAreRead: orders.isFetchedAfterMount,
     registerIsRead: register.isFetchedAfterMount,
+    isComplete: orders.isSuccess && register.isSuccess,
     error: orders.error ?? register.error,
     retry: () => {
       for (const failed of [orders, register].filter(({ error }) => error !== null)) {

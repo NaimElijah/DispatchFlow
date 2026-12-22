@@ -163,7 +163,12 @@ describe('the plan on the map', () => {
     // What is known shows meanwhile.
     await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX]))
 
+    // While they are read again, the failure is gone and the orders are still not here.
+    const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(boxesShown()).toEqual([DEPOT_BOX])
+    answer()
 
     await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX, PLAN_BOX]))
   })
