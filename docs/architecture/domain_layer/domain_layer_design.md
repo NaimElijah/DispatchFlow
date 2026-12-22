@@ -307,6 +307,9 @@ none of them. None exists in the current requirements.
   the error of every invariant.
 - **A method throws `RuleViolation` with one error, or `RuleViolations` with all of them** where the
   requirements say to list everything at once (publishing, BR-72; an import, every row).
+- **The error names the rule, not the field.** Several fields of one form can hold the same kind of text,
+  so the use case that builds a text or a phone from a request names its field on the `RuleViolation`
+  ([ADR-215]). The error's own fields stay as §4 gives them.
 - **Each error has a stable code** (`DRIVER_ALREADY_HAS_ROUTE`) that the web adapter puts in an RFC 9457
   response and both apps translate (NFR-69, NFR-144). A test fails when an error has no translation.
 - **No generic errors.** Domain code never throws `IllegalArgumentException` or `IllegalStateException`
@@ -1797,6 +1800,7 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-181]: ../../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-187]: ../../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
 [ADR-198]: ../../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
+[ADR-215]: ../../ADRs/ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md
 [ADR-107]: ../../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-108]: ../../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
 [ADR-109]: ../../ADRs/ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md

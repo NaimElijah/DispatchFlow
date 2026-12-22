@@ -13,11 +13,13 @@ import com.dispatchflow.liveops.domain.LiveOpsError;
 import com.dispatchflow.orders.domain.OrdersError;
 import com.dispatchflow.orders.domain.RowNumber;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.PlainText;
 import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.RuleViolations;
 import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.StoredStateInvalid;
+import com.dispatchflow.shared.TextKind;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
@@ -26,6 +28,7 @@ import jakarta.persistence.PessimisticLockException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -48,6 +51,7 @@ class KernelErrorHandlerTest {
     private static final String VERSION_TAG = "\"3\"";
     private static final DeliveryDate DATE = DeliveryDate.of(LocalDate.of(2026, 3, 15));
     private static final Instant AT = Instant.parse("2026-03-15T08:00:00Z");
+    private static final String REFUSED_TEXT = "QX";
 
     @RegisterExtension
     final CapturedLogs logs = CapturedLogs.of(KernelErrorHandler.class);
@@ -80,6 +84,43 @@ class KernelErrorHandlerTest {
         assertThat(result).bodyJson().extractingPath("$.params.date").asString().isEqualTo("2026-03-15");
         assertThat(result).bodyJson().extractingPath("$.traceId").asString().hasSize(32);
         assertThat(result).bodyJson().extractingPath("$.type").asString().isEqualTo("about:blank");
+    }
+
+    @Test
+    void GivenARuleViolationThatNamesNoField_WhenThrown_ThenItsParamsHoldNone() {
+        assertThat(get("date-in-past"))
+                .bodyJson()
+                .extractingPath("$.params")
+                .asMap()
+                .containsOnlyKeys("date");
+    }
+
+    @Test
+    void GivenARuleViolationThatNamesItsField_WhenThrown_ThenTheFieldJoinsTheErrorsOwnParams() {
+        MvcTestResult result = get("text-too-long-in-a-field");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("TEXT_TOO_LONG");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.params")
+                .asMap()
+                .isEqualTo(Map.of("kind", "NAME", "maxLength", 100, "field", "floor"));
+    }
+
+    @Test
+    void GivenARuleViolationThatNamesItsField_WhenItIsAnswered_ThenItsOneLineHoldsTheStatusAndCodeAlone() {
+        get("text-too-long-in-a-field");
+
+        assertThat(logs.events()).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.INFO);
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsOnlyKeys("status", "code")
+                    .containsEntry("code", "TEXT_TOO_LONG");
+        });
+        assertThat(everyLine.events())
+                .allSatisfy(event ->
+                        assertThat(CapturedLogs.textsOf(event)).noneMatch(text -> text.contains(REFUSED_TEXT)));
     }
 
     @Test
@@ -351,6 +392,10 @@ class KernelErrorHandlerTest {
         String fail(@PathVariable String failure) {
             throw switch (failure) {
                 case "date-in-past" -> new RuleViolation(new OrdersError.DateInPast(DATE));
+                case "text-too-long-in-a-field" ->
+                    thrown(() -> RuleViolation.inField(
+                            "floor",
+                            () -> PlainText.of(TextKind.NAME, REFUSED_TEXT.repeat(TextKind.NAME.maxLength()))));
                 case "nothing-to-import" -> violations();
                 case "not-found" -> new NotFound("Plan", ID);
                 case "require-current" ->

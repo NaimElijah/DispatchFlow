@@ -180,6 +180,24 @@ describe('SchemaForm', () => {
     )
   })
 
+  test('GivenARuleRefusalThatNamesItsField_WhenReceived_ThenThatFieldSaysWhyAndNoOther', async () => {
+    const user = userEvent.setup()
+    const params = { field: 'name', kind: 'NAME' }
+    answerSaves(() => json(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
+    renderComponent(<ContactForm etag='"3"' />)
+
+    await fillAndSave(user)
+
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Name' }).getAttribute('aria-invalid')).toBe(
+        'true',
+      )
+    })
+    expect(screen.getByRole('textbox', { name: 'Phone' }).getAttribute('aria-invalid')).not.toBe(
+      'true',
+    )
+  })
+
   test('GivenAnItemForAFieldTheFormLacks_WhenReceived_ThenTheSummaryListsIt', async () => {
     const user = userEvent.setup()
     answerSaves(() =>

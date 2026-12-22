@@ -87,7 +87,7 @@ class KernelErrorHandler {
         if (status == HttpStatus.UNAUTHORIZED) {
             return Problems.unauthorized(code);
         }
-        return ResponseEntity.status(status).body(Problems.of(status, violation.error()));
+        return ResponseEntity.status(status).body(Problems.of(status, violation));
     }
 
     @ExceptionHandler(RuleViolations.class)

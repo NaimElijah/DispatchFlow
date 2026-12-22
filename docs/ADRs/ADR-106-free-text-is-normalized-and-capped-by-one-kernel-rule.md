@@ -1,6 +1,6 @@
 # ADR-106: Free text is normalized and capped by one kernel rule, and personal values carry a marker
 
-- **Status:** Accepted; extended by ADR-111
+- **Status:** Accepted; extended by ADR-111 and ADR-215
 - **Date:** 2026-11-14
 
 ## Context

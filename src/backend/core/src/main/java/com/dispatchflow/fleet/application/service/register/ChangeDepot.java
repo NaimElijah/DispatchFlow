@@ -59,7 +59,8 @@ public final class ChangeDepot {
      * @throws NotFound when no register is stored yet, once its refused record is stored
      * @throws RuleViolation with Fleet's {@code UnknownDepot} when no active depot has the ID, {@code
      *     BlankDepotName} for a blank name, or the kernel's {@code TextTooLong} or {@code
-     *     TextHasForbiddenCharacters}, once its refused record is stored
+     *     TextHasForbiddenCharacters}, once its refused record is stored; the name's refusals name
+     *     their field (ADR-215)
      * @throws StaleVersion when the register changed since {@code expected}
      */
     public Version change(Actor actor, DepotId depot, String name, Optional<GeoPoint> location, Version expected) {
@@ -68,6 +69,7 @@ public final class ChangeDepot {
                 actor.call(),
                 clock.now(),
                 List.of(AuditedRecord.of(depot)),
-                () -> change.apply(actor, depot, DepotName.of(name), location, expected));
+                () -> change.apply(
+                        actor, depot, RuleViolation.inField("name", () -> DepotName.of(name)), location, expected));
     }
 }

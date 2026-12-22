@@ -284,6 +284,8 @@ classDiagram
   class RuleViolation {
     <<exception>>
     DomainError error
+    Optional field
+    inField(field, build)
   }
   class RuleViolations {
     <<exception>>

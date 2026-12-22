@@ -7,6 +7,8 @@
   `src/test/ExampleForm.tsx` does. A refusal outside a form shows in `ProblemMessage`, a row list in
   `DataTable`, a stored change through `useNotifySaved`, whose text names the kind of record and
   never a person: a notice with an action stays until closed, past the session it was shown in.
+- `SchemaForm` marks the field that a refused text or phone names, so `fieldFor` maps only the other
+  codes (ADR-215).
 - A failed read shows in `ProblemMessage` with `operation="read"`, a write's with `"write"`.
 
 [ADR-153]: ../../../../../docs/ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md
