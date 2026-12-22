@@ -28,8 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
  * each valid row imports, and each other row is left out and listed by its number with its reasons
  * (FR-204, FR-412), which the confirmed batch keeps (FR-414); a confirmation with no valid row is
  * refused (FR-413). In one transaction it saves the batch, adds every new customer and order the
- * confirmation returns (DL §6.1 point 1), and, once geocoding is built, writes a geocoding request
- * for each new customer (FR-12, FR-311). A Windows-1255 file needs the dispatcher's confirmation of
+ * confirmation returns (DL §6.1 point 1), and writes a geocoding request through
+ * {@code GeocodeRequests.request} for each new customer (FR-12, FR-311). A Windows-1255 file needs the dispatcher's confirmation of
  * the decoded preview (FR-313).
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own

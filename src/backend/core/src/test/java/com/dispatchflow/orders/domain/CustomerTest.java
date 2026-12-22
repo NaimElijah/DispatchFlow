@@ -165,7 +165,7 @@ class CustomerTest {
         void GivenAPointExactly300MetresFromARoad_WhenRecorded_ThenItIsNotFlagged() {
             Customer customer = aCustomer().build();
 
-            customer.recordGeocode(found(MatchQuality.EXACT, Customer.FAR_FROM_ROAD_METRES), AREA);
+            customer.recordGeocode(found(MatchQuality.EXACT, 300), AREA);
 
             assertThat(customer.flags()).isEmpty();
         }
@@ -210,6 +210,30 @@ class CustomerTest {
             assertThat(customer.recordGeocode(found(MatchQuality.EXACT, 0), AREA))
                     .isFalse();
             assertThat(CustomerDescription.of(customer)).isEqualTo(before);
+        }
+
+        @Test
+        void GivenItsOwnAddressAndNoHandPlacedLocation_WhenAsked_ThenItAwaitsAGeocode() {
+            Customer customer = aCustomer().build();
+
+            assertThat(customer.awaitsGeocodeOf(NormalizedAddress.of(CustomerBuilder.ADDRESS)))
+                    .isTrue();
+        }
+
+        @Test
+        void GivenAHandPlacedLocation_WhenAsked_ThenItAwaitsNoGeocode() {
+            Customer customer = aCustomer().placedByHandAt(ALSO_INSIDE).build();
+
+            assertThat(customer.awaitsGeocodeOf(NormalizedAddress.of(CustomerBuilder.ADDRESS)))
+                    .isFalse();
+        }
+
+        @Test
+        void GivenAnAddressTheCustomerNoLongerHas_WhenAsked_ThenItAwaitsNoGeocode() {
+            Customer customer = aCustomer().build();
+
+            assertThat(customer.awaitsGeocodeOf(NormalizedAddress.of(Address.of("הנביאים 2"))))
+                    .isFalse();
         }
 
         @Test

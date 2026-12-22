@@ -2,11 +2,25 @@ package com.dispatchflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.audit.application.service.AppendedAuditRecords;
+import com.dispatchflow.audit.application.service.AuditLogService;
+import com.dispatchflow.orders.adapter.in.job.GeocodeCustomersSchedule;
+import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
+import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
+import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
+import com.dispatchflow.orders.application.service.customer.GeocodeCustomers;
+import com.dispatchflow.orders.application.service.customer.GeocodeCustomersChange;
+import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.adapter.in.schedule.EventPublicationRetries;
+import com.dispatchflow.shared.application.FixedClock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -27,6 +41,7 @@ import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
@@ -136,6 +151,25 @@ class SchedulingConfigurationTest {
     }
 
     @Test
+    void GivenTheGeocodingSchedule_WhenSchedulingIsOn_ThenItRunsEvery10Seconds() {
+        runner.withBean(GeocodeCustomers.class, SchedulingConfigurationTest::idleGeocoding)
+                .withBean(GeocodeCustomersSchedule.class)
+                .run(context -> assertThat(scheduled(context))
+                        .isEqualTo(Map.of(
+                                GeocodeCustomersSchedule.class.getName() + ".geocodeDue",
+                                new Schedule("fixed delay", Duration.ZERO, Duration.ofSeconds(10)))));
+    }
+
+    @Test
+    void GivenSchedulingOn_WhenTheSchedulerIsBuilt_ThenItHasTwoThreads() {
+        runner.withConfiguration(AutoConfigurations.of(TaskSchedulingAutoConfiguration.class))
+                .run(context -> assertThat(context.getBean(TASK_SCHEDULER, ThreadPoolTaskScheduler.class)
+                                .getScheduledThreadPoolExecutor()
+                                .getCorePoolSize())
+                        .isEqualTo(2));
+    }
+
+    @Test
     void GivenPlatformThreads_WhenTheExecutorIsBuilt_ThenItsPoolIsTheNamedLimit() {
         runner.run(context -> {
             ThreadPoolTaskExecutor executor = context.getBean(APPLICATION_TASK_EXECUTOR, ThreadPoolTaskExecutor.class);
@@ -143,6 +177,33 @@ class SchedulingConfigurationTest {
             assertThat(executor.getCorePoolSize()).isEqualTo(SchedulingConfiguration.ASYNC_THREADS);
             assertThat(executor.getMaxPoolSize()).isEqualTo(SchedulingConfiguration.ASYNC_THREADS);
         });
+    }
+
+    /** The geocoding job on an empty outbox, which the scheduler may run as it starts. */
+    private static GeocodeCustomers idleGeocoding() {
+        Geocoder noLookUps = new Geocoder() {
+            @Override
+            public Optional<GeocodeMatch> lookUp(NormalizedAddress address) {
+                throw new AssertionError("an empty outbox looks nothing up");
+            }
+
+            @Override
+            public int forgetUnusedSince(Instant cutoff) {
+                throw new AssertionError("the job never forgets");
+            }
+        };
+        GeocodeCustomersChange change = new GeocodeCustomersChange(
+                new InMemoryGeocodeRequests(),
+                new InMemoryCustomerRepository(),
+                () -> {
+                    throw new AssertionError("an empty outbox records nothing");
+                },
+                new AuditLogService(new AppendedAuditRecords()));
+        return new GeocodeCustomers(
+                noLookUps,
+                point -> 0,
+                new FixedClock(Instant.parse("2026-12-21T10:00:00Z"), LocalDate.of(2026, 12, 21)),
+                change);
     }
 
     /** The kernel's retry job, on registry interfaces that hold no publication. */

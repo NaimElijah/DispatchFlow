@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.geocoding;
 
 import java.io.Serial;
 import java.io.Serializable;

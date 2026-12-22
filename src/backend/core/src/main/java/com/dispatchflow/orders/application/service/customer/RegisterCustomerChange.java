@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * writes the audit record of its success, all in one transaction (DL §6.1, TS §6.2, ADR-129,
  * ADR-149). The phone arrives as typed and becomes E.164 through {@link PhoneNumber#parse}
  * (FR-377). The customer has no location until geocoding answers (FR-12), so the registration
- * writes a geocoding request in this transaction once geocoding is built; until #208 builds that,
- * {@link GeocodeRequests} stays injected and unused.
+ * writes a geocoding request in this transaction, which commits with the customer or not at all
+ * (DL §6.1 point 2), and the geocoding job answers it later.
  */
 @Transactional
 public class RegisterCustomerChange {
@@ -97,6 +97,8 @@ public class RegisterCustomerChange {
                 defaults,
                 now);
         customers.add(customer);
+        // A registered customer always has an address; only anonymization takes it away.
+        geocodeRequests.request(id, customer.normalizedAddress().orElseThrow(), now);
         auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(id)));
         return new RegisteredCustomer(id, customer.version());
     }
