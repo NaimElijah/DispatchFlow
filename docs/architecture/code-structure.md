@@ -457,7 +457,7 @@ its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140])
 a built use case needs whole, which join it before their bodies are built: Fleet's
 `FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
 Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
-and, under the Proposed [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
+and, under [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
 Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
 `PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
 `statesOn` answer no entry until they are built,

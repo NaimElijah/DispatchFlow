@@ -1,9 +1,12 @@
 # ADR-214: A class a built use case's constructor needs is wired before its bodies are built, and the order list's two unbuilt reads answer no entry
 
-- **Status:** Proposed; would amend ADR-187 and ADR-203, and extend ADR-121
+- **Status:** Accepted
 - **Date:** 2026-12-22
 
 ## Context
+
+Decided on 2026-12-22. This amends [ADR-187] decision 9 and [ADR-203], and extends [ADR-121]
+decision 7.
 
 [#211] builds `OrderQueries.ofDate`, the order list of a date ([FR-76]). It derives each order's
 status ([BR-33]) from Planning's `OrderPlacement.placementsOn` and Live Operations'
@@ -37,9 +40,9 @@ is no longer true, so a status derived from it would be wrong.
      case needs it, and which of its bodies are unbuilt, as [ADR-203] asks.
 2. **`OrderPlacement.placementsOn` and `StopProgress.statesOn` answer no entry until they are
    built.** Each keeps its "To Be Implemented." tag, though it doesn't throw, so `grep` still lists
-   it as work left ([ADR-132]), and each names what it waits for: publishing for `placementsOn`,
-   and publishing and the drivers' reports for `statesOn`. This extends [ADR-121] decision 7 to
-   `placementsOn`.
+   it as work left ([ADR-132]), and each names what it waits for: Planning's read of its stored
+   plans for `placementsOn`, and publishing and the drivers' reports for `statesOn`. This extends
+   [ADR-121] decision 7 to `placementsOn`.
 3. **No operation sends an order's status before both reads are built.** `listOrdersOnDate` leaves
    the status out, and adding it later is not a breaking change to the contract.
 
@@ -68,7 +71,10 @@ is no longer true, so a status derived from it would be wrong.
 
 ## Revisit when
 
-- **Publishing is built.** `placementsOn` gets its read, and `PublishedRoutesService` its bodies.
+- **Planning's read of its stored plans is built** (`PlanningViews.placementsOn`), which
+  `placementsOn` then answers from. It doesn't wait for publishing: a solve's result already stores
+  each plan's stops and drops.
+- **Publishing is built.** `PublishedRoutesService` gets its bodies.
 - **The status joins `listOrdersOnDate`.** Both reads must be built first (decision 3).
 
 [ADR-121]: ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md

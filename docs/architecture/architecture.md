@@ -254,9 +254,9 @@ decision 10), but for the classes a built use case needs whole: `FleetConfigurat
 and `StopProgressService`, whose bodies still throw but for the two date reads the order list takes,
 `OrderPlacementService.placementsOn` and `StopProgressService.statesOn`, which answer no entry until
 their reads are built and keep their "To Be Implemented." tag; `PublishedRoutesService` is wired only
-for `StopProgressService`'s constructor. The last four rest on
-[ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
-which is Proposed. Also excepted is a query class wired once its first read is built while its others throw,
+for `StopProgressService`'s constructor. All but `FleetFactsService` and `ExecutionFactsService` rest on
+[ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md).
+Also excepted is a query class wired once its first read is built while its others throw,
 such as `FleetQueries`' `drivers` (ADR-203), `OrderQueries`' `show`, and `OrdersForDateService`'s
 `changesSince`, which only re-optimization calls; Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt, and
