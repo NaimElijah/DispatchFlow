@@ -27,15 +27,20 @@ import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -359,6 +364,22 @@ class CustomerControllerIT {
     }
 
     @Test
+    void GivenADefaultServiceTimeOf1440Minutes_WhenRegisterCustomer_Then201() {
+        assertThat(postCustomer(bodyWithDefaultServiceTime("052-765-4343", 1440)))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1441, Integer.MAX_VALUE})
+    void GivenADefaultServiceTimeOver1440Minutes_WhenRegisterCustomer_Then400AtTheServiceTime(int minutes) {
+        MvcTestResult result = postCustomer(bodyWithDefaultServiceTime("052-765-4344", minutes));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/serviceTimeMinutes");
+    }
+
+    @Test
     void GivenANumberAsTheName_WhenRegisterCustomer_Then400AtTheNameAndNoCustomerStored() {
         MvcTestResult result =
                 postCustomer("{\"name\":438438,\"phone\":\"052-765-4350\",\"address\":\"רחוב 9, תל אביב\"}");
@@ -528,6 +549,42 @@ class CustomerControllerIT {
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED TEXT_HAS_FORBIDDEN_CHARACTERS");
     }
 
+    /**
+     * The contract refuses a property it doesn't declare, so a name that comes back is one the form can
+     * find its field by.
+     */
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource("refusedCustomerFields")
+    void GivenARefusedTextOrPhone_WhenRegisterCustomer_Then422NamesItsField(
+            String field, String code, String refused, Map<String, Object> paramsOfTheRule) {
+        Map<String, String> form =
+                new HashMap<>(Map.of("name", "QXFIELD חנות", "phone", "052-765-4342", "address", "רחוב 9, תל אביב"));
+        form.put(field, refused);
+
+        MvcTestResult result = postCustomer(jsonOf(form));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo(code);
+        Map<String, Object> expected = new HashMap<>(paramsOfTheRule);
+        expected.put("field", field);
+        assertThat(paramsOf(result)).isEqualTo(expected);
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED " + code);
+    }
+
+    static Stream<Arguments> refusedCustomerFields() {
+        String forbidden = "QX\u202Eחנות";
+        return Stream.of(
+                Arguments.of("name", "TEXT_HAS_FORBIDDEN_CHARACTERS", forbidden, Map.of("kind", "NAME")),
+                Arguments.of("address", "TEXT_HAS_FORBIDDEN_CHARACTERS", forbidden, Map.of("kind", "ADDRESS")),
+                Arguments.of("note", "TEXT_HAS_FORBIDDEN_CHARACTERS", forbidden, Map.of("kind", "NOTE")),
+                Arguments.of("name", "TEXT_TOO_LONG", "א".repeat(101), Map.of("kind", "NAME", "maxLength", 100)),
+                Arguments.of("address", "TEXT_TOO_LONG", "א".repeat(201), Map.of("kind", "ADDRESS", "maxLength", 200)),
+                Arguments.of("note", "TEXT_TOO_LONG", "א".repeat(501), Map.of("kind", "NOTE", "maxLength", 500)),
+                Arguments.of("phone", "INVALID_PHONE_NUMBER", "not-a-phone", Map.of()),
+                Arguments.of("name", "BLANK_CONTACT_NAME", " ", Map.of()),
+                Arguments.of("address", "BLANK_ADDRESS", " ", Map.of()));
+    }
+
     @Test
     void GivenATextOfOnlyAsciiSpaces_WhenSearched_Then400() {
         MvcTestResult result = searchCustomers("   ", 50);
@@ -583,6 +640,18 @@ class CustomerControllerIT {
 
     private static String registerBody(String name, String phone, String address) {
         return "{\"name\":\"" + name + "\",\"phone\":\"" + phone + "\",\"address\":\"" + address + "\"}";
+    }
+
+    private static String bodyWithDefaultServiceTime(String phone, int minutes) {
+        return "{\"name\":\"QXDAY חנות\",\"phone\":\"" + phone + "\",\"address\":\"רחוב 9, תל אביב\",\"defaults\":"
+                + "{\"window\":{\"start\":\"08:00\",\"end\":\"20:00\"},\"serviceTimeMinutes\":" + minutes + "}}";
+    }
+
+    /** A form of texts alone, as a JSON object. */
+    private static String jsonOf(Map<String, String> form) {
+        return form.entrySet().stream()
+                .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
+                .collect(Collectors.joining(",", "{", "}"));
     }
 
     private MvcTestResult listFlagged() {
@@ -709,6 +778,15 @@ class CustomerControllerIT {
                         FROM audit.audit_record r JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
                         WHERE n.kind = 'CUSTOMER' AND n.record_id = ?
                         """).param(customer.value()).query(String.class).list();
+    }
+
+    /** Every value a refusal's text needs, under its name. */
+    private static Map<String, Object> paramsOf(MvcTestResult result) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), "$.params");
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
     }
 
     /** One string of an answer's JSON body. */

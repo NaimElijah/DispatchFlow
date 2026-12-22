@@ -65,7 +65,7 @@ public final class AddDepot {
      *     {@code ETag}
      * @throws RuleViolation with Fleet's {@code BlankDepotName} or {@code InvalidDepotHours}, or the
      *     kernel's {@code TextTooLong} or {@code TextHasForbiddenCharacters}, once its refused record
-     *     is stored
+     *     is stored; the name's refusals name their field (ADR-215)
      * @throws StaleVersion when the register is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */
@@ -82,7 +82,7 @@ public final class AddDepot {
                 List.of(),
                 () -> change.apply(
                         actor,
-                        DepotName.of(name),
+                        RuleViolation.inField("name", () -> DepotName.of(name)),
                         location,
                         hours.map(proposed -> DepotHours.of(proposed.opens(), proposed.closes())),
                         expected));

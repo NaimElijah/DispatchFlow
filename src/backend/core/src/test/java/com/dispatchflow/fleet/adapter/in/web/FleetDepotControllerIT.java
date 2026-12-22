@@ -12,10 +12,15 @@ import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -351,6 +356,43 @@ class FleetDepotControllerIT {
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("INVALID_DEPOT_HOURS");
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_DEPOT_HOURS");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedNames")
+    void GivenARefusedName_WhenAddDepot_Then422NamesTheName(String code, String refused, Map<String, Object> params) {
+        MvcTestResult result = postDepot(null, "*", "{\"name\":\"" + refused + "\"}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo(code);
+        Map<String, Object> answered = readValue(result, "$.params");
+        assertThat(answered).isEqualTo(params);
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED " + code);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedNames")
+    void GivenARefusedName_WhenChangeDepot_Then422NamesTheName(
+            String code, String refused, Map<String, Object> params) {
+        DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 28));
+        aRegisterWith(depot.value(), "North");
+
+        MvcTestResult result = putDepot(depot.value(), "\"0\"", "{\"name\":\"" + refused + "\"}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo(code);
+        Map<String, Object> answered = readValue(result, "$.params");
+        assertThat(answered).isEqualTo(params);
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED " + code);
+    }
+
+    static Stream<Arguments> refusedNames() {
+        return Stream.of(
+                Arguments.of("BLANK_DEPOT_NAME", "   ", Map.of("field", "name")),
+                Arguments.of(
+                        "TEXT_HAS_FORBIDDEN_CHARACTERS", "North\u202Edepot", Map.of("field", "name", "kind", "NAME")),
+                Arguments.of(
+                        "TEXT_TOO_LONG", "N".repeat(101), Map.of("field", "name", "kind", "NAME", "maxLength", 100)));
     }
 
     private MvcTestResult postDepot(

@@ -1,5 +1,7 @@
 package com.dispatchflow.orders.application.service.order;
 
+import static com.dispatchflow.shared.RuleViolation.inField;
+
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.audit.application.api.AuditedRecord;
@@ -86,13 +88,14 @@ public class PlaceOrderChange {
      *     CustomerRetired} (FR-193); then a value the domain refused, in the form's order — the
      *     kernel's {@code DateOutOfRange} for the date, {@code NonexistentLocalTime} then {@code
      *     InvalidTimeWindow} for the window (BR-111), {@code NonPositiveQuantity} or {@code
-     *     QuantityOutOfRange} for the weight then the volume, {@code NonPositiveServiceTime}, {@code
-     *     PriorityOutOfRange}, {@code TextTooLong} or {@code TextHasForbiddenCharacters} for the
-     *     reference then the note, {@code BlankContactName} or a text error for the recipient's name,
-     *     {@code InvalidPhoneNumber} for its phone, a text error for the floor, apartment or entrance
-     *     code; then, as {@link Order#place} orders them, {@code DateInPast} (BR-116), {@code
-     *     NonexistentLocalTime} for the customer's default window, {@code NoServiceTime} (BR-124),
-     *     {@code DuplicateOrderReference} (FR-211) and {@code DateFull} (BR-101)
+     *     QuantityOutOfRange} for the weight then the volume, {@code NonPositiveServiceTime} or
+     *     {@code ServiceTimeTooLong}, {@code PriorityOutOfRange}, {@code TextTooLong} or {@code
+     *     TextHasForbiddenCharacters} for the reference then the note, {@code BlankContactName} or a
+     *     text error for the recipient's name, {@code InvalidPhoneNumber} for its phone, a text error
+     *     for the floor, apartment or entrance code; then, as {@link Order#place} orders them, {@code
+     *     DateInPast} (BR-116), {@code NonexistentLocalTime} for the customer's default window, {@code
+     *     NoServiceTime} (BR-124), {@code DuplicateOrderReference} (FR-211) and {@code DateFull}
+     *     (BR-101)
      */
     public PlacedOrder apply(Actor actor, Command command) {
         Customer customer = customers
@@ -113,8 +116,9 @@ public class PlaceOrderChange {
 
     /**
      * The form's values, built in the order the contract lists their fields, so the first one the
-     * domain refuses is the first in the form. Leave-at-door orders are not in the Alpha, so none is
-     * placed (FR-364).
+     * domain refuses is the first in the form. A refused text or phone names its field, since five of
+     * the texts are refused with the same error (ADR-215). Leave-at-door orders are not in the Alpha,
+     * so none is placed (FR-364).
      */
     private static OrderDetails detailsOf(Command command, DeliveryDate date) {
         Optional<TimeWindow> window = command.window().map(given -> TimeWindow.on(date, given.start(), given.end()));
@@ -123,14 +127,17 @@ public class PlaceOrderChange {
         Optional<ServiceTime> serviceTime =
                 command.serviceTimeMinutes().map(minutes -> ServiceTime.ofSeconds(minutes * SECONDS_PER_MINUTE));
         Priority priority = command.priority().map(Priority::of).orElseGet(Priority::byDefault);
-        Optional<ExternalReference> reference = command.reference().flatMap(ExternalReference::of);
-        Optional<DriverNote> note = command.note().flatMap(DriverNote::of);
-        Optional<ContactName> recipientName = command.recipientName().map(ContactName::of);
-        Optional<PhoneNumber> recipientPhone = command.recipientPhone().map(PhoneNumber::parse);
+        Optional<ExternalReference> reference =
+                inField("reference", () -> command.reference().flatMap(ExternalReference::of));
+        Optional<DriverNote> note = inField("note", () -> command.note().flatMap(DriverNote::of));
+        Optional<ContactName> recipientName =
+                inField("recipientName", () -> command.recipientName().map(ContactName::of));
+        Optional<PhoneNumber> recipientPhone =
+                inField("recipientPhone", () -> command.recipientPhone().map(PhoneNumber::parse));
         AccessDetails access = new AccessDetails(
-                command.floor().flatMap(Floor::of),
-                command.apartment().flatMap(Apartment::of),
-                command.entranceCode().flatMap(EntranceCode::of));
+                inField("floor", () -> command.floor().flatMap(Floor::of)),
+                inField("apartment", () -> command.apartment().flatMap(Apartment::of)),
+                inField("entranceCode", () -> command.entranceCode().flatMap(EntranceCode::of)));
         return new OrderDetails(
                 window,
                 weight,

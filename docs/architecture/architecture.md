@@ -550,17 +550,17 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   `CustomerControllerIT` test them.
 - A call to `placeOrder`: the same filter, session and interceptor run, and Spring MVC checks the
   body against the generated `OrdersOrdersApi`, so a priority outside 1 to 5 or a service time
-  under a minute answers 400. `OrderController` parses the window's two `HH:mm` times and passes
-  the rest to `PlaceOrder` as plain values, which runs `PlaceOrderChange` through `Refusals`: one
-  transaction loads the customer, takes its defaults through `Customer.activeDefaults`, so a
-  retired or anonymized customer is refused (FR-193), builds the form's values, and then takes the
-  date's lock: `JpaOrderRepository.capacityUnderLock` takes the transaction-scoped advisory lock
-  `orders:date-capacity` on the date and reads its uncancelled orders and references
-  (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a missing service time, a
-  reference taken on the date and a date already holding 200 orders (BR-101, BR-116, BR-124,
-  FR-211); the order is added, with the time it joined its date in `placed_at` (BR-71), the success
-  record written, and the lock released when the transaction commits, so a second placing on the
-  date waits for it and counts the first. The controller answers 201 with the order's `Location`
+  outside 1 to 1,440 minutes answers 400. `OrderController` parses the window's two `HH:mm` times
+  and passes the rest to `PlaceOrder` as plain values, which runs `PlaceOrderChange` through
+  `Refusals`: one transaction loads the customer, takes its defaults through
+  `Customer.activeDefaults`, so a retired or anonymized customer is refused (FR-193), builds the
+  form's values, and then takes the date's lock: `JpaOrderRepository.capacityUnderLock` takes the
+  transaction-scoped advisory lock `orders:date-capacity` on the date and reads its uncancelled
+  orders and references (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a missing
+  service time, a reference taken on the date and a date already holding 200 orders (BR-101, BR-116,
+  BR-124, FR-211); the order is added, with the time it joined its date in `placed_at` (BR-71), the
+  success record written, and the lock released when the transaction commits, so a second placing on
+  the date waits for it and counts the first. The controller answers 201 with the order's `Location`
   and `ETag`; a refusal answers 404 or 422, its record naming the customer. `PlaceOrderTest`,
   `OrderPersistenceIT` and `OrderControllerIT` test it.
 - A call to `listOrdersOnDate`, and a solve's read of a date's orders: the same filter, session and
@@ -942,8 +942,12 @@ passes the grants, one that belongs to any other role or owns an object, and a s
 - **Every error body is the contract's `Problem`.** `shared.adapter.in.web.Problems` builds each
   one, with `type` `about:blank`, a `code`, its `params` and the trace ID from the MDC, and never a
   `detail` ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 5).
-  Its `instance`, the request's path, is set by Spring, and by `Problems.at` for `ErrorEndpoint`
-  (ADR-142, decision 5). The handlers run in `HandlerOrder`'s order: each module's
+  A refused text or phone has `field` among its params, the request property that held it: the use
+  case builds the value through `RuleViolation.inField`, and the web app's `planProblem` puts the
+  refusal on that field
+  ([ADR-215](../ADRs/ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md)).
+  The body's `instance`, the request's path, is set by Spring, and by `Problems.at` for
+  `ErrorEndpoint` (ADR-142, decision 5). The handlers run in `HandlerOrder`'s order: each module's
   own, `web`'s handler of the contract's breaks, which replaces Spring Boot's handler of Spring
   MVC's errors, the kernel's, and `UnexpectedErrorHandler` last, so a response never names the
   cause. Spring asks each handler for the thrown type and then for its causes, before it asks the

@@ -17,6 +17,7 @@ export const schemaCodes = [
   'INCOMPLETE_TIME_WINDOW',
   'INVALID_PHONE_NUMBER',
   'NON_POSITIVE_QUANTITY',
+  'SERVICE_TIME_TOO_LONG',
 ] as const
 
 /** One of {@link schemaCodes}. */

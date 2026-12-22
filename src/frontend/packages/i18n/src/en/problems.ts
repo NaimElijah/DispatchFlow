@@ -153,6 +153,10 @@ export const problems = {
       text: 'This order has no service time, and its customer has no default one.',
       nextStep: "Enter the order's service time, then save again.",
     },
+    SERVICE_TIME_TOO_LONG: {
+      text: 'This service time is longer than a day.',
+      nextStep: 'Enter 1,440 minutes (24 hours) or fewer.',
+    },
     DUPLICATE_ORDER_REFERENCE: {
       text: 'Another order on {{date}} already has this reference.',
       nextStep: 'Check the reference, or leave it empty.',

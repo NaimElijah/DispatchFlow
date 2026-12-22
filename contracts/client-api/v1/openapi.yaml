@@ -109,11 +109,11 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | none |
-            | `BLANK_ADDRESS` | The address is blank once trimmed (FR-08). | none |
-            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a control or bidi character (ADR-106). | `kind` |
-            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | none |
+            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | `field` |
+            | `BLANK_ADDRESS` | The address holds no letter or digit (FR-08). | `field` |
+            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
             | `INVALID_DAILY_WINDOW` | The window's start is not before its end (BR-49). | `start` and `end` |
           headers:
             Cache-Control:
@@ -398,10 +398,10 @@ paths:
             | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` instead, with the date's refusals. | `localTime` |
             | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
             | `QUANTITY_OUT_OF_RANGE` | The weight or volume has more than two decimals, or is too large to store (BR-50). | `measure` |
-            | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a control or bidi character (ADR-106). | `kind` |
-            | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | none |
-            | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | none |
+            | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | `field` |
+            | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | `field` |
             | `DATE_IN_PAST` | The date is before today (BR-116). | `date` |
             | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
             | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
@@ -858,9 +858,9 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | empty |
-            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `kind`, `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `kind` |
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
             | `INVALID_DEPOT_HOURS` | The closing time is not after the opening time (FR-129, BR-46). | `opens`, `closes`, each a full-precision `HH:mm:ss` |
           headers:
             Cache-Control:
@@ -919,9 +919,9 @@ paths:
             | Code | Rule | `params` |
             |---|---|---|
             | `UNKNOWN_DEPOT` | No active depot has the ID (FR-193, BR-43). | `depot`, its ID |
-            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | empty |
-            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `kind`, `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `kind` |
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -1233,7 +1233,10 @@ components:
             The values the code's text needs: IDs, numbers, booleans, short strings, enum names,
             ISO-8601 dates and times (Israel's local time unless an instant), lists of these, a
             nested refusal as `{code, params}` and a variant as `{kind, ...}`; never personal data,
-            a secret or a token. Empty when the code needs none.
+            a secret or a token. When a text or a phone is itself refused, `field` names the body's
+            property that held it, such as `recipientName`: the bare name, not a JSON Pointer
+            (ADR-215). A rule about the whole record, such as `DUPLICATE_ORDER_REFERENCE`, has no
+            `field`. Empty when there is nothing to carry.
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
@@ -1341,10 +1344,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long a stop at this customer takes, in whole minutes (FR-89). A value below 1
-            answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME` could, so no client meets
-            that code.
+            How long a stop at this customer takes, in whole minutes (FR-89), at most a day
+            (BR-140). A value outside 1 to 1440 answers 400 before the rules' own
+            `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets those
+            codes here.
     DailyWindow:
       type: object
       additionalProperties: false
@@ -1520,10 +1525,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long the stop takes, in whole minutes, or left out for the customer's default
-            (BR-124). A value below 1 answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME`
-            could, so no client meets that code.
+            How long the stop takes, in whole minutes and at most a day (BR-140), or left out for
+            the customer's default (BR-124). A value outside 1 to 1440 answers 400 before the rules'
+            own `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets
+            those codes here.
         priority:
           type: integer
           minimum: 1

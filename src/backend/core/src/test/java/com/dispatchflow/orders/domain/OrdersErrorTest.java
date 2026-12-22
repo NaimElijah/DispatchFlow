@@ -52,6 +52,7 @@ class OrdersErrorTest {
                         "RETENTION_NOT_OVER",
                         "ROW_REFUSED",
                         "ROW_WIDTH_MISMATCH",
+                        "SERVICE_TIME_TOO_LONG",
                         "STOP_ALREADY_HAS_FACT",
                         "WINDOW_NOT_ON_DATE");
     }

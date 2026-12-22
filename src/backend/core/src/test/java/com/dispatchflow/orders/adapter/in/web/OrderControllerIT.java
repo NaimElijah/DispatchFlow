@@ -81,6 +81,9 @@ class OrderControllerIT {
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
     private static final String NO_CUSTOMER = "0190a5e2-6f72-6372-8000-00000000dead";
 
+    /** A word no answer holds of itself, so finding it in one shows that a refused text came back. */
+    private static final String REFUSED_WORD = "QXREFUSED";
+
     /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
     private static final String APPS_ACCEPT =
             MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
@@ -278,6 +281,97 @@ class OrderControllerIT {
                 .containsExactly("REFUSED QUANTITY_OUT_OF_RANGE");
     }
 
+    @Test
+    void GivenAServiceTimeOf1440Minutes_WhenPlacingAnOrder_Then201() {
+        CustomerId customer = aCustomer(44, false);
+
+        MvcTestResult placed = postOrder(bodyWithServiceTime(customer, dateOf(44), 1440));
+
+        assertThat(placed).hasStatus(HttpStatus.CREATED);
+        OrderId order = OrderId.of(UUID.fromString(read(placed, "$.orderId")));
+        transactions.inTransaction(() ->
+                assertThat(orders.get(order).orElseThrow().serviceTime()).isEqualTo(ServiceTime.ofSeconds(86_400)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1441, 45", "2147483647, 46"})
+    void GivenAServiceTimeOver1440Minutes_WhenPlacingAnOrder_Then400AtTheServiceTime(int minutes, int n) {
+        MvcTestResult result = postOrder(bodyWithServiceTime(aCustomer(n, false), dateOf(n), minutes));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/serviceTimeMinutes");
+    }
+
+    /**
+     * The contract refuses a property it doesn't declare, so a name that comes back is one the form can
+     * find its field by.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "reference, NAME, 30",
+        "note, NOTE, 31",
+        "recipientName, NAME, 32",
+        "floor, NAME, 33",
+        "apartment, NAME, 34",
+        "entranceCode, NAME, 35"
+    })
+    void GivenAForbiddenCharacterInAText_WhenPlacingAnOrder_Then422NamesItsField(String field, String kind, int n) {
+        CustomerId customer = aCustomer(n, false);
+
+        MvcTestResult result = postOrder(bodyWithText(customer, dateOf(n), field, REFUSED_WORD + "\u202E3"));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("TEXT_HAS_FORBIDDEN_CHARACTERS");
+        assertThat(paramsOf(result)).isEqualTo(Map.of("kind", kind, "field", field));
+        assertThat(result).bodyText().doesNotContain(REFUSED_WORD);
+        assertThat(recordedOutcomesNaming("CUSTOMER", customer.value()))
+                .containsExactly("REFUSED TEXT_HAS_FORBIDDEN_CHARACTERS");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "reference, NAME, 100, 36",
+        "note, NOTE, 500, 37",
+        "recipientName, NAME, 100, 38",
+        "floor, NAME, 100, 39",
+        "apartment, NAME, 100, 40",
+        "entranceCode, NAME, 100, 41"
+    })
+    void GivenATextOverItsLength_WhenPlacingAnOrder_Then422NamesItsField(
+            String field, String kind, int maxLength, int n) {
+        CustomerId customer = aCustomer(n, false);
+
+        MvcTestResult result = postOrder(bodyWithText(customer, dateOf(n), field, "3".repeat(maxLength + 1)));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("TEXT_TOO_LONG");
+        assertThat(paramsOf(result)).isEqualTo(Map.of("kind", kind, "maxLength", maxLength, "field", field));
+    }
+
+    @Test
+    void GivenAnInvalidRecipientPhone_WhenPlacingAnOrder_Then422NamesTheRecipientPhone() {
+        CustomerId customer = aCustomer(42, false);
+
+        MvcTestResult result = postOrder(bodyWithText(customer, dateOf(42), "recipientPhone", REFUSED_WORD));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_PHONE_NUMBER");
+        assertThat(paramsOf(result)).isEqualTo(Map.of("field", "recipientPhone"));
+        assertThat(result).bodyText().doesNotContain(REFUSED_WORD);
+    }
+
+    @Test
+    void GivenABlankRecipientName_WhenPlacingAnOrder_Then422NamesTheRecipientName() {
+        CustomerId customer = aCustomer(43, false);
+
+        MvcTestResult result = postOrder(bodyWithText(customer, dateOf(43), "recipientName", " "));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("BLANK_CONTACT_NAME");
+        assertThat(paramsOf(result)).isEqualTo(Map.of("field", "recipientName"));
+    }
+
     // --- a date's orders (FR-76, #211)
 
     @Test
@@ -371,7 +465,7 @@ class OrderControllerIT {
                 .satisfies(order -> {
                     assertThat(order)
                             .containsEntry("customerId", located.value().toString());
-                    assertThat(order).containsEntry("customerName", "Order customer " + n);
+                    assertThat(order).containsEntry("customerName", "Buyer " + n);
                     assertThat(order).containsEntry("address", "רגר " + n + ", באר שבע");
                     assertThat(order).containsEntry("reference", "SHOP-2001");
                     assertThat(order).containsEntry("window", Map.of("start", "13:00", "end", "15:30"));
@@ -515,6 +609,18 @@ class OrderControllerIT {
         return "{\"customerId\":\"" + customer + "\",\"date\":\"" + date + "\",\"weight\":12.5,\"volume\":40}";
     }
 
+    /** A bare form with its own service time. */
+    private static String bodyWithServiceTime(CustomerId customer, LocalDate date, int minutes) {
+        return "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + date
+                + "\",\"weight\":12.5,\"volume\":40,\"serviceTimeMinutes\":" + minutes + "}";
+    }
+
+    /** A bare form with one more text. */
+    private static String bodyWithText(CustomerId customer, LocalDate date, String field, String text) {
+        return "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + date + "\",\"weight\":12.5,\"volume\":40,\""
+                + field + "\":\"" + text + "\"}";
+    }
+
     /** Test {@code n}'s own delivery date, a week from the next test's. */
     private static LocalDate dateOf(int n) {
         return FIRST_DAY.plusWeeks(n);
@@ -524,7 +630,7 @@ class OrderControllerIT {
     private CustomerId aCustomer(int n, boolean retired) {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
-                ContactName.of("Order customer " + n),
+                ContactName.of("Buyer " + n),
                 PhoneNumber.ofStored("+97252%07d".formatted(8_000_000 + n)),
                 Address.of("רגר " + n + ", באר שבע"),
                 Optional.empty(),
@@ -548,6 +654,15 @@ class OrderControllerIT {
                         FROM audit.audit_record r JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
                         WHERE n.kind = ? AND n.record_id = ?
                         """).param(kind).param(record).query(String.class).list();
+    }
+
+    /** Every value a refusal's text needs, under its name. */
+    private static Map<String, Object> paramsOf(MvcTestResult result) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), "$.params");
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
     }
 
     /** One string of an answer's JSON body. */
