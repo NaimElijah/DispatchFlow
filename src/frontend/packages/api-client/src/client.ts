@@ -3,7 +3,7 @@ import createClient, {
   type Middleware,
   type PathSerializer,
 } from 'openapi-fetch'
-import type { CoreCall } from './coreCall.ts'
+import type { CoreCall, HttpMethod } from './coreCall.ts'
 import type { paths } from './generated/client-api.ts'
 
 /** The path every operation of the client API's major version 1 sits under (ADR-160). */
@@ -58,12 +58,8 @@ export type AppName = 'web' | 'phone'
  * A success that isn't JSON throws openapi-fetch's bare `SyntaxError`, unless the app's fetch
  * rejects it first, as the web app's `fetchFromCore` does.
  */
-export interface CoreClient {
-  readonly GET: CoreCall<'get'>
-  readonly PUT: CoreCall<'put'>
-  readonly POST: CoreCall<'post'>
-  readonly DELETE: CoreCall<'delete'>
-  readonly PATCH: CoreCall<'patch'>
+export type CoreClient = {
+  readonly [TMethod in HttpMethod as Uppercase<TMethod>]: CoreCall<TMethod>
 }
 
 /** What {@link createCoreClient} needs from the app that calls the core. */

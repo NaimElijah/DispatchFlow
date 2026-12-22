@@ -23,8 +23,8 @@ function DeliveryDateText({ date, children }: { date: DeliveryDate; children?: R
 
 /**
  * One delivery date's plan: the planning screen. Its heading names the date, which the top bar
- * changes; below it come the plan's solve and then the map, which fills the rest. #235 lays them out
- * side by side.
+ * changes; below it come the plan's solve, what the plan leaves out, and then the map, which fills
+ * the rest. #235 lays them out side by side.
  */
 export function PlanPage() {
   const { date } = planRouteApi.useParams()

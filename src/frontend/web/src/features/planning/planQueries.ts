@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, type Answer } from '../../lib/coreCalls.ts'
+import { answerOf, bodyOf, type Answer } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
@@ -42,18 +42,6 @@ export interface ReadOptions {
 
 /** A failed call shows on the screen; anything else a read throws is a bug, for the error page. */
 export const isBug = (error: Error) => !(error instanceof RequestError)
-
-/**
- * The body of a successful answer.
- *
- * @throws Error when there is none, which the contract rules out for every operation read here
- */
-export function bodyOf<TData>({ data }: Answer<TData>): TData {
-  if (data === undefined) {
-    throw new Error('The core answered a planning call with no body')
-  }
-  return data
-}
 
 /**
  * Reads a date's plans, oldest first: at most one that isn't cancelled, after the cancelled ones

@@ -36,7 +36,7 @@ export async function fetchFromCore(
     }
     throw error
   }
-  const body = await bodyOf(response)
+  const body = await readWholeBody(response)
   if (
     response.ok &&
     body.byteLength > 0 &&
@@ -52,7 +52,7 @@ export async function fetchFromCore(
 }
 
 /** Reads a copy of the answer's body to its end, failing as `unexpected` if it breaks off. */
-async function bodyOf(response: Response): Promise<ArrayBuffer> {
+async function readWholeBody(response: Response): Promise<ArrayBuffer> {
   try {
     return await response.clone().arrayBuffer()
   } catch (error) {
@@ -123,6 +123,18 @@ export function answerOf<TData>({ response, data, error }: SendResult<TData>): A
     throw new RequestError(toRequestFailure(response, error))
   }
   return { data, etag: response.headers.get('ETag') }
+}
+
+/**
+ * The body of a successful answer, for an operation whose contract always gives one.
+ *
+ * @throws Error when there is none, which is a bug and not a failed call
+ */
+export function bodyOf<TData>({ data }: Answer<TData>): TData {
+  if (data === undefined) {
+    throw new Error('The core answered with no body where the contract has one')
+  }
+  return data
 }
 
 /** The most times a read is tried again: TanStack Query's own default. */

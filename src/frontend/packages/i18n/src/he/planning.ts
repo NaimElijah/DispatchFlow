@@ -105,10 +105,13 @@ export const planning: Strings<typeof english> = {
     nextStep: solveAgain,
   },
   timeOnDate: '{{time}} ביום {{date}}',
+  leftOut: {
+    title: 'מה נשאר מחוץ לתוכנית',
+    loadingName: 'הפרטים נטענים…',
+  },
   dropped: {
     title: 'הזמנות שלא שובצו',
     none: 'כל ההזמנות בתוכנית הזאת שובצו.',
-    loadingOrders: 'ההזמנות נטענות',
     unnamedOrder: 'הזמנה שפרטיה לא נמצאו',
     reasons: {
       MISSING_LOCATION: '<reason>אין מיקום:</reason> לכתובת של הלקוח עדיין אין מיקום',
@@ -138,7 +141,7 @@ export const planning: Strings<typeof english> = {
       TIME_WINDOW:
         '<reason>חלון זמן:</reason> הוא מסתיים בשעה {{windowEnd}}; ההגעה המוקדמת ביותר היא בשעה {{earliestArrival}}',
       SHIFT:
-        '<reason>משמרת:</reason> החזרה המאוחרת ביותר היא בשעה {{latestReturn}}; החזרה המוקדמת ביותר האפשרית היא בשעה {{earliestReturn}}',
+        '<reason>משמרת:</reason> החזרה המאוחרת ביותר שהמשמרת מאפשרת היא בשעה {{latestReturn}}; החזרה המוקדמת ביותר היא בשעה {{earliestReturn}}',
       DEPOT_HOURS:
         '<reason>שעות מרכז ההפצה:</reason> מרכז ההפצה נסגר בשעה {{depotCloses}}; החזרה המוקדמת ביותר היא בשעה {{earliestReturn}}',
       VEHICLE_LIMIT: '<reason>מגבלת רכב:</reason> מגבלה על הרכבים לא מאפשרת לשבץ אותה',
@@ -147,7 +150,6 @@ export const planning: Strings<typeof english> = {
   },
   excluded: {
     title: 'רכבים שנשארו בחוץ',
-    loadingVehicles: 'הרכבים נטענים',
     unnamedVehicle: 'רכב שפרטיו לא נמצאו',
     causes: {
       DEPOT_WITHOUT_LOCATION: 'למרכז ההפצה שממנו הוא יוצא או שאליו הוא חוזר אין מיקום.',

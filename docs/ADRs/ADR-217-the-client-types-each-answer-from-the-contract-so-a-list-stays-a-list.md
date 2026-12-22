@@ -28,8 +28,9 @@ Decided on 22 December 2026.
 - `CoreClient` lists the five methods an operation may have, `GET`, `PUT`, `POST`, `DELETE` and
   `PATCH`, each a `CoreCall`. `createCoreClient` asserts that type once, where it makes the client.
 - Nothing changes when an app runs: the client is still openapi-fetch's own.
-- `coreCall.test.ts` compares the answer of every operation in the generated types with the
-  contract's, and pins what a call must refuse to compile. `tsc -b`, the package's build, checks it.
+- `coreCall.test.ts` compares the success and each refusal of every operation in the generated types
+  with the contract's, and pins what a call must refuse to compile. `tsc -b`, the package's build,
+  checks it.
 - This amends [ADR-162] decision 1, which gave `CoreClient` openapi-fetch's own type, less three of
   its members.
 
@@ -38,7 +39,9 @@ Decided on 22 December 2026.
 - **Easy:** a screen reads a list as `answerOf(await coreClient.GET(…))`, with no assertion. A new
   operation is covered by the test as soon as the types are generated.
 - **Hard:** the package holds about 50 lines of types of its own, which follow openapi-fetch's shape
-  of a call.
+  of a call. An operation whose refusal isn't a `Problem` fails the build until `CoreCall` learns
+  it.
+- **Cost:** none; no dependency is added.
 - **Risk:** the one assertion could hide a difference between the two types. The test over every
   operation, and the tests that call the client, would show it.
 

@@ -39,6 +39,32 @@ type IsTypedAsTheContract<TOperation extends { readonly responses: unknown }> = 
   JsonOf<TOperation['responses'][keyof TOperation['responses'] & (200 | 201 | 202 | 204)]>
 >
 
+/** Whether every refusal an operation declares has the body the client types it with, a `Problem`. */
+type IsRefusedWithAProblem<TOperation extends { readonly responses: unknown }> =
+  TOperation['responses'] extends infer TResponses
+    ? AreSame<
+        {
+          [TStatus in keyof TResponses]: TResponses[TStatus] extends {
+            readonly content: infer TContent
+          }
+            ? TContent[keyof TContent]
+            : never
+        }[Exclude<keyof TResponses, 200 | 201 | 202 | 204 | 304>],
+        Problem
+      >
+    : never
+
+/** Every operation of the contract with a refusal that has another body. */
+type OtherwiseRefusedOperations = {
+  [TPath in keyof paths]: {
+    [TMethod in keyof paths[TPath]]-?: paths[TPath][TMethod] extends { readonly responses: unknown }
+      ? IsRefusedWithAProblem<paths[TPath][TMethod]> extends true
+        ? never
+        : [TPath, TMethod]
+      : never
+  }[keyof paths[TPath]]
+}[keyof paths]
+
 /** Every operation of the contract whose success the client types in another way. */
 type MistypedOperations = {
   [TPath in keyof paths]: {
@@ -52,6 +78,10 @@ type MistypedOperations = {
 
 test('GivenEveryOperationOfTheContract_WhenItsAnswerIsTyped_ThenItIsTheContractsOwnType', () => {
   expectTypeOf<MistypedOperations>().toEqualTypeOf<never>()
+})
+
+test('GivenEveryOperationOfTheContract_WhenItIsRefused_ThenItsBodyIsAProblem', () => {
+  expectTypeOf<OtherwiseRefusedOperations>().toEqualTypeOf<never>()
 })
 
 test('GivenACallAnsweredWithAList_WhenItsTypeIsRead_ThenItIsTheContractsReadOnlyList', () => {

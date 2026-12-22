@@ -11,7 +11,7 @@ import type { Problem } from './problems.ts'
 type SuccessStatus = 200 | 201 | 202 | 203 | 204 | 206 | 207
 
 /** The HTTP methods an operation of the contract may have, as the generated types name them. */
-type HttpMethod = 'get' | 'put' | 'post' | 'delete' | 'patch'
+export type HttpMethod = 'get' | 'put' | 'post' | 'delete' | 'patch'
 
 /** A response's body, or `undefined` for one that has none, such as a 204. */
 type BodyOf<TResponse> = TResponse extends { readonly content: infer TContent }

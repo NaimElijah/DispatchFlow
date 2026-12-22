@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useQuery } from '@tanstack/react-query'
-import { answerOf } from '../../../lib/coreCalls.ts'
+import { answerOf, bodyOf } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 /** One flagged customer as the core lists it, with its `etag` for placing its location. */
@@ -25,12 +25,6 @@ export function useFlaggedCustomers() {
   return useQuery({
     queryKey: flaggedCustomersQueryKey,
     queryFn: async () => answerOf(await coreClient.GET('/customers/flagged')),
-    select: ({ data }): readonly FlaggedCustomer[] => {
-      // The contract's 200 always has a body; a missing one is a bug, so it fails the read.
-      if (data === undefined) {
-        throw new Error('The flagged customers came back with no body')
-      }
-      return data.customers
-    },
+    select: (answer): readonly FlaggedCustomer[] => bodyOf(answer).customers,
   })
 }

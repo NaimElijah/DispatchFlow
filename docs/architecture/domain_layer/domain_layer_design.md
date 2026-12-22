@@ -1711,7 +1711,7 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 | Proposal | Planning | A re-optimization's result, waiting for a dispatcher | הצעה | `ReoptimizationProposal` |
 | Hand-over | Planning | Moving a route to another driver during the day | העברת מסלול | `Plan.handOver` |
 | Withdrawn vehicle | Planning, Reporting | A vehicle a re-optimization took off its route after it had served stops (FR-267) | רכב שהוצא | `Withdrawal` |
-| Excluded vehicle | Planning, Optimization | A vehicle a solve left out, with its cause; the fact of a *no vehicle available* drop (FR-197, [ADR-100], [ADR-112]) | — | `ExcludedVehicle` |
+| Excluded vehicle | Planning, Optimization | A vehicle a solve left out, with its cause; the fact of a *no vehicle available* drop (FR-197, [ADR-100], [ADR-112]) | רכב שנשאר בחוץ | `ExcludedVehicle` |
 | Served late | Planning | A stop whose fact arrived after the plan moved, dropped or cancelled it (§8) | — | `LateOutcome` |
 | Report | Live Operations | What a driver sends about a stop: arrived, delivered or failed | דיווח | `DriverReport` |
 | Fact | Live Operations, Planning | Something that happened on the street: an arrival or an outcome | — | — |

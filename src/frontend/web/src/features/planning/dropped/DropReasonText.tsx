@@ -36,7 +36,8 @@ export function DropReasonText({
       values={values}
       components={{
         reason: <strong className={classes.reason} />,
-        // An element rather than a value: Trans reads markup in a value, and a person typed this.
+        // An element rather than a value: a name keeps its own direction (NFR-136), and its brackets
+        // go with it when it isn't known.
         vehicle: <NameInBrackets name={pinnedVehicle} />,
       }}
     />

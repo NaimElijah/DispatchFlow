@@ -121,10 +121,13 @@ export const planning = {
     nextStep: solveAgain,
   },
   timeOnDate: '{{time}} on {{date}}',
+  leftOut: {
+    title: 'What the plan leaves out',
+    loadingName: 'Loading its details…',
+  },
   dropped: {
     title: 'Dropped orders',
     none: 'Every order in this plan is served.',
-    loadingOrders: 'Loading the orders',
     unnamedOrder: 'An order whose details could not be found',
     reasons: {
       MISSING_LOCATION: "<reason>No location:</reason> its customer's address has no location yet",
@@ -157,7 +160,7 @@ export const planning = {
       TIME_WINDOW:
         '<reason>Time window:</reason> it ends at {{windowEnd}}; the earliest arrival is at {{earliestArrival}}',
       SHIFT:
-        '<reason>Shift:</reason> the latest return is at {{latestReturn}}; the earliest possible return is at {{earliestReturn}}',
+        '<reason>Shift:</reason> the latest return the shift allows is at {{latestReturn}}; the earliest return is at {{earliestReturn}}',
       DEPOT_HOURS:
         '<reason>Depot hours:</reason> the depot closes at {{depotCloses}}; the earliest return is at {{earliestReturn}}',
       VEHICLE_LIMIT: '<reason>Vehicle limit:</reason> a limit on the vehicles prevents serving it',
@@ -166,7 +169,6 @@ export const planning = {
   },
   excluded: {
     title: 'Vehicles left out',
-    loadingVehicles: 'Loading the vehicles',
     unnamedVehicle: 'A vehicle whose details could not be found',
     causes: {
       DEPOT_WITHOUT_LOCATION: 'Its start or end depot has no location.',
