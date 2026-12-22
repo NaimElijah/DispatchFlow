@@ -6,6 +6,8 @@ import ch.qos.logback.classic.Level;
 import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
+import com.dispatchflow.audit.domain.AuditRecord;
+import com.dispatchflow.audit.domain.OperationName;
 import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
 import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
@@ -14,6 +16,7 @@ import com.dispatchflow.orders.application.service.customer.GeocodeCustomers;
 import com.dispatchflow.orders.application.service.customer.GeocodeCustomersChange;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.CustomerBuilder;
+import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.application.FixedClock;
 import java.time.Instant;
@@ -22,6 +25,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.slf4j.MDC;
 
 /**
  * One run of the geocoding schedule, against the job on in-memory fakes: what it logs, and that a
@@ -37,6 +41,7 @@ class GeocodeCustomersScheduleTest {
 
     private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
     private final InMemoryGeocodeRequests requests = new InMemoryGeocodeRequests();
+    private final AppendedAuditRecords appended = new AppendedAuditRecords();
 
     private GeocodeCustomersSchedule schedule(Function<NormalizedAddress, Optional<GeocodeMatch>> lookUp) {
         Geocoder geocoder = new Geocoder() {
@@ -51,7 +56,7 @@ class GeocodeCustomersScheduleTest {
             }
         };
         GeocodeCustomersChange change = new GeocodeCustomersChange(
-                requests, customers, () -> CustomerBuilder.AREA, new AuditLogService(new AppendedAuditRecords()));
+                requests, customers, () -> CustomerBuilder.AREA, new AuditLogService(appended));
         return new GeocodeCustomersSchedule(
                 new GeocodeCustomers(geocoder, point -> 0, new FixedClock(NOW, TODAY), change));
     }
@@ -79,6 +84,22 @@ class GeocodeCustomersScheduleTest {
                 .singleElement()
                 .satisfies(line -> assertThat(CapturedLogs.keyValues(line)).containsEntry("finished", 1));
         assertThat(requests.waiting()).isEmpty();
+    }
+
+    @Test
+    void GivenARunThatFindsAMatch_WhenTheScheduleRuns_ThenItsLineAndAuditRecordShareOneTraceAndTheStep() {
+        aCustomerWaiting();
+
+        schedule(address -> Optional.of(new GeocodeMatch(CustomerBuilder.INSIDE, MatchQuality.EXACT)))
+                .geocodeDue();
+
+        AuditRecord record = appended.only();
+        assertThat(record.operation()).isEqualTo(new OperationName("geocodeCustomers"));
+        assertThat(logs.at(Level.INFO))
+                .singleElement()
+                .satisfies(line -> assertThat(line.getMDCPropertyMap())
+                        .containsEntry("traceId", record.traceId().value()));
+        assertThat(MDC.get("traceId")).isNull();
     }
 
     @Test
@@ -118,6 +139,7 @@ class GeocodeCustomersScheduleTest {
 
         assertThat(logs.at(Level.ERROR)).singleElement().satisfies(line -> {
             assertThat(CapturedLogs.keyValues(line)).containsEntry("exception", "IllegalStateException");
+            assertThat(line.getThrowableProxy()).isNotNull();
             assertThat(String.join(" ", CapturedLogs.textsOf(line))).doesNotContain("הרצל");
         });
         assertThat(requests.waiting()).hasSize(1);
