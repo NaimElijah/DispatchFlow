@@ -70,6 +70,10 @@ class GeocodeCustomersTest {
     private Clock clock = new FixedClock(NOW, TODAY);
 
     private int geocodeDue() {
+        return run().finished();
+    }
+
+    private GeocodeCustomers.Run run() {
         GeocodeCustomersChange change =
                 new GeocodeCustomersChange(requests, saving, () -> CustomerBuilder.AREA, new AuditLogService(appended));
         return new GeocodeCustomers(geocoder, roadSnap, clock, change).geocodeDue(CALL);
@@ -311,6 +315,22 @@ class GeocodeCustomersTest {
         assertThat(geocoder.lookUps).hasSize(20);
         assertThat(requests.waiting()).hasSize(1);
         assertThat(requests.triedOn(TODAY)).isEqualTo(20);
+    }
+
+    @Test
+    void Given1000LookupsToday_WhenGeocoding_ThenTheRunSaysTheDaysCapIsReached() {
+        waiting();
+        requests.withTriedOn(TODAY, 1_000);
+
+        assertThat(run().capReachedOn()).contains(TODAY);
+    }
+
+    @Test
+    void Given998LookupsToday_WhenOneRequestIsClaimed_ThenTheCapIsNotReached() {
+        waiting();
+        requests.withTriedOn(TODAY, 998);
+
+        assertThat(run().capReachedOn()).isEmpty();
     }
 
     @Test

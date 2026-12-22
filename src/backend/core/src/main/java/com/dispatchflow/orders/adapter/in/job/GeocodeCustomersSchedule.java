@@ -5,8 +5,11 @@ import com.dispatchflow.orders.application.service.customer.GeocodeCustomers;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.TraceIds;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -42,6 +45,9 @@ public final class GeocodeCustomersSchedule {
 
     private final GeocodeCustomers geocodeCustomers;
 
+    // The last Israel day the cap was warned of, so a day at its cap warns once, not every run.
+    private final AtomicReference<@Nullable LocalDate> warnedOn = new AtomicReference<>();
+
     /**
      * Creates the schedule.
      *
@@ -51,7 +57,10 @@ public final class GeocodeCustomersSchedule {
         this.geocodeCustomers = Objects.requireNonNull(geocodeCustomers, "geocodeCustomers");
     }
 
-    /** Runs the job once, and logs how many requests it answered or gave up on, when any. */
+    /**
+     * Runs the job once, and logs how many requests it answered or gave up on, when any, and one
+     * WARN on the first run of an Israel day that finds the day's lookups used up (NFR-135).
+     */
     @Scheduled(fixedDelay = POLL_DELAY_SECONDS, timeUnit = TimeUnit.SECONDS)
     public void geocodeDue() {
         String traceId = TraceIds.fresh();
@@ -62,16 +71,25 @@ public final class GeocodeCustomersSchedule {
 
     private void runOnce(String traceId) {
         try {
-            int finished = geocodeCustomers.geocodeDue(CallContext.serverStep(STEP, traceId));
-            if (finished > 0) {
-                log.atInfo().addKeyValue("finished", finished).log("Geocoding requests answered or given up on");
+            GeocodeCustomers.Run run = geocodeCustomers.geocodeDue(CallContext.serverStep(STEP, traceId));
+            if (run.finished() > 0) {
+                log.atInfo().addKeyValue("finished", run.finished()).log("Geocoding requests answered or given up on");
             }
+            run.capReachedOn().ifPresent(this::warnOnce);
         } catch (RuntimeException failed) {
             // The next run tries again; an exception's message may quote a row, so only its type is logged.
             log.atError()
                     .addKeyValue("exception", failed.getClass().getSimpleName())
                     .setCause(ValueFreeException.of(failed))
                     .log("A geocoding run failed");
+        }
+    }
+
+    private void warnOnce(LocalDate day) {
+        if (!day.equals(warnedOn.getAndSet(day))) {
+            log.atWarn()
+                    .addKeyValue("day", day.toString())
+                    .log("The day's geocoding lookups are used up; the rest wait for the next Israel day");
         }
     }
 }

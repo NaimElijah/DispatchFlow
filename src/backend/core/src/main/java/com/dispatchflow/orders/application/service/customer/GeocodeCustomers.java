@@ -15,6 +15,7 @@ import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -30,7 +31,8 @@ import org.jspecify.annotations.Nullable;
  * or a {@link RoadSnapUnavailable} leaves the request for the next try, 15 minutes later; after 24
  * hours the job records {@code GeocodeResult.GaveUp}, which leaves the customer flagged for a
  * dispatcher to place its location by hand (FR-64). Past the day's cap the requests wait for the
- * next day, and the dispatcher is told through {@link CustomerQueries#geocodingBacklog} (NFR-135).
+ * next day, and the run says so, for its schedule to log; the dispatcher's notice, through {@link
+ * CustomerQueries#geocodingBacklog}, is #396's to build (NFR-135).
  *
  * <p>Before each lookup it asks whether the answer would still be recorded: a customer whose
  * address changed or whose location was placed by hand meanwhile has its request dropped with no
@@ -73,15 +75,17 @@ public final class GeocodeCustomers {
      *
      * @param call the job's server step
      * @return how many requests were answered, given up on, or dropped because the customer no
-     *     longer has that address or has a hand-placed location
+     *     longer has that address or has a hand-placed location, and the Israel day whose cap the
+     *     run found reached or used up
      * @throws RuntimeException the first unexpected failure, once every claimed request was tried,
      *     with any later ones added as suppressed
      */
-    public int geocodeDue(CallContext call) {
+    public Run geocodeDue(CallContext call) {
         Instant now = clock.now();
         int finished = 0;
         @Nullable RuntimeException firstFailure = null;
-        for (GeocodeRequest request : change.claimDue(now)) {
+        GeocodeCustomersChange.Claim claim = change.claimDue(now);
+        for (GeocodeRequest request : claim.requests()) {
             try {
                 if (!change.stillAwaited(request)) {
                     change.drop(request);
@@ -104,8 +108,17 @@ public final class GeocodeCustomers {
         if (firstFailure != null) {
             throw firstFailure;
         }
-        return finished;
+        return new Run(finished, claim.capReachedOn());
     }
+
+    /**
+     * What one run did.
+     *
+     * @param finished how many requests were answered, given up on or dropped
+     * @param capReachedOn the Israel day whose {@value GeocodeRequests#DAILY_LOOKUPS} lookups are
+     *     used up, when the run found them so or used the last (NFR-135)
+     */
+    public record Run(int finished, Optional<LocalDate> capReachedOn) {}
 
     /**
      * The answer for one request, from the geocoder and, for a point found, the road network; empty

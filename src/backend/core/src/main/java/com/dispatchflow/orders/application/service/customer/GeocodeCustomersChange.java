@@ -15,6 +15,7 @@ import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -63,16 +64,27 @@ public class GeocodeCustomersChange {
      * request the job doesn't finish comes due again (FR-64).
      *
      * @param now the time of the job
-     * @return the claimed requests, oldest first; none once the day's cap is reached
+     * @return the claimed requests, oldest first, none once the day's cap is reached, and the day
+     *     when this claim found the cap reached or took its last lookup
      */
-    public List<GeocodeRequest> claimDue(Instant now) {
+    public Claim claimDue(Instant now) {
         LocalDate today = IsraelDateTime.at(now).date().value();
         int left = GeocodeRequests.DAILY_LOOKUPS - geocodeRequests.triedOn(today);
         if (left <= 0) {
-            return List.of();
+            return new Claim(List.of(), Optional.of(today));
         }
-        return geocodeRequests.due(now, Math.min(left, REQUESTS_PER_RUN));
+        List<GeocodeRequest> claimed = geocodeRequests.due(now, Math.min(left, REQUESTS_PER_RUN));
+        return new Claim(claimed, claimed.size() >= left ? Optional.of(today) : Optional.empty());
     }
+
+    /**
+     * What one claim took.
+     *
+     * @param requests the claimed requests, oldest first
+     * @param capReachedOn the Israel day whose {@value GeocodeRequests#DAILY_LOOKUPS} lookups are
+     *     used up, when they are after this claim (NFR-135)
+     */
+    public record Claim(List<GeocodeRequest> requests, Optional<LocalDate> capReachedOn) {}
 
     /**
      * Records one request's answer: {@code Customer.recordGeocode} with the service area, which

@@ -82,6 +82,32 @@ class GeocodeCustomersScheduleTest {
     }
 
     @Test
+    void GivenTheDaysCapAlreadyReached_WhenTheScheduleRunsTwice_ThenItWarnsOnce() {
+        aCustomerWaiting();
+        requests.withTriedOn(TODAY, 1_000);
+        GeocodeCustomersSchedule schedule = schedule(address -> Optional.empty());
+
+        schedule.geocodeDue();
+        schedule.geocodeDue();
+
+        assertThat(logs.at(Level.WARN))
+                .singleElement()
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line)).containsEntry("day", "2026-12-21"));
+        assertThat(requests.waiting()).hasSize(1);
+    }
+
+    @Test
+    void GivenARunThatUsesTheDaysLastLookup_WhenTheScheduleRuns_ThenItWarns() {
+        aCustomerWaiting();
+        requests.withTriedOn(TODAY, 999);
+
+        schedule(address -> Optional.empty()).geocodeDue();
+
+        assertThat(logs.at(Level.WARN)).hasSize(1);
+        assertThat(requests.waiting()).isEmpty();
+    }
+
+    @Test
     void GivenARunThatFails_WhenTheScheduleRuns_ThenItLogsAnErrorWithNoAddressAndStopsNothing() {
         aCustomerWaiting();
         GeocodeCustomersSchedule failing = schedule(address -> {
