@@ -361,17 +361,20 @@ src/backend/core/
     DatabaseRolesIT.java                 the two roles, the migrate command and the grants' guard
     DatabaseSessionGuardIT.java          each session the core refuses to start on, against PostgreSQL;
                                          DatabaseSessionGuardTest, the messages settings
-    TestcontainersConfigurationIT.java   the container is published on loopback alone, and its
-                                         superuser's password is random (#434)
+    TestcontainersConfigurationIT.java   the container and Testcontainers' own Ryuk are published on
+                                         loopback alone, and its superuser's password is random
+                                         (#434, #441)
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
                                          Israel's zone set by its own main, a text console with
                                          the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
-                                         stack's server settings, published on 127.0.0.1 alone, the
-                                         core's connection as app and the owner's pool, which Flyway
-                                         runs on; it imports the tests' straight-line travel times and the
-                                         seed stand-ins (#197, #113)
+                                         stack's server settings, the core's connection as app and
+                                         the owner's pool, which Flyway runs on; it imports the
+                                         tests' straight-line travel times and the seed stand-ins
+                                         (#197, #113)
+    LoopbackPortPublisher.java           publishes every port of every container Testcontainers
+                                         starts on 127.0.0.1 alone, Ryuk's included (#441)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
     DatabaseOwner.java                   the qualifier of the owner's pool and JdbcClient, which a
                                          test's own damage SQL runs on
@@ -391,6 +394,8 @@ src/backend/core/
                                    account, the loopback address, Flyway in the JVM, and the
                                    scheduled jobs and the solve worker off
     core-run.properties            `just core-run`'s stand-in account, below the environment
+    META-INF/services/             org.testcontainers.core.CreateContainerCmdModifier, which
+                                   registers LoopbackPortPublisher (#441)
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
