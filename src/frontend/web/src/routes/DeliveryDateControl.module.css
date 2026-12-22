@@ -13,6 +13,12 @@
   text-align: center;
 }
 
+/* Mantine shows a field's focus by its edge, and this one has none of its own. */
+.date:focus-visible {
+  outline: 2px solid var(--app-color-brand);
+  outline-offset: 2px;
+}
+
 /* Triangles drawn from borders, whose logical sides turn them round in Hebrew by themselves. */
 .previous,
 .next {

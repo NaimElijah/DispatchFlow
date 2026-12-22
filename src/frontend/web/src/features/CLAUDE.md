@@ -1,12 +1,11 @@
 # Feature areas
 
 - **A screen's look** ([ADR-216]) comes from its picture in `docs/design/`, whose `README.md` says
-  how to build one: `PageHeader`, `Card`, `StatusBadge`, `NumberTiles` and `DataTable`, and colours
-  from `theme.css`'s `--app-color-*`, never a value written in a screen. A new text colour or
-  background joins `src/styles/themeContrast.test.ts`. A route's colour is `routeColour(index)` from
-  `@dispatchflow/map-style`, always beside its label (FR-240).
-- **A page the menu leads to** is one line in `src/routes/areas.ts`. The top bar shows its delivery
-  date by itself on a route with a `$date` parameter.
+  how to build one from the shared pieces. Never write a colour in a screen: take the theme's, and a
+  route's from `routeColour(index)`.
+- **A page the menu leads to** joins `src/routes/areas.ts`, and its name the `navigation` strings. The
+  first one built in an area takes the place of its `NotBuiltPage`, and deletes it. The top bar shows
+  the delivery date by itself on a route with a `$date` parameter, so the page has no picker.
 - **A form** ([ADR-153], [ADR-154]) is a schema from `@dispatchflow/schemas`, `useSchemaForm`, the
   fields of `components/form/fields/` in a `SchemaForm`, and a save whose `onSubmit` returns its
   promise, such as `useVersionedSave`'s `mutateAsync`, so a second press waits for the first. The

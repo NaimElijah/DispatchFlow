@@ -1,25 +1,39 @@
 import { luminance } from '@mantine/core'
+import mantineStyles from '@mantine/core/styles.css?raw'
 import { expect, test } from 'vitest'
 import theme from './theme.css?raw'
 
-/** A design colour's value, as theme.css sets it. */
-function valueOf(name: string): string {
-  const value = new RegExp(`--app-color-${name}: (#[0-9a-f]{6});`).exec(theme)?.[1]
+/** Every variable theme.css sets, with the value it gives. */
+const SET = new Map(
+  [
+    ...theme.matchAll(
+      /^\s*(--(?:app|mantine)-color-[\w-]+|--mantine-primary-color-[\w-]+):\s*([^;]+);/gm,
+    ),
+  ].map(([, name, value]) => [name, value]),
+)
+
+/** The names of ours among Mantine's: AppProviders.tsx adds the colour `brand`. */
+const OUR_COLOUR = '--mantine-color-brand-'
+
+/** A variable's colour, followed through the variables it points at. */
+function colourOf(name: string): string {
+  const value = SET.get(name)
   if (value === undefined) {
-    throw new Error(`theme.css sets no colour --app-color-${name}`)
+    throw new Error(`theme.css sets no ${name}`)
   }
-  return value
+  const pointsAt = /^var\((--[\w-]+)\)$/.exec(value)?.[1]
+  return pointsAt === undefined ? value : colourOf(pointsAt)
 }
 
-/** The contrast of two design colours, from 1 to 21, as WCAG 2.2 defines it. */
+/** The contrast of two of the theme's variables, from 1 to 21, as WCAG 2.2 defines it. */
 function contrast(one: string, other: string): number {
-  const [darker, lighter] = [luminance(valueOf(one)), luminance(valueOf(other))].sort(
+  const [darker, lighter] = [luminance(colourOf(one)), luminance(colourOf(other))].sort(
     (a, b) => a - b,
   )
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-/** Each text colour, with every background it is written on. */
+/** Each text colour of the design, with every background it is written on. */
 const TEXT_ON = {
   text: [
     'page',
@@ -43,7 +57,16 @@ const TEXT_ON = {
     'refused-tint',
   ],
   brand: ['page', 'card', 'brand-tint', 'brand-tint-hover'],
-  card: ['brand', 'brand-hover', 'good', 'warning', 'refused'],
+  card: [
+    'brand',
+    'brand-hover',
+    'good',
+    'good-hover',
+    'warning',
+    'warning-hover',
+    'refused',
+    'refused-hover',
+  ],
   good: ['card', 'good-tint', 'good-badge'],
   warning: ['card', 'warning-tint', 'warning-badge'],
   refused: ['card', 'page', 'refused-tint', 'refused-badge'],
@@ -52,11 +75,61 @@ const TEXT_ON = {
 test('GivenTheThemesTextColours_WhenComparedWithTheirBackgrounds_ThenEachReaches4Point5To1', () => {
   for (const [text, backgrounds] of Object.entries(TEXT_ON)) {
     for (const background of backgrounds) {
-      expect(contrast(text, background), `${text} on ${background}`).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrast(`--app-color-${text}`, `--app-color-${background}`),
+        `${text} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5)
     }
   }
 })
 
-test('GivenAFieldsEdge_WhenComparedWithTheCardItSitsOn_ThenItReaches3To1', () => {
-  expect(contrast('field-line', 'card')).toBeGreaterThanOrEqual(3)
+test('GivenTheColoursMantinesComponentsWriteIn_WhenComparedWithTheirBackgrounds_ThenEachReaches4Point5To1', () => {
+  // On the card, the page and each tint a component may stand on.
+  const plain = ['text', 'default-color', 'dimmed', 'placeholder', 'anchor', 'error', 'red-6']
+  for (const text of plain) {
+    for (const background of ['card', 'page']) {
+      expect(
+        contrast(`--mantine-color-${text}`, `--app-color-${background}`),
+        `${text} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+  for (const colour of ['brand', 'green', 'yellow', 'red']) {
+    const named = (part: string) => `--mantine-color-${colour}-${part}`
+    for (const [text, background] of [
+      [named('light-color'), named('light')],
+      [named('light-color'), named('light-hover')],
+      [named('text'), '--app-color-card'],
+      ['--app-color-card', named('filled')],
+      ['--app-color-card', named('filled-hover')],
+    ]) {
+      expect(contrast(text, background), `${text} on ${background}`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+  expect(
+    contrast('--mantine-primary-color-light-color', '--mantine-primary-color-light'),
+  ).toBeGreaterThanOrEqual(4.5)
+  expect(contrast('--app-color-card', '--mantine-primary-color-filled')).toBeGreaterThanOrEqual(4.5)
+})
+
+test('GivenAFieldsEdge_WhenComparedWithWhatAFieldSitsOn_ThenItReaches3To1', () => {
+  for (const edge of ['--mantine-color-default-border', '--mantine-color-gray-4']) {
+    for (const background of ['card', 'page', 'good-tint', 'warning-tint', 'refused-tint']) {
+      expect(
+        contrast(edge, `--app-color-${background}`),
+        `${edge} on ${background}`,
+      ).toBeGreaterThanOrEqual(3)
+    }
+  }
+})
+
+test('GivenTheMantineVariablesTheThemeSets_WhenLookedUpInMantine_ThenItStillHasEach', () => {
+  const names = [...theme.matchAll(/^\s*(--mantine-[\w-]+):/gm)].map(([, name]) => name)
+
+  expect(names.length).toBeGreaterThan(0)
+  for (const name of names) {
+    if (!name.startsWith(OUR_COLOUR)) {
+      expect(mantineStyles.includes(`${name}:`), name).toBe(true)
+    }
+  }
 })

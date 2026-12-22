@@ -1,6 +1,6 @@
 /*
  * What MantineProvider would otherwise inject at run time as <style> elements, which ADR-069's
- * Content Security Policy blocks (ADR-143). App.tsx turns both off: `withCssVariables` and
+ * Content Security Policy blocks (ADR-143). AppProviders.tsx turns both off: `withCssVariables` and
  * `withGlobalClasses`. Mantine's own styles.css already holds the default theme, so only what
  * differs from it is here, and a theme change goes here as a CSS variable: a `createTheme` override
  * would reach no CSS. This file loads after styles.css, so its :root wins.
@@ -34,19 +34,22 @@
   --app-color-card: #ffffff;
   --app-color-table-head: #fafbfc;
   --app-color-line: #e1e6e9;
-  --app-color-field-line: #8a96a0;
+  --app-color-field-line: #7f8b95;
   --app-color-accent: #e8a33d;
 
   --app-color-plain-badge: #eef1f3;
   --app-color-good: #1f7a45;
+  --app-color-good-hover: #19633a;
   --app-color-good-tint: #f2faf5;
   --app-color-good-badge: #e3f4ea;
   --app-color-good-line: #cdebd8;
   --app-color-warning: #8f5b00;
+  --app-color-warning-hover: #754a00;
   --app-color-warning-tint: #fffbf3;
   --app-color-warning-badge: #fdf1dc;
   --app-color-warning-line: #f0d9ad;
   --app-color-refused: #b3263a;
+  --app-color-refused-hover: #931f30;
   --app-color-refused-tint: #fff6f7;
   --app-color-refused-badge: #fbe0e5;
   --app-color-refused-line: #f2c6cd;
@@ -92,7 +95,7 @@
 
   --mantine-color-green-text: var(--app-color-good);
   --mantine-color-green-filled: var(--app-color-good);
-  --mantine-color-green-filled-hover: #19633a;
+  --mantine-color-green-filled-hover: var(--app-color-good-hover);
   --mantine-color-green-light: var(--app-color-good-tint);
   --mantine-color-green-light-hover: var(--app-color-good-badge);
   --mantine-color-green-light-color: var(--app-color-good);
@@ -101,7 +104,7 @@
 
   --mantine-color-yellow-text: var(--app-color-warning);
   --mantine-color-yellow-filled: var(--app-color-warning);
-  --mantine-color-yellow-filled-hover: #754a00;
+  --mantine-color-yellow-filled-hover: var(--app-color-warning-hover);
   --mantine-color-yellow-light: var(--app-color-warning-tint);
   --mantine-color-yellow-light-hover: var(--app-color-warning-badge);
   --mantine-color-yellow-light-color: var(--app-color-warning);
@@ -110,7 +113,7 @@
 
   --mantine-color-red-text: var(--app-color-refused);
   --mantine-color-red-filled: var(--app-color-refused);
-  --mantine-color-red-filled-hover: #931f30;
+  --mantine-color-red-filled-hover: var(--app-color-refused-hover);
   --mantine-color-red-light: var(--app-color-refused-tint);
   --mantine-color-red-light-hover: var(--app-color-refused-badge);
   --mantine-color-red-light-color: var(--app-color-refused);

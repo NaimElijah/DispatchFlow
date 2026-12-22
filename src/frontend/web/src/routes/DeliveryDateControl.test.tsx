@@ -74,6 +74,22 @@ test('GivenAPlansPage_WhenTheDayBeforeOrAfterIsPressed_ThenThatDatesPlanOpensAnd
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Plan for 31/12/2026' }),
   ).toBeDefined()
+
+  router.history.back()
+
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Plan for 01/01/2027' }),
+  ).toBeDefined()
+})
+
+test('GivenTheLastDateThereIs_WhenTheDayAfterIsPressed_ThenThePlanStaysOpen', async () => {
+  const user = userEvent.setup()
+  const { router } = renderApp({ path: '/plans/9999-12-31' })
+
+  await user.click(await screen.findByRole('button', { name: 'Next day' }))
+
+  expect(router.state.location.pathname).toBe('/plans/9999-12-31')
+  expect(screen.getByRole('heading', { level: 1, name: 'Plan for 31/12/9999' })).toBeDefined()
 })
 
 test('GivenAPageWhoseAddressHoldsNoDate_WhenOpened_ThenTheBarShowsNoDate', async () => {

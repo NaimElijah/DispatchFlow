@@ -57,6 +57,9 @@ test('GivenEitherLanguage_WhenTheSwitchIsRead_ThenEachLanguageIsNamedInItselfAnd
     localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
     const { unmount } = renderApp({ path: '/fleet' })
     const languageSwitch = within(await screen.findByRole('group', { name: group }))
+    const shown = languageSwitch.getAllByRole('button').map(({ textContent }) => textContent)
+
+    expect(shown, language).toEqual(['EN', 'עב'])
 
     expect(languageSwitch.getByRole('button', { name: 'English' }).lang, language).toBe('en')
     expect(languageSwitch.getByRole('button', { name: 'עברית' }).lang, language).toBe('he')

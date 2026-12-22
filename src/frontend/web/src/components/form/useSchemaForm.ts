@@ -2,9 +2,8 @@ import { refusalOf } from '@dispatchflow/schemas'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useCallback, useMemo, useState } from 'react'
 import { useForm, type FieldValues, type UseFormProps, type UseFormReturn } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
 import type { z } from 'zod'
-import { fieldErrorText } from '../../lib/problemText.ts'
+import { refusalAsText } from '../../lib/problemText.ts'
 import { createFormResets, type FormResets } from './formResets.ts'
 
 /** A form's schema: a Zod object over the form's values, from `@dispatchflow/schemas`. */
@@ -25,9 +24,9 @@ export type SchemaFormApi<TSchema extends FormSchema> = UseFormReturn<
 
 /**
  * A React Hook Form form checked by a schema from `@dispatchflow/schemas` (TS §10). Each refusal
- * the schema raises reaches its field already translated, with its next step, from the same texts
- * as the server's refusals: the schema names a code, and this form's error map words it. Focus on a
- * refusal is `SchemaForm`'s, which moves it in reading order, so React Hook Form moves none.
+ * the schema raises reaches its field as its code and values, which the field words, with the next
+ * step, from the same texts as the server's refusals. Focus on a refusal is `SchemaForm`'s, which
+ * moves it in reading order, so React Hook Form moves none.
  *
  * Its `reset` and `resetField` record each reset in `resets`, for a field such as a time field:
  * React Hook Form tells a field nothing of a reset that keeps its value, and a reset run during a
@@ -47,16 +46,15 @@ export function useSchemaForm<TSchema extends FormSchema>(
     'resolver' | 'shouldFocusError' | 'values'
   > = {},
 ): SchemaFormApi<TSchema> {
-  const { t } = useTranslation('problems')
   const resolver = useMemo(
     () =>
       zodResolver(schema, {
         error: (issue) => {
           const { code, params } = refusalOf(issue)
-          return fieldErrorText(t, code, params)
+          return refusalAsText(code, params)
         },
       }),
-    [schema, t],
+    [schema],
   )
   const form = useForm<z.input<TSchema>, unknown, z.output<TSchema>>({
     ...options,

@@ -18,8 +18,10 @@ Their names and figures are sample data.
    wins.
 2. Start with `PageHeader`, then put the content in `Card`s. Use the pieces below before you write
    one of your own.
-3. If the screen needs a menu entry, add its page to `src/routes/areas.ts`. The row under the top bar
-   shows an area's pages once it has two.
+3. If the screen needs a menu entry, add its page to `src/routes/areas.ts` and its name to the
+   `navigation` strings of both languages. The row under the top bar shows an area's pages once it has
+   two. The first screen built in *Orders* or *Fleet* takes the place of that area's "not built yet"
+   page, and deletes it.
 4. Take every colour from the theme. Position with logical properties (`inline-start`, never `left`),
    so Hebrew mirrors by itself.
 5. Compare the screen with its picture at 1366×768, in English and mirrored in Hebrew. A driver
@@ -35,7 +37,7 @@ They are in `src/frontend/web/src/components/`.
 | Piece | Use it for |
 |---|---|
 | `PageHeader` | The top of every page: its path, its heading, a badge beside it, and its buttons |
-| `Card` | Every box of content. Its `tone` tints it: `good`, `warning` or `refused` |
+| `Card` | Every box of content. Its `tone` tints it: `good`, `warning` or `refused`. `outlineColour` outlines the chosen one, such as a route's card in its route's colour |
 | `StatusBadge` | A state in a small pill, always in words |
 | `NumberTiles`, `NumberTile` | The figures that sum a screen up, each with its name and an optional second line |
 | `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused` |
@@ -58,12 +60,15 @@ They are the variables of `src/frontend/web/src/styles/theme.css`, which holds t
 - **A route's colour** is `routeColour(index)`, from `@dispatchflow/map-style`, on the map and
   everywhere else. Its label always goes with it (FR-240).
 - **A new text colour or background** joins the list in `themeContrast.test.ts`, which holds text to
-  4.5:1 (NFR-46). The driver's screens need 7:1 (NFR-138), which `--app-color-text` and
-  `--app-color-brand` reach on white and `--app-color-text-secondary` doesn't.
+  4.5:1 (NFR-46).
+- **A driver's screen** needs 7:1 (NFR-138). On white, `--app-color-text` and `--app-color-brand` reach
+  it, and `-text-secondary`, `-good`, `-warning` and `-refused` don't. #240 gives those darker values
+  on the driver's pages, in `theme.css`.
 
 ## What differs from the pictures in every screen
 
-- The grey text is darker, the amber and the green route too, and a field has a visible edge.
+- The grey text and all five route colours are darker, the amber most of all, and a field has a
+  visible edge.
 - The font is Heebo, which has Hebrew.
 - A date is written DD/MM/YYYY (NFR-68).
 - The bar has no name or role until sign-in (#206), and no *Reports* until #237.

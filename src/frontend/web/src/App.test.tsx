@@ -9,6 +9,14 @@ function navigation(name = 'Main'): Promise<HTMLElement> {
   return screen.findByRole('navigation', { name })
 }
 
+/** The names of the items the menu marks as current, whichever of its two marks they carry. */
+function markedItems(items: HTMLElement): (string | null)[] {
+  return within(items)
+    .getAllByRole('link')
+    .filter((link) => link.hasAttribute('aria-current'))
+    .map(({ textContent }) => textContent)
+}
+
 test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAndInEnglish', async () => {
   renderApp({ path: '/fleet' })
 
@@ -82,9 +90,7 @@ test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCur
     fireEvent.click(within(items).getByRole('link', { name: link }))
 
     expect(await screen.findByRole('heading', { level: 1, name: heading }), link).toBeDefined()
-    expect(within(items).getAllByRole('link', { current: 'page' }), link).toEqual([
-      within(items).getByRole('link', { name: link }),
-    ])
+    expect(markedItems(items), link).toEqual([link])
   }
 })
 
@@ -113,8 +119,33 @@ test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOn
 
   expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeDefined()
   expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('Import')
+  expect(screen.getByText('Orders › Import')).toBeDefined()
   // The area is where the user is, though its own link opens another page.
   expect(areaItem.getAttribute('aria-current')).toBe('true')
+  expect(markedItems(await navigation())).toEqual(['Orders'])
+})
+
+test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {
+  renderApp({ path: '/orders' })
+  const areas = await navigation()
+  const row = await navigation('Pages of Orders')
+
+  for (const link of [
+    within(row).getByRole('link', { name: 'Import' }),
+    within(areas).getByRole('link', { name: 'Fleet' }),
+  ]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
+    expect(
+      screen.getByRole('button', { name: 'Close the menu' }).getAttribute('aria-expanded'),
+    ).toBe('true')
+    expect(areas.dataset.open).toBe('true')
+
+    fireEvent.click(link)
+
+    const button = await screen.findByRole('button', { name: 'Open the menu' })
+    expect(button.getAttribute('aria-expanded'), link.textContent ?? '').toBe('false')
+    expect(areas.dataset.open, link.textContent ?? '').toBeUndefined()
+  }
 })
 
 test('GivenAnAreaWithOnePage_WhenOpened_ThenThereIsNoRowOfPages', async () => {

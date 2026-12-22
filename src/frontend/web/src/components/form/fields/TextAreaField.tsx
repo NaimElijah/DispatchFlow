@@ -1,6 +1,7 @@
 import { Textarea } from '@mantine/core'
 import { useController, type FieldValues } from 'react-hook-form'
 import type { FieldProps } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** The rows a multi-line field shows before it scrolls: enough for a note to drivers. */
 const VISIBLE_ROWS = 3
@@ -27,7 +28,7 @@ export function TextAreaField<TValues extends FieldValues, TParsed = TValues>({
       label={label}
       description={description}
       required={required}
-      error={fieldState.error?.message}
+      error={useFieldErrorText(fieldState.error)}
     />
   )
 }

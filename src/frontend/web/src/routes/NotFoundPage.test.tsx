@@ -11,12 +11,15 @@ test('GivenAnUnknownPath_WhenOpened_ThenTheNotFoundPageShows', async () => {
 })
 
 test('GivenAnUnknownAddressUnderAnArea_WhenOpened_ThenNoNavigationItemIsCurrent', async () => {
-  for (const path of ['/plans/2026-02-30', '/orders/x', '/fleet/x']) {
+  for (const path of ['/plans/2026-02-30', '/orders/x', '/customers/x', '/fleet/x']) {
     const { unmount } = renderApp({ path })
     await screen.findByRole('heading', { level: 1, name: 'Page not found' })
 
     const navigation = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(navigation).queryAllByRole('link', { current: 'page' }), path).toEqual([])
+    const marked = within(navigation)
+      .getAllByRole('link')
+      .filter((link) => link.hasAttribute('aria-current'))
+    expect(marked, path).toEqual([])
     unmount()
   }
 })

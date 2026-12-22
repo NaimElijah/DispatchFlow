@@ -102,7 +102,12 @@ export function AppLayout() {
           className={classes.pages}
         >
           {openArea.pages.map((page) => (
-            <MenuLink key={page.to} to={page.to} current={page === openPage ? 'page' : undefined}>
+            <MenuLink
+              key={page.to}
+              to={page.to}
+              current={page === openPage ? 'page' : undefined}
+              onClick={menu.close}
+            >
               {t(`navigation.${page.label}`)}
             </MenuLink>
           ))}

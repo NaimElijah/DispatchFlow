@@ -741,8 +741,8 @@ map goes through `BaseMap`. `eslint.config.js` refuses each static import that b
 `src/test/lint/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
-bounded context ([TS §10](tech_stack.md#10-web-app)): `access`, `fleet`, `orders` and `planning`
-hold their routes and pages, and `audit`, `liveops`, `messaging` and `reporting` are placeholders
+bounded context ([TS §10](tech_stack.md#10-web-app)): `fleet`, `orders` and `planning`
+hold their routes and pages, and `access`, `audit`, `liveops`, `messaging` and `reporting` are placeholders
 ([ADR-130][ADR-130]). `src/test/setup.ts` starts the
 tests' one MSW server, `src/test/server.ts`, over the handlers in `src/test/handlers.ts`; a
 request no handler answers fails its test, and so does a `<style>` element left in the document.
@@ -771,8 +771,9 @@ namespace per area in `src/en/` and `src/he/`, with `common` for the shared comp
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
 building blocks of every form's Zod schema, and each form's own) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
-(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
-with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
+(`@dispatchflow/map-style`: `buildMapStyle`, the MapLibre style both apps draw their maps
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), and `routeColour`,
+each route's one colour, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;

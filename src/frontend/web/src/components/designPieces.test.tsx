@@ -39,6 +39,36 @@ test('GivenACardWithAName_WhenRendered_ThenItIsALandmark_AndOneWithoutIsNot', ()
   expect(screen.getByText('Two orders')).toBeDefined()
 })
 
+test('GivenATone_WhenACardOrABadgeRenders_ThenItCarriesThatTone_AndIsPlainWithoutOne', () => {
+  renderComponent(
+    <>
+      <Card aria-label="Tinted" tone="refused" />
+      <Card aria-label="White" />
+      <StatusBadge tone="good">Ready</StatusBadge>
+      <StatusBadge>Draft</StatusBadge>
+    </>,
+  )
+
+  expect(screen.getByRole('region', { name: 'Tinted' }).dataset.tone).toBe('refused')
+  expect(screen.getByRole('region', { name: 'White' }).dataset.tone).toBe('plain')
+  expect(screen.getByText('Ready').dataset.tone).toBe('good')
+  expect(screen.getByText('Draft').dataset.tone).toBe('plain')
+})
+
+test('GivenAnOutlineColour_WhenACardRenders_ThenOnlyThatCardIsOutlinedInIt', () => {
+  renderComponent(
+    <>
+      <Card aria-label="Chosen" outlineColour="#684AFF" />
+      <Card aria-label="Other" />
+    </>,
+  )
+
+  const chosen = screen.getByRole('region', { name: 'Chosen' })
+  expect(chosen.dataset.outlined).toBe('true')
+  expect(chosen.style.getPropertyValue('--card-outline-colour')).toBe('#684AFF')
+  expect(screen.getByRole('region', { name: 'Other' }).dataset.outlined).toBeUndefined()
+})
+
 test('GivenNumberTiles_WhenRendered_ThenEachFigureIsPairedWithItsName', () => {
   renderComponent(
     <NumberTiles>

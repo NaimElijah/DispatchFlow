@@ -41,9 +41,8 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   browser keeps them in its history, which sign-out cannot clear ([ADR-076]).
 - **Text on screen** comes through `useTranslation('<namespace>')`, never as a literal, and a page
   names its browser tab with `usePageTitle`.
-- **Language.** The app opens in English, and only the top bar's switch changes it. The choice is kept
-  under `dispatchflow.language`, the one key the app writes to browser storage, until FR-124 keeps
-  it on the account ([ADR-143]).
+- **Language.** Only the top bar's switch changes it, and it is kept under `dispatchflow.language`,
+  the one key the app writes to browser storage, until FR-124 keeps it on the account ([ADR-143]).
 - Mixed-direction text sits in `<bdi>` (NFR-136), and fonts come through Fontsource ([TS §10]).
 - Lay it out for a desktop screen, except the driver screens, which must also work in a phone's
   browser (NFR-15, NFR-219).

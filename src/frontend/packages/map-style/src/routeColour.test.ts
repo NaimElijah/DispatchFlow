@@ -46,13 +46,23 @@ const BACKGROUNDS = [
   'bridges_highway',
 ] as const satisfies readonly (keyof Flavor)[]
 
+/** A colour's red, green and blue, 0 to 255, from the two forms the basemap writes. */
+function channelsOf(colour: string): number[] {
+  const inRgba = /^rgba\((\d+), (\d+), (\d+), 1\)$/.exec(colour)
+  if (inRgba !== null) {
+    return inRgba.slice(1).map(Number)
+  }
+  const inHex = /^#(..)(..)(..)$/.exec(colour)
+  if (inHex === null) {
+    throw new Error(`The basemap writes a colour in a form this test can't read: ${colour}`)
+  }
+  return inHex.slice(1).map((pair) => Number.parseInt(pair, 16))
+}
+
 /** A colour's relative luminance, as WCAG 2.2 defines it. */
 function luminance(colour: string): number {
-  const digits = colour.slice(1)
-  const pairs =
-    digits.length === 3 ? [...digits].map((digit) => digit + digit) : digits.match(/../g)
-  const [red, green, blue] = (pairs ?? []).map((pair) => {
-    const channel = Number.parseInt(pair, 16) / 255
+  const [red, green, blue] = channelsOf(colour).map((value) => {
+    const channel = value / 255
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
   })
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
@@ -70,6 +80,17 @@ describe('routeColour', () => {
     expect(new Set(EVERY_INDEX.map(routeColour)).size).toBe(30)
   })
 
+  test('GivenTheFirstFiveIndexes_WhenAskingForTheirColours_ThenTheyAreTheDesignsInItsOrder', () => {
+    // Teal, amber, violet, red and green, as docs/design/planning.png gives them to V1 to V5.
+    expect([1, 2, 3, 4, 5].map(routeColour)).toEqual([
+      '#0E7882',
+      '#956203',
+      '#684AFF',
+      '#CE2B45',
+      '#2E7B49',
+    ])
+  })
+
   test('GivenAnIndexNoRouteHas_WhenAskingForItsColour_ThenItThrows', () => {
     for (const index of [0, 31, -1, 1.5, Number.NaN]) {
       expect(() => routeColour(index), String(index)).toThrow(RangeError)
@@ -78,11 +99,14 @@ describe('routeColour', () => {
 
   test('GivenEveryRouteColour_WhenComparedWithTheMapsBackgrounds_ThenEachReaches3To1', () => {
     const flavor = namedFlavor('light')
+    const landcover = Object.entries(flavor.landcover ?? {})
+    expect(landcover.length).toBeGreaterThan(0)
+    const backgrounds = [...BACKGROUNDS.map((name) => [name, flavor[name]] as const), ...landcover]
     for (const index of EVERY_INDEX) {
-      for (const background of BACKGROUNDS) {
+      for (const [name, colour] of backgrounds) {
         expect(
-          contrast(routeColour(index), flavor[background]),
-          `route ${index} on ${background}`,
+          contrast(routeColour(index), colour),
+          `route ${index} on ${name}`,
         ).toBeGreaterThanOrEqual(3)
       }
     }

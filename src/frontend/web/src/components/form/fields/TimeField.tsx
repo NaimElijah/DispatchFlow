@@ -4,6 +4,7 @@ import { useController, type FieldPath, type FieldValues } from 'react-hook-form
 import { useTranslation } from 'react-i18next'
 import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** A group around a time field, such as its time window, whose own refusal covers the field. */
 export interface TimeFieldGroup<TValues extends FieldValues> {
@@ -78,7 +79,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
     }
   }, [resetCount])
   const time: string = value ?? ''
-  const error = fieldState.error?.message
+  const error = useFieldErrorText(fieldState.error)
   // Mantine's own ids for the error and the description, from the id given to the picker.
   const groupErrorId = group?.errorId
   const describedBy =

@@ -300,6 +300,7 @@ describe('the flagged addresses', () => {
     )
 
     expect(await shownNames()).toEqual(['Dana Levi'])
+    expect(screen.getByText('Customers › Flagged addresses')).toBeDefined()
   })
 
   test('GivenHebrew_WhenTheListLoads_ThenItsFlagsHeadingAndMenuItemAreInHebrew', async () => {

@@ -1,11 +1,10 @@
 import { Stack } from '@mantine/core'
 import { useEffect, useMemo, useRef, type BaseSyntheticEvent, type ReactNode } from 'react'
 import { useFormState, type FieldValues, type UseFormReturn } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
 import type { z } from 'zod'
 import { RequestError, type RequestFailure } from '../../lib/problems.ts'
 import { ProblemMessage } from '../ProblemMessage.tsx'
-import { fieldErrorText } from '../../lib/problemText.ts'
+import { refusalAsText } from '../../lib/problemText.ts'
 import { planProblem, type FieldFor } from './planProblem.ts'
 import type { FormResets } from './formResets.ts'
 import { SchemaFormStateContext } from './schemaFormState.ts'
@@ -77,7 +76,6 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
   onReload,
   children,
 }: SchemaFormProps<TValues, TParsed>) {
-  const { t } = useTranslation('problems')
   // A bug is no failure the user can act on: it shows nothing here, and fails loudly elsewhere.
   const failure: RequestFailure | undefined =
     save.error instanceof RequestError ? save.error.failure : undefined
@@ -98,10 +96,10 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
     }
     applied.current = failure
     for (const { path, code, params } of plan?.onFields ?? []) {
-      form.setError(path, { type: 'server', message: fieldErrorText(t, code, params) })
+      form.setError(path, { type: 'server', message: refusalAsText(code, params) })
     }
     summary.current?.focus()
-  }, [failure, plan, form, t])
+  }, [failure, plan, form])
 
   const { submitCount, isSubmitSuccessful } = useFormState({ control: form.control })
   useEffect(() => {

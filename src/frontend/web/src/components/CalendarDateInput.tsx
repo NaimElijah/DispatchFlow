@@ -17,15 +17,21 @@ type PickerProps = Omit<
   | 'ariaLabels'
   | 'label'
   | 'classNames'
+  | 'aria-label'
 >
 
+/**
+ * What names the date, already translated: a label shown above it, or, where there is no room for
+ * one, an `aria-label`, which must hold the date as shown (WCAG 2.2 SC 2.5.3).
+ */
+type DateName =
+  | { readonly label: string; readonly 'aria-label'?: undefined }
+  | { readonly label?: undefined; readonly 'aria-label': string }
+
 /** A date, and what to do with the one the user picks. */
-export interface CalendarDateInputProps extends PickerProps {
-  /**
-   * What the date is, already translated, shown above it. A date with no room for a label takes an
-   * `aria-label` in its place, which must hold the date as shown (WCAG 2.2 SC 2.5.3).
-   */
-  readonly label?: string
+export type CalendarDateInputProps = DateName & DateProps
+
+interface DateProps extends PickerProps {
   /** The date as the API carries it, `YYYY-MM-DD`, or an empty text for none. */
   readonly value: string
   /** Takes the chosen date as `YYYY-MM-DD`, or an empty text once it is cleared. */

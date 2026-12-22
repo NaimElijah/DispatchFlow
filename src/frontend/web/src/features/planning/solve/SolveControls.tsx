@@ -14,7 +14,7 @@ import { useFollowedSolve } from './useFollowedSolve.ts'
 /** What each state's badge says by its colour. */
 const STATUS_TONES = {
   DRAFT: 'plain',
-  SOLVING: 'warning',
+  SOLVING: 'plain',
   READY: 'good',
   PUBLISHED: 'good',
   COMPLETED: 'good',

@@ -1,23 +1,32 @@
+import type { Resources } from '@dispatchflow/i18n'
 import type { LinkProps } from '@tanstack/react-router'
+
+/** The menu's names among the shell's `navigation` strings, without the ones that name a control. */
+type MenuLabel = Exclude<
+  keyof Resources['shell']['navigation'],
+  'label' | 'open' | 'close' | 'pagesOf'
+>
 
 /** A page the menu leads to. */
 export interface AreaPage {
-  /** Its address, checked against the route tree. */
-  readonly to: NonNullable<LinkProps['to']>
-  /** Its name among the shell's `navigation` strings. */
-  readonly label: 'plan' | 'orders' | 'import' | 'flagged' | 'fleet'
+  /**
+   * Its address, checked against the route tree. It holds no parameter, which a menu couldn't fill:
+   * a page with a date has a path without one that leads to tomorrow's, as `/plans` does.
+   */
+  readonly to: Exclude<NonNullable<LinkProps['to']>, '.' | '..' | `${string}$${string}`>
+  readonly label: MenuLabel
 }
 
 /** An area of the app: an item of the top bar, and the pages it holds. */
 export interface Area {
   /** What the address of each of its pages begins with, those the menu doesn't show included. */
   readonly path: `/${string}`
-  /** Its name among the shell's `navigation` strings. */
-  readonly label: 'plan' | 'orders' | 'customers' | 'fleet'
+  readonly label: MenuLabel
   /**
    * The pages the menu shows, the first being the one the area's item opens. With more than one,
-   * they are listed in a row under the bar, so a screen that must be reachable from the menu adds
-   * its page here and nothing else.
+   * they are listed in a row under the bar. A screen that must be reachable from the menu adds its
+   * page here, and its name to the `navigation` strings of both languages. The first one built in an
+   * area whose page is still a `NotBuiltPage` takes that page's place, and deletes it with its route.
    */
   readonly pages: readonly [AreaPage, ...AreaPage[]]
 }

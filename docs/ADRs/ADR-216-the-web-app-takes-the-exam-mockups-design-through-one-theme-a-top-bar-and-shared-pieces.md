@@ -37,7 +37,11 @@ Decided on 22 December 2026.
      checks and reaches no screen.
    - A screen writes no colour of its own.
 3. **A colour that misses WCAG 2.2 AA gives way.** Text reaches 4.5:1 on every background it is
-   written on, and a field's edge 3:1. `themeContrast.test.ts` reads `theme.css` and checks both.
+   written on, and a field's edge 3:1. `themeContrast.test.ts` reads `theme.css` and checks both, the
+   variables Mantine's components read included, and that Mantine still has each of those.
+   - **A driver's screen needs 7:1** ([NFR-138]), which the text and brand colours reach on white and
+     the secondary text, `good`, `warning` and `refused` don't. [#240][ISSUE-240] gives those `--app-color-*`
+     darker values for the driver's pages, in `theme.css`, so the shared pieces serve both.
 4. **`routeColour(index)`, in `@dispatchflow/map-style`, is the one source of a route's colour**
    ([FR-148]).
    - It holds 30 colours, one for each index ([ADR-101]). The first five are the pictures', darkened.
@@ -47,19 +51,28 @@ Decided on 22 December 2026.
 5. **A top bar takes the side menu's place.** It holds the logo, the areas *Plan*, *Orders*,
    *Customers* and *Fleet*, the delivery date and the language switch.
    - `src/routes/areas.ts` lists the areas and their pages. An area with more than one page shows them
-     in a row under the bar. A screen that needs a menu entry adds one line there.
+     in a row under the bar. A screen that needs a menu entry adds its page there, and its name to the
+     strings of both languages.
+   - *Orders* and *Fleet* open on a page that isn't built. The first screen built in each takes that
+     page's place, and deletes it.
    - The delivery date shows on a page whose address holds a `$date`, and opens the same page at
      another date. It knows no feature, so a new page with a `$date` gets it with no work.
    - The name and role of the pictures wait for sign-in, and *Reports* for its screen.
+   - The driver's picture has no bar. Whether a driver's page shows it is [#240][ISSUE-240]'s to settle.
 6. **The language is chosen in the bar, `EN | עב`, and the Settings page goes.** This amends [ADR-143]
    decision 5, and the rest of that decision stands: the app opens in English, and the choice is kept
    under `dispatchflow.language` until [FR-124] keeps it on the account.
    - The page held nothing but the language, so it cost a menu item and a page change for one click.
-   - Whoever can't read the open language finds a switch on every page sooner than a menu item named
-     in that language.
-7. **Six shared pieces carry the look:** `PageHeader`, `Card`, `StatusBadge`, `NumberTiles`,
-   `DataTable` and its row marks, all in `src/components/`. A piece's colour is a `tone` (`good`,
-   `warning`, `refused`), and its words always say the same thing.
+   - Whoever can't read the open language finds a switch in the bar sooner than a menu item named in
+     that language. Sign-in stands outside the shell ([ADR-144]), so [#206][ISSUE-206] shows the switch
+     there too.
+   - The language can now change with a form or a map open. So a form keeps a refusal's code and values,
+     and the field words them as it renders, which amends [ADR-153] decision 2's error map. The map
+     draws itself again where the user left it.
+7. **Five shared pieces carry the look:** `PageHeader`, `Card`, `StatusBadge`, `NumberTiles` and
+   `DataTable`, all in `src/components/`. A card's and a badge's colour is a `tone` (`plain`, `good`,
+   `warning`, `refused`), and its words always say the same thing. A card can be outlined as the chosen
+   one, and a table's row marked as selected or refused.
 8. **A date that two layers need moves to `src/lib/`,** as [ADR-144] asks. The bar's date control and
    the planning screen share it, so `features/planning/planDate.ts` is now `lib/deliveryDate.ts`, and
    its `PlanDate` is `DeliveryDate`, the domain's own word. [ADR-153] decision 1 names the old file.
@@ -73,8 +86,8 @@ The font stays Heebo: the pictures' font has no Hebrew.
   - A change of colour is one line, and a test says whether it can still be read.
   - The map and the lists can't give one route two colours.
 - **Hard:**
-  - `theme.css` sets Mantine's variables by name, so an upgrade that renames one loses that colour
-    silently. Compare the screens with the pictures after an upgrade.
+  - `theme.css` sets Mantine's variables by name. A test fails when an upgrade renames one, but not
+    when a component starts to read another, so compare the screens with the pictures after an upgrade.
   - The amber route is closer to brown on screen than in the picture: our basemap's parks are darker
     than the picture's.
 - **Cost:** none in money, and no new dependency. The logo adds 22 KB.
@@ -89,6 +102,8 @@ The font stays Heebo: the pictures' font has no Hebrew.
   planning map 240 px more width, and the map is the screen's reason to exist.
 - **Keep the Settings page beside the switch.** Rejected: two places for one choice. The page returns
   when there is something else to set.
+- **Mantine's own `Paper` and `Badge`,** in place of `Card` and `StatusBadge`. Rejected: both take any
+  colour, padding and radius, so each screen would choose its own, and a `Badge` writes in capitals.
 - **A drop-down under each area,** in place of the row. Rejected: it hides what the study checks people
   can find, and needs a menu's keyboard handling.
 - **Write the palette in `createTheme` and generate the CSS from it.** Rejected: a build step for some
@@ -114,6 +129,9 @@ The font stays Heebo: the pictures' font has no Hebrew.
 [FR-125]: ../requirements/requirements.md#company-users-and-roles
 [FR-148]: ../requirements/requirements.md#dispatcher-views
 [FR-240]: ../requirements/requirements.md#dispatcher-views
+[ISSUE-206]: https://github.com/NaimElijah/DispatchFlow/issues/206
+[ISSUE-240]: https://github.com/NaimElijah/DispatchFlow/issues/240
 [ISSUE-451]: https://github.com/NaimElijah/DispatchFlow/issues/451
 [NFR-46]: ../requirements/requirements.md#nfr-46
 [NFR-67]: ../requirements/requirements.md#nfr-67
+[NFR-138]: ../requirements/requirements.md#nfr-138

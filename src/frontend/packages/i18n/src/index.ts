@@ -46,8 +46,8 @@ export const languageNames = {
 } as const satisfies Record<Language, string>
 
 /**
- * Each language's short name, for a switch with little room. Each is the start of its
- * {@link languageNames} entry, so a control that shows the short name and is named by the full one
+ * Each language's short name, for a switch with little room. But for its case, each is the start of
+ * its {@link languageNames} entry, so a control that shows the short name and is named by the full one
  * is still found by what it shows (WCAG 2.2 SC 2.5.3).
  */
 export const languageShortNames = {
