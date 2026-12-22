@@ -166,7 +166,8 @@ src/backend/core/
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
     orders/                        domain/ (flat), events/, application/, with the geocoder's
-                                   ports in port/out/geocoding/, and adapter/
+                                   ports in port/out/geocoding/, and adapter/, with converter/
+                                   and geocoding/ under out/persistence/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
@@ -326,8 +327,8 @@ src/backend/core/
                                    adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
                                    tests under adapter/out/geocoding/, the geocoding schedule's
                                    under adapter/in/job/, OSRM's road snap's under
-                                   adapter/out/osrm/, and the outbox's GeocodeRequestsPersistenceIT
-                                   under adapter/out/persistence/
+                                   adapter/out/osrm/, and the cache's and the outbox's tests under
+                                   adapter/out/persistence/geocoding/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
@@ -499,7 +500,7 @@ and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 `GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `out/osrm`'s
 `OsrmRoadSnap`, which asks OSRM's `nearest` how far a found point lies from a road, with
 `RoadSnapConnection`, its bound address, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers and a date's orders are built (#196, #219, #211, ADR-178), `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
+file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers and a date's orders are built (#196, #219, #211, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
@@ -544,7 +545,8 @@ Each of the eight modules has an
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
   (`…Instantiator`, registered in `package-info.java`), which store the module's single-column and
   multi-column values, beside the entities; Customers & Orders, whose persistence package passed 20
-  files, keeps its ten converters and their tests in a `converter/` subpackage
+  files, keeps its ten converters and their tests in a `converter/` subpackage, and its geocode
+  cache and geocoding outbox, with their tests, in a `geocoding/` subpackage
   ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md));
 - a `Stored…` entity for each record it keeps: `StoredAuditRecord`, `StoredPosition`, `StoredReply`,
   `StoredOptOut` and `StoredBaselineOutcome`;

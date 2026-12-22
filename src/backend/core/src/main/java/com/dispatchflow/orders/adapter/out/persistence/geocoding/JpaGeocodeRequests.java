@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.geocoding;
 
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;

@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.geocoding;
 
 import com.dispatchflow.shared.PersonalColumn;
 import jakarta.persistence.Column;
