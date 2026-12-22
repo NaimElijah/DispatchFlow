@@ -68,7 +68,7 @@ class JpaGeocodeRequests implements GeocodeRequests {
                 .flatMap(Optional::stream)
                 .toList();
         if (!rebuilt.isEmpty()) {
-            entries.addTries(israelDayOf(now), rebuilt.size());
+            entries.addTries(IsraelDateTime.at(now).date().value(), rebuilt.size());
         }
         return rebuilt;
     }
@@ -89,10 +89,6 @@ class JpaGeocodeRequests implements GeocodeRequests {
         OpenTransaction.require("triedOn");
         entries.lockDay(day.toString());
         return entries.triedOn(day).orElse(0);
-    }
-
-    private static LocalDate israelDayOf(Instant instant) {
-        return instant.atZone(IsraelDateTime.ZONE).toLocalDate();
     }
 
     private static Optional<GeocodeRequest> rebuilt(GeocodeRequestEntry entry) {
