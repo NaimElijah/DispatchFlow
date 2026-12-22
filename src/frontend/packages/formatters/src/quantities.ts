@@ -22,6 +22,9 @@ const METRES_IN_A_KILOMETRE = 1000
 /** The shortest distance one decimal of a kilometre can show. */
 const SHORTEST_SHOWN_METRES = 100
 
+/** From this distance on a tenth of a kilometre says nothing a reader needs. */
+const WHOLE_KILOMETRES_FROM_METRES = 100_000
+
 const SECONDS_IN_A_MINUTE = 60
 const MINUTES_IN_AN_HOUR = 60
 
@@ -77,8 +80,9 @@ export function formatNumber(value: number, language: Language): string {
 }
 
 /**
- * Writes a distance the API gives in metres in kilometres (NFR-68), to one decimal: `49.3 km`,
- * `49.3 ק״מ`. One too short for that reads as the shortest shown, `0.1 km`, never as none.
+ * Writes a distance the API gives in metres in kilometres (NFR-68), to one decimal, and from 100 km
+ * on in whole ones: `49.3 km`, `49.3 ק״מ`, `199 km`. One too short for a decimal reads as the
+ * shortest shown, `0.1 km`, never as none.
  *
  * @throws RangeError when the distance is not a finite number
  */
@@ -89,7 +93,7 @@ export function formatDistance(metres: number, language: Language): string {
     style: 'unit',
     unit: 'kilometer',
     unitDisplay: 'short',
-    maximumFractionDigits: 1,
+    maximumFractionDigits: metres >= WHOLE_KILOMETRES_FROM_METRES ? 0 : 1,
   }).format(shown / METRES_IN_A_KILOMETRE)
 }
 

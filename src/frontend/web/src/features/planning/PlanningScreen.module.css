@@ -29,6 +29,9 @@
 
 .heading {
   grid-area: heading;
+  /* At the top, on the line of the bar's first row, however high a refused solve makes the bar. */
+  align-items: flex-start;
+  padding-block: 0.875rem;
 }
 
 .bar {

@@ -4,7 +4,6 @@ import type { CSSProperties } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { Route } from '../planQueries.ts'
 import type { PlanDetails } from '../usePlanDetails.ts'
-import { VehicleName } from '../VehicleName.tsx'
 import classes from './RouteName.module.css'
 
 /** The route to name, and where its vehicle's name comes from. */
@@ -21,6 +20,7 @@ export interface RouteNameProps {
  */
 export function RouteName({ route: { index, vehicleId }, details }: RouteNameProps) {
   const { t } = useTranslation('planning')
+  const vehicleName = details.vehicles.get(vehicleId)?.name
   return (
     <span className={classes.name}>
       <span
@@ -35,7 +35,10 @@ export function RouteName({ route: { index, vehicleId }, details }: RouteNamePro
           components={{ word: <VisuallyHidden component="span" /> }}
         />
       </span>{' '}
-      <VehicleName name={details.vehicles.get(vehicleId)?.name} isRead={details.registerIsRead} />
+      {/* The label says which route it is, so a vehicle nobody knows takes few words. */}
+      <bdi>
+        {vehicleName ?? (details.registerIsRead ? t('routes.vehicleNotKnown') : t('loadingName'))}
+      </bdi>
     </span>
   )
 }

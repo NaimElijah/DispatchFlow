@@ -74,6 +74,7 @@ export const planning = {
     stops_other: '{{count}} stops',
     load: '{{load}} / {{capacity}}',
     loadNotKnown: 'Load not known',
+    vehicleNotKnown: 'Vehicle not known',
     withdrawn: 'Withdrawn',
     selected: 'Selected:',
     choose: 'Choose a route to see its stops.',

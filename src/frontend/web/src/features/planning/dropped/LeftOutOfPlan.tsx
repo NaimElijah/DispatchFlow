@@ -8,7 +8,6 @@ import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
 import type { DateOrder } from '../map/useOrdersOnDate.ts'
 import type { PlanWorkspace } from '../planQueries.ts'
 import type { PlanDetails } from '../usePlanDetails.ts'
-import { VehicleName } from '../VehicleName.tsx'
 import { DropReasonText } from './DropReasonText.tsx'
 import { exclusionCauseText } from './exclusionCauseText.ts'
 import classes from './LeftOutOfPlan.module.css'
@@ -70,9 +69,7 @@ export function LeftOutOfPlan({
             {excluded.map(({ vehicleId, cause }) => (
               <li key={vehicleId}>
                 <Card tone="warning">
-                  <p className={classes.name}>
-                    <VehicleName name={vehicles.get(vehicleId)?.name} isRead={registerIsRead} />
-                  </p>
+                  <VehicleName name={vehicleNames.get(vehicleId)} isRead={registerIsRead} />
                   <p className={classes.explanation}>{exclusionCauseText(t, cause)}</p>
                 </Card>
               </li>
@@ -134,6 +131,31 @@ function OrderName({
         <bdi className={order.reference === undefined ? undefined : classes.address}>
           {order.address}
         </bdi>
+      )}
+    </p>
+  )
+}
+
+/** A vehicle by its name in the fleet register, in its own direction (NFR-136). */
+function VehicleName({
+  name,
+  isRead,
+}: {
+  readonly name: string | undefined
+  /** Once `true`, a name still missing is one nobody knows; before, it may be on its way. */
+  readonly isRead: boolean
+}) {
+  const { t } = useTranslation('planning')
+  return (
+    <p className={classes.name}>
+      {name === undefined ? (
+        isRead ? (
+          t('excluded.unnamedVehicle')
+        ) : (
+          t('loadingName')
+        )
+      ) : (
+        <bdi>{name}</bdi>
       )}
     </p>
   )

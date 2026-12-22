@@ -51,8 +51,14 @@ describe('formatDistance', () => {
   test('GivenMetres_WhenFormatted_ThenBothLanguagesShowKilometresToOneDecimal', () => {
     expect(formatDistance(49_340, 'en')).toBe('49.3 km')
     expect(formatDistance(49_340, 'he')).toBe('49.3 ק״מ')
-    expect(formatDistance(199_000, 'en')).toBe('199 km')
     expect(formatDistance(0, 'en')).toBe('0 km')
+  })
+
+  test('GivenAHundredKilometresOrMore_WhenFormatted_ThenTheyAreWhole', () => {
+    expect(formatDistance(99_900, 'en')).toBe('99.9 km')
+    expect(formatDistance(99_990, 'en')).toBe('100 km')
+    expect(formatDistance(100_400, 'en')).toBe('100 km')
+    expect(formatDistance(198_900, 'he')).toBe('199 ק״מ')
   })
 
   // 0.04 km rounds to 0, which would say that a vehicle that drove didn't.

@@ -143,7 +143,7 @@ describe('the route cards', () => {
     }
     renderApp({ path: PLAN_PATH })
     expect(
-      await screen.findAllByRole('button', { name: /A vehicle whose details could not be found$/ }),
+      await screen.findAllByRole('button', { name: /^Route [14] Vehicle not known$/ }),
     ).toHaveLength(2)
     expect(screen.getAllByRole('alert')).toHaveLength(1)
 

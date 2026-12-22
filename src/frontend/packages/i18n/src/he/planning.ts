@@ -54,6 +54,7 @@ export const planning: Strings<typeof english> = {
     stops_other: '{{count}} תחנות',
     load: '{{load}} / {{capacity}}',
     loadNotKnown: 'המטען לא ידוע',
+    vehicleNotKnown: 'רכב לא ידוע',
     withdrawn: 'הוצא',
     selected: 'נבחר:',
     choose: 'יש לבחור מסלול כדי לראות את התחנות שלו.',
