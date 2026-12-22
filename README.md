@@ -117,7 +117,8 @@ depot; no screen does this yet, so use the API:
 curl -i -X POST http://localhost:8080/api/v1/customers -H 'Content-Type: application/json' \
   -d '{"name":"Dana Levi","phone":"050-0012345","address":"Herzl 1, Beer Sheva",
        "defaults":{"window":{"start":"08:00","end":"18:00"},"serviceTimeMinutes":5}}'
-# Its location, placed by hand, sending that ETag back.
+# Its location, placed by hand, sending that ETag back. The geocoding job may record its answer
+# first, within about 10 seconds, which moves the version to 1: on a 412, send "1".
 curl -i -X PUT http://localhost:8080/api/v1/customers/<customerId>/location \
   -H 'Content-Type: application/json' -H 'If-Match: "0"' -d '{"latitude":31.2530,"longitude":34.7880}'
 # Its order on tomorrow's date, which takes the customer's window and service time.
@@ -182,7 +183,8 @@ on 127.0.0.1:8090. The tiles service serves what `just data` built in the checko
 `just dev`: run it once in each checkout before its first `just dev`, or every `/map/` file
 answers 404. OSRM answers on 127.0.0.1:5000 (`table`, `route` and `nearest`) from the road
 network `just data` prepared; a Mac whose AirPlay Receiver holds port 5000 sets
-`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`. OSRM loads the road network at start, so after a new
+`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`, and then sets `DISPATCHFLOW_OSRM_BASEURL` to that port
+for `just core-run`. OSRM loads the road network at start, so after a new
 `just data`, which prints this command at its end, restart it:
 `docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data restart osrm`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
 untested. `just dev` starts the tiles and osrm services under the `data` profile, and
@@ -353,7 +355,7 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #178, #191 and #208), the core starts only under the `dev` or
+are built (#193, #178 and #191), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -371,6 +373,7 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: the customer's point travels in the URL (NFR-209) | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
 | `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
 | `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
@@ -391,6 +394,11 @@ The fake Esri's address has no default either. `just dev` sets
 `http://wiremock:8089/arcgis/rest/services/World/GeocodeServer` for its core, and `just core-run` reads
 `http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer`, the port the dev stack's `wiremock` service publishes,
 from the same file.
+
+OSRM's address has no default either. `just dev` sets `http://osrm:5000` for its core, and
+`just core-run` reads `http://127.0.0.1:5000`, the port the dev stack's osrm service publishes, from
+the same file. While no OSRM answers there, a found point waits, and the geocoding
+job tries it again 15 minutes later (FR-64).
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its

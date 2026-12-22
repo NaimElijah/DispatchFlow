@@ -1,4 +1,4 @@
-package com.dispatchflow.orders.adapter.out.persistence;
+package com.dispatchflow.orders.adapter.out.persistence.geocoding;
 
 import java.util.Optional;
 import org.springframework.data.repository.Repository;

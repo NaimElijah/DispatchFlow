@@ -52,6 +52,8 @@ public final class CustomerBuilder {
     /** Metres from a road past {@link Customer#FAR_FROM_ROAD_METRES}, for a geocode flagged far from one. */
     private static final double FAR_FROM_A_ROAD = Customer.FAR_FROM_ROAD_METRES + 1;
 
+    private CustomerId id = CUSTOMER;
+    private Address address = ADDRESS;
     private Instant createdAt = CREATED;
     private boolean createdByImport;
     private Location location = new Location.Missing();
@@ -63,6 +65,19 @@ public final class CustomerBuilder {
 
     public static CustomerBuilder aCustomer() {
         return new CustomerBuilder();
+    }
+
+    /**
+     * Another customer than the default one, for a test that needs two: its own ID and address.
+     *
+     * @param otherId the customer's ID
+     * @param typed its address as typed
+     * @return this builder
+     */
+    public CustomerBuilder withIdAndAddress(CustomerId otherId, String typed) {
+        this.id = otherId;
+        this.address = Address.of(typed);
+        return this;
     }
 
     /**
@@ -127,7 +142,7 @@ public final class CustomerBuilder {
      * @return the customer, never saved
      */
     Customer registered() {
-        return Customer.register(CUSTOMER, NAME, PHONE, ADDRESS, Optional.of(NOTES), DEFAULTS, createdAt);
+        return Customer.register(id, NAME, PHONE, address, Optional.of(NOTES), DEFAULTS, createdAt);
     }
 
     /**
@@ -138,7 +153,7 @@ public final class CustomerBuilder {
     CustomerDescription description() {
         if (anonymizedAt != null) {
             return new CustomerDescription(
-                    CUSTOMER,
+                    id,
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
@@ -157,10 +172,10 @@ public final class CustomerBuilder {
             }
         }
         return new CustomerDescription(
-                CUSTOMER,
+                id,
                 Optional.of(NAME),
                 Optional.of(PHONE),
-                Optional.of(ADDRESS),
+                Optional.of(address),
                 createdByImport ? Optional.empty() : Optional.of(NOTES),
                 location,
                 Collections.unmodifiableSet(flags),
@@ -178,7 +193,7 @@ public final class CustomerBuilder {
      */
     public Customer build() {
         Customer customer = createdByImport
-                ? Customer.registerFromImport(CUSTOMER, NAME, PHONE, ADDRESS, DEFAULTS, createdAt)
+                ? Customer.registerFromImport(id, NAME, PHONE, address, DEFAULTS, createdAt)
                 : registered();
         switch (location) {
             case Location.Missing missing -> {}
@@ -186,7 +201,7 @@ public final class CustomerBuilder {
                 double metresToRoad = geocodeFlags.contains(AddressFlag.FAR_FROM_ROAD) ? FAR_FROM_A_ROAD : 0;
                 customer.recordGeocode(
                         new GeocodeResult.Found(
-                                NormalizedAddress.of(ADDRESS), geocoded.at(), geocoded.quality(), metresToRoad),
+                                NormalizedAddress.of(address), geocoded.at(), geocoded.quality(), metresToRoad),
                         AREA);
             }
             case Location.HandPlaced handPlaced -> customer.placeLocation(handPlaced.at(), AREA);
