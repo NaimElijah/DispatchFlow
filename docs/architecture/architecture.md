@@ -253,8 +253,10 @@ decision 10), but for the classes a built use case needs whole: `FleetConfigurat
 `OrderPlacementService` and `PublishedRoutesService`, and `LiveOpsConfiguration` `ExecutionFactsService`
 and `StopProgressService`, whose bodies still throw but for the two date reads the order list takes,
 `OrderPlacementService.placementsOn` and `StopProgressService.statesOn`, which answer no entry until
-their reads are built (#211); `PublishedRoutesService` is wired only for `StopProgressService`'s
-constructor. Also excepted is a query class wired once its first read is built while its others throw,
+their reads are built and keep their "To Be Implemented." tag; `PublishedRoutesService` is wired only
+for `StopProgressService`'s constructor. The last four rest on
+[ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
+which is Proposed. Also excepted is a query class wired once its first read is built while its others throw,
 such as `FleetQueries`' `drivers` (ADR-203), `OrderQueries`' `show`, and `OrdersForDateService`'s
 `changesSince`, which only re-optimization calls; Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt, and
@@ -573,11 +575,13 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   loaded (ADR-178). The two other reads answer no entry until they are built, so the controller
   answers 200 with each order's reference, the customer's name and address as typed (left out once
   it is anonymized, BR-98), the window as two `HH:mm` times, kg, litres, priority, the stored door
-  flag, `cancelled`, and the customer's point and flags, and leaves the status and ETA out (FR-76).
+  flag, `cancelled`, and the customer's point and flags, and leaves the status out (FR-76); an
+  order's ETA is Live Operations', which the screen reads from there.
   Planning's daily solve reads the same tables through `OrdersForDate.uncancelledOn`, which
-  `OrdersForDateService` answers from `JpaOrdersViews.uncancelledOn`, the same query without the
-  cancelled orders, inside the assembler's own REPEATABLE READ transaction, which it joins
-  (ADR-179): each `OrderFact` takes the customer's point, empty while it is missing, so the solve
+  `OrdersForDateService` answers from `JpaOrdersViews.uncancelledOn`, a query of its own that leaves
+  the cancelled orders out and reads no name, address or reference, so a damaged one can't fail a
+  solve. It runs inside its caller's transaction, which it joins (ADR-179); the solve calls it
+  twice, to size the matrix and to read the day's facts: each `OrderFact` takes the customer's point, empty while it is missing, so the solve
   drops the order as missing location (BR-14), and `outsideServiceArea` from the customer's
   `OUTSIDE_SERVICE_AREA` flag, which a hand-placed location never carries (FR-217, FR-320); the
   window, service time, door flag, `placed_at` and last change come from the order's own columns.

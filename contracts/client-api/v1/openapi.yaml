@@ -279,8 +279,8 @@ paths:
         customer's location and flags, so the planning screens can show the orders a solve plans,
         and place each stop on the map (FR-76). Planning answers a plan's stops and dropped orders
         by order ID only; this read gives each one its reference, address, window, kg and litres.
-        It leaves out the order's status and ETA, which need reads that are not built yet; adding
-        them later is not breaking.
+        It leaves out the order's status, which needs reads that are not built yet; adding it later
+        is not breaking. An order's ETA is never here: the screen takes it from Live Operations.
       tags:
         - orders-orders
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -1624,7 +1624,9 @@ components:
             (BR-98).
         reference:
           type: string
-          description: The order's reference in an outside system, if it has one (FR-85).
+          description: >-
+            The order's reference in an outside system, if it has one (FR-85); left out once the
+            order is anonymized (NFR-257).
         window:
           $ref: '#/components/schemas/OrderWindowView'
         weight:

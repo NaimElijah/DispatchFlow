@@ -317,8 +317,9 @@ src/backend/core/
                                    adapter/in/web/ the controllers' integration tests and
                                    out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read (the seed stand-in for OrdersForDate is
-                                   under seed/, #113), application/port/out/ the in-memory
+                                   orders a solve's tests read, application/service/order/
+                                   OrderDesk, which places a solve's orders through the use cases,
+                                   and FixedOrdersViews, the views' fake, application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
                                    adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
                                    tests under adapter/out/geocoding/, and the stand-ins' tests
@@ -440,7 +441,7 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`, `PlaceOrder` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
@@ -449,16 +450,21 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, and `CustomerQueries`' search and `flagged`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `CustomerQueries`' search and `flagged`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
 a built use case needs whole, which join it before their bodies are built: Fleet's
 `FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
 Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
+and, under the Proposed [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
+Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
+`PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
+`statesOn` answer no entry until they are built,
 and the query services wired once the first body an adapter calls is built, whose other bodies
 still throw: Customers & Orders' `CustomerQueries`, whose `search` and `flagged` are built, and
-Fleet's `FleetQueries`, whose `register` is built (ADR-203);
+`OrderQueries`, whose `ofDate` is built, and Fleet's `FleetQueries`, whose `register` is built
+(ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
@@ -524,7 +530,7 @@ Each of the eight modules has an
   `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
   Data interface of its own into package-private records (`JpaOrdersViews` through
   `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, and through
-  `DateOrderRows` into `DateOrderRow`, `JpaFleetViews` through
+  `OrderCustomerFlagRows` into `OrderCustomerFlagRow` and `OrderFactFlagRow`, `JpaFleetViews` through
   `FleetRegisterRows`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;

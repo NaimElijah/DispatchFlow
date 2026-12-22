@@ -115,7 +115,7 @@ depot; no screen does this yet, so use the API:
 ```bash
 # A customer: the answer's customerId is its ID, and its ETag, "0", its version.
 curl -i -X POST http://localhost:8080/api/v1/customers -H 'Content-Type: application/json' \
-  -d '{"name":"Dana Levi","phone":"08-623-4567","address":"Herzl 1, Beer Sheva",
+  -d '{"name":"Dana Levi","phone":"050-0012345","address":"Herzl 1, Beer Sheva",
        "defaults":{"window":{"start":"08:00","end":"18:00"},"serviceTimeMinutes":5}}'
 # Its location, placed by hand, sending that ETag back.
 curl -i -X PUT http://localhost:8080/api/v1/customers/<customerId>/location \
@@ -271,7 +271,7 @@ a client of the core generated from the contract; and the phone app a heading. T
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
-side reads its own for the planning screen, Customers & Orders' its own for the customer search and the flagged addresses, and Fleet's its own for the register.
+side reads its own for the planning screen, Customers & Orders' its own for the customer search, the flagged addresses and a date's orders, and Fleet's its own for the register.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 
