@@ -110,9 +110,9 @@ An arrow means *depends on*, and the dotted one is the call over HTTP. The sourc
   and `OptimizerRouteOptimizer` in `out/optimizer/`. Most other adapter packages of the core are declared, empty
   ([ADR-130](../../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). The Spring annotations are `@SpringBootApplication` on the
   entry point `core/DispatchFlowApplication.java`; in `core/web/`, `@RestControllerAdvice` on the three
-  error handlers, `@ControllerAdvice` on `BodySizeLimit`, `@RestController` on the error endpoint,
+  error handlers, `@ControllerAdvice` on `BodySizeLimit` and `ServedParameters`, `@RestController` on the error endpoint,
   `@Configuration` on `ServedJson` and `@Component` on the filter and the call wrapper's classes, while
-  `Race`, `WebCodes`, `Traceparent` and `ContractBreaks` carry none; `@Configuration` on `SchedulingConfiguration`
+  `Race`, `WebCodes`, `Traceparent`, `ContractForms` and `ContractBreaks` carry none; `@Configuration` on `SchedulingConfiguration`
   and on each module's root `<Module>Configuration`; `@Component` on the adapters, `SystemClock` and
   `UuidV7Generator` among them, and on `VersionedSave`; a class-level `@Transactional` on every service or its `<UseCase>Change` ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)), and Spring Data's
   `@DomainEvents` and `@AfterDomainEventPublication` on `AggregateRoot`. The adapters also carry Jakarta
