@@ -9,16 +9,23 @@ export const drawnMaps: MapProps[] = []
 /** A box of the map, as west, south, east and north. */
 export type MapBox = readonly [west: number, south: number, east: number, north: number]
 
+/** How a map is moved to show a box, as far as the app says it. */
+export interface MapFitOptions {
+  readonly padding?: number
+  readonly maxZoom?: number
+  readonly animate?: boolean
+}
+
 /**
  * What `mapLibreStub.tsx` has drawn on its maps since the current test began: the props of every
- * render of a source, a layer and a marker, and each box a map was moved to show, oldest first.
- * `setup.ts` empties it after each test.
+ * render of a source, a layer and a marker, and each box a map was moved to show, with how, oldest
+ * first. `setup.ts` empties it after each test.
  */
 export const drawnOnMaps = {
   sources: [] as SourceProps[],
   layers: [] as LayerProps[],
   markers: [] as MarkerProps[],
-  boxesShown: [] as MapBox[],
+  fits: [] as { readonly box: MapBox; readonly options: MapFitOptions }[],
 }
 
 /** Forgets every map, and what was drawn on it. */

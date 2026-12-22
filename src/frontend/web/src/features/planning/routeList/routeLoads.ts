@@ -1,4 +1,4 @@
-import type { DateOrder } from '../map/useOrdersOnDate.ts'
+import type { DateOrder } from '../useOrdersOnDate.ts'
 import type { Stop } from '../planQueries.ts'
 
 /** Weights carry at most two decimals (ADR-061), so in hundredths of a kilogram they add exactly. */

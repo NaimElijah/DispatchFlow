@@ -43,8 +43,9 @@
   padding-inline-end: 1rem;
 }
 
-/* The two weights, whose digits line up at their end. */
-.table :is(th, td):nth-last-child(-n + 2) {
+/* The two weights, whose digits line up at their end. The first cell can be the only one, with the
+   words of an empty table. */
+.table :is(th, td):nth-last-child(-n + 2):not(:first-child) {
   text-align: end;
 }
 

@@ -8,7 +8,7 @@ import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { useLanguage } from '../../../components/useLanguage.ts'
 import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
-import type { DateOrder } from '../map/useOrdersOnDate.ts'
+import type { DateOrder } from '../useOrdersOnDate.ts'
 import type { PlanWorkspace, Route, Stop } from '../planQueries.ts'
 import { selectionIn, usePlanSelection } from '../selectionStore.ts'
 import { useSolvedPlan } from '../solvedPlan.ts'
@@ -49,11 +49,14 @@ function columnsFor(t: TFunction<'planning'>, language: Language, date: Delivery
         </button>
       ),
     }),
-    helper.accessor('stop.plannedArrival', {
+    // A function where a value can be missing: TanStack Table warns of a path that leads to none.
+    helper.accessor(({ stop }) => stop.plannedArrival, {
+      id: 'arrival',
       header: t('stops.columns.arrival'),
       cell: ({ getValue }) => <PlannedArrival at={getValue()} date={date} />,
     }),
-    helper.accessor('order.reference', {
+    helper.accessor(({ order }) => order?.reference, {
+      id: 'order',
       header: t('stops.columns.order'),
       cell: ({ getValue, row: { original } }) =>
         original.order === undefined ? (
@@ -64,8 +67,14 @@ function columnsFor(t: TFunction<'planning'>, language: Language, date: Delivery
           <bdi>{getValue()}</bdi>
         ),
     }),
-    helper.accessor('order.customerName', { header: t('stops.columns.customer') }),
-    helper.accessor('order.address', { header: t('stops.columns.address') }),
+    helper.accessor(({ order }) => order?.customerName, {
+      id: 'customer',
+      header: t('stops.columns.customer'),
+    }),
+    helper.accessor(({ order }) => order?.address, {
+      id: 'address',
+      header: t('stops.columns.address'),
+    }),
     helper.accessor(({ order }) => order && formatTimeRange(order.window.start, order.window.end), {
       id: 'window',
       header: t('stops.columns.window'),
@@ -107,7 +116,7 @@ function PlannedArrival({
 function rowsOf(
   { index, stops }: Route,
   selectedStopId: string | undefined,
-  { orders, ordersAreRead }: PlanDetails,
+  { orders, ordersAreRead }: Pick<PlanDetails, 'orders' | 'ordersAreRead'>,
 ): StopRow[] {
   const load = routeLoadOf(stops, orders)
   return stops.map((stop, position) => ({
@@ -141,13 +150,13 @@ function ChosenRouteStops({
 }) {
   const { t } = useTranslation('planning')
   const language = useLanguage()
-  const details = usePlanDetails(plan, date)
+  const { orders, ordersAreRead } = usePlanDetails(plan, date)
   const selection = usePlanSelection()
   const { route, stopId } = selectionIn(plan.routes, selection)
   const columns = useMemo(() => columnsFor(t, language, date), [t, language, date])
   const rows = useMemo(
-    () => (route === undefined ? [] : rowsOf(route, stopId, details)),
-    [route, stopId, details],
+    () => (route === undefined ? [] : rowsOf(route, stopId, { orders, ordersAreRead })),
+    [route, stopId, orders, ordersAreRead],
   )
   const table = useRef<HTMLDivElement>(null)
 

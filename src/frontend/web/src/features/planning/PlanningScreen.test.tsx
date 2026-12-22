@@ -95,15 +95,16 @@ describe('a solved plan', () => {
     ])
   })
 
-  test.each<[RuleCheck, string]>([
-    ['EVERY_RULE_KEPT', 'Validator: every rule kept'],
-    ['RULES_BROKEN', 'Validator: a rule is broken'],
-    ['NOT_YET_CHECKED', 'Validator: not checked yet'],
-  ])('GivenTheRuleCheck %s_WhenShown_ThenTheCardSaysThatAlone', async (ruleCheck, words) => {
+  test.each<[RuleCheck, string, string]>([
+    ['EVERY_RULE_KEPT', 'Validator: every rule kept', 'good'],
+    ['RULES_BROKEN', 'Validator: a rule is broken', 'refused'],
+    ['NOT_YET_CHECKED', 'Validator: not checked yet', 'warning'],
+  ])('GivenTheRuleCheck %s_WhenShown_ThenTheCardSaysThatAlone', async (ruleCheck, words, tone) => {
     core.ruleCheck = ruleCheck
     renderApp({ path: PLAN_PATH })
 
-    expect(await screen.findByText(words)).toBeDefined()
+    const verdict = await screen.findByText(words)
+    expect(verdict.closest('section')?.dataset.tone).toBe(tone)
     expect(screen.getAllByText(/^Validator:/)).toHaveLength(1)
   })
 
@@ -308,7 +309,10 @@ describe('the layout', () => {
 
     // jsdom lays nothing out, so the stylesheet itself says where the panel is: the grid's first
     // column, which is the start side in either direction. No rule here names a physical side.
-    expect(layout).toMatch(/['"]heading bar['"]\s*['"]heading map['"]\s*['"]panel map['"]/)
-    expect(layout).not.toMatch(/\b(?:left|right)\b\s*:/)
+    const rules = layout.replaceAll(/\/\*.*?\*\//gs, '')
+    expect(rules).toMatch(/['"]heading bar['"]\s*['"]heading map['"]\s*['"]panel map['"]/)
+    expect(rules).toMatch(/panel[^{},]*\{[^}]*grid-area:\s*panel\b/)
+    expect(rules).toMatch(/map[^{},]*\{[^}]*grid-area:\s*map\b/)
+    expect(rules).not.toMatch(/\b(?:left|right)\b/)
   })
 })

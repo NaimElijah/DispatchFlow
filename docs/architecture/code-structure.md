@@ -728,7 +728,7 @@ src/frontend/web/
                          excluded vehicles in dropped/, the map and what is on it in map/, the one
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useFleetRegister.ts,
-                         map/useOrdersOnDate.ts), orders/
+                         useOrdersOnDate.ts), orders/
                          the flagged-addresses list and its query
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
                          NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,

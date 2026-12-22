@@ -7,6 +7,7 @@ import { DepotIcon } from './DepotIcon.tsx'
 import { DroppedOrderSigns } from './DroppedOrderSigns.tsx'
 import { FitToPlan } from './FitToPlan.tsx'
 import { depotsOf, placesOf } from './mapPoints.ts'
+import type { PlanFit } from './planFit.ts'
 import classes from './PlanSigns.module.css'
 
 /** The solved plan to show on the map, and what the map was last fitted to. */
@@ -14,14 +15,14 @@ export interface PlanSignsProps {
   readonly plan: PlanWorkspace
   readonly planVersion: string
   readonly date: DeliveryDate
-  readonly fittedVersionRef: RefObject<string | undefined>
+  readonly lastFitRef: RefObject<PlanFit | undefined>
 }
 
 /**
  * A solved plan's depots and dropped orders on the map (FR-149), with the map moved to show the plan.
  * It goes inside `BaseMap`.
  */
-export function PlanSigns({ plan, planVersion, date, fittedVersionRef }: PlanSignsProps) {
+export function PlanSigns({ plan, planVersion, date, lastFitRef }: PlanSignsProps) {
   const details = usePlanDetails(plan, date)
   const { orders, ordersAreRead, registerIsRead } = details
   const depots = depotsOf(plan, details)
@@ -31,6 +32,8 @@ export function PlanSigns({ plan, planVersion, date, fittedVersionRef }: PlanSig
     <>
       {ordersAreRead && registerIsRead && (
         <FitToPlan
+          planId={plan.planId}
+          planVersion={planVersion}
           // The stops and the depots, and no dropped order: one that no road reaches can be a
           // country away.
           points={[
@@ -40,8 +43,8 @@ export function PlanSigns({ plan, planVersion, date, fittedVersionRef }: PlanSig
             ),
             ...depots.map(({ location }) => location),
           ]}
-          planVersion={planVersion}
-          fittedVersionRef={fittedVersionRef}
+          isWhole={details.error === null}
+          lastFitRef={lastFitRef}
         />
       )}
       <DroppedOrderSigns places={droppedPlaces} />

@@ -37,6 +37,10 @@ test.each([
   ['src/hooks/useThing.ts', '../test/sendJson.ts'],
   ['src/hooks/useThing.ts', 'dayjs'],
   ['src/hooks/useThing.ts', 'zod'],
+  ['src/features/planning/selectionStore.ts', 'zustand/middleware'],
+  ['src/lib/coreClient.ts', 'zustand/middleware/persist'],
+  ['src/DatesLanguage.tsx', 'zustand/middleware'],
+  ['src/hooks/useThing.ts', 'zustand/middleware'],
   ['src/hooks/useThing.ts', '../router.ts'],
   ['src/hooks/useThing.ts', '../App.tsx'],
 ])(
@@ -62,6 +66,7 @@ test.each([
   ['src/components/form/SchemaForm.test.tsx', 'zod'],
   ['src/hooks/useThing.test.ts', '../test/renderApp.tsx'],
   ['src/hooks/useThing.ts', '../lib/coreClient.ts'],
+  ['src/features/planning/selectionStore.ts', 'zustand'],
 ])(
   'GivenAFileAt_%s_WhenItImports_%s_ThenLintAllowsTheImport',
   async (filePath, specifier) => {

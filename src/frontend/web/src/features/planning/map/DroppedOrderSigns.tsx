@@ -3,6 +3,9 @@ import { Layer, Source } from 'react-map-gl/maplibre'
 import { themeColour } from '../../../components/map/themeColour.ts'
 import type { GeoPoint } from './mapPoints.ts'
 
+/** The ID of the lower of the signs' two layers, for a layer that goes under them. */
+export const DROPPED_ORDERS_RING = 'dropped-orders-ring'
+
 /** A font the basemap's own labels use, so `just data` has copied it. */
 const SIGN_FONT = ['Noto Sans Medium']
 
@@ -30,7 +33,7 @@ export function DroppedOrderSigns({ places }: { readonly places: readonly GeoPoi
   return (
     <Source id="dropped-orders" type="geojson" data={data}>
       <Layer
-        id="dropped-orders-ring"
+        id={DROPPED_ORDERS_RING}
         type="circle"
         paint={{
           'circle-radius': 9,

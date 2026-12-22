@@ -61,6 +61,7 @@ export const planning: Strings<typeof english> = {
   },
   stops: {
     title: 'התחנות של מסלול {{index}}',
+    ofChosenRoute: 'התחנות של המסלול שנבחר',
     none: 'אין תחנות במסלול הזה.',
     select: 'תחנה {{number}}',
     notTimed: 'ללא זמן',

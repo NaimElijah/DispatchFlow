@@ -122,7 +122,13 @@ function RouteTimes({
   return (
     <span className={classes.times}>
       <bdi>{formatTimeRange(leaves.time, returns.time)}</bdi>
-      {returns.date !== undefined && <bdi> ({returns.date})</bdi>}
+      {returns.date !== undefined && (
+        // The space is outside, where it parts the two in either direction (NFR-136).
+        <>
+          {' '}
+          <bdi>({returns.date})</bdi>
+        </>
+      )}
     </span>
   )
 }

@@ -1,7 +1,7 @@
 import type { components } from '@dispatchflow/api-client'
 import type { PlanWorkspace } from '../planQueries.ts'
 import type { Depot, PlanDetails } from '../usePlanDetails.ts'
-import type { DateOrder } from './useOrdersOnDate.ts'
+import type { DateOrder } from '../useOrdersOnDate.ts'
 
 /** A point as the API gives it, latitude first. */
 export type GeoPoint = components['schemas']['GeoPoint']
@@ -12,14 +12,17 @@ export type LongitudeLatitude = readonly [longitude: number, latitude: number]
 /** A depot the map can draw: one with a place. */
 export type PlacedDepot = Depot & { readonly location: GeoPoint }
 
-/** The depots a plan's routes start from and return to, each once, but for one with no place. */
+/**
+ * The depots that a plan's routes start from and return to, each once, but for one with no place. A
+ * route with no stops isn't driven, so its depots aren't the plan's.
+ */
 export function depotsOf(
   { routes }: Pick<PlanWorkspace, 'routes'>,
   { vehicles, depots }: Pick<PlanDetails, 'vehicles' | 'depots'>,
 ): PlacedDepot[] {
   const ids = new Set(
-    routes.flatMap(({ vehicleId }) => {
-      const vehicle = vehicles.get(vehicleId)
+    routes.flatMap(({ stops, vehicleId }) => {
+      const vehicle = stops.length > 0 ? vehicles.get(vehicleId) : undefined
       return vehicle === undefined ? [] : [vehicle.startDepotId, vehicle.endDepotId]
     }),
   )

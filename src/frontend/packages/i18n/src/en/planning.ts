@@ -81,6 +81,7 @@ export const planning = {
   },
   stops: {
     title: 'Stops of route {{index}}',
+    ofChosenRoute: 'Stops of the chosen route',
     none: 'This route has no stops.',
     select: 'Stop {{number}}',
     notTimed: 'Not timed',

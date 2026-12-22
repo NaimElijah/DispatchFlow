@@ -1,9 +1,12 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
+  holdTheAnswerOf,
   orderOnDate,
+  paths,
+  PLAN_DATE,
   PLAN_PATH,
   routeServing,
   startPlanningCore,
@@ -175,6 +178,7 @@ describe('the stop table', () => {
 
   test('GivenAStopSelectedElsewhere_WhenTheListRenders_ThenItsRowIsHighlightedAndInSight', async () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => scrolled.mockRestore())
     await openAndChoose('Route 2 Truck 2')
     await screen.findByRole('table', { name: 'Stops of route 2' })
     scrolled.mockClear()
@@ -189,7 +193,40 @@ describe('the stop table', () => {
     expect(highlighted).toHaveLength(1)
     expect(within(highlighted[0]).getByText('3')).toBeDefined()
     await waitFor(() => expect(scrolled.mock.contexts).toEqual(highlighted))
-    scrolled.mockRestore()
+  })
+
+  // Placed since the orders were read, so it is on its way, and not yet one nobody knows.
+  test('GivenANewVersionWithANewOrderOnTheChosenRoute_WhenItsOrdersAreOnTheirWay_ThenItIsNotCalledUnknown', async () => {
+    const user = await openAndChoose('Route 1 Truck 1')
+    await screen.findByText('BS-1023')
+    core.orders = [...core.orders, orderOnDate('e', { reference: 'BS-1062' })]
+    core.routes = [routeServing(1, 'v1', ['a', 'e'])]
+    core.version += 1
+    const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
+
+    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+
+    expect(await screen.findByText('Loading its details…')).toBeDefined()
+    expect(screen.queryByText('An order whose details could not be found')).toBeNull()
+    answer()
+    expect(await screen.findByText('BS-1062')).toBeDefined()
+  })
+
+  // Another dispatcher solved the plan while this one was in another tab.
+  test('GivenAStopFocusedByKeyboard_WhenThePlanChanges_ThenTheFocusStaysWithTheStops', async () => {
+    await openAndChoose('Route 1 Truck 1')
+    screen.getByRole('button', { name: 'Stop 2' }).focus()
+    core.routes = [routeServing(1, 'v1', ['a', 'c'])]
+    core.version += 1
+
+    fireEvent(window, new Event('visibilitychange'))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop 3' })).toBeNull())
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('group', { name: 'Stops of the chosen route' }),
+      ),
+    )
   })
 
   test('GivenNoRouteChosen_WhenShown_ThenThereIsNoTable', async () => {

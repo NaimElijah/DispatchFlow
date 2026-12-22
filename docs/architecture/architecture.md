@@ -535,7 +535,7 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   ends. Between two answers it counts the search's seconds on from the server's `asOf`, up to the
   limit. It pauses while its browser tab is hidden. It polls until #193 builds the event stream
   ([ADR-202](../ADRs/ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md)).
-  `src/frontend/web/src/features/planning/planQueries.ts` holds the calls, and the page's tests run
+  `src/frontend/web/src/features/planning/planQueries.ts` holds the calls, and the screen's tests run
   against MSW.
 - The planning screen shows a solved plan: its routes and stops, each dropped order with its reason and
   fact, and each excluded vehicle with its cause (FR-24, FR-144, FR-197). `getPlan` gives each route's

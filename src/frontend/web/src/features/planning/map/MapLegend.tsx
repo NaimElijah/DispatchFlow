@@ -15,7 +15,8 @@ export interface MapLegendProps {
 
 /**
  * What each sign on the map means: the routes that drive, the depots, and the dropped orders that have
- * a place to show at (FR-149, FR-240). It names only what the map shows.
+ * a place to show at (FR-149, FR-240). It names the routes before anything draws their lines, in the
+ * colours of their cards; of the depots and the dropped orders, only what the map shows.
  */
 export function MapLegend({ plan, date }: MapLegendProps) {
   const { t } = useTranslation('planning')

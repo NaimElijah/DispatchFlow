@@ -1,9 +1,9 @@
 import type { components } from '@dispatchflow/api-client'
 import { useMemo } from 'react'
 import type { DeliveryDate } from '../../lib/deliveryDate.ts'
-import { useOrdersOnDate, type DateOrder } from './map/useOrdersOnDate.ts'
 import type { PlanWorkspace } from './planQueries.ts'
 import { useFleetRegister } from './useFleetRegister.ts'
+import { useOrdersOnDate, type DateOrder } from './useOrdersOnDate.ts'
 
 /** A vehicle as the fleet register has it. */
 export type Vehicle = components['schemas']['VehicleView']

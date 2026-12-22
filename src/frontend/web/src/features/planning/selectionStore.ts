@@ -19,8 +19,8 @@ export interface PlanSelection extends Selected {
 
 /**
  * The one selection that the route cards, the stop table and the map share (FR-150, TS §10). It holds
- * IDs only, in memory only (NFR-230): never add Zustand's `persist`. Read what it comes to in a plan
- * through {@link selectionIn}.
+ * IDs only, in memory only (NFR-230), and the end of a session clears it (NFR-269, `rootRoute.ts`). Read
+ * what it comes to in a plan through {@link selectionIn}, never by its IDs, which can be another plan's.
  *
  * It outlives a plan on purpose. A re-solve keeps the IDs of the stops it keeps, so the choice stays
  * on them, and an ID that a plan doesn't hold selects nothing there.

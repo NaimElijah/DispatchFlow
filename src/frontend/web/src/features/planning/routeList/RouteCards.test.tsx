@@ -3,11 +3,14 @@ import { luminance } from '@mantine/core'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
+import theme from '../../../styles/theme.css?raw'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
+  holdTheAnswerOf,
   orderOnDate,
   paths,
+  PLAN_DATE,
   PLAN_PATH,
   refusal,
   routeServing,
@@ -24,6 +27,20 @@ async function cards(): Promise<string[]> {
     'listitem',
   )
   return items.map((card) => card.textContent.replaceAll('\u00a0', ' '))
+}
+
+/** How much of a card's load bar is filled, from 0 to 1. The bar is for the eye alone. */
+function loadShareOf(route: string): string | undefined {
+  return screen
+    .getByRole('button', { name: route })
+    .closest('li')
+    ?.querySelector<HTMLElement>('[style*="--load-share"]')
+    ?.style.getPropertyValue('--load-share')
+}
+
+/** The colour a card is outlined in, or `''` for none. */
+function outlineOf(cardButton: HTMLElement): string | undefined {
+  return cardButton.closest('section')?.style.getPropertyValue('--card-outline-colour')
 }
 
 describe('the route cards', () => {
@@ -61,6 +78,26 @@ describe('the route cards', () => {
     expect(label.style.getPropertyValue('--route-colour')).toBe(routeColour(4))
   })
 
+  test('GivenALoad_WhenShown_ThenItsBarFillsByItsShareAndNeverPastItsEnd', async () => {
+    core.vehicles = [vehicleNamed('v1', 'Truck 1'), { ...vehicleNamed('v2', 'V2'), capacityKg: 30 }]
+    renderApp({ path: PLAN_PATH })
+
+    // 40 kg in a vehicle that carries 30: the words say so, and the bar is full.
+    expect(await screen.findByText('40 / 30 kg')).toBeDefined()
+    expect(loadShareOf('Route 4 V2')).toBe('1')
+    expect(loadShareOf('Route 1 Truck 1')).toBe('0.67')
+  })
+
+  test('GivenTheOrdersAreStillOnTheirWay_WhenShown_ThenNoLoadIsCalledUnknown', async () => {
+    const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
+    renderApp({ path: PLAN_PATH })
+    await screen.findByRole('button', { name: 'Route 1 Truck 1' })
+
+    expect(screen.queryByText('Load not known')).toBeNull()
+    answer()
+    expect(await screen.findByText('268 / 400 kg')).toBeDefined()
+  })
+
   test('GivenARouteWithNoDistance_WhenShown_ThenItSaysNoneRatherThanZero', async () => {
     core.routes = [
       routeServing(1, 'v1', ['a'], { distanceMetres: undefined, drivingSeconds: undefined }),
@@ -77,6 +114,8 @@ describe('the route cards', () => {
 
     await screen.findByRole('button', { name: 'Route 1 Truck 1' })
     expect((await cards())[0]).toContain('07:30–00:20 (27/11/2026)')
+    // The space is outside the date's own element: inside it, Hebrew would put it on the far side.
+    expect(screen.getByText('(27/11/2026)').textContent).toBe('(27/11/2026)')
   })
 
   test('GivenARouteTheValidatorHasNotTimed_WhenShown_ThenItHasNoTimes', async () => {
@@ -107,6 +146,7 @@ describe('the route cards', () => {
     await user.click(second)
     expect(second.getAttribute('aria-pressed')).toBe('true')
     expect(first.getAttribute('aria-pressed')).toBe('false')
+    expect([outlineOf(first), outlineOf(second)]).toEqual(['', routeColour(4)])
     expect(screen.getByText(/^Selected:/).textContent).toBe('Selected: Route 4 Truck 2')
 
     await user.click(second)
@@ -166,10 +206,11 @@ describe('the route cards', () => {
   })
 })
 
-// The label is written in white on the route's colour (RouteName.module.css).
+// The label is written in the cards' colour on the route's (RouteName.module.css).
 test('GivenEveryRouteColour_WhenItsLabelIsWrittenOnIt_ThenItReaches4Point5To1', () => {
+  const label = /--app-color-card:\s*(#\w+);/.exec(theme)?.[1] ?? 'not set'
   for (let index = 1; index <= MAX_ROUTE_INDEX; index += 1) {
-    const contrast = 1.05 / (luminance(routeColour(index)) + 0.05)
+    const contrast = (luminance(label) + 0.05) / (luminance(routeColour(index)) + 0.05)
     expect(contrast, `route ${index}`).toBeGreaterThanOrEqual(4.5)
   }
 })

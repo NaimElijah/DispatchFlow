@@ -1,11 +1,11 @@
-import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
-import { LeftOutOfPlan } from '../dropped/LeftOutOfPlan.tsx'
-import type { PlanWorkspace } from '../planQueries.ts'
-import { ReadFailure } from '../ReadFailure.tsx'
-import { RouteCards } from '../routeList/RouteCards.tsx'
-import { PlanNumbers } from './PlanNumbers.tsx'
-import { RuleCheckCard } from './RuleCheckCard.tsx'
-import { usePlanDetails } from '../usePlanDetails.ts'
+import type { DeliveryDate } from '../../lib/deliveryDate.ts'
+import { LeftOutOfPlan } from './dropped/LeftOutOfPlan.tsx'
+import type { PlanWorkspace } from './planQueries.ts'
+import { ReadFailure } from './ReadFailure.tsx'
+import { RouteCards } from './routeList/RouteCards.tsx'
+import { PlanNumbers } from './summary/PlanNumbers.tsx'
+import { RuleCheckCard } from './summary/RuleCheckCard.tsx'
+import { usePlanDetails } from './usePlanDetails.ts'
 
 /** A plan that holds a solve's result. */
 export interface PlanResultProps {

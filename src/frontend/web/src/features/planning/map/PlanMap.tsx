@@ -2,14 +2,20 @@ import { useRef, type ReactNode } from 'react'
 import { BaseMap } from '../../../components/map/BaseMap.tsx'
 import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
 import { useSolvedPlan } from '../solvedPlan.ts'
+import { KeepPlanInView } from './KeepPlanInView.tsx'
 import { MapLegend } from './MapLegend.tsx'
+import type { PlanFit } from './planFit.ts'
 import classes from './PlanMap.module.css'
 import { PlanSigns } from './PlanSigns.tsx'
 
 /** The plan the map is about, and the routes to draw on it. */
 export interface PlanMapProps {
   readonly date: DeliveryDate
-  /** The layers that draw the routes and their stops, inside the map. */
+  /**
+   * The layers that draw the routes and their stops, inside the map. MapLibre puts the layer it was
+   * given last on top, whatever the order here, so one that must stay under the dropped orders' signs
+   * names `DROPPED_ORDERS_RING` (DroppedOrderSigns.tsx) as its `beforeId` while the map has it.
+   */
   readonly routeLines?: ReactNode
 }
 
@@ -22,11 +28,12 @@ export interface PlanMapProps {
  */
 export function PlanMap({ date, routeLines }: PlanMapProps) {
   const solved = useSolvedPlan(date)
-  const fittedVersionRef = useRef<string>(undefined)
+  const lastFitRef = useRef<PlanFit>(undefined)
 
   return (
     <div className={classes.map}>
       <BaseMap>
+        <KeepPlanInView lastFitRef={lastFitRef} />
         {routeLines}
         {solved !== undefined && (
           // A new one for each version of the plan, so the map waits for the orders of that version
@@ -34,9 +41,9 @@ export function PlanMap({ date, routeLines }: PlanMapProps) {
           <PlanSigns
             key={solved.etag}
             plan={solved.plan}
-            planVersion={`${solved.plan.planId} ${solved.etag}`}
+            planVersion={solved.etag}
             date={date}
-            fittedVersionRef={fittedVersionRef}
+            lastFitRef={lastFitRef}
           />
         )}
       </BaseMap>

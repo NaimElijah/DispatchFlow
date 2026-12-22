@@ -1,27 +1,48 @@
+import { routeColour } from '@dispatchflow/map-style'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, onTestFinished, test } from 'vitest'
-import { drawnOnMaps } from '../../../test/drawnMaps.ts'
+import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
+import theme from '../../../styles/theme.css?raw'
+import { drawnOnMaps, type MapBox } from '../../../test/drawnMaps.ts'
 import {
   DEPOT_ID,
   depotNamed,
   holdTheAnswerOf,
+  listed,
   orderOnDate,
   paths,
   PLAN_DATE,
   PLAN_PATH,
+  plansOnDate,
+  refusal,
   routeServing,
   startPlanningCore,
   vehicleNamed,
   type PlanningCore,
 } from '../../../test/planningCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
+import { server } from '../../../test/server.ts'
+import { fireOnMap } from '../../../test/useMapStub.ts'
 
-/** The colours of the theme that the map's layers read, which no stylesheet gives in a test. */
-const THEME = {
-  '--app-color-card': '#ffffff',
-  '--app-color-field-line': '#7f8b95',
-  '--app-color-refused': '#b3263a',
+/** The theme's own colours, which the map's layers read and no stylesheet gives in a test. */
+const THEME = new Map(
+  [...theme.matchAll(/^\s*(--app-color-[\w-]+):\s*(#\w+);/gm)].map(([, name, colour]) => [
+    name,
+    colour,
+  ]),
+)
+
+/** Around the two stops of `core.routes` and the depot, and no dropped order. */
+const PLAN_BOX = [34.77, 31.244, 34.812, 31.26]
+
+/** The depot alone. */
+const DEPOT_BOX = [34.812, 31.244, 34.812, 31.244]
+
+/** Every box the map was moved to show, oldest first. */
+function boxesShown(): MapBox[] {
+  return drawnOnMaps.fits.map(({ box }) => box)
 }
 
 /** Where the dropped orders are drawn now, longitude first, as GeoJSON has it. */
@@ -36,11 +57,11 @@ describe('the plan on the map', () => {
   let core: PlanningCore
   beforeEach(() => {
     const { style } = document.documentElement
-    for (const [name, colour] of Object.entries(THEME)) {
+    for (const [name, colour] of THEME) {
       style.setProperty(name, colour)
     }
     onTestFinished(() => {
-      for (const name of Object.keys(THEME)) {
+      for (const name of THEME.keys()) {
         style.removeProperty(name)
       }
     })
@@ -80,12 +101,12 @@ describe('the plan on the map', () => {
     const [ring, cross] = drawnOnMaps.layers.slice(-2)
     expect(ring).toMatchObject({
       type: 'circle',
-      paint: { 'circle-stroke-color': THEME['--app-color-field-line'] },
+      paint: { 'circle-stroke-color': THEME.get('--app-color-field-line') },
     })
     expect(cross).toMatchObject({
       type: 'symbol',
       layout: { 'text-field': '×', 'text-allow-overlap': true },
-      paint: { 'text-color': THEME['--app-color-refused'] },
+      paint: { 'text-color': THEME.get('--app-color-refused') },
     })
   })
 
@@ -100,6 +121,9 @@ describe('the plan on the map', () => {
         .map((sign) => sign.textContent)
     // Route 2 has no stops, so nothing of it is on the map.
     await waitFor(() => expect(signs()).toEqual(['Route 1 Truck 1', 'Depot', '×Dropped order']))
+    // In the colour its card has.
+    const label = within(legend).getByText('1')
+    expect(label.style.getPropertyValue('--route-colour')).toBe(routeColour(1))
   })
 
   test('GivenNoDepotOrDropWithAPlace_WhenShown_ThenTheLegendHasTheRoutesAlone', async () => {
@@ -117,37 +141,165 @@ describe('the plan on the map', () => {
   test('GivenASolvedPlan_WhenItLoads_ThenTheMapShowsItsStopsAndDepotsAndNoFarAwayDrop', async () => {
     renderApp({ path: PLAN_PATH })
 
-    await waitFor(() => expect(drawnOnMaps.boxesShown).toEqual([[34.77, 31.244, 34.812, 31.26]]))
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
   })
 
-  // Fitted to the depot alone, it would stay there: it is fitted once for each version of the plan.
+  // It would jump to the depot alone, and then to the whole plan.
   test('GivenTheOrdersAreStillOnTheirWay_WhenTheDepotsAreKnown_ThenTheMapWaitsForTheStops', async () => {
     const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
     renderApp({ path: PLAN_PATH })
 
     await screen.findByText('Emek Sara')
-    expect(drawnOnMaps.boxesShown).toEqual([])
+    expect(boxesShown()).toEqual([])
     answer()
 
-    await waitFor(() => expect(drawnOnMaps.boxesShown).toEqual([[34.77, 31.244, 34.812, 31.26]]))
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+  })
+
+  test('GivenTheOrdersCouldNotBeRead_WhenTheyAreReadAgain_ThenTheMapMovesToTheStops', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL'), { once: true }))
+    renderApp({ path: PLAN_PATH })
+    // What is known shows meanwhile.
+    await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX]))
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX, PLAN_BOX]))
+  })
+
+  test('GivenTheRegisterCouldNotBeRead_WhenItIsReadAgain_ThenTheMapMovesToTheDepotsToo', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(paths.register, () => refusal(500, 'INTERNAL'), { once: true }))
+    renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(boxesShown()).toEqual([[34.77, 31.25, 34.79, 31.26]]))
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(boxesShown().at(-1)).toEqual(PLAN_BOX))
+    expect(boxesShown()).toHaveLength(2)
+  })
+
+  test('GivenAPlanOnOnePoint_WhenItLoads_ThenTheStreetsAroundItStillShow', async () => {
+    core.routes = [routeServing(1, 'v1', ['a'])]
+    core.depots = [depotNamed('Emek Sara', { location: undefined })]
+    renderApp({ path: PLAN_PATH })
+
+    await waitFor(() => expect(boxesShown()).toEqual([[34.79, 31.26, 34.79, 31.26]]))
+    expect(drawnOnMaps.fits[0].options).toMatchObject({ maxZoom: 15, padding: 56 })
+  })
+
+  // Publishing a plan saves a new version of it, for one, and moves none of its stops.
+  test('GivenANewVersionWithTheSameStops_WhenItLoads_ThenTheMapStaysWhereItIs', async () => {
+    const user = userEvent.setup()
+    renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+    const readsBefore = core.count('GET', paths.orders)
+
+    core.version += 1
+    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+    await waitFor(() => expect(core.count('GET', paths.orders)).toBeGreaterThan(readsBefore))
+    await screen.findByText('Emek Sara')
+
+    expect(boxesShown()).toEqual([PLAN_BOX])
+  })
+
+  // The map outlives a change of date, and each plan's versions are counted from 0.
+  test('GivenAnotherDatesPlanAtTheSameVersion_WhenOpened_ThenTheMapMovesToItsStops', async () => {
+    const nextDate = '2026-11-27' as DeliveryDate
+    const nextPlanId = '0193a5b0-0000-7000-8000-000000000002'
+    server.use(
+      http.get(paths.plans, ({ request }) =>
+        new URL(request.url).searchParams.get('date') === nextDate
+          ? plansOnDate(nextDate, [listed({ kind: 'READY' }, nextPlanId)])
+          : undefined,
+      ),
+      http.get(`/api/v1/plans/${nextPlanId}`, () =>
+        HttpResponse.json(
+          {
+            planId: nextPlanId,
+            date: nextDate,
+            status: { kind: 'READY' },
+            routes: [routeServing(1, 'v1', ['next'])],
+            dropped: [],
+            excluded: [],
+          },
+          { headers: { ETag: `"${core.version}"` } },
+        ),
+      ),
+      http.get(paths.orders, ({ request }) =>
+        new URL(request.url).searchParams.get('date') === nextDate
+          ? HttpResponse.json({
+              date: nextDate,
+              orders: [orderOnDate('next', { location: { latitude: 31.3, longitude: 34.9 } })],
+            })
+          : undefined,
+      ),
+    )
+    const { router } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: nextDate } }))
+
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX, [34.812, 31.244, 34.9, 31.3]]))
+  })
+
+  // Choosing a route opens the stop table under the map, which takes some of the map's height.
+  test('GivenAMapTheUserHasNotMoved_WhenItsSizeChanges_ThenItShowsTheWholePlanAgain', async () => {
+    renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+
+    // MapLibre moves the map itself as its size changes, and says so first.
+    act(() => fireOnMap('movestart'))
+    act(() => fireOnMap('resize'))
+
+    expect(boxesShown()).toEqual([PLAN_BOX, PLAN_BOX])
+    expect(drawnOnMaps.fits[1].options).toMatchObject({ animate: false, maxZoom: 15 })
+  })
+
+  test('GivenAMapTheUserHasMoved_WhenItsSizeChanges_ThenItIsLeftWhereTheyPutIt', async () => {
+    const { i18n } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+
+    act(() => fireOnMap('movestart', { originalEvent: new WheelEvent('wheel') }))
+    act(() => fireOnMap('resize'))
+    expect(boxesShown()).toEqual([PLAN_BOX])
+
+    // Nor on the map that takes its place in another language.
+    await act(() => i18n.changeLanguage('he'))
+    await screen.findByRole('region', { name: 'מפה' })
+    await screen.findByText('Emek Sara')
+    act(() => fireOnMap('resize'))
+    expect(boxesShown()).toEqual([PLAN_BOX])
+  })
+
+  test('GivenAMapBeforeAnyPlan_WhenItsSizeChanges_ThenItIsLeftAsItIs', async () => {
+    core.status = undefined
+    renderApp({ path: PLAN_PATH })
+    await screen.findByRole('button', { name: 'Open a plan' })
+    await screen.findByRole('button', { name: 'Zoom in' })
+
+    act(() => fireOnMap('resize'))
+
+    expect(boxesShown()).toEqual([])
   })
 
   test('GivenAMapFittedToAPlan_WhenTheLanguageChanges_ThenTheViewIsLeftAsTheUserHadIt', async () => {
     const { i18n } = renderApp({ path: PLAN_PATH })
-    await waitFor(() => expect(drawnOnMaps.boxesShown).toHaveLength(1))
+    await waitFor(() => expect(boxesShown()).toHaveLength(1))
 
     // A new map takes the last one's place (BaseMap).
     await act(() => i18n.changeLanguage('he'))
     await screen.findByRole('region', { name: 'מפה' })
     await screen.findByText('Emek Sara')
 
-    expect(drawnOnMaps.boxesShown).toHaveLength(1)
+    expect(boxesShown()).toHaveLength(1)
   })
 
   test('GivenANewVersionOfThePlan_WhenItLoads_ThenTheMapMovesToItsNewStops', async () => {
     const user = userEvent.setup()
     renderApp({ path: PLAN_PATH })
-    await waitFor(() => expect(drawnOnMaps.boxesShown).toHaveLength(1))
+    await waitFor(() => expect(boxesShown()).toHaveLength(1))
 
     // Another dispatcher solved it since, with an order this screen hasn't read.
     core.orders = [
@@ -158,8 +310,8 @@ describe('the plan on the map', () => {
     core.version += 1
     await user.click(screen.getByRole('button', { name: 'Solve again' }))
 
-    await waitFor(() => expect(drawnOnMaps.boxesShown).toHaveLength(2))
-    expect(drawnOnMaps.boxesShown[1]).toEqual([34.7, 31.244, 34.812, 31.3])
+    await waitFor(() => expect(boxesShown()).toHaveLength(2))
+    expect(boxesShown()[1]).toEqual([34.7, 31.244, 34.812, 31.3])
   })
 
   test('GivenAnotherDepotNoRouteUses_WhenShown_ThenItIsNotOnTheMap', async () => {

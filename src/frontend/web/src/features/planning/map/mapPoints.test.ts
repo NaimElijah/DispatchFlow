@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest'
-import { orderOnDate, vehicleNamed } from '../../../test/planningCore.ts'
+import { depotNamed, orderOnDate, routeServing, vehicleNamed } from '../../../test/planningCore.ts'
 import { boxAround, depotsOf, placesOf } from './mapPoints.ts'
 
 const NORTH = { latitude: 31.27, longitude: 34.78 }
 const SOUTH = { latitude: 31.22, longitude: 34.81 }
 
+/** A route with a stop to drive to. */
 function routeOf(vehicleId: string) {
-  return { routeId: vehicleId, index: 1, vehicleId, driverId: 'd', withdrawn: false, stops: [] }
+  return routeServing(1, vehicleId, ['a'])
 }
 
 test('GivenTwoVehiclesOfOneDepot_WhenItsDepotsAreListed_ThenEachShowsOnceAndOneWithNoPlaceNever', () => {
@@ -30,6 +31,18 @@ test('GivenTwoVehiclesOfOneDepot_WhenItsDepotsAreListed_ThenEachShowsOnceAndOneW
   const shown = depotsOf({ routes: ['v1', 'v2', 'v3', 'gone'].map(routeOf) }, { vehicles, depots })
 
   expect(shown.map(({ name }) => name)).toEqual(['North', 'South'])
+})
+
+test('GivenAVehicleThatDrivesNowhere_WhenThePlansDepotsAreListed_ThenItsDepotIsNotOne', () => {
+  const vehicle = { ...vehicleNamed('idle', 'Idle'), startDepotId: 'eilat', endDepotId: 'eilat' }
+  const eilat = depotNamed('Eilat', { depotId: 'eilat' })
+
+  const shown = depotsOf(
+    { routes: [routeServing(1, 'idle', [])] },
+    { vehicles: new Map([['idle', vehicle]]), depots: new Map([['eilat', eilat]]) },
+  )
+
+  expect(shown).toEqual([])
 })
 
 test('GivenOrdersWithAndWithoutAPlace_WhenPlaced_ThenOnlyThoseWithOneAre', () => {

@@ -22,6 +22,9 @@ const METRES_IN_A_KILOMETRE = 1000
 /** The shortest distance one decimal of a kilometre can show. */
 const SHORTEST_SHOWN_METRES = 100
 
+/** A space that no line breaks at. */
+const NO_BREAK_SPACE = '\u00a0'
+
 /** From this distance on a tenth of a kilometre says nothing a reader needs. */
 const WHOLE_KILOMETRES_FROM_METRES = 100_000
 
@@ -99,7 +102,8 @@ export function formatDistance(metres: number, language: Language): string {
 
 /**
  * Writes a duration the API gives in seconds in hours and minutes, to the nearest minute: `10h 8m`,
- * `10 שע׳ 8 דק׳`. A part that is zero is left out, unless both are.
+ * `10 שע׳ 8 דק׳`. A part that is zero is left out, unless both are. A line breaks between the parts,
+ * never between a number and its unit.
  *
  * @throws RangeError when the duration is negative or not a finite number
  */
@@ -112,7 +116,9 @@ export function formatDuration(seconds: number, language: Language): string {
   const hours = Math.floor(allMinutes / MINUTES_IN_AN_HOUR)
   const minutes = allMinutes % MINUTES_IN_AN_HOUR
   const part = (value: number, unit: 'hour' | 'minute') =>
-    cachedFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' }).format(value)
+    cachedFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' })
+      .format(value)
+      .replaceAll(' ', NO_BREAK_SPACE)
   return [
     ...(hours > 0 ? [part(hours, 'hour')] : []),
     ...(minutes > 0 || hours === 0 ? [part(minutes, 'minute')] : []),

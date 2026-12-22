@@ -1,38 +1,48 @@
 import { useEffect, type RefObject } from 'react'
 import { useMap } from 'react-map-gl/maplibre'
 import { boxAround, type GeoPoint } from './mapPoints.ts'
-
-/** The room left between the plan's outermost points and the map's edges, in pixels. */
-const PADDING = 56
-
-/** No closer than this, so a plan of one stop still shows the streets around it. */
-const CLOSEST_ZOOM = 15
+import { showOnMap, type PlanFit } from './planFit.ts'
 
 /** What the map is to show, and what it last did. */
 export interface FitToPlanProps {
-  readonly points: readonly GeoPoint[]
+  readonly planId: string
   /** The version of the plan the points belong to. */
   readonly planVersion: string
-  /** The version the map was last fitted to, kept outside the map, which a language change replaces. */
-  readonly fittedVersionRef: RefObject<string | undefined>
+  readonly points: readonly GeoPoint[]
+  /** Whether no point is missing because a read failed. */
+  readonly isWhole: boolean
+  /** What the map was last fitted to, kept outside the map, which a language change replaces. */
+  readonly lastFitRef: RefObject<PlanFit | undefined>
 }
 
 /**
- * Moves the map to show a plan, once for each version of it: a dispatcher who then moves the map finds
- * it where they left it, whatever is read again. It draws nothing, and goes inside `BaseMap`.
+ * Moves the map to show a plan when it loads, and again when a new version has its stops elsewhere. A
+ * dispatcher who then moves the map finds it where they left it, whatever is read again. When a read
+ * failed, the map shows what is known, and moves once more when the rest is. It draws nothing, and
+ * goes inside `BaseMap`.
  */
-export function FitToPlan({ points, planVersion, fittedVersionRef }: FitToPlanProps) {
+export function FitToPlan({ planId, planVersion, points, isWhole, lastFitRef }: FitToPlanProps) {
   const { current: map } = useMap()
 
   useEffect(() => {
-    const box = boxAround(points)
-    if (map === undefined || box === undefined || fittedVersionRef.current === planVersion) {
+    const corners = boxAround(points)
+    const last = lastFitRef.current
+    const isDone = last?.planId === planId && last.planVersion === planVersion && last.isWhole
+    if (map === undefined || corners === undefined || isDone) {
       return
     }
-    fittedVersionRef.current = planVersion
-    const [[west, south], [east, north]] = box
-    map.fitBounds([west, south, east, north], { padding: PADDING, maxZoom: CLOSEST_ZOOM })
-  }, [map, points, planVersion, fittedVersionRef])
+    const showsTheSame = last?.planId === planId && String(last.corners) === String(corners)
+    lastFitRef.current = {
+      planId,
+      planVersion,
+      isWhole,
+      corners,
+      isMovedByUser: showsTheSame && last.isMovedByUser,
+    }
+    if (!showsTheSame) {
+      showOnMap(map, corners, { animate: true })
+    }
+  }, [map, planId, planVersion, points, isWhole, lastFitRef])
 
   return null
 }
