@@ -19,8 +19,6 @@ public interface OrdersForDate {
      * it joined its date, which {@code place}, {@code reschedule} and a put-back to another date
      * set (BR-71).
      *
-     * <p>To Be Implemented.
-     *
      * @param date the date
      * @return the orders, each once; empty for a date with none
      */

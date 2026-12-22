@@ -25,12 +25,11 @@ import java.util.Optional;
 public interface OrdersViews {
 
     /**
-     * Every uncancelled order of a date, with its customer's location, its outside-service-area
-     * flag and defaults applied (FR-15, FR-320, BR-22, BR-49, BR-124). Each order's {@code
-     * placedAt} reads its {@code placed_at} column: the time it joined its date, which {@code
-     * place}, {@code reschedule} and a put-back to another date set (BR-71).
-     *
-     * <p>To Be Implemented.
+     * Every uncancelled order of a date, with its customer's location and its outside-service-area
+     * flag (FR-15, FR-320, BR-22). Its window and service time are its own columns, where placing
+     * put the customer's defaults (BR-49, BR-124). Each order's {@code placedAt} reads its {@code
+     * placed_at} column: the time it joined its date, which {@code place}, {@code reschedule} and a
+     * put-back to another date set (BR-71).
      *
      * @param date the date
      * @return the orders, each once; empty for a date with none
@@ -127,10 +126,8 @@ public interface OrdersViews {
     GeocodingBacklog geocodingBacklog(LocalDate today);
 
     /**
-     * Every order of a date, cancelled ones included, without their statuses, which the query
-     * derives (FR-76, DL §9.6).
-     *
-     * <p>To Be Implemented.
+     * Every order of a date, cancelled ones included, with its customer's location and flags,
+     * without their statuses, which the query derives (FR-76, DL §9.6).
      *
      * @param date the date
      * @return the orders, each once, ordered by window

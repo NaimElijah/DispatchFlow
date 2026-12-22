@@ -11,6 +11,10 @@ import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.fleet.application.api.FleetFacts;
+import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
+import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
+import com.dispatchflow.orders.application.service.order.OrderDesk;
+import com.dispatchflow.orders.application.service.order.PlaceOrder;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
 import com.dispatchflow.planning.application.service.plan.OpenPlan;
 import com.dispatchflow.planning.application.service.plan.OpenedPlan;
@@ -19,6 +23,7 @@ import com.dispatchflow.planning.domain.plan.SolveJob;
 import com.dispatchflow.planning.events.Lane;
 import com.dispatchflow.planning.events.SolveFailed;
 import com.dispatchflow.planning.events.SolveFailureReason;
+import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.JobId;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -41,8 +46,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * <p>The mock replaces the primary {@code seededFleetFacts} bean by name, since the production
  * {@code FleetFactsService} is a second {@code FleetFacts} bean; {@code enforceOverride} fails the
  * start if that bean is ever renamed, rather than leaving a second, non-primary {@code FleetFacts}.
- * The seeded {@code OrdersForDate} stays, so the assembler reads its orders, then reaches the
- * throwing {@code register()} ({@code SolveRequestAssemblerChange}).
+ * The test places an order on its date through the API's use cases ({@link OrderDesk}, #211), so
+ * the assembler reads it through the real {@code OrdersForDate}, then reaches the throwing {@code
+ * register()} ({@code SolveRequestAssemblerChange}); with no order it would end as {@code
+ * NO_ORDERS} before asking the fleet.
  *
  * <p>The bean override gives this class a Spring context and a PostgreSQL container of its own, not
  * the one every other {@code *IT} shares: it is the one exception besides {@code
@@ -66,6 +73,15 @@ class RunSolveJobDefectIT {
 
     @Autowired
     private RunSolveJob runSolveJob;
+
+    @Autowired
+    private RegisterCustomer registerCustomer;
+
+    @Autowired
+    private PlaceCustomerLocation placeCustomerLocation;
+
+    @Autowired
+    private PlaceOrder placeOrder;
 
     @Autowired
     private SolveJobRepository jobs;
@@ -95,6 +111,8 @@ class RunSolveJobDefectIT {
     void GivenAClaimedJobWhoseFactsThrow_WhenRunNext_ThenItFailsAsInterruptedAndThrowsTheDefectNamingTheJob() {
         RuntimeException thrown = new IllegalStateException("the fleet facts are unavailable in this test");
         given(fleetFacts.register()).willThrow(thrown);
+        OrderDesk desk = new OrderDesk(registerCustomer, placeCustomerLocation, placeOrder);
+        desk.place(desk.customerAt("RunSolveJobDefectIT", GeoPoint.of(31.2530, 34.7880)), DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), DATE);
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());

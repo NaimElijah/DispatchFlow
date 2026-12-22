@@ -7,15 +7,11 @@ import com.dispatchflow.fleet.application.api.RegisterFacts;
 import com.dispatchflow.fleet.application.api.RosterFacts;
 import com.dispatchflow.fleet.application.api.RosteredDriver;
 import com.dispatchflow.fleet.application.api.VehicleFact;
-import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.shared.AccountId;
-import com.dispatchflow.shared.Attempt;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
-import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PlainText;
-import com.dispatchflow.shared.Priority;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.TextKind;
 import com.dispatchflow.shared.TimeWindow;
@@ -24,8 +20,6 @@ import com.dispatchflow.shared.Volume;
 import com.dispatchflow.shared.Weight;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -39,47 +33,37 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * One seeded delivery day, read from a JSON file once when a stand-in bean is created (#113): a
- * depot, its vehicles, the rostered drivers and the day's orders, in the shape {@link
- * com.dispatchflow.fleet.application.api.FleetFacts} and {@link
- * com.dispatchflow.orders.application.api.OrdersForDate} answer. It lets Planning run the
- * background solve of ARD §5.2 (FR-15 to FR-19) end to end before Fleet (#210) and Customers &amp;
- * Orders (#211) store the real reads, which delete this ticket's files.
+ * One seeded delivery day's fleet, read from a JSON file once when the stand-in bean is created
+ * (#113): a depot, its vehicles and the rostered drivers, in the shape {@link
+ * com.dispatchflow.fleet.application.api.FleetFacts} answers. It lets Planning run the background
+ * solve of ARD §5.2 (FR-15 to FR-19) end to end before Fleet (#210) stores the real reads, which
+ * delete this ticket's files. The day's orders are the real ones: Customers &amp; Orders reads them
+ * from its own tables (#211).
  *
  * <p>The register is date-independent, so it is built here and copied into every answer. The file
- * names no date: each shift and window is a pair of Israel wall-clock times placed on whatever date
- * is asked ({@link #rosterOn} and {@link #ordersOn}), because a fixed date would fall into the past
- * and {@code Plan.open} refuses one (BR-118). The orders' {@code placedAt} and {@code lastChangedAt}
- * are fixed instants from the file, never the clock, so a solve reads the same day every run.
+ * names no date: each shift is a pair of Israel wall-clock times placed on whatever date is asked
+ * ({@link #rosterOn}), because a fixed date would fall into the past and {@code Plan.open} refuses
+ * one (BR-118).
  *
  * <p>A bad entry fails the context's start with a message that names the entry (fail fast): no
  * seeded day is better than one that a solve would misread. The entries are built through the
- * kernel's factories, so the same rules that guard real data guard the seed, and no order ID,
- * vehicle ID or driver account repeats, nor does one vehicle take two drivers. The committed file
+ * kernel's factories, so the same rules that guard real data guard the seed, and no vehicle ID or
+ * driver account repeats, nor does one vehicle take two drivers. The committed file
  * rosters the five seeded Driver accounts of {@code seeded-accounts.properties}
  * ({@code …e001} to {@code …e005}), so a day solved under {@code just core-run} sends its routes to
  * accounts that exist.
  *
  * @param register the register every answer copies: the depot and vehicles, all active
  * @param drivers the rostered drivers, with their shift as wall-clock times
- * @param orders the day's orders, with their window as wall-clock times
- * @param placedAt when every order joined the date (BR-71), a fixed instant from the file
- * @param lastChangedAt when every order last changed (FR-397, BR-82), a fixed instant from the file
  */
-record SeedDay(
-        RegisterFacts register,
-        List<SeededDriver> drivers,
-        List<SeededOrder> orders,
-        Instant placedAt,
-        Instant lastChangedAt) {
+record SeedDay(RegisterFacts register, List<SeededDriver> drivers) {
 
     /** The seed file on the test classpath, which {@code just core-run} reads too. */
     static final String RESOURCE = "/seed/day.json";
 
-    /** Copies the lists so the record is immutable. */
+    /** Copies the list so the record is immutable. */
     SeedDay {
         drivers = List.copyOf(drivers);
-        orders = List.copyOf(orders);
     }
 
     /**
@@ -162,22 +146,7 @@ record SeedDay(
             drivers.add(built);
         }
 
-        List<SeededOrder> orders = new ArrayList<>();
-        Set<UUID> orderIds = new HashSet<>();
-        for (JsonNode node : array(root, "orders", "the file", source)) {
-            SeededOrder built = order(node, source);
-            if (!orderIds.add(built.order().value())) {
-                throw refused(source, "order " + built.order().value(), "is listed twice");
-            }
-            orders.add(built);
-        }
-
-        return new SeedDay(
-                new RegisterFacts(List.of(depot), vehicles),
-                drivers,
-                orders,
-                instant(root, "placedAt", "the file", source),
-                instant(root, "lastChangedAt", "the file", source));
+        return new SeedDay(new RegisterFacts(List.of(depot), vehicles), drivers);
     }
 
     /**
@@ -197,31 +166,6 @@ record SeedDay(
                         DriverStatusFact.ACTIVE))
                 .toList();
         return new RosterFacts(date, rostered, List.of());
-    }
-
-    /**
-     * The uncancelled orders of a date: every seeded order, with its window placed on that date,
-     * inside the service area and not left at the door (FR-15).
-     *
-     * @param date the date to place the windows on
-     * @return the date's orders
-     */
-    List<OrderFact> ordersOn(DeliveryDate date) {
-        return orders.stream()
-                .map(order -> new OrderFact(
-                        order.order(),
-                        Attempt.FIRST,
-                        Optional.of(order.location()),
-                        false,
-                        TimeWindow.on(date, order.windowStart(), order.windowEnd()),
-                        order.weight(),
-                        order.volume(),
-                        order.serviceTime(),
-                        order.priority(),
-                        false,
-                        placedAt,
-                        lastChangedAt))
-                .toList();
     }
 
     private static VehicleFact vehicle(JsonNode node, Set<DepotId> depots, String source) {
@@ -255,29 +199,6 @@ record SeedDay(
             throw refused(source, entry, "has a shift that ends before it starts");
         }
         return new SeededDriver(account, start, end, VehicleId.of(vehicle));
-    }
-
-    private static SeededOrder order(JsonNode node, String source) {
-        OrderId id = OrderId.of(uuid(node, "id", "an order", source));
-        String entry = "order " + id.value();
-        LocalTime start = localTime(node, "windowStart", entry, source);
-        LocalTime end = localTime(node, "windowEnd", entry, source);
-        if (!start.isBefore(end)) {
-            throw refused(source, entry, "has a window that ends before it starts");
-        }
-        int serviceMinutes = intValue(node, "serviceMinutes", entry, source);
-        if (serviceMinutes <= 0) {
-            throw refused(source, entry, "has a service time that is not positive");
-        }
-        return new SeededOrder(
-                id,
-                geoPoint(node, entry, source),
-                start,
-                end,
-                weight(node, "weightKg", entry, source),
-                volume(node, "volumeL", entry, source),
-                Duration.ofMinutes(serviceMinutes),
-                priority(node, entry, source));
     }
 
     private static GeoPoint geoPoint(JsonNode node, String entry, String source) {
@@ -315,14 +236,6 @@ record SeedDay(
         }
     }
 
-    private static Priority priority(JsonNode node, String entry, String source) {
-        try {
-            return Priority.of(intValue(node, "priority", entry, source));
-        } catch (RuleViolation badPriority) {
-            throw refused(source, entry, "has a priority outside 1 to 5", badPriority);
-        }
-    }
-
     private static PlainText plainName(JsonNode node, String field, String entry, String source) {
         String raw = requiredText(node, field, entry, source);
         PlainText name;
@@ -355,15 +268,6 @@ record SeedDay(
         }
     }
 
-    private static Instant instant(JsonNode parent, String field, String entry, String source) {
-        String raw = requiredText(parent, field, entry, source);
-        try {
-            return Instant.parse(raw);
-        } catch (DateTimeParseException notAnInstant) {
-            throw refused(source, entry, "has a " + field + " \"" + raw + "\" that is no instant");
-        }
-    }
-
     private static String requiredText(JsonNode node, String field, String entry, String source) {
         String value = node.path(field).stringValue(null);
         if (value == null) {
@@ -378,20 +282,6 @@ record SeedDay(
             throw refused(source, entry, "is missing a number " + field);
         }
         return value;
-    }
-
-    private static int intValue(JsonNode node, String field, String entry, String source) {
-        // The core's JSON refuses a decimal where a whole number is meant (accept-float-as-int=false)
-        // and a number too big for an int; reading the tree by hand skips those, so check here: a
-        // float such as 8.0 or 1e1 is not a whole number, and a value past int range is out of range.
-        JsonNode value = number(node, field, entry, source);
-        if (!value.isIntegralNumber()) {
-            throw refused(source, entry, "has a " + field + " that is not a whole number");
-        }
-        if (!value.canConvertToInt()) {
-            throw refused(source, entry, "has a " + field + " that is out of range");
-        }
-        return value.intValue();
     }
 
     private static JsonNode required(JsonNode root, String field, String entry, String source) {
@@ -428,27 +318,4 @@ record SeedDay(
      * @param vehicle the vehicle they drive that date
      */
     record SeededDriver(AccountId driver, LocalTime shiftStart, LocalTime shiftEnd, VehicleId vehicle) {}
-
-    /**
-     * One order as the file holds them: its location and demand, and its window as two wall-clock
-     * times, which become a {@link TimeWindow} on the asked date.
-     *
-     * @param order the order
-     * @param location its customer's coordinates
-     * @param windowStart when the window opens, an Israel wall-clock time
-     * @param windowEnd when the window closes, after {@code windowStart}
-     * @param weight its weight demand
-     * @param volume its volume demand
-     * @param serviceTime how long it takes to serve
-     * @param priority its priority
-     */
-    record SeededOrder(
-            OrderId order,
-            GeoPoint location,
-            LocalTime windowStart,
-            LocalTime windowEnd,
-            Weight weight,
-            Volume volume,
-            Duration serviceTime,
-            Priority priority) {}
 }
