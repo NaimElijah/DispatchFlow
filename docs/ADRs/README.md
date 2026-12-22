@@ -54,7 +54,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 and ADR-164; amended by ADR-173 and ADR-199 |
 | [ADR-132](ADR-132-unbuilt-bodies-say-to-be-implemented.md) | Unbuilt bodies say "To Be Implemented." and name no milestone | Accepted |
 | [ADR-133](ADR-133-a-startup-step-is-a-job-and-access-declares-one.md) | A step that runs once at startup is a `job` adapter, and Access declares one | Accepted; extended by ADR-147 and ADR-187 |
-| [ADR-140](ADR-140-the-app-wide-web-package-sits-above-the-modules.md) | The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel | Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166, ADR-170 and ADR-187; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164, ADR-166, ADR-187 and ADR-203 |
+| [ADR-140](ADR-140-the-app-wide-web-package-sits-above-the-modules.md) | The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel | Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166, ADR-170, ADR-187 and ADR-212; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164, ADR-166, ADR-187 and ADR-203 |
 | [ADR-142](ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md) | The call wrapper's retry, its 400s and its error endpoint, as #162 built them | Accepted; amended by ADR-149 and ADR-170 |
 | [ADR-147](ADR-147-the-stand-in-condition-sits-in-the-root-package-and-a-refused-access-token-answers-one-code.md) | The stand-in condition sits in the root package, a deployed environment is told by a marker and three keys, and a refused access token answers one code | Accepted; amended by ADR-148 and ADR-149 |
 | [ADR-148](ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md) | The stand-in serves only its own origin, every unsigned call under `/api/v1` answers 401, and the guard outlives the session | Accepted; extended by ADR-160 |
@@ -113,7 +113,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-065](ADR-065-facts-outrank-intent.md) | Facts outrank intent: an accepted report stands, the plan is corrected, and a person is told | Accepted; amended by ADR-121 |
 | [ADR-066](ADR-066-every-asynchronous-step-has-a-watcher.md) | Every asynchronous step that crosses a commit has a watcher | Accepted |
 | [ADR-067](ADR-067-live-arrivals-propagate-delay-along-stored-legs-when-asked.md) | Live arrival times propagate delay along the stored legs, and are computed when asked | Accepted |
-| [ADR-073](ADR-073-runtime-contract-validation.md) | A request that breaks its contract is refused by validation generated from the contract | Accepted; extended by ADR-140 |
+| [ADR-073](ADR-073-runtime-contract-validation.md) | A request that breaks its contract is refused by validation generated from the contract | Accepted; extended by ADR-140 and ADR-212 |
+| [ADR-212](ADR-212-a-requests-value-is-read-only-in-the-form-the-contract-gives-it.md) | A request's value is read only in the form the contract gives it | Accepted |
 | [ADR-082](ADR-082-supported-phone-app-versions.md) | The server supports the current and the previous phone app version, and an older one still drains its queue | Accepted; extended by ADR-140; amended by ADR-094 |
 | [ADR-083](ADR-083-admins-and-dispatchers-get-alerts-by-stream-and-push-in-the-phone-app.md) | Admins and Dispatchers get alerts in the phone app by event stream while it is open and by push in the background | Accepted |
 | [ADR-084](ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md) | Both apps draw maps with MapLibre, from self-hosted Protomaps tiles | Accepted; amended by ADR-158 and ADR-189 |
@@ -803,5 +804,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-211, on 2026-12-22, takes zod 4.6.7 in the phone app's lint tooling and removes the exception
 > for zod's GHSA-mrhx-c7xc-m3w5: `@expo/cli` no longer installs zod 3, and what still asks for zod
 > accepts 4. It amends ADR-095.
+>
+> ADR-212, on 2026-12-22, has the core read each value of a request only in the contract's form: a
+> date with a time, a number for a text or a blank text for a number answers 400 `WRONG_TYPE` where it
+> is. It extends ADR-073 and ADR-140 (NFR-56).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

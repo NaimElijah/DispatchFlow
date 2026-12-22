@@ -1,6 +1,7 @@
 package com.dispatchflow.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.shared.adapter.in.web.Problems;
@@ -43,6 +44,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** {@code web}'s pieces in the whole application, as it starts for real. */
@@ -190,11 +192,14 @@ class WebIT {
                     .isTrue();
             assertThat(served.getMapper().isEnabled(StreamReadFeature.STRICT_DUPLICATE_DETECTION))
                     .isTrue();
+            assertThatExceptionOfType(MismatchedInputException.class)
+                    .isThrownBy(() -> served.getMapper().readValue("7", String.class));
         });
         assertThat(sharedMapper.isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES))
                 .isFalse();
         assertThat(sharedMapper.isEnabled(StreamReadFeature.STRICT_DUPLICATE_DETECTION))
                 .isFalse();
+        assertThat(sharedMapper.readValue("7", String.class)).isEqualTo("7");
     }
 
     /** The contract promises an optional field with no value is left out, never sent as null. */

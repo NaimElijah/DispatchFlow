@@ -36,6 +36,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -355,6 +356,71 @@ class CustomerControllerIT {
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("REQUIRED");
         assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/window");
+    }
+
+    @Test
+    void GivenANumberAsTheName_WhenRegisterCustomer_Then400AtTheNameAndNoCustomerStored() {
+        MvcTestResult result =
+                postCustomer("{\"name\":438438,\"phone\":\"052-765-4350\",\"address\":\"רחוב 9, תל אביב\"}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/name");
+        assertThat(readList(searchCustomers("438438", 50), "$.customers[*].customerId"))
+                .isEmpty();
+    }
+
+    /** Jackson reads each as a number that isn't finite, and the contract's range refuses it (ADR-212). */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"NaN\"", "\"Infinity\"", "\"-Infinity\"", "1e400"})
+    void GivenALatitudeThatIsNoFiniteNumber_WhenPuttingTheLocation_Then400AtTheLatitude(String latitude) {
+        MvcTestResult result = mvc.put()
+                .uri("/api/v1/customers/{customerId}/location", NO_CUSTOMER)
+                .header(HttpHeaders.IF_MATCH, "\"0\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"latitude\":" + latitude + ",\"longitude\":34.7965}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(Set.copyOf(readList(result, "$.errors[*].pointer"))).containsExactly("/latitude");
+        assertThat(readList(result, "$.errors[*].code")).isNotEmpty().isSubsetOf("TOO_SMALL", "TOO_LARGE");
+    }
+
+    /** Spring's own reader takes {@code 0x10} as 16, {@code 010} as 10 and an empty text as no limit. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0x10", "#10", "+10", "010", "1 0", " 10 ", "١٠", "10.0", "2147483648", ""})
+    void GivenALimitInAnotherForm_WhenSearched_Then400NamingTheLimit(String limit) {
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/customers?text={text}&limit={limit}", "QXLIMIT", limit)
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+    }
+
+    /** Spring's own reader takes the first of them. */
+    @Test
+    void GivenTheLimitTwice_WhenSearched_Then400NamingTheLimit() {
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/customers?text={text}&limit=10&limit=20", "QXLIMIT")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+    }
+
+    @Test
+    void GivenANegativeLimit_WhenSearched_ThenTheContractsRangeRefusesIt() {
+        MvcTestResult result = searchCustomers("QXLIMIT", -5);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_SMALL");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
     }
 
     @Test

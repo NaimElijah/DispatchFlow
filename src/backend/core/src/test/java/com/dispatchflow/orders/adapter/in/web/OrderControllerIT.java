@@ -35,9 +35,11 @@ import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -218,6 +220,28 @@ class OrderControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("INVALID_TIME_WINDOW");
+    }
+
+    /** A lenient reader takes the Base64 form for the customer's ID, and places the order (#438). */
+    @Test
+    void GivenACustomerIdInItsBase64Form_WhenPlacingAnOrder_Then400AtTheCustomer() {
+        UUID customer = aCustomer(11, false).value();
+        byte[] idBytes = ByteBuffer.allocate(2 * Long.BYTES)
+                .putLong(customer.getMostSignificantBits())
+                .putLong(customer.getLeastSignificantBits())
+                .array();
+
+        MvcTestResult result = postOrder(bareBody(Base64.getEncoder().encodeToString(idBytes), dateOf(11)));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/customerId");
+        assertThat(owner.sql("SELECT count(*) FROM orders.customer_order WHERE customer = ?")
+                        .param(customer)
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 
     @Test
