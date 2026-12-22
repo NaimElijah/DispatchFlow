@@ -123,6 +123,14 @@ class GeocodeRequestsPersistenceIT {
     }
 
     @Test
+    void GivenARequestMadeAfterTheRunsNow_WhenClaiming_ThenItIsLeftForTheNextRun() {
+        request("הרצל 20, באר שבע", MORNING.plusMillis(5));
+
+        assertThat(claim(MORNING, 10)).isEmpty();
+        assertThat(claim(MORNING.plusSeconds(10), 10)).hasSize(1);
+    }
+
+    @Test
     void GivenARequestTriedFifteenMinutesAgo_WhenClaiming_ThenItIsDueAgain() {
         request("הרצל 3, באר שבע", MORNING);
         claim(MORNING, 10);

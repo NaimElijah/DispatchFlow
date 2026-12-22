@@ -66,6 +66,7 @@ public final class InMemoryGeocodeRequests implements GeocodeRequests {
     @Override
     public List<GeocodeRequest> due(Instant now, int max) {
         List<Row> claimed = rows.stream()
+                .filter(row -> !row.request.requestedAt().isAfter(now))
                 .filter(row -> row.triedAt.isEmpty() || !row.triedAt.get().isAfter(now.minus(RETRY_SPACING)))
                 .limit(max)
                 .toList();

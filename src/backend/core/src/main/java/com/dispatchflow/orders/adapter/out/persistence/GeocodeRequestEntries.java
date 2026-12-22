@@ -26,20 +26,22 @@ interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, GeocodeR
 
     /**
      * Locks the due requests, the oldest first, skipping those another run holds, so two runs never
-     * claim one (#208 step 5).
+     * claim one (#208 step 5). A request made after the run's {@code now} is left for the next run,
+     * since a try before its request would break {@code geocode_request_tried_after_requested}.
      *
+     * @param now the time of the run, the latest request it claims
      * @param triedBy the latest last try that is due again; a request never tried is always due
      * @param max the most rows to lock
      * @return the locked rows, oldest first
      */
     @Query(value = """
             SELECT * FROM orders.geocode_request
-            WHERE tried_at IS NULL OR tried_at <= :triedBy
+            WHERE requested_at <= :now AND (tried_at IS NULL OR tried_at <= :triedBy)
             ORDER BY requested_at, customer_id
             LIMIT :max
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
-    List<GeocodeRequestEntry> lockDue(Instant triedBy, int max);
+    List<GeocodeRequestEntry> lockDue(Instant now, Instant triedBy, int max);
 
     /**
      * Deletes one request, named by its customer, its address and when it was made.

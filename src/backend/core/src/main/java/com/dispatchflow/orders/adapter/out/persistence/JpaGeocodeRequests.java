@@ -61,7 +61,7 @@ class JpaGeocodeRequests implements GeocodeRequests {
     @Override
     public List<GeocodeRequest> due(Instant now, int max) {
         OpenTransaction.require("due");
-        List<GeocodeRequestEntry> claimed = entries.lockDue(now.minus(RETRY_SPACING), max);
+        List<GeocodeRequestEntry> claimed = entries.lockDue(now, now.minus(RETRY_SPACING), max);
         claimed.forEach(entry -> entry.triedAt(now));
         List<GeocodeRequest> rebuilt = claimed.stream()
                 .map(JpaGeocodeRequests::rebuilt)
