@@ -2,6 +2,7 @@ package com.dispatchflow.planning.application.port.out;
 
 import com.dispatchflow.planning.domain.drop.DroppedOrder;
 import com.dispatchflow.planning.domain.drop.ExcludedVehicle;
+import com.dispatchflow.planning.domain.plan.CheckState;
 import com.dispatchflow.planning.domain.plan.Pin;
 import com.dispatchflow.planning.domain.plan.Plan;
 import com.dispatchflow.planning.domain.solution.Violation;
@@ -10,6 +11,7 @@ import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.Version;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * One plan as the dispatcher's planning workspace shows it, on the map, the timeline and the table
@@ -57,5 +59,32 @@ public record PlanWorkspaceView(
         excluded = List.copyOf(excluded);
         pins = List.copyOf(pins);
         violations = List.copyOf(violations);
+    }
+
+    /**
+     * What the validator says of the plan's routes as they are now (BR-42, FR-395). A known violation
+     * comes before a route it hasn't judged yet.
+     *
+     * @return its word, or empty while the plan has no route to judge
+     */
+    public Optional<RuleCheck> ruleCheck() {
+        if (routes.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!violations.isEmpty()) {
+            return Optional.of(RuleCheck.RULES_BROKEN);
+        }
+        boolean everyRouteChecked = routes.stream().allMatch(route -> route.check() == CheckState.CHECKED);
+        return Optional.of(everyRouteChecked ? RuleCheck.EVERY_RULE_KEPT : RuleCheck.NOT_YET_CHECKED);
+    }
+
+    /** What the validator says of a plan's routes. */
+    public enum RuleCheck {
+        /** It judged every route as it is, and none breaks a rule. */
+        EVERY_RULE_KEPT,
+        /** The plan has an open violation, so it can't be published (BR-17). */
+        RULES_BROKEN,
+        /** No violation is known, but a route changed since it was last judged. */
+        NOT_YET_CHECKED
     }
 }

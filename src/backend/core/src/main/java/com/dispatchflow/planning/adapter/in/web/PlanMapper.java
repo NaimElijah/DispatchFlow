@@ -37,13 +37,16 @@ import com.dispatchflow.shared.adapter.in.web.model.PlanSolvingDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlanStatusDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlanWorkspaceDto;
 import com.dispatchflow.shared.adapter.in.web.model.RouteDto;
+import com.dispatchflow.shared.adapter.in.web.model.RuleCheckDto;
 import com.dispatchflow.shared.adapter.in.web.model.StopDto;
+import java.util.Optional;
 
 /**
  * Writes Planning's views of a date's plans and of one plan as the contract's types. It names each
  * {@code kind} itself, so renaming a domain record changes no answer, and a test holds each to its
  * record's {@code DomainError.codeOf} (ADR-155 decision 2). It gives the Alpha's fields only: a view's
- * pins, violations, locks and undo counts are not in the contract yet.
+ * pins, violations, locks and undo counts are not in the contract yet. Of the violations and checks it
+ * gives only what they come to, the {@code ruleCheck}.
  */
 final class PlanMapper {
 
@@ -65,7 +68,16 @@ final class PlanMapper {
                 toDto(view.status()),
                 view.routes().stream().map(PlanMapper::toDto).toList(),
                 view.dropped().stream().map(PlanMapper::toDto).toList(),
-                view.excluded().stream().map(PlanMapper::toDto).toList());
+                view.excluded().stream().map(PlanMapper::toDto).toList(),
+                view.ruleCheck().map(PlanMapper::toDto).orElse(null));
+    }
+
+    static RuleCheckDto toDto(PlanWorkspaceView.RuleCheck check) {
+        return switch (check) {
+            case EVERY_RULE_KEPT -> RuleCheckDto.EVERY_RULE_KEPT;
+            case RULES_BROKEN -> RuleCheckDto.RULES_BROKEN;
+            case NOT_YET_CHECKED -> RuleCheckDto.NOT_YET_CHECKED;
+        };
     }
 
     static PlanStatusDto toDto(Plan.Status status) {
@@ -134,6 +146,7 @@ final class PlanMapper {
     }
 
     private static RouteDto toDto(RouteView route) {
+        Optional<RouteView.Travel> travel = route.travel();
         return new RouteDto(
                 route.route().value(),
                 route.index().value(),
@@ -142,6 +155,8 @@ final class PlanMapper {
                 route.withdrawal().isPresent(),
                 route.times().map(times -> ContractTimes.of(times.leavesAt())).orElse(null),
                 route.times().map(times -> ContractTimes.of(times.returnsAt())).orElse(null),
+                travel.map(RouteView.Travel::metres).orElse(null),
+                travel.map(sum -> sum.driving().toSeconds()).orElse(null),
                 route.stops().stream().map(PlanMapper::toDto).toList());
     }
 

@@ -22,6 +22,10 @@ import com.dispatchflow.planning.application.service.SolveRequestAssembler;
  * validator; {@link RecheckRoutesChange#apply} then holds the plan's transaction, and after it
  * commits, the dispatchers' open screens are told (ADR-129).
  *
+ * <p>The check changes no times, so a route that lost a stop is checked again with its other stops' old
+ * legs. {@code RouteView.travel} takes a checked route's legs as joined up, which is true until this
+ * job runs: decide here what such a route shows for its distance (FR-232).
+ *
  * <p>To Be Implemented.
  */
 public final class RecheckRoutes {

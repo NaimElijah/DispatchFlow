@@ -29,6 +29,7 @@ import com.dispatchflow.planning.domain.plan.PlanDescription;
 import com.dispatchflow.planning.domain.plan.PlanningFixtures.PlanBuilder;
 import com.dispatchflow.planning.domain.plan.PlansOnDate;
 import com.dispatchflow.planning.domain.plan.QueuedJobs;
+import com.dispatchflow.planning.domain.plan.RemovalCause;
 import com.dispatchflow.planning.domain.plan.SolveJob;
 import com.dispatchflow.planning.domain.solution.SolveFailure;
 import com.dispatchflow.planning.domain.solution.SolvedRoute;
@@ -123,6 +124,7 @@ class PlanReadsIT {
                             {
                               "routeId": "%s", "index": 1, "vehicleId": "%s", "driverId": "%s", "withdrawn": false,
                               "leavesAt": "2027-06-15T04:00:00Z", "returnsAt": "2027-06-15T10:53:20Z",
+                              "distanceMetres": 15000, "drivingSeconds": 1800,
                               "stops": [
                                 {"stopId": "%s", "orderId": "%s", "attempt": 1, "plannedArrival": "2027-06-15T05:00:00Z"},
                                 {"stopId": "%s", "orderId": "%s", "attempt": 1, "plannedArrival": "2027-06-15T05:20:00Z"}
@@ -131,6 +133,7 @@ class PlanReadsIT {
                             {
                               "routeId": "%s", "index": 2, "vehicleId": "%s", "driverId": "%s", "withdrawn": false,
                               "leavesAt": "2027-06-15T04:00:00Z", "returnsAt": "2027-06-15T10:53:20Z",
+                              "distanceMetres": 10000, "drivingSeconds": 1200,
                               "stops": [
                                 {"stopId": "%s", "orderId": "%s", "attempt": 1, "plannedArrival": "2027-06-15T05:00:00Z"}
                               ]
@@ -140,7 +143,8 @@ class PlanReadsIT {
                             {"orderId": "%s", "attempt": 1, "reason": {"kind": "DISPLACED"}},
                             {"orderId": "%s", "attempt": 1, "reason": {"kind": "MISSING_LOCATION"}}
                           ],
-                          "excluded": []
+                          "excluded": [],
+                          "ruleCheck": "EVERY_RULE_KEPT"
                         }
                         """.formatted(
                         ready.id().value(),
@@ -249,6 +253,50 @@ class PlanReadsIT {
 
         assertThat(read(getPlan(published.id()), "$.routes[*].withdrawn", List.class))
                 .isEqualTo(List.of(true, false));
+    }
+
+    /** V1 was withdrawn after a stop, so it has no way to its end. V2 took a stop nobody has timed. */
+    @Test
+    void GivenRoutesTheValidatorHasNotTimedWhole_WhenGetPlan_ThenTheirDistanceAndDrivingTimeAreLeftOut() {
+        Plan published = planKeyed(18).publishedWithFacts();
+
+        MvcTestResult answer = getPlan(published.id());
+
+        List<Map<String, Object>> routes = read(answer, "$.routes[*]", List.class);
+        assertThat(routes)
+                .hasSize(2)
+                .noneMatch(route -> route.containsKey("distanceMetres") || route.containsKey("drivingSeconds"));
+    }
+
+    @Test
+    void GivenAStopTakenOffAReadyPlan_WhenGetPlan_ThenItsRouteIsNotYetCheckedAndHasNoDistance() {
+        Plan ready = planKeyed(19).ready();
+        StoredPlans stored = new StoredPlans(plans, transactions);
+        stored.changed(
+                ready,
+                plan -> plan.removeStopOf(
+                        O1, Attempt.FIRST, RemovalCause.ORDER_CANCELLED, Instant.parse("2027-06-15T04:10:00Z")));
+
+        MvcTestResult answer = getPlan(ready.id());
+
+        List<Map<String, Object>> routes = read(answer, "$.routes[*]", List.class);
+        assertThat(routes.get(0)).doesNotContainKeys("distanceMetres", "drivingSeconds");
+        assertThat(routes.get(1)).containsEntry("distanceMetres", 10_000).containsEntry("drivingSeconds", 1_200);
+        assertThat(read(answer, "$.ruleCheck", String.class)).isEqualTo("NOT_YET_CHECKED");
+    }
+
+    @Test
+    void GivenAReadyPlanWithAnOpenViolation_WhenGetPlan_ThenTheRuleCheckSaysRulesBroken() {
+        Plan edited = planKeyed(24).readyEdited();
+
+        assertThat(read(getPlan(edited.id()), "$.ruleCheck", String.class)).isEqualTo("RULES_BROKEN");
+    }
+
+    @Test
+    void GivenADraftWithNoRoute_WhenGetPlan_ThenThereIsNoRuleCheck() {
+        Plan draft = planKeyed(23).draft();
+
+        assertThat(read(getPlan(draft.id()), "$", Map.class)).doesNotContainKey("ruleCheck");
     }
 
     /** The models name their kind, and Jackson's type property names it too: it must be written once. */
