@@ -3,6 +3,7 @@ package com.dispatchflow.orders.adapter.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.DaysAhead;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
@@ -28,6 +29,7 @@ import com.dispatchflow.orders.domain.StopState;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
@@ -43,7 +45,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -68,14 +69,17 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * record of each placing's outcome.
  *
  * <p>The database is shared and never cleaned, so test {@code n} keys its own customer under
- * {@link #KEY_PREFIX} and places its orders on its own delivery date, {@code dateOf(n)}, years
- * ahead of the real clock and on dates no other test uses.
+ * {@link #KEY_PREFIX} and places its orders on its own delivery date, {@code dateOf(n)}, one of
+ * this class's {@link DaysAhead}.
  */
 @IntegrationTest
 class OrderControllerIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_6f72_6372L;
-    private static final LocalDate FIRST_DAY = LocalDate.of(2033, 3, 1);
+
+    /** The day ahead of test 0's; {@link DaysAhead} keeps this class's days apart from others'. */
+    private static final int FIRST_DAY_AHEAD = 10;
+
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
     private static final OrderDefaults DEFAULTS = new OrderDefaults(
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
@@ -200,6 +204,32 @@ class OrderControllerIT {
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("DATE_IN_PAST");
         assertThat(read(result, "$.params.date")).isEqualTo(past.toString());
+    }
+
+    /** A year is counted from the core's own today, so the date is worked out just before the call. */
+    @Test
+    void GivenADateOneYearAhead_WhenPlacingAnOrder_Then201() {
+        CustomerId customer = aCustomer(47, false);
+        LocalDate aYearAhead = LocalDate.now(IsraelDateTime.ZONE).plusYears(1);
+
+        MvcTestResult placed = postOrder(bareBody(customer.value().toString(), aYearAhead));
+
+        assertThat(placed).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void GivenAMistypedYear_WhenPlacingAnOrder_Then422DateTooFarAheadWithTheLatestDate() {
+        CustomerId customer = aCustomer(48, false);
+        LocalDate before = LocalDate.now(IsraelDateTime.ZONE);
+
+        MvcTestResult result = postOrder(bareBody(customer.value().toString(), LocalDate.of(9999, 12, 31)));
+
+        LocalDate after = LocalDate.now(IsraelDateTime.ZONE);
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("DATE_TOO_FAR_AHEAD");
+        assertThat(paramsOf(result)).containsOnlyKeys("date", "latest").containsEntry("date", "9999-12-31");
+        assertThat(LocalDate.parse(read(result, "$.params.latest"))).isBetween(before.plusYears(1), after.plusYears(1));
+        assertThat(recordedOutcomesNaming("CUSTOMER", customer.value())).containsExactly("REFUSED DATE_TOO_FAR_AHEAD");
     }
 
     @Test
@@ -570,7 +600,7 @@ class OrderControllerIT {
                             AccessDetails.NONE),
                     DEFAULTS,
                     orders.capacityUnderLock(on),
-                    LocalDate.ofInstant(CREATED, ZoneOffset.UTC),
+                    date,
                     CREATED);
             orders.add(order);
             return order;
@@ -621,9 +651,9 @@ class OrderControllerIT {
                 + field + "\":\"" + text + "\"}";
     }
 
-    /** Test {@code n}'s own delivery date, a week from the next test's. */
+    /** Test {@code n}'s own delivery date, the day before the next test's. */
     private static LocalDate dateOf(int n) {
-        return FIRST_DAY.plusWeeks(n);
+        return DaysAhead.of(FIRST_DAY_AHEAD + n);
     }
 
     /** Stores customer {@code n}, retired if asked. */

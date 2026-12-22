@@ -29,6 +29,7 @@ import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.CustomerRetired;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
@@ -271,6 +272,32 @@ class PlaceOrderTest {
         pastDate.date = yesterday;
 
         assertRefused(() -> placeOrder().place(dispatcher, pastDate.command()), refusal);
+
+        assertThat(orders.added()).isEmpty();
+        assertRecorded(AuditOutcome.refused(refusal), NamedRecord.of(customer.id()));
+    }
+
+    /** NOW is 14 June in UTC and 15 June in Israel, whose today the year counts from. */
+    @Test
+    void GivenAYearAfterTodayInIsraelWhileUtcIsStillYesterday_WhenPlaced_ThenItIsPlaced() {
+        Customer customer = held(aCustomer().build());
+        LocalDate aYearAhead = LocalDate.of(2028, 6, 15);
+        Form latestDate = Form.bare(customer.id());
+        latestDate.date = aYearAhead;
+
+        assertThat(placedFor(latestDate).date()).isEqualTo(DeliveryDate.of(aYearAhead));
+    }
+
+    @Test
+    void GivenADateOverAYearAhead_WhenPlaced_ThenDateTooFarAhead() {
+        Customer customer = held(aCustomer().build());
+        LocalDate tooFar = LocalDate.of(2028, 6, 16);
+        DateTooFarAhead refusal =
+                new DateTooFarAhead(DeliveryDate.of(tooFar), DeliveryDate.of(LocalDate.of(2028, 6, 15)));
+        Form farDate = Form.bare(customer.id());
+        farDate.date = tooFar;
+
+        assertRefused(() -> placeOrder().place(dispatcher, farDate.command()), refusal);
 
         assertThat(orders.added()).isEmpty();
         assertRecorded(AuditOutcome.refused(refusal), NamedRecord.of(customer.id()));

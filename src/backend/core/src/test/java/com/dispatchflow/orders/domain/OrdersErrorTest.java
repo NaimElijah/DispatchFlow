@@ -31,6 +31,7 @@ class OrdersErrorTest {
                         "CUSTOMER_RETIRED",
                         "DATE_FULL",
                         "DATE_IN_PAST",
+                        "DATE_TOO_FAR_AHEAD",
                         "DUPLICATE_ORDER_REFERENCE",
                         "ENCODING_NOT_CONFIRMED",
                         "FIELD_MISSING",

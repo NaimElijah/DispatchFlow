@@ -2,6 +2,7 @@ package com.dispatchflow.orders.application.service.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.DaysAhead;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
 import com.dispatchflow.Transactions;
@@ -58,7 +59,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class PlaceOrderIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_6f72_6c6bL;
-    private static final LocalDate DATE = LocalDate.of(2034, 2, 6);
+    private static final LocalDate DATE = DaysAhead.of(100);
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
     private static final OrderDefaults DEFAULTS = new OrderDefaults(
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));

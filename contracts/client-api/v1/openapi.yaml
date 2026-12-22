@@ -328,14 +328,14 @@ paths:
       operationId: placeOrder
       summary: Place an order
       description: >-
-        Places an order for a customer on a delivery date, today or later (FR-09, BR-116). A window
-        or service time left out takes the customer's default (BR-49, BR-124), and a priority left
-        out is 3 (BR-53). The order joins its date under the date's lock, so a date never holds
-        more than 200 uncancelled orders (BR-101, BR-113) and a reference is used by one of them
-        only (FR-211). A retired or anonymized customer gets no new order (FR-193). Leave-at-door
-        orders are not in the Alpha, so a placed order is never left at the door (FR-364). An order
-        added to a date whose plan is published reaches the routes through a re-optimization
-        (FR-11).
+        Places an order for a customer on a delivery date, from today to one year after it (FR-09,
+        BR-116, BR-141). A window or service time left out takes the customer's default (BR-49,
+        BR-124), and a priority left out is 3 (BR-53). The order joins its date under the date's
+        lock, so a date never holds more than 200 uncancelled orders (BR-101, BR-113) and a
+        reference is used by one of them only (FR-211). A retired or anonymized customer gets no new
+        order (FR-193). Leave-at-door orders are not in the Alpha, so a placed order is never left
+        at the door (FR-364). An order added to a date whose plan is published reaches the routes
+        through a re-optimization (FR-11).
       tags:
         - orders-orders
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -395,7 +395,7 @@ paths:
             | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it gets no new order (FR-193). | `customer`, its ID |
             | `CUSTOMER_RETIRED` | The customer is retired, so it gets no new order (FR-193). | `customer`, its ID |
             | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
-            | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` instead, with the date's refusals. | `localTime` |
+            | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` and `DATE_TOO_FAR_AHEAD` instead, with the date's refusals. | `localTime` |
             | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
             | `QUANTITY_OUT_OF_RANGE` | The weight or volume has more than two decimals, or is too large to store (BR-50). | `measure` |
             | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
@@ -403,6 +403,7 @@ paths:
             | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | `field` |
             | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | `field` |
             | `DATE_IN_PAST` | The date is before today (BR-116). | `date` |
+            | `DATE_TOO_FAR_AHEAD` | The date is more than one year after today, both in Israel (BR-141). | `date` and `latest`, the latest date allowed today |
             | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
             | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
             | `DATE_FULL` | The date already holds 200 uncancelled orders (BR-101). | `date` and `limit` |

@@ -5,6 +5,8 @@
   `@TomcatIntegrationTest`, which needs a real Tomcat, and `RunSolveJobDefectIT`, whose `@MockitoBean`
   override changes the context-cache key and so gives it a context and database of its own. A new
   bean override is a deliberate choice of a fresh context, not an accident.
+- An `*IT` that places orders through the API or `PlaceOrder` takes its dates from `DaysAhead`, on
+  days no other class lists there: on the real clock, a date over a year ahead is refused (BR-141).
 - Test in layers ([DL §14], [TS §17.1]):
   - Domain tests use no Spring and no mocks. Aggregates take values, `now` and new IDs as
     parameters. Every invariant in [DL §4] has a test that breaks it and asserts the module's named

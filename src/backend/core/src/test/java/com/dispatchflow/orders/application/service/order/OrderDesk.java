@@ -1,5 +1,6 @@
 package com.dispatchflow.orders.application.service.order;
 
+import com.dispatchflow.DaysAhead;
 import com.dispatchflow.TestActors;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
@@ -52,7 +53,7 @@ public record OrderDesk(
      * and service time.
      *
      * @param customer the customer
-     * @param date the date, today or later
+     * @param date the date, from today to a year ahead (BR-116, BR-141); see {@link DaysAhead}
      * @return the order
      */
     public OrderId place(CustomerId customer, LocalDate date) {

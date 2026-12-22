@@ -73,8 +73,8 @@ public class PutBackOrder {
      * @throws NotFound when no order has the ID
      * @throws RuleViolation with the first of, in this order: {@code OrderAnonymized}, {@code
      *     OrderAlreadyCancelled}, {@code OnlyFailedOrDroppedOrdersArePutBack} (BR-95), {@code
-     *     DateInPast} (BR-116), {@code WindowNotOnDate} (BR-35), {@code DuplicateOrderReference}
-     *     (FR-211), {@code DateFull} (BR-101)
+     *     DateInPast} (BR-116) or {@code DateTooFarAhead} (BR-141), {@code WindowNotOnDate} (BR-35),
+     *     {@code DuplicateOrderReference} (FR-211), {@code DateFull} (BR-101)
      * @throws StaleVersion when the order changed since {@code expected}
      */
     public void putBack(Actor actor, OrderId order, TimeWindow window, Version expected) {

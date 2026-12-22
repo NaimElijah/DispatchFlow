@@ -66,8 +66,8 @@ public class CopyOrdersFromDate {
      * @return how many orders were copied, 0 or more
      * @throws RuleViolation with the first refusal for any copy, so nothing is copied: {@code
      *     CustomerAnonymized} or {@code CustomerRetired} for its customer (FR-193), or the first
-     *     refusal of {@code Order.place}, such as {@code DateInPast} (BR-116), {@code
-     *     DuplicateOrderReference} (FR-211) or {@code DateFull} (BR-101)
+     *     refusal of {@code Order.place}, such as {@code DateInPast} (BR-116), {@code DateTooFarAhead}
+     *     (BR-141), {@code DuplicateOrderReference} (FR-211) or {@code DateFull} (BR-101)
      */
     public int copy(Actor actor, DeliveryDate from, DeliveryDate to) {
         throw new UnsupportedOperationException("To Be Implemented.");

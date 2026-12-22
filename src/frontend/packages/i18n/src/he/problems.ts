@@ -156,6 +156,10 @@ export const problems: Strings<typeof english> = {
       text: 'ביום {{date}} כבר יש את מספר ההזמנות המרבי ליום: {{limit}}.',
       nextStep: 'יש לבחור תאריך אחר.',
     },
+    DATE_TOO_FAR_AHEAD: {
+      text: 'התאריך {{date}} רחוק מהיום ביותר משנה.',
+      nextStep: 'יש לבדוק את השנה. התאריך המאוחר ביותר שאפשר לבחור הוא {{latest}}.',
+    },
     DATE_IN_PAST: {
       text: 'התאריך {{date}} כבר עבר.',
       nextStep: 'יש לבחור את היום או תאריך מאוחר יותר.',

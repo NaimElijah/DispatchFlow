@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.domain;
 
 import static com.dispatchflow.orders.domain.OrderBuilder.anOrder;
+import static com.dispatchflow.orders.domain.OrdersTestData.A_YEAR_AHEAD;
 import static com.dispatchflow.orders.domain.OrdersTestData.CUSTOMER;
 import static com.dispatchflow.orders.domain.OrdersTestData.DEFAULTS;
 import static com.dispatchflow.orders.domain.OrdersTestData.LATER;
@@ -9,6 +10,7 @@ import static com.dispatchflow.orders.domain.OrdersTestData.NINE_TO_FIVE;
 import static com.dispatchflow.orders.domain.OrdersTestData.NOW;
 import static com.dispatchflow.orders.domain.OrdersTestData.NO_DEFAULT_SERVICE_TIME;
 import static com.dispatchflow.orders.domain.OrdersTestData.ORDER;
+import static com.dispatchflow.orders.domain.OrdersTestData.OVER_A_YEAR_AHEAD;
 import static com.dispatchflow.orders.domain.OrdersTestData.REFERENCE;
 import static com.dispatchflow.orders.domain.OrdersTestData.TODAY;
 import static com.dispatchflow.orders.domain.OrdersTestData.TODAY_DATE;
@@ -29,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.orders.domain.OrdersError.AlreadyOnThatDate;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.OnlyFailedOrDroppedOrdersArePutBack;
@@ -147,6 +150,43 @@ class OrderTest {
         }
 
         @Test
+        void GivenADateOneYearAhead_WhenPlaced_ThenItIsPlaced() {
+            Order order =
+                    Order.place(ORDER, CUSTOMER, details(A_YEAR_AHEAD), DEFAULTS, emptyDate(A_YEAR_AHEAD), TODAY, NOW);
+
+            assertThat(order.date()).isEqualTo(A_YEAR_AHEAD);
+        }
+
+        @Test
+        void GivenADateOneYearAndADayAhead_WhenPlaced_ThenDateTooFarAhead() {
+            assertRefused(
+                    () -> Order.place(
+                            ORDER,
+                            CUSTOMER,
+                            details(OVER_A_YEAR_AHEAD),
+                            DEFAULTS,
+                            emptyDate(OVER_A_YEAR_AHEAD),
+                            TODAY,
+                            NOW),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
+        }
+
+        /** The next year has no 29 February, so its 28th is the same day a year on. */
+        @Test
+        void GivenLeapDayToday_WhenPlacedOn28FebruaryNextYear_ThenItIsPlacedAndTheDayAfterIsRefused() {
+            LocalDate leapDay = LocalDate.of(2028, 2, 29);
+            DeliveryDate latest = DeliveryDate.of(LocalDate.of(2029, 2, 28));
+            DeliveryDate dayAfter = DeliveryDate.of(LocalDate.of(2029, 3, 1));
+
+            Order order = Order.place(ORDER, CUSTOMER, details(latest), DEFAULTS, emptyDate(latest), leapDay, NOW);
+
+            assertThat(order.date()).isEqualTo(latest);
+            assertRefused(
+                    () -> Order.place(ORDER, CUSTOMER, details(dayAfter), DEFAULTS, emptyDate(dayAfter), leapDay, NOW),
+                    new DateTooFarAhead(dayAfter, latest));
+        }
+
+        @Test
         void GivenAWindowOnAnotherDate_WhenPlaced_ThenWindowNotOnDate() {
             OrderDetails offDate = details(NEXT_WEEK);
 
@@ -209,6 +249,20 @@ class OrderTest {
                     () -> Order.place(
                             ORDER, CUSTOMER, bareDetails(), NO_DEFAULT_SERVICE_TIME, emptyDate(YESTERDAY), TODAY, NOW),
                     new DateInPast(YESTERDAY));
+        }
+
+        @Test
+        void GivenADateTooFarAheadAndAWindowOffIt_WhenPlaced_ThenTheDateIsRefusedFirst() {
+            assertRefused(
+                    () -> Order.place(
+                            ORDER,
+                            CUSTOMER,
+                            details(TOMORROW),
+                            NO_DEFAULT_SERVICE_TIME,
+                            emptyDate(OVER_A_YEAR_AHEAD),
+                            TODAY,
+                            NOW),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
         }
     }
 
@@ -337,6 +391,26 @@ class OrderTest {
                     order,
                     () -> order.reschedule(tenToNoon(YESTERDAY), emptyDate(YESTERDAY), NO_FACT, TODAY, LATER),
                     new DateInPast(YESTERDAY));
+        }
+
+        @Test
+        void GivenADateOneYearAhead_WhenRescheduled_ThenItMoves() {
+            Order order = anOrder().build();
+
+            order.reschedule(tenToNoon(A_YEAR_AHEAD), emptyDate(A_YEAR_AHEAD), NO_FACT, TODAY, LATER);
+
+            assertThat(order.date()).isEqualTo(A_YEAR_AHEAD);
+        }
+
+        @Test
+        void GivenADateOneYearAndADayAhead_WhenRescheduled_ThenDateTooFarAhead() {
+            Order order = anOrder().build();
+
+            assertRefusedUnchanged(
+                    order,
+                    () -> order.reschedule(
+                            tenToNoon(OVER_A_YEAR_AHEAD), emptyDate(OVER_A_YEAR_AHEAD), NO_FACT, TODAY, LATER),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
         }
 
         @Test
@@ -626,6 +700,31 @@ class OrderTest {
                     () -> order.putBack(
                             DROPPED_IN_FORCE, NO_FACT, tenToNoon(YESTERDAY), emptyDate(YESTERDAY), TODAY, LATER),
                     new DateInPast(YESTERDAY));
+        }
+
+        @Test
+        void GivenATargetDateOneYearAhead_WhenPutBack_ThenItMoves() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(A_YEAR_AHEAD), emptyDate(A_YEAR_AHEAD), TODAY, LATER);
+
+            assertThat(order.date()).isEqualTo(A_YEAR_AHEAD);
+        }
+
+        @Test
+        void GivenATargetDateOneYearAndADayAhead_WhenPutBack_ThenDateTooFarAhead() {
+            Order order = anOrder().build();
+
+            assertRefusedUnchanged(
+                    order,
+                    () -> order.putBack(
+                            DROPPED_IN_FORCE,
+                            NO_FACT,
+                            tenToNoon(OVER_A_YEAR_AHEAD),
+                            emptyDate(OVER_A_YEAR_AHEAD),
+                            TODAY,
+                            LATER),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
         }
 
         @Test

@@ -1593,7 +1593,7 @@ These look like steps of a process that no use case describes:
 - Solving again and failed solves: BR-59 and BR-60. Plans completing at midnight: BR-102.
 - Two dispatchers at once: BR-38 (one re-optimization at a time) and BR-76 (no silent overwrite).
 - A customer's address change, which clears a hand-corrected location after a warning: BR-104.
-- Past dates: BR-116 (orders) and BR-118 (plans).
+- Past dates: BR-116 (orders) and BR-118 (plans). Dates too far ahead: BR-141 (orders).
 - Limit refusals: BR-36 (vehicles), BR-101 and BR-113 (orders).
 - Personal-data removal and company exit: BR-98 and BR-99.
 
@@ -1655,9 +1655,9 @@ requirements.md is unchanged. Which to fix there is still to be decided.
   FR-392, FR-411) are uncited, so no use case covers it.
 - UC-04: BR-13 (hand-corrected locations win) and BR-104 (an address change clears a hand-corrected
   location) are uncited, though steps 8 and 9 depend on them.
-- UC-05: BR-97 (invalid orders refused with their reason), BR-116 (no past dates), BR-35 (valid
-  windows) and BR-101 and BR-113 (the order limit) are uncited, though the import and the form
-  enforce them.
+- UC-05: BR-97 (invalid orders refused with their reason), BR-116 (no past dates), BR-141 (no dates
+  far ahead), BR-35 (valid windows) and BR-101 and BR-113 (the order limit) are uncited, though the
+  import and the form enforce them.
 - UC-06: BR-12, BR-59 and BR-60 (the plan lifecycle, a failed solve and solving again) are uncited,
   though steps 4 and 11 follow them.
 - UC-01: FR-184 and FR-185 apply only "where built", and the rows they wait on (FR-89, FR-108) are
