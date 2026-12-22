@@ -462,7 +462,7 @@ version check.
 
 | Invariant | Owner | Error |
 |---|---|---|
-| An order's date isn't in the past (BR-116) | `Order.place`, `reschedule`, `putBack` | `DateInPast` |
+| An order's date isn't in the past (BR-116) or more than a year after today (BR-141) | `Order.place`, `reschedule`, `putBack`; `ImportBatch` for each row | `DateInPast`, `DateTooFarAhead` |
 | An order's window is valid and on its date (BR-35) | `TimeWindow`; `Order.place`, `change` | `InvalidTimeWindow`, `WindowNotOnDate` |
 | Weight and volume are present and positive (BR-50); priority is 1 to 5, blank meaning 3 (BR-53); service time is positive and at most a day (BR-140), or the customer's default, and an order with neither is refused (BR-124) | `Weight`, `Volume`, `Priority`, `ServiceTime`; `Order.place` | `NonPositiveQuantity`, `PriorityOutOfRange`, `NonPositiveServiceTime`, `ServiceTimeTooLong`, `NoServiceTime` |
 | A reference is unique among its date's uncancelled orders (FR-211); a reschedule or a put-back is checked as a new order on its date, and a cancelled order's reference no longer counts ([ADR-102]); within an import, of two rows with one reference the first imports (BR-137, [ADR-172]) | `Order.place`, `reschedule`, `putBack`, through the `DateCapacity`; `ImportBatch` within the file; a unique index (§5) | `DuplicateOrderReference` |
@@ -1423,7 +1423,7 @@ routes, and the plan stores them, so the core never applies a factor. The rules 
 | Rule | Owner | When it is checked |
 |---|---|---|
 | A plan for a past date isn't solved or changed (BR-118) | `Plan`, with `today` | Each command |
-| An order's date isn't in the past (BR-116) | `Order`, with `today` | Place, reschedule, put back |
+| An order's date isn't in the past (BR-116) or more than a year after today (BR-141) | `Order`, with `today` | Place, reschedule, put back; an import's preview and confirmation |
 | A job waits at most 5 minutes queued (BR-112), builds its matrix within 2 minutes ([ADR-101]), and runs at most its limit plus 30 s (BR-32) | `SolveJob`'s deadlines | The watchdog, every 15 s, calls `expireIfOverdue(now)` |
 | A proposal is accepted only if nothing it relies on changed after its basis time (BR-25, BR-82) | `Plan.accept` | On acceptance |
 | A report is judged at its corrected time (BR-110, BR-114) | `CorrectedTime`, `Entitlement` | Each report |

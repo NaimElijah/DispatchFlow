@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
 import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.DaysAhead;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
 import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
@@ -59,8 +60,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @IntegrationTest
 class RunSolveJobDefectIT {
 
-    /** Far ahead, because Plan.open refuses a past date (BR-118) and this test runs on the real clock. */
-    private static final LocalDate DATE = LocalDate.of(9_200, 2, 1);
+    /** Counted from today: an order's date is neither past nor more than a year ahead (BR-141). */
+    private static final LocalDate DATE = DaysAhead.of(120);
 
     @MockitoBean(name = "seededFleetFacts", enforceOverride = true)
     private FleetFacts fleetFacts;

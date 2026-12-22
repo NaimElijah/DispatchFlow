@@ -556,13 +556,13 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   `Customer.activeDefaults`, so a retired or anonymized customer is refused (FR-193), builds the
   form's values, and then takes the date's lock: `JpaOrderRepository.capacityUnderLock` takes the
   transaction-scoped advisory lock `orders:date-capacity` on the date and reads its uncancelled
-  orders and references (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a missing
-  service time, a reference taken on the date and a date already holding 200 orders (BR-101, BR-116,
-  BR-124, FR-211); the order is added, with the time it joined its date in `placed_at` (BR-71), the
-  success record written, and the lock released when the transaction commits, so a second placing on
-  the date waits for it and counts the first. The controller answers 201 with the order's `Location`
-  and `ETag`; a refusal answers 404 or 422, its record naming the customer. `PlaceOrderTest`,
-  `OrderPersistenceIT` and `OrderControllerIT` test it.
+  orders and references (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a date more
+  than a year ahead, a missing service time, a reference taken on the date and a date already holding
+  200 orders (BR-101, BR-116, BR-124, BR-141, FR-211); the order is added, with the time it joined
+  its date in `placed_at` (BR-71), the success record written, and the lock released when the
+  transaction commits, so a second placing on the date waits for it and counts the first. The
+  controller answers 201 with the order's `Location` and `ETag`; a refusal answers 404 or 422, its
+  record naming the customer. `PlaceOrderTest`, `OrderPersistenceIT` and `OrderControllerIT` test it.
 - A call to `listOrdersOnDate`, and a solve's read of a date's orders: the same filter, session and
   interceptor run, then `OrderController` passes the query's date to `OrderQueries.ofDate`, which
   builds the `DeliveryDate`, so a year outside 1 to 9999 answers 422 `DATE_OUT_OF_RANGE`. In one

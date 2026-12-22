@@ -3,6 +3,7 @@ package com.dispatchflow.planning.application.service.solvejob;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.DaysAhead;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
 import com.dispatchflow.TestPersistenceConfiguration.RecordedEvents;
@@ -44,7 +45,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * transaction, the assembler's read-only ones at READ COMMITTED and REPEATABLE READ on a pool pinned
  * to READ COMMITTED, the stand-ins and the tests' travel times (ADR-187). The seed stand-in serves
  * Fleet's facts in every integration test (#113); Customers &amp; Orders' {@code OrdersForDate}
- * reads the orders each test places on its own far date through the API's use cases ({@link
+ * reads the orders each test places on its own date through the API's use cases ({@link
  * OrderDesk}, #211), and the tests' travel times build the matrix, so the step runs the whole solve
  * and reaches the optimizer. Every integration test keeps the optimizer unavailable, at a closed
  * loopback port ({@link IntegrationTest#NO_OPTIMIZER}, #198), so the call fails as <em>optimizer
@@ -59,11 +60,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @IntegrationTest
 class RunSolveJobIT {
 
-    /** Far enough ahead that no other test's plan is on it, and apart from RunSolveJobChangeIT's. */
-    private static final LocalDate DATE = LocalDate.of(9_200, 1, 1);
+    /** Within a year, as an order's date must be (BR-141), and on no other test's day. */
+    private static final LocalDate DATE = DaysAhead.of(110);
 
     /** The day after {@link #DATE}, for the test that reads the job's request, which opens its own plan. */
-    private static final LocalDate NEXT_DATE = DATE.plusDays(1);
+    private static final LocalDate NEXT_DATE = DaysAhead.of(111);
 
     /** Points in Be'er Sheva, beside the seeded depot, inside the service area. */
     private static final List<GeoPoint> POINTS =

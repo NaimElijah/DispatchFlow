@@ -28,6 +28,15 @@ public sealed interface OrdersError extends DomainError {
     record DateInPast(DeliveryDate date) implements OrdersError {}
 
     /**
+     * An order placed, rescheduled, put back or imported on a date more than a year after today
+     * (BR-141).
+     *
+     * @param date the refused date
+     * @param latest the latest date an order may have today
+     */
+    record DateTooFarAhead(DeliveryDate date, DeliveryDate latest) implements OrdersError {}
+
+    /**
      * An order's time window that lies on another date than the order's (BR-35).
      *
      * @param window the refused window

@@ -11,6 +11,7 @@ import com.dispatchflow.orders.domain.OrdersError.BlankAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
 import com.dispatchflow.orders.domain.OrdersError.FieldRefused;
@@ -79,6 +80,7 @@ class RowErrorsConverterTest {
                         new NewCustomerNeedsNameAndPhone(),
                         new AmbiguousAddress(List.of(customer(2), customer(1))),
                         new DateInPast(DATE),
+                        new DateTooFarAhead(DATE, DeliveryDate.of(LocalDate.of(2027, 6, 15))),
                         new WindowNotOnDate(WINDOW, DATE),
                         new NonexistentLocalTime(LocalDateTime.of(2027, 3, 26, 2, 30)),
                         new NoServiceTime(),
@@ -134,6 +136,10 @@ class RowErrorsConverterTest {
                     DateInPast.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateInPast\",\"value\":"
                             + "{\"date\":{\"value\":\"2027-06-16\"}}}]"),
+            entry(
+                    DateTooFarAhead.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateTooFarAhead\",\"value\":"
+                            + "{\"date\":{\"value\":\"2027-06-16\"},\"latest\":{\"value\":\"2027-06-15\"}}}]"),
             entry(
                     WindowNotOnDate.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$WindowNotOnDate\",\"value\":"

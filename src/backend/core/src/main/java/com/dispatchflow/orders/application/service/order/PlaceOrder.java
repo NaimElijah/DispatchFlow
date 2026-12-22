@@ -64,10 +64,10 @@ public final class PlaceOrder {
      * @throws NotFound when no customer has the ID, once its refused record is stored
      * @throws RuleViolation once its refused record is stored, with the first of, in this order:
      *     {@code CustomerAnonymized} or {@code CustomerRetired} (FR-193); a value the domain refused,
-     *     as {@link PlaceOrderChange#apply} lists them; {@code DateInPast} (BR-116); {@code
-     *     NonexistentLocalTime} when the customer's default window falls in the hour the clock skips
-     *     on the date (BR-111); {@code NoServiceTime} (BR-124); {@code DuplicateOrderReference}
-     *     (FR-211); {@code DateFull} (BR-101)
+     *     as {@link PlaceOrderChange#apply} lists them; {@code DateInPast} (BR-116) or {@code
+     *     DateTooFarAhead} (BR-141); {@code NonexistentLocalTime} when the customer's default window
+     *     falls in the hour the clock skips on the date (BR-111); {@code NoServiceTime} (BR-124);
+     *     {@code DuplicateOrderReference} (FR-211); {@code DateFull} (BR-101)
      */
     public PlacedOrder place(Actor actor, Command command) {
         return Refusals.recordedBy(

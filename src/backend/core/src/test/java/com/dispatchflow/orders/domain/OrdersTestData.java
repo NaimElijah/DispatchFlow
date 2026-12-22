@@ -29,6 +29,11 @@ final class OrdersTestData {
     static final DeliveryDate NEXT_WEEK = DeliveryDate.of(TODAY.plusDays(7));
     static final DeliveryDate YESTERDAY = DeliveryDate.of(TODAY.minusDays(1));
 
+    /** The latest date an order may have on {@link #TODAY}, and the day after it (BR-141). */
+    static final DeliveryDate A_YEAR_AHEAD = DeliveryDate.of(LocalDate.of(2028, 6, 15));
+
+    static final DeliveryDate OVER_A_YEAR_AHEAD = DeliveryDate.of(LocalDate.of(2028, 6, 16));
+
     /** 09:00 in Israel on {@link #TODAY}. */
     static final Instant NOW = Instant.parse("2027-06-15T06:00:00Z");
 

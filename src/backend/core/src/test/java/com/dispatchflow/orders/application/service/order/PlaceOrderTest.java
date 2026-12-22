@@ -29,6 +29,7 @@ import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.CustomerRetired;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
@@ -58,14 +59,14 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Placing an order through the form (FR-09, FR-211, BR-49, BR-53, BR-101, BR-113, BR-116, BR-124),
- * against in-memory customers and orders and the real audit log over an in-memory store: the change
- * places the order on the date's capacity, read under its lock, stores it and records its success,
- * and the use case records each refusal, naming the customer, once the change has refused (ADR-110,
- * ADR-149, ADR-150).
+ * Placing an order through the form (FR-09, FR-211, BR-49, BR-53, BR-101, BR-113, BR-116, BR-124,
+ * BR-141), against in-memory customers and orders and the real audit log over an in-memory store:
+ * the change places the order on the date's capacity, read under its lock, stores it and records
+ * its success, and the use case records each refusal, naming the customer, once the change has
+ * refused (ADR-110, ADR-149, ADR-150).
  *
  * <p>The clock reads 01:30 on 15 June in Israel, which is still 14 June in UTC, so a use case that
- * worked out today in UTC would take 14 June for today (BR-116, ADR-088).
+ * worked out today in UTC would take 14 June for today (BR-116, BR-141, ADR-088).
  */
 class PlaceOrderTest {
 
@@ -271,6 +272,32 @@ class PlaceOrderTest {
         pastDate.date = yesterday;
 
         assertRefused(() -> placeOrder().place(dispatcher, pastDate.command()), refusal);
+
+        assertThat(orders.added()).isEmpty();
+        assertRecorded(AuditOutcome.refused(refusal), NamedRecord.of(customer.id()));
+    }
+
+    /** NOW is 14 June in UTC and 15 June in Israel, whose today the year counts from. */
+    @Test
+    void GivenAYearAfterTodayInIsraelWhileUtcIsStillYesterday_WhenPlaced_ThenItIsPlaced() {
+        Customer customer = held(aCustomer().build());
+        LocalDate aYearAhead = LocalDate.of(2028, 6, 15);
+        Form latestDate = Form.bare(customer.id());
+        latestDate.date = aYearAhead;
+
+        assertThat(placedFor(latestDate).date()).isEqualTo(DeliveryDate.of(aYearAhead));
+    }
+
+    @Test
+    void GivenADateOverAYearAhead_WhenPlaced_ThenDateTooFarAhead() {
+        Customer customer = held(aCustomer().build());
+        LocalDate tooFar = LocalDate.of(2028, 6, 16);
+        DateTooFarAhead refusal =
+                new DateTooFarAhead(DeliveryDate.of(tooFar), DeliveryDate.of(LocalDate.of(2028, 6, 15)));
+        Form farDate = Form.bare(customer.id());
+        farDate.date = tooFar;
+
+        assertRefused(() -> placeOrder().place(dispatcher, farDate.command()), refusal);
 
         assertThat(orders.added()).isEmpty();
         assertRecorded(AuditOutcome.refused(refusal), NamedRecord.of(customer.id()));

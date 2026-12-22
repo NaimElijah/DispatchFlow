@@ -165,6 +165,10 @@ export const problems = {
       text: 'The date {{date}} already holds the most orders a day can take: {{limit}}.',
       nextStep: 'Choose another date.',
     },
+    DATE_TOO_FAR_AHEAD: {
+      text: 'The date {{date}} is more than a year away.',
+      nextStep: 'Check the year. The latest date you can choose is {{latest}}.',
+    },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {
       text: 'The date {{date}} has already passed.',
