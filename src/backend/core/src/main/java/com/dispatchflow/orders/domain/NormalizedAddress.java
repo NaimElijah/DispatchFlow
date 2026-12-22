@@ -20,7 +20,9 @@ import org.jspecify.annotations.Nullable;
  *   <li>Unicode NFC;
  *   <li>the combining marks NFC leaves (such as niqqud) deleted, so two ways of typing one address
  *       match: {@code הֶרְצֵל} matches {@code הרצל} (ADR-102). Only the matching key drops these and
- *       the format characters; the {@link Address} keeps them;
+ *       the format characters; the {@link Address} keeps them. NFC runs again after, because a
+ *       deleted mark can leave two characters that compose side by side, and the text must not
+ *       change when it is normalized a second time;
  *   <li>one geresh: {@code '}, {@code ‘}, {@code ’} and the backtick become {@code ׳};
  *   <li>one gershayim: two gereshes, {@code "}, {@code “} and {@code ”} become {@code ״}, so
  *       {@code ''} and {@code ’’} count as it too;
@@ -130,7 +132,7 @@ public final class NormalizedAddress implements PersonalData {
     static String normalize(String typed) {
         String unformatted = FORMAT_CHARACTERS.matcher(typed).replaceAll("");
         String composed = Normalizer.normalize(unformatted, Normalizer.Form.NFC);
-        String visible = COMBINING_MARKS.matcher(composed).replaceAll("");
+        String visible = Normalizer.normalize(COMBINING_MARKS.matcher(composed).replaceAll(""), Normalizer.Form.NFC);
         String geresh = GERESH_VARIANTS.matcher(visible).replaceAll(GERESH);
         String gershayim = GERSHAYIM_VARIANTS.matcher(geresh).replaceAll(GERSHAYIM);
         String wordEnds = GERESH_BEFORE_A_LETTER.matcher(gershayim).replaceAll(GERESH + SPACE);

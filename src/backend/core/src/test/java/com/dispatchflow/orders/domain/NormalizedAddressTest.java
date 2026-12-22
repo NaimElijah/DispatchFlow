@@ -135,6 +135,13 @@ class NormalizedAddressTest {
         assertThat(NormalizedAddress.ofStored(original.text())).isEqualTo(original);
     }
 
+    @Test
+    void GivenAMarkThatKeepsTwoLettersApart_WhenItsNormalizedTextIsRestored_ThenItEqualsTheAddress() {
+        NormalizedAddress original = NormalizedAddress.of(Address.of("Herzl 5 \u1100\u0301\u1161"));
+
+        assertThat(NormalizedAddress.ofStored(original.text())).isEqualTo(original);
+    }
+
     static Stream<String> notNormalized() {
         return Stream.of("רח' הרצל 5", " הרצל 5", "הרצל  5", "HaYarkon 12", "הרצל, 5", "", " ", "\u05f3");
     }
