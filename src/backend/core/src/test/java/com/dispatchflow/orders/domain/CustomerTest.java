@@ -454,6 +454,27 @@ class CustomerTest {
             assertRefusedUnchanged(
                     customer, () -> customer.placeLocation(INSIDE, AREA), new CustomerAnonymized(CUSTOMER));
         }
+
+        @Test
+        void GivenAnActiveCustomer_WhenActiveDefaultsAreAsked_ThenItsDefaultsAnswer() {
+            Customer customer = aCustomer().build();
+
+            assertThat(customer.activeDefaults()).isEqualTo(customer.orderDefaults());
+        }
+
+        @Test
+        void GivenARetiredCustomer_WhenActiveDefaultsAreAsked_ThenCustomerRetired() {
+            Customer customer = aCustomer().retiredAt(LAST_YEAR).build();
+
+            assertRefusedUnchanged(customer, customer::activeDefaults, new CustomerRetired(CUSTOMER));
+        }
+
+        @Test
+        void GivenAnAnonymizedCustomer_WhenActiveDefaultsAreAsked_ThenCustomerAnonymized() {
+            Customer customer = aCustomer().anonymizedAt(LAST_YEAR).build();
+
+            assertRefusedUnchanged(customer, customer::activeDefaults, new CustomerAnonymized(CUSTOMER));
+        }
     }
 
     /** Each state × each command: the expected result, an ignored call, or the named refusal. */

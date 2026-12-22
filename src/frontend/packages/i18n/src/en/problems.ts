@@ -100,8 +100,8 @@ export const problems = {
       nextStep: 'Enter an amount greater than zero.',
     },
     QUANTITY_OUT_OF_RANGE: {
-      text: 'This amount is larger than the system can store.',
-      nextStep: 'Enter a smaller amount.',
+      text: 'This amount is too large, or has more than two decimals.',
+      nextStep: 'Enter a smaller amount, with at most two decimals.',
     },
     TEXT_TOO_LONG: {
       text: 'This text is too long.',
@@ -129,24 +129,37 @@ export const problems = {
       nextStep: 'Choose an end time later than the start time.',
     },
     BLANK_CONTACT_NAME: {
-      text: 'A customer name is needed.',
-      nextStep: "Enter the customer's name, then save again.",
+      text: 'A name is needed.',
+      nextStep: 'Enter the name, then save again.',
     },
     BLANK_ADDRESS: {
       text: 'A customer address is needed.',
       nextStep: "Enter the customer's address, then save again.",
     },
     CUSTOMER_RETIRED: {
-      text: 'This customer has been retired, so it can no longer be changed.',
+      text: 'This customer has been retired, so it can no longer be changed or get new orders.',
       nextStep: 'If deliveries to this address go on, add it as a new customer.',
     },
     CUSTOMER_ANONYMIZED: {
-      text: "This customer's personal details were removed at the end of their retention, so it can no longer be changed.",
+      text: "This customer's personal details were removed at the end of their retention, so it can no longer be changed or get new orders.",
       nextStep: 'If deliveries to this address go on, add it as a new customer.',
     },
     OUTSIDE_SERVICE_AREA: {
       text: 'This point is outside the area the company delivers to.',
       nextStep: 'Place the location inside the service area on the map.',
+    },
+    // Customers & Orders: placing an order.
+    NO_SERVICE_TIME: {
+      text: 'This order has no service time, and its customer has no default one.',
+      nextStep: "Enter the order's service time, then save again.",
+    },
+    DUPLICATE_ORDER_REFERENCE: {
+      text: 'Another order on {{date}} already has this reference.',
+      nextStep: 'Check the reference, or leave it empty.',
+    },
+    DATE_FULL: {
+      text: 'The date {{date}} already holds the most orders a day can take: {{limit}}.',
+      nextStep: 'Choose another date.',
     },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {

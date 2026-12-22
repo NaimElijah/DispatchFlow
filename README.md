@@ -32,7 +32,7 @@ enterprise-scale fleets.
 > every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
-> searching customers and listing the flagged addresses, reading the fleet register and adding and changing depots, which the core serves as fourteen API operations, and the daily solve a worker
+> searching customers and listing the flagged addresses, placing an order, reading the fleet register and adding and changing depots, which the core serves as fifteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve and follows it, and its flagged-addresses page lists
 > the flagged customers; until the fleet's and the orders' reads
@@ -245,8 +245,8 @@ The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web 
 and its list of flagged addresses
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first fourteen operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first fifteen operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (navigation, routes, and English, or Hebrew right to left
 once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it, and the list of flagged addresses, both through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases

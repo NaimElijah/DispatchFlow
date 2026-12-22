@@ -27,9 +27,8 @@ public interface OrdersViews {
     /**
      * Every uncancelled order of a date, with its customer's location, its outside-service-area
      * flag and defaults applied (FR-15, FR-320, BR-22, BR-49, BR-124). Each order's {@code
-     * placedAt} has no column to read yet: the time the order joined its date, set by
-     * {@code place}, {@code reschedule} and a put-back to another date (BR-71), is not recorded
-     * yet.
+     * placedAt} reads its {@code placed_at} column: the time it joined its date, which {@code
+     * place}, {@code reschedule} and a put-back to another date set (BR-71).
      *
      * <p>To Be Implemented.
      *

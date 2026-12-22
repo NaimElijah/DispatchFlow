@@ -156,6 +156,9 @@ public class Order extends AggregateRoot implements PersonalData {
 
     private boolean anonymized;
 
+    /** When the order joined its date: placed on it, rescheduled to it, or put back to it (BR-71). */
+    private Instant placedAt;
+
     private Instant lastChangedAt;
 
     /** For Hibernate, which sets the fields from the stored row and then runs {@link #checkStored}. */
@@ -184,6 +187,7 @@ public class Order extends AggregateRoot implements PersonalData {
         accessBy(details.access());
         this.attempt = Attempt.FIRST;
         this.state = StateKind.ACTIVE;
+        this.placedAt = now;
         this.lastChangedAt = now;
     }
 
@@ -198,7 +202,7 @@ public class Order extends AggregateRoot implements PersonalData {
      * @param capacity the date's uncancelled orders, read under the date's lock; the order takes its
      *     date
      * @param today today in {@code Asia/Jerusalem}
-     * @param now the time of placing, its first change time
+     * @param now the time of placing: the time it joined its date (BR-71) and its first change time
      * @return the order, never saved, with no event
      * @throws RuleViolation with the first of, in this order: {@link DateInPast} (BR-116); {@link
      *     NonexistentLocalTime} when the default window falls in the hour the clock skips on the date
@@ -287,8 +291,8 @@ public class Order extends AggregateRoot implements PersonalData {
 
     /**
      * Checks the order as Hibernate loaded it against the invariants at rest (ADR-126 decision 8):
-     * its window lies on its date, an anonymized order holds no personal field, and it was not
-     * cancelled after its last change.
+     * its window lies on its date, an anonymized order holds no personal field, it was not
+     * cancelled after its last change, and it did not join its date after its last change.
      *
      * @throws StoredStateInvalid when the stored state breaks one of them
      */
@@ -312,6 +316,9 @@ public class Order extends AggregateRoot implements PersonalData {
         if (cancelledAt != null && cancelledAt.isAfter(lastChangedAt)) {
             return Optional.of("the order was cancelled after its last change");
         }
+        if (placedAt.isAfter(lastChangedAt)) {
+            return Optional.of("the order joined its date after its last change");
+        }
         return Optional.empty();
     }
 
@@ -334,7 +341,8 @@ public class Order extends AggregateRoot implements PersonalData {
      *
      * @param change the new values
      * @param progress what has happened at its stop, from Live Operations
-     * @param now the time of the change
+     * @param now the time of the change; a time before the order joined its date, from a clock that
+     *     stepped back, is recorded as the joining's, so it never changed before it joined (ADR-115)
      * @throws RuleViolation with {@link OrderAnonymized}, {@link OrderAlreadyCancelled}, {@link
      *     StopAlreadyHasFact} (BR-92) or {@link WindowNotOnDate} (BR-35), in that order
      */
@@ -352,13 +360,14 @@ public class Order extends AggregateRoot implements PersonalData {
         receiveBy(change.recipient());
         note = change.note().orElse(null);
         accessBy(change.access());
-        lastChangedAt = now;
+        lastChangedAt = notBeforeJoining(now);
         requireInvariants();
     }
 
     /**
      * Moves the order to another date, with a window on that date (FR-57, FR-315). Its reference is
-     * checked there exactly as a new order's (ADR-102), and it needs room there (BR-113).
+     * checked there exactly as a new order's (ADR-102), and it needs room there (BR-113). It joins
+     * the new date now, so a plan solved for that date before the move doesn't hold it (BR-71).
      *
      * @param window the window on the new date
      * @param target the new date's uncancelled orders, read under its lock
@@ -380,6 +389,7 @@ public class Order extends AggregateRoot implements PersonalData {
         DeliveryDate from = date;
         date = to;
         this.window = window;
+        placedAt = now;
         lastChangedAt = now;
         requireInvariants();
         raise(
@@ -392,17 +402,19 @@ public class Order extends AggregateRoot implements PersonalData {
      * Cancels the order (FR-58). Planning takes its stop off at once (FR-207, FR-316).
      *
      * @param progress what has happened at its stop, from Live Operations
-     * @param now the time of the cancellation
+     * @param now the time of the cancellation; a time before the order joined its date, from a
+     *     clock that stepped back, is recorded as the joining's, in its state and its event (ADR-115)
      * @throws RuleViolation with {@link OrderAnonymized}, {@link OrderAlreadyCancelled} or {@link
      *     StopAlreadyHasFact} (BR-92), in that order
      */
     public void cancel(StopState progress, Instant now) {
         refuseUnlessOpen(progress);
+        Instant at = notBeforeJoining(now);
         state = StateKind.CANCELLED;
-        cancelledAt = now;
-        lastChangedAt = now;
+        cancelledAt = at;
+        lastChangedAt = at;
         requireInvariants();
-        raise(OrderCancelled.class, id, eventId -> new OrderCancelled(eventId, now, id(), date, attempt.number()));
+        raise(OrderCancelled.class, id, eventId -> new OrderCancelled(eventId, at, id(), date, attempt.number()));
     }
 
     /**
@@ -411,13 +423,16 @@ public class Order extends AggregateRoot implements PersonalData {
      * On its own date it doesn't count again toward the limit (BR-113) and raises no event; on
      * another date its reference is checked as a new order's (ADR-102), and it raises {@link
      * OrderPutBack}, so Planning takes the old attempt's drop off the old date's plan (ADR-115).
+     * Only a move to another date sets the time it joined its date (BR-71): on its own date it never
+     * left it.
      *
      * @param placement where Planning holds the current attempt
      * @param progress what has happened at its stop, from Live Operations
      * @param window the window on the target date
      * @param target the target date's uncancelled orders, read under its lock
      * @param today today in {@code Asia/Jerusalem}
-     * @param now the time of the put-back
+     * @param now the time of the put-back; on its own date, a time before the order joined it, from a
+     *     clock that stepped back, is recorded as the joining's (ADR-115)
      * @throws RuleViolation with the first of, in this order: {@link OrderAnonymized}, {@link
      *     OrderAlreadyCancelled}, {@link OnlyFailedOrDroppedOrdersArePutBack}, {@link DateInPast}
      *     (BR-116), {@link WindowNotOnDate} (BR-35), {@link DuplicateOrderReference} (FR-211),
@@ -439,10 +454,13 @@ public class Order extends AggregateRoot implements PersonalData {
         DeliveryDate from = date;
         DeliveryDate to = target.date();
         Attempt ended = attempt;
+        if (!to.equals(from)) {
+            placedAt = now;
+        }
         date = to;
         this.window = window;
         attempt = attempt.next();
-        lastChangedAt = now;
+        lastChangedAt = notBeforeJoining(now);
         requireInvariants();
         // On its own date the next solve or re-optimization replaces the old attempt's drop, so only
         // a move leaves another date's plan holding it (ADR-115).
@@ -473,6 +491,14 @@ public class Order extends AggregateRoot implements PersonalData {
         externalReference = null;
         anonymized = true;
         requireInvariants();
+    }
+
+    /**
+     * The time of a change; one from a clock that stepped back is recorded as the joining's, so the
+     * order never changes before it joined its date (ADR-115).
+     */
+    private Instant notBeforeJoining(Instant now) {
+        return now.isBefore(placedAt) ? placedAt : now;
     }
 
     private void refuseUnlessUncancelled() {
@@ -566,6 +592,16 @@ public class Order extends AggregateRoot implements PersonalData {
      */
     public Optional<ExternalReference> reference() {
         return Optional.ofNullable(externalReference);
+    }
+
+    /**
+     * When the order joined its date: placed on it, rescheduled to it, or put back to it from
+     * another date, which a publication compares with the solve's request (BR-71).
+     *
+     * @return the time
+     */
+    public Instant placedAt() {
+        return placedAt;
     }
 
     /**

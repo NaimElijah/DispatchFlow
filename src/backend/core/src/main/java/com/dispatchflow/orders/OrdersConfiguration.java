@@ -10,6 +10,8 @@ import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomerChange;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
+import com.dispatchflow.orders.application.service.order.PlaceOrder;
+import com.dispatchflow.orders.application.service.order.PlaceOrderChange;
 import com.dispatchflow.orders.application.service.order.StopOrdersService;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -41,6 +43,8 @@ import org.springframework.context.annotation.Import;
     OrdersForDateService.class,
     PlaceCustomerLocation.class,
     PlaceCustomerLocationChange.class,
+    PlaceOrder.class,
+    PlaceOrderChange.class,
     PreviewOrderImport.class,
     RegisterCustomer.class,
     RegisterCustomerChange.class,

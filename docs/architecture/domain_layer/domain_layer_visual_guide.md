@@ -110,9 +110,9 @@ An arrow means *depends on*, and the dotted one is the call over HTTP. The sourc
   and `OptimizerRouteOptimizer` in `out/optimizer/`. Most other adapter packages of the core are declared, empty
   ([ADR-130](../../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). The Spring annotations are `@SpringBootApplication` on the
   entry point `core/DispatchFlowApplication.java`; in `core/web/`, `@RestControllerAdvice` on the three
-  error handlers, `@ControllerAdvice` on `BodySizeLimit`, `@RestController` on the error endpoint,
+  error handlers, `@ControllerAdvice` on `BodySizeLimit` and `ServedParameters`, `@RestController` on the error endpoint,
   `@Configuration` on `ServedJson` and `@Component` on the filter and the call wrapper's classes, while
-  `Race`, `WebCodes`, `Traceparent` and `ContractBreaks` carry none; `@Configuration` on `SchedulingConfiguration`
+  `Race`, `WebCodes`, `Traceparent`, `ContractForms` and `ContractBreaks` carry none; `@Configuration` on `SchedulingConfiguration`
   and on each module's root `<Module>Configuration`; `@Component` on the adapters, `SystemClock` and
   `UuidV7Generator` among them, and on `VersionedSave`; a class-level `@Transactional` on every service or its `<UseCase>Change` ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)), and Spring Data's
   `@DomainEvents` and `@AfterDomainEventPublication` on `AggregateRoot`. The adapters also carry Jakarta
@@ -1873,7 +1873,7 @@ pull request closes each one. The ones below are the ones a reader is most likel
 | Module | What is missing in the domain | Written in | Closed by |
 |---|---|---|---|
 | Orders | `Order.endPutBack`, and a put-back keeping the earlier attempt's date and window ([ADR-121](../../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md)) | `orders/application/service/order/EndSupersededPutBackService.java` | M8 |
-| Orders | A `Customer` method that changes the customer's fields; `Customer.activeDefaults()` | `orders/application/service/customer/ChangeCustomer.java`, `order/PlaceOrder.java` | M2 |
+| Orders | A `Customer` method that changes the customer's fields | `orders/application/service/customer/ChangeCustomer.java` | M2 |
 | Orders | A method that copies an order to another date | `orders/application/service/order/CopyOrdersFromDate.java` | unscheduled |
 | Planning | A default solver of each kind in `PlanningSettings`; until then `RequestSolve` runs OR-Tools and refuses another named solver | `planning/application/port/out/settings/SolversView.java`, `planning/application/service/plan/RequestSolveChange.java` | M4 |
 | Planning | A re-optimization's `SolveJob.succeed` keeps no stats, which NFR-11 records; a daily job keeps its objective and stats since #197 | `planning/application/service/solvejob/RunSolveJob.java` | M0 |

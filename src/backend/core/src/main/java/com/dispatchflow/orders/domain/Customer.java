@@ -583,6 +583,18 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /**
+     * What a new order for the customer takes when given no window or service time (BR-49,
+     * BR-124), asked only to place one: a retired or anonymized customer gets no new order (FR-193).
+     *
+     * @return its defaults
+     * @throws RuleViolation with {@link CustomerAnonymized} or {@link CustomerRetired}
+     */
+    public OrderDefaults activeDefaults() {
+        refuseUnlessActive();
+        return orderDefaults();
+    }
+
+    /**
      * Where the customer is.
      *
      * @return its location

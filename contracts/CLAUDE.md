@@ -19,7 +19,8 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   provider serves it; until one does, it changes in place, with its consumers ([ADR-197]).
 - A request that breaks the contract is refused by validation generated from it, on both servers.
   Never hand-write a second check. A rule the contract cannot state, such as an index that must
-  stay within its list, stays with the domain ([ADR-073]).
+  stay within its list, stays with the domain ([ADR-073]). A type that the core's libraries read too
+  leniently gets one strict reader in the core's `web`, never a check per operation (ADR-212).
 - A breaking change gets a new major version in its own folder (`v2/`), next to `v1/`, but for an
   operation no provider serves yet ([ADR-197]). Breaking changes include removing or renaming an
   operation or field, changing a type, making a request field required or a response field
