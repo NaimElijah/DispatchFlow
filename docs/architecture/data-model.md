@@ -45,7 +45,7 @@ adds a column to its orders, `V15`, `V17` and `V18` change `planning`'s solve jo
 | `V20` | `V20__orders_placed_at.sql` | `orders`: the time an order joined its date |
 | `V21` | `V21__orders_geocode_requests.sql` | `orders`: the geocoding outbox and its count of tries per day |
 
-Every number from `V1` to `V20` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V21` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
