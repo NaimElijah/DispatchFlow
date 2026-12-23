@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -49,14 +49,25 @@ function locationPath(customer: FlaggedCustomer): string {
   return `/customers/${customer.customerId}/location`
 }
 
-/** Answers the flagged list with these customers, and counts each read. */
-function answering(...lists: (readonly FlaggedCustomer[])[]): { reads: () => number } {
+/** A read of the flagged list that never reaches the core, as a lost connection fails. */
+const UNREACHABLE = 'unreachable'
+
+/** A read that fails for good: the read and the three times the app tries it again (`retryRead`). */
+const FAILED_READ = [UNREACHABLE, UNREACHABLE, UNREACHABLE, UNREACHABLE] as const
+
+/**
+ * Answers each read of the flagged list in turn with these customers, the last for every later read,
+ * or fails a read where the list is `UNREACHABLE`; and counts each read.
+ */
+function answering(...lists: (readonly FlaggedCustomer[] | typeof UNREACHABLE)[]): {
+  reads: () => number
+} {
   let reads = 0
   server.use(
     http.get(FLAGGED_PATH, () => {
       const customers = lists[Math.min(reads, lists.length - 1)]
       reads += 1
-      return HttpResponse.json({ customers })
+      return customers === UNREACHABLE ? HttpResponse.error() : HttpResponse.json({ customers })
     }),
   )
   return { reads: () => reads }
@@ -239,6 +250,30 @@ describe('placing a location', () => {
       { ifMatch: '"1"', body: ENTRANCE },
       { ifMatch: '"2"', body: ENTRANCE },
     ])
+  })
+
+  test('GivenADroppedPoint_WhenTheReadAfterA412Fails_ThenThePointAndTheSaveStay', async () => {
+    const regeocoded: FlaggedCustomer = { ...ROUGH, etag: '"2"' }
+    answering([ROUGH], ...FAILED_READ, [regeocoded])
+    answeringPlacings(() =>
+      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
+    )
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    // The list is still known, so only the read's failure shows, beside the point being placed.
+    expect(await screen.findByText('The server could not be reached.')).toBeDefined()
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
+    expect(screen.getByRole('button', { name: 'Save location' })).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('The server could not be reached.')).toBeNull()
+    })
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
   })
 
   test('GivenTheServerAnswersOutsideServiceArea_WhenSaving_ThenTheMessageExplainsTheArea', async () => {

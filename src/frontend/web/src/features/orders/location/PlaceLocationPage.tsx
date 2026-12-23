@@ -93,21 +93,24 @@ export function PlaceLocationPage() {
       />
     )
   }
-  if (flagged.isError) {
+  if (flagged.error !== null && !(flagged.error instanceof RequestError)) {
     // Only a call's failure is shown here; anything else is a bug, for the error page.
-    if (!(flagged.error instanceof RequestError)) {
-      throw flagged.error
-    }
+    throw flagged.error
+  }
+  const failedRead = flagged.error !== null && (
+    <ProblemMessage
+      operation="read"
+      failure={flagged.error.failure}
+      onRetry={() => void flagged.refetch()}
+    />
+  )
+  if (flagged.data === undefined) {
     return (
       <Layout
         panel={
           <>
             {header}
-            <ProblemMessage
-              operation="read"
-              failure={flagged.error.failure}
-              onRetry={() => void flagged.refetch()}
-            />
+            {failedRead}
           </>
         }
         map={null}
@@ -137,6 +140,7 @@ export function PlaceLocationPage() {
         panel={
           <>
             {header}
+            {failedRead}
             {cards}
             <Card tone="warning">
               <Stack gap="xs">
@@ -167,6 +171,7 @@ export function PlaceLocationPage() {
       panel={
         <>
           {header}
+          {failedRead}
           {cards}
           <div className={classes.placing}>
             <Card>
