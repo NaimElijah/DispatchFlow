@@ -345,6 +345,8 @@ function CustomerCards({
                       to="/customers/$customerId/location"
                       params={{ customerId: customer.customerId }}
                       aria-current={isChosen ? 'page' : undefined}
+                      // The page stays where it was scrolled, beside the card just chosen.
+                      resetScroll={false}
                       className={classes.name}
                     >
                       <bdi>{customer.name}</bdi>

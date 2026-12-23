@@ -28,8 +28,19 @@
   background-color: var(--app-color-page);
 }
 
+/*
+ * The map stays in the window while a long list of cards scrolls the page, so the marker is always in
+ * sight: it is as high as the window less the shell's top bar and the main area's padding, which the
+ * shell sets as variables. The bar's height is the one it has on a desktop screen.
+ */
 .mapArea {
+  --top-bar-block-size: 3.25rem;
+
+  position: sticky;
+  inset-block-start: var(--main-padding-block);
   flex: 1;
+  align-self: flex-start;
+  block-size: calc(100dvh - var(--top-bar-block-size) - 2 * var(--main-padding-block));
   min-block-size: 20rem;
   overflow: hidden;
   border: 1px solid var(--app-color-line);
