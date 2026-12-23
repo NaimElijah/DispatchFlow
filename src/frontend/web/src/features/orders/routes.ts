@@ -2,6 +2,7 @@ import { createRoute } from '@tanstack/react-router'
 import { shellRoute } from '../../routes/shellRoute.ts'
 import { FlaggedAddressesPage } from './flagged/FlaggedAddressesPage.tsx'
 import { ImportPage } from './import/ImportPage.tsx'
+import { PlaceLocationPage } from './location/PlaceLocationPage.tsx'
 import { OrdersPage } from './OrdersPage.tsx'
 
 /** `/orders`: the Orders area's page. */
@@ -25,5 +26,29 @@ export const flaggedAddressesRoute = createRoute({
   component: FlaggedAddressesPage,
 })
 
+/** A UUID in its written form, the contract's `CustomerId`, in either case. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * `/customers/$customerId/location`: where a dispatcher drags a flagged customer's location into
+ * place (FR-14, FR-218). An ID that is no UUID matches no route, so it shows the not-found page. The
+ * ID is kept in lower case, the core's own form, so it finds the customer in the flagged list.
+ */
+export const placeLocationRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: 'customers/$customerId/location',
+  params: {
+    parse: ({ customerId }) =>
+      UUID_PATTERN.test(customerId) ? { customerId: customerId.toLowerCase() } : false,
+    stringify: ({ customerId }) => ({ customerId }),
+  },
+  component: PlaceLocationPage,
+})
+
 /** The Orders area's routes, which `src/routeTree.ts` gathers. */
-export const ordersRoutes = [ordersRoute, orderImportRoute, flaggedAddressesRoute] as const
+export const ordersRoutes = [
+  ordersRoute,
+  orderImportRoute,
+  flaggedAddressesRoute,
+  placeLocationRoute,
+] as const

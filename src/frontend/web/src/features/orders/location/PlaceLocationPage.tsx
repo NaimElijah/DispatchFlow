@@ -1,0 +1,418 @@
+import { Button, Group, Stack, Text } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
+import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
+import { Layer, Source } from 'react-map-gl/maplibre'
+import { Card } from '../../../components/Card.tsx'
+import { BaseMap } from '../../../components/map/BaseMap.tsx'
+import { CENTRAL_BEER_SHEVA_VIEW } from '../../../components/map/mapViews.ts'
+import { themeColour } from '../../../components/map/themeColour.ts'
+import { PageHeader } from '../../../components/PageHeader.tsx'
+import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
+import { StatusBadge } from '../../../components/StatusBadge.tsx'
+import { TextLink } from '../../../components/TextLink.tsx'
+import { useNotifySaved } from '../../../components/useNotifySaved.ts'
+import { usePageTitle } from '../../../components/usePageTitle.ts'
+import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
+import { FlagFilterControl } from '../flagged/FlagFilterControl.tsx'
+import { isShownBy, OPENING_FILTER, type FlagFilter } from '../flagged/flagFilter.ts'
+import {
+  flaggedCustomersQueryKey,
+  useFlaggedCustomers,
+  type FlaggedCustomer,
+} from '../flagged/flaggedQueries.ts'
+import { LocationMarker, OldLocationMarker } from './LocationMarker.tsx'
+import classes from './PlaceLocationPage.module.css'
+import { usePlaceLocation, type Placement } from './usePlaceLocation.ts'
+
+const routeApi = getRouteApi('/_shell/customers/$customerId/location')
+
+/** How close the map opens on a customer's location: close enough to tell one entrance from the next. */
+const CUSTOMER_ZOOM = 17
+
+/**
+ * The refusals after which saving again can't succeed: the customer can no longer change, or is
+ * gone. The screen offers only the way back to the list.
+ */
+const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMIZED', 'NOT_FOUND']
+
+/**
+ * Where a dispatcher drags a flagged customer's location into place (FR-14, FR-218), as
+ * `docs/design/address-fix.png` draws it: the flagged customers as cards beside a map, the chosen
+ * one outlined, and its location as a marker to drag. A drop is only a candidate until *Save
+ * location* sends it, at the version the flagged list gave (BR-76); the stored location is
+ * hand-placed, wins over every later geocoding answer (BR-13), and clears the flags, so the customer
+ * leaves the list (FR-217).
+ *
+ * A save someone else's change made stale (412) reads the list again and keeps the candidate, so the
+ * dispatcher saves it again at the new version: the geocoding job may save a customer moments after
+ * it was registered, which moves its version. A refusal for the point leaves the marker where it
+ * was dropped; one after which no save can succeed offers the way back instead.
+ *
+ * The customer is read from the flagged list, under its own cache key: the Alpha has no read of one
+ * customer. One who isn't on it, placed or retired since, gets a message and the way back. Names,
+ * addresses and points are personal data, held only in memory and never logged (NFR-19, NFR-269);
+ * the address bar carries the customer's ID alone (ADR-076).
+ */
+export function PlaceLocationPage() {
+  const { customerId } = routeApi.useParams()
+  const { t } = useTranslation('orders')
+  const { t: tShell } = useTranslation('shell')
+  const title = t('placeLocation.title')
+  usePageTitle(title)
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const notifySaved = useNotifySaved()
+  const flagged = useFlaggedCustomers()
+  const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
+  const [draft, setDraft] = useState<Draft>()
+  // Said and read again even when the answer comes once the dispatcher has left: it is stored.
+  const save = usePlaceLocation(() => {
+    notifySaved({ text: t('placeLocation.saved') })
+    // The placed customer has no flag left, so the list reads again without it.
+    void queryClient.invalidateQueries({ queryKey: flaggedCustomersQueryKey })
+  })
+  const resetSave = save.reset
+  // Another customer starts afresh: an earlier customer's refusal is not this one's. The reset also
+  // drops what `mutate` was told to do with that save's answer, so a late one moves nobody.
+  useEffect(() => {
+    resetSave()
+  }, [customerId, resetSave])
+  const header = <PageHeader title={title} path={[tShell('navigation.customers'), title]} />
+
+  if (flagged.isPending) {
+    return (
+      <Layout
+        panel={
+          <>
+            {header}
+            <Text>{t('flagged.loading')}</Text>
+          </>
+        }
+        map={null}
+      />
+    )
+  }
+  if (flagged.error !== null && !(flagged.error instanceof RequestError)) {
+    // Only a call's failure is shown here; anything else is a bug, for the error page.
+    throw flagged.error
+  }
+  const failedRead = flagged.error !== null && (
+    <ProblemMessage
+      operation="read"
+      failure={flagged.error.failure}
+      onRetry={() => void flagged.refetch()}
+    />
+  )
+  if (flagged.data === undefined) {
+    return (
+      <Layout
+        panel={
+          <>
+            {header}
+            {failedRead}
+          </>
+        }
+        map={null}
+      />
+    )
+  }
+
+  const customers = flagged.data
+  // The chosen customer stays in sight whatever the filter hides.
+  const shown = customers.filter(
+    (listed) => isShownBy(listed, filter) || listed.customerId === customerId,
+  )
+  // Drawn outside what changes with the customer, so choosing one keeps the focus on its card.
+  const cards = (
+    <Stack gap="sm">
+      <Text size="sm" className={classes.secondary}>
+        {t('placeLocation.count', { shown: shown.length, total: customers.length })}
+      </Text>
+      <FlagFilterControl value={filter} onChange={setFilter} />
+      <CustomerCards customers={shown} chosen={customerId} isLocked={save.isPending} />
+    </Stack>
+  )
+  const customer = customers.find((listed) => listed.customerId === customerId)
+  if (customer === undefined) {
+    return (
+      <Layout
+        panel={
+          <>
+            {header}
+            {failedRead}
+            {cards}
+            <Card tone="warning">
+              <Stack gap="xs">
+                <Text>{t('placeLocation.notListed')}</Text>
+                <BackToList />
+              </Stack>
+            </Card>
+          </>
+        }
+        map={<BaseMap />}
+      />
+    )
+  }
+
+  const ownDraft = draft?.customerId === customerId ? draft : undefined
+  const candidate = ownDraft?.point
+  if (save.error !== null && !(save.error instanceof RequestError)) {
+    // Only a call's failure is shown here; anything else is a bug, for the error page.
+    throw save.error
+  }
+  const failure = save.error?.failure
+  const final = failure !== undefined && isFinal(failure)
+  const current = customer.location
+  const centre = current ?? CENTRAL_BEER_SHEVA_VIEW
+  const onReload = () => void flagged.refetch()
+  // Until the customer is read again after a 412, a save would send the version just refused.
+  const isRereading = ownDraft?.isStale === true && flagged.isFetching
+
+  return (
+    <Layout
+      panel={
+        <>
+          {header}
+          {failedRead}
+          {cards}
+          <div className={classes.placing}>
+            <Card>
+              <Stack gap="sm">
+                <h2 className={classes.boxHeading}>
+                  <Trans
+                    t={t}
+                    i18nKey="placeLocation.heading"
+                    values={{ name: customer.name }}
+                    components={{ name: <bdi /> }}
+                  />
+                </h2>
+                {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
+                <Text size="sm">{t('placeLocation.instructions')}</Text>
+                {ownDraft?.isStale === true && (
+                  <Text size="sm" role="status">
+                    {t('placeLocation.changed')}
+                  </Text>
+                )}
+                {failure !== undefined && (
+                  <ProblemMessage
+                    operation="write"
+                    failure={failure}
+                    onReload={() => {
+                      save.reset()
+                      onReload()
+                    }}
+                  />
+                )}
+                {final && <BackToList />}
+                <Group gap="sm">
+                  <Button
+                    disabled={candidate === undefined || final}
+                    loading={save.isPending || isRereading}
+                    onClick={() => {
+                      if (candidate !== undefined) {
+                        save.mutate(
+                          {
+                            body: { customerId, point: candidate },
+                            etag: ownDraft?.etag ?? customer.etag,
+                          },
+                          {
+                            onSuccess: () => void navigate({ to: '/customers/flagged' }),
+                            onError: (error) => {
+                              if (error instanceof RequestError && error.failure.kind === 'stale') {
+                                // The page reads the customer again by itself and says so in its
+                                // own words: the core's asks for a reload the page has done. The
+                                // version the point was dropped on is gone: the next save sends the
+                                // one read now.
+                                save.reset()
+                                setDraft({ customerId, point: candidate, isStale: true })
+                                onReload()
+                              }
+                            },
+                          },
+                        )
+                      }
+                    }}
+                  >
+                    {t('placeLocation.save')}
+                  </Button>
+                  <Button
+                    variant="default"
+                    disabled={candidate === undefined || save.isPending}
+                    onClick={() => {
+                      save.reset()
+                      setDraft(undefined)
+                    }}
+                  >
+                    {t('placeLocation.cancel')}
+                  </Button>
+                </Group>
+              </Stack>
+            </Card>
+          </div>
+        </>
+      }
+      map={
+        <BaseMap
+          // Each customer's map opens afresh, at its own location.
+          key={customerId}
+          initialView={{
+            latitude: centre.latitude,
+            longitude: centre.longitude,
+            zoom: current === undefined ? CENTRAL_BEER_SHEVA_VIEW.zoom : CUSTOMER_ZOOM,
+          }}
+        >
+          {candidate !== undefined && current !== undefined && (
+            <>
+              <MoveLine from={current} to={candidate} />
+              <OldLocationMarker at={current} />
+            </>
+          )}
+          <LocationMarker
+            name={customer.name}
+            at={candidate ?? { latitude: centre.latitude, longitude: centre.longitude }}
+            onDropped={(point) => {
+              // A refusal was for the point it replaces.
+              save.reset()
+              // Until the read after a 412 ends, the only version known is the refused one.
+              setDraft(
+                isRereading
+                  ? { customerId, point, isStale: true }
+                  : { customerId, point, etag: ownDraft?.etag ?? customer.etag },
+              )
+            }}
+            isDraggable={!save.isPending}
+          />
+        </BaseMap>
+      }
+    />
+  )
+}
+
+/**
+ * The point the marker was last dropped on, until it is saved or cancelled, with the customer it
+ * belongs to: it is a candidate for that customer alone.
+ *
+ * `etag` is the customer's version when the marker was first dropped, which the save sends: the
+ * point was placed for the customer as it was then, not as a later read in the background has it
+ * (BR-76, ADR-121 P22). After a 412 it is left out, and the save sends the version read again;
+ * `isStale` says the page is reading the customer again, or has, for that save.
+ */
+interface Draft {
+  readonly customerId: string
+  readonly point: Placement
+  readonly etag?: string
+  readonly isStale?: boolean
+}
+
+/** The panel on the start side, and the map filling the rest of the page. */
+function Layout({ panel, map }: { panel: ReactNode; map: ReactNode }) {
+  return (
+    <div className={classes.page}>
+      <div className={classes.panel}>{panel}</div>
+      <div className={classes.mapArea}>{map}</div>
+    </div>
+  )
+}
+
+/**
+ * The flagged customers as cards, the chosen one outlined; each opens that customer's location,
+ * except while a save runs, when none does: its refusal would otherwise show on a customer the
+ * dispatcher had left.
+ */
+function CustomerCards({
+  customers,
+  chosen,
+  isLocked,
+}: {
+  customers: readonly FlaggedCustomer[]
+  chosen: string
+  isLocked: boolean
+}) {
+  const { t } = useTranslation('orders')
+  return (
+    <ul aria-label={t('placeLocation.cards')} className={classes.cards}>
+      {customers.map((customer) => {
+        const isChosen = customer.customerId === chosen
+        return (
+          <li key={customer.customerId} className={classes.card}>
+            <Card outlineColour={isChosen ? 'var(--app-color-warning)' : undefined}>
+              <Stack gap={4}>
+                <Group gap="sm">
+                  <StatusBadge tone="warning">{t('placeLocation.check')}</StatusBadge>
+                  {isLocked ? (
+                    <Text className={classes.name}>
+                      <bdi>{customer.name}</bdi>
+                    </Text>
+                  ) : (
+                    <TextLink
+                      to="/customers/$customerId/location"
+                      params={{ customerId: customer.customerId }}
+                      aria-current={isChosen ? 'page' : undefined}
+                      // The page stays where it was scrolled, beside the card just chosen.
+                      resetScroll={false}
+                      className={`${classes.name} ${classes.cardLink}`}
+                    >
+                      <bdi>{customer.name}</bdi>
+                    </TextLink>
+                  )}
+                </Group>
+                {/* A block around the address, so it aligns with the page's direction, not its own. */}
+                <Text className={classes.address}>
+                  <bdi>{customer.address}</bdi>
+                </Text>
+                {/* Each reason in words, never by colour alone (NFR-46). */}
+                <Text size="sm" className={classes.secondary}>
+                  {customer.flags.map((flag) => t(`addressFlags.${flag}`)).join(' · ')}
+                </Text>
+              </Stack>
+            </Card>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** The link back to the flagged list. */
+function BackToList() {
+  const { t } = useTranslation('orders')
+  return <TextLink to="/customers/flagged">{t('placeLocation.backToList')}</TextLink>
+}
+
+/** Whether no save of this customer can succeed after this failure. */
+function isFinal(failure: RequestFailure): boolean {
+  return failure.kind === 'refused' && FINAL_REFUSALS.includes(failure.problem.code)
+}
+
+/** The dashed line from where the location was to where the dispatcher dropped it. */
+function MoveLine({ from, to }: { from: Placement; to: Placement }) {
+  return (
+    <Source
+      type="geojson"
+      data={{
+        type: 'Feature',
+        properties: {},
+        // GeoJSON puts the longitude first.
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [from.longitude, from.latitude],
+            [to.longitude, to.latitude],
+          ],
+        },
+      }}
+    >
+      <Layer
+        id="moved-location"
+        type="line"
+        paint={{
+          'line-color': themeColour('--app-color-brand'),
+          'line-width': 2,
+          'line-dasharray': [2, 2],
+        }}
+      />
+    </Source>
+  )
+}

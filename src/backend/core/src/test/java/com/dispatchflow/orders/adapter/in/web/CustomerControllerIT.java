@@ -330,6 +330,29 @@ class CustomerControllerIT {
     }
 
     @Test
+    void GivenARegeocodedCustomer_WhenListingTheFlagged_ThenItsETagIsOneAndPlacingWithItSucceeds() {
+        int n = 27;
+        CustomerId customer = aFlaggedCustomer(n);
+        // A second answer moves the version, as the geocoding job's save does after a registration.
+        transactions.inTransaction(() -> {
+            Customer stored = customers.get(customer).orElseThrow();
+            stored.recordGeocode(
+                    new GeocodeResult.Found(
+                            NormalizedAddress.of(addressOf(n)), CustomerBuilder.INSIDE, MatchQuality.PARTIAL, 12.5),
+                    CustomerBuilder.AREA);
+            customers.save(stored);
+        });
+        String listedETag = (String) listedIn(listFlagged(), customer).get("etag");
+
+        MvcTestResult placed =
+                put(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+
+        assertThat(listedETag).isEqualTo("\"1\"");
+        assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(placed).headers().hasValue(HttpHeaders.ETAG, "\"2\"");
+    }
+
+    @Test
     void GivenARetiredFlaggedCustomer_WhenListingTheFlagged_ThenItIsLeftOut() {
         CustomerId customer = aFlaggedCustomer(24, true);
 

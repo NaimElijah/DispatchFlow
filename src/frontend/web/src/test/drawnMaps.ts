@@ -28,10 +28,18 @@ export const drawnOnMaps = {
   fits: [] as { readonly box: MapBox; readonly options: MapFitOptions }[],
 }
 
+/**
+ * The props of each marker on a map now, as it last rendered, in the order the markers first drew:
+ * a marker leaves it when it unmounts, so a test reads what a user would find, never a marker that
+ * is gone. `drawnOnMaps.markers` keeps every render instead.
+ */
+export const shownMarkers = new Map<object, MarkerProps>()
+
 /** Forgets every map, and what was drawn on it. */
 export function forgetDrawnMaps(): void {
   drawnMaps.length = 0
   for (const drawn of Object.values(drawnOnMaps)) {
     drawn.length = 0
   }
+  shownMarkers.clear()
 }

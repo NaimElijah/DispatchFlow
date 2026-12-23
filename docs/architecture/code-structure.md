@@ -736,14 +736,17 @@ src/frontend/web/
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useFleetRegister.ts,
                          useOrdersOnDate.ts), orders/
-                         the flagged-addresses list and its query
+                         the flagged-addresses list and its query in flagged/, with the filter
+                         the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
+                         the location page in location/, with its marker and its save
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
                          NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
                          map/, BaseMap, the map every screen draws on, loadMapLibre, which
-                         loads MapLibre once and sets up its tiles protocol and worker, and
-                         themeColour, which gives a map layer one of the theme's colours
+                         loads MapLibre once and sets up its tiles protocol and worker,
+                         mapViews.ts, the views a map opens at, such as Be'er Sheva's centre,
+                         and themeColour, which gives a map layer one of the theme's colours
     lib/                 the code no layer owns: the language setting, the delivery date's type
                          and arithmetic (deliveryDate.ts), the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
@@ -756,7 +759,8 @@ src/frontend/web/
                          contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
                          MapLibre components and hook as every test sees them, with drawnMaps.ts,
-                         the props of each map drawn and of what is drawn on it
+                         the props of each map drawn, of what is drawn on it and of the markers
+                         on a map now, and dragMarker.ts, which drops a marker as a drag ends
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
@@ -798,8 +802,9 @@ namespace per area in `src/en/` and `src/he/`, with `common` for the shared comp
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
 building blocks of every form's Zod schema, and each form's own) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
 (`@dispatchflow/map-style`: `buildMapStyle`, the MapLibre style both apps draw their maps
-with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), and `routeColour`,
-each route's one colour, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)) and `api-client`
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), `routeColour`,
+each route's one colour, and `mapBackgroundColours`, the basemap's colours what is drawn on it
+must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)) and `api-client`
 (`@dispatchflow/api-client`, the client of the core: `createCoreClient`, whose answers keep the
 contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,

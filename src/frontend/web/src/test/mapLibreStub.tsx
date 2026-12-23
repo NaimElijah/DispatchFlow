@@ -6,7 +6,7 @@ import type {
   MarkerProps,
   SourceProps,
 } from 'react-map-gl/maplibre'
-import { drawnMaps, drawnOnMaps } from './drawnMaps.ts'
+import { drawnMaps, drawnOnMaps, shownMarkers } from './drawnMaps.ts'
 import { MapAroundContext, useMapAround } from './mapAround.ts'
 
 /**
@@ -102,9 +102,20 @@ export function Layer(props: LayerProps) {
   return null
 }
 
-/** Stands in for `Marker`: what it holds, which MapLibre places over the map as page content. */
+/**
+ * Stands in for `Marker`: what it holds, which MapLibre places over the map as page content. Every
+ * render's props go to `drawnOnMaps.markers`, and the latest to `shownMarkers` until it unmounts.
+ */
 export function Marker(props: MarkerProps) {
   useMapAround('Marker')
   drawnOnMaps.markers.push(props)
+  const [self] = useState(() => ({}))
+  shownMarkers.set(self, props)
+  useEffect(
+    () => () => {
+      shownMarkers.delete(self)
+    },
+    [self],
+  )
   return <div>{props.children}</div>
 }

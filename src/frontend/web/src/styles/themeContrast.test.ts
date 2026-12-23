@@ -1,3 +1,4 @@
+import { mapBackgroundColours } from '@dispatchflow/map-style'
 import { luminance } from '@mantine/core'
 import mantineStyles from '@mantine/core/styles.css?raw'
 import { expect, test } from 'vitest'
@@ -25,12 +26,15 @@ function colourOf(name: string): string {
   return pointsAt === undefined ? value : colourOf(pointsAt)
 }
 
-/** The contrast of two of the theme's variables, from 1 to 21, as WCAG 2.2 defines it. */
-function contrast(one: string, other: string): number {
-  const [darker, lighter] = [luminance(colourOf(one)), luminance(colourOf(other))].sort(
-    (a, b) => a - b,
-  )
+/** The contrast of two colours, from 1 to 21, as WCAG 2.2 defines it. */
+function contrastOfColours(one: string, other: string): number {
+  const [darker, lighter] = [luminance(one), luminance(other)].sort((a, b) => a - b)
   return (lighter + 0.05) / (darker + 0.05)
+}
+
+/** The contrast of two of the theme's variables, from 1 to 21. */
+function contrast(one: string, other: string): number {
+  return contrastOfColours(colourOf(one), colourOf(other))
 }
 
 /** Each text colour of the design, with every background it is written on. */
@@ -131,5 +135,12 @@ test('GivenTheMantineVariablesTheThemeSets_WhenLookedUpInMantine_ThenItStillHasE
     if (!name.startsWith(OUR_COLOUR)) {
       expect(mantineStyles.includes(`${name}:`), name).toBe(true)
     }
+  }
+})
+
+test('GivenTheMovedLocationsLine_WhenComparedWithTheMapsBackgrounds_ThenItReaches3To1', () => {
+  // The location screen draws it in the brand colour, through themeColour (#220).
+  for (const [name, colour] of mapBackgroundColours()) {
+    expect(contrastOfColours(colourOf('--app-color-brand'), colour), name).toBeGreaterThanOrEqual(3)
   }
 })

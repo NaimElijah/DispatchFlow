@@ -90,6 +90,14 @@ describe('BaseMap', () => {
     })
   })
 
+  test('GivenAnInitialView_WhenRendered_ThenTheMapOpensThere', () => {
+    const view = { latitude: 31.2433, longitude: 34.7965, zoom: 17 }
+
+    renderComponent(<BaseMap initialView={view} />)
+
+    expect(drawnMaps.at(-1)?.initialViewState).toEqual(view)
+  })
+
   test('GivenHebrew_WhenRendered_ThenTheMapsButtonsHaveHebrewNames', async () => {
     renderComponent(<BaseMap />, { language: 'he' })
 
