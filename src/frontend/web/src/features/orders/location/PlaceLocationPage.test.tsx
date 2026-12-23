@@ -220,6 +220,18 @@ describe('placing a location', () => {
     expect(await screen.findByRole('img', { name: 'Location before the move' })).toBeDefined()
   })
 
+  test('GivenAShortMove_WhenBothMarkersOverlap_ThenTheDraggableOneLiesOnTop', async () => {
+    answering([ROUGH])
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+
+    // A few metres onto the entrance: the faded marker, drawn after it, would take the next drag.
+    dragMarkerTo({ latitude: 31.24331, longitude: 34.79651 })
+
+    expect(oldLocationMarker()?.style?.zIndex).toBeUndefined()
+    expect(draggableMarker().style?.zIndex).toBe(1)
+  })
+
   test('GivenASaveRunning_WhenTheDispatcherTriesToDrag_ThenTheMarkerStaysPut', async () => {
     answering([ROUGH], [])
     const held = heldBack(stored('"2"'))

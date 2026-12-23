@@ -31,6 +31,9 @@ export function LocationMarker({ name, at, onDropped, isDraggable }: LocationMar
       latitude={at.latitude}
       longitude={at.longitude}
       anchor="bottom"
+      // Above the faded marker, which is drawn after it: after a short move the two overlap, and
+      // the next drag must pick up this one, not move the map.
+      style={{ zIndex: 1 }}
       draggable={isDraggable}
       onDragEnd={({ lngLat }) => onDropped(placementOf(lngLat))}
     >
