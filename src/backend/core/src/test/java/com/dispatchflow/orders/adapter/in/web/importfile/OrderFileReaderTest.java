@@ -193,7 +193,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(withoutPri + "\n" + "x"));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MISSING_COLUMN);
-        assertThat(refusal.params()).containsEntry("column", "priority");
+        assertThat(refusal.params()).containsEntry("column", "PRIORITY");
     }
 
     static Stream<ImportColumn> mandatoryColumnsSource() {
@@ -210,7 +210,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(header + "\n" + "x"));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MISSING_COLUMN);
-        assertThat(refusal.params()).containsEntry("column", dropped.columnName());
+        assertThat(refusal.params()).containsEntry("column", dropped.name());
     }
 
     @Test
@@ -219,7 +219,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(twice + "\n" + "x"));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.REPEATED_COLUMN);
-        assertThat(refusal.params()).containsEntry("column", "customer_name");
+        assertThat(refusal.params()).containsEntry("column", "CUSTOMER_NAME");
     }
 
     @Test
@@ -369,6 +369,31 @@ class OrderFileReaderTest {
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.TOO_MANY_ROWS);
         assertThat(refusal.params()).containsEntry("limit", 1000);
+    }
+
+    @Test
+    void GivenALineOverTheCap_WhenRead_ThenRefusedAsLineTooLongNamingItsRowAndTheLimit() {
+        String longRow = ROW + ",".repeat(OrderFileReader.MAX_LINE_CHARS - ROW.length() + 1);
+
+        FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n" + longRow + "\n"));
+
+        assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.LINE_TOO_LONG);
+        assertThat(refusal.params()).containsEntry("row", 3L).containsEntry("limit", OrderFileReader.MAX_LINE_CHARS);
+    }
+
+    @Test
+    void GivenALineAtTheCap_WhenRead_ThenItIsNotRefusedForItsLength() {
+        String atTheCap = ROW + " ".repeat(OrderFileReader.MAX_LINE_CHARS - ROW.length());
+
+        assertThat(read(utf8(HEADER + "\n" + atTheCap + "\n")).rows()).hasSize(1);
+    }
+
+    /** One row of millions of cells, under the file's 5 MB, used to run a 128 MB heap out. */
+    @Test
+    void GivenAFileOfOneRowOfMillionsOfCells_WhenRead_ThenRefusedBeforeItIsParsed() {
+        String cells = ",".repeat(5 * 1024 * 1024 - HEADER.length() - 2);
+
+        assertRefused(utf8(HEADER + "\n" + cells), FileRefusal.Reason.LINE_TOO_LONG);
     }
 
     @Test
@@ -532,6 +557,7 @@ class OrderFileReaderTest {
                         entry(FileRefusal.Reason.NOT_UTF8, "IMPORT_FILE_NOT_UTF8"),
                         entry(FileRefusal.Reason.TOO_MANY_ROWS, "IMPORT_FILE_TOO_MANY_ROWS"),
                         entry(FileRefusal.Reason.MALFORMED, "IMPORT_FILE_MALFORMED"),
+                        entry(FileRefusal.Reason.LINE_TOO_LONG, "IMPORT_FILE_LINE_TOO_LONG"),
                         entry(FileRefusal.Reason.NO_HEADER, "IMPORT_FILE_NO_HEADER"),
                         entry(FileRefusal.Reason.UNKNOWN_COLUMN, "IMPORT_FILE_UNKNOWN_COLUMN"),
                         entry(FileRefusal.Reason.REPEATED_COLUMN, "IMPORT_FILE_REPEATED_COLUMN"),

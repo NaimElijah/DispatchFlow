@@ -32,10 +32,10 @@ import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
-import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.ProblemItem;
+import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersImportsApi;
 import com.dispatchflow.shared.adapter.in.web.model.ConfirmOrderImportRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.ConfirmedOrderImportDto;
@@ -47,24 +47,26 @@ import com.dispatchflow.shared.adapter.in.web.model.OrderImportOutcomeDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderImportPreviewDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderImportRowDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderImportRowErrorDto;
-import com.dispatchflow.shared.adapter.in.web.model.OrderWindowViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.RejectedImportRowDto;
 import com.dispatchflow.shared.application.Clock;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -98,7 +100,6 @@ class OrderImportController implements OrdersImportsApi {
 
     private static final String IMPORT_PATH = ClientApi.BASE_PATH + "/order-imports/{importId}";
     private static final String QUOTE = "\"";
-    private static final DateTimeFormatter HOUR_AND_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
     private final OrderFileReader reader = new OrderFileReader();
     private final ImportRowParser parser = new ImportRowParser();
@@ -128,6 +129,11 @@ class OrderImportController implements OrdersImportsApi {
     public ResponseEntity<OrderImportPreviewDto> previewOrderImport(
             MultipartFile file, @Nullable String xApp, @Nullable String xAppVersion) {
         Actor actor = CurrentActor.get();
+        Optional<ProblemItem> extra = UploadParts.extraPart(currentRequest());
+        if (extra.isPresent()) {
+            auditLog.refused(actor.call(), clock.now(), List.of(), Problems.INVALID_REQUEST);
+            throw new UploadPartsRefused(extra.get());
+        }
         OrderFileReadResult.Read read = switch (reader.read(bytesOf(file))) {
             case OrderFileReadResult.Read readable -> readable;
             case OrderFileReadResult.Refused refused -> {
@@ -179,6 +185,11 @@ class OrderImportController implements OrdersImportsApi {
             UUID importId, String ifMatch, @Nullable String xApp, @Nullable String xAppVersion) {
         discardOrderImport.discard(CurrentActor.get(), ImportBatchId.of(importId), versionOf(ifMatch));
         return ResponseEntity.noContent().build();
+    }
+
+    /** The servlet request of the call this thread serves, which Spring binds for every handler. */
+    private static HttpServletRequest currentRequest() {
+        return ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
     }
 
     /**
@@ -245,7 +256,7 @@ class OrderImportController implements OrdersImportsApi {
                 line.name().map(ContactName::text).orElse(null),
                 line.phone().map(PhoneNumber::e164).orElse(null),
                 line.date().value(),
-                order.window().map(OrderImportController::windowOf).orElse(null),
+                order.window().map(OrderWindowMapper::windowOf).orElse(null),
                 order.weight().kilograms(),
                 order.volume().litres(),
                 order.serviceTime().map(time -> Math.toIntExact(time.seconds())).orElse(null),
@@ -258,12 +269,6 @@ class OrderImportController implements OrdersImportsApi {
                 access.floor().map(Floor::text).orElse(null),
                 access.apartment().map(Apartment::text).orElse(null),
                 access.entranceCode().map(EntranceCode::text).orElse(null));
-    }
-
-    private static OrderWindowViewDto windowOf(TimeWindow window) {
-        return new OrderWindowViewDto(
-                window.start().time().format(HOUR_AND_MINUTE),
-                window.end().time().format(HOUR_AND_MINUTE));
     }
 
     private static ConfirmedOrderImportDto confirmedOf(ImportRejectedRowsView confirmed) {

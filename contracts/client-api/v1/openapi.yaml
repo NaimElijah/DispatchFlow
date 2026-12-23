@@ -495,9 +495,10 @@ paths:
             | `IMPORT_FILE_EMPTY` | The file has a header and no order row, or nothing readable at all. | none |
             | `IMPORT_FILE_NO_HEADER` | The first line is empty or names no column (FR-309). | none |
             | `IMPORT_FILE_UNKNOWN_COLUMN` | A header names no column the core knows (FR-309). | `position`, the header's 1-based position |
-            | `IMPORT_FILE_REPEATED_COLUMN` | The header names one column twice (FR-309). | `column`, the column's key, such as `weight_kg`, which the screen shows by its label |
+            | `IMPORT_FILE_REPEATED_COLUMN` | The header names one column twice (FR-309). | `column`, the column's key, such as `WEIGHT_KG`, as a row's error names it, which the screen shows by its label |
             | `IMPORT_FILE_MISSING_COLUMN` | The header lacks a required column (FR-309). | `column`, the column's key |
             | `IMPORT_FILE_MALFORMED` | A quote is left open or not doubled, or a line break sits inside a cell (FR-416, FR-418). | `row`, the spreadsheet row, the header being row 1 |
+            | `IMPORT_FILE_LINE_TOO_LONG` | A line holds more than 16,384 characters, far more than any row the columns' limits allow. | `row`, the line's number, the header being 1, and `limit`, 16384 |
             | `IMPORT_FILE_TOO_MANY_ROWS` | The file holds more than 1,000 order rows (NFR-287). | `limit`, 1000 |
           headers:
             Cache-Control:
@@ -616,7 +617,11 @@ paths:
           $ref: '#/components/responses/StaleVersion'
         '422':
           description: |-
-            A rule refused the confirmation. The first refusal answers, in this order:
+            A rule refused the confirmation. The first refusal answers, in this order. The version
+            is checked before them, and confirming or discarding an import moves it, so a client
+            that sends the preview's own `ETag` meets 412 `STALE_VERSION` instead of
+            `IMPORT_ALREADY_CONFIRMED` or `IMPORT_DISCARDED`: reading the import again shows what
+            happened to it.
 
             | Code | Rule | `params` |
             |---|---|---|
@@ -641,8 +646,9 @@ paths:
       operationId: discardOrderImport
       summary: Discard an order import
       description: >-
-        Discards a preview, whose rows are deleted at once (FR-399, NFR-31). `If-Match` carries the
-        preview's `ETag` (BR-76).
+        Discards a preview, whose rows are deleted at once (FR-399, NFR-31). A preview past its hour
+        that no sweep has expired yet is discarded too, which deletes its rows sooner. `If-Match`
+        carries the preview's `ETag` (BR-76).
       tags:
         - orders-imports
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -675,13 +681,16 @@ paths:
           $ref: '#/components/responses/StaleVersion'
         '422':
           description: |-
-            A rule refused the discard:
+            A rule refused the discard. The version is checked before them, and confirming,
+            discarding or expiring an import moves it, so a client that sends the preview's own
+            `ETag` meets 412 `STALE_VERSION` instead: reading the import again shows what happened
+            to it.
 
             | Code | Rule | `params` |
             |---|---|---|
             | `IMPORT_ALREADY_CONFIRMED` | The import was confirmed already (FR-399). | none |
             | `IMPORT_DISCARDED` | The import was discarded already (FR-399). | none |
-            | `IMPORT_EXPIRED` | The preview expired after its hour (FR-399). | none |
+            | `IMPORT_EXPIRED` | The hourly sweep expired the preview (FR-399, #223). | none |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -2098,6 +2107,9 @@ components:
           $ref: '#/components/schemas/DeliveryDate'
         window:
           $ref: '#/components/schemas/OrderWindowView'
+          description: >-
+            The row's own window. Left out when the file gives none: the order then takes its
+            customer's default, or the company's for a new customer, once confirmed (BR-49).
         weight:
           $ref: '#/components/schemas/Kilograms'
         volume:
@@ -2130,9 +2142,31 @@ components:
           type: string
     OrderImportRowError:
       type: object
-      description: >-
-        One error of a row, with the code and `params` a problem carries (ADR-043), such as
-        `DATE_FULL` with `date` and `limit`.
+      description: |-
+        One error of a row, with the code and `params` a problem carries (ADR-043). A row lists
+        every error it has (FR-203).
+
+        | Code | Rule | `params` |
+        |---|---|---|
+        | `FIELD_MISSING` | A required cell is empty (FR-309). | `column` |
+        | `FIELD_UNREADABLE` | A cell can't be read as its column's type, such as a weight that isn't a number. | `column` |
+        | `FIELD_REFUSED` | A cell was read, and its value refused. | `column` and `refusal` |
+        | `ROW_WIDTH_MISMATCH` | The row has another number of cells than the header. | `cells` and `expected` |
+        | `NEW_CUSTOMER_NEEDS_NAME_AND_PHONE` | No customer has the address, and the row lacks the name or the phone a new one needs (FR-311). | none |
+        | `NO_SERVICE_TIME` | Neither the row, its customer nor the company gives a service time. | none |
+        | `AMBIGUOUS_ADDRESS` | Several customers have the address (FR-312); `matches` lists them. | `customers`, their IDs |
+        | `DATE_IN_PAST` | The date is before today, in Israel (BR-116). | `date` |
+        | `DATE_TOO_FAR_AHEAD` | The date is more than a year ahead (BR-141). | `date` and `latest` |
+        | `DUPLICATE_ORDER_REFERENCE` | Another order on the date, or an earlier row that imports, has the reference (FR-211, BR-137). | `date` |
+        | `DATE_FULL` | The date holds its limit of orders already, counting the earlier rows that import (BR-113, BR-137). | `date` and `limit` |
+        | `NONEXISTENT_LOCAL_TIME` | The default window starts or ends in the hour a clock change skips (ADR-201). | `localTime` |
+
+        `column` is the column's key, such as `WEIGHT_KG`, and never a cell's text (NFR-19).
+        `refusal` is one of `BLANK_ADDRESS`, `BLANK_CONTACT_NAME`, `INVALID_PHONE_NUMBER`,
+        `TEXT_TOO_LONG`, `TEXT_HAS_FORBIDDEN_CHARACTERS`, `DATE_OUT_OF_RANGE`,
+        `INVALID_TIME_WINDOW`, `NONEXISTENT_LOCAL_TIME`, `NON_POSITIVE_QUANTITY`,
+        `QUANTITY_OUT_OF_RANGE`, `PRIORITY_OUT_OF_RANGE`, `NON_POSITIVE_SERVICE_TIME` and
+        `SERVICE_TIME_TOO_LONG`.
       required:
         - code
         - params
@@ -2147,8 +2181,9 @@ components:
         matches:
           type: array
           description: >-
-            On an `AMBIGUOUS_ADDRESS`, each active customer at the row's address, by ID, name and
-            address, so the dispatcher can tell them apart (FR-312); empty for any other code. They
+            On an `AMBIGUOUS_ADDRESS`, each customer the row matched when it was checked, by ID, name
+            and address, so the dispatcher can tell them apart (FR-312); empty for any other code.
+            A customer retired since is still listed, and one anonymized since is left out. They
             are personal data.
           items:
             $ref: '#/components/schemas/ImportAddressMatch'
@@ -2204,7 +2239,10 @@ components:
             $ref: '#/components/schemas/ImportRowReason'
     ImportRowReason:
       type: object
-      description: One reason a row was left out, with its `code` and `params` (ADR-043).
+      description: >-
+        One reason a row was left out, with its `code` and `params` (ADR-043): one of the codes
+        `OrderImportRowError` lists, with the same `params`. An `AMBIGUOUS_ADDRESS` here carries
+        the customers' IDs alone, with no name or address.
       required:
         - code
         - params
@@ -2221,10 +2259,9 @@ components:
       properties:
         encodingConfirmed:
           type: boolean
-          default: false
           description: >-
             Whether the dispatcher accepts a Windows-1255 file as the preview decoded it (FR-313).
-            A UTF-8 file needs nothing.
+            Left out means `false`. A UTF-8 file needs nothing.
     OrderImportOutcome:
       type: object
       description: >-

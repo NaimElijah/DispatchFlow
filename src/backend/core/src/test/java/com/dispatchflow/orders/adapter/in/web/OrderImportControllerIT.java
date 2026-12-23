@@ -12,6 +12,7 @@ import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.ImportBatch;
+import com.dispatchflow.orders.domain.ImportColumn;
 import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
@@ -20,25 +21,34 @@ import com.dispatchflow.shared.application.SettableClock;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The order import operations of the generated {@code OrdersImportsApi} (FR-10, FR-203, FR-204,
@@ -59,6 +69,11 @@ class OrderImportControllerIT {
     private static final int FIRST_DAY_AHEAD = 130;
     private static final String ADDRESS_TAG = "ייבוא";
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
+
+    /** Over {@link Customer#RETENTION} before the clock's start, so a customer created then may be anonymized. */
+    private static final Instant LONG_AGO = Instant.parse("2025-01-01T08:00:00Z");
+
+    private static final JsonMapper JSON = JsonMapper.shared();
     private static final OrderDefaults DEFAULTS = new OrderDefaults(
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("d/M/yyyy");
@@ -134,6 +149,7 @@ class OrderImportControllerIT {
     @Test
     void GivenAConfirmedImport_WhenRead_ThenItsRejectedRowIsListedWithoutItsContents() {
         String id = text(upload(file(goodRow(2, 1, dateOf(2)), badRow(2, 2, dateOf(2)))), "$.importId");
+        clock.advanceBy(Duration.ofMinutes(10));
         assertThat(confirm(id, "\"0\"")).hasStatus(HttpStatus.OK);
 
         MvcTestResult shown = mvc.get().uri(IMPORTS + "/" + id).exchange();
@@ -141,6 +157,7 @@ class OrderImportControllerIT {
         assertThat(shown).hasStatus(HttpStatus.OK);
         assertThat(shown).headers().doesNotContainHeader(HttpHeaders.ETAG);
         assertThat(read(shown, "$.kind")).isEqualTo("CONFIRMED");
+        assertThat(Instant.parse(text(shown, "$.confirmedAt"))).isEqualTo(clock.now());
         assertThat(list(shown, "$.rejected[*].row")).containsExactly(3);
         assertThat(text(shown, "$.rejected[0].errors[0].code")).isEqualTo("FIELD_MISSING");
         assertThat(body(shown)).doesNotContain(ADDRESS_TAG).doesNotContain("Buyer");
@@ -269,12 +286,231 @@ class OrderImportControllerIT {
     }
 
     @Test
+    void GivenTwoFilesInOneUpload_WhenUploaded_Then400AtTheRepeatedPartAndItsRefusalIsRecorded() {
+        int recordedBefore = refusalsRecorded("INVALID_REQUEST");
+
+        MvcTestResult uploaded = mvc.post()
+                .uri(IMPORTS)
+                .multipart()
+                .file(csv("file", "first.csv"))
+                .file(csv("file", "second.csv"))
+                .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
+                .exchange();
+
+        assertInvalidAt(uploaded, "DUPLICATE_PROPERTY", "/file");
+        assertThat(refusalsRecorded("INVALID_REQUEST")).isEqualTo(recordedBefore + 1);
+    }
+
+    @Test
+    void GivenAFileUnderAnotherNameBesideTheFile_WhenUploaded_Then400AtThatPart() {
+        MvcTestResult uploaded = mvc.post()
+                .uri(IMPORTS)
+                .multipart()
+                .file(csv("file", "orders.csv"))
+                .file(csv("extra/rows", "more.csv"))
+                .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
+                .exchange();
+
+        assertInvalidAt(uploaded, "UNKNOWN_PROPERTY", "/extra~1rows");
+    }
+
+    @Test
+    void GivenATextFieldBesideTheFile_WhenUploaded_Then400AtThatField() {
+        MvcTestResult uploaded = mvc.post()
+                .uri(IMPORTS)
+                .multipart()
+                .file(csv("file", "orders.csv"))
+                .part(new MockPart("note", "deliver early".getBytes(StandardCharsets.UTF_8)))
+                .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
+                .exchange();
+
+        assertInvalidAt(uploaded, "UNKNOWN_PROPERTY", "/note");
+    }
+
+    @Test
     void GivenAFileWithAMissingColumn_WhenUploaded_Then422NamingTheColumnByItsKey() {
         MvcTestResult uploaded = upload("customer_name,address\nBuyer,Somewhere\n".getBytes(StandardCharsets.UTF_8));
 
         assertThat(uploaded).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(uploaded, "$.code")).isEqualTo("IMPORT_FILE_MISSING_COLUMN");
-        assertThat(read(uploaded, "$.params.column")).isEqualTo("phone");
+        assertThat(read(uploaded, "$.params.column")).isEqualTo("PHONE");
+    }
+
+    @Test
+    void GivenARowWithEveryColumnFilled_WhenUploaded_ThenThePreviewAnswersEachFieldInItsOwnPlace() {
+        String header = Arrays.stream(ImportColumn.values())
+                .map(ImportColumn::columnName)
+                .collect(Collectors.joining(","));
+        String row = String.join(
+                ",",
+                "Buyer Every",
+                addressOf(10, 1),
+                "052-345-6780",
+                dateOf(10).format(FILE_DATE),
+                "09:15",
+                "11:45",
+                "12.5",
+                "40",
+                "7",
+                "4",
+                "yes",
+                "REF-EVERY-1",
+                "Ring twice",
+                "3",
+                "12",
+                "1234#",
+                "Dana Levi",
+                "052-345-6789");
+
+        MvcTestResult uploaded = upload(header + "\n" + row + "\n");
+
+        assertThat(uploaded).hasStatus(HttpStatus.CREATED);
+        assertThat(list(uploaded, "$.rows[0].errors")).isEmpty();
+        assertThat((JsonNode) JSON.valueToTree(read(uploaded, "$.rows[0].fields")))
+                .isEqualTo(JSON.readTree("""
+                        {"address": "%s", "customerName": "Buyer Every", "phone": "+972523456780",
+                         "date": "%s", "window": {"start": "09:15", "end": "11:45"},
+                         "weight": 12.5, "volume": 40, "serviceTimeSeconds": 420, "priority": 4,
+                         "leaveAtDoor": true, "reference": "REF-EVERY-1", "recipientName": "Dana Levi",
+                         "recipientPhone": "+972523456789", "note": "Ring twice", "floor": "3",
+                         "apartment": "12", "entranceCode": "1234#"}
+                        """.formatted(addressOf(10, 1), dateOf(10))));
+    }
+
+    @Test
+    void GivenTwoAmbiguousRows_WhenThePreviewIsRead_ThenEachListsOnlyItsOwnMatchesAndNotOneAnonymizedSince() {
+        CustomerId first = aCustomerAt(11, 1, addressOf(11, 1));
+        CustomerId anonymizedSince = aCustomerAt(11, 2, addressOf(11, 1), LONG_AGO);
+        CustomerId third = aCustomerAt(11, 3, addressOf(11, 3));
+        CustomerId fourth = aCustomerAt(11, 4, addressOf(11, 3));
+        String id = text(
+                upload(file(goodRow(11, 1, dateOf(11)), goodRow(11, 3, dateOf(11)), badRow(11, 5, dateOf(11)))),
+                "$.importId");
+        transactions.inTransaction(() -> {
+            Customer customer = customers.get(anonymizedSince).orElseThrow();
+            customer.anonymize(Optional.empty(), clock.now());
+            customers.save(customer);
+        });
+
+        MvcTestResult shown = mvc.get().uri(IMPORTS + "/" + id).exchange();
+
+        assertThat(list(shown, "$.rows[0].errors[0].params.customers"))
+                .containsExactlyInAnyOrder(
+                        first.value().toString(), anonymizedSince.value().toString());
+        assertThat(list(shown, "$.rows[0].errors[0].matches[*].customerId"))
+                .containsExactly(first.value().toString());
+        assertThat(list(shown, "$.rows[1].errors[0].matches[*].customerId"))
+                .containsExactlyInAnyOrder(
+                        third.value().toString(), fourth.value().toString());
+        assertThat(text(shown, "$.rows[2].errors[0].code")).isEqualTo("FIELD_MISSING");
+        assertThat(list(shown, "$.rows[2].errors[0].matches")).isEmpty();
+    }
+
+    @Test
+    void GivenAPreviewMadeOverAnHourAgo_WhenRead_Then404() {
+        String id = text(upload(file(goodRow(12, 1, dateOf(12)))), "$.importId");
+        clock.advanceBy(ImportBatch.PREVIEW_LIFETIME);
+
+        MvcTestResult shown = mvc.get().uri(IMPORTS + "/" + id).exchange();
+
+        assertThat(shown).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(read(shown, "$.params.kind")).isEqualTo("ImportBatch");
+    }
+
+    static Stream<Arguments> brokenFiles() {
+        String overTheLimit = IntStream.rangeClosed(1, 1_001)
+                .mapToObj(n -> goodRow(13, n, dateOf(13)))
+                .collect(Collectors.joining("\n"));
+        return Stream.of(
+                Arguments.of(
+                        "a quote left open",
+                        file(goodRow(13, 1, dateOf(13)), "\"Buyer 13" + goodRow(13, 2, dateOf(13))),
+                        "IMPORT_FILE_MALFORMED",
+                        "row",
+                        3),
+                Arguments.of(
+                        "a line break in a cell",
+                        file(goodRow(13, 1, dateOf(13)), "\"Buyer\n13\"," + addressOf(13, 2) + ",052-345-6780"),
+                        "IMPORT_FILE_MALFORMED",
+                        "row",
+                        3),
+                Arguments.of(
+                        "1,001 rows", HEADER + "\n" + overTheLimit + "\n", "IMPORT_FILE_TOO_MANY_ROWS", "limit", 1000));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("brokenFiles")
+    void GivenABrokenFile_WhenUploaded_Then422WithItsNumberAsANumber(
+            String broken, String file, String code, String param, int value) {
+        MvcTestResult uploaded = upload(file);
+
+        assertThat(uploaded).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(uploaded, "$.code")).isEqualTo(code);
+        assertThat(read(uploaded, "$.params." + param)).isEqualTo(value);
+    }
+
+    /** MockMvc parses no multipart body, so no servlet cap applies, and the reader's own answers. */
+    @Test
+    void GivenAFileOverTheReadersCapThatNoServletCapStopped_WhenUploaded_Then413BodyTooLarge() {
+        byte[] file = new byte[5 * 1024 * 1024 + 1];
+        Arrays.fill(file, (byte) 'a');
+
+        MvcTestResult uploaded = upload(file);
+
+        assertThat(uploaded).hasStatus(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(read(uploaded, "$.code")).isEqualTo("BODY_TOO_LARGE");
+    }
+
+    @Test
+    void GivenAStaleIfMatch_WhenDiscarded_Then412AndThePreviewStays() {
+        String id = text(upload(file(goodRow(14, 1, dateOf(14)))), "$.importId");
+
+        MvcTestResult discarded = discard(id, "\"7\"");
+
+        assertThat(discarded).hasStatus(HttpStatus.PRECONDITION_FAILED);
+        assertThat(read(discarded, "$.code")).isEqualTo("STALE_VERSION");
+        assertThat(read(mvc.get().uri(IMPORTS + "/" + id).exchange(), "$.kind")).isEqualTo("PREVIEWED");
+    }
+
+    @Test
+    void GivenNoImportWithTheId_WhenDiscarded_Then404AndItsRefusalNamesIt() {
+        UUID unknown = new UUID(KEY_PREFIX + 1, 15);
+
+        MvcTestResult discarded = discard(unknown.toString(), "\"0\"");
+
+        assertThat(discarded).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(read(discarded, "$.params.kind")).isEqualTo("ImportBatch");
+        assertThat(recordedOutcomesNaming(unknown)).containsExactly("REFUSED NOT_FOUND");
+    }
+
+    @Test
+    void GivenAConfirmedImport_WhenDiscardedWithItsCurrentTag_Then422ImportAlreadyConfirmed() {
+        String id = text(upload(file(goodRow(16, 1, dateOf(16)))), "$.importId");
+        assertThat(confirm(id, "\"0\"")).hasStatus(HttpStatus.OK);
+
+        MvcTestResult discarded = discard(id, "\"1\"");
+
+        assertThat(discarded).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(discarded, "$.code")).isEqualTo("IMPORT_ALREADY_CONFIRMED");
+    }
+
+    @Test
+    void GivenAConfirmedImport_WhenConfirmedAgainWithThePreviewsTag_Then412AndTheDateKeepsItsOrders() {
+        String id = text(upload(file(goodRow(17, 1, dateOf(17)), goodRow(17, 2, dateOf(17)))), "$.importId");
+        assertThat(confirm(id, "\"0\"")).hasStatus(HttpStatus.OK);
+
+        MvcTestResult again = confirm(id, "\"0\"");
+
+        assertThat(again).hasStatus(HttpStatus.PRECONDITION_FAILED);
+        assertThat(ordersOn(dateOf(17))).isEqualTo(2);
+    }
+
+    private MvcTestResult discard(String id, String ifMatch) {
+        return mvc.post()
+                .uri(IMPORTS + "/" + id + "/discard")
+                .header(HttpHeaders.IF_MATCH, ifMatch)
+                .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
+                .exchange();
     }
 
     private MvcTestResult upload(String file) {
@@ -321,6 +557,10 @@ class OrderImportControllerIT {
     }
 
     private CustomerId aCustomerAt(int test, int n, String address) {
+        return aCustomerAt(test, n, address, CREATED);
+    }
+
+    private CustomerId aCustomerAt(int test, int n, String address, Instant created) {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, test * 100L + n)),
                 ContactName.of("Buyer " + test + n),
@@ -328,7 +568,7 @@ class OrderImportControllerIT {
                 Address.of(address),
                 Optional.empty(),
                 DEFAULTS,
-                CREATED);
+                created);
         transactions.inTransaction(() -> customers.add(customer));
         return customer.id();
     }
@@ -361,6 +601,18 @@ class OrderImportControllerIT {
                         FROM audit.audit_record r JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
                         WHERE n.kind = 'IMPORT_BATCH' AND n.record_id = ?
                         """).param(batch).query(String.class).list();
+    }
+
+    /** A part holding a file; its rows don't matter, since the parts are checked before any is read. */
+    private static MockMultipartFile csv(String part, String fileName) {
+        return new MockMultipartFile(part, fileName, "text/csv", file().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void assertInvalidAt(MvcTestResult answer, String itemCode, String pointer) {
+        assertThat(answer).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(answer, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(answer, "$.errors[0].code")).isEqualTo(itemCode);
+        assertThat(read(answer, "$.errors[0].pointer")).isEqualTo(pointer);
     }
 
     private int refusalsRecorded(String code) {

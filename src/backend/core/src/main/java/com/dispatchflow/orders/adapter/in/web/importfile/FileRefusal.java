@@ -11,7 +11,8 @@ import java.util.Objects;
  *
  * <p>Each reason's {@link #code} is its public problem code, which #140 records and the contract's
  * {@code previewOrderImport} lists. The params never hold a cell's text (NFR-19, ADR-043): they name a column by its
- * canonical name, a 1-based header position, a row number or a limit, never a header's own text,
+ * key, such as {@code WEIGHT_KG}, as a row's error names it, a 1-based header position, a row
+ * number or a limit, never a header's own text,
  * which can be a customer's name in a file saved without its header line. The web app holds the
  * file, so it can show the dispatcher the header at a named position itself.
  *
@@ -76,12 +77,22 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
     }
 
     /**
+     * A line is longer than the reader reads.
+     *
+     * @param row the line's 1-based number in the file, the header being 1
+     * @param limit the most characters a line may hold
+     */
+    static FileRefusal lineTooLong(long row, int limit) {
+        return new FileRefusal(Reason.LINE_TOO_LONG, Map.of("row", row, "limit", limit));
+    }
+
+    /**
      * The header lacks one of Table A.1's twelve columns (FR-309).
      *
      * @param column the missing column
      */
     static FileRefusal missingColumn(ImportColumn column) {
-        return new FileRefusal(Reason.MISSING_COLUMN, Map.of("column", column.columnName()));
+        return new FileRefusal(Reason.MISSING_COLUMN, Map.of("column", column.name()));
     }
 
     /**
@@ -90,7 +101,7 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
      * @param column the repeated column
      */
     static FileRefusal repeatedColumn(ImportColumn column) {
-        return new FileRefusal(Reason.REPEATED_COLUMN, Map.of("column", column.columnName()));
+        return new FileRefusal(Reason.REPEATED_COLUMN, Map.of("column", column.name()));
     }
 
     /**
@@ -140,6 +151,11 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
         TOO_MANY_ROWS("IMPORT_FILE_TOO_MANY_ROWS"),
         /** A broken quote or a line break inside a cell (FR-416, FR-418). */
         MALFORMED("IMPORT_FILE_MALFORMED"),
+        /**
+         * A line longer than any row the columns' limits allow, refused before the parser builds it
+         * as one record: a single line of millions of cells would run the heap out (#460 review G2).
+         */
+        LINE_TOO_LONG("IMPORT_FILE_LINE_TOO_LONG"),
         /** No header line: the first line is empty or names no column (FR-309). */
         NO_HEADER("IMPORT_FILE_NO_HEADER"),
         /** A header names a column the alias table does not know (FR-309). */

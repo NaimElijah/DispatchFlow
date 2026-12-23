@@ -21,6 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -51,6 +52,14 @@ public class OrderFileReader {
 
     /** The most data rows a file may hold (NFR-287, ADR-172 decision 9); empty rows don't count. */
     static final int MAX_DATA_ROWS = 1000;
+
+    /**
+     * The most characters a line may hold. A row's text cells hold at most 1,300 code points (a note
+     * of 500, an address of 200, and six names, codes and references of 100), the kernel accepts up to
+     * 8 raw characters for each, and quoting adds at most one for each quote, so a legal row stays
+     * under about 12,500.
+     */
+    static final int MAX_LINE_CHARS = 16_384;
 
     private static final byte[] ZIP_SIGNATURE = {0x50, 0x4B, 0x03, 0x04};
     private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
@@ -86,7 +95,29 @@ public class OrderFileReader {
         } catch (CharacterCodingException notUtf8) {
             return refused(FileRefusal.notUtf8());
         }
+        OptionalLong longLine = firstLineLongerThanTheCap(text);
+        if (longLine.isPresent()) {
+            return refused(FileRefusal.lineTooLong(longLine.getAsLong(), MAX_LINE_CHARS));
+        }
         return parse(text, sha256(bytes));
+    }
+
+    /** The first line over {@link #MAX_LINE_CHARS}, by its 1-based number, before any is parsed. */
+    private static OptionalLong firstLineLongerThanTheCap(String text) {
+        int start = 0;
+        long line = 1;
+        while (true) {
+            int end = text.indexOf('\n', start);
+            int stop = end < 0 ? text.length() : end;
+            if (stop - start > MAX_LINE_CHARS) {
+                return OptionalLong.of(line);
+            }
+            if (end < 0) {
+                return OptionalLong.empty();
+            }
+            start = end + 1;
+            line++;
+        }
     }
 
     private OrderFileReadResult parse(String text, FileHash hash) {
