@@ -209,6 +209,23 @@ class FleetVehicleControllerIT {
     }
 
     @Test
+    void GivenAWeakIfMatch_WhenAddVehicleIsCalled_Then400WrongFormat() {
+        aRegisterWithTwoDepots();
+
+        MvcTestResult result = postVehicle("W/\"0\"", null, body(Map.of()));
+
+        assertWrongFormat(result, HttpHeaders.IF_MATCH);
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
+    void GivenAnIfNoneMatchOtherThanStar_WhenAddVehicleIsCalled_Then400WrongFormat() {
+        MvcTestResult result = postVehicle(null, "\"3\"", body(Map.of()));
+
+        assertWrongFormat(result, HttpHeaders.IF_NONE_MATCH);
+    }
+
+    @Test
     void GivenTheCurrentVersion_WhenChangeVehicleIsCalled_Then204WithTheNextETagAndEveryDetailIsReadBack() {
         String vehicle = aStoredVehicle();
 
@@ -399,6 +416,13 @@ class FleetVehicleControllerIT {
         assertThat(this.<String>read(result, "$.code")).isEqualTo(code);
         assertThat(this.<Map<String, Object>>read(result, "$.params")).isEqualTo(params);
         assertThat(recordedOutcomes(result)).containsExactly("REFUSED " + code);
+    }
+
+    /** The answer is a 400 that names the header as wrongly written. */
+    private void assertWrongFormat(MvcTestResult result, String header) {
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(this.<String>read(result, "$.errors[0].code")).isEqualTo("WRONG_FORMAT");
+        assertThat(this.<String>read(result, "$.errors[0].parameter.name")).isEqualTo(header);
     }
 
     /** The outcome and error code of each audit record of a refused call, found by its trace ID. */
