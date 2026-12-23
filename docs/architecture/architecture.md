@@ -43,10 +43,10 @@ How DispatchFlow is built, as it is today. What it must do is in
 > built, and Fleet's `AddDepot`, `ChangeDepot` and
 > `ChangeDepotHours`, each with its `Change`, and `FleetQueries`' `register`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves twenty operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
-> `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`,
-> `searchCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`,
-> `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last fourteen of
-> which no screen calls yet, and calls the optimization API's `solve`,
+> `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `placeCustomerLocation`, `listOrdersOnDate`,
+> `getFleetRegister`, `getRouteShape`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
+> `changeDepotHours`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
+> eleven of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
