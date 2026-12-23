@@ -127,6 +127,16 @@ class FleetVehicleControllerIT {
     }
 
     @Test
+    void GivenAVolumeWithThreeDecimals_WhenAddVehicleIsCalled_ThenQuantityOutOfRange() {
+        aRegisterWithTwoDepots();
+
+        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of("capacityLitres", 6000.125)));
+
+        assertRefused(result, "QUANTITY_OUT_OF_RANGE", Map.of("measure", "VOLUME"));
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
     void GivenAZeroWeight_WhenAddVehicleIsCalled_Then400TooSmall() {
         aRegisterWithTwoDepots();
 
