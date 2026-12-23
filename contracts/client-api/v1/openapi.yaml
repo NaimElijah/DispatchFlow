@@ -1308,8 +1308,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Drivers'
-        '400':
-          $ref: '#/components/responses/InvalidRequest'
         '401':
           $ref: '#/components/responses/AccessTokenRefused'
         '503':
@@ -1322,8 +1320,9 @@ paths:
       description: >-
         Registers a driver for an account that is active and holds the Driver role, with a name, a
         contact phone, and the default shift and vehicle a date's roster starts from (FR-06, FR-132,
-        FR-189). The account keys the record, so it can have only one, even once retired. Whether the
-        default vehicle is active is not checked: a roster fill skips a driver whose vehicle isn't.
+        FR-189). The account keys the record, so it can have only one, even once retired. The default
+        vehicle is not checked: an ID that is retired, or that no vehicle has, is stored too, and a
+        roster fill then skips the driver.
       tags:
         - fleet-drivers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -1404,8 +1403,8 @@ paths:
       description: >-
         Replaces an active driver's name, phone, default shift and default vehicle (FR-06, FR-56,
         FR-132). The body carries every one of them. The defaults apply to dates filled later, never
-        to a value a roster already holds (FR-79, FR-189). `If-Match` carries the driver's own `etag`
-        (BR-76).
+        to a value a roster already holds (FR-79, FR-189). As when registering, the default vehicle
+        is not checked. `If-Match` carries the driver's own `etag` (BR-76).
       tags:
         - fleet-drivers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -1486,8 +1485,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnlinkedDriverAccounts'
-        '400':
-          $ref: '#/components/responses/InvalidRequest'
         '401':
           $ref: '#/components/responses/AccessTokenRefused'
         '503':
@@ -3675,6 +3672,9 @@ components:
           $ref: '#/components/schemas/ShiftHoursView'
         defaultVehicleId:
           $ref: '#/components/schemas/VehicleId'
+          description: >-
+            The vehicle a date gets by default (FR-189). It may be retired, or an ID the fleet
+            register doesn't hold.
         active:
           type: boolean
           description: >-
