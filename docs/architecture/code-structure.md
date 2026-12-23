@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares twenty operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares twenty-two operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle` and `changeVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -317,7 +317,7 @@ src/backend/core/
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
                                    register and roster a solve's tests read (the seed stand-in for
                                    FleetFacts is under seed/, #113); application/service/
-                                   register/ the depot use-case tests, application/port/out/
+                                   register/ the depot and vehicle use-case tests, application/port/out/
                                    InMemoryFleetRegisterRepository, the in-memory register fake,
                                    adapter/in/web/ the controllers' integration tests and
                                    out/persistence/ the view's
@@ -464,7 +464,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search and `flagged`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot` and `ChangeDepotHours` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search and `flagged`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`' `register`, `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle` and `ChangeVehicle` with their `Change`s, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -512,8 +512,8 @@ and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 file reader and row parser, which `in/web`'s `OrderImportController` uses, `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers, a date's orders, an import's preview and a confirmed import's rejected rows are built (#196, #219, #211, #213, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
-boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and
-`FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the register's read adapter,
+boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController`,
+`FleetVehicleController` and `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the register's read adapter,
 whose `register` reads the depots and vehicles without loading the aggregate (ADR-178) and whose
 `drivers` and `roster` wait for #201 and #210.
 The names follow two rules:
@@ -813,7 +813,7 @@ must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockup
 contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares twenty operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares twenty-two operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

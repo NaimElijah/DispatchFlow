@@ -30,9 +30,9 @@ import java.util.UUID;
  */
 public final class FleetRegisterBuilder {
 
-    static final DepotId NORTH = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-000000000001"));
-    static final DepotId SOUTH = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-000000000002"));
-    static final DepotId EAST = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-000000000003"));
+    public static final DepotId NORTH = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-000000000001"));
+    public static final DepotId SOUTH = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-000000000002"));
+    public static final DepotId EAST = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-000000000003"));
     static final Instant RETIRED_AT = Instant.parse("2027-01-10T08:00:00Z");
     static final GeoPoint NORTH_POINT = GeoPoint.of(32.79, 35.0);
     static final DepotHours DAY_HOURS = DepotHours.of(LocalTime.of(6, 0), LocalTime.of(20, 0));
@@ -61,7 +61,7 @@ public final class FleetRegisterBuilder {
         return VehicleId.of(new UUID(0x0190a5e2_0000_7000L, 0x9000_0000_0000_0000L + n));
     }
 
-    static VehicleDetails details(int n) {
+    public static VehicleDetails details(int n) {
         return new VehicleDetails(VehicleName.of("Vehicle " + n), Plate.of("P" + n), VAN_CAPACITY, NORTH, NORTH);
     }
 
@@ -69,7 +69,7 @@ public final class FleetRegisterBuilder {
         return new VehicleDescription(vehicleId(n), details(n), Optional.empty());
     }
 
-    static VehicleDescription retiredVehicle(int n) {
+    public static VehicleDescription retiredVehicle(int n) {
         return new VehicleDescription(vehicleId(n), details(n), Optional.of(RETIRED_AT));
     }
 
@@ -78,19 +78,19 @@ public final class FleetRegisterBuilder {
         return this;
     }
 
-    FleetRegisterBuilder withRetiredDepot(DepotId id, String name) {
+    public FleetRegisterBuilder withRetiredDepot(DepotId id, String name) {
         depots.add(new DepotDescription(
                 id, DepotName.of(name), Optional.empty(), Optional.empty(), Optional.of(RETIRED_AT)));
         return this;
     }
 
-    FleetRegisterBuilder withVehicle(VehicleDescription vehicle) {
+    public FleetRegisterBuilder withVehicle(VehicleDescription vehicle) {
         vehicles.add(vehicle);
         return this;
     }
 
     /** Active vehicles numbered from 1, each with its own name and plate, at the North depot. */
-    FleetRegisterBuilder withActiveVehicles(int count) {
+    public FleetRegisterBuilder withActiveVehicles(int count) {
         for (int n = 1; n <= count; n++) {
             vehicles.add(activeVehicle(n));
         }

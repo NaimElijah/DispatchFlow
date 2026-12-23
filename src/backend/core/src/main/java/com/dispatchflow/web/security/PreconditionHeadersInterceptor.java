@@ -13,11 +13,11 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Enforces the one rule ADR-157 decision 1 leaves to each operation that takes its own {@code
- * If-Match}/{@code If-None-Match} pair, such as {@code addDepot} (#200's {@code addVehicle} and
- * #210's roster calls take the same pair, so they get this for free): exactly one of the two is
- * sent. A generated handler method takes both as optional {@code @RequestHeader}s, and the
- * contract's pattern already refuses an {@code If-None-Match} other than {@code *}, so this adds
- * only the "neither" and "both" cases.
+ * If-Match}/{@code If-None-Match} pair, such as {@code addDepot} and {@code addVehicle} (#210's
+ * roster calls take the same pair, so they get this for free): exactly one of the two is sent. A
+ * generated handler method takes both as optional {@code @RequestHeader}s, and the contract's
+ * pattern already refuses an {@code If-None-Match} other than {@code *}, so this adds only the
+ * "neither" and "both" cases.
  *
  * <p>It runs after {@link AccessInterceptor}, so the caller is kept before it throws, and before the
  * handler, so {@code ContractErrorHandler} records the refused changing call (NFR-23, ADR-150
