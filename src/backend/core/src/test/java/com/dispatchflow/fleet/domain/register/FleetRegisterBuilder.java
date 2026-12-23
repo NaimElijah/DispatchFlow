@@ -61,7 +61,7 @@ public final class FleetRegisterBuilder {
         return VehicleId.of(new UUID(0x0190a5e2_0000_7000L, 0x9000_0000_0000_0000L + n));
     }
 
-    public static VehicleDetails details(int n) {
+    static VehicleDetails details(int n) {
         return new VehicleDetails(VehicleName.of("Vehicle " + n), Plate.of("P" + n), VAN_CAPACITY, NORTH, NORTH);
     }
 
