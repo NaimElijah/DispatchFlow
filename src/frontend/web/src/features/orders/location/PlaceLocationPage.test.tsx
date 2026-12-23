@@ -637,6 +637,9 @@ describe('placing a location', () => {
     // A save now would send the version that was just refused.
     await screen.findByText(CHANGED)
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+    // A new drop still has no version but the refused one until the read ends.
+    dragMarkerTo(ROUGH_POINT)
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
     held.letGo()
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty(

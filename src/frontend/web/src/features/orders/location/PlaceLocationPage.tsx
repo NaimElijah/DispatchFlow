@@ -275,7 +275,12 @@ export function PlaceLocationPage() {
             onDropped={(point) => {
               // A refusal was for the point it replaces.
               save.reset()
-              setDraft({ customerId, point, etag: ownDraft?.etag ?? customer.etag })
+              // Until the read after a 412 ends, the only version known is the refused one.
+              setDraft(
+                isRereading
+                  ? { customerId, point, isStale: true }
+                  : { customerId, point, etag: ownDraft?.etag ?? customer.etag },
+              )
             }}
             isDraggable={!save.isPending}
           />
