@@ -156,7 +156,8 @@ export function PlaceLocationPage() {
     )
   }
 
-  const candidate = draft?.customerId === customerId ? draft.point : undefined
+  const ownDraft = draft?.customerId === customerId ? draft : undefined
+  const candidate = ownDraft?.point
   if (save.error !== null && !(save.error instanceof RequestError)) {
     // Only a call's failure is shown here; anything else is a bug, for the error page.
     throw save.error
@@ -198,11 +199,17 @@ export function PlaceLocationPage() {
                     onClick={() => {
                       if (candidate !== undefined) {
                         save.mutate(
-                          { body: { customerId, point: candidate }, etag: customer.etag },
+                          {
+                            body: { customerId, point: candidate },
+                            etag: ownDraft?.etag ?? customer.etag,
+                          },
                           {
                             onSuccess: () => void navigate({ to: '/customers/flagged' }),
                             onError: (error) => {
                               if (error instanceof RequestError && error.failure.kind === 'stale') {
+                                // The version the point was dropped on is gone: the next save
+                                // sends the one read now.
+                                setDraft({ customerId, point: candidate })
                                 onReload()
                               }
                             },
@@ -245,7 +252,9 @@ export function PlaceLocationPage() {
           <LocationMarker
             name={customer.name}
             at={candidate ?? { latitude: centre.latitude, longitude: centre.longitude }}
-            onDropped={(point) => setDraft({ customerId, point })}
+            onDropped={(point) =>
+              setDraft({ customerId, point, etag: ownDraft?.etag ?? customer.etag })
+            }
             isDraggable={!save.isPending}
           />
         </BaseMap>
@@ -257,10 +266,15 @@ export function PlaceLocationPage() {
 /**
  * The point the marker was last dropped on, until it is saved or cancelled, with the customer it
  * belongs to: it is a candidate for that customer alone.
+ *
+ * `etag` is the customer's version when the marker was first dropped, which the save sends: the
+ * point was placed for the customer as it was then, not as a later read in the background has it
+ * (BR-76, ADR-121 P22). After a 412 it is left out, and the save sends the version read again.
  */
 interface Draft {
   readonly customerId: string
   readonly point: Placement
+  readonly etag?: string
 }
 
 /** The panel on the start side, and the map filling the rest of the page. */

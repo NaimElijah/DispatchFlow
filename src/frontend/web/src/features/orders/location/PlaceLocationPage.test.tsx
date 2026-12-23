@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { focusManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test } from 'vitest'
 import type { Problem } from '@dispatchflow/api-client'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { drawnMaps } from '../../../test/drawnMaps.ts'
@@ -348,6 +349,36 @@ describe('placing a location', () => {
       expect(screen.queryByText('The server could not be reached.')).toBeNull()
     })
     expect(draggableMarker()).toMatchObject(ENTRANCE)
+  })
+
+  test('GivenADroppedPoint_WhenTheListIsReadAgainInTheBackground_ThenTheSaveSendsTheVersionItWasDroppedOn', async () => {
+    // Someone changed the address after the point was dropped for the old one.
+    const readdressed: FlaggedCustomer = {
+      ...ROUGH,
+      address: 'Rager 120, Be’er Sheva',
+      etag: '"2"',
+    }
+    answering([ROUGH], [readdressed])
+    const sent = answeringPlacings(() =>
+      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
+    )
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    // The dispatcher looks at another tab and comes back, so the list is read again.
+    onTestFinished(() => focusManager.setFocused(undefined))
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    expect(await screen.findByText('Rager 120, Be’er Sheva')).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    // The point belongs to the address it was dropped for, so it goes with that version.
+    await waitFor(() => {
+      expect(sent.map(({ ifMatch }) => ifMatch)).toEqual(['"1"'])
+    })
   })
 
   test('GivenTheServerAnswersOutsideServiceArea_WhenSaving_ThenTheMessageExplainsTheArea', async () => {
