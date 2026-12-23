@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, onTestFinished, test } from 'vitest'
 import type { Problem } from '@dispatchflow/api-client'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import theme from '../../../styles/theme.css?raw'
-import { drawnMaps, shownMarkers } from '../../../test/drawnMaps.ts'
+import { drawnMaps, drawnOnMaps, shownMarkers } from '../../../test/drawnMaps.ts'
 import { draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
@@ -23,12 +23,18 @@ const THEME = new Map(
   ]),
 )
 
+/** Where geocoding placed the demo's doubtful address, roughly. */
+const ROUGH_POINT = { latitude: 31.2433, longitude: 34.7965 }
+
+/** Be'er Sheva's centre, where the marker starts for a customer with no location. */
+const CITY_CENTRE = { latitude: 31.2518, longitude: 34.7913 }
+
 /** A customer geocoding placed only roughly: the demo's doubtful address. */
 const ROUGH: FlaggedCustomer = {
   customerId: '0190a5e2-0000-7000-8000-000000000001',
   name: 'Dana Levi',
   address: 'Herzl 5, Be’er Sheva',
-  location: { latitude: 31.2433, longitude: 34.7965 },
+  location: ROUGH_POINT,
   flags: ['PARTIAL_MATCH'],
   etag: '"1"',
 }
@@ -142,6 +148,15 @@ function oldLocationMarker() {
   return [...shownMarkers.values()].find((props) => props.draggable !== true)
 }
 
+/** The points of the dashed line from the old location to the drop, as drawn now, if any. */
+function movedLine(): unknown {
+  const line = drawnOnMaps.sources.at(-1)
+  if (line === undefined || oldLocationMarker() === undefined) {
+    return undefined
+  }
+  return (line as { data: { geometry: { coordinates: unknown } } }).data.geometry.coordinates
+}
+
 /** What the page says once a save found the customer changed, and read it again. */
 const CHANGED =
   'This customer changed while you were placing it. Your point is still on the map: check it, then save again.'
@@ -170,8 +185,12 @@ describe('placing a location', () => {
     renderApp({ path: locationPath(ROUGH) })
 
     expect((await marker('Dana Levi')).dataset.testid).toBe('customer-location-marker')
-    expect(draggableMarker()).toMatchObject(ROUGH.location ?? {})
-    expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(ROUGH.location ?? {})
+    // Its tip marks the point, and the map opens close enough to tell one entrance from the next.
+    expect(draggableMarker()).toMatchObject({ ...ROUGH_POINT, anchor: 'bottom' })
+    expect(drawnMaps.at(-1)?.initialViewState).toEqual({ ...ROUGH_POINT, zoom: 17 })
+    // Before a move there is no line, and no old location to move from.
+    expect(movedLine()).toBeUndefined()
+    expect(oldLocationMarker()).toBeUndefined()
     // Before a move there is nothing to save or cancel.
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
@@ -185,9 +204,8 @@ describe('placing a location', () => {
     renderApp({ path: locationPath(NO_MATCH) })
 
     await marker('Avi Cohen')
-    const centre = { latitude: 31.2518, longitude: 34.7913 }
-    expect(draggableMarker()).toMatchObject(centre)
-    expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(centre)
+    expect(draggableMarker()).toMatchObject(CITY_CENTRE)
+    expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(CITY_CENTRE)
     expect(
       screen.getByText(/This address has no location yet, so the marker starts at the city centre/),
     ).toBeDefined()
@@ -239,6 +257,18 @@ describe('placing a location', () => {
 
     expect(draggableMarker()).toMatchObject(ENTRANCE)
     expect(await screen.findByRole('img', { name: 'Location before the move' })).toBeDefined()
+    // The faded marker stays where the location was, and can't be dragged.
+    expect(oldLocationMarker()).toMatchObject({ ...ROUGH_POINT, anchor: 'bottom' })
+    expect(oldLocationMarker()?.draggable).toBeUndefined()
+    // A dashed line runs from there to the drop, longitude first as GeoJSON has it.
+    expect(movedLine()).toEqual([
+      [ROUGH_POINT.longitude, ROUGH_POINT.latitude],
+      [ENTRANCE.longitude, ENTRANCE.latitude],
+    ])
+    expect(drawnOnMaps.layers.findLast(({ id }) => id === 'moved-location')).toMatchObject({
+      type: 'line',
+      paint: { 'line-dasharray': [2, 2] },
+    })
   })
 
   test('GivenAShortMove_WhenBothMarkersOverlap_ThenTheDraggableOneLiesOnTop', async () => {
@@ -266,8 +296,10 @@ describe('placing a location', () => {
     await waitFor(() => {
       expect(sent).toHaveLength(1)
     })
-    // While the point is being stored, no other point can take its place.
+    // While the point is being stored, no other point can take its place, and it can't be undone.
     expect(() => draggableMarker()).toThrow('No draggable marker is drawn.')
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
     held.letGo()
     expect(await screen.findByText('The location is saved.')).toBeDefined()
     expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
@@ -295,7 +327,7 @@ describe('placing a location', () => {
   })
 
   test('GivenASaveOfOneCustomer_WhenItAnswersAfterAnotherOpened_ThenThePageStaysOnTheOther', async () => {
-    answering([ROUGH, NO_MATCH])
+    answering([ROUGH, NO_MATCH], [NO_MATCH])
     const held = heldBack(stored('"2"'))
     const sent = answeringPlacings(held.answer)
     const { router } = renderApp({ path: locationPath(ROUGH) })
@@ -315,6 +347,11 @@ describe('placing a location', () => {
     expect(await screen.findByText('The location is saved.')).toBeDefined()
     expect(router.state.location.pathname).toBe(locationPath(NO_MATCH))
     expect(draggableMarker()).toMatchObject(ENTRANCE)
+    // The page still open reads the list again, so the placed customer leaves its cards.
+    const cards = screen.getByRole('list', { name: 'Flagged customers' })
+    await waitFor(() => {
+      expect(within(cards).queryByText('Dana Levi')).toBeNull()
+    })
   })
 
   test('GivenADraggedMarker_WhenCancelling_ThenNothingIsSent', async () => {
@@ -327,7 +364,7 @@ describe('placing a location', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     // The marker goes back to the customer's location, and nothing was saved.
-    expect(draggableMarker()).toMatchObject(ROUGH.location ?? {})
+    expect(draggableMarker()).toMatchObject(ROUGH_POINT)
     expect(screen.queryByRole('img', { name: 'Location before the move' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
     expect(sent).toEqual([])
@@ -335,11 +372,8 @@ describe('placing a location', () => {
 
   test('GivenTheServerAnswers412_WhenSaving_ThenTheCustomerIsReloadedAndTheCandidateKept', async () => {
     // The geocoding job saved the customer again after the list was read, so its version moved.
-    const regeocoded: FlaggedCustomer = {
-      ...ROUGH,
-      location: { latitude: 31.243, longitude: 34.797 },
-      etag: '"2"',
-    }
+    const regeocodedPoint = { latitude: 31.243, longitude: 34.797 }
+    const regeocoded: FlaggedCustomer = { ...ROUGH, location: regeocodedPoint, etag: '"2"' }
     const list = answering([ROUGH], [regeocoded], [])
     const sent = answeringPlacings(
       () => problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
@@ -360,7 +394,7 @@ describe('placing a location', () => {
     ).toBeNull()
     // Only the list read again puts the old location where the geocoding job moved it.
     await waitFor(() => {
-      expect(oldLocationMarker()).toMatchObject(regeocoded.location ?? {})
+      expect(oldLocationMarker()).toMatchObject(regeocodedPoint)
     })
     expect(list.reads()).toBe(2)
     expect(draggableMarker()).toMatchObject(ENTRANCE)
@@ -441,8 +475,10 @@ describe('placing a location', () => {
       await screen.findByText('This point is outside the area the company delivers to.'),
     ).toBeDefined()
     expect(screen.getByText('Place the location inside the service area on the map.')).toBeDefined()
-    // The marker stays where it was dropped, so the dispatcher can move it from there.
+    // The marker stays where it was dropped, so the dispatcher can move it from there: a point
+    // inside the area can still be saved, so the page doesn't send them back to the list.
     expect(draggableMarker()).toMatchObject(tooFar)
+    expect(screen.queryByRole('link', { name: 'Back to the flagged addresses' })).toBeNull()
   })
 
   test('GivenARefusalOutsideTheArea_WhenTheMarkerIsDroppedInside_ThenTheRefusalGoesAndTheSaveIsStored', async () => {
@@ -474,7 +510,7 @@ describe('placing a location', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByText('This point is outside the area the company delivers to.')).toBeNull()
-    expect(draggableMarker()).toMatchObject(ROUGH.location ?? {})
+    expect(draggableMarker()).toMatchObject(ROUGH_POINT)
   })
 
   test('GivenA412_WhileTheCustomerIsReadAgain_ThenSaveWaitsForTheRead', async () => {
@@ -526,24 +562,35 @@ describe('placing a location', () => {
     expect(draggableMarker()).toMatchObject(ENTRANCE)
   })
 
-  test('GivenARetiredRefusal_WhenSaving_ThenItSaysSoAndLinksBackToTheList', async () => {
-    answering([ROUGH])
-    answeringPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
-    renderApp({ path: locationPath(ROUGH) })
-    await marker('Dana Levi')
-    dragMarkerTo(ENTRANCE)
+  test.each([
+    {
+      status: 422,
+      code: 'CUSTOMER_RETIRED',
+      text: 'This customer has been retired, so it can no longer be changed or get new orders.',
+    },
+    {
+      status: 422,
+      code: 'CUSTOMER_ANONYMIZED',
+      text: "This customer's personal details were removed at the end of their retention, so it can no longer be changed or get new orders.",
+    },
+    { status: 404, code: 'NOT_FOUND', text: 'This record no longer exists.' },
+  ])(
+    'GivenARefusal$code_WhenSaving_ThenItSaysSoAndLinksBackToTheList',
+    async ({ status, code, text }) => {
+      answering([ROUGH])
+      answeringPlacings(() => problem(status, code, { customer: ROUGH.customerId }))
+      renderApp({ path: locationPath(ROUGH) })
+      await marker('Dana Levi')
+      dragMarkerTo(ENTRANCE)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
 
-    expect(
-      await screen.findByText(
-        'This customer has been retired, so it can no longer be changed or get new orders.',
-      ),
-    ).toBeDefined()
-    expect(screen.getByRole('link', { name: 'Back to the flagged addresses' })).toBeDefined()
-    // Saving again would be refused again.
-    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
-  })
+      expect(await screen.findByText(text)).toBeDefined()
+      expect(screen.getByRole('link', { name: 'Back to the flagged addresses' })).toBeDefined()
+      // Saving again would be refused again.
+      expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+    },
+  )
 
   test('GivenASave_WhenItSucceeds_ThenTheFlaggedListIsRefetched', async () => {
     const list = answering([ROUGH, NO_MATCH], [NO_MATCH])
@@ -557,7 +604,10 @@ describe('placing a location', () => {
     // The list reads again without the placed customer, whose location now carries no flag.
     const table = await screen.findByRole('table', { name: 'Customers whose address is flagged' })
     expect(await within(table).findByText('Avi Cohen')).toBeDefined()
-    expect(within(table).queryByText('Dana Levi')).toBeNull()
+    // The list shown first may be the one in the cache, which still holds her.
+    await waitFor(() => {
+      expect(within(table).queryByText('Dana Levi')).toBeNull()
+    })
     expect(list.reads()).toBe(2)
     expect(router.state.location.pathname).toBe('/customers/flagged')
   })
@@ -575,7 +625,9 @@ describe('placing a location', () => {
       'page',
     )
     expect(within(cards).getByRole('link', { name: 'Dana Levi' })).toBeDefined()
-    expect(screen.getByText('2 of 2 flagged customers shown. A flag never blocks the solve.'))
+    expect(
+      screen.getByText('2 of 2 flagged customers shown. A flag never blocks the solve.'),
+    ).toBeDefined()
   })
 
   test('GivenTheCards_WhenChoosingAnotherCustomer_ThenItsLocationOpens', async () => {
@@ -592,7 +644,7 @@ describe('placing a location', () => {
 
     // The other customer starts afresh, with no candidate carried over.
     await marker('Avi Cohen')
-    expect(draggableMarker()).toMatchObject({ latitude: 31.2518, longitude: 34.7913 })
+    expect(draggableMarker()).toMatchObject(CITY_CENTRE)
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
   })
 
