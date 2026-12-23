@@ -8,10 +8,14 @@ import com.dispatchflow.fleet.application.service.driver.RegisterDriver;
 import com.dispatchflow.fleet.application.service.driver.RegisterDriverChange;
 import com.dispatchflow.fleet.application.service.register.AddDepot;
 import com.dispatchflow.fleet.application.service.register.AddDepotChange;
+import com.dispatchflow.fleet.application.service.register.AddVehicle;
+import com.dispatchflow.fleet.application.service.register.AddVehicleChange;
 import com.dispatchflow.fleet.application.service.register.ChangeDepot;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotChange;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotHours;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotHoursChange;
+import com.dispatchflow.fleet.application.service.register.ChangeVehicle;
+import com.dispatchflow.fleet.application.service.register.ChangeVehicleChange;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -28,9 +32,9 @@ import org.springframework.context.annotation.Import;
  * touching this list.
  *
  * <p>The depot slice (#195) wires {@code FleetQueries} and the depot use cases with their {@code
- * Change}s, and #201 the use cases that register a driver and change their details. The other driver
- * use cases, the roster use cases and the register's vehicle use cases join this list as their
- * bodies are built, the last two in #210 and #200.
+ * Change}s, #200 the use cases that add and change a vehicle, and #201 those that register a driver
+ * and change their details. The other use cases of the register and the drivers, and the roster use
+ * cases (#210), join this list as their bodies are built.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -42,6 +46,10 @@ import org.springframework.context.annotation.Import;
     ChangeDepotChange.class,
     ChangeDepotHours.class,
     ChangeDepotHoursChange.class,
+    AddVehicle.class,
+    AddVehicleChange.class,
+    ChangeVehicle.class,
+    ChangeVehicleChange.class,
     RegisterDriver.class,
     RegisterDriverChange.class,
     ChangeDriverDetails.class,
