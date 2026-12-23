@@ -1,5 +1,8 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
+import static com.dispatchflow.orders.domain.CustomerBuilder.AREA;
+import static com.dispatchflow.orders.domain.CustomerBuilder.INSIDE;
+import static com.dispatchflow.orders.domain.CustomerBuilder.OUTSIDE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -32,13 +35,11 @@ import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.Placement;
 import com.dispatchflow.orders.domain.Recipient;
-import com.dispatchflow.orders.domain.ServiceArea;
 import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.orders.domain.StopState;
 import com.dispatchflow.shared.Attempt;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
-import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
@@ -62,8 +63,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.GeometryFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -102,18 +101,6 @@ class OrdersViewsPersistenceIT {
     private static final Instant RETENTION_OVER = Instant.parse("2027-06-01T08:00:00Z");
     private static final OrderDefaults DEFAULTS = new OrderDefaults(
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
-
-    /** A square around central Tel Aviv: longitudes 34.70 to 34.90, latitudes 32.00 to 32.20. */
-    private static final ServiceArea AREA = ServiceArea.of(new GeometryFactory().createPolygon(new Coordinate[] {
-        new Coordinate(34.70, 32.00),
-        new Coordinate(34.90, 32.00),
-        new Coordinate(34.90, 32.20),
-        new Coordinate(34.70, 32.20),
-        new Coordinate(34.70, 32.00)
-    }));
-
-    private static final GeoPoint INSIDE = GeoPoint.of(32.08, 34.78);
-    private static final GeoPoint OUTSIDE = GeoPoint.of(31.25, 34.79);
 
     @Autowired
     private OrdersViews views;
@@ -326,7 +313,7 @@ class OrdersViewsPersistenceIT {
 
     @Test
     void GivenFlaggedCustomers_WhenListing_ThenTheyAreOrderedByName() {
-        // "Customer 41" sorts before "Customer 5", so the name's order is not the key's.
+        // "QXFLAG 41" sorts before "QXFLAG 5", so the name's order is not the key's.
         added(notFound(5));
         added(notFound(41));
 
@@ -490,7 +477,7 @@ class OrdersViewsPersistenceIT {
     }
 
     private static ContactName name(int n) {
-        return ContactName.of("Customer " + n);
+        return ContactName.of("QXFLAG " + n);
     }
 
     /** An Israeli mobile number of its own for each {@code n}, in a band no other test uses. */

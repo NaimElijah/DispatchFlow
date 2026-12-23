@@ -10,10 +10,8 @@ import {
 } from 'react-map-gl/maplibre'
 import { useLanguage } from '../useLanguage.ts'
 import { mapUrlsOn } from './mapPaths.ts'
+import { CENTRAL_BEER_SHEVA_VIEW, type MapView } from './mapViews.ts'
 import { loadMapLibre } from './loadMapLibre.ts'
-
-/** Where every map opens: central Be'er Sheva, close enough to read its streets. */
-const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 12 } as const
 
 /**
  * The map every screen builds on: Be'er Sheva from our own tiles, labelled in the screen's
@@ -32,12 +30,20 @@ const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 1
  *
  * @param children the layers, sources and markers a caller draws on the map. Draw many points as a
  *   GeoJSON layer, never as one marker each, to hold 30 frames a second (NFR-109).
+ * @param initialView where the map opens, central Be'er Sheva when left out. Read only when the
+ *   map is first mounted: to open somewhere else, mount a new map with a new `key`.
  */
-export function BaseMap({ children }: { children?: ReactNode }) {
+export function BaseMap({
+  children,
+  initialView = CENTRAL_BEER_SHEVA_VIEW,
+}: {
+  children?: ReactNode
+  initialView?: MapView
+}) {
   const language = useLanguage()
   const { t } = useTranslation('common')
   const [mapLibre] = useState(loadMapLibre)
-  const [view, setView] = useState<Partial<ViewState>>(CENTRAL_BEER_SHEVA_VIEW)
+  const [view, setView] = useState<Partial<ViewState>>(initialView)
   // Wrapped, since a rejection's reason may be anything, undefined included.
   const [failure, setFailure] = useState<{ error: unknown }>()
   useEffect(() => {

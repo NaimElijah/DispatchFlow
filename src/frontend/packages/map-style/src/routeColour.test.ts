@@ -1,50 +1,8 @@
-import { namedFlavor, type Flavor } from '@protomaps/basemaps'
 import { describe, expect, test } from 'vitest'
+import { mapBackgroundColours } from './mapBackgrounds.ts'
 import { MAX_ROUTE_INDEX, routeColour } from './routeColour.ts'
 
 const EVERY_INDEX = Array.from({ length: MAX_ROUTE_INDEX }, (_, position) => position + 1)
-
-/** What a route is drawn over: the basemap's fills and roads, not its labels, borders or rails. */
-const BACKGROUNDS = [
-  'earth',
-  'background',
-  'buildings',
-  'water',
-  'park_a',
-  'park_b',
-  'wood_a',
-  'wood_b',
-  'scrub_a',
-  'scrub_b',
-  'sand',
-  'beach',
-  'hospital',
-  'industrial',
-  'school',
-  'pedestrian',
-  'zoo',
-  'military',
-  'aerodrome',
-  'runway',
-  'glacier',
-  'pier',
-  'other',
-  'minor_service',
-  'minor_a',
-  'minor_b',
-  'link',
-  'major',
-  'highway',
-  'minor_casing',
-  'major_casing_late',
-  'highway_casing_late',
-  'tunnel_minor',
-  'tunnel_major',
-  'tunnel_highway',
-  'bridges_minor',
-  'bridges_major',
-  'bridges_highway',
-] as const satisfies readonly (keyof Flavor)[]
 
 /** A colour's red, green and blue, 0 to 255, from the two forms the basemap writes. */
 function channelsOf(colour: string): number[] {
@@ -98,10 +56,7 @@ describe('routeColour', () => {
   })
 
   test('GivenEveryRouteColour_WhenComparedWithTheMapsBackgrounds_ThenEachReaches3To1', () => {
-    const flavor = namedFlavor('light')
-    const landcover = Object.entries(flavor.landcover ?? {})
-    expect(landcover.length).toBeGreaterThan(0)
-    const backgrounds = [...BACKGROUNDS.map((name) => [name, flavor[name]] as const), ...landcover]
+    const backgrounds = mapBackgroundColours()
     for (const index of EVERY_INDEX) {
       for (const [name, colour] of backgrounds) {
         expect(
