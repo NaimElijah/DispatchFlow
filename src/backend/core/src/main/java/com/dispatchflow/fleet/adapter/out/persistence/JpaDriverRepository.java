@@ -21,7 +21,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>The registration order is the {@code registration_order} column, a number the database draws
  * when it inserts a driver's row, so a driver registered later sorts later. The entity doesn't map
- * it: no rule reads it, and only {@link #registered()} orders by it.
+ * it: no rule reads it, and only {@link #registered()} and the drivers read, {@link
+ * JpaFleetViews#drivers}, order by it.
  */
 @Component
 class JpaDriverRepository implements DriverRepository {
