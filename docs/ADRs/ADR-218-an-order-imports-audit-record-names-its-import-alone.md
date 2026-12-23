@@ -1,6 +1,6 @@
 # ADR-218: An order import's audit record names its import alone
 
-- **Status:** Proposed; would amend ADR-114
+- **Status:** Accepted
 - **Date:** 2026-12-23
 
 ## Context
