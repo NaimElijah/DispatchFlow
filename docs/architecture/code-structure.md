@@ -317,8 +317,10 @@ src/backend/core/
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
                                    register and roster a solve's tests read (the seed stand-in for
                                    FleetFacts is under seed/, #113); application/service/
-                                   register/ the depot and vehicle use-case tests, application/port/out/
-                                   InMemoryFleetRegisterRepository, the in-memory register fake,
+                                   FleetQueriesTest, with register/ the depot and vehicle use-case
+                                   tests and driver/ the driver ones, application/port/out/
+                                   InMemoryFleetRegisterRepository and InMemoryDriverRepository,
+                                   the in-memory register and driver fakes,
                                    adapter/in/web/ the controllers' integration tests and
                                    out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
@@ -548,7 +550,7 @@ Each of the eight modules has an
   `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, through
   `OrderCustomerFlagRows` into `OrderCustomerFlagRow` and `OrderFactFlagRow`, and through
   `ImportBatchRows` into `ImportBatchHead` and the domain's public stored row forms, `JpaFleetViews` through
-  `FleetRegisterRows`);
+  `FleetRegisterRows`, and through `DriverRows` into `StoredDriverRow` and `StoredWeeklyShiftRow`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators

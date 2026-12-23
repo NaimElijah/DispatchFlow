@@ -220,7 +220,7 @@ through, and its `Refusals` helper, the planning screen's reads in `PlanQueries`
 daily lane's worker step, with `SolveRequestAssembler`'s daily request and its `Change`,
 `ApplySolveResult` and `RecordSolveFailure` with their `Change`s, the first a listener calls, and
 Access's `AccountsService`, the `Accounts`
-answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a startup trigger
+answer Fleet's `RegisterDriverChange` and `FleetQueries` ask and Planning will ask, `SeedAccounts` with its `Change`, which a startup trigger
 calls, and `CompanyService`, which answers the company profile the migration creates, and Customers
 & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
 `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file and keeps

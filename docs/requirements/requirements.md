@@ -151,7 +151,7 @@ route included.
 | FR-301 | A vehicle out of service before the day starts is left out of that date through [FR-54] (per-date shifts and vehicles). | Must |  |  |
 | FR-54 | A dispatcher can set, for a given date, which drivers work, their shift hours and which vehicle each takes. | Must |  |  |
 | FR-189 | The values registered in [FR-06] (register drivers) are the default for a date. | Must |  |  |
-| FR-190 | A shift ends after it starts and lies on its date. | Must |  |  |
+| FR-190 | A shift ends after it starts and lies on its date. | Must |  | `RegisterDriverTest`, `ChangeDriverDetailsTest` (a driver's default shift ends after it starts) |
 | FR-55 | A dispatcher can hand a route of a published plan to another driver. The new driver sees it, and the old one no longer does. | Must |  |  |
 | FR-191 | A handed-over route takes that date's vehicle assignment ([FR-54]: per-date shifts and vehicles) with it. | Must |  |  |
 | FR-192 | A handed-over route keeps its stops, and no optimization runs. | Must |  |  |
