@@ -189,7 +189,7 @@ describe('placing a location', () => {
     expect(draggableMarker()).toMatchObject(centre)
     expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(centre)
     expect(
-      screen.getByText(/Geocoding found no location for this address/, { exact: false }),
+      screen.getByText(/This address has no location yet, so the marker starts at the city centre/),
     ).toBeDefined()
     // With no old location, there is no faded marker to move from.
     expect(screen.queryByRole('img', { name: 'Location before the move' })).toBeNull()

@@ -39,7 +39,7 @@ export const orders = {
     instructions:
       'Drag the location to the delivery entrance, then save. A location placed by hand is kept over every later geocoding answer.',
     missing:
-      'Geocoding found no location for this address, so the marker starts at the city centre. Drag it to the delivery entrance.',
+      'This address has no location yet, so the marker starts at the city centre. Drag it to the delivery entrance.',
     marker: 'Location of {{name}}',
     oldMarker: 'Location before the move',
     save: 'Save location',
@@ -48,7 +48,7 @@ export const orders = {
     changed:
       'This customer changed while you were placing it. Your point is still on the map: check it, then save again.',
     notListed:
-      'This customer is not on the list of flagged addresses: its location is already placed, or the customer is retired.',
+      'This customer is not on the list of flagged addresses: there is no doubt about its address, or the customer is retired.',
     backToList: 'Back to the flagged addresses',
   },
   addressFlags: {
