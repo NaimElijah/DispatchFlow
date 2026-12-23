@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -228,6 +228,50 @@ describe('placing a location', () => {
     held.letGo()
     expect(await screen.findByText('The location is saved.')).toBeDefined()
     expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
+  })
+
+  test('GivenASaveRunning_WhenLookingAtTheCards_ThenNoOtherCustomerCanBeOpened', async () => {
+    answering([ROUGH, NO_MATCH], [NO_MATCH])
+    const held = heldBack(stored('"2"'))
+    const sent = answeringPlacings(held.answer)
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    await waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+    // Its refusal, if it came, would show on a customer the dispatcher had left.
+    const cards = screen.getByRole('list', { name: 'Flagged customers' })
+    expect(within(cards).queryByRole('link', { name: 'Avi Cohen' })).toBeNull()
+    expect(within(cards).getByText('Avi Cohen')).toBeDefined()
+    held.letGo()
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+  })
+
+  test('GivenASaveOfOneCustomer_WhenItAnswersAfterAnotherOpened_ThenThePageStaysOnTheOther', async () => {
+    answering([ROUGH, NO_MATCH])
+    const held = heldBack(stored('"2"'))
+    const sent = answeringPlacings(held.answer)
+    const { router } = renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+    await waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+
+    // The browser's Back or Forward can still reach another customer while the save runs.
+    await act(() => router.navigate({ to: locationPath(NO_MATCH) }))
+    await marker('Avi Cohen')
+    dragMarkerTo(ENTRANCE)
+    held.letGo()
+
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(router.state.location.pathname).toBe(locationPath(NO_MATCH))
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
   })
 
   test('GivenADraggedMarker_WhenCancelling_ThenNothingIsSent', async () => {

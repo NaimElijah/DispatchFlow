@@ -67,14 +67,15 @@ export function PlaceLocationPage() {
   const flagged = useFlaggedCustomers()
   const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
   const [draft, setDraft] = useState<Draft>()
+  // Said and read again even when the answer comes once the dispatcher has left: it is stored.
   const save = usePlaceLocation(() => {
     notifySaved({ text: t('placeLocation.saved') })
     // The placed customer has no flag left, so the list reads again without it.
     void queryClient.invalidateQueries({ queryKey: flaggedCustomersQueryKey })
-    void navigate({ to: '/customers/flagged' })
   })
   const resetSave = save.reset
-  // Another customer starts afresh: an earlier customer's refusal is not this one's.
+  // Another customer starts afresh: an earlier customer's refusal is not this one's. The reset also
+  // drops what `mutate` was told to do with that save's answer, so a late one moves nobody.
   useEffect(() => {
     resetSave()
   }, [customerId, resetSave])
@@ -130,7 +131,7 @@ export function PlaceLocationPage() {
         {t('placeLocation.count', { shown: shown.length, total: customers.length })}
       </Text>
       <FlagFilterControl value={filter} onChange={setFilter} />
-      <CustomerCards customers={shown} chosen={customerId} />
+      <CustomerCards customers={shown} chosen={customerId} isLocked={save.isPending} />
     </Stack>
   )
   const customer = customers.find((listed) => listed.customerId === customerId)
@@ -199,6 +200,7 @@ export function PlaceLocationPage() {
                         save.mutate(
                           { body: { customerId, point: candidate }, etag: customer.etag },
                           {
+                            onSuccess: () => void navigate({ to: '/customers/flagged' }),
                             onError: (error) => {
                               if (error instanceof RequestError && error.failure.kind === 'stale') {
                                 onReload()
@@ -271,13 +273,19 @@ function Layout({ panel, map }: { panel: ReactNode; map: ReactNode }) {
   )
 }
 
-/** The flagged customers as cards, the chosen one outlined; each opens that customer's location. */
+/**
+ * The flagged customers as cards, the chosen one outlined; each opens that customer's location,
+ * except while a save runs, when none does: its refusal would otherwise show on a customer the
+ * dispatcher had left.
+ */
 function CustomerCards({
   customers,
   chosen,
+  isLocked,
 }: {
   customers: readonly FlaggedCustomer[]
   chosen: string
+  isLocked: boolean
 }) {
   const { t } = useTranslation('orders')
   return (
@@ -290,14 +298,20 @@ function CustomerCards({
               <Stack gap={4}>
                 <Group gap="sm">
                   <StatusBadge tone="warning">{t('placeLocation.check')}</StatusBadge>
-                  <TextLink
-                    to="/customers/$customerId/location"
-                    params={{ customerId: customer.customerId }}
-                    aria-current={isChosen ? 'page' : undefined}
-                    className={classes.name}
-                  >
-                    <bdi>{customer.name}</bdi>
-                  </TextLink>
+                  {isLocked ? (
+                    <Text className={classes.name}>
+                      <bdi>{customer.name}</bdi>
+                    </Text>
+                  ) : (
+                    <TextLink
+                      to="/customers/$customerId/location"
+                      params={{ customerId: customer.customerId }}
+                      aria-current={isChosen ? 'page' : undefined}
+                      className={classes.name}
+                    >
+                      <bdi>{customer.name}</bdi>
+                    </TextLink>
+                  )}
                 </Group>
                 {/* A block around the address, so it aligns with the page's direction, not its own. */}
                 <Text className={classes.address}>
