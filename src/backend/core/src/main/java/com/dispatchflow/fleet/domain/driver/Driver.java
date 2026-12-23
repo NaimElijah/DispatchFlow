@@ -81,7 +81,7 @@ public class Driver extends AggregateRoot implements PersonalData {
     static final String ANONYMIZED_AFTER_RETIRED = "a driver is anonymized only after being retired";
 
     /** Which {@link DriverStatus} a driver is in, by the name its column stores. */
-    enum StatusKind {
+    private enum StatusKind {
         ACTIVE,
         RETIRED,
         ANONYMIZED

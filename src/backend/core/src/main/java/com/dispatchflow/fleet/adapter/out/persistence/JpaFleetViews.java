@@ -32,23 +32,23 @@ import org.springframework.stereotype.Component;
 @Component
 class JpaFleetViews implements FleetViews {
 
-    private final FleetRegisterRows rows;
+    private final FleetRegisterRows registerRows;
     private final DriverRows driverRows;
     private final Drivers drivers;
 
-    JpaFleetViews(FleetRegisterRows rows, DriverRows driverRows, Drivers drivers) {
-        this.rows = rows;
+    JpaFleetViews(FleetRegisterRows registerRows, DriverRows driverRows, Drivers drivers) {
+        this.registerRows = registerRows;
         this.driverRows = driverRows;
         this.drivers = drivers;
     }
 
     @Override
     public RegisterView register() {
-        Optional<Version> version = rows.version(FleetRegister.KEY).map(Version::of);
-        List<DepotRow> depots = rows.depots(FleetRegister.KEY).stream()
+        Optional<Version> version = registerRows.version(FleetRegister.KEY).map(Version::of);
+        List<DepotRow> depots = registerRows.depots(FleetRegister.KEY).stream()
                 .map(StoredDepotRow::toRow)
                 .toList();
-        List<VehicleRow> vehicles = rows.vehicles(FleetRegister.KEY).stream()
+        List<VehicleRow> vehicles = registerRows.vehicles(FleetRegister.KEY).stream()
                 .map(StoredVehicleRow::toRow)
                 .toList();
         return new RegisterView(depots, vehicles, version);

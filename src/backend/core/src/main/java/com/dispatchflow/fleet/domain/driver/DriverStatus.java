@@ -1,9 +1,7 @@
 package com.dispatchflow.fleet.domain.driver;
 
-import com.dispatchflow.fleet.domain.driver.Driver.StatusKind;
 import com.dispatchflow.shared.StoredStateInvalid;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -51,7 +49,7 @@ public sealed interface DriverStatus {
      * Rebuilds a status from the driver's stored columns. The driver's own getter calls it, and so
      * does the module's read side, which loads no driver (ADR-178 decision 3). Nothing else may.
      *
-     * @param kind the stored status's name
+     * @param kind the stored status's name: {@code ACTIVE}, {@code RETIRED} or {@code ANONYMIZED}
      * @param retiredAt when the driver was retired, if they were
      * @param anonymizedAt when their personal fields were removed, if they were
      * @return the status, with the times it keeps
@@ -59,24 +57,20 @@ public sealed interface DriverStatus {
      *     keeps, or the driver was anonymized before being retired
      */
     static DriverStatus ofStored(String kind, @Nullable Instant retiredAt, @Nullable Instant anonymizedAt) {
-        StatusKind statusKind = Arrays.stream(StatusKind.values())
-                .filter(known -> known.name().equals(kind))
-                .findFirst()
-                .orElseThrow(() -> new StoredStateInvalid(Driver.class, "the stored status has no known name"));
-        return switch (statusKind) {
-            case ACTIVE -> {
+        return switch (kind) {
+            case "ACTIVE" -> {
                 if (retiredAt != null || anonymizedAt != null) {
                     throw timesDoNotFit();
                 }
                 yield new Active();
             }
-            case RETIRED -> {
+            case "RETIRED" -> {
                 if (retiredAt == null || anonymizedAt != null) {
                     throw timesDoNotFit();
                 }
                 yield new Retired(retiredAt);
             }
-            case ANONYMIZED -> {
+            case "ANONYMIZED" -> {
                 if (anonymizedAt == null) {
                     throw timesDoNotFit();
                 }
@@ -85,6 +79,7 @@ public sealed interface DriverStatus {
                 }
                 yield new Anonymized(Optional.ofNullable(retiredAt), anonymizedAt);
             }
+            default -> throw new StoredStateInvalid(Driver.class, "the stored status has no known name");
         };
     }
 
