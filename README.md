@@ -32,7 +32,7 @@ enterprise-scale fleets.
 > every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
-> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register and adding and changing depots, which the core serves as twenty API operations, and the daily solve a worker
+> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register and adding and changing depots and vehicles, which the core serves as twenty-two API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, and its location page drags
