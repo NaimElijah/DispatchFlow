@@ -2,6 +2,10 @@ package com.dispatchflow.fleet;
 
 import com.dispatchflow.fleet.application.service.FleetFactsService;
 import com.dispatchflow.fleet.application.service.FleetQueries;
+import com.dispatchflow.fleet.application.service.driver.ChangeDriverDetails;
+import com.dispatchflow.fleet.application.service.driver.ChangeDriverDetailsChange;
+import com.dispatchflow.fleet.application.service.driver.RegisterDriver;
+import com.dispatchflow.fleet.application.service.driver.RegisterDriverChange;
 import com.dispatchflow.fleet.application.service.register.AddDepot;
 import com.dispatchflow.fleet.application.service.register.AddDepotChange;
 import com.dispatchflow.fleet.application.service.register.ChangeDepot;
@@ -24,9 +28,9 @@ import org.springframework.context.annotation.Import;
  * touching this list.
  *
  * <p>The depot slice (#195) wires {@code FleetQueries} and the depot use cases with their {@code
- * Change}s. {@code FleetQueries} is wired for its built {@code register}, while {@code drivers}
- * still throws until #201, as ADR-203 allows. The driver and roster use cases, and the register's
- * vehicle use cases, join this list as #200, #201 and #210 build them.
+ * Change}s, and #201 the use cases that register a driver and change their details. The other driver
+ * use cases, the roster use cases and the register's vehicle use cases join this list as their
+ * bodies are built, the last two in #210 and #200.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -37,6 +41,10 @@ import org.springframework.context.annotation.Import;
     ChangeDepot.class,
     ChangeDepotChange.class,
     ChangeDepotHours.class,
-    ChangeDepotHoursChange.class
+    ChangeDepotHoursChange.class,
+    RegisterDriver.class,
+    RegisterDriverChange.class,
+    ChangeDriverDetails.class,
+    ChangeDriverDetailsChange.class
 })
 class FleetConfiguration {}

@@ -51,17 +51,17 @@ public final class DriverBuilder {
         return new DriverBuilder();
     }
 
-    DriverBuilder withId(AccountId id) {
+    public DriverBuilder withId(AccountId id) {
         this.id = id;
         return this;
     }
 
-    DriverBuilder retired() {
+    public DriverBuilder retired() {
         this.status = new DriverStatus.Retired(RETIRED_AT);
         return this;
     }
 
-    DriverBuilder anonymized() {
+    public DriverBuilder anonymized() {
         this.status = new DriverStatus.Anonymized(Optional.of(RETIRED_AT), ANONYMIZED_AT);
         this.contact = Optional.empty();
         return this;
@@ -108,8 +108,8 @@ public final class DriverBuilder {
         if ((status instanceof DriverStatus.Anonymized) == contact.isPresent()) {
             throw new AssertionError("no command leaves a driver's contact at odds with their status");
         }
-        Driver driver =
-                Driver.register(id, contact.orElse(DANA_CONTACT), defaultShift, defaultVehicle, ActiveState.ACTIVE);
+        Driver driver = Driver.register(
+                id, contact.orElse(DANA_CONTACT), defaultShift, defaultVehicle, ActiveState.ACTIVE, Optional.empty());
         if (!weeklyShifts.isEmpty()) {
             driver.changeWeeklyShifts(weeklyShifts);
         }

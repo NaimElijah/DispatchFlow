@@ -32,7 +32,7 @@ enterprise-scale fleets.
 > every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
-> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register and adding and changing depots, which the core serves as twenty API operations, and the daily solve a worker
+> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots, and listing, registering and changing drivers, which the core serves as twenty-four API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, and its location page drags
@@ -271,8 +271,8 @@ The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web 
 its list of flagged addresses and its location page
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first twenty operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first twenty-four operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
 at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, and the location page that drags a
 flagged customer's location into place, all three through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are

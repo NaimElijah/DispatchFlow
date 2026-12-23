@@ -2,94 +2,71 @@ package com.dispatchflow.fleet.application.service.driver;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.fleet.application.port.out.DriverRepository;
-import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.driver.DriverContact;
+import com.dispatchflow.audit.application.api.AuditedRecord;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.AccountId;
-import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.RuleViolation;
-import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
-import java.util.Objects;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 /**
  * A dispatcher changes an active driver's name, phone and defaults (FR-06, FR-56, FR-189). A change
- * applies to dates filled later, and never to a value a roster already holds (FR-79). Like every
- * changing call it writes its audit record, a refused attempt's in its own transaction (NFR-23,
- * ADR-110).
+ * applies to dates filled later, and never to a value a roster already holds (FR-79).
  *
- * <p>To Be Implemented.
+ * <p>{@link ChangeDriverDetailsChange} holds the transaction, which changes the driver and writes
+ * the audit record of its success (ADR-129). A refused change rolls it back, and the use case then
+ * records the refusal, naming the driver, in a transaction of its own, through {@link Refusals}
+ * (NFR-23, ADR-110, ADR-149, ADR-150).
  */
-@Transactional
-public class ChangeDriverDetails {
+public final class ChangeDriverDetails {
 
-    private final DriverRepository drivers;
-    private final Clock clock;
+    private final ChangeDriverDetailsChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param drivers where the driver records are kept
-     * @param clock the time
-     * @param auditLog where the audit record is written
+     * @param change the change's transaction
+     * @param auditLog the audit trail, which a refused change is recorded in
+     * @param clock the time a refused change is recorded at
      */
-    public ChangeDriverDetails(DriverRepository drivers, Clock clock, AuditLog auditLog) {
-        this.drivers = drivers;
-        this.clock = clock;
+    public ChangeDriverDetails(ChangeDriverDetailsChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
      * Changes the driver's details.
      *
-     * <p>To Be Implemented.
-     *
-     * @param actor the signed-in user acting
-     * @param driver the driver's account
-     * @param command the driver's new details
+     * @param actor the dispatcher
+     * @param account the driver's account
+     * @param proposed the driver's new details, all of them, as the request gave them
      * @param expected the version of the driver record the caller last read (BR-76)
-     * @throws RuleViolation with Fleet's {@code NotAnActiveDriver} when the driver is retired or
-     *     anonymized
-     * @throws NotFound when no driver record has the account's ID
+     * @return the driver's version once saved, for the answer's {@code ETag}
+     * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
+     *     ProposedDriver#contact} and {@link ProposedDriver#defaultShift} say; then with Fleet's {@code
+     *     NotAnActiveDriver} when the driver is retired or anonymized
+     * @throws NotFound when no driver record has the account's ID, once its refused record is stored
      * @throws StaleVersion when the driver record is no longer at {@code expected}, or changed
      *     before the save (BR-76)
      */
-    public void change(Actor actor, AccountId driver, Command command, Version expected) {
-        throw new UnsupportedOperationException("To Be Implemented.");
-    }
-
-    /**
-     * A driver record's details as a dispatcher saves them (FR-06, FR-189).
-     *
-     * <p>To Be Implemented.
-     *
-     * @param contact their name and phone
-     * @param defaultShift the shift hours a date gets by default
-     * @param defaultVehicle the vehicle a date gets by default
-     */
-    public record Command(DriverContact contact, ShiftHours defaultShift, VehicleId defaultVehicle)
-            implements PersonalData {
-
-        /** Checks every part is present. */
-        public Command {
-            Objects.requireNonNull(contact, "contact");
-            Objects.requireNonNull(defaultShift, "defaultShift");
-            Objects.requireNonNull(defaultVehicle, "defaultVehicle");
-        }
-
-        /**
-         * A form that hides the name and the phone.
-         *
-         * @return {@code ChangeDriverDetails.Command[redacted]}
-         */
-        @Override
-        public String toString() {
-            return "ChangeDriverDetails.Command[redacted]";
-        }
+    public Version change(Actor actor, AccountId account, ProposedDriver proposed, Version expected) {
+        return Refusals.recordedBy(
+                auditLog,
+                actor.call(),
+                clock.now(),
+                List.of(AuditedRecord.of(account)),
+                () -> change.apply(
+                        actor,
+                        account,
+                        proposed.contact(),
+                        proposed.defaultShift(),
+                        proposed.defaultVehicle(),
+                        expected));
     }
 }

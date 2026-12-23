@@ -1,0 +1,184 @@
+package com.dispatchflow.fleet.adapter.out.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.IntegrationTest;
+import com.dispatchflow.Transactions;
+import com.dispatchflow.fleet.application.port.out.DriverRepository;
+import com.dispatchflow.fleet.application.port.out.DriverView;
+import com.dispatchflow.fleet.application.port.out.FleetViews;
+import com.dispatchflow.fleet.domain.ActiveState;
+import com.dispatchflow.fleet.domain.PlanUses;
+import com.dispatchflow.fleet.domain.ShiftHours;
+import com.dispatchflow.fleet.domain.driver.Driver;
+import com.dispatchflow.fleet.domain.driver.DriverContact;
+import com.dispatchflow.fleet.domain.driver.DriverName;
+import com.dispatchflow.fleet.domain.driver.DriverStatus;
+import com.dispatchflow.fleet.domain.driver.WeeklyShifts;
+import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.IsraelDateTime;
+import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.StoredStateInvalid;
+import com.dispatchflow.shared.VehicleId;
+import com.dispatchflow.shared.Version;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * {@link JpaFleetViews#drivers} against PostgreSQL (ADR-178): every driver record, in each state,
+ * comes back whole with its version, in the order they were registered whatever their IDs sort as,
+ * and a damaged row is a {@code StoredStateInvalid} incident.
+ *
+ * <p>The read answers every driver, and other classes store some, so each test starts by deleting
+ * them.
+ */
+@IntegrationTest
+class DriverViewsPersistenceIT {
+
+    private static final long KEY_PREFIX = 0x0190a5e2_7669_6577L;
+    private static final Instant RETIRED_AT = Instant.parse("2030-06-11T07:00:00Z");
+    private static final Instant RETENTION_END =
+            RETIRED_AT.atZone(IsraelDateTime.ZONE).plus(Driver.RETENTION).toInstant();
+    private static final LocalDate RETIRED_ON = LocalDate.of(2030, 6, 11);
+    private static final ShiftHours DAY = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
+    private static final ShiftHours MORNING = ShiftHours.of(LocalTime.of(6, 0), LocalTime.of(14, 0));
+    private static final ShiftHours EVENING = ShiftHours.of(LocalTime.of(14, 30), LocalTime.of(22, 0));
+    private static final WeeklyShifts TWO_DAYS =
+            WeeklyShifts.of(Map.of(DayOfWeek.SUNDAY, MORNING, DayOfWeek.FRIDAY, EVENING));
+    private static final WeeklyShifts ONE_DAY = WeeklyShifts.of(Map.of(DayOfWeek.MONDAY, EVENING));
+
+    @Autowired
+    private FleetViews views;
+
+    @Autowired
+    private DriverRepository drivers;
+
+    @Autowired
+    private Transactions transactions;
+
+    @Autowired
+    @DatabaseOwner
+    private JdbcClient owner;
+
+    @BeforeEach
+    void startWithNoDrivers() {
+        owner.sql("DELETE FROM fleet.driver_weekly_shift").update();
+        owner.sql("DELETE FROM fleet.driver").update();
+    }
+
+    @Test
+    void GivenDriversInEveryState_WhenTheDriversViewIsRead_ThenEachComesWithItsVersionInScreenOrder() {
+        // Registered from the highest ID to the lowest, so a read in ID order would fail.
+        register(5);
+        register(4);
+        change(4, driver -> driver.changeWeeklyShifts(TWO_DAYS));
+        change(4, driver -> driver.changeDetails(contact(40), MORNING, vehicle(40)));
+        register(3);
+        change(3, driver -> driver.changeWeeklyShifts(ONE_DAY));
+        change(3, driver -> driver.retire(PlanUses.none(), RETIRED_ON, RETIRED_AT));
+        register(2);
+        change(2, driver -> driver.retire(PlanUses.none(), RETIRED_ON, RETIRED_AT));
+        change(2, driver -> driver.anonymize(RETENTION_END));
+        register(1);
+        change(1, driver -> driver.anonymizeWithAccount(RETIRED_AT));
+
+        assertThat(views.drivers())
+                .containsExactly(
+                        view(5, new DriverStatus.Active(), Optional.of(contact(5)), WeeklyShifts.none(), 0),
+                        new DriverView(
+                                account(4),
+                                new DriverStatus.Active(),
+                                Optional.of(contact(40)),
+                                MORNING,
+                                vehicle(40),
+                                TWO_DAYS,
+                                Version.of(2)),
+                        view(3, new DriverStatus.Retired(RETIRED_AT), Optional.of(contact(3)), ONE_DAY, 2),
+                        view(
+                                2,
+                                new DriverStatus.Anonymized(Optional.of(RETIRED_AT), RETENTION_END),
+                                Optional.empty(),
+                                WeeklyShifts.none(),
+                                2),
+                        view(
+                                1,
+                                new DriverStatus.Anonymized(Optional.empty(), RETIRED_AT),
+                                Optional.empty(),
+                                WeeklyShifts.none(),
+                                1));
+    }
+
+    @Test
+    void GivenNoDrivers_WhenTheDriversViewIsRead_ThenItIsEmpty() {
+        assertThat(views.drivers()).isEmpty();
+    }
+
+    /** Each damage passes the schema's own checks, so only the read can refuse it. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "name = NULL, phone = NULL",
+                "default_shift_starts_at = TIME '20:00', default_shift_ends_at = TIME '06:00'",
+                "name = '   '",
+                "status = 'ANONYMIZED', name = NULL, phone = NULL, retired_at = '2030-06-11T07:00:00Z', "
+                        + "anonymized_at = '2029-06-11T07:00:00Z'"
+            })
+    void GivenADamagedRowTheSchemaLetsThrough_WhenTheDriversViewIsRead_ThenStoredStateInvalid(String damage) {
+        register(6);
+        owner.sql("UPDATE fleet.driver SET " + damage).update();
+
+        Throwable thrown = catchThrowable(() -> views.drivers());
+
+        // Hibernate wraps what a converter throws, so a refused name is a cause and the rest are not.
+        assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause))
+                .hasAtLeastOneElementOfType(StoredStateInvalid.class);
+    }
+
+    private void register(int n) {
+        transactions.inTransaction(() -> drivers.add(
+                Driver.register(account(n), contact(n), DAY, vehicle(n), ActiveState.ACTIVE, Optional.empty())));
+    }
+
+    private void change(int n, Consumer<Driver> change) {
+        transactions.inTransaction(() -> {
+            Driver driver = drivers.get(account(n)).orElseThrow();
+            change.accept(driver);
+            drivers.save(driver);
+        });
+    }
+
+    private static DriverView view(
+            int n, DriverStatus status, Optional<DriverContact> contact, WeeklyShifts weeklyShifts, long version) {
+        return new DriverView(account(n), status, contact, DAY, vehicle(n), weeklyShifts, Version.of(version));
+    }
+
+    private static AccountId account(int n) {
+        return AccountId.of(new UUID(KEY_PREFIX, n));
+    }
+
+    private static VehicleId vehicle(int n) {
+        return VehicleId.of(new UUID(KEY_PREFIX + 1, n));
+    }
+
+    /** A name and an Israeli mobile number of its own for each {@code n}. */
+    private static DriverContact contact(int n) {
+        return new DriverContact(
+                DriverName.of("Driver " + n), PhoneNumber.ofStored("+97252%07d".formatted(4_000_000 + n)));
+    }
+}

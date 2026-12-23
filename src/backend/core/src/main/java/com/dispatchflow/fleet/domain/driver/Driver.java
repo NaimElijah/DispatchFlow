@@ -1,6 +1,7 @@
 package com.dispatchflow.fleet.domain.driver;
 
 import com.dispatchflow.fleet.domain.ActiveState;
+import com.dispatchflow.fleet.domain.FleetError.DriverAlreadyRegistered;
 import com.dispatchflow.fleet.domain.FleetError.DriverInUse;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.RetentionNotOver;
@@ -69,8 +70,18 @@ public class Driver extends AggregateRoot implements PersonalData {
      */
     public static final Period RETENTION = Period.ofYears(1);
 
-    /** Which {@link DriverStatus} a driver is in. */
-    private enum StatusKind {
+    /**
+     * The load check's rule on a driver's contact, which the persistence adapter's drivers read checks
+     * too, since it loads no driver (ADR-178).
+     */
+    public static final String CONTACT_UNTIL_ANONYMIZED =
+            "a driver has a name and phone exactly until they are anonymized";
+
+    /** The load check's rule on a driver's times, which {@link DriverStatus#ofStored} checks too. */
+    static final String ANONYMIZED_AFTER_RETIRED = "a driver is anonymized only after being retired";
+
+    /** Which {@link DriverStatus} a driver is in, by the name its column stores. */
+    enum StatusKind {
         ACTIVE,
         RETIRED,
         ANONYMIZED
@@ -127,20 +138,27 @@ public class Driver extends AggregateRoot implements PersonalData {
      * @param defaultVehicle the vehicle a date gets by default
      * @param accountActiveState Access's answer: {@link ActiveState#ACTIVE} when the account is
      *     active and holds the Driver role
+     * @param existing the account's driver record, as the use case read it, in whatever state
      * @return the new driver, active, never saved
-     * @throws RuleViolation with {@link NotAnActiveDriver} when the account is not an active driver
+     * @throws RuleViolation with {@link DriverAlreadyRegistered} when the account has a record, which
+     *     is checked first, because retiring a driver takes the Driver role off their account; or
+     *     with {@link NotAnActiveDriver} when the account is not an active driver
      */
     public static Driver register(
             AccountId id,
             DriverContact contact,
             ShiftHours defaultShift,
             VehicleId defaultVehicle,
-            ActiveState accountActiveState) {
+            ActiveState accountActiveState,
+            Optional<Driver> existing) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(accountActiveState, "accountActiveState");
         Objects.requireNonNull(contact, "contact");
         Objects.requireNonNull(defaultShift, "defaultShift");
         Objects.requireNonNull(defaultVehicle, "defaultVehicle");
+        if (existing.isPresent()) {
+            throw new RuleViolation(new DriverAlreadyRegistered(id));
+        }
         if (accountActiveState != ActiveState.ACTIVE) {
             throw new RuleViolation(new NotAnActiveDriver(id));
         }
@@ -176,15 +194,7 @@ public class Driver extends AggregateRoot implements PersonalData {
      * @return active, retired or anonymized, with the times each state holds
      */
     public DriverStatus status() {
-        return switch (status) {
-            case ACTIVE -> new DriverStatus.Active();
-            case RETIRED ->
-                new DriverStatus.Retired(Objects.requireNonNull(retiredAt, "a retired driver has a retirement time"));
-            case ANONYMIZED ->
-                new DriverStatus.Anonymized(
-                        Optional.ofNullable(retiredAt),
-                        Objects.requireNonNull(anonymizedAt, "an anonymized driver has an anonymization time"));
-        };
+        return DriverStatus.ofStored(status.name(), retiredAt, anonymizedAt);
     }
 
     /**
@@ -406,13 +416,13 @@ public class Driver extends AggregateRoot implements PersonalData {
      */
     private Optional<String> brokenRule() {
         if ((status == StatusKind.ANONYMIZED) == (contact != null)) {
-            return Optional.of("a driver has a name and phone exactly until they are anonymized");
+            return Optional.of(CONTACT_UNTIL_ANONYMIZED);
         }
         if (status == StatusKind.ANONYMIZED
                 && retiredAt != null
                 && anonymizedAt != null
                 && anonymizedAt.isBefore(retiredAt)) {
-            return Optional.of("a driver is anonymized only after being retired");
+            return Optional.of(ANONYMIZED_AFTER_RETIRED);
         }
         return Optional.empty();
     }

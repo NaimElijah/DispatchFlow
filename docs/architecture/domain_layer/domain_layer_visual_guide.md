@@ -426,7 +426,7 @@ classDiagram
     ShiftHours defaultShift
     VehicleId defaultVehicle
     WeeklyShifts weeklyShifts
-    register(id, contact, defaultShift, defaultVehicle, account) Driver
+    register(id, contact, defaultShift, defaultVehicle, account, existing) Driver
     checkStored() "PostLoad"
     changeDetails(...)
     retire(uses, today, now)
@@ -472,8 +472,8 @@ The pattern, with where `Driver` shows each part:
 2. **A creation factory checks every invariant of a new aggregate** and returns it with no version yet. Its
    name says what the business does: `register` here, `place`, `open`, `start`, `raise`, `compute` in the
    table of roots in §2. The new ID and `now` are parameters, never made inside (DL
-   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `ActiveState`,
-   a fact the driver can't see itself.
+   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `ActiveState`
+   and the driver record it already has, if any, facts a new driver can't see itself.
 3. **Only Hibernate rebuilds a stored aggregate, and a `@PostLoad` check refuses a damaged one.**
    `checkStored` runs the invariants at rest and throws `StoredStateInvalid` for a damaged row (it checks
    that a driver has a name and phone exactly until anonymized). A command that changes

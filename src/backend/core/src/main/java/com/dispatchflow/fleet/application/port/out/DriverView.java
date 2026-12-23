@@ -16,8 +16,6 @@ import java.util.Optional;
  * version is the one every change to the record sends back (BR-76). It holds the driver's name and
  * phone, so it prints redacted (NFR-19).
  *
- * <p>To Be Implemented.
- *
  * @param driver the driver's account
  * @param status active, retired or anonymized (FR-56, FR-193)
  * @param contact the name and the contact phone the web app shows beside their route; empty once

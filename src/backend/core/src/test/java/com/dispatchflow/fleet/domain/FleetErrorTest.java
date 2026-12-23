@@ -28,6 +28,7 @@ class FleetErrorTest {
                         "DEPOT_HAS_ACTIVE_VEHICLES",
                         "DEPOT_IN_USE",
                         "DRIVER_ALREADY_HAS_VEHICLE",
+                        "DRIVER_ALREADY_REGISTERED",
                         "DRIVER_IN_USE",
                         "DRIVER_MARKED_UNAVAILABLE",
                         "DRIVER_NOT_ROSTERED",
