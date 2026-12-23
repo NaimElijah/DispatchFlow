@@ -310,11 +310,6 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     /**
-     * To Be Implemented.
-     *
-     * @throws UnsupportedOperationException always, until its ticket builds it
-     */
-    /**
      * {@inheritDoc}
      *
      * <p>Three queries read the import's own columns, its rows as their stored form, and the
@@ -326,7 +321,7 @@ class JpaOrdersViews implements OrdersViews {
     public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
         return importBatches
                 .head(batch.value())
-                .filter(head -> head.state().equals(ImportBatchHead.PREVIEWED))
+                .filter(head -> head.state() instanceof ImportBatch.State.Previewed)
                 .map(head -> {
                     List<PreviewRow> rows = importBatches.previewRows(batch.value()).stream()
                             .map(StoredPreviewRow::row)
@@ -370,10 +365,12 @@ class JpaOrdersViews implements OrdersViews {
     public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
         return importBatches
                 .head(batch.value())
-                .filter(head -> head.state().equals(ImportBatchHead.CONFIRMED))
-                .map(head -> new ImportRejectedRowsView(
+                .map(ImportBatchHead::state)
+                .filter(ImportBatch.State.Confirmed.class::isInstance)
+                .map(ImportBatch.State.Confirmed.class::cast)
+                .map(confirmed -> new ImportRejectedRowsView(
                         batch,
-                        Objects.requireNonNull(head.stateSince(), "a confirmed import has the time it was confirmed"),
+                        confirmed.at(),
                         importBatches.rejectedRows(batch.value()).stream()
                                 .map(StoredRejectedRow::row)
                                 .toList()));
