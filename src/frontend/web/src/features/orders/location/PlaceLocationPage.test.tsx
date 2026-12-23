@@ -58,6 +58,16 @@ const IMPORTED: FlaggedCustomer = {
   etag: '"4"',
 }
 
+/** A second customer flagged only for an import, which the cards open without. */
+const IMPORTED_TOO: FlaggedCustomer = {
+  customerId: '0190a5e2-0000-7000-8000-000000000004',
+  name: 'Yossi Peretz',
+  address: 'Ha’Tikva 7, Be’er Sheva',
+  location: { latitude: 31.26, longitude: 34.8 },
+  flags: ['CREATED_BY_IMPORT'],
+  etag: '"1"',
+}
+
 /** Where the dispatcher drops the marker: the delivery entrance, inside the service area. */
 const ENTRANCE = { latitude: 31.2441, longitude: 34.7952 }
 
@@ -227,6 +237,51 @@ describe('placing a location', () => {
       await screen.findByRole('heading', { level: 1, name: 'Flagged addresses' }),
     ).toBeDefined()
     expect(router.state.location.pathname).toBe('/customers/flagged')
+  })
+
+  test('GivenAnIdInCapitals_WhenThePageOpens_ThenItsCustomerOpens', async () => {
+    answering([ROUGH])
+
+    renderApp({ path: `/customers/${ROUGH.customerId.toUpperCase()}/location` })
+
+    expect(await marker('Dana Levi')).toBeDefined()
+  })
+
+  test('GivenTheListCanNotBeRead_WhenThePageOpens_ThenItSaysSoAndTriesAgainOnRequest', async () => {
+    answering(...FAILED_READ, [ROUGH])
+    renderApp({ path: locationPath(ROUGH) })
+    expect(await screen.findByText('The server could not be reached.')).toBeDefined()
+    expect(screen.queryByRole('img', { name: /^Location of/ })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await marker('Dana Levi')).toBeDefined()
+    expect(screen.queryByText('The server could not be reached.')).toBeNull()
+  })
+
+  test('GivenAFlaggedCustomer_WhenThePageOpens_ThenTheTabAndItsCardSayWhatToCheck', async () => {
+    answering([ROUGH, NO_MATCH])
+
+    renderApp({ path: locationPath(ROUGH) })
+
+    await marker('Dana Levi')
+    expect(document.title).toBe('Addresses to check · DispatchFlow')
+    expect(
+      screen.getByText('2 of 2 flagged customers shown. A flag never blocks the solve.'),
+    ).toBeDefined()
+    const card = within(screen.getByRole('list', { name: 'Flagged customers' }))
+      .getByRole('link', { name: 'Dana Levi' })
+      .closest('li')
+    if (card === null) {
+      throw new Error('The link is in no card.')
+    }
+    expect(within(card).getByText('Check')).toBeDefined()
+    expect(within(card).getByText('Herzl 5, Be’er Sheva')).toBeDefined()
+    expect(
+      within(card).getByText(
+        'Placed only roughly: unsure of the house, or only the street or the town found',
+      ),
+    ).toBeDefined()
   })
 
   test('GivenAnIdThatIsNoUuid_WhenThePageOpens_ThenTheNotFoundPageShows', async () => {
@@ -461,6 +516,53 @@ describe('placing a location', () => {
     })
   })
 
+  test.each([
+    { failure: 'a busy core', answer: () => problem(503, 'TRY_AGAIN_LATER') },
+    { failure: 'an unexpected failure', answer: () => problem(500, 'UNEXPECTED_ERROR') },
+    { failure: 'no answer', answer: () => HttpResponse.error() },
+  ])(
+    'GivenASaveThatFailsWith$failure_WhenSavingAgain_ThenThePointStayedAndIsStored',
+    async ({ answer }) => {
+      answering([ROUGH], [])
+      const sent = answeringPlacings(answer, stored('"2"'))
+      renderApp({ path: locationPath(ROUGH) })
+      await marker('Dana Levi')
+      dragMarkerTo(ENTRANCE)
+      await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty(
+          'disabled',
+          false,
+        )
+      })
+      expect(draggableMarker()).toMatchObject(ENTRANCE)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+      expect(await screen.findByText('The location is saved.')).toBeDefined()
+      expect(sent.map(({ body }) => body)).toEqual([ENTRANCE, ENTRANCE])
+    },
+  )
+
+  test('GivenA412_WhenTheCustomerHasLeftTheListSince_ThenItSaysSoAndLinksBackToTheList', async () => {
+    // Someone else placed the customer meanwhile, so it no longer has a flag.
+    answering([ROUGH], [])
+    answeringPlacings(() =>
+      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
+    )
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    expect(
+      await screen.findByText(/This customer is not on the list of flagged addresses/),
+    ).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Back to the flagged addresses' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Save location' })).toBeNull()
+  })
+
   test('GivenTheServerAnswersOutsideServiceArea_WhenSaving_ThenTheMessageExplainsTheArea', async () => {
     answering([ROUGH])
     answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
@@ -613,7 +715,7 @@ describe('placing a location', () => {
   })
 
   test('GivenACustomerTheFilterWouldHide_WhenItsPageOpens_ThenItsCardStillShowsChosen', async () => {
-    answering([ROUGH, IMPORTED])
+    answering([ROUGH, IMPORTED, IMPORTED_TOO])
 
     renderApp({ path: locationPath(IMPORTED) })
 
@@ -625,8 +727,10 @@ describe('placing a location', () => {
       'page',
     )
     expect(within(cards).getByRole('link', { name: 'Dana Levi' })).toBeDefined()
+    // The other customer flagged only for an import stays hidden.
+    expect(within(cards).queryByText('Yossi Peretz')).toBeNull()
     expect(
-      screen.getByText('2 of 2 flagged customers shown. A flag never blocks the solve.'),
+      screen.getByText('2 of 3 flagged customers shown. A flag never blocks the solve.'),
     ).toBeDefined()
   })
 
