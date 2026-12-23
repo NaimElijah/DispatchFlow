@@ -1,51 +1,8 @@
-import { namedFlavor, type Flavor } from '@protomaps/basemaps'
 import { describe, expect, test } from 'vitest'
-import { MOVED_LOCATION_COLOUR } from './movedLocationColour.ts'
+import { mapBackgroundColours } from './mapBackgrounds.ts'
 import { MAX_ROUTE_INDEX, routeColour } from './routeColour.ts'
 
 const EVERY_INDEX = Array.from({ length: MAX_ROUTE_INDEX }, (_, position) => position + 1)
-
-/** What a route is drawn over: the basemap's fills and roads, not its labels, borders or rails. */
-const BACKGROUNDS = [
-  'earth',
-  'background',
-  'buildings',
-  'water',
-  'park_a',
-  'park_b',
-  'wood_a',
-  'wood_b',
-  'scrub_a',
-  'scrub_b',
-  'sand',
-  'beach',
-  'hospital',
-  'industrial',
-  'school',
-  'pedestrian',
-  'zoo',
-  'military',
-  'aerodrome',
-  'runway',
-  'glacier',
-  'pier',
-  'other',
-  'minor_service',
-  'minor_a',
-  'minor_b',
-  'link',
-  'major',
-  'highway',
-  'minor_casing',
-  'major_casing_late',
-  'highway_casing_late',
-  'tunnel_minor',
-  'tunnel_major',
-  'tunnel_highway',
-  'bridges_minor',
-  'bridges_major',
-  'bridges_highway',
-] as const satisfies readonly (keyof Flavor)[]
 
 /** A colour's red, green and blue, 0 to 255, from the two forms the basemap writes. */
 function channelsOf(colour: string): number[] {
@@ -75,14 +32,6 @@ function contrast(one: string, other: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-/** Every colour of the light basemap a line is drawn over, each with its name. */
-function mapBackgrounds(): (readonly [string, string])[] {
-  const flavor = namedFlavor('light')
-  const landcover = Object.entries(flavor.landcover ?? {})
-  expect(landcover.length).toBeGreaterThan(0)
-  return [...BACKGROUNDS.map((name) => [name, flavor[name]] as const), ...landcover]
-}
-
 describe('routeColour', () => {
   test('GivenEveryRouteIndexFrom1To30_WhenAskingForItsColour_ThenThereAre30DistinctColours', () => {
     expect(MAX_ROUTE_INDEX).toBe(30)
@@ -107,7 +56,7 @@ describe('routeColour', () => {
   })
 
   test('GivenEveryRouteColour_WhenComparedWithTheMapsBackgrounds_ThenEachReaches3To1', () => {
-    const backgrounds = mapBackgrounds()
+    const backgrounds = mapBackgroundColours()
     for (const index of EVERY_INDEX) {
       for (const [name, colour] of backgrounds) {
         expect(
@@ -115,14 +64,6 @@ describe('routeColour', () => {
           `route ${index} on ${name}`,
         ).toBeGreaterThanOrEqual(3)
       }
-    }
-  })
-})
-
-describe('MOVED_LOCATION_COLOUR', () => {
-  test('GivenTheMovedLocationsLine_WhenComparedWithTheMapsBackgrounds_ThenItReaches3To1', () => {
-    for (const [name, colour] of mapBackgrounds()) {
-      expect(contrast(MOVED_LOCATION_COLOUR, colour), name).toBeGreaterThanOrEqual(3)
     }
   })
 })

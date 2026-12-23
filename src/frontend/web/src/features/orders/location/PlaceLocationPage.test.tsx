@@ -2,9 +2,10 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { focusManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test } from 'vitest'
 import type { Problem } from '@dispatchflow/api-client'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
+import theme from '../../../styles/theme.css?raw'
 import { drawnMaps, shownMarkers } from '../../../test/drawnMaps.ts'
 import { draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
@@ -13,6 +14,14 @@ import type { FlaggedCustomer } from '../flagged/flaggedQueries.ts'
 import { placementOf } from './usePlaceLocation.ts'
 
 const FLAGGED_PATH = '/api/v1/customers/flagged'
+
+/** The theme's own colours, which the moved location's line reads and no stylesheet gives in a test. */
+const THEME = new Map(
+  [...theme.matchAll(/^\s*(--app-color-[\w-]+):\s*(#\w+);/gm)].map(([, name, colour]) => [
+    name,
+    colour,
+  ]),
+)
 
 /** A customer geocoding placed only roughly: the demo's doubtful address. */
 const ROUGH: FlaggedCustomer = {
@@ -143,6 +152,18 @@ async function marker(name: string): Promise<HTMLElement> {
 }
 
 describe('placing a location', () => {
+  beforeEach(() => {
+    const { style } = document.documentElement
+    for (const [name, colour] of THEME) {
+      style.setProperty(name, colour)
+    }
+    onTestFinished(() => {
+      for (const name of THEME.keys()) {
+        style.removeProperty(name)
+      }
+    })
+  })
+
   test('GivenAFlaggedCustomer_WhenThePageOpens_ThenTheMarkerSitsAtItsLocation', async () => {
     answering([ROUGH])
 

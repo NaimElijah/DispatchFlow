@@ -1,4 +1,3 @@
-import { MOVED_LOCATION_COLOUR } from '@dispatchflow/map-style'
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
@@ -8,6 +7,7 @@ import { Layer, Source } from 'react-map-gl/maplibre'
 import { Card } from '../../../components/Card.tsx'
 import { BaseMap } from '../../../components/map/BaseMap.tsx'
 import { CENTRAL_BEER_SHEVA_VIEW } from '../../../components/map/mapViews.ts'
+import { themeColour } from '../../../components/map/themeColour.ts'
 import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
@@ -403,7 +403,7 @@ function MoveLine({ from, to }: { from: Placement; to: Placement }) {
         id="moved-location"
         type="line"
         paint={{
-          'line-color': MOVED_LOCATION_COLOUR,
+          'line-color': themeColour('--app-color-brand'),
           'line-width': 2,
           'line-dasharray': [2, 2],
         }}
