@@ -45,7 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>The demo day's stubs, in {@code mappings/demo-day/}, are written by #179's command from the
  * demo CSV's addresses, with its own copy of FR-398's normalization. Each address of the core's copy
  * of that file is looked up here as the import's customer would be, so a drift between the two
- * normalizations, or a stub the file lost, fails here.
+ * normalizations for the demo's addresses, or a stub the file lost, fails here. The Python copy is
+ * held to this one's own cases by {@code test_fake_esri.py}.
  */
 class FakeEsriStubsTest {
 
