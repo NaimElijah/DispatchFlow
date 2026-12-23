@@ -502,7 +502,7 @@ and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 `GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `out/osrm`'s
 `OsrmRoadSnap`, which asks OSRM's `nearest` how far a found point lies from a road, with
 `RoadSnapConnection`, its bound address, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers and a date's orders are built (#196, #219, #211, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
+file reader and row parser, which `in/web`'s `OrderImportController` uses, `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers, a date's orders, an import's preview and a confirmed import's rejected rows are built (#196, #219, #211, #213, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController` and

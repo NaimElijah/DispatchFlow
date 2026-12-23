@@ -46,6 +46,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.HttpRequestHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -339,6 +340,32 @@ class WebOverTomcatIT {
                     .contains("\"exception\":\"" + InvalidParameterException.class.getSimpleName() + "\"");
         });
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
+    }
+
+    /** The file's cap answers before the order file reader runs, so no import is stored (#140, #213). */
+    @Test
+    void GivenAnOrderFileOverTheUploadCap_WhenUploaded_Then413BodyTooLargeBeforeItIsRead() throws Exception {
+        long importsBefore = storedImports();
+        String boundary = "dispatchflow-upload-cap";
+        String head = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"orders.csv\"\r\n"
+                + "Content-Type: text/csv\r\n\r\n";
+        String tail = "\r\n--" + boundary + "--\r\n";
+        String file = "a".repeat(Math.toIntExact(DataSize.ofMegabytes(5).toBytes()) + 1);
+
+        HttpResponse<String> response = send(to("/api/v1/order-imports")
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.MULTIPART_FORM_DATA_VALUE + "; boundary=" + boundary)
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+                .POST(BodyPublishers.ofString(head + file + tail)));
+
+        problemOf(response, 413, WebCodes.BODY_TOO_LARGE);
+        assertThat(storedImports()).isEqualTo(importsBefore);
+    }
+
+    private long storedImports() {
+        return jdbc.sql("SELECT count(*) FROM orders.import_batch")
+                .query(Long.class)
+                .single();
     }
 
     @Test

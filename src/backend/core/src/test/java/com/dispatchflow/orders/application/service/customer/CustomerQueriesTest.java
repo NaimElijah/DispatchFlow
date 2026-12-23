@@ -13,6 +13,7 @@ import com.dispatchflow.orders.application.port.out.CustomerView;
 import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
 import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
@@ -198,6 +199,11 @@ class CustomerQueriesTest {
         public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     /** Answers the flagged customers it was given; every other read is outside these tests. */
@@ -263,6 +269,11 @@ class CustomerQueriesTest {
 
         @Override
         public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+            throw new UnsupportedOperationException(NOT_READ);
+        }
+
+        @Override
+        public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
             throw new UnsupportedOperationException(NOT_READ);
         }
     }

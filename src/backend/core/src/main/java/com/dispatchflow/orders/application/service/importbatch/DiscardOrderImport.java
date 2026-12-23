@@ -2,58 +2,62 @@ package com.dispatchflow.orders.application.service.importbatch;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
+import com.dispatchflow.audit.application.api.AuditedRecord;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 /**
  * A dispatcher discards an import preview: {@code ImportBatch.discard}, and its rows are deleted at
  * once (FR-399, NFR-31, ADR-086).
  *
- * <p>Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
- *
- * <p>To Be Implemented.
+ * <p>{@link DiscardOrderImportChange} holds the transaction, which writes the audit record of its
+ * success (ADR-129). A refused discard rolls the change back, and the use case then records the
+ * refusal in a transaction of its own, through {@link Refusals}, naming the import (NFR-23, ADR-110,
+ * ADR-149).
  */
-@Transactional
-public class DiscardOrderImport {
+public final class DiscardOrderImport {
 
-    private final ImportBatchRepository imports;
-    private final Clock clock;
+    private final DiscardOrderImportChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param imports where imports are kept
-     * @param clock the time of discarding
-     * @param auditLog the audit trail
+     * @param change the discard's transaction
+     * @param auditLog the audit trail, which a refused discard is recorded in
+     * @param clock the time a refused discard is recorded at
      */
-    public DiscardOrderImport(ImportBatchRepository imports, Clock clock, AuditLog auditLog) {
-        this.imports = imports;
-        this.clock = clock;
+    public DiscardOrderImport(DiscardOrderImportChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
-     * Discards the preview.
-     *
-     * <p>To Be Implemented.
+     * Discards the preview and records the outcome.
      *
      * @param actor the dispatcher
      * @param batch the import
      * @param expected the version of the preview the dispatcher discarded (BR-76)
-     * @throws NotFound when no import has the ID
+     * @throws NotFound when no import has the ID, once its refused record is stored
+     * @throws StaleVersion when the import changed since {@code expected}, once its refused record
+     *     is stored
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
-     *     ImportExpired}
-     * @throws StaleVersion when the import changed since {@code expected}
+     *     ImportExpired}, once its refused record is stored
      */
     public void discard(Actor actor, ImportBatchId batch, Version expected) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        Refusals.recordedBy(
+                auditLog,
+                actor.call(),
+                clock.now(),
+                List.of(AuditedRecord.of(batch)),
+                () -> change.apply(actor, batch, expected));
     }
 }

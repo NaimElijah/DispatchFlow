@@ -43,6 +43,10 @@ tags:
     description: >-
       The company's customers (Customers & Orders): register a customer, find customers, list the
       customers whose address is flagged, and place a customer's location by hand.
+  - name: orders-imports
+    description: >-
+      The company's order imports (Customers & Orders): upload an order file and preview it, read
+      it, and confirm or discard it.
   - name: orders-orders
     description: >-
       The company's orders (Customers & Orders): place an order for a customer on a delivery date,
@@ -407,6 +411,277 @@ paths:
             | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
             | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
             | `DATE_FULL` | The date already holds 200 uncancelled orders (BR-101). | `date` and `limit` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports:
+    post:
+      operationId: previewOrderImport
+      summary: Upload an order file and preview it
+      description: >-
+        Reads an order file, checks every row and keeps the file as a preview for one hour (FR-10,
+        FR-203, FR-399, ADR-086). The Alpha reads a CSV file saved as UTF-8 only, with the
+        template's fixed columns (FR-309, FR-209). A file the reader can't read is refused whole
+        with its reason; otherwise the preview is never refused: every row comes back with every
+        error found, and confirming leaves the rejected rows out (FR-204, ADR-172). A file over 5 MB
+        answers 413 `BODY_TOO_LARGE` before it is read (NFR-37): the import screen words that code
+        with its own text, naming the 5 MB limit. Empty rows are skipped and keep their numbers
+        (FR-415). The rows hold personal data: a client keeps them in memory only and never logs
+        them (NFR-19, NFR-230).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrderImportUpload'
+      responses:
+        '201':
+          description: >-
+            The file is kept as a preview. `Location` is its path, and the `ETag` is the version
+            confirming or discarding it sends as `If-Match`.
+          headers:
+            Location:
+              description: The preview's path, `/api/v1/order-imports/{importId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderImportPreview'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '413':
+          description: >-
+            `BODY_TOO_LARGE`: the file is over 5 MB (NFR-37). It was refused before it was read.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: |-
+            The reader refused the file before any row was checked. The params never hold a cell's
+            text (NFR-19).
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `IMPORT_FILE_IS_A_WORKBOOK` | The file is an Excel workbook, which the Alpha doesn't read. | none |
+            | `IMPORT_FILE_HAS_FORBIDDEN_BYTES` | The file starts with a UTF-16 byte order mark or holds a NUL byte (FR-314). | none |
+            | `IMPORT_FILE_NOT_UTF8` | The bytes aren't strict UTF-8 (FR-209). | none |
+            | `IMPORT_FILE_EMPTY` | The file has a header and no order row, or nothing readable at all. | none |
+            | `IMPORT_FILE_NO_HEADER` | The first line is empty or names no column (FR-309). | none |
+            | `IMPORT_FILE_UNKNOWN_COLUMN` | A header names no column the core knows (FR-309). | `position`, the header's 1-based position |
+            | `IMPORT_FILE_REPEATED_COLUMN` | The header names one column twice (FR-309). | `column`, the column's key, such as `weight_kg`, which the screen shows by its label |
+            | `IMPORT_FILE_MISSING_COLUMN` | The header lacks a required column (FR-309). | `column`, the column's key |
+            | `IMPORT_FILE_MALFORMED` | A quote is left open or not doubled, or a line break sits inside a cell (FR-416, FR-418). | `row`, the spreadsheet row, the header being row 1 |
+            | `IMPORT_FILE_TOO_MANY_ROWS` | The file holds more than 1,000 order rows (NFR-287). | `limit`, 1000 |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports/{importId}:
+    get:
+      operationId: getOrderImport
+      summary: Read an order import
+      description: >-
+        An import while it is previewed, with every row and every error, as the upload answered it;
+        or, once confirmed, each row the confirmation left out, by its number with every reason,
+        and never a row's contents (FR-203, FR-414, NFR-31). A discarded or expired import keeps
+        nothing to show, so it answers 404 `NOT_FOUND`, as an unknown ID does (FR-399).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The import, by its `kind`.
+          headers:
+            ETag:
+              description: >-
+                A preview's version, which confirming or discarding it sends as `If-Match`; sent
+                for a preview only, since a confirmed import never changes.
+              schema:
+                $ref: '#/components/schemas/EntityTag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderImport'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no import has the ID, or it was discarded or expired. `params` has its
+            `kind`, `ImportBatch`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports/{importId}/confirm:
+    post:
+      operationId: confirmOrderImport
+      summary: Confirm an order import
+      description: >-
+        Imports every row that is valid now, within the preview's hour (FR-204, FR-399, ADR-086,
+        ADR-172). Every row is checked again against the current customers, references and dates,
+        so a row the preview showed as fine can be left out, such as one whose date filled since:
+        the answer's `rejected` is the list that counts. Each row that imports adds its order, and
+        a new customer for an address no customer has (FR-311); each other row is listed by its
+        number with every reason, and the import keeps that list (FR-414). When no row is valid,
+        nothing is imported and the preview stays as it was (FR-413). `If-Match` carries the
+        preview's `ETag` (BR-76).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmOrderImportRequest'
+      responses:
+        '200':
+          description: The valid rows are imported, and the rest are listed.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderImportOutcome'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no import has the ID. `params` has its `kind`, `ImportBatch`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the confirmation. The first refusal answers, in this order:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `IMPORT_ALREADY_CONFIRMED` | The import was confirmed already (FR-399). | none |
+            | `IMPORT_DISCARDED` | The import was discarded (FR-399). | none |
+            | `IMPORT_EXPIRED` | The preview's hour has passed (FR-399). Upload the file again. | none |
+            | `ENCODING_NOT_CONFIRMED` | The file was read as Windows-1255 and `encodingConfirmed` isn't `true` (FR-313). The Alpha reads UTF-8 only, so no client meets it yet. | none |
+            | `NOTHING_TO_IMPORT` | No row is valid now, so nothing is imported (FR-413). `errors` lists a `ROW_REFUSED` for every error of every row, in row order, each with `row` and `reason`, the row's error as `{code, params}` (ADR-043). | `rejectedRows`, how many rows were rejected |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports/{importId}/discard:
+    post:
+      operationId: discardOrderImport
+      summary: Discard an order import
+      description: >-
+        Discards a preview, whose rows are deleted at once (FR-399, NFR-31). `If-Match` carries the
+        preview's `ETag` (BR-76).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '204':
+          description: The preview is discarded.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no import has the ID. `params` has its `kind`, `ImportBatch`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the discard:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `IMPORT_ALREADY_CONFIRMED` | The import was confirmed already (FR-399). | none |
+            | `IMPORT_DISCARDED` | The import was discarded already (FR-399). | none |
+            | `IMPORT_EXPIRED` | The preview expired after its hour (FR-399). | none |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -1026,6 +1301,13 @@ components:
       description: The depot's ID.
       schema:
         $ref: '#/components/schemas/DepotId'
+    ImportId:
+      name: importId
+      in: path
+      required: true
+      description: The order import's ID.
+      schema:
+        $ref: '#/components/schemas/ImportId'
     IfMatch:
       name: If-Match
       in: header
@@ -1700,6 +1982,276 @@ components:
           format: double
           minimum: -180
           maximum: 180
+    ImportId:
+      type: string
+      format: uuid
+    OrderImportUpload:
+      type: object
+      additionalProperties: false
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: >-
+            The order file, a CSV saved as UTF-8, of at most 5 MB and 1,000 order rows (NFR-37,
+            NFR-287).
+    OrderImport:
+      description: >-
+        An order import by its `kind`: a preview to check before confirming, or a confirmed import
+        with the rows it left out. The list is closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/OrderImportPreview'
+        - $ref: '#/components/schemas/ConfirmedOrderImport'
+      discriminator:
+        propertyName: kind
+        mapping:
+          PREVIEWED: '#/components/schemas/OrderImportPreview'
+          CONFIRMED: '#/components/schemas/ConfirmedOrderImport'
+    OrderImportPreview:
+      type: object
+      description: >-
+        A preview, as the dispatcher checks it before confirming (FR-203, FR-313, FR-399). Its rows
+        are personal data: a client keeps them in memory only and never logs them (NFR-19,
+        NFR-230).
+      required:
+        - kind
+        - importId
+        - encoding
+        - expiresAt
+        - rejectedRows
+        - rows
+      properties:
+        kind:
+          type: string
+          const: PREVIEWED
+        importId:
+          $ref: '#/components/schemas/ImportId'
+        encoding:
+          type: string
+          description: >-
+            How the file was decoded: `UTF_8`, or `WINDOWS_1255`, which confirming needs the
+            dispatcher to accept (FR-313). The Alpha reads UTF-8 only. Sent as a string, since the
+            list may grow (ADR-155).
+        expiresAt:
+          $ref: '#/components/schemas/Instant'
+        rejectedRows:
+          type: integer
+          minimum: 0
+          description: >-
+            How many rows the preview's check rejected, so the screen can show how many should
+            import. It is no promise: confirming checks every row again (ADR-172 decision 2).
+        rows:
+          type: array
+          description: Every row, in row order (FR-203).
+          items:
+            $ref: '#/components/schemas/OrderImportRow'
+    OrderImportRow:
+      type: object
+      description: >-
+        One row of the file: its number, its fields when every one could be read, and its errors.
+        A row with no error imports, if it is still valid at confirmation.
+      required:
+        - row
+        - errors
+      properties:
+        row:
+          $ref: '#/components/schemas/ImportRowNumber'
+        fields:
+          $ref: '#/components/schemas/OrderImportFields'
+        errors:
+          type: array
+          description: >-
+            Every error found, in the order found; empty for a row that imports. A row whose
+            fields couldn't all be read has no `fields`, and an error for each field it refused,
+            such as `FIELD_MISSING` or `FIELD_REFUSED` with the `column`.
+          items:
+            $ref: '#/components/schemas/OrderImportRowError'
+    ImportRowNumber:
+      type: integer
+      minimum: 2
+      description: >-
+        A row's number as a spreadsheet shows it: the header is row 1, so the first order is row 2,
+        and an empty row keeps its number (FR-412, FR-415).
+    OrderImportFields:
+      type: object
+      description: >-
+        A row's fields as the reader parsed them (FR-309). The customer's name and phone name a new
+        customer when no customer has the address (FR-311).
+      required:
+        - address
+        - date
+        - weight
+        - volume
+        - priority
+        - leaveAtDoor
+      properties:
+        address:
+          type: string
+        customerName:
+          type: string
+        phone:
+          type: string
+          description: The phone in E.164 form.
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        window:
+          $ref: '#/components/schemas/OrderWindowView'
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        serviceTimeSeconds:
+          type: integer
+          minimum: 1
+          description: >-
+            The row's own service time in seconds, or left out for its customer's default (BR-124).
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+        leaveAtDoor:
+          type: boolean
+        reference:
+          type: string
+        recipientName:
+          type: string
+        recipientPhone:
+          type: string
+          description: The phone in E.164 form.
+        note:
+          type: string
+        floor:
+          type: string
+        apartment:
+          type: string
+        entranceCode:
+          type: string
+    OrderImportRowError:
+      type: object
+      description: >-
+        One error of a row, with the code and `params` a problem carries (ADR-043), such as
+        `DATE_FULL` with `date` and `limit`.
+      required:
+        - code
+        - params
+        - matches
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
+        matches:
+          type: array
+          description: >-
+            On an `AMBIGUOUS_ADDRESS`, each active customer at the row's address, by ID, name and
+            address, so the dispatcher can tell them apart (FR-312); empty for any other code. They
+            are personal data.
+          items:
+            $ref: '#/components/schemas/ImportAddressMatch'
+    ImportAddressMatch:
+      type: object
+      required:
+        - customerId
+        - name
+        - address
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        name:
+          type: string
+        address:
+          type: string
+    ConfirmedOrderImport:
+      type: object
+      description: >-
+        A confirmed import, read again: each row it left out, by its number with every reason,
+        and never a row's contents (FR-414, NFR-31).
+      required:
+        - kind
+        - importId
+        - confirmedAt
+        - rejected
+      properties:
+        kind:
+          type: string
+          const: CONFIRMED
+        importId:
+          $ref: '#/components/schemas/ImportId'
+        confirmedAt:
+          $ref: '#/components/schemas/Instant'
+        rejected:
+          type: array
+          description: The rows left out, in row order; empty when every row imported.
+          items:
+            $ref: '#/components/schemas/RejectedImportRow'
+    RejectedImportRow:
+      type: object
+      description: A row an import left out, by its number with every reason (FR-204, FR-412).
+      required:
+        - row
+        - errors
+      properties:
+        row:
+          $ref: '#/components/schemas/ImportRowNumber'
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ImportRowReason'
+    ImportRowReason:
+      type: object
+      description: One reason a row was left out, with its `code` and `params` (ADR-043).
+      required:
+        - code
+        - params
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
+    ConfirmOrderImportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        encodingConfirmed:
+          type: boolean
+          default: false
+          description: >-
+            Whether the dispatcher accepts a Windows-1255 file as the preview decoded it (FR-313).
+            A UTF-8 file needs nothing.
+    OrderImportOutcome:
+      type: object
+      description: >-
+        What the confirmation imported, by ID only, and what it left out, by row number and
+        reasons (FR-204, ADR-172).
+      required:
+        - orders
+        - newCustomers
+        - rejected
+      properties:
+        orders:
+          type: array
+          description: The new orders, one per row that imported, in row order.
+          items:
+            $ref: '#/components/schemas/OrderId'
+        newCustomers:
+          type: array
+          description: >-
+            The customers the import created, in the order of their first rows (FR-311). Each is
+            flagged to have its location checked.
+          items:
+            $ref: '#/components/schemas/CustomerId'
+        rejected:
+          type: array
+          description: The rows left out, in row order; empty when every row imported.
+          items:
+            $ref: '#/components/schemas/RejectedImportRow'
     PlanId:
       type: string
       format: uuid

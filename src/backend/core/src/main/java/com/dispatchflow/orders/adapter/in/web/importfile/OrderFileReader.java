@@ -42,7 +42,7 @@ import org.apache.commons.csv.CSVRecord;
  * than {@value #MAX_DATA_ROWS} data rows is refused before any row is checked (NFR-287). The reader
  * holds no more than the data rows it keeps: it reads the records one by one.
  *
- * <p>#213's upload controller holds the one instance and wires it.
+ * <p>{@code OrderImportController} holds the one instance.
  */
 public class OrderFileReader {
 

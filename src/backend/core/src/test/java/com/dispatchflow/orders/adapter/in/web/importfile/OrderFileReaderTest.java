@@ -227,7 +227,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + ",surname\n" + ROW + ",x"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.UNKNOWN_COLUMN);
-        assertThat(refusal.params()).containsExactly(entry("position", "13"));
+        assertThat(refusal.params()).containsExactly(entry("position", 13));
     }
 
     @Test
@@ -265,7 +265,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(ROW + ",השאר בדלת\n" + ROW));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.UNKNOWN_COLUMN);
-        assertThat(refusal.params()).containsExactly(entry("position", "1"));
+        assertThat(refusal.params()).containsExactly(entry("position", 1));
     }
 
     @Test
@@ -368,7 +368,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(fileOf(1001)));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.TOO_MANY_ROWS);
-        assertThat(refusal.params()).containsEntry("limit", "1000");
+        assertThat(refusal.params()).containsEntry("limit", 1000);
     }
 
     @Test
@@ -431,7 +431,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n" + "\"Cohen\"x,Herzl 5,0501234567"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsExactly(entry("row", "3"));
+        assertThat(refusal.params()).containsExactly(entry("row", 3L));
     }
 
     @Test
@@ -439,7 +439,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n" + "\"Cohen,Herzl 5,0501234567"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "3");
+        assertThat(refusal.params()).containsEntry("row", 3L);
     }
 
     @Test
@@ -447,7 +447,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8("\"customer_name\"x,address\n" + ROW));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "1");
+        assertThat(refusal.params()).containsEntry("row", 1L);
     }
 
     @Test
@@ -456,7 +456,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(file));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "3");
+        assertThat(refusal.params()).containsEntry("row", 3L);
     }
 
     @ParameterizedTest(name = "break={0}")
@@ -466,7 +466,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(file));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "2");
+        assertThat(refusal.params()).containsEntry("row", 2L);
     }
 
     @Test
@@ -474,14 +474,14 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n\n" + "\"Cohen\"x,Herzl 5"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "4");
+        assertThat(refusal.params()).containsEntry("row", 4L);
     }
 
     @Test
     void GivenABrokenQuote_WhenRefused_ThenTheRefusalQuotesNoCellText() {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + "\"Cohen\"x,Herzl 5"));
 
-        assertThat(refusal.params().values()).containsExactly("2");
+        assertThat(refusal.params().values()).containsExactly(2L);
     }
 
     @Test
@@ -526,7 +526,7 @@ class OrderFileReaderTest {
 
         assertThat(codes)
                 .isEqualTo(Map.ofEntries(
-                        entry(FileRefusal.Reason.TOO_LARGE, "IMPORT_FILE_TOO_LARGE"),
+                        entry(FileRefusal.Reason.TOO_LARGE, "BODY_TOO_LARGE"),
                         entry(FileRefusal.Reason.WORKBOOK, "IMPORT_FILE_IS_A_WORKBOOK"),
                         entry(FileRefusal.Reason.FORBIDDEN_BYTES, "IMPORT_FILE_HAS_FORBIDDEN_BYTES"),
                         entry(FileRefusal.Reason.NOT_UTF8, "IMPORT_FILE_NOT_UTF8"),

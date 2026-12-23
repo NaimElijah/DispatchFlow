@@ -145,13 +145,21 @@ public interface OrdersViews {
     Optional<OrderDetail> order(OrderId order);
 
     /**
-     * An import's preview, while it is still previewed (FR-203, ADR-086).
-     *
-     * <p>To Be Implemented.
+     * An import's preview, while it is still previewed (FR-203, ADR-086), with the names and
+     * addresses of the customers its ambiguous rows match (FR-312).
      *
      * @param batch the import
      * @return the preview, or empty when no import has the ID or it is no longer previewed, so its
      *     rows are gone (NFR-31)
      */
     Optional<ImportPreviewView> importPreview(ImportBatchId batch);
+
+    /**
+     * A confirmed import's rejected rows, by number with every reason, without their contents
+     * (FR-414, NFR-31).
+     *
+     * @param batch the import
+     * @return the confirmed import, or empty when no import has the ID or it is not confirmed
+     */
+    Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch);
 }

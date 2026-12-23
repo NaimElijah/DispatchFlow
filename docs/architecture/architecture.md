@@ -36,8 +36,10 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `GeocodeCustomers`, the geocoding job, each with its `Change`, `CustomerQueries`, of which the search and the flagged customers are built,
 > `OrderQueries`, of which a date's orders are built, `OrdersForDateService`, of which a date's
 > uncancelled orders are built,
-> `ServiceAreaCheckService`, and `PreviewOrderImport`, which checks an uploaded order file's rows
-> and keeps it as an hour-long preview, and Fleet's `AddDepot`, `ChangeDepot` and
+> `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file's rows
+> and keeps it as an hour-long preview, `ConfirmOrderImport` and `DiscardOrderImport`, each with
+> its `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
+> built, and Fleet's `AddDepot`, `ChangeDepot` and
 > `ChangeDepotHours`, each with its `Change`, and `FleetQueries`' `register`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves sixteen operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`,
@@ -83,10 +85,10 @@ today.
 | `osrm` (the development stack's service, in `infra/deploy/compose.dev.yaml`) | OSRM 26.11.0, car profile, contraction hierarchies | Answers `table`, `route` and `nearest` on Be'er Sheva's roads on 127.0.0.1:5000, or the host port `DISPATCHFLOW_OSRM_HOST_PORT` sets, with no access log, from what `just data` prepares in `data/osrm/`, with tables of up to 256 locations; Orders' `OsrmRoadSnap` calls `nearest`, and Planning's `out/osrm` still holds stand-ins |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment. Its code imports neither yet: `tests/test_environment.py` checks that both can be found, and that PyVRP solves a small problem. `generator/` makes a seeded synthetic day, with Faker's `he_IL` names, from the house addresses pyosmium reads in the country's OSM extract, each with the town whose boundary holds it (FR-45). It writes the orders alone as Table A.1's CSV; the depot, the vehicles and the drivers are Python values; `python -m dispatchflow_research.generator` runs it. `benchmark/` and `simulation/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
 
-`core`'s seven controllers serve the client API's sixteen operations: Planning's `PlanController`
+`core`'s eight controllers serve the client API's twenty operations: Planning's `PlanController`
 `listPlansOnDate`, `openPlan`, `getPlan` and `requestSolve`, its `SolveJobController`
 `getSolveProgress` and its `RouteController` `getRouteShape`, and Customers & Orders'
-`CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder` and `listOrdersOnDate`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`) and `FleetRegisterController` (`getFleetRegister`).
+`CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder` and `listOrdersOnDate`, and its `OrderImportController` `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`) and `FleetRegisterController` (`getFleetRegister`).
 
 `core`'s `src/main/resources/db/migration/` holds twenty-one Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
@@ -220,7 +222,8 @@ answer Fleet and Planning will ask, `SeedAccounts` with its `Change`, which a st
 calls, and `CompanyService`, which answers the company profile the migration creates, and Customers
 & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
 `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file and keeps
-it as a preview, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
+it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Change`s and
+`ImportQueries`, which `OrderImportController` serves, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 customers and list the flagged ones, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
 `ofDate` lists a date's orders, which `OrderController` serves, and `OrdersForDateService`, whose
 `uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, and `FleetQueries`, whose `register` reads the register through the `JpaFleetViews` adapter (ADR-178) for `FleetRegisterController`; its `drivers`, and the driver and roster use cases, wait for #201 and #210. `RequestSolve` offers OR-Tools alone and asks
@@ -270,10 +273,11 @@ assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's 
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
 repository, `PlaceCustomerLocationChange` the customer repository, `PreviewOrderImport` the
-import-batch, customer and order repositories, `RegisterCustomerChange` the customer
+import-batch, customer and order repositories, `ConfirmOrderImportChange` those three and the
+geocoding outbox, `DiscardOrderImportChange` the import-batch repository, `RegisterCustomerChange` the customer
 repository and the geocoding outbox, `GeocodeCustomersChange` the customer repository and the
 geocoding outbox, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
-`PlanningViews`, and `CustomerQueries`' search and flagged customers, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
+`PlanningViews`, and `CustomerQueries`' search and flagged customers, `OrderQueries`' `ofDate`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
 core's first read adapters
 ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)), and Fleet's `AddDepotChange`, `ChangeDepotChange` and `ChangeDepotHoursChange` call the fleet register, which `FleetQueries`' `register` reads through `JpaFleetViews`. No other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
@@ -326,7 +330,7 @@ carries `@NullMarked`, and no class; Planning's `in/web` now holds its controlle
 Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
 with their `ListenerRetry`, and `out/config` the configured solve values,
 Planning's `out/osrm` holds two stand-ins and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
-`CustomerController` and `OrderController`, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController` and `FleetRegisterController` and its `out/persistence` the register's read adapter `JpaFleetViews`, and Access's
+`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController` and `FleetRegisterController` and its `out/persistence` the register's read adapter `JpaFleetViews`, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
 named for the outside system or channel it talks to, `persistence` for the module's own database,
@@ -693,8 +697,8 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   whose customer moved or was placed by hand meanwhile, looks each other up and asks `OsrmRoadSnap` how far its
   point is from a road, outside any transaction, then records each customer in a transaction of its
   own (`GeocodeCustomersChange`). A request the geocoder or OSRM can't answer is tried again 15
-  minutes later, and given up as no match after 24 hours. A confirmed import writes no request yet:
-  `ConfirmOrderImport` is #213's to build. `GeocodingAdapter`
+  minutes later, and given up as no match after 24 hours. A confirmed import writes one request for each
+  customer it creates (`ConfirmOrderImportChange`). `GeocodingAdapter`
   cuts the normalized address's apartment, floor, entrance and code details (`AddressDetails`,
   [ADR-205](../ADRs/ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md)),
   and an address of door details alone answers no match. It reads `orders.geocode_cache` by the cut

@@ -1,0 +1,305 @@
+package com.dispatchflow.orders.adapter.in.web;
+
+import com.dispatchflow.access.application.api.Actor;
+import com.dispatchflow.access.application.api.CurrentActor;
+import com.dispatchflow.audit.application.api.AuditLog;
+import com.dispatchflow.orders.adapter.in.web.importfile.ImportRowParser;
+import com.dispatchflow.orders.adapter.in.web.importfile.OrderFileReadResult;
+import com.dispatchflow.orders.adapter.in.web.importfile.OrderFileReader;
+import com.dispatchflow.orders.application.port.out.CustomerSummary;
+import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
+import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImport;
+import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImport.ImportOutcome;
+import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImport;
+import com.dispatchflow.orders.application.service.importbatch.ImportQueries;
+import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
+import com.dispatchflow.orders.domain.AccessDetails;
+import com.dispatchflow.orders.domain.Apartment;
+import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.domain.DriverNote;
+import com.dispatchflow.orders.domain.EntranceCode;
+import com.dispatchflow.orders.domain.ExternalReference;
+import com.dispatchflow.orders.domain.Floor;
+import com.dispatchflow.orders.domain.ImportLine;
+import com.dispatchflow.orders.domain.ImportRow;
+import com.dispatchflow.orders.domain.OrderDetails;
+import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
+import com.dispatchflow.orders.domain.PreviewRow;
+import com.dispatchflow.orders.domain.RejectedRow;
+import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DomainError;
+import com.dispatchflow.shared.ImportBatchId;
+import com.dispatchflow.shared.OrderId;
+import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.TimeWindow;
+import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.adapter.in.web.ClientApi;
+import com.dispatchflow.shared.adapter.in.web.ProblemItem;
+import com.dispatchflow.shared.adapter.in.web.api.OrdersImportsApi;
+import com.dispatchflow.shared.adapter.in.web.model.ConfirmOrderImportRequestDto;
+import com.dispatchflow.shared.adapter.in.web.model.ConfirmedOrderImportDto;
+import com.dispatchflow.shared.adapter.in.web.model.ImportAddressMatchDto;
+import com.dispatchflow.shared.adapter.in.web.model.ImportRowReasonDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderImportDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderImportFieldsDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderImportOutcomeDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderImportPreviewDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderImportRowDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderImportRowErrorDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderWindowViewDto;
+import com.dispatchflow.shared.adapter.in.web.model.RejectedImportRowDto;
+import com.dispatchflow.shared.application.Clock;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.util.UriComponentsBuilder;
+
+/**
+ * Serves the company's order imports, the generated {@code OrdersImportsApi}: its one controller
+ * (ApplicationRules rule 22), so every operation of the {@code orders-imports} tag lands here. It
+ * previews an uploaded file, reads an import again, and confirms or discards a preview (FR-10,
+ * FR-203, FR-204, FR-399, FR-414, ADR-086, ADR-172). It maps the contract's types to the use cases'
+ * and back, and decides nothing.
+ *
+ * <p>The upload's {@code file} part goes to the file reader, which refuses a file it can't read
+ * whole, then each row to the parser, then to {@link PreviewOrderImport}, and the answer is the
+ * preview {@link ImportQueries#preview} reads back (ADR-086). A refused file never reaches Customers
+ * &amp; Orders, so this writes its refused audit record itself, with the reader's code and naming no
+ * record, since none was made (NFR-23), and then throws it for {@link OrdersErrorHandler} to answer.
+ * The reader and the parser hold no state, so it holds one of each.
+ *
+ * <p>Each row's errors go out as the {@code code} and {@code params} a problem carries, through the
+ * kernel's own mapping (ADR-043), and an {@code AmbiguousAddress} also carries each matching
+ * customer by name and address, which the preview read with the rows (FR-312). An import's version
+ * travels as a strong entity tag, {@code "<version>"} (ADR-057, ADR-157): the upload and the read of
+ * a preview send it, and confirming or discarding sends it back as {@code If-Match}, which the
+ * contract's pattern has already checked. A confirmed import never changes, so its read sends none.
+ *
+ * <p>Every operation declares the client headers {@code X-App} and {@code X-App-Version}, which the
+ * access interceptor has already read into the call's context for its audit record (ADR-082), so
+ * the parameters go unused here.
+ */
+@RestController
+class OrderImportController implements OrdersImportsApi {
+
+    private static final String IMPORT_PATH = ClientApi.BASE_PATH + "/order-imports/{importId}";
+    private static final String QUOTE = "\"";
+    private static final DateTimeFormatter HOUR_AND_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final OrderFileReader reader = new OrderFileReader();
+    private final ImportRowParser parser = new ImportRowParser();
+    private final PreviewOrderImport previewOrderImport;
+    private final ConfirmOrderImport confirmOrderImport;
+    private final DiscardOrderImport discardOrderImport;
+    private final ImportQueries importQueries;
+    private final AuditLog auditLog;
+    private final Clock clock;
+
+    OrderImportController(
+            PreviewOrderImport previewOrderImport,
+            ConfirmOrderImport confirmOrderImport,
+            DiscardOrderImport discardOrderImport,
+            ImportQueries importQueries,
+            AuditLog auditLog,
+            Clock clock) {
+        this.previewOrderImport = previewOrderImport;
+        this.confirmOrderImport = confirmOrderImport;
+        this.discardOrderImport = discardOrderImport;
+        this.importQueries = importQueries;
+        this.auditLog = auditLog;
+        this.clock = clock;
+    }
+
+    @Override
+    public ResponseEntity<OrderImportPreviewDto> previewOrderImport(
+            MultipartFile file, @Nullable String xApp, @Nullable String xAppVersion) {
+        Actor actor = CurrentActor.get();
+        OrderFileReadResult.Read read = switch (reader.read(bytesOf(file))) {
+            case OrderFileReadResult.Read readable -> readable;
+            case OrderFileReadResult.Refused refused -> {
+                auditLog.refused(
+                        actor.call(), clock.now(), List.of(), refused.refusal().code());
+                throw new ImportFileRefused(refused.refusal());
+            }
+        };
+        List<ImportRow> rows = read.rows().stream().map(parser::parse).toList();
+        ImportBatchId batch = previewOrderImport.preview(actor, read.hash(), read.encoding(), rows);
+        ImportPreviewView preview = importQueries.preview(actor, batch);
+        return ResponseEntity.created(path(batch.value()))
+                .eTag(entityTag(preview.version()))
+                .body(previewOf(preview));
+    }
+
+    @Override
+    public ResponseEntity<OrderImportDto> getOrderImport(
+            UUID importId, @Nullable String xApp, @Nullable String xAppVersion) {
+        return switch (importQueries.show(CurrentActor.get(), ImportBatchId.of(importId))) {
+            case ImportPreviewView preview ->
+                ResponseEntity.ok().eTag(entityTag(preview.version())).body(previewOf(preview));
+            case ImportRejectedRowsView confirmed -> ResponseEntity.ok(confirmedOf(confirmed));
+        };
+    }
+
+    @Override
+    public ResponseEntity<OrderImportOutcomeDto> confirmOrderImport(
+            UUID importId,
+            String ifMatch,
+            ConfirmOrderImportRequestDto confirmOrderImportRequestDto,
+            @Nullable String xApp,
+            @Nullable String xAppVersion) {
+        ImportOutcome outcome = confirmOrderImport.confirm(
+                CurrentActor.get(),
+                ImportBatchId.of(importId),
+                Boolean.TRUE.equals(confirmOrderImportRequestDto.encodingConfirmed()),
+                versionOf(ifMatch));
+        return ResponseEntity.ok(new OrderImportOutcomeDto(
+                outcome.orders().stream().map(OrderId::value).toList(),
+                outcome.newCustomers().stream().map(CustomerId::value).toList(),
+                outcome.rejected().stream()
+                        .map(OrderImportController::rejectedOf)
+                        .toList()));
+    }
+
+    @Override
+    public ResponseEntity<Void> discardOrderImport(
+            UUID importId, String ifMatch, @Nullable String xApp, @Nullable String xAppVersion) {
+        discardOrderImport.discard(CurrentActor.get(), ImportBatchId.of(importId), versionOf(ifMatch));
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * The upload's bytes. The multipart cap kept them under its limit, and the threshold keeps them
+     * in memory, so a read that fails is a server fault, never the caller's.
+     */
+    private static byte[] bytesOf(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException("the uploaded file could not be read", unreadable);
+        }
+    }
+
+    private static OrderImportPreviewDto previewOf(ImportPreviewView preview) {
+        Map<CustomerId, CustomerSummary> matches =
+                preview.matches().stream().collect(Collectors.toMap(CustomerSummary::customer, Function.identity()));
+        return new OrderImportPreviewDto(
+                OrderImportPreviewDto.KindEnum.PREVIEWED,
+                preview.batch().value(),
+                preview.encoding().name(),
+                utc(preview.expiresAt()),
+                preview.rejectedRows(),
+                preview.rows().stream().map(row -> rowOf(row, matches)).toList());
+    }
+
+    private static OrderImportRowDto rowOf(PreviewRow previewed, Map<CustomerId, CustomerSummary> matches) {
+        ImportRow row = previewed.row();
+        OrderImportFieldsDto fields = switch (row) {
+            case ImportRow.Parsed parsed -> fieldsOf(parsed.line());
+            case ImportRow.Unreadable unreadable -> null;
+        };
+        return new OrderImportRowDto(
+                row.number().value(),
+                fields,
+                previewed.errors().stream()
+                        .map(error -> errorOf(error, matches))
+                        .toList());
+    }
+
+    private static OrderImportRowErrorDto errorOf(DomainError error, Map<CustomerId, CustomerSummary> matches) {
+        ProblemItem refusal = ProblemItem.refusal(error);
+        List<ImportAddressMatchDto> found = error instanceof AmbiguousAddress ambiguous
+                ? ambiguous.customers().stream()
+                        .filter(matches::containsKey)
+                        .map(customer -> matchOf(matches.get(customer)))
+                        .toList()
+                : List.of();
+        return new OrderImportRowErrorDto(refusal.code(), refusal.params(), found);
+    }
+
+    private static ImportAddressMatchDto matchOf(CustomerSummary customer) {
+        return new ImportAddressMatchDto(
+                customer.customer().value(),
+                customer.name().text(),
+                customer.address().text());
+    }
+
+    private static OrderImportFieldsDto fieldsOf(ImportLine line) {
+        OrderDetails order = line.order();
+        AccessDetails access = order.access();
+        return new OrderImportFieldsDto(
+                line.address().text(),
+                line.name().map(ContactName::text).orElse(null),
+                line.phone().map(PhoneNumber::e164).orElse(null),
+                line.date().value(),
+                order.window().map(OrderImportController::windowOf).orElse(null),
+                order.weight().kilograms(),
+                order.volume().litres(),
+                order.serviceTime().map(time -> Math.toIntExact(time.seconds())).orElse(null),
+                order.priority().level(),
+                order.leaveAtDoor(),
+                order.reference().map(ExternalReference::text).orElse(null),
+                order.recipient().name().map(ContactName::text).orElse(null),
+                order.recipient().phone().map(PhoneNumber::e164).orElse(null),
+                order.note().map(DriverNote::text).orElse(null),
+                access.floor().map(Floor::text).orElse(null),
+                access.apartment().map(Apartment::text).orElse(null),
+                access.entranceCode().map(EntranceCode::text).orElse(null));
+    }
+
+    private static OrderWindowViewDto windowOf(TimeWindow window) {
+        return new OrderWindowViewDto(
+                window.start().time().format(HOUR_AND_MINUTE),
+                window.end().time().format(HOUR_AND_MINUTE));
+    }
+
+    private static ConfirmedOrderImportDto confirmedOf(ImportRejectedRowsView confirmed) {
+        return new ConfirmedOrderImportDto(
+                ConfirmedOrderImportDto.KindEnum.CONFIRMED,
+                confirmed.batch().value(),
+                utc(confirmed.confirmedAt()),
+                confirmed.rejected().stream()
+                        .map(OrderImportController::rejectedOf)
+                        .toList());
+    }
+
+    private static RejectedImportRowDto rejectedOf(RejectedRow rejected) {
+        return new RejectedImportRowDto(
+                rejected.row().value(),
+                rejected.errors().errors().stream()
+                        .map(ProblemItem::refusal)
+                        .map(refusal -> new ImportRowReasonDto(refusal.code(), refusal.params()))
+                        .toList());
+    }
+
+    private static OffsetDateTime utc(Instant moment) {
+        return moment.atOffset(ZoneOffset.UTC);
+    }
+
+    /** An import's path under the client API, as a relative reference, never with a host. */
+    private static URI path(UUID batch) {
+        return UriComponentsBuilder.fromPath(IMPORT_PATH).buildAndExpand(batch).toUri();
+    }
+
+    private static String entityTag(Version version) {
+        return QUOTE + version.value() + QUOTE;
+    }
+
+    /** The version an {@code If-Match} carries, its one strong tag already checked by the contract. */
+    private static Version versionOf(String ifMatch) {
+        return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
+    }
+}

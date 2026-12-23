@@ -23,8 +23,8 @@ import java.util.List;
  * distinct date, its capacity under the date's lock, read in ascending date order, which is the
  * advisory keys' text order, so two imports that share dates take their locks in one order and
  * can't deadlock (ADR-162 decision 6); and the company's defaults for
- * a customer a row creates (FR-125, ADR-104). {@link PreviewOrderImport} and #213's {@code
- * ConfirmOrderImport} build the context the same way, so it lives here, once.
+ * a customer a row creates (FR-125, ADR-104). {@link PreviewOrderImport} and {@link
+ * ConfirmOrderImportChange} build the context the same way, so it lives here, once.
  */
 final class ImportContextBuilder {
 

@@ -8,6 +8,11 @@ import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocatio
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocationChange;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomerChange;
+import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImport;
+import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImportChange;
+import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImport;
+import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImportChange;
+import com.dispatchflow.orders.application.service.importbatch.ImportQueries;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrderQueries;
 import com.dispatchflow.orders.application.service.order.OrdersForDateService;
@@ -37,13 +42,19 @@ import org.springframework.context.annotation.Import;
  * search}, which #196 builds, and its {@code flagged}, which #219 builds, while its other reads
  * ({@code show}, {@code likelyDuplicates} and {@code geocodingBacklog}) still throw until their
  * tickets build them. {@code OrderQueries} is wired the same way: its {@code ofDate}, which #211
- * built, while its {@code show} still throws until its ticket builds it.
+ * built, while its {@code show} still throws until its ticket builds it; and {@code ImportQueries}:
+ * its {@code preview} and {@code show}, which #213 built, while its {@code template} still throws.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
+    ConfirmOrderImport.class,
+    ConfirmOrderImportChange.class,
     CustomerQueries.class,
+    DiscardOrderImport.class,
+    DiscardOrderImportChange.class,
     GeocodeCustomers.class,
     GeocodeCustomersChange.class,
+    ImportQueries.class,
     OrderQueries.class,
     OrdersForDateService.class,
     PlaceCustomerLocation.class,
