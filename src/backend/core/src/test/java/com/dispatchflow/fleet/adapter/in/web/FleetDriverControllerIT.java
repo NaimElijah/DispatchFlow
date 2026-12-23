@@ -7,17 +7,29 @@ import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.fleet.application.port.out.DriverRepository;
+import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.PlanUses;
+import com.dispatchflow.fleet.domain.ShiftHours;
 import com.dispatchflow.fleet.domain.driver.Driver;
+import com.dispatchflow.fleet.domain.driver.DriverBuilder;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.VehicleId;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +65,9 @@ class FleetDriverControllerIT {
     private static final UUID VEHICLE = new UUID(0x0190a5e2_6477_6562L, 1);
     private static final UUID OTHER_VEHICLE = new UUID(0x0190a5e2_6477_6562L, 2);
 
+    /** How long a test waits for another thread's step before it fails. */
+    private static final Duration RACE_WAIT = Duration.ofSeconds(20);
+
     private static final JsonMapper JSON = JsonMapper.shared();
 
     /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
@@ -66,6 +81,10 @@ class FleetDriverControllerIT {
     @Autowired
     @DatabaseOwner
     private JdbcClient owner;
+
+    /** The core's own pool, connected as {@code app}, which sees the state of {@code app}'s sessions. */
+    @Autowired
+    private JdbcClient app;
 
     @Autowired
     private Transactions transactions;
@@ -123,6 +142,8 @@ class FleetDriverControllerIT {
                         Map.of("accountId", FIRST.value().toString(), "address", "driver-1@dispatchflow.test"),
                         Map.of("accountId", SECOND.value().toString(), "address", "driver-2@dispatchflow.test"));
 
+        assertThat(free).extracting(account -> (String) account.get("address")).isSorted();
+
         assertThat(register(FIRST, Map.of())).hasStatus(HttpStatus.CREATED);
 
         List<Map<String, Object>> left = read(get("/api/v1/fleet/unlinked-driver-accounts"), "$.accounts");
@@ -143,6 +164,47 @@ class FleetDriverControllerIT {
                 "DRIVER_ALREADY_REGISTERED",
                 Map.of("driver", FIRST.value().toString()));
         assertThat(storedNames()).containsExactly("Dana Levi");
+    }
+
+    /**
+     * Two registrations of one account at once: the first holds its row uncommitted while the call
+     * waits for it, then commits. The call breaks the row's key, is run again, and finds the record.
+     */
+    @Test
+    void GivenAnotherCallIsRegisteringTheAccount_WhenRegisterDriverWaitsForIt_ThenDriverAlreadyRegistered()
+            throws Exception {
+        CompletableFuture<Void> added = new CompletableFuture<>();
+        CompletableFuture<Void> commit = new CompletableFuture<>();
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> winner = threads.submit(() -> transactions.inTransaction(() -> {
+                drivers.add(Driver.register(
+                        FIRST,
+                        DriverBuilder.DANA_CONTACT,
+                        ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0)),
+                        VehicleId.of(VEHICLE),
+                        ActiveState.ACTIVE,
+                        Optional.empty()));
+                added.complete(null);
+                commit.orTimeout(RACE_WAIT.toSeconds(), TimeUnit.SECONDS).join();
+            }));
+            added.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
+            Future<MvcTestResult> waiting = threads.submit(() -> register(FIRST, Map.of("name", "Someone Else")));
+            awaitOneSessionWaitingForAnotherTransaction();
+            commit.complete(null);
+            winner.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
+
+            assertRefused(
+                    waiting.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS),
+                    "DRIVER_ALREADY_REGISTERED",
+                    Map.of("driver", FIRST.value().toString()));
+            assertThat(storedNames()).containsExactly("Dana Levi");
+        } finally {
+            commit.complete(null);
+            threads.shutdown();
+            assertThat(threads.awaitTermination(RACE_WAIT.toSeconds(), TimeUnit.SECONDS))
+                    .isTrue();
+        }
     }
 
     @Test
@@ -175,13 +237,17 @@ class FleetDriverControllerIT {
         assertThat(storedNames()).isEmpty();
     }
 
-    @Test
-    void GivenATimeThatIsNoHourAndMinute_WhenRegisterDriver_Then400NamesIt() {
-        MvcTestResult result = register(FIRST, Map.of("defaultShift", Map.of("start", "24:00", "end", "16:00")));
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"start", "end"})
+    void GivenATimeThatIsNoHourAndMinute_WhenRegisterDriver_Then400NamesIt(String time) {
+        Map<String, Object> shift = new HashMap<>(Map.of("start", "08:00", "end", "16:00"));
+        shift.put(time, "24:00");
+
+        MvcTestResult result = register(FIRST, Map.of("defaultShift", shift));
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(this.<String>read(result, "$.errors[0].code")).isEqualTo("WRONG_FORMAT");
-        assertThat(this.<String>read(result, "$.errors[0].pointer")).isEqualTo("/defaultShift/start");
+        assertThat(this.<String>read(result, "$.errors[0].pointer")).isEqualTo("/defaultShift/" + time);
         assertThat(storedNames()).isEmpty();
     }
 
@@ -357,13 +423,16 @@ class FleetDriverControllerIT {
         assertThat(storedNames()).containsExactly("Dana Levi");
     }
 
-    @Test
-    void GivenAShiftWithNoEnd_WhenEitherOperationIsCalled_Then400Required() {
-        Map<String, Object> noEnd = Map.of("defaultShift", Map.of("start", "08:00"));
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"start", "end"})
+    void GivenAShiftWithATimeMissing_WhenEitherOperationIsCalled_Then400Required(String time) {
+        Map<String, Object> shift = new HashMap<>(Map.of("start", "08:00", "end", "16:00"));
+        shift.remove(time);
+        Map<String, Object> incomplete = Map.of("defaultShift", shift);
 
-        assertInvalid(register(FIRST, noEnd), "REQUIRED", "/defaultShift/end");
-        register(FIRST, Map.of());
-        assertInvalid(change(FIRST.value(), "\"0\"", noEnd), "REQUIRED", "/defaultShift/end");
+        assertInvalid(register(FIRST, incomplete), "REQUIRED", "/defaultShift/" + time);
+        assertThat(register(FIRST, Map.of())).hasStatus(HttpStatus.CREATED);
+        assertInvalid(change(FIRST.value(), "\"0\"", incomplete), "REQUIRED", "/defaultShift/" + time);
     }
 
     /** The order the contract states: a refused value answers before a missing record or old version. */
@@ -373,8 +442,28 @@ class FleetDriverControllerIT {
 
         assertRefused(register(AccountId.of(UNKNOWN), badPhone), "INVALID_PHONE_NUMBER", Map.of("field", "phone"));
         assertRefused(change(UNKNOWN, "\"0\"", badPhone), "INVALID_PHONE_NUMBER", Map.of("field", "phone"));
-        register(FIRST, Map.of());
+        assertThat(register(FIRST, Map.of())).hasStatus(HttpStatus.CREATED);
         assertRefused(change(FIRST.value(), "\"7\"", badPhone), "INVALID_PHONE_NUMBER", Map.of("field", "phone"));
+    }
+
+    /** Waits a bounded time, polling, until one session waits for another's uncommitted row. */
+    private void awaitOneSessionWaitingForAnotherTransaction() {
+        long deadline = System.nanoTime() + RACE_WAIT.toNanos();
+        while (sessionsWaitingForAnotherTransaction() != 1) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("no call waited for the first registration within " + RACE_WAIT);
+            }
+            Thread.onSpinWait();
+        }
+    }
+
+    /** Each statement of the core's pool runs in a transaction of its own, so it reads the state afresh. */
+    private int sessionsWaitingForAnotherTransaction() {
+        return app.sql("""
+                        SELECT count(*) FROM pg_catalog.pg_stat_activity
+                        WHERE wait_event_type = 'Lock' AND wait_event = 'transactionid'
+                          AND datname = current_database()
+                        """).query(Integer.class).single();
     }
 
     /** Changes a stored driver through the domain, for a state no operation reaches yet. */
