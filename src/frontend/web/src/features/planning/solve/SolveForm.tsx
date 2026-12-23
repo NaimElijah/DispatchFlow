@@ -1,5 +1,4 @@
 import { requestSolveSchema, SOLVE_LIMIT_SECONDS } from '@dispatchflow/schemas'
-import { Box } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
@@ -7,15 +6,15 @@ import { SchemaForm } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaForm } from '../../../components/form/useSchemaForm.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useRequestSolve } from '../planQueries.ts'
-
-/** The form's width: its one field holds two digits. */
-const FORM_WIDTH = '16rem'
+import classes from './SolveForm.module.css'
 
 /** The plan to solve, and what the screen does as its solve is requested. */
 export interface SolveFormProps {
   readonly planId: string
   /** The version the plan was read at, which the request sends as its `If-Match`. */
   readonly etag: string
+  /** Whether the plan holds a solve's result, which another solve replaces. */
+  readonly isSolved: boolean
   /** Called as a request is sent, with the last one's message out of date. */
   readonly onSubmitted: () => void
   /** Called with the solve job's ID once the solve is queued. */
@@ -37,6 +36,7 @@ export interface SolveFormProps {
 export function SolveForm({
   planId,
   etag,
+  isSolved,
   onSubmitted,
   onRequested,
   onPlanChanged,
@@ -49,7 +49,7 @@ export function SolveForm({
   const solve = useRequestSolve(planId, onRequested)
 
   return (
-    <Box maw={FORM_WIDTH}>
+    <div className={classes.form}>
       <SchemaForm
         form={form}
         schema={requestSolveSchema}
@@ -71,18 +71,22 @@ export function SolveForm({
           }
         }}
       >
-        <NumberField
-          control={form.control}
-          name="limitSeconds"
-          label={t('solve.limit')}
-          description={t('solve.limitHint', SOLVE_LIMIT_SECONDS)}
-          unit="seconds"
-          min={SOLVE_LIMIT_SECONDS.min}
-          max={SOLVE_LIMIT_SECONDS.max}
-          required
-        />
-        <SaveButton>{t('solve.submit')}</SaveButton>
+        <div className={classes.row}>
+          <NumberField
+            control={form.control}
+            name="limitSeconds"
+            label={t('solve.limit')}
+            description={t('solve.limitHint', SOLVE_LIMIT_SECONDS)}
+            unit="seconds"
+            min={SOLVE_LIMIT_SECONDS.min}
+            max={SOLVE_LIMIT_SECONDS.max}
+            required
+          />
+          <SaveButton isMainAction={!isSolved}>
+            {isSolved ? t('solve.submitAgain') : t('solve.submit')}
+          </SaveButton>
+        </div>
       </SchemaForm>
-    </Box>
+    </div>
   )
 }

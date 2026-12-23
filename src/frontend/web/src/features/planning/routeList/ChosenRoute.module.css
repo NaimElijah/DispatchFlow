@@ -1,0 +1,10 @@
+.chosen {
+  margin: 0;
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-sm);
+}
+
+/* The route's own name stands out from the words before it. */
+.chosen > span {
+  color: var(--app-color-text);
+}

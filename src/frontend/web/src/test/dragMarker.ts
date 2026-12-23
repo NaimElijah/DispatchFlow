@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react'
 import type { MarkerDragEvent } from 'react-map-gl/maplibre'
-import { drawnMarkers } from './drawnMaps.ts'
+import { drawnOnMaps } from './drawnMaps.ts'
 
 /** A point in WGS 84 degrees, as a dispatcher would drop a marker on it. */
 export interface DroppedAt {
@@ -10,7 +10,7 @@ export interface DroppedAt {
 
 /** The props of the draggable marker drawn last: the one a dispatcher can drag now. */
 export function draggableMarker() {
-  const marker = drawnMarkers.findLast((props) => props.draggable === true)
+  const marker = drawnOnMaps.markers.findLast((props) => props.draggable === true)
   if (marker === undefined) {
     throw new Error('No draggable marker is drawn.')
   }

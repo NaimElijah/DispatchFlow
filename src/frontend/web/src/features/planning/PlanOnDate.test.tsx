@@ -10,6 +10,7 @@ import {
   PLAN_DATE,
   PLAN_PATH,
   plansOnDate,
+  planStatus,
   refusal,
   startPlanningCore,
 } from '../../test/planningCore.ts'
@@ -17,9 +18,9 @@ import { renderApp, TEST_NOW } from '../../test/renderApp.tsx'
 import { server } from '../../test/server.ts'
 import { tomorrowInIsrael } from '../../lib/deliveryDate.ts'
 
-/** The panel the planning page shows above its map. */
+/** The panel beside the map. */
 function panel() {
-  return screen.findByRole('region', { name: 'Solve' })
+  return screen.findByRole('region', { name: 'Plan details' })
 }
 
 /** Watches the page from now on, and lists the text of every alert it showed, even for a moment. */
@@ -60,7 +61,7 @@ describe('opening a plan', () => {
 
     expect(await screen.findByRole('button', { name: 'Open a plan' })).toBeDefined()
     expect(screen.getByText('There is no plan for this date.')).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Solve' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Solve/ })).toBeNull()
   })
 
   test('GivenADateWithNoPlan_WhenAPlanIsOpened_ThenItShowsReadyToBeSolved', async () => {
@@ -70,7 +71,7 @@ describe('opening a plan', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Open a plan' }))
 
-    expect(await screen.findByText('Plan status: draft')).toBeDefined()
+    expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
     expect(screen.getByRole('button', { name: 'Solve' })).toBeDefined()
     const opened = core.requests.find((sent) => sent.method === 'POST')
     expect(await opened?.json()).toEqual({ date: PLAN_DATE })
@@ -98,7 +99,7 @@ describe('opening a plan', () => {
     )
     renderApp({ path: PLAN_PATH })
 
-    expect(await screen.findByText('Plan status: ready')).toBeDefined()
+    expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Open a plan' })).toBeNull()
   })
 
@@ -125,7 +126,7 @@ describe('opening a plan', () => {
 
     await user.click(open)
 
-    expect(await screen.findByText('Plan status: ready')).toBeDefined()
+    expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
     expect(document.activeElement).toBe(await panel())
     // The screen does what the refusal would ask for, so it never shows it.
     expect(alerts()).toEqual([])
@@ -152,7 +153,7 @@ describe('opening a plan', () => {
 
     await user.dblClick(await screen.findByRole('button', { name: 'Open a plan' }))
 
-    expect(await screen.findByText('Plan status: draft')).toBeDefined()
+    expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
     expect(core.count('POST', paths.plans)).toBe(1)
   })
 
@@ -170,7 +171,7 @@ describe('opening a plan', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Open a plan' }))
 
-      expect(await screen.findByText('Plan status: draft')).toBeDefined()
+      expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
       unmount()
     }
   })
@@ -186,7 +187,7 @@ describe('opening a plan', () => {
 
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     await user.click(screen.getByRole('button', { name: 'Open a plan' }))
-    expect(await screen.findByText('Plan status: draft')).toBeDefined()
+    expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
   })
 
   test('GivenAnAnswerThatBreaksTheContract_WhenAPlanIsOpened_ThenTheErrorPageShows', async () => {
@@ -222,22 +223,22 @@ describe('opening a plan', () => {
     expect(await screen.findByText('The server could not be reached.')).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByText('Plan status: draft')).toBeDefined()
+    expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
   })
 })
 
 describe('reading the plan', () => {
   test('GivenAPublishedCompletedOrAbandonedPlan_WhenShown_ThenItsStateShowsWithNoSolve', async () => {
     for (const [kind, words] of [
-      ['PUBLISHED', 'Plan status: published'],
-      ['COMPLETED', 'Plan status: completed'],
-      ['ABANDONED', 'Plan status: abandoned, never published'],
+      ['PUBLISHED', 'Published'],
+      ['COMPLETED', 'Completed'],
+      ['ABANDONED', 'Abandoned, never published'],
     ] as const) {
       startPlanningCore({ kind })
       const { unmount } = renderApp({ path: PLAN_PATH })
 
-      expect(await screen.findByText(words), kind).toBeDefined()
-      expect(screen.queryByRole('button', { name: 'Solve' }), kind).toBeNull()
+      expect(await screen.findByText(planStatus(words)), kind).toBeDefined()
+      expect(screen.queryByRole('button', { name: /^Solve/ }), kind).toBeNull()
       expect(screen.queryByRole('button', { name: 'Open a plan' }), kind).toBeNull()
       unmount()
     }
@@ -245,17 +246,18 @@ describe('reading the plan', () => {
 
   test('GivenEachPlanStatus_WhenThePanelShows_ThenItsBadgeHasThatStatusesTone', async () => {
     for (const [status, words, tone] of [
-      [{ kind: 'DRAFT' }, 'Plan status: draft', 'plain'],
-      [{ kind: 'SOLVING', jobId: JOB_ID }, 'Plan status: solving', 'plain'],
-      [{ kind: 'READY' }, 'Plan status: ready', 'good'],
-      [{ kind: 'PUBLISHED' }, 'Plan status: published', 'good'],
-      [{ kind: 'COMPLETED' }, 'Plan status: completed', 'good'],
-      [{ kind: 'ABANDONED' }, 'Plan status: abandoned, never published', 'plain'],
+      [{ kind: 'DRAFT' }, 'Draft', 'plain'],
+      [{ kind: 'SOLVING', jobId: JOB_ID }, 'Solving', 'plain'],
+      [{ kind: 'READY' }, 'Ready', 'good'],
+      [{ kind: 'PUBLISHED' }, 'Published', 'good'],
+      [{ kind: 'COMPLETED' }, 'Completed', 'good'],
+      [{ kind: 'ABANDONED' }, 'Abandoned, never published', 'plain'],
     ] as const) {
       startPlanningCore(status)
       const { unmount } = renderApp({ path: PLAN_PATH })
 
-      expect((await screen.findByText(words)).dataset.tone, status.kind).toBe(tone)
+      const badge = await screen.findByText(planStatus(words))
+      expect(badge.dataset.tone, status.kind).toBe(tone)
       unmount()
     }
   })
@@ -273,7 +275,7 @@ describe('reading the plan', () => {
     reachable = true
     await user.click(within(message).getByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByText('Plan status: ready')).toBeDefined()
+    expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     // Try again is gone, so the panel takes the focus it had.
     expect(document.activeElement).toBe(await panel())
@@ -291,7 +293,7 @@ describe('reading the plan', () => {
     reachable = true
     await user.click(within(message).getByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByText('Plan status: ready')).toBeDefined()
+    expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
@@ -339,19 +341,19 @@ describe('reading the plan', () => {
     reachable = true
     act(comeBack)
 
-    expect(await screen.findByText('Plan status: ready')).toBeDefined()
+    expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
   })
 
   test('GivenAnotherDate_WhenItIsOpened_ThenNothingOfTheFirstDatesPlanStays', async () => {
     startPlanningCore({ kind: 'READY' })
     const { router } = renderApp({ path: PLAN_PATH })
-    await screen.findByText('Plan status: ready')
+    await screen.findByText(planStatus('Ready'))
 
     const nextDate = tomorrowInIsrael(new Date(`${PLAN_DATE}T10:00:00Z`))
     await router.navigate({ to: '/plans/$date', params: { date: nextDate } })
 
     expect(await screen.findByRole('button', { name: 'Open a plan' })).toBeDefined()
-    expect(screen.queryByText('Plan status: ready')).toBeNull()
+    expect(screen.queryByText(planStatus('Ready'))).toBeNull()
   })
 
   test('GivenARefusalOnOneDate_WhenADateSeenBeforeIsOpened_ThenTheRefusalIsNotOnIt', async () => {

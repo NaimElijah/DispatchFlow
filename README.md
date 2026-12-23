@@ -130,8 +130,10 @@ curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
 
 Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
 then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
-and the page then says "The plan is ready.", with the orders the solve dropped and why. It doesn't
-show the routes yet; the core does:
+and the page then says "The plan is ready.", with the plan's figures, a card for each route, and the
+orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws
+no route yet (#228), and a vehicle has no name or capacity there until the fleet register holds it
+(#210). The core answers the same plan:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
@@ -141,7 +143,7 @@ curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stop
 Under `just core-run`, every date has the same vehicles and drivers, from
 [`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's reads are built
 (#210). A date with no orders ends its solve as *no orders*. With no optimizer running, the solve ends as *optimizer unavailable*,
-and the plan keeps the routes it had, if any. The map stays blank, because only `just dev` serves
+and the plan keeps the routes it had, if any. The map has no streets, because only `just dev` serves
 its tiles, and stopping `just core-run` deletes its database, plans included.
 
 `just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
@@ -263,13 +265,13 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning page
+The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen
 and its list of flagged addresses
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first sixteen operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
-at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve, follows it and lists the orders it dropped and the vehicles it left out, and the list of flagged addresses, both through
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, and the list of flagged addresses, both through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.

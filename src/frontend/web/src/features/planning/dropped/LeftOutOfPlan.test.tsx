@@ -2,15 +2,16 @@ import type { components } from '@dispatchflow/api-client'
 import { focusManager } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { JsonBodyType } from 'msw'
-import { http, HttpResponse } from 'msw/http'
+import { http } from 'msw/http'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
+  holdTheAnswerOf,
   orderOnDate,
   paths,
   PLAN_DATE,
   PLAN_PATH,
+  planStatus,
   refusal,
   startPlanningCore,
   succeeded,
@@ -37,23 +38,6 @@ const TOO_HEAVY: DropReason = {
 
 function dropOf(orderId: string, reason: DropReason) {
   return { orderId, attempt: 1, reason }
-}
-
-/** Holds back the next answer of a read until the returned function is called. */
-function holdTheAnswerOf(path: string, body: () => JsonBodyType) {
-  let release = () => {}
-  let asked = false
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  server.use(
-    http.get(path, async () => {
-      asked = true
-      await released
-      return HttpResponse.json(body())
-    }),
-  )
-  return Object.assign(() => release(), { wasAsked: () => asked })
 }
 
 /** The text a user reads in each card of a named part of the page. */
@@ -245,16 +229,16 @@ describe('what a plan leaves out', () => {
   })
 
   test.each([
-    ['draft', { kind: 'DRAFT' }],
-    ['abandoned', { kind: 'ABANDONED' }],
+    ['Draft', { kind: 'DRAFT' }],
+    ['Abandoned, never published', { kind: 'ABANDONED' }],
   ] as const)(
     'GivenAPlanNeverSolvedThatIs %s_WhenShown_ThenNothingIsSaidOfItsDrops',
-    async (word, status) => {
+    async (state, status) => {
       core.status = status
       core.dropped = []
       renderApp({ path: PLAN_PATH })
 
-      expect(await screen.findByText(new RegExp(`Plan status: ${word}`))).toBeDefined()
+      expect(await screen.findByText(planStatus(state))).toBeDefined()
       expect(screen.queryByRole('region', { name: 'Dropped orders' })).toBeNull()
     },
   )
@@ -285,6 +269,25 @@ describe('what a plan leaves out', () => {
     expect(await screen.findByText('V2')).toBeDefined()
   })
 
+  // Placed since the orders were read, so it is on its way, and not yet one nobody knows.
+  test('GivenANewVersionThatDropsANewOrder_WhenItsOrdersAreOnTheirWay_ThenItIsNotCalledUnknown', async () => {
+    const user = userEvent.setup()
+    renderApp({ path: PLAN_PATH })
+    expect(await screen.findByText('BS-1047')).toBeDefined()
+    const placedSince = '0193a5b0-0000-7000-8000-000000001062'
+    core.orders = [...core.orders, orderOnDate(placedSince, { reference: 'BS-1062' })]
+    core.dropped = [dropOf(placedSince, { kind: 'DISPLACED' })]
+    core.version += 1
+    const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
+
+    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+
+    expect(await screen.findByText('Loading its details…')).toBeDefined()
+    expect(screen.queryByText('An order whose details could not be found')).toBeNull()
+    answer()
+    expect(await screen.findByText('BS-1062')).toBeDefined()
+  })
+
   // The screen never sees that plan solving: it learns of it when its own request is refused.
   test('GivenAPlanAnotherDispatcherSolvedSince_WhenItIsReadAgain_ThenItsNewDropsAreNamedToo', async () => {
     const user = userEvent.setup()
@@ -295,7 +298,7 @@ describe('what a plan leaves out', () => {
     core.dropped = [dropOf(placedSince, { kind: 'DISPLACED' })]
     core.version += 1
 
-    await user.click(screen.getByRole('button', { name: 'Solve' }))
+    await user.click(screen.getByRole('button', { name: 'Solve again' }))
 
     expect(await screen.findByText('BS-1061')).toBeDefined()
     expect(screen.queryByText('BS-1047')).toBeNull()
@@ -314,9 +317,7 @@ describe('what a plan leaves out', () => {
     await waitFor(() => expect(answer.wasAsked()).toBe(true))
     expect((await cardsIn('Dropped orders'))[0]).toContain('Capacity: 450 kg')
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-    expect(document.activeElement).toBe(
-      screen.getByRole('region', { name: 'What the plan leaves out' }),
-    )
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan details' }))
     answer()
 
     expect(await screen.findByText('BS-1047')).toBeDefined()
@@ -351,7 +352,7 @@ describe('what a plan leaves out', () => {
     renderApp({ path: PLAN_PATH })
     expect(await screen.findByText('BS-1047')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Solve again' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Dropped orders' })).toBeNull())
     // An order placed since the list was read is dropped in place of the first.
     const placedSince = '0193a5b0-0000-7000-8000-000000001060'

@@ -2,6 +2,7 @@ package com.dispatchflow.planning.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.planning.application.port.out.PlanWorkspaceView.RuleCheck;
 import com.dispatchflow.planning.domain.PinTarget;
 import com.dispatchflow.planning.domain.RevisionNo;
 import com.dispatchflow.planning.domain.basis.SolveBasis;
@@ -23,6 +24,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -82,6 +84,12 @@ class ContractKindsTest {
         String written = JSON.writeValueAsString(dto);
 
         assertThat(JSON.readTree(written).path("kind").asString()).isEqualTo(DomainError.codeOf(variant.getClass()));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void GivenEachRuleCheck_WhenItIsWritten_ThenItIsItsOwnName(RuleCheck check) {
+        assertThat(JSON.writeValueAsString(PlanMapper.toDto(check))).isEqualTo('"' + check.name() + '"');
     }
 
     @Test

@@ -721,17 +721,22 @@ src/frontend/web/
                          the bar's delivery date and language switch, /, the not-found
                          route and page, the error page
     features/<context>/  each area's pages and its routes.ts;
-                         planning/ the /plans and /plans/$date routes and the planning page:
-                         the plan's panel, its solve in solve/, the dropped orders and excluded
-                         vehicles in dropped/, and the calls behind them (planQueries.ts,
-                         useFleetRegister.ts, map/useOrdersOnDate.ts), orders/
+                         planning/ the /plans and /plans/$date routes and the planning screen:
+                         its frame (PlanningScreen.tsx) and what acts on the plan (PlanOnDate.tsx),
+                         its solve in solve/, its heading, figures and verdict in summary/, the
+                         route cards and the stop table in routeList/, the dropped orders and
+                         excluded vehicles in dropped/, the map and what is on it in map/, the one
+                         selection they share (selectionStore.ts), and the calls behind them
+                         (planQueries.ts, usePlanDetails.ts, useFleetRegister.ts,
+                         useOrdersOnDate.ts), orders/
                          the flagged-addresses list and its query
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
                          NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
-                         map/, BaseMap, the map every screen draws on, and loadMapLibre, which
-                         loads MapLibre once and sets up its tiles protocol and worker
+                         map/, BaseMap, the map every screen draws on, loadMapLibre, which
+                         loads MapLibre once and sets up its tiles protocol and worker, and
+                         themeColour, which gives a map layer one of the theme's colours
     lib/                 the code no layer owns: the language setting, the delivery date's type
                          and arithmetic (deliveryDate.ts), the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
@@ -742,8 +747,9 @@ src/frontend/web/
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
                          contractTable.ts, the codes a table of the contract lists,
-                         the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
-                         as every test sees them, with drawnMaps.ts, the props of each map drawn
+                         the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
+                         MapLibre components and hook as every test sees them, with drawnMaps.ts,
+                         the props of each map drawn and of what is drawn on it
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:

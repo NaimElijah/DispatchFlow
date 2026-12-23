@@ -1,0 +1,43 @@
+.verdict {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+.verdict[data-tone='good'] {
+  color: var(--app-color-good);
+}
+
+.verdict[data-tone='warning'] {
+  color: var(--app-color-warning);
+}
+
+.verdict[data-tone='refused'] {
+  color: var(--app-color-refused);
+}
+
+.sign {
+  flex-shrink: 0;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.text,
+.detail {
+  margin: 0;
+}
+
+.text {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-xs);
+}

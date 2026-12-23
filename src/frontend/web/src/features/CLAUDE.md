@@ -2,7 +2,7 @@
 
 - **A screen's look** ([ADR-216]) comes from its picture in `docs/design/`, whose `README.md` says
   how to build one from the shared pieces. Never write a colour in a screen: take the theme's, and a
-  route's from `routeColour(index)`.
+  route's from `routeColour(index)`; a map layer reads the theme's through `themeColour`.
 - **A page the menu leads to** joins `src/routes/areas.ts`, and its name the `navigation` strings. The
   first one built in an area takes the place of its `NotBuiltPage`, and deletes it. The top bar shows
   the delivery date by itself on a route with a `$date` parameter, so the page has no picker.

@@ -1737,7 +1737,7 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 | Planned on-time rate | Reporting | Orders a plan serves inside their windows, over every order of the day; a dropped order counts as not on time (FR-266); cancelled orders are left out (BR-30) | אחוז בזמן מתוכנן | `PlannedOnTimeRate` |
 | Problem | Optimization | Everything one solve needs | — | `Problem` |
 | Solution | Optimization | The routes and drops a solver proposes | — | `Solution` |
-| Validator | Optimization | The single definition of feasibility (BR-42) | — | `Problem.validate` |
+| Validator | Optimization | The single definition of feasibility (BR-42) | בדיקת התוכנית | `Problem.validate` |
 | Objective | Optimization | The cost every solver and every score uses | — | `Problem.cost` |
 | Door stop | Planning, Optimization | The stop of a leave-at-door order | — | `door` |
 | Reported prefix | Optimization | A route's stops already reported, fixed during a re-optimization (BR-10, BR-23) | — | `ReoptContext` |

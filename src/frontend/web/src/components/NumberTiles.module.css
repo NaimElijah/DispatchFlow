@@ -6,7 +6,7 @@
 }
 
 .tile {
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.625rem;
   background-color: var(--app-color-card);
   border: 1px solid var(--app-color-line);
   border-radius: var(--mantine-radius-default);
@@ -19,7 +19,7 @@
 }
 
 .value {
-  font-size: var(--mantine-font-size-lg);
+  font-size: var(--mantine-font-size-md);
   font-weight: 700;
   line-height: 1.35;
 }

@@ -532,11 +532,11 @@ paths:
       operationId: getPlan
       summary: Read a plan
       description: >-
-        One plan as the planning workspace shows it: its state, its routes and stops with their
-        planned times, its dropped orders with the reason and fact behind each, and the vehicles its
-        last solve left out (FR-16, FR-18, FR-24, FR-144, FR-148, FR-197). It holds Planning's data
-        only: an order's window and location, and a vehicle's capacity, come from those modules'
-        operations.
+        One plan as the planning workspace shows it: its state, its routes with their stops, planned
+        times, distance and driving time, what the validator says of them, its dropped orders with
+        the reason and fact behind each, and the vehicles its last solve left out (FR-16, FR-18,
+        FR-24, FR-144, FR-148, FR-197, FR-232, FR-395). It holds Planning's data only: an order's
+        window and location, and a vehicle's capacity, come from those modules' operations.
       tags:
         - planning-plans
       x-capability: PLAN_AND_RUN_THE_DAY
@@ -1942,6 +1942,23 @@ components:
           description: The vehicles the plan's last solve left out, each with its cause (FR-197).
           items:
             $ref: '#/components/schemas/ExcludedVehicle'
+        ruleCheck:
+          $ref: '#/components/schemas/RuleCheck'
+          description: >-
+            What the validator says of the plan's routes; absent while the plan has no route.
+    RuleCheck:
+      type: string
+      description: >-
+        What the validator says of a plan's routes (BR-42, FR-395). `EVERY_RULE_KEPT`: it knows of no
+        broken rule, and no route waits to be checked again. It leaves out a shift that a dispatcher
+        confirmed as broken at a hand-over (FR-304), and a stop that a late report put on a route,
+        which isn't checked (BR-89, BR-130). `RULES_BROKEN`: the plan has an open violation.
+        `NOT_YET_CHECKED`: it knows of no violation, but a route waits to be checked again. A client
+        shows this and never works it out from the plan's state.
+      enum:
+        - EVERY_RULE_KEPT
+        - RULES_BROKEN
+        - NOT_YET_CHECKED
     Route:
       type: object
       required:
@@ -1975,6 +1992,22 @@ components:
           description: >-
             When it returns to its end depot; absent when the validator hasn't timed the route, or
             couldn't.
+        distanceMetres:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Its planned distance by road, from its start depot through its stops to its end depot
+            (FR-232). Absent when the validator hasn't timed the whole route as it is now, such as
+            after a stop left it, even if the route's times are still there; and for a route with no
+            stops, which isn't driven.
+        drivingSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Its planned driving time along the same way: travel with its safety margin (FR-401),
+            without waiting or service. Absent when `distanceMetres` is.
         stops:
           type: array
           description: Its stops, in planned order.
