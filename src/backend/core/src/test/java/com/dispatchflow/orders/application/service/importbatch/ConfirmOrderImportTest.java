@@ -36,7 +36,9 @@ import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
+import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
+import com.dispatchflow.orders.domain.OrdersError.EncodingNotConfirmed;
 import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
 import com.dispatchflow.orders.domain.OrdersError.ImportDiscarded;
 import com.dispatchflow.orders.domain.OrdersError.ImportExpired;
@@ -65,6 +67,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -328,13 +331,94 @@ class ConfirmOrderImportTest {
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Previewed.class);
     }
 
+    @Test
+    void GivenAConfirmedImport_WhenConfirmedAgainWithItsPreviewsVersion_ThenStaleVersionAndNoOrderIsAdded() {
+        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        Version previewed = batch.version();
+        confirm(batch);
+        int added = orders.added().size();
+
+        assertThatThrownBy(() -> confirmOrderImport().confirm(dispatcher, batch.id(), false, previewed))
+                .isInstanceOf(StaleVersion.class);
+
+        assertThat(orders.added()).hasSize(added);
+        assertThat(imports.confirmationLocks()).isEqualTo(2);
+    }
+
+    @Test
+    void GivenAWindows1255Preview_WhenConfirmedWithoutAcceptingTheEncoding_ThenEncodingNotConfirmed() {
+        ImportBatch batch = previewed(FileEncoding.WINDOWS_1255, cleanRow(2, FIRST_ADDRESS, TOMORROW));
+
+        assertThatThrownBy(() -> confirmOrderImport().confirm(dispatcher, batch.id(), false, batch.version()))
+                .isInstanceOfSatisfying(
+                        RuleViolation.class,
+                        refused -> assertThat(refused.error()).isEqualTo(new EncodingNotConfirmed()));
+
+        assertThat(orders.added()).isEmpty();
+    }
+
+    @Test
+    void GivenAWindows1255Preview_WhenConfirmedAcceptingTheEncoding_ThenItsRowsImport() {
+        ImportBatch batch = previewed(FileEncoding.WINDOWS_1255, cleanRow(2, FIRST_ADDRESS, TOMORROW));
+
+        ImportOutcome outcome = confirmOrderImport().confirm(dispatcher, batch.id(), true, batch.version());
+
+        assertThat(outcome.orders()).hasSize(1);
+    }
+
+    /** At 23:30 in Israel a row for today is fine; at 00:10, still the same day in UTC, it is past. */
+    @Test
+    void GivenARowForTodayPreviewedBeforeMidnight_WhenConfirmedAfterMidnightInIsrael_ThenItIsListedWithDateInPast() {
+        clock.advanceBy(Duration.ofHours(13).plusMinutes(30));
+        ImportBatch batch =
+                previewed(cleanRow(2, FIRST_ADDRESS, DeliveryDate.of(TODAY)), cleanRow(3, SECOND_ADDRESS, TOMORROW));
+        clock.advanceBy(Duration.ofMinutes(40));
+
+        ImportOutcome outcome = confirm(batch);
+
+        assertThat(clock.now().atZone(ZoneOffset.UTC).toLocalDate()).isEqualTo(TODAY);
+        assertThat(outcome.orders()).hasSize(1);
+        assertThat(outcome.rejected())
+                .containsExactly(new RejectedRow(
+                        RowNumber.of(2), new RowErrors(List.of(new DateInPast(DeliveryDate.of(TODAY))))));
+    }
+
+    @Test
+    void GivenAConfirmationAfterThePreview_WhenStored_ThenTheImportAndItsRequestsCarryTheConfirmationsTime() {
+        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        clock.advanceBy(Duration.ofMinutes(20));
+
+        confirm(batch);
+
+        assertThat(batch.state()).isEqualTo(new ImportBatch.State.Confirmed(clock.now()));
+        assertThat(geocodeRequests.waiting())
+                .singleElement()
+                .satisfies(request -> assertThat(request.requestedAt()).isEqualTo(clock.now()));
+    }
+
+    @Test
+    void GivenNoImportWithTheId_WhenDiscarded_ThenNotFoundIsRecordedNamingIt() {
+        ImportBatchId unknown = ImportBatchId.of(new UUID(ID_PREFIX, 998));
+
+        assertThatThrownBy(() -> discardOrderImport().discard(dispatcher, unknown, Version.of(0)))
+                .isInstanceOf(NotFound.class);
+
+        AuditRecord record = appended.records().getLast();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(ErrorCode.of(NotFound.CODE)));
+        assertThat(record.records()).containsExactly(NamedRecord.of(unknown));
+    }
+
     private ImportOutcome confirm(ImportBatch batch) {
         return confirmOrderImport().confirm(dispatcher, batch.id(), false, batch.version());
     }
 
     private ImportBatch previewed(ImportRow... rows) {
+        return previewed(FileEncoding.UTF_8, rows);
+    }
+
+    private ImportBatch previewed(FileEncoding encoding, ImportRow... rows) {
         ImportBatchId id = new PreviewOrderImport(imports, customers, orders, company, ids, clock, auditLog)
-                .preview(dispatcher, HASH, FileEncoding.UTF_8, List.of(rows));
+                .preview(dispatcher, HASH, encoding, List.of(rows));
         return imports.get(id).orElseThrow();
     }
 

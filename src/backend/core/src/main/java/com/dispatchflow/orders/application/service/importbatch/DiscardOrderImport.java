@@ -47,8 +47,8 @@ public final class DiscardOrderImport {
      * @param batch the import
      * @param expected the version of the preview the dispatcher discarded (BR-76)
      * @throws NotFound when no import has the ID, once its refused record is stored
-     * @throws StaleVersion when the import changed since {@code expected}, once its refused record
-     *     is stored
+     * @throws StaleVersion when the import changed since {@code expected}, unrecorded here: the call
+     *     wrapper records it
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
      *     ImportExpired}, once its refused record is stored
      */

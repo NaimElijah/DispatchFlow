@@ -27,6 +27,7 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
     private final Map<ImportBatchId, ImportBatch> batches = new LinkedHashMap<>();
     private final Map<ImportBatchId, Version> storedVersions = new HashMap<>();
     private int saves;
+    private int confirmationLocks;
 
     /**
      * Every import kept.
@@ -40,6 +41,20 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
     @Override
     public Optional<ImportBatch> get(ImportBatchId id) {
         return Optional.ofNullable(batches.get(id));
+    }
+
+    @Override
+    public void lockConfirmations() {
+        confirmationLocks++;
+    }
+
+    /**
+     * How many times the confirmations' lock was taken.
+     *
+     * @return the count
+     */
+    public int confirmationLocks() {
+        return confirmationLocks;
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,19 +36,29 @@ class JpaGeocodeRequests implements GeocodeRequests {
     private static final String CUSTOMER = "customer";
 
     private final GeocodeRequestEntries entries;
+    private final EntityManager entityManager;
 
     /**
      * Creates the adapter.
      *
      * @param entries the Spring Data interface
+     * @param entityManager the transaction-bound entity manager, which {@code request} persists through
      */
-    JpaGeocodeRequests(GeocodeRequestEntries entries) {
+    JpaGeocodeRequests(GeocodeRequestEntries entries, EntityManager entityManager) {
         this.entries = Objects.requireNonNull(entries, "entries");
+        this.entityManager = Objects.requireNonNull(entityManager, "entityManager");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A request is always new, so it is persisted: Spring Data's {@code save} would first read
+     * the row, since the entry has its key already and no version, one query per new customer of an
+     * import (ADR-136).
+     */
     @Override
     public void request(CustomerId customer, NormalizedAddress address, Instant at) {
-        entries.save(new GeocodeRequestEntry(customer.value(), address.text(), at));
+        entityManager.persist(new GeocodeRequestEntry(customer.value(), address.text(), at));
     }
 
     /**

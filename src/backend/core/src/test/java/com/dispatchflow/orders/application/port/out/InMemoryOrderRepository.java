@@ -74,6 +74,11 @@ public final class InMemoryOrderRepository implements OrderRepository {
     }
 
     @Override
+    public void addAll(List<Order> orders) {
+        orders.forEach(this::add);
+    }
+
+    @Override
     public Optional<Order> get(OrderId id) {
         return Optional.ofNullable(added.get(id));
     }

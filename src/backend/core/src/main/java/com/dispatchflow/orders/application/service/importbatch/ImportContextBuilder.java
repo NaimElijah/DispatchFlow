@@ -45,11 +45,12 @@ final class ImportContextBuilder {
                 .filter(ImportRow.Parsed.class::isInstance)
                 .map(row -> ((ImportRow.Parsed) row).line())
                 .toList();
-        List<ImportContext.AddressMatch> matches = lines.stream()
+        List<NormalizedAddress> addresses = lines.stream()
                 .map(line -> NormalizedAddress.of(line.address()))
                 .distinct()
-                .map(address ->
-                        new ImportContext.AddressMatch(address, CustomerMatch.of(customers.candidatesAt(address))))
+                .toList();
+        List<ImportContext.AddressMatch> matches = customers.candidatesAtEach(addresses).entrySet().stream()
+                .map(found -> new ImportContext.AddressMatch(found.getKey(), CustomerMatch.of(found.getValue())))
                 .toList();
         List<DateCapacity> capacities = lines.stream()
                 .map(ImportLine::date)
