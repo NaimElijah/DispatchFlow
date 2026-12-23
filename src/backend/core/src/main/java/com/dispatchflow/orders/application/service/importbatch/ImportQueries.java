@@ -7,7 +7,9 @@ import com.dispatchflow.orders.application.port.out.ImportView;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.shared.ImportBatchId;
+import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
+import java.util.Optional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,14 +27,17 @@ public class ImportQueries {
     private static final String IMPORT_KIND = ImportBatch.class.getSimpleName();
 
     private final OrdersViews views;
+    private final Clock clock;
 
     /**
      * Creates the queries.
      *
      * @param views Customers &amp; Orders' read port
+     * @param clock the time a preview's hour is measured against
      */
-    public ImportQueries(OrdersViews views) {
+    public ImportQueries(OrdersViews views, Clock clock) {
         this.views = views;
+        this.clock = clock;
     }
 
     /**
@@ -45,10 +50,11 @@ public class ImportQueries {
      * @param actor the dispatcher
      * @param batch the import
      * @return the preview
-     * @throws NotFound when no import has the ID, or it is no longer previewed
+     * @throws NotFound when no import has the ID, or it is no longer previewed, or its hour has
+     *     passed
      */
     public ImportPreviewView preview(Actor actor, ImportBatchId batch) {
-        return views.importPreview(batch).orElseThrow(() -> new NotFound(IMPORT_KIND, batch.value()));
+        return openPreview(batch).orElseThrow(() -> new NotFound(IMPORT_KIND, batch.value()));
     }
 
     /**
@@ -64,10 +70,18 @@ public class ImportQueries {
      *     nothing to show (FR-399)
      */
     public ImportView show(Actor actor, ImportBatchId batch) {
-        return views.importPreview(batch)
+        return openPreview(batch)
                 .<ImportView>map(preview -> preview)
                 .or(() -> views.confirmedImport(batch))
                 .orElseThrow(() -> new NotFound(IMPORT_KIND, batch.value()));
+    }
+
+    /**
+     * A preview whose hour has not passed. Nothing stores an import as expired until the hourly
+     * sweep (#223) does, so the read measures the hour itself, as confirming does (FR-399).
+     */
+    private Optional<ImportPreviewView> openPreview(ImportBatchId batch) {
+        return views.importPreview(batch).filter(preview -> clock.now().isBefore(preview.expiresAt()));
     }
 
     /**
