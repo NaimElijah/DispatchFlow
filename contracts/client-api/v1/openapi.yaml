@@ -1364,7 +1364,7 @@ paths:
             | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 Latin letters or digits (ADR-103). | `field` |
             | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is too large to store (BR-50, ADR-061). | `measure`, `WEIGHT` or `VOLUME` |
             | `FLEET_FULL` | 15 vehicles are already active; a retired one doesn't count (BR-36, FR-307). | `limit` |
-            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID (BR-40, BR-43). | `depot`, its ID |
+            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
             | `DUPLICATE_VEHICLE_NAME` | Another active vehicle has the name, or one that looks the same (BR-48, ADR-111). | `usedBy`, that vehicle's ID |
             | `DUPLICATE_PLATE` | Another active vehicle has the plate, compared without spaces and hyphens (BR-48, ADR-103). | `usedBy`, that vehicle's ID |
           headers:
@@ -1430,7 +1430,7 @@ paths:
             | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is too large to store (BR-50, ADR-061). | `measure`, `WEIGHT` or `VOLUME` |
             | `UNKNOWN_VEHICLE` | The register has no vehicle with the ID. | `vehicle`, its ID |
             | `VEHICLE_NOT_ACTIVE` | The vehicle is retired (FR-193, BR-43). | `vehicle`, its ID |
-            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID (BR-40, BR-43). | `depot`, its ID |
+            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
             | `DUPLICATE_VEHICLE_NAME` | Another active vehicle has the name, or one that looks the same (BR-48, ADR-111). | `usedBy`, that vehicle's ID |
             | `DUPLICATE_PLATE` | Another active vehicle has the plate, compared without spaces and hyphens (BR-48, ADR-103). | `usedBy`, that vehicle's ID |
           headers:
