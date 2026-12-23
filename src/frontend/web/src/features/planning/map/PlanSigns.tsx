@@ -24,7 +24,7 @@ export interface PlanSignsProps {
  */
 export function PlanSigns({ plan, planVersion, date, lastFitRef }: PlanSignsProps) {
   const details = usePlanDetails(plan, date)
-  const { orders, ordersAreRead, registerIsRead, isComplete } = details
+  const { orders, ordersAreRead, registerIsRead, placesAreComplete } = details
   const depots = depotsOf(plan, details)
   const droppedPlaces = useMemo(() => placesOf(plan.dropped, orders), [plan, orders])
 
@@ -43,7 +43,7 @@ export function PlanSigns({ plan, planVersion, date, lastFitRef }: PlanSignsProp
             ),
             ...depots.map(({ location }) => location),
           ]}
-          isWhole={isComplete}
+          isWhole={placesAreComplete}
           lastFitRef={lastFitRef}
         />
       )}

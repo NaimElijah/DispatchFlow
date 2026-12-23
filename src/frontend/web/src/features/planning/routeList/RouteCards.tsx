@@ -6,7 +6,7 @@ import {
   formatTimeRange,
 } from '@dispatchflow/formatters'
 import { routeColour } from '@dispatchflow/map-style'
-import { Text, Title } from '@mantine/core'
+import { Text, Title, VisuallyHidden } from '@mantine/core'
 import { useId, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
@@ -20,7 +20,7 @@ import classes from './RouteCards.module.css'
 import { routeLoadOf } from './routeLoads.ts'
 import { RouteName } from './RouteName.tsx'
 
-/** A plan's routes, and what the orders and the register say of them. */
+/** A plan's routes, and what the orders, the register and the drivers say of them. */
 export interface RouteCardsProps {
   readonly routes: readonly Route[]
   readonly date: DeliveryDate
@@ -29,8 +29,9 @@ export interface RouteCardsProps {
 
 /**
  * A card for each route of a plan, in the plan's order (FR-17, FR-148): its name, when it leaves and
- * returns, its stops, its distance (FR-232) and its load against what its vehicle carries (FR-143).
- * Pressing a card chooses its route for the whole screen, and pressing it again chooses none (FR-150).
+ * returns, its driver, its stops, its distance (FR-232) and its load against what its vehicle carries
+ * (FR-143). Pressing a card chooses its route for the whole screen, and pressing it again chooses none
+ * (FR-150).
  */
 export function RouteCards({ routes, date, details }: RouteCardsProps) {
   const { t } = useTranslation('planning')
@@ -94,6 +95,7 @@ function RouteCard({ route, date, details, isSelected, onPress }: RouteCardProps
           {route.withdrawn && <StatusBadge tone="warning">{t('routes.withdrawn')}</StatusBadge>}
           <RouteTimes route={route} date={date} />
         </div>
+        <RouteDriver driverId={route.driverId} details={details} />
         <div className={classes.facts}>
           <span>{t('routes.stops', { count: route.stops.length })}</span>
           {route.distanceMetres !== undefined && (
@@ -130,6 +132,32 @@ function RouteTimes({
         </>
       )}
     </span>
+  )
+}
+
+/**
+ * Who drives a route, by their name in its own direction (NFR-136). A driver nobody knows, or whose
+ * name was removed, says so once nothing more is on its way.
+ */
+function RouteDriver({
+  driverId,
+  details: { drivers, driversAreRead },
+}: {
+  readonly driverId: string
+  readonly details: PlanDetails
+}) {
+  const { t } = useTranslation('planning')
+  const name = drivers.get(driverId)?.name
+  return (
+    <p className={classes.driver}>
+      {name === undefined ? (
+        driversAreRead && t('routes.driverNotKnown')
+      ) : (
+        <>
+          <VisuallyHidden component="span">{t('routes.driver')}</VisuallyHidden> <bdi>{name}</bdi>
+        </>
+      )}
+    </p>
   )
 }
 

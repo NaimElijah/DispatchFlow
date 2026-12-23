@@ -1,4 +1,5 @@
 import { routeColour } from '@dispatchflow/map-style'
+import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
@@ -183,6 +184,31 @@ describe('the plan on the map', () => {
 
     await waitFor(() => expect(boxesShown().at(-1)).toEqual(PLAN_BOX))
     expect(boxesShown()).toHaveLength(2)
+  })
+
+  // A driver has no place on the map, so it has shown the whole plan without them.
+  test('GivenTheDriversCannotBeRead_WhenAnOrderMovesLater_ThenTheMapStaysWhereItIs', async () => {
+    server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL')))
+    renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+    await screen.findByRole('button', { name: 'Try again' })
+
+    // Another dispatcher corrects a customer's location, and this one comes back to the tab.
+    core.orders = [
+      orderOnDate('a', {
+        reference: 'moved',
+        location: { latitude: 31.4, longitude: 34.79 },
+      }),
+      ...core.orders.slice(1),
+    ]
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Route 1/ }))
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    onTestFinished(() => focusManager.setFocused(undefined))
+    await screen.findByText('moved')
+
+    expect(boxesShown()).toEqual([PLAN_BOX])
   })
 
   test('GivenAPlanOnOnePoint_WhenItLoads_ThenTheStreetsAroundItStillShow', async () => {

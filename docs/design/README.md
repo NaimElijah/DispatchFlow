@@ -5,7 +5,7 @@ Their names and figures are sample data.
 
 | Picture | Screen | Its tickets |
 |---|---|---|
-| [`planning.png`](planning.png) | Planning | #188, #233, #234, #235, #236 |
+| [`planning.png`](planning.png) | Planning | #188, #233, #234, #235, #236, #459 |
 | [`import.png`](import.png) | Importing the day's orders | #224, #231 |
 | [`address-fix.png`](address-fix.png) | Fixing a doubtful address | #220, #227 |
 | [`fleet-roster.png`](fleet-roster.png) | The fleet for a date | #226 |

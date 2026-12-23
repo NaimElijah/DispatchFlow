@@ -8,7 +8,8 @@ const solveAgain = 'Solve again. If it keeps happening, tell your administrator.
  * In `heading`, `<date>` marks where the screen puts the date's own element, so each language keeps
  * its own word order around it; `title` is the same words as plain text, for the browser tab.
  * `requestedAt` does the same with `<time>`. `<word>` marks a word that only a screen reader needs,
- * beside a badge, a number or a sign that already says it to the eye.
+ * beside a badge, a number or a sign that already says it to the eye. `routes.driver` is another: it
+ * goes before a driver's name on a route's card.
  *
  * `status` names each state of a plan by the contract's `PlanStatus` kind, and `phase` what a solve
  * is doing by its `SolvePhase` kind: one that has ended is finishing until the plan takes its end.
@@ -75,6 +76,8 @@ export const planning = {
     load: '{{load}} / {{capacity}}',
     loadNotKnown: 'Load not known',
     vehicleNotKnown: 'Vehicle not known',
+    driver: 'Driver:',
+    driverNotKnown: 'Driver not known',
     withdrawn: 'Withdrawn',
     selected: 'Selected:',
     choose: 'Choose a route to see its stops.',

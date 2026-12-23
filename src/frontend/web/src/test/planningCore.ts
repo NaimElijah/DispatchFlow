@@ -35,6 +35,7 @@ export const paths = {
   progress: `/api/v1/solve-jobs/${JOB_ID}`,
   orders: '/api/v1/orders',
   register: '/api/v1/fleet/register',
+  drivers: '/api/v1/fleet/drivers',
 } as const
 
 /**
@@ -191,6 +192,32 @@ export function vehicleNamed(vehicleId: string, name: string): Schemas['VehicleV
   }
 }
 
+/**
+ * A driver's record, under their name; a test names what it is about. {@link routeServing} gives a
+ * route the driver whose ID {@link driverOf} gives for its vehicle.
+ */
+export function driverNamed(
+  accountId: string,
+  name: string,
+  details: Partial<Schemas['DriverView']> = {},
+): Schemas['DriverView'] {
+  return {
+    accountId,
+    name,
+    phone: '+972500000001',
+    defaultShift: { start: '07:00', end: '16:00' },
+    defaultVehicleId: 'v1',
+    active: true,
+    etag: '"0"',
+    ...details,
+  }
+}
+
+/** The ID of the driver of a vehicle's route in {@link routeServing}. */
+export function driverOf(vehicleId: string): string {
+  return `driver of ${vehicleId}`
+}
+
 /** A depot of the fleet register, with a place unless `details` takes it away. */
 export function depotNamed(
   name: string,
@@ -229,7 +256,7 @@ export function routeServing(
     routeId: `route ${index}`,
     index,
     vehicleId,
-    driverId: `driver of ${vehicleId}`,
+    driverId: driverOf(vehicleId),
     withdrawn: false,
     leavesAt: '2026-11-26T05:30:00Z',
     returnsAt: '2026-11-26T09:17:00Z',
@@ -257,10 +284,14 @@ export interface PlanningCore {
   /** The orders the plan leaves unserved, and the vehicles its last solve left out. */
   dropped: readonly Schemas['DroppedOrder'][]
   excluded: readonly Schemas['ExcludedVehicle'][]
-  /** The date's orders and the fleet register, which name what the plan gives by ID alone. */
+  /**
+   * The date's orders, the fleet register and the drivers, which name what the plan gives by ID
+   * alone.
+   */
   orders: readonly Schemas['DateOrder'][]
   vehicles: readonly Schemas['VehicleView'][]
   depots: readonly Schemas['DepotView'][]
+  drivers: readonly Schemas['DriverView'][]
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
   /** The job's limit: what the last solve asked for. */
@@ -291,6 +322,7 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     orders: [],
     vehicles: [],
     depots: [],
+    drivers: [],
     progress: queued(),
     limitSeconds: RUNNING_LIMIT_SECONDS,
     requests,
@@ -371,6 +403,10 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
         depots: core.depots,
         vehicles: core.vehicles,
       } satisfies Schemas['FleetRegister'])
+    }),
+    http.get(paths.drivers, ({ request }) => {
+      record(request)
+      return HttpResponse.json({ drivers: core.drivers } satisfies Schemas['Drivers'])
     }),
   )
   return core
