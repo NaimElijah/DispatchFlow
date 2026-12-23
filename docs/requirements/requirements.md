@@ -828,7 +828,7 @@ Rules are grouped by subject.
 
 | ID | Requirement | Size | Enforced by |
 |---|---|---|---|
-| <a id="nfr-04"></a>NFR-04 | Fleet size: up to 15 vehicles. |  |  |
+| <a id="nfr-04"></a>NFR-04 | Fleet size: up to 15 vehicles. |  | `FleetRegisterTest`, `AddVehicleTest`, `FleetVehicleControllerIT` (the limit of 15 active vehicles, as for BR-36) |
 | <a id="nfr-05"></a>NFR-05 | Plan size: up to 200 stops per plan. |  |  |
 | <a id="nfr-06"></a>NFR-06 | A daily solve finishes within its configured time limit, settable between 5 and 60 seconds; the limit covers the search, not building the travel-time matrix. |  | `@dispatchflow/schemas`' `requestSolve.test.ts` (the form's range) |
 | <a id="nfr-07"></a>NFR-07 | A re-optimization returns its preview within 30 seconds at the 95th percentile, from the dispatcher's request to the preview on screen, measured under simulated disruptions at the scale of [NFR-04] (fleet size limit) and [NFR-05] (plan size limit). |  |  |
