@@ -33,10 +33,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -46,7 +48,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * and a damaged row is a {@code StoredStateInvalid} incident.
  *
  * <p>The read answers every driver, and other classes store some, so each test starts by deleting
- * them.
+ * them. It ends the same way, because a damaged row left behind would fail any other class that
+ * loads every driver.
  */
 @IntegrationTest
 class DriverViewsPersistenceIT {
@@ -77,7 +80,8 @@ class DriverViewsPersistenceIT {
     private JdbcClient owner;
 
     @BeforeEach
-    void startWithNoDrivers() {
+    @AfterEach
+    void deleteEveryDriver() {
         owner.sql("DELETE FROM fleet.driver_weekly_shift").update();
         owner.sql("DELETE FROM fleet.driver").update();
     }
@@ -130,24 +134,42 @@ class DriverViewsPersistenceIT {
     }
 
     /** Each damage passes the schema's own checks, so only the read can refuse it. */
+    static Stream<Arguments> damages() {
+        return Stream.of(
+                Arguments.of(
+                        "UPDATE fleet.driver SET name = NULL, phone = NULL",
+                        "a driver has a name and phone exactly until they are anonymized"),
+                Arguments.of(
+                        "UPDATE fleet.driver SET default_shift_starts_at = TIME '20:00', "
+                                + "default_shift_ends_at = TIME '06:00'",
+                        "a stored value is refused with INVALID_SHIFT"),
+                Arguments.of(
+                        "UPDATE fleet.driver SET name = '   '", "a stored value is refused with BLANK_DRIVER_NAME"),
+                Arguments.of(
+                        "UPDATE fleet.driver SET status = 'ANONYMIZED', name = NULL, phone = NULL, "
+                                + "retired_at = '2030-06-11T07:00:00Z', anonymized_at = '2029-06-11T07:00:00Z'",
+                        "a driver is anonymized only after being retired"),
+                Arguments.of(
+                        "UPDATE fleet.driver_weekly_shift SET ends_at = starts_at",
+                        "a stored value is refused with INVALID_SHIFT"));
+    }
+
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "name = NULL, phone = NULL",
-                "default_shift_starts_at = TIME '20:00', default_shift_ends_at = TIME '06:00'",
-                "name = '   '",
-                "status = 'ANONYMIZED', name = NULL, phone = NULL, retired_at = '2030-06-11T07:00:00Z', "
-                        + "anonymized_at = '2029-06-11T07:00:00Z'"
-            })
-    void GivenADamagedRowTheSchemaLetsThrough_WhenTheDriversViewIsRead_ThenStoredStateInvalid(String damage) {
+    @MethodSource("damages")
+    void GivenADamagedRowTheSchemaLetsThrough_WhenTheDriversViewIsRead_ThenStoredStateInvalidNamesTheRule(
+            String damage, String rule) {
         register(6);
-        owner.sql("UPDATE fleet.driver SET " + damage).update();
+        change(6, driver -> driver.changeWeeklyShifts(ONE_DAY));
+        assertThat(owner.sql(damage).update()).isOne();
 
         Throwable thrown = catchThrowable(() -> views.drivers());
 
         // Hibernate wraps what a converter throws, so a refused name is a cause and the rest are not.
-        assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause))
-                .hasAtLeastOneElementOfType(StoredStateInvalid.class);
+        assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause)
+                        .filter(StoredStateInvalid.class::isInstance)
+                        .map(StoredStateInvalid.class::cast)
+                        .map(StoredStateInvalid::detail))
+                .contains(rule);
     }
 
     private void register(int n) {

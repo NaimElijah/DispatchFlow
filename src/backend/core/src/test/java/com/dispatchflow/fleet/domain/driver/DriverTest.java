@@ -141,22 +141,26 @@ class DriverTest {
     // --- the status rebuilt from its columns
 
     static Stream<Arguments> damagedStatuses() {
+        String ownTimes = "a driver's status keeps exactly its own times";
         return Stream.of(
-                Arguments.of("GONE", null, null),
-                Arguments.of("ACTIVE", RETIRED_AT, null),
-                Arguments.of("ACTIVE", null, ANONYMIZED_AT),
-                Arguments.of("RETIRED", null, null),
-                Arguments.of("RETIRED", RETIRED_AT, ANONYMIZED_AT),
-                Arguments.of("ANONYMIZED", RETIRED_AT, null),
-                Arguments.of("ANONYMIZED", ANONYMIZED_AT, RETIRED_AT));
+                Arguments.of("GONE", null, null, "the stored status has no known name"),
+                Arguments.of("ACTIVE", RETIRED_AT, null, ownTimes),
+                Arguments.of("ACTIVE", null, ANONYMIZED_AT, ownTimes),
+                Arguments.of("RETIRED", null, null, ownTimes),
+                Arguments.of("RETIRED", RETIRED_AT, ANONYMIZED_AT, ownTimes),
+                Arguments.of("ANONYMIZED", RETIRED_AT, null, ownTimes),
+                Arguments.of(
+                        "ANONYMIZED", ANONYMIZED_AT, RETIRED_AT, "a driver is anonymized only after being retired"));
     }
 
     @ParameterizedTest
     @MethodSource("damagedStatuses")
-    void GivenColumnsNoStatusKeeps_WhenTheStatusIsRebuilt_ThenStoredStateInvalid(
-            String kind, @Nullable Instant retiredAt, @Nullable Instant anonymizedAt) {
+    void GivenColumnsNoStatusKeeps_WhenTheStatusIsRebuilt_ThenStoredStateInvalidNamesTheRule(
+            String kind, @Nullable Instant retiredAt, @Nullable Instant anonymizedAt, String rule) {
         assertThatThrownBy(() -> DriverStatus.ofStored(kind, retiredAt, anonymizedAt))
-                .isInstanceOf(StoredStateInvalid.class);
+                .isInstanceOfSatisfying(
+                        StoredStateInvalid.class,
+                        invalid -> assertThat(invalid.detail()).isEqualTo(rule));
     }
 
     @Test
