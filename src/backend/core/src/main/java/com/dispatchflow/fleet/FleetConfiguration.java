@@ -4,10 +4,14 @@ import com.dispatchflow.fleet.application.service.FleetFactsService;
 import com.dispatchflow.fleet.application.service.FleetQueries;
 import com.dispatchflow.fleet.application.service.register.AddDepot;
 import com.dispatchflow.fleet.application.service.register.AddDepotChange;
+import com.dispatchflow.fleet.application.service.register.AddVehicle;
+import com.dispatchflow.fleet.application.service.register.AddVehicleChange;
 import com.dispatchflow.fleet.application.service.register.ChangeDepot;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotChange;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotHours;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotHoursChange;
+import com.dispatchflow.fleet.application.service.register.ChangeVehicle;
+import com.dispatchflow.fleet.application.service.register.ChangeVehicleChange;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -24,9 +28,9 @@ import org.springframework.context.annotation.Import;
  * touching this list.
  *
  * <p>The depot slice (#195) wires {@code FleetQueries} and the depot use cases with their {@code
- * Change}s. {@code FleetQueries} is wired for its built {@code register}, while {@code drivers}
- * still throws until #201, as ADR-203 allows. The driver and roster use cases, and the register's
- * vehicle use cases, join this list as #200, #201 and #210 build them.
+ * Change}s, and #200 the use cases that add and change a vehicle. {@code FleetQueries} is wired for
+ * its built {@code register}, while {@code drivers} still throws until #201, as ADR-203 allows. The
+ * driver and roster use cases join this list as #201 and #210 build them.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -37,6 +41,10 @@ import org.springframework.context.annotation.Import;
     ChangeDepot.class,
     ChangeDepotChange.class,
     ChangeDepotHours.class,
-    ChangeDepotHoursChange.class
+    ChangeDepotHoursChange.class,
+    AddVehicle.class,
+    AddVehicleChange.class,
+    ChangeVehicle.class,
+    ChangeVehicleChange.class
 })
 class FleetConfiguration {}

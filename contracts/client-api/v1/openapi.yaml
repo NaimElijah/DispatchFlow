@@ -39,6 +39,9 @@ tags:
   - name: fleet-register
     description: >-
       The fleet register (Fleet): read every depot and vehicle, active or retired.
+  - name: fleet-vehicles
+    description: >-
+      The company's vehicles (Fleet): register one, and change its details.
   - name: orders-customers
     description: >-
       The company's customers (Customers & Orders): register a customer, find customers, list the
@@ -1039,8 +1042,8 @@ paths:
             ETag:
               description: >-
                 The register's version, as a strong entity tag, `"<version>"`, sent only once the
-                register has been stored; left out before its first depot or vehicle (BR-76,
-                ADR-057, ADR-157).
+                register has been stored; left out before its first depot (BR-76, ADR-057,
+                ADR-157).
               required: false
               schema:
                 type: string
@@ -1277,6 +1280,174 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/vehicles:
+    post:
+      operationId: addVehicle
+      summary: Register a vehicle
+      description: >-
+        Registers an active vehicle with its display name, its plate, its weight and volume
+        capacities and its start and end depots (FR-05, FR-131, FR-198). The register holds at most
+        15 active vehicles (BR-36). A vehicle needs an active depot, so the register is normally
+        stored already, and the call sends its `ETag` as `If-Match`. Before the register has ever
+        been stored the call sends `If-None-Match: *`, and answers 422 `UNKNOWN_DEPOT`, since there
+        is no depot yet (BR-40, BR-76, ADR-157).
+      tags:
+        - fleet-vehicles
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: >-
+            The register's `ETag`, exactly as the core sent it, when the register has been stored:
+            one strong tag (BR-76, ADR-057, ADR-157). A wildcard, a weak tag or a list answers 400
+            `WRONG_FORMAT`; one that is no longer current answers 412 `STALE_VERSION`. Send this or
+            `If-None-Match`, never both and never neither: both or neither answer 400
+            `INVALID_REQUEST` (ADR-157 decision 1).
+          schema:
+            type: string
+            pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: >-
+            Exactly `*`, sent in place of `If-Match` when the register has never been stored
+            (ADR-057, ADR-157). If the register already exists it answers 412 `STALE_VERSION`, which
+            is never retried. Send this or `If-Match`, never both and never neither: both answer 400
+            `INVALID_REQUEST` with an `INVALID_VALUE` item naming `If-None-Match`, and neither
+            answers 400 with a `MISSING_PARAMETER` item naming `If-Match` (ADR-157 decision 1). A
+            value other than `*` answers 400 with a `WRONG_FORMAT` item.
+          schema:
+            type: string
+            pattern: '^\*$'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddVehicleRequest'
+      responses:
+        '201':
+          description: The vehicle is registered, and the register is at its new version.
+          headers:
+            Location:
+              description: The new vehicle's path, `/api/v1/fleet/vehicles/{vehicleId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedVehicle'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the vehicle. The first refusal answers, in this order. A refused name,
+            plate or capacity answers even before the 412.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_VEHICLE_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 ASCII letters or digits (ADR-103). | `field` |
+            | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is over 999,999.99 kg or 9,999,999.99 litres (BR-50, ADR-061). | `measure`: `WEIGHT` for `capacityKg`, `VOLUME` for `capacityLitres` |
+            | `FLEET_FULL` | 15 vehicles are already active; a retired one doesn't count (BR-36, FR-307). | `limit` |
+            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
+            | `DUPLICATE_VEHICLE_NAME` | Another active vehicle has the name, or one that looks the same (BR-48, ADR-111). | `usedBy`, that vehicle's ID |
+            | `DUPLICATE_PLATE` | Another active vehicle has the plate, compared without spaces and hyphens (BR-48, ADR-103). | `usedBy`, that vehicle's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/vehicles/{vehicleId}:
+    put:
+      operationId: changeVehicle
+      summary: Change a vehicle
+      description: >-
+        Replaces an active vehicle's details, which later plans use (FR-05, FR-56, FR-306). The body
+        carries every one of them. `If-Match` carries the register's `ETag` (BR-76). A 404
+        `NOT_FOUND` with `kind` `FleetRegister` and the register's key as `id` means no depot has
+        been added yet; an unknown vehicle ID answers 422 `UNKNOWN_VEHICLE`.
+      tags:
+        - fleet-vehicles
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/VehicleId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeVehicleRequest'
+      responses:
+        '204':
+          description: >-
+            The vehicle is changed, and the register is at its new version. Read the register again
+            for the name and the plate as stored, since both are normalized (ADR-103, ADR-106).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change. The first refusal answers, in this order. A refused name,
+            plate or capacity answers even before the 404 and the 412.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_VEHICLE_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 ASCII letters or digits (ADR-103). | `field` |
+            | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is over 999,999.99 kg or 9,999,999.99 litres (BR-50, ADR-061). | `measure`: `WEIGHT` for `capacityKg`, `VOLUME` for `capacityLitres` |
+            | `UNKNOWN_VEHICLE` | The register has no vehicle with the ID. | `vehicle`, its ID |
+            | `VEHICLE_NOT_ACTIVE` | The vehicle is retired (FR-193, BR-43). | `vehicle`, its ID |
+            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
+            | `DUPLICATE_VEHICLE_NAME` | Another active vehicle has the name, or one that looks the same (BR-48, ADR-111). | `usedBy`, that vehicle's ID |
+            | `DUPLICATE_PLATE` | Another active vehicle has the plate, compared without spaces and hyphens (BR-48, ADR-103). | `usedBy`, that vehicle's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
 components:
   securitySchemes:
     accessToken:
@@ -1310,6 +1481,13 @@ components:
       description: The depot's ID.
       schema:
         $ref: '#/components/schemas/DepotId'
+    VehicleId:
+      name: vehicleId
+      in: path
+      required: true
+      description: The vehicle's ID.
+      schema:
+        $ref: '#/components/schemas/VehicleId'
     ImportId:
       name: importId
       in: path
@@ -1405,8 +1583,9 @@ components:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: >-
-        `NOT_FOUND`: no record has the ID in the path. `params` has its `kind`, the record's type,
-        `Customer`, `Plan`, `Route` or `SolveJob`, and its `id`.
+        `NOT_FOUND`: no record has the ID in the path, or a change needs the fleet register and none
+        is stored yet. `params` has its `kind`, the record's type, such as `Customer`, `Plan`,
+        `Route`, `SolveJob` or `FleetRegister`, and its `id`.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -1417,8 +1596,9 @@ components:
     StaleVersion:
       description: >-
         `STALE_VERSION`: `If-Match` isn't the record's current version, because the record changed
-        since it was read. `params` has `kind`, the record's type, such as `Plan`, and `id`. Not
-        retried: read the record again.
+        since it was read, or `If-None-Match: *` was sent for a record that is already stored.
+        `params` has `kind`, the record's type, such as `Plan`, and `id`. Not retried: read the
+        record again.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -3152,6 +3332,79 @@ components:
       properties:
         depotId:
           $ref: '#/components/schemas/DepotId'
+    AddVehicleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - plate
+        - capacityKg
+        - capacityLitres
+        - startDepotId
+        - endDepotId
+      description: >-
+        A new vehicle: its name, plate, capacities, and the depots its routes start and end at, which
+        may be the same one (FR-05, FR-131, BR-40). The name and the plate are left for the domain to
+        check, which reads them after normalizing, so a refused one answers 422, not 400. A capacity
+        of zero or less answers 400 `TOO_SMALL` before the rules' own `NON_POSITIVE_QUANTITY` could,
+        so no client meets that code here.
+      properties:
+        name:
+          type: string
+          description: >-
+            The vehicle's display name; the domain checks it is neither blank nor over-long
+            (FR-131, ADR-106).
+        plate:
+          type: string
+          description: >-
+            The licence plate, with or without spaces and hyphens and in either case, which the
+            domain drops and upper-cases: `12-345-67` and `1234567` are one plate (ADR-103).
+        capacityKg:
+          $ref: '#/components/schemas/Kilograms'
+        capacityLitres:
+          $ref: '#/components/schemas/Litres'
+        startDepotId:
+          $ref: '#/components/schemas/DepotId'
+        endDepotId:
+          $ref: '#/components/schemas/DepotId'
+    ChangeVehicleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - plate
+        - capacityKg
+        - capacityLitres
+        - startDepotId
+        - endDepotId
+      description: >-
+        A vehicle's new details, all of them, checked as a new vehicle's are (FR-05, FR-131, BR-40).
+      properties:
+        name:
+          type: string
+          description: >-
+            The vehicle's display name; the domain checks it is neither blank nor over-long
+            (FR-131, ADR-106).
+        plate:
+          type: string
+          description: >-
+            The licence plate, with or without spaces and hyphens and in either case, which the
+            domain drops and upper-cases: `12-345-67` and `1234567` are one plate (ADR-103).
+        capacityKg:
+          $ref: '#/components/schemas/Kilograms'
+        capacityLitres:
+          $ref: '#/components/schemas/Litres'
+        startDepotId:
+          $ref: '#/components/schemas/DepotId'
+        endDepotId:
+          $ref: '#/components/schemas/DepotId'
+    AddedVehicle:
+      type: object
+      required:
+        - vehicleId
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
     FleetRegister:
       type: object
       required:
@@ -3209,6 +3462,9 @@ components:
           type: string
         plate:
           type: string
+          description: >-
+            The licence plate as the core keeps it, without spaces or hyphens and in upper case, such
+            as `1234567` (ADR-103).
         capacityKg:
           type: number
           description: The load the vehicle carries, in kilograms, to at most 2 decimals (ADR-061).
