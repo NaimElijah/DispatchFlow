@@ -16,11 +16,12 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its OR-Tools solver routes a daily problem within capacity and time and drops what doesn't fit, and
 > its `Solve` use case judges what a solver returns, run by `POST /v1/solve`.
 > The web app's shell is built: its routes, top bar, theme and languages, with its shared
-> form, refusal, table and design pieces and its client of the core, generated from the contract. Two screens
+> form, refusal, table and design pieces and its client of the core, generated from the contract. Three screens
 > call the API: the planning screen, which opens a date's plan, requests its solve, follows it and
 > shows what it gave: the plan's figures, its routes with their stops and what it leaves out, around
-> the map; and the list of flagged addresses, which shows its answer in the table
-> and a failed read in the refusal message. The
+> the map; the list of flagged addresses, which shows its answer in the table
+> and a failed read in the refusal message; and the location page, where a dispatcher drags a flagged
+> customer's location into place and saves it at the version it was dropped on. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
@@ -462,7 +463,8 @@ call's own middleware or `Request` did, the wrapper refuses a request outside th
 The web app builds its `coreClient` from it, sending through `fetchFromCore`, and its planning screen
 calls seven operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`,
 `getSolveProgress`, `listOrdersOnDate` and `getFleetRegister`. Its flagged-addresses page calls
-`listFlaggedCustomers`. The phone app makes no request. The `core`
+`listFlaggedCustomers`, and its location page `listFlaggedCustomers` and `placeCustomerLocation`.
+The phone app makes no request. The `core`
 health probe at `/actuator/health` is in neither contract. The one link between components that
 exists is in the build: `research` installs `optimizer` as an editable path dependency
 ([code-structure.md](code-structure.md#how-the-components-depend-on-each-other)). In the
@@ -477,15 +479,15 @@ The planning screen's map loads them: the tiles by range requests, then the font
 
 ## Data flow
 
-Three kinds of request cross a component today: the web app's planning screen and its list of flagged addresses call the
-core and, under
+Three kinds of request cross a component today: the web app's planning screen, its list of flagged addresses and its
+location page call the core and, under
 `just dev`, asks the `tiles` service for its tiles, fonts and sprite, and the core's geocoding job
 asks OSRM's `nearest` how far a found point lies from a road. Both go through the web app's
 dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached in the
 tests and under `just core-run`, where the seed serves Fleet's facts (#113) and Customers & Orders
 reads the orders placed on the date (#211); under `just dev` its image carries no seed, so a solve
 still fails before the call, because `FleetFacts` isn't built there (#210). Three probes, the sixteen operations `core` serves, the planning screen, the list of
-flagged addresses and the persistence adapters are tested, each inside its own component:
+flagged addresses, the location page and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
   `src/backend/core/src/test/java/com/dispatchflow/DispatchFlowApplicationIT.java` asserts that
@@ -556,7 +558,8 @@ flagged addresses and the persistence adapters are tested, each inside its own c
   the point inside the service area `BoundaryFileServiceAreas` read at startup, saves the customer
   and writes the success's audit record. The controller answers 204 with the new `ETag`. A refusal,
   such as `OUTSIDE_SERVICE_AREA`, answers 422, its record written once the transaction has rolled
-  back. `CustomerControllerIT` and `PlaceCustomerLocationTest` test it in the same two ways.
+  back. `CustomerControllerIT` and `PlaceCustomerLocationTest` test it in the same two ways, and
+  `PlaceLocationPage.test.tsx` the location page against MSW's answers.
 - A call to `registerCustomer` or `searchCustomers`: the same filter, session and interceptor run.
   For `registerCustomer`, `CustomerController` passes the form's name, phone, address, note and
   window to `RegisterCustomer` as plain values, which runs `RegisterCustomerChange` through

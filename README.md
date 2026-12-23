@@ -35,7 +35,8 @@ enterprise-scale fleets.
 > searching customers and listing the flagged addresses, placing an order and listing a date's orders, reading the fleet register and adding and changing depots, which the core serves as sixteen API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
-> reasons, and its flagged-addresses page lists the flagged customers; until the fleet's reads
+> reasons, its flagged-addresses page lists the flagged customers, and its location page drags
+> one's location into place; until the fleet's reads
 > are built, every solve under `just dev` ends as failed, while `just core-run`, with
 > `just optimizer-run` beside it, solves the orders placed on a date with a seeded fleet (#113, #211).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
@@ -110,7 +111,8 @@ curl http://localhost:8000/health/liveness   # {"status":"UP"}
 To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
 terminal. A solve plans the orders stored on its date, and `just core-run` starts with none, so
 place a few first. Each needs a customer, placed on the map inside Be'er Sheva, near the seeded
-depot; no screen does this yet, so use the API:
+depot. Registering a customer has no screen yet, so use the API; a customer whose address is then
+flagged can be placed on the map from *Place location* on the flagged addresses:
 
 ```bash
 # A customer: the answer's customerId is its ID, and its ETag, "0", its version.
@@ -265,13 +267,14 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen
-and its list of flagged addresses
+The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen,
+its list of flagged addresses and its location page
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first sixteen operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
-at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, and the list of flagged addresses, both through
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, and the location page that drags a
+flagged customer's location into place, all three through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
