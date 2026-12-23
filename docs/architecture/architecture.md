@@ -445,7 +445,7 @@ HTTP service, `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085):
   Orders' `previewOrderImport` (`POST /order-imports`), `getOrderImport` (`GET
   /order-imports/{importId}`), `confirmOrderImport` and `discardOrderImport` (`POST
   /order-imports/{importId}/confirm` and `/discard`), tagged `orders-imports`, and `core`
-  serves all twenty. A contract
+  serves all twenty-two. A contract
   change goes in the pull request with the consumers that call what it changes
   ([ADR-159](../ADRs/ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md)).
   A moment, and every time a solve works out, travels as an RFC 3339 instant, which `web.ServedJson`
