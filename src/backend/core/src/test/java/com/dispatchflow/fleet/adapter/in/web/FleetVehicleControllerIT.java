@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -136,16 +137,48 @@ class FleetVehicleControllerIT {
         assertThat(storedNames()).isEmpty();
     }
 
-    @Test
-    void GivenAZeroWeight_WhenAddVehicleIsCalled_Then400TooSmall() {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"capacityKg", "capacityLitres"})
+    void GivenAZeroCapacity_WhenAddVehicleIsCalled_Then400TooSmall(String capacity) {
         aRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of("capacityKg", 0)));
+        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of(capacity, 0)));
 
-        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(this.<String>read(result, "$.errors[0].code")).isEqualTo("TOO_SMALL");
-        assertThat(this.<String>read(result, "$.errors[0].pointer")).isEqualTo("/capacityKg");
+        assertInvalid(result, "TOO_SMALL", capacity);
         assertThat(storedNames()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"capacityKg", "capacityLitres"})
+    void GivenAZeroCapacity_WhenChangeVehicleIsCalled_Then400TooSmall(String capacity) {
+        String vehicle = aStoredVehicle();
+
+        MvcTestResult result = putVehicle(vehicle, "\"1\"", body(Map.of("name", "Renamed", capacity, 0)));
+
+        assertInvalid(result, "TOO_SMALL", capacity);
+        assertThat(storedNames()).containsExactly("Vehicle A");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"name", "plate", "capacityKg", "capacityLitres", "startDepotId", "endDepotId"})
+    void GivenAMissingDetail_WhenAddVehicleIsCalled_Then400Required(String detail) {
+        aRegisterWithTwoDepots();
+
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWithout(detail));
+
+        assertInvalid(result, "REQUIRED", detail);
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"name", "plate", "capacityKg", "capacityLitres", "startDepotId", "endDepotId"})
+    void GivenAMissingDetail_WhenChangeVehicleIsCalled_Then400Required(String detail) {
+        String vehicle = aStoredVehicle();
+
+        MvcTestResult result = putVehicle(vehicle, "\"1\"", bodyWithout(detail));
+
+        assertInvalid(result, "REQUIRED", detail);
+        assertThat(storedNames()).containsExactly("Vehicle A");
     }
 
     @Test
@@ -363,7 +396,20 @@ class FleetVehicleControllerIT {
 
     /** A whole request body, with some of its properties replaced. */
     private static String body(Map<String, Object> replaced) {
-        Map<String, Object> body = new HashMap<>(Map.of(
+        Map<String, Object> body = wholeBody();
+        body.putAll(replaced);
+        return JSON.writeValueAsString(body);
+    }
+
+    /** A request body with one of its properties left out. */
+    private static String bodyWithout(String property) {
+        Map<String, Object> body = wholeBody();
+        body.remove(property);
+        return JSON.writeValueAsString(body);
+    }
+
+    private static Map<String, Object> wholeBody() {
+        return new HashMap<>(Map.of(
                 "name",
                 "Vehicle A",
                 "plate",
@@ -376,8 +422,6 @@ class FleetVehicleControllerIT {
                 NORTH,
                 "endDepotId",
                 SOUTH));
-        body.putAll(replaced);
-        return JSON.writeValueAsString(body);
     }
 
     private MvcTestResult postVehicle(@Nullable String ifMatch, @Nullable String ifNoneMatch, String body) {
@@ -416,6 +460,14 @@ class FleetVehicleControllerIT {
         assertThat(this.<String>read(result, "$.code")).isEqualTo(code);
         assertThat(this.<Map<String, Object>>read(result, "$.params")).isEqualTo(params);
         assertThat(recordedOutcomes(result)).containsExactly("REFUSED " + code);
+    }
+
+    /** The answer is a 400 whose one error is at this property of the body. */
+    private void assertInvalid(MvcTestResult result, String code, String property) {
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(this.<List<Object>>read(result, "$.errors")).hasSize(1);
+        assertThat(this.<String>read(result, "$.errors[0].code")).isEqualTo(code);
+        assertThat(this.<String>read(result, "$.errors[0].pointer")).isEqualTo("/" + property);
     }
 
     /** The answer is a 400 that names the header as wrongly written. */
