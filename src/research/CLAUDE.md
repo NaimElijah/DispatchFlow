@@ -67,8 +67,8 @@ the pinned Python and uv run.
 | `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]` | Re-dates the committed demo day in `demo/` into `data/demo/`, tomorrow in Israel by default, and rewrites the fake Esri's `demo-day/` stubs. `--generate --extract` draws a new day, for tuning only |
 
 The demo day in `demo/` is committed: change it only through the `demo_day` command, then copy its
-`orders.csv` over `src/backend/core/src/test/resources/import/demo-day.csv` (a test checks they
-match) and commit the stubs it writes.
+`orders.csv` over `src/backend/core/src/test/resources/import/demo-day.csv` (`test_demo_day.py`
+checks they match) and commit the stubs it writes.
 
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.

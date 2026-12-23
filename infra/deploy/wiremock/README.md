@@ -8,8 +8,9 @@ listens on <http://127.0.0.1:8089>, and the core reaches it at
 ## The stubs
 
 Each file in `mappings/` is one WireMock stub, in WireMock 3's JSON mapping format. Write them by
-hand, with invented addresses and invented points inside the service area: never copy an Esri
-answer, since the repository is public ([ADR-200]).
+hand, with invented addresses and invented points inside the service area, except the demo day's in
+`mappings/demo-day/`, which a command writes (below). Never copy an Esri answer, since the
+repository is public ([ADR-200], [ADR-219]).
 
 - **What is matched:** a `POST` to `/arcgis/rest/services/World/GeocodeServer/findAddressCandidates`
   whose form field `SingleLine` equals the text exactly. The core sends the address as it is after
@@ -41,28 +42,31 @@ answer, since the repository is public ([ADR-200]).
 
 The demo day's addresses (#179) must not use any text above.
 
-## The demo day's stubs
-
-`mappings/demo-day/` holds one stub per address of the Alpha demo's day, `demo-day-001.json` and on.
-They aren't written by hand: #179's command writes them from `src/research/demo/locations.json`, so
-never edit one. Each matches the address's normalized text, which the command computes as the core
-does, and answers a `PointAddress` scoring 100 at the house's OpenStreetMap point, which the core
-reads as EXACT; the one address passed as `--doubtful` answers a `StreetName` scoring 95, PARTIAL.
-The points are OpenStreetMap's (ODbL), never Esri's ([ADR-200]): when Esri can't place a demo
-address, replace the address, never its point.
-
-`FakeEsriStubsTest` reads them too: every address of the core's copy of the demo CSV,
-`src/backend/core/src/test/resources/import/demo-day.csv`, must come back EXACT. WireMock reads the
-folder's tree, so the service loads them with the stubs above.
-
-To write them again, from `src/research`:
-`mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day`. It re-dates the
-day into `data/demo/` and rewrites the stubs, which are the same for any date.
-
 `FakeEsriStubsTest` in the core types an address for each stub as a dispatcher would, runs it through
 the core's cutter and Esri client against these files, and checks the answer. It fails when a stub's
 text is none that its typed addresses are sent as, when two stubs share a text, and on a second
 catch-all. Add a typed address to it, and a row to the table above, with a new stub.
+
+## The demo day's stubs
+
+`mappings/demo-day/` holds one stub per address of the Alpha demo's day, `demo-day-001.json` and on
+([ADR-219]). They aren't written by hand: #179's command writes them from
+`src/research/demo/locations.json`, so never edit one; the next run would undo it. Each matches the
+address's normalized text, which the command computes as the core does, and answers a `PointAddress`
+scoring 100 at the house's OpenStreetMap point, which the core reads as EXACT. The one doubtful
+address #222 picks, kept in `locations.json` with `"doubtful": true`, answers a `StreetName` scoring
+95, PARTIAL. The points are OpenStreetMap's (ODbL), never Esri's: when Esri can't place a demo
+address, replace the address, never its point.
+
+`FakeEsriStubsTest` reads them too: every address of the core's copy of the demo CSV,
+`src/backend/core/src/test/resources/import/demo-day.csv`, must come back EXACT. WireMock reads the
+folder's tree, so the service loads them with the stubs above. A command run deletes and rewrites
+only the numbered files, `demo-day-001.json` and on.
+
+To write them again, from `src/research`:
+`mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day`. It re-dates the
+day into `data/demo/` and rewrites the stubs, which are the same for any date. Then restart the
+service, as below.
 
 ## After a change
 
@@ -71,3 +75,4 @@ WireMock reads `mappings/` at start, so restart the service:
 
 [ADR-173]: ../../../docs/ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-200]: ../../../docs/ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md
+[ADR-219]: ../../../docs/ADRs/ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md

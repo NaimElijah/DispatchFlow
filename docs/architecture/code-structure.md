@@ -424,7 +424,8 @@ src/backend/core/
                                    versions V0_* are reserved for tests)
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
-                                   #183)
+                                   #183); demo-day.csv, a copy of the demo day's CSV, which they
+                                   and FakeEsriStubsTest read (#179)
     seed/                          day.json, the one depot, five vehicles and rostered drivers the
                                    seed stand-in reads (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
