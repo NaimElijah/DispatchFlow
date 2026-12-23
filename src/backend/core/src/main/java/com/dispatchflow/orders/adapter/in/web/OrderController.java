@@ -10,20 +10,17 @@ import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.ExternalReference;
 import com.dispatchflow.shared.CustomerId;
-import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersOrdersApi;
 import com.dispatchflow.shared.adapter.in.web.model.DateOrderDto;
 import com.dispatchflow.shared.adapter.in.web.model.DateOrdersDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderWindowDto;
-import com.dispatchflow.shared.adapter.in.web.model.OrderWindowViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceOrderRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlacedOrderDto;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -65,8 +62,6 @@ class OrderController implements OrdersOrdersApi {
     private static final String ORDER_PATH = ClientApi.BASE_PATH + "/orders/{orderId}";
     private static final String QUOTE = "\"";
 
-    private static final DateTimeFormatter HOUR_AND_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
-
     private final PlaceOrder placeOrder;
     private final OrderQueries orderQueries;
 
@@ -91,7 +86,7 @@ class OrderController implements OrdersOrdersApi {
                 row.customerName().map(ContactName::text).orElse(null),
                 row.address().map(Address::text).orElse(null),
                 row.reference().map(ExternalReference::text).orElse(null),
-                windowOf(row.window()),
+                OrderWindowMapper.windowOf(row.window()),
                 row.weight().kilograms(),
                 row.volume().litres(),
                 row.priority().level(),
@@ -99,12 +94,6 @@ class OrderController implements OrdersOrdersApi {
                 row.cancelled(),
                 CustomerLocationMapper.pointOf(row.location()),
                 CustomerLocationMapper.flagsOf(row.flags()));
-    }
-
-    private static OrderWindowViewDto windowOf(TimeWindow window) {
-        return new OrderWindowViewDto(
-                window.start().time().format(HOUR_AND_MINUTE),
-                window.end().time().format(HOUR_AND_MINUTE));
     }
 
     @Override

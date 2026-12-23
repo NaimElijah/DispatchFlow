@@ -1,5 +1,6 @@
 package com.dispatchflow;
 
+import com.dispatchflow.shared.application.SettableClock;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -9,6 +10,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.modulith.test.EnableScenarios;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestExecutionListeners;
+import org.springframework.test.context.TestExecutionListeners.MergeMode;
 
 /**
  * Marks an integration test: the whole application against a real PostgreSQL container, driven
@@ -32,6 +35,11 @@ import org.springframework.test.context.ActiveProfiles;
  * dispatchflow.stand-in.account}, never a {@code @TestPropertySource} each, which would start a
  * context and a container per class.
  *
+ * <p>Every such test runs on the {@link SettableClock}, a {@code @Primary} {@code Clock} that stands
+ * at {@link SettableClock#START} and moves only when a test advances it; {@link SettableClockReset}
+ * puts it back before each test. So a date an order is placed on comes from {@link DaysAhead},
+ * counted from that clock's day.
+ *
  * <p>A test method may take Spring Modulith's {@code Scenario}, through which an event test
  * publishes or stimulates and waits for its outcome, never sleeping (ADR-166). {@code
  * EnableScenarios} only adds a parameter resolver, so the context stays the shared one. The
@@ -52,7 +60,8 @@ import org.springframework.test.context.ActiveProfiles;
         })
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, SettableClock.class})
+@TestExecutionListeners(listeners = SettableClockReset.class, mergeMode = MergeMode.MERGE_WITH_DEFAULTS)
 @EnableScenarios
 public @interface IntegrationTest {
 

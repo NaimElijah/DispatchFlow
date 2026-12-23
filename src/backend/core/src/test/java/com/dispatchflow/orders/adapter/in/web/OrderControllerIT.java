@@ -29,7 +29,6 @@ import com.dispatchflow.orders.domain.StopState;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
-import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
@@ -206,11 +205,11 @@ class OrderControllerIT {
         assertThat(read(result, "$.params.date")).isEqualTo(past.toString());
     }
 
-    /** A year is counted from the core's own today, so the date is worked out just before the call. */
+    /** A year is counted from the core's own today, the shared clock's day. */
     @Test
     void GivenADateOneYearAhead_WhenPlacingAnOrder_Then201() {
         CustomerId customer = aCustomer(47, false);
-        LocalDate aYearAhead = LocalDate.now(IsraelDateTime.ZONE).plusYears(1);
+        LocalDate aYearAhead = DaysAhead.today().plusYears(1);
 
         MvcTestResult placed = postOrder(bareBody(customer.value().toString(), aYearAhead));
 
@@ -220,15 +219,14 @@ class OrderControllerIT {
     @Test
     void GivenAMistypedYear_WhenPlacingAnOrder_Then422DateTooFarAheadWithTheLatestDate() {
         CustomerId customer = aCustomer(48, false);
-        LocalDate before = LocalDate.now(IsraelDateTime.ZONE);
 
         MvcTestResult result = postOrder(bareBody(customer.value().toString(), LocalDate.of(9999, 12, 31)));
 
-        LocalDate after = LocalDate.now(IsraelDateTime.ZONE);
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("DATE_TOO_FAR_AHEAD");
         assertThat(paramsOf(result)).containsOnlyKeys("date", "latest").containsEntry("date", "9999-12-31");
-        assertThat(LocalDate.parse(read(result, "$.params.latest"))).isBetween(before.plusYears(1), after.plusYears(1));
+        assertThat(LocalDate.parse(read(result, "$.params.latest")))
+                .isEqualTo(DaysAhead.today().plusYears(1));
         assertThat(recordedOutcomesNaming("CUSTOMER", customer.value())).containsExactly("REFUSED DATE_TOO_FAR_AHEAD");
     }
 

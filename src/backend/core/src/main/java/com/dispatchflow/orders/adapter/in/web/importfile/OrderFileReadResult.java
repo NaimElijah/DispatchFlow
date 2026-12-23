@@ -7,8 +7,8 @@ import java.util.Objects;
 
 /**
  * What the reader makes of an uploaded file: either the rows it read, or the reason it was refused
- * (ADR-086). #213's upload controller matches on it, passing the rows to #183 and the refusal to the
- * problem response.
+ * (ADR-086). {@code OrderImportController} matches on it, passing the rows on to be previewed and
+ * the refusal to the problem response.
  */
 public sealed interface OrderFileReadResult {
 

@@ -143,7 +143,8 @@ Every table is one of five kinds, and its kind decides its key.
 - **Advisory locks** are taken with `pg_advisory_xact_lock(hashtext('<module>:<lock>:' || value))`,
   so each module's locks have their own names and are released at commit
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
-  `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
+  `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:confirm-import`, which a
+  confirmation takes before its dates' locks, `orders:date-capacity:<date>`,
   `orders:geocode-cap:<day>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED` and no lane lock: the lane's lock guards its count of queued jobs and

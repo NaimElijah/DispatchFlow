@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -193,7 +194,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(withoutPri + "\n" + "x"));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MISSING_COLUMN);
-        assertThat(refusal.params()).containsEntry("column", "priority");
+        assertThat(refusal.params()).containsEntry("column", "PRIORITY");
     }
 
     static Stream<ImportColumn> mandatoryColumnsSource() {
@@ -210,7 +211,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(header + "\n" + "x"));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MISSING_COLUMN);
-        assertThat(refusal.params()).containsEntry("column", dropped.columnName());
+        assertThat(refusal.params()).containsEntry("column", dropped.name());
     }
 
     @Test
@@ -219,7 +220,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(twice + "\n" + "x"));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.REPEATED_COLUMN);
-        assertThat(refusal.params()).containsEntry("column", "customer_name");
+        assertThat(refusal.params()).containsEntry("column", "CUSTOMER_NAME");
     }
 
     @Test
@@ -227,7 +228,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + ",surname\n" + ROW + ",x"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.UNKNOWN_COLUMN);
-        assertThat(refusal.params()).containsExactly(entry("position", "13"));
+        assertThat(refusal.params()).containsExactly(entry("position", 13));
     }
 
     @Test
@@ -265,7 +266,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(ROW + ",השאר בדלת\n" + ROW));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.UNKNOWN_COLUMN);
-        assertThat(refusal.params()).containsExactly(entry("position", "1"));
+        assertThat(refusal.params()).containsExactly(entry("position", 1));
     }
 
     @Test
@@ -368,7 +369,41 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(fileOf(1001)));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.TOO_MANY_ROWS);
-        assertThat(refusal.params()).containsEntry("limit", "1000");
+        assertThat(refusal.params()).containsEntry("limit", 1000);
+    }
+
+    @Test
+    void GivenALineOverTheCap_WhenRead_ThenRefusedAsLineTooLongNamingItsRowAndTheLimit() {
+        String longRow = ROW + ",".repeat(OrderFileReader.MAX_LINE_CHARS - ROW.length() + 1);
+
+        FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n" + longRow + "\n"));
+
+        assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.LINE_TOO_LONG);
+        assertThat(refusal.params()).containsEntry("row", 3L).containsEntry("limit", OrderFileReader.MAX_LINE_CHARS);
+    }
+
+    /** The parser ends a record at a line feed, a carriage return or both, so the cap does too. */
+    @ParameterizedTest(name = "break={0}")
+    @ValueSource(strings = {"\n", "\r", "\r\n"})
+    void GivenAThousandRowsWithAnyLineEnding_WhenRead_ThenNoLineIsTooLong(String lineBreak) {
+        String rows = String.join(lineBreak, Collections.nCopies(OrderFileReader.MAX_DATA_ROWS, ROW));
+
+        assertThat(read(utf8(HEADER + lineBreak + rows)).rows()).hasSize(OrderFileReader.MAX_DATA_ROWS);
+    }
+
+    @Test
+    void GivenALineAtTheCap_WhenRead_ThenItIsNotRefusedForItsLength() {
+        String atTheCap = ROW + " ".repeat(OrderFileReader.MAX_LINE_CHARS - ROW.length());
+
+        assertThat(read(utf8(HEADER + "\n" + atTheCap + "\n")).rows()).hasSize(1);
+    }
+
+    /** One row of millions of cells, under the file's 5 MB, used to run a 128 MB heap out. */
+    @Test
+    void GivenAFileOfOneRowOfMillionsOfCells_WhenRead_ThenRefusedBeforeItIsParsed() {
+        String cells = ",".repeat(5 * 1024 * 1024 - HEADER.length() - 2);
+
+        assertRefused(utf8(HEADER + "\n" + cells), FileRefusal.Reason.LINE_TOO_LONG);
     }
 
     @Test
@@ -431,7 +466,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n" + "\"Cohen\"x,Herzl 5,0501234567"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsExactly(entry("row", "3"));
+        assertThat(refusal.params()).containsExactly(entry("row", 3L));
     }
 
     @Test
@@ -439,7 +474,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n" + "\"Cohen,Herzl 5,0501234567"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "3");
+        assertThat(refusal.params()).containsEntry("row", 3L);
     }
 
     @Test
@@ -447,7 +482,7 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8("\"customer_name\"x,address\n" + ROW));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "1");
+        assertThat(refusal.params()).containsEntry("row", 1L);
     }
 
     @Test
@@ -456,7 +491,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(file));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "3");
+        assertThat(refusal.params()).containsEntry("row", 3L);
     }
 
     @ParameterizedTest(name = "break={0}")
@@ -466,7 +501,7 @@ class OrderFileReaderTest {
 
         FileRefusal refusal = refusalOf(utf8(file));
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "2");
+        assertThat(refusal.params()).containsEntry("row", 2L);
     }
 
     @Test
@@ -474,14 +509,14 @@ class OrderFileReaderTest {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + ROW + "\n\n" + "\"Cohen\"x,Herzl 5"));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.MALFORMED);
-        assertThat(refusal.params()).containsEntry("row", "4");
+        assertThat(refusal.params()).containsEntry("row", 4L);
     }
 
     @Test
     void GivenABrokenQuote_WhenRefused_ThenTheRefusalQuotesNoCellText() {
         FileRefusal refusal = refusalOf(utf8(HEADER + "\n" + "\"Cohen\"x,Herzl 5"));
 
-        assertThat(refusal.params().values()).containsExactly("2");
+        assertThat(refusal.params().values()).containsExactly(2L);
     }
 
     @Test
@@ -526,12 +561,13 @@ class OrderFileReaderTest {
 
         assertThat(codes)
                 .isEqualTo(Map.ofEntries(
-                        entry(FileRefusal.Reason.TOO_LARGE, "IMPORT_FILE_TOO_LARGE"),
+                        entry(FileRefusal.Reason.TOO_LARGE, "BODY_TOO_LARGE"),
                         entry(FileRefusal.Reason.WORKBOOK, "IMPORT_FILE_IS_A_WORKBOOK"),
                         entry(FileRefusal.Reason.FORBIDDEN_BYTES, "IMPORT_FILE_HAS_FORBIDDEN_BYTES"),
                         entry(FileRefusal.Reason.NOT_UTF8, "IMPORT_FILE_NOT_UTF8"),
                         entry(FileRefusal.Reason.TOO_MANY_ROWS, "IMPORT_FILE_TOO_MANY_ROWS"),
                         entry(FileRefusal.Reason.MALFORMED, "IMPORT_FILE_MALFORMED"),
+                        entry(FileRefusal.Reason.LINE_TOO_LONG, "IMPORT_FILE_LINE_TOO_LONG"),
                         entry(FileRefusal.Reason.NO_HEADER, "IMPORT_FILE_NO_HEADER"),
                         entry(FileRefusal.Reason.UNKNOWN_COLUMN, "IMPORT_FILE_UNKNOWN_COLUMN"),
                         entry(FileRefusal.Reason.REPEATED_COLUMN, "IMPORT_FILE_REPEATED_COLUMN"),

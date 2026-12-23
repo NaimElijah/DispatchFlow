@@ -125,6 +125,46 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
                 Objects.requireNonNull(at, "at");
             }
         }
+
+        /**
+         * Rebuilds a stored state from its columns (ADR-178 decision 3), so a renamed state fails
+         * here, not as a read that silently finds nothing. Only the module's domain and its
+         * persistence adapter call it.
+         *
+         * @param kind the stored {@code state} column: {@code PREVIEWED}, {@code CONFIRMED}, {@code
+         *     DISCARDED} or {@code EXPIRED}
+         * @param since the stored {@code state_since}: null while previewed, the time the state
+         *     began for any other
+         * @return the state
+         * @throws StoredStateInvalid when the kind is unknown, or {@code since} is present for a
+         *     preview or missing for any other state
+         */
+        static State ofStored(String kind, @Nullable Instant since) {
+            StateKind parsed;
+            try {
+                parsed = StateKind.valueOf(kind);
+            } catch (IllegalArgumentException unknown) {
+                throw new StoredStateInvalid(ImportBatch.class, "unknown import state: " + kind);
+            }
+            return switch (parsed) {
+                case PREVIEWED -> {
+                    if (since != null) {
+                        throw new StoredStateInvalid(ImportBatch.class, "a preview has no state_since");
+                    }
+                    yield new Previewed();
+                }
+                case CONFIRMED -> new Confirmed(endedAt(since));
+                case DISCARDED -> new Discarded(endedAt(since));
+                case EXPIRED -> new Expired(endedAt(since));
+            };
+        }
+
+        private static Instant endedAt(@Nullable Instant since) {
+            if (since == null) {
+                throw new StoredStateInvalid(ImportBatch.class, "a batch no longer previewed has its state_since");
+            }
+            return since;
+        }
     }
 
     /** Which {@link State} a batch is in. */
@@ -567,17 +607,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * @return the state its kind and its stored time make
      */
     public State state() {
-        return switch (state) {
-            case PREVIEWED -> new State.Previewed();
-            case CONFIRMED -> new State.Confirmed(since());
-            case DISCARDED -> new State.Discarded(since());
-            case EXPIRED -> new State.Expired(since());
-        };
-    }
-
-    /** The time a state other than the preview was reached, which every such state has. */
-    private Instant since() {
-        return Objects.requireNonNull(stateSince, "a batch no longer previewed has the time it changed");
+        return State.ofStored(state.name(), stateSince);
     }
 
     /** Ends the preview in a confirmed, discarded or expired state, reached at a time, in place. */

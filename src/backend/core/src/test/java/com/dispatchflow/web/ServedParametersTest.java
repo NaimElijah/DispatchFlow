@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Every type the contract's paths, queries and headers carry is read only in its one form (ADR-212).
@@ -51,16 +53,28 @@ class ServedParametersTest {
                         .isThrownBy(() -> binder.convertIfNecessary(other, type)));
     }
 
-    /** A value from anywhere else, such as a cookie or a part of a form, would escape both sweeps. */
+    /**
+     * A value from anywhere else, such as a cookie or a text part of a form, would escape both sweeps.
+     * A file part is the one exception: its bytes go whole to the order file reader, which reads
+     * them itself, and no binder converts them, so it carries no form to sweep (#213).
+     */
     @Test
     void GivenTheGeneratedOperations_WhenTheirParametersAreRead_ThenEachComesFromAPlaceTheSweepsCover() {
         assertThat(GeneratedOperations.parameters())
                 .isNotEmpty()
                 .allSatisfy(parameter -> assertThat(Stream.of(
-                                        RequestBody.class, PathVariable.class, RequestParam.class, RequestHeader.class)
+                                        RequestBody.class,
+                                        PathVariable.class,
+                                        RequestParam.class,
+                                        RequestHeader.class,
+                                        RequestPart.class)
                                 .filter(parameter::isAnnotationPresent))
                         .as("the place of %s in %s", parameter, parameter.getDeclaringExecutable())
-                        .hasSize(1));
+                        .hasSize(1))
+                .filteredOn(parameter -> parameter.isAnnotationPresent(RequestPart.class))
+                .allSatisfy(part -> assertThat(part.getType())
+                        .as("a part of a form other than a file, %s", part)
+                        .isEqualTo(MultipartFile.class));
     }
 
     private static Stream<Class<?>> typesOtherThanText() {

@@ -22,12 +22,14 @@ import org.jspecify.annotations.Nullable;
  * (ADR-127 decision 3). A preview row has no ID of its own, and its {@link ImportRow} is sealed and
  * full of optional parts, so it is stored as this embeddable: a kind, the row's number and errors,
  * the refused fields of an unreadable row, and the nullable columns of a parsed row's line. {@link
- * #row()} builds the public record every caller sees. Only {@code ImportBatch} makes one.
+ * #row()} builds the public record every caller sees. Only {@code ImportBatch} makes one, and
+ * Orders' read adapter selects it in JPQL to read a preview without loading its batch (ADR-178
+ * decision 2).
  *
  * <p>Both error lists are {@link RowErrors}, each one JSON column (ADR-127 decision 7).
  */
 @Embeddable
-class StoredPreviewRow implements PersonalData {
+public class StoredPreviewRow implements PersonalData {
 
     /** Which {@link ImportRow} the row holds. */
     private enum RowKind {
@@ -146,7 +148,7 @@ class StoredPreviewRow implements PersonalData {
      * @throws NullPointerException when a column its kind needs is null, which the migration's
      *     checks forbid
      */
-    PreviewRow row() {
+    public PreviewRow row() {
         RowNumber number = RowNumber.of(rowNumber);
         ImportRow row = switch (kind) {
             case UNREADABLE ->
