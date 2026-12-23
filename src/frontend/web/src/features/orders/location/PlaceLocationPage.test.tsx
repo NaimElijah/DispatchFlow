@@ -521,7 +521,7 @@ describe('placing a location', () => {
     { failure: 'an unexpected failure', answer: () => problem(500, 'UNEXPECTED_ERROR') },
     { failure: 'no answer', answer: () => HttpResponse.error() },
   ])(
-    'GivenASaveThatFailsWith$failure_WhenSavingAgain_ThenThePointStayedAndIsStored',
+    'GivenASaveThatFails_WhenSavingAgain_ThenThePointStayedAndIsStored ($failure)',
     async ({ answer }) => {
       answering([ROUGH], [])
       const sent = answeringPlacings(answer, stored('"2"'))
@@ -677,7 +677,7 @@ describe('placing a location', () => {
     },
     { status: 404, code: 'NOT_FOUND', text: 'This record no longer exists.' },
   ])(
-    'GivenARefusal$code_WhenSaving_ThenItSaysSoAndLinksBackToTheList',
+    'GivenAFinalRefusal_WhenSaving_ThenItSaysSoAndLinksBackToTheList ($code)',
     async ({ status, code, text }) => {
       answering([ROUGH])
       answeringPlacings(() => problem(status, code, { customer: ROUGH.customerId }))
