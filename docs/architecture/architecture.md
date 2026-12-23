@@ -677,10 +677,11 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   headers. `FleetVehicleController` passes the name, plate, capacities and depot IDs as a
   `ProposedVehicle`, which `AddVehicle` or `ChangeVehicle` turns into the domain's `VehicleDetails`
   inside `Refusals`, so a refused value is recorded, and a refused name or plate names its field
-  (ADR-215). The `Change` then has `FleetRegister` check the limit of 15 active vehicles (BR-36), that
-  both depots are active (BR-40) and that the name and plate are unique among active vehicles (BR-48),
-  saves the register at the sent version and writes the success record. `AddVehicleTest`,
-  `ChangeVehicleTest` and `FleetVehicleControllerIT` test them.
+  (ADR-215). The `Change` then has `FleetRegister` check the limit of 15 active vehicles, for an add
+  only (BR-36), that both depots are active (BR-40) and that the name and plate are unique among active
+  vehicles (BR-48), saves the register at the sent version and writes the success record.
+  `AddVehicleChange` never creates the register: before the first depot, the call is refused with
+  `UNKNOWN_DEPOT`. `AddVehicleTest`, `ChangeVehicleTest` and `FleetVehicleControllerIT` test them.
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,
