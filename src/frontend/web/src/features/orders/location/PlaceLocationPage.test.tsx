@@ -508,6 +508,8 @@ describe('placing a location', () => {
       focusManager.setFocused(true)
     })
     expect(await screen.findByText('Rager 120, Be’er Sheva')).toBeDefined()
+    // A second drop moves the same candidate, which keeps its first drop's version.
+    dragMarkerTo(ROUGH_POINT)
     await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
 
     // The point belongs to the address it was dropped for, so it goes with that version.
@@ -752,6 +754,8 @@ describe('placing a location', () => {
     // The other customer starts afresh, with no candidate carried over.
     await marker('Avi Cohen')
     expect(draggableMarker()).toMatchObject(CITY_CENTRE)
+    // Its map opens at its own place, not where the last customer's was.
+    expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(CITY_CENTRE)
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
   })
 
