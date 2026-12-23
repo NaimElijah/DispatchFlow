@@ -203,6 +203,30 @@ describe('the route cards', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
+  test('GivenTheOrdersAndTheRegisterCouldNotBeRead_WhileTheyAreReadAgain_ThenNothingIsCalledUnknown', async () => {
+    const user = userEvent.setup()
+    for (const path of [paths.orders, paths.register]) {
+      server.use(http.get(path, () => refusal(500, 'INTERNAL'), { once: true }))
+    }
+    renderApp({ path: PLAN_PATH })
+    await screen.findAllByRole('button', { name: /^Route [14] Vehicle not known$/ })
+    expect(await screen.findAllByText('Load not known')).toHaveLength(2)
+    const orders = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
+    const register = holdTheAnswerOf(paths.register, () => ({
+      depots: core.depots,
+      vehicles: core.vehicles,
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(orders.wasAsked() && register.wasAsked()).toBe(true))
+
+    expect(screen.getByRole('button', { name: 'Route 1 Loading its details…' })).toBeDefined()
+    expect(screen.queryByText('Load not known')).toBeNull()
+    orders()
+    register()
+    expect(await screen.findByText('268 / 400 kg')).toBeDefined()
+  })
+
   test('GivenHebrew_WhenShown_ThenTheCardsAreInHebrewAndNamesKeepTheirDirection', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
     renderApp({ path: PLAN_PATH })
@@ -221,17 +245,35 @@ describe('the route cards', () => {
     }
 
     test('GivenAPlanWithTwoRoutes_WhenShown_ThenEachCardNamesItsDriver', async () => {
-      const user = userEvent.setup()
       renderApp({ path: PLAN_PATH })
       await screen.findByText('Eli Ben-David')
 
       expect(await driverLines()).toEqual(['Driver: Eli Ben-David', 'Driver: Rina Shapiro'])
-      // On the card alone: the button, the bar above the map and the legend name the route as before.
+    })
+
+    test('GivenAChosenRoute_WhenShown_ThenItsButtonTheBarAndTheLegendNameNoDriver', async () => {
+      const user = userEvent.setup()
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Rina Shapiro')
+
       await user.click(screen.getByRole('button', { name: 'Route 4 Truck 2' }))
+
       expect(screen.getByText(/^Selected:/).textContent).toBe('Selected: Route 4 Truck 2')
       const legend = screen.getByRole('list', { name: 'Map legend' })
       expect(within(legend).getByText('Truck 2')).toBeDefined()
       expect(screen.getAllByText('Rina Shapiro')).toHaveLength(1)
+    })
+
+    // A plan of last month keeps the names of those who drove it (FR-193).
+    test('GivenARetiredDriver_WhenShown_ThenTheCardStillNamesThem', async () => {
+      core.drivers = [
+        driverNamed(driverOf('v2'), 'Rina Shapiro'),
+        driverNamed(driverOf('v1'), 'Eli Ben-David', { active: false }),
+      ]
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Rina Shapiro')
+
+      expect(await driverLines()).toEqual(['Driver: Eli Ben-David', 'Driver: Rina Shapiro'])
     })
 
     test('GivenADriverTheRegisterNoLongerHas_WhenShown_ThenTheCardSaysSo', async () => {
@@ -254,16 +296,55 @@ describe('the route cards', () => {
       expect(await driverLines()).toEqual(['Driver not known', 'Driver: Rina Shapiro'])
     })
 
-    test('GivenTheDriversAreStillOnTheirWay_WhenShown_ThenNoDriverIsCalledUnknown', async () => {
+    /** The cards of the two routes with nothing where their drivers' names go. */
+    const CARDS_WITH_NO_DRIVER_LINE = [
+      'Route 1 Truck 107:30–11:172 stops49.3 km268 / 400 kg',
+      'Route 4 Truck 207:30–11:171 stop37.4 km40 / 400 kg',
+    ]
+
+    test('GivenTheDriversAreStillOnTheirWay_WhenShown_ThenTheirLinesAreEmpty', async () => {
       const answer = holdTheAnswerOf(paths.drivers, () => ({ drivers: core.drivers }))
       renderApp({ path: PLAN_PATH })
       await screen.findByRole('button', { name: 'Route 1 Truck 1' })
       await screen.findByText('268 / 400 kg')
       await waitFor(() => expect(answer.wasAsked()).toBe(true))
 
-      expect(await driverLines()).toEqual([undefined, undefined])
+      expect(await cards()).toEqual(CARDS_WITH_NO_DRIVER_LINE)
       answer()
       expect(await screen.findByText('Eli Ben-David')).toBeDefined()
+    })
+
+    // The message goes as the new try starts, so nothing would say why a driver isn't known.
+    test('GivenTheDriversCouldNotBeRead_WhileTheyAreReadAgain_ThenTheirLinesAreEmpty', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL'), { once: true }))
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('268 / 400 kg')
+      await screen.findAllByText('Driver not known')
+      const answer = holdTheAnswerOf(paths.drivers, () => ({ drivers: core.drivers }))
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(answer.wasAsked()).toBe(true))
+
+      expect(await cards()).toEqual(CARDS_WITH_NO_DRIVER_LINE)
+      answer()
+      expect(await screen.findByText('Eli Ben-David')).toBeDefined()
+    })
+
+    // The failure stays in the cache, which every plan shares, and this one has no driver to name.
+    test('GivenTheDriversCouldNotBeRead_WhenThePlanIsLeftWithNoRoute_ThenNoFailureShows', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL')))
+      renderApp({ path: PLAN_PATH })
+      await screen.findByRole('button', { name: 'Try again' })
+
+      // Another dispatcher solved it since, and every order was dropped.
+      core.routes = []
+      core.version += 1
+      await user.click(screen.getByRole('button', { name: 'Solve again' }))
+      await screen.findByText('No vehicle drives in this plan.')
+
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     })
 
     test('GivenTheDriversCannotBeRead_WhenShown_ThenTheRoutesStillShowAndTheReadCanBeTriedAgain', async () => {

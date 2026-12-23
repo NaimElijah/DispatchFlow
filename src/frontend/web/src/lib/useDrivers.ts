@@ -14,6 +14,9 @@ export type Drivers = components['schemas']['Drivers']
  * Names and phones are personal data, so they stay in TanStack Query's memory only (NFR-230) and are
  * never logged (NFR-19). A screen reads them only once it has a driver to name.
  *
+ * The cache holds the whole answer, as every query does (`answerOf`). Its `etag` is `null`: each
+ * driver carries their own, which a change of their details sends back (BR-76).
+ *
  * @param options `enabled: false` waits, and sends nothing
  */
 export function useDrivers({ enabled = true }: ReadOptions = {}) {

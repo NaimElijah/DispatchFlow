@@ -141,13 +141,13 @@ function RouteTimes({
  */
 function RouteDriver({
   driverId,
-  details: { drivers, driversAreRead },
+  details: { driverNames, driversAreRead },
 }: {
   readonly driverId: string
   readonly details: PlanDetails
 }) {
   const { t } = useTranslation('planning')
-  const name = drivers.get(driverId)?.name
+  const name = driverNames.get(driverId)
   return (
     <p className={classes.driver}>
       {name === undefined ? (

@@ -186,6 +186,15 @@ describe('the plan on the map', () => {
     expect(boxesShown()).toHaveLength(2)
   })
 
+  test('GivenTheDriversAreStillOnTheirWay_WhenTheStopsAndDepotsAreKnown_ThenTheMapShowsThePlan', async () => {
+    const answer = holdTheAnswerOf(paths.drivers, () => ({ drivers: core.drivers }))
+    renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(answer.wasAsked()).toBe(true))
+
+    await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
+    answer()
+  })
+
   // A driver has no place on the map, so it has shown the whole plan without them.
   test('GivenTheDriversCannotBeRead_WhenAnOrderMovesLater_ThenTheMapStaysWhereItIs', async () => {
     server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL')))

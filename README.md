@@ -134,8 +134,9 @@ Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open
 then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
 and the page then says "The plan is ready.", with the plan's figures, a card for each route, and the
 orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws
-no route yet (#228), and a vehicle has no name or capacity there, nor a driver a name, until the fleet
-holds them (#210). The core answers the same plan:
+no route yet (#228), and a vehicle has no name or capacity there until the fleet register holds it
+(#210). A seeded driver has a name there once you register them, with `POST /api/v1/fleet/drivers`.
+The core answers the same plan:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
