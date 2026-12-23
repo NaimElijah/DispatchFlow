@@ -137,6 +137,15 @@ export function bodyOf<TData>({ data }: Answer<TData>): TData {
   return data
 }
 
+/** Whether a screen has a use for a read now. */
+export interface ReadOptions {
+  /** Leave it out to read at once; `false` waits, and sends nothing. */
+  readonly enabled?: boolean
+}
+
+/** A failed call shows on the screen; anything else a read throws is a bug, for the error page. */
+export const isBug = (error: Error) => !(error instanceof RequestError)
+
 /** The most times a read is tried again: TanStack Query's own default. */
 const READ_RETRIES = 3
 

@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, bodyOf, type Answer } from '../../lib/coreCalls.ts'
+import { answerOf, bodyOf, isBug, type Answer } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
@@ -39,15 +39,6 @@ export const SOLVE_READ_INTERVAL_MS = 2000
 const plansOnDateKey = (date: DeliveryDate) => ['plans', 'onDate', date] as const
 const planKey = (planId: string) => ['plans', 'byId', planId] as const
 const solveProgressKey = (jobId: string) => ['solveJobs', jobId] as const
-
-/** Whether a screen has a use for a read now. */
-export interface ReadOptions {
-  /** Leave it out to read at once; `false` waits, and sends nothing. */
-  readonly enabled?: boolean
-}
-
-/** A failed call shows on the screen; anything else a read throws is a bug, for the error page. */
-export const isBug = (error: Error) => !(error instanceof RequestError)
 
 /**
  * Reads a date's plans, oldest first: at most one that isn't cancelled, after the cancelled ones
