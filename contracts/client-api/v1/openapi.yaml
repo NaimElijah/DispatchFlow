@@ -1354,14 +1354,15 @@ paths:
           $ref: '#/components/responses/StaleVersion'
         '422':
           description: |-
-            A rule refused the vehicle:
+            A rule refused the vehicle. The first refusal answers, in this order. A refused name,
+            plate or capacity answers even before the 412.
 
             | Code | Rule | `params` |
             |---|---|---|
             | `BLANK_VEHICLE_NAME` | The name is blank once normalized (ADR-106). | `field` |
             | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
             | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
-            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 Latin letters or digits (ADR-103). | `field` |
+            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 ASCII letters or digits (ADR-103). | `field` |
             | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is over 999,999.99 kg or 9,999,999.99 litres (BR-50, ADR-061). | `measure`: `WEIGHT` for `capacityKg`, `VOLUME` for `capacityLitres` |
             | `FLEET_FULL` | 15 vehicles are already active; a retired one doesn't count (BR-36, FR-307). | `limit` |
             | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
@@ -1421,14 +1422,15 @@ paths:
           $ref: '#/components/responses/StaleVersion'
         '422':
           description: |-
-            A rule refused the change:
+            A rule refused the change. The first refusal answers, in this order. A refused name,
+            plate or capacity answers even before the 404 and the 412.
 
             | Code | Rule | `params` |
             |---|---|---|
             | `BLANK_VEHICLE_NAME` | The name is blank once normalized (ADR-106). | `field` |
             | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
             | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
-            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 Latin letters or digits (ADR-103). | `field` |
+            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 ASCII letters or digits (ADR-103). | `field` |
             | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is over 999,999.99 kg or 9,999,999.99 litres (BR-50, ADR-061). | `measure`: `WEIGHT` for `capacityKg`, `VOLUME` for `capacityLitres` |
             | `UNKNOWN_VEHICLE` | The register has no vehicle with the ID. | `vehicle`, its ID |
             | `VEHICLE_NOT_ACTIVE` | The vehicle is retired (FR-193, BR-43). | `vehicle`, its ID |
