@@ -33,7 +33,8 @@ import org.apache.commons.csv.CSVRecord;
  *
  * <p>The bytes are read in ADR-086's fixed order: an over-size file (NFR-37), then a workbook, then
  * a UTF-16 byte order mark or a NUL byte (FR-314), then bytes that are not strict UTF-8 (FR-209),
- * are each refused before the file is parsed. The Alpha reads strict UTF-8 only, so the reader
+ * then a line of more than {@value #MAX_LINE_CHARS} characters (NFR-287), which the parser would
+ * build whole as one record, are each refused before the file is parsed. The Alpha reads strict UTF-8 only, so the reader
  * always answers {@link FileEncoding#UTF_8}; Windows-1255 and Excel arrive in M7 (TS §6).
  *
  * <p>Rows are numbered as a spreadsheet shows them: the header is row 1 and the first data row is 2
@@ -102,22 +103,19 @@ public class OrderFileReader {
         return parse(text, sha256(bytes));
     }
 
-    /** The first line over {@link #MAX_LINE_CHARS}, by its 1-based number, before any is parsed. */
+    /**
+     * The first line over {@link #MAX_LINE_CHARS}, by its 1-based number, before any is parsed. A line
+     * ends where the parser ends a record: at a line feed, a carriage return, or both.
+     */
     private static OptionalLong firstLineLongerThanTheCap(String text) {
-        int start = 0;
-        long line = 1;
-        while (true) {
-            int end = text.indexOf('\n', start);
-            int stop = end < 0 ? text.length() : end;
-            if (stop - start > MAX_LINE_CHARS) {
-                return OptionalLong.of(line);
+        long number = 0;
+        for (Iterator<String> lines = text.lines().iterator(); lines.hasNext(); ) {
+            number++;
+            if (lines.next().length() > MAX_LINE_CHARS) {
+                return OptionalLong.of(number);
             }
-            if (end < 0) {
-                return OptionalLong.empty();
-            }
-            start = end + 1;
-            line++;
         }
+        return OptionalLong.empty();
     }
 
     private OrderFileReadResult parse(String text, FileHash hash) {

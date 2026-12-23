@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -379,6 +380,15 @@ class OrderFileReaderTest {
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.LINE_TOO_LONG);
         assertThat(refusal.params()).containsEntry("row", 3L).containsEntry("limit", OrderFileReader.MAX_LINE_CHARS);
+    }
+
+    /** The parser ends a record at a line feed, a carriage return or both, so the cap does too. */
+    @ParameterizedTest(name = "break={0}")
+    @ValueSource(strings = {"\n", "\r", "\r\n"})
+    void GivenAThousandRowsWithAnyLineEnding_WhenRead_ThenNoLineIsTooLong(String lineBreak) {
+        String rows = String.join(lineBreak, Collections.nCopies(OrderFileReader.MAX_DATA_ROWS, ROW));
+
+        assertThat(read(utf8(HEADER + lineBreak + rows)).rows()).hasSize(OrderFileReader.MAX_DATA_ROWS);
     }
 
     @Test
