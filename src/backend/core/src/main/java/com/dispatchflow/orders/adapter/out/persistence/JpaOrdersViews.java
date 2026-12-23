@@ -9,13 +9,19 @@ import com.dispatchflow.orders.application.port.out.CustomerView;
 import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
 import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.AddressFlag;
+import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.orders.domain.Location;
 import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
+import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
+import com.dispatchflow.orders.domain.PreviewRow;
+import com.dispatchflow.orders.domain.StoredPreviewRow;
+import com.dispatchflow.orders.domain.StoredRejectedRow;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
@@ -29,6 +35,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -43,8 +51,9 @@ import org.springframework.stereotype.Component;
  * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
  * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
  * rebuilds it with on load. So far it finds customers for the search (FR-134), reads the flagged
- * customers (FR-63, #219), and reads a date's orders with their customers' locations and flags, for
- * a solve and for the order list (FR-15, FR-76, FR-320, BR-22, #211); the rest is still to build,
+ * customers (FR-63, #219), reads a date's orders with their customers' locations and flags, for
+ * a solve and for the order list (FR-15, FR-76, FR-320, BR-22, #211), and reads an import's preview
+ * and a confirmed import's rejected rows (FR-203, FR-312, FR-414, #213); the rest is still to build,
  * so every other read throws {@code To Be Implemented.} as its signature does.
  */
 @Component
@@ -52,16 +61,19 @@ class JpaOrdersViews implements OrdersViews {
 
     private final CustomerSummaries customers;
     private final OrderCustomerFlagRows dateOrders;
+    private final ImportBatchRows importBatches;
 
     /**
      * Creates the adapter.
      *
      * @param customers the Spring Data interface over {@code orders.customer} for the views' reads
      * @param dateOrders the Spring Data interface over a date's orders joined to their customers
+     * @param importBatches the Spring Data interface over an import's columns and rows
      */
-    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows dateOrders) {
+    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows dateOrders, ImportBatchRows importBatches) {
         this.customers = Objects.requireNonNull(customers, "customers");
         this.dateOrders = Objects.requireNonNull(dateOrders, "dateOrders");
+        this.importBatches = Objects.requireNonNull(importBatches, "importBatches");
     }
 
     @Override
@@ -298,12 +310,69 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     /**
-     * To Be Implemented.
+     * {@inheritDoc}
      *
-     * @throws UnsupportedOperationException always, until its ticket builds it
+     * <p>Three queries read the import's own columns, its rows as their stored form, and the
+     * customers its {@code AmbiguousAddress} errors name, so the preview is read without loading the
+     * batch, whose rows a confirmation may hold a thousand of. Each row's errors decode through the
+     * converter its batch decodes them with (ADR-127 decision 7).
      */
     @Override
     public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return importBatches
+                .head(batch.value())
+                .filter(head -> head.state() instanceof ImportBatch.State.Previewed)
+                .map(head -> {
+                    List<PreviewRow> rows = importBatches.previewRows(batch.value()).stream()
+                            .map(StoredPreviewRow::row)
+                            .toList();
+                    int rejected = (int)
+                            rows.stream().filter(row -> !row.errors().isEmpty()).count();
+                    return new ImportPreviewView(
+                            batch,
+                            head.encoding(),
+                            head.previewedAt().plus(ImportBatch.PREVIEW_LIFETIME),
+                            rejected,
+                            rows,
+                            Version.of(head.version()),
+                            matchesOf(rows));
+                });
+    }
+
+    /** The customers the rows' {@code AmbiguousAddress} errors name, read in one query. */
+    private List<CustomerSummary> matchesOf(List<PreviewRow> rows) {
+        Set<UUID> named = rows.stream()
+                .flatMap(row -> row.errors().stream())
+                .filter(AmbiguousAddress.class::isInstance)
+                .flatMap(error -> ((AmbiguousAddress) error).customers().stream())
+                .map(CustomerId::value)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (named.isEmpty()) {
+            return List.of();
+        }
+        return customers.notAnonymizedAmong(named).stream()
+                .map(StoredCustomerSummary::toSummary)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Two queries read the import's own columns and its rejected rows as their stored form, which
+     * hold each row's number and reasons only (FR-417).
+     */
+    @Override
+    public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+        return importBatches
+                .head(batch.value())
+                .map(ImportBatchHead::state)
+                .filter(ImportBatch.State.Confirmed.class::isInstance)
+                .map(ImportBatch.State.Confirmed.class::cast)
+                .map(confirmed -> new ImportRejectedRowsView(
+                        batch,
+                        confirmed.at(),
+                        importBatches.rejectedRows(batch.value()).stream()
+                                .map(StoredRejectedRow::row)
+                                .toList()));
     }
 }

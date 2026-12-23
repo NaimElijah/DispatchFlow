@@ -52,6 +52,11 @@ class JpaOrderRepository implements OrderRepository {
     }
 
     @Override
+    public void addAll(List<Order> added) {
+        BatchedInserts.addAll(entityManager, added, orders::save);
+    }
+
+    @Override
     public void save(Order order) {
         versionedSave.save(order, orders::save);
     }

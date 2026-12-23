@@ -6,11 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
+import com.dispatchflow.orders.application.port.out.CustomerRepository;
+import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
+import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderRepository;
+import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.CustomerMatch;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
@@ -80,7 +86,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@link ImportBatchRepository} against a real PostgreSQL (ADR-126, ADR-127): what an import, its
  * rows and a confirmed import's rejected rows store and load as, the rows a batch that leaves its
  * preview deletes, the version, the open previews oldest first, and the stored states the load check
- * and the schema refuse.
+ * and the schema refuse. Then {@link OrdersViews}' two reads of an import, a preview's and a
+ * confirmed import's (ADR-178 decision 8).
  *
  * <p>The database is shared and never cleaned, and the sweep's lookup reads every import. So test
  * {@code n} keys its own imports ({@code batch(n)}, {@code batch(100 + n)}, …), previews them at its
@@ -107,6 +114,12 @@ class ImportBatchPersistenceIT {
 
     @Autowired
     private OrderRepository orders;
+
+    @Autowired
+    private CustomerRepository customers;
+
+    @Autowired
+    private OrdersViews views;
 
     @Autowired
     private Transactions transactions;
@@ -795,6 +808,109 @@ class ImportBatchPersistenceIT {
                 Recipient.NONE,
                 Optional.empty(),
                 AccessDetails.NONE);
+    }
+
+    // --- the views (ADR-178 decision 8)
+
+    @Test
+    void GivenAPreviewWithRowsInError_WhenReadThroughTheView_ThenItsRowsCountsAndMatchesComeBack() {
+        int n = 40;
+        List<CustomerId> sharing = transactions.inTransaction(
+                () -> List.of(aCustomerAtTheSharedAddress(n, 1), aCustomerAtTheSharedAddress(n, 2)));
+        ImportBatch added = transactions.inTransaction(() -> {
+            ImportBatch batch = previewed(n, rowsWithErrors(n), FileEncoding.WINDOWS_1255);
+            repository.add(batch);
+            return batch;
+        });
+
+        ImportPreviewView view = views.importPreview(batch(n)).orElseThrow();
+
+        assertThat(view.batch()).isEqualTo(batch(n));
+        assertThat(view.encoding()).isEqualTo(FileEncoding.WINDOWS_1255);
+        assertThat(view.expiresAt()).isEqualTo(previewedAt(n).plus(ImportBatch.PREVIEW_LIFETIME));
+        assertThat(view.rejectedRows()).isEqualTo(3);
+        assertThat(view.rows()).isEqualTo(added.rows());
+        assertThat(view.version()).isEqualTo(Version.of(0));
+        assertThat(view.matches()).extracting(CustomerSummary::customer).containsExactlyInAnyOrderElementsOf(sharing);
+        assertThat(view.matches()).extracting(CustomerSummary::address).containsOnly(sharedAddress(n));
+    }
+
+    @Test
+    void GivenACleanPreview_WhenReadThroughTheView_ThenNoRowIsRejectedAndNoCustomerIsListed() {
+        int n = 41;
+        transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 2), FileEncoding.UTF_8)));
+
+        ImportPreviewView view = views.importPreview(batch(n)).orElseThrow();
+
+        assertThat(view.rejectedRows()).isZero();
+        assertThat(view.rows()).hasSize(2);
+        assertThat(view.matches()).isEmpty();
+    }
+
+    @Test
+    void GivenAConfirmedImportWithRejectedRows_WhenReadThroughTheView_ThenItsRejectedRowsComeBackInOrder() {
+        int n = 42;
+        ImportBatch added = transactions.inTransaction(() -> {
+            ImportBatch batch = confirmedWithRejectedRows(n);
+            repository.add(batch);
+            return batch;
+        });
+
+        ImportRejectedRowsView view = views.confirmedImport(batch(n)).orElseThrow();
+
+        assertThat(view.batch()).isEqualTo(batch(n));
+        assertThat(view.confirmedAt()).isEqualTo(confirmTime(n));
+        assertThat(view.rejected()).isEqualTo(added.rejectedRows());
+        assertThat(view.rejected())
+                .extracting(RejectedRow::row)
+                .extracting(RowNumber::value)
+                .containsExactly(3, 4, 5);
+    }
+
+    @Test
+    void GivenAConfirmedImportWithNoRejectedRow_WhenReadThroughTheView_ThenItsListIsEmpty() {
+        int n = 43;
+        transactions.inTransaction(() -> repository.add(confirmed(n)));
+
+        assertThat(views.confirmedImport(batch(n)).orElseThrow().rejected()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Ending.class)
+    void GivenAnImportInEachState_WhenReadThroughTheViews_ThenOnlyTheViewOfItsStateFindsIt(Ending ending) {
+        int n = 44 + ending.ordinal();
+        transactions.inTransaction(() -> repository.add(
+                switch (ending) {
+                    case CONFIRMED -> confirmed(n);
+                    case DISCARDED -> discarded(n);
+                    case EXPIRED -> expired(n);
+                }));
+
+        assertThat(views.importPreview(batch(n))).isEmpty();
+        assertThat(views.confirmedImport(batch(n)).isPresent()).isEqualTo(ending == Ending.CONFIRMED);
+    }
+
+    @Test
+    void GivenAPreview_WhenReadThroughTheConfirmedView_ThenItIsNotFound() {
+        int n = 47;
+        transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 1), FileEncoding.UTF_8)));
+
+        assertThat(views.confirmedImport(batch(n))).isEmpty();
+        assertThat(views.importPreview(ImportBatchId.of(new UUID(KEY_PREFIX, 9_999))))
+                .isEmpty();
+    }
+
+    private CustomerId aCustomerAtTheSharedAddress(int n, int c) {
+        Customer customer = Customer.register(
+                customer(n, c),
+                NAME,
+                PhoneNumber.ofStored("+97253%07d".formatted(100 * n + c)),
+                sharedAddress(n),
+                Optional.empty(),
+                COMPANY_DEFAULTS,
+                previewedAt(n).minus(HALF_AN_HOUR));
+        customers.add(customer);
+        return customer.id();
     }
 
     // --- keys, times and stored rows

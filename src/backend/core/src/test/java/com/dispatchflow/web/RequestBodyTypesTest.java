@@ -57,6 +57,7 @@ class RequestBodyTypesTest {
             LocalDate.class, new Form("\"2035-05-07\"", value -> false),
             UUID.class, new Form("\"0194d6f0-0000-7000-8000-00000000dead\"", value -> false),
             Integer.class, new Form("7", JsonNode::isIntegralNumber),
+            Boolean.class, new Form("true", JsonNode::isBoolean),
             Double.class, new Form("1.5", JsonNode::isNumber),
             BigDecimal.class, new Form("1.5", JsonNode::isNumber));
 

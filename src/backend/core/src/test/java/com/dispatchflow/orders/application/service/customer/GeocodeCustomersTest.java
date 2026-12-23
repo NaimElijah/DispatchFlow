@@ -508,6 +508,11 @@ class GeocodeCustomersTest {
         }
 
         @Override
+        public void addAll(List<Customer> added) {
+            customers.addAll(added);
+        }
+
+        @Override
         public void save(Customer customer) {
             if (changed.contains(customer.id())) {
                 throw new StaleVersion("Customer", customer.id().value());
@@ -518,6 +523,12 @@ class GeocodeCustomersTest {
         @Override
         public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
             return customers.candidatesAt(address);
+        }
+
+        @Override
+        public Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(
+                List<NormalizedAddress> addresses) {
+            return customers.candidatesAtEach(addresses);
         }
 
         @Override

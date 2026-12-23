@@ -21,6 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -32,7 +33,8 @@ import org.apache.commons.csv.CSVRecord;
  *
  * <p>The bytes are read in ADR-086's fixed order: an over-size file (NFR-37), then a workbook, then
  * a UTF-16 byte order mark or a NUL byte (FR-314), then bytes that are not strict UTF-8 (FR-209),
- * are each refused before the file is parsed. The Alpha reads strict UTF-8 only, so the reader
+ * then a line of more than {@value #MAX_LINE_CHARS} characters (NFR-287), which the parser would
+ * build whole as one record, are each refused before the file is parsed. The Alpha reads strict UTF-8 only, so the reader
  * always answers {@link FileEncoding#UTF_8}; Windows-1255 and Excel arrive in M7 (TS §6).
  *
  * <p>Rows are numbered as a spreadsheet shows them: the header is row 1 and the first data row is 2
@@ -42,7 +44,7 @@ import org.apache.commons.csv.CSVRecord;
  * than {@value #MAX_DATA_ROWS} data rows is refused before any row is checked (NFR-287). The reader
  * holds no more than the data rows it keeps: it reads the records one by one.
  *
- * <p>#213's upload controller holds the one instance and wires it.
+ * <p>{@code OrderImportController} holds the one instance.
  */
 public class OrderFileReader {
 
@@ -51,6 +53,14 @@ public class OrderFileReader {
 
     /** The most data rows a file may hold (NFR-287, ADR-172 decision 9); empty rows don't count. */
     static final int MAX_DATA_ROWS = 1000;
+
+    /**
+     * The most characters a line may hold. A row's text cells hold at most 1,300 code points (a note
+     * of 500, an address of 200, and six names, codes and references of 100), the kernel accepts up to
+     * 8 raw characters for each, and quoting adds at most one for each quote, so a legal row stays
+     * under about 12,500.
+     */
+    static final int MAX_LINE_CHARS = 16_384;
 
     private static final byte[] ZIP_SIGNATURE = {0x50, 0x4B, 0x03, 0x04};
     private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
@@ -86,7 +96,26 @@ public class OrderFileReader {
         } catch (CharacterCodingException notUtf8) {
             return refused(FileRefusal.notUtf8());
         }
+        OptionalLong longLine = firstLineLongerThanTheCap(text);
+        if (longLine.isPresent()) {
+            return refused(FileRefusal.lineTooLong(longLine.getAsLong(), MAX_LINE_CHARS));
+        }
         return parse(text, sha256(bytes));
+    }
+
+    /**
+     * The first line over {@link #MAX_LINE_CHARS}, by its 1-based number, before any is parsed. A line
+     * ends where the parser ends a record: at a line feed, a carriage return, or both.
+     */
+    private static OptionalLong firstLineLongerThanTheCap(String text) {
+        long number = 0;
+        for (Iterator<String> lines = text.lines().iterator(); lines.hasNext(); ) {
+            number++;
+            if (lines.next().length() > MAX_LINE_CHARS) {
+                return OptionalLong.of(number);
+            }
+        }
+        return OptionalLong.empty();
     }
 
     private OrderFileReadResult parse(String text, FileHash hash) {

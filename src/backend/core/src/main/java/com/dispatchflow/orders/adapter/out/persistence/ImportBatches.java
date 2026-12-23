@@ -13,6 +13,14 @@ import org.springframework.data.repository.Repository;
 interface ImportBatches extends Repository<ImportBatch, UUID> {
 
     /**
+     * Takes the confirmations' advisory lock, released when the transaction ends.
+     *
+     * @return 1, always: the call is made for its lock
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('orders:confirm-import'))", nativeQuery = true)
+    int lockConfirmations();
+
+    /**
      * Saves an import.
      *
      * @param batch the import

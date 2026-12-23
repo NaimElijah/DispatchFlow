@@ -151,7 +151,7 @@ class TransactionTest {
     }
 
     @Test
-    void GivenTheProductionClasses_WhenTheLockTakingMethodsArePicked_ThenTheyAreTheEleven() {
+    void GivenTheProductionClasses_WhenTheLockTakingMethodsArePicked_ThenTheyAreTheTwelve() {
         assertThat(ProductionClasses.ALL.stream()
                         .flatMap(type -> type.getMethods().stream())
                         .filter(method -> method.getMethodCallsFromSelf().stream()
@@ -163,6 +163,7 @@ class TransactionTest {
                         "JpaStopMessagesRepository.capOn",
                         "JpaStopMessagesRepository.countAnswer",
                         "JpaOrderRepository.capacityUnderLock",
+                        "JpaImportBatchRepository.lockConfirmations",
                         "JpaSolveJobRepository.capacityUnderLock",
                         "JpaSolveJobRepository.claimNext",
                         "JpaAlertRepository.addUnlessKeyTaken",

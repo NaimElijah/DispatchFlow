@@ -8,6 +8,7 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -32,6 +33,14 @@ public interface CustomerRepository {
     void add(Customer customer);
 
     /**
+     * Stores new customers together, in the caller's transaction, written in one flush: a bulk
+     * import adds hundreds at once while it holds dates' locks (ADR-136).
+     *
+     * @param customers the customers, none ever saved
+     */
+    void addAll(List<Customer> customers);
+
+    /**
      * Stores a changed customer, in the caller's transaction, if its stored version is still the
      * one it was loaded at (BR-76, ADR-057).
      *
@@ -48,6 +57,15 @@ public interface CustomerRepository {
      * @return the candidates, each once; empty when none has the address
      */
     List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address);
+
+    /**
+     * The candidates at each of many addresses, read together: an import matches up to 1,000 rows,
+     * and one lookup each would cost a round trip each (NFR-60).
+     *
+     * @param addresses the rows' normalized addresses, each once
+     * @return every address given, each with its candidates as {@link #candidatesAt} answers them
+     */
+    Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(List<NormalizedAddress> addresses);
 
     /**
      * A customer's last delivery date: the latest delivery date of any of its orders, from which a
