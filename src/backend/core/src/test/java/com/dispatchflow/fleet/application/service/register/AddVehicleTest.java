@@ -159,6 +159,13 @@ class AddVehicleTest {
     }
 
     @Test
+    void GivenNoRegister_WhenAVehicleIsAddedWithAVersion_ThenStaleVersionMarksTheRequest() {
+        assertStaleAnswer(CURRENT);
+
+        assertThat(registers.get()).isEmpty();
+    }
+
+    @Test
     void GivenAStoredRegister_WhenAVehicleIsAddedWithNoVersion_ThenStaleVersionMarksTheRequest() {
         registers.holding(aRegister().build());
 
@@ -187,13 +194,18 @@ class AddVehicleTest {
     }
 
     private void assertStale(Optional<Version> expected) {
+        assertStaleAnswer(expected);
+
+        assertThat(vehicles()).isEmpty();
+    }
+
+    private void assertStaleAnswer(Optional<Version> expected) {
         assertThatThrownBy(() -> addVehicle().add(dispatcher, proposed("New", "NEW1", NORTH, NORTH), expected))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("FleetRegister");
                     assertThat(stale.id()).isEqualTo(FleetRegister.KEY);
                     assertThat(stale.comparedTheRequestsVersion()).isTrue();
                 });
-        assertThat(vehicles()).isEmpty();
     }
 
     private List<VehicleDescription> vehicles() {
