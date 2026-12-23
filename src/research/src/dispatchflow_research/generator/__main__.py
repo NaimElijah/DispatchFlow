@@ -18,14 +18,10 @@ import argparse
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
-from typing import Final
 
-from dispatchflow_research.generator.addresses import BoundingBox, read_addresses
+from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX, BoundingBox, read_addresses
 from dispatchflow_research.generator.csv_file import write_csv
 from dispatchflow_research.generator.day import DayParameters, generate
-
-BEER_SHEVA_BOX: Final = BoundingBox(west=34.71, south=31.19, east=34.90, north=31.39)
-"""The bounds of `infra/osrm/beer-sheva.geojson`, so every address lies where OSRM routes."""
 
 
 def main(arguments: Sequence[str] | None = None) -> None:

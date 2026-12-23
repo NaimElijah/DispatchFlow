@@ -294,9 +294,10 @@ services:
 
   wiremock:
     # The fake Esri (ADR-173 decision 4): WireMock answers findAddressCandidates from the stubs in
-    # wiremock/mappings/, written by hand with invented addresses, never copied from an Esri answer
-    # (ADR-200). Its image is the version of the core's test WireMock, which check_dev_stack.py holds
-    # to the pom's wiremock.version, and the tag built for amd64, arm64 and arm, so an Apple Silicon
+    # wiremock/mappings/: written by hand with invented addresses, except the demo day's in
+    # demo-day/, which #179's command writes at OpenStreetMap's points. None is copied from an Esri
+    # answer (ADR-200, ADR-219). Its image is the version of the core's test WireMock, which
+    # check_dev_stack.py holds to the pom's wiremock.version, and the tag built for amd64, arm64 and arm, so an Apple Silicon
     # Mac runs it natively; the -alpine tag is amd64 only. It keeps no request journal, and the
     # catch-all stub answers every other address, so no request reaches its log. Its admin API on the
     # loopback could take a proxy stub, so it may proxy to no address at all. README.md beside the

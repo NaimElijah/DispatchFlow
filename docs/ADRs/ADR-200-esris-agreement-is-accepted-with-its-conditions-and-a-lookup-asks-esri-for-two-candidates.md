@@ -1,6 +1,6 @@
 # ADR-200: Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-219
 - **Date:** 2026-12-20
 
 ## Context

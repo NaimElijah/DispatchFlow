@@ -4,6 +4,8 @@ from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from dispatchflow_research.generator.addresses import Address
 from dispatchflow_research.generator.csv_file import TABLE_A1_COLUMNS, write_csv
 from dispatchflow_research.generator.day import SyntheticDay, SyntheticDepot, SyntheticOrder
@@ -78,3 +80,29 @@ def test_given_a_day_of_three_orders_when_written_then_every_order_is_a_row_in_o
     write_csv(replace(DAY, orders=orders), path)
 
     assert [row[0] for row in rows(path)[1:]] == references
+
+
+def test_given_a_priority_3_order_named_blank_when_written_then_its_priority_cell_is_empty(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "day.csv"
+
+    write_csv(DAY, path, blank_priorities={"SYN-7-0001"})
+
+    assert rows(path)[1][TABLE_A1_COLUMNS.index("pri")] == ""
+
+
+def test_given_a_blank_priority_on_an_order_not_of_priority_3_when_written_then_refused(
+    tmp_path: Path,
+) -> None:
+    day = replace(DAY, orders=(replace(ORDER, priority=1),))
+
+    with pytest.raises(ValueError, match="no order of priority 3"):
+        write_csv(day, tmp_path / "day.csv", blank_priorities={"SYN-7-0001"})
+
+
+def test_given_a_blank_priority_on_a_reference_not_in_the_day_when_written_then_refused(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="SYN-7-9999 is no order of priority 3"):
+        write_csv(DAY, tmp_path / "day.csv", blank_priorities={"SYN-7-9999"})

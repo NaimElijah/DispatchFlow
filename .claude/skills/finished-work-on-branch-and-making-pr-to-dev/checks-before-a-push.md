@@ -18,7 +18,7 @@ Take each recipe whose row names one of those files. A folder names every file b
 |---|---|
 | `core-check` | `src/backend/core/`, `contracts/`, `infra/deploy/postgres/`, `infra/deploy/wiremock/`, `infra/osrm/`, `docs/requirements/requirements.md`, `docs/operations/data-inventory.md` |
 | `optimizer-check` | `src/backend/optimizer/`, `contracts/optimization-api/` |
-| `research-check` | `src/research/`, `src/backend/optimizer/`, `infra/osrm/` |
+| `research-check` | `src/research/`, `src/backend/optimizer/`, `infra/osrm/`, `infra/deploy/wiremock/mappings/demo-day/`, `src/backend/core/src/test/resources/import/demo-day.csv`, `src/backend/core/src/main/resources/seeded-accounts.properties` |
 | `web-check` | `src/frontend/` outside `src/frontend/mobile/`, `contracts/client-api/`, `.editorconfig` |
 | `mobile-check` | `src/frontend/mobile/`, `src/frontend/.prettierrc.json`, `.editorconfig` |
 | `contracts-check` | `contracts/` |

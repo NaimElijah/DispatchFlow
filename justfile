@@ -382,8 +382,8 @@ infra-format:
 #      older extract of Israel and Palestine, and leaves every other file in data/osm/.
 #   6. Clip it to infra/osrm/beer-sheva.geojson with osmium.
 #   7. Prepare the clip for contraction hierarchies with OSRM's car profile, in two steps.
-#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, which the demo's addresses are checked
-#      against (#179, #159), replace data/osrm/'s files with the prepared ones, and write BUILD
+#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, for a look at the roads OSRM routes on
+#      (the demo's addresses are checked against infra/osrm/beer-sheva.geojson), replace data/osrm/'s files with the prepared ones, and write BUILD
 #      last. A running osrm service keeps what it loaded until it restarts, so the recipe ends
 #      with the command that restarts it.
 # Steps 6 to 8 fetch nothing, so they run with no network.

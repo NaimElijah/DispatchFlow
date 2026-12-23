@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": {
+      "SingleLine": {
+        "equalTo": "ערבה 15 עומר"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "candidates": [
+        {
+          "address": "ערבה 15, עומר",
+          "location": {
+            "x": 34.8536555,
+            "y": 31.2684167
+          },
+          "score": 100,
+          "attributes": {
+            "Score": 100,
+            "Addr_type": "PointAddress"
+          }
+        }
+      ]
+    }
+  }
+}

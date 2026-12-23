@@ -424,7 +424,8 @@ src/backend/core/
                                    versions V0_* are reserved for tests)
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
-                                   #183)
+                                   #183); demo-day.csv, a copy of the demo day's CSV, which they
+                                   and FakeEsriStubsTest read (#179)
     seed/                          day.json, the one depot, five vehicles and rostered drivers the
                                    seed stand-in reads (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
@@ -683,8 +684,11 @@ src/research/
     simulation/   the disruption simulation (declared, empty)
     generator/    the order generator: addresses.py reads the houses, day.py draws a day, csv_file.py
                   writes its orders, and __main__.py is the command; the depot, the vehicles and the
-                  drivers are Python values only
+                  drivers are Python values only. demo_day.py is the Alpha demo's day and its
+                  command, and fake_esri.py writes the fake Esri's stubs for its addresses
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
+  demo/           the demo day, committed: orders.csv, fleet.json (the values the fleet forms take)
+                  and locations.json (where each address stands, for the stubs)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)
   tests/generator/  the generator's tests, on tiny extracts that extracts.py writes

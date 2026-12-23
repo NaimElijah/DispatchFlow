@@ -341,6 +341,28 @@ class ImportRowParserTest {
     }
 
     @Test
+    void GivenTheDemoFile_WhenParsed_ThenEveryRowPassesItsChecks() {
+        List<ImportRow> parsed =
+                rowsOf("/import/demo-day.csv").stream().map(parser::parse).toList();
+
+        assertThat(parsed).hasSize(60).allSatisfy(row -> assertThat(row).isInstanceOf(ImportRow.Parsed.class));
+        assertThat(parsed.stream().map(row -> ((ImportRow.Parsed) row).line().order()))
+                .allSatisfy(order -> {
+                    assertThat(order.window()).isPresent();
+                    assertThat(order.reference()).isPresent();
+                    assertThat(order.leaveAtDoor()).isFalse();
+                })
+                .extracting(order -> order.priority())
+                .filteredOn(Priority.of(3)::equals)
+                .as("37 rows of priority 3 and 4 blank ones, which mean 3 (BR-53)")
+                .hasSize(41);
+        assertThat(parsed.stream()
+                        .map(row -> ((ImportRow.Parsed) row).line().date())
+                        .distinct())
+                .hasSize(1);
+    }
+
+    @Test
     void GivenADayAbove12_WhenParsed_ThenTheDateIsReadDayFirst() {
         ImportRow parsed = parser.parse(rowWith(DATE, "25/11/2026"));
 
@@ -429,12 +451,16 @@ class ImportRowParserTest {
     }
 
     private static List<RawRow> tableA1Rows() {
+        return rowsOf("/import/table-a1.csv");
+    }
+
+    private static List<RawRow> rowsOf(String name) {
         byte[] bytes;
-        try (var file = ImportRowParserTest.class.getResourceAsStream("/import/table-a1.csv")) {
-            bytes = java.util.Objects.requireNonNull(file, "the Table A.1 test file is on the classpath")
+        try (var file = ImportRowParserTest.class.getResourceAsStream(name)) {
+            bytes = java.util.Objects.requireNonNull(file, name + " is on the test classpath")
                     .readAllBytes();
         } catch (java.io.IOException e) {
-            throw new AssertionError("the Table A.1 test file could not be read", e);
+            throw new AssertionError(name + " could not be read", e);
         }
         OrderFileReadResult result = new OrderFileReader().read(bytes);
         assertThat(result).isInstanceOf(OrderFileReadResult.Read.class);

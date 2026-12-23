@@ -83,6 +83,10 @@ class BoundingBox:
         return self.west <= longitude <= self.east and self.south <= latitude <= self.north
 
 
+BEER_SHEVA_BOX: Final = BoundingBox(west=34.71, south=31.19, east=34.90, north=31.39)
+"""The bounds of `infra/osrm/beer-sheva.geojson`, so every address lies where OSRM routes."""
+
+
 type _Ring = Sequence[tuple[float, float]]
 """A closed ring's corners, longitude first; its last corner repeats its first."""
 

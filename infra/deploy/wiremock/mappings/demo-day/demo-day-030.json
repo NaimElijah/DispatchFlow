@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": {
+      "SingleLine": {
+        "equalTo": "גוש עציון 34 באר שבע"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "candidates": [
+        {
+          "address": "גוש עציון 34, באר שבע",
+          "location": {
+            "x": 34.8069968,
+            "y": 31.2579989
+          },
+          "score": 100,
+          "attributes": {
+            "Score": 100,
+            "Addr_type": "PointAddress"
+          }
+        }
+      ]
+    }
+  }
+}
