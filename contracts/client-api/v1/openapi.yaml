@@ -1403,7 +1403,9 @@ paths:
               $ref: '#/components/schemas/ChangeVehicleRequest'
       responses:
         '204':
-          description: The vehicle is changed, and the register is at its new version.
+          description: >-
+            The vehicle is changed, and the register is at its new version. Read the register again
+            for the name and the plate as stored, since both are normalized (ADR-103, ADR-106).
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -3456,6 +3458,9 @@ components:
           type: string
         plate:
           type: string
+          description: >-
+            The licence plate as the core keeps it, without spaces or hyphens and in upper case, such
+            as `1234567` (ADR-103).
         capacityKg:
           type: number
           description: The load the vehicle carries, in kilograms, to at most 2 decimals (ADR-061).
