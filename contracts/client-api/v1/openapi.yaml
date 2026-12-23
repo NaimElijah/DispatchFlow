@@ -3339,7 +3339,9 @@ components:
       description: >-
         A new vehicle: its name, plate, capacities, and the depots its routes start and end at, which
         may be the same one (FR-05, FR-131, BR-40). The name and the plate are left for the domain to
-        check, which reads them after normalizing, so a refused one answers 422, not 400.
+        check, which reads them after normalizing, so a refused one answers 422, not 400. A capacity
+        of zero or less answers 400 `TOO_SMALL` before the rules' own `NON_POSITIVE_QUANTITY` could,
+        so no client meets that code here.
       properties:
         name:
           type: string
