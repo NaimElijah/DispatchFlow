@@ -331,7 +331,7 @@ function CustomerCards({
       {customers.map((customer) => {
         const isChosen = customer.customerId === chosen
         return (
-          <li key={customer.customerId}>
+          <li key={customer.customerId} className={classes.card}>
             <Card outlineColour={isChosen ? 'var(--app-color-warning)' : undefined}>
               <Stack gap={4}>
                 <Group gap="sm">
@@ -347,7 +347,7 @@ function CustomerCards({
                       aria-current={isChosen ? 'page' : undefined}
                       // The page stays where it was scrolled, beside the card just chosen.
                       resetScroll={false}
-                      className={classes.name}
+                      className={`${classes.name} ${classes.cardLink}`}
                     >
                       <bdi>{customer.name}</bdi>
                     </TextLink>

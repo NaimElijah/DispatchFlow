@@ -56,8 +56,20 @@
   list-style: none;
 }
 
+/* The card a link stretches over. */
+.card {
+  position: relative;
+}
+
 .name {
   font-weight: 600;
+}
+
+/* The name's link covers its whole card, so a click anywhere on the card opens that customer. */
+.cardLink::after {
+  position: absolute;
+  inset: 0;
+  content: '';
 }
 
 .address {
