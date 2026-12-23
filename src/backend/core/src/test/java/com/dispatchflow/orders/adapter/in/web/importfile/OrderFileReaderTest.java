@@ -315,6 +315,20 @@ class OrderFileReaderTest {
     }
 
     @Test
+    void GivenTheDemoFile_WhenRead_ThenEveryRowComesBack() {
+        OrderFileReadResult.Read read = read(resource("/import/demo-day.csv"));
+
+        assertThat(read.encoding().name()).isEqualTo("UTF_8");
+        assertThat(read.rows()).hasSize(60);
+        assertThat(read.rows().stream().map(row -> row.number().value()))
+                .containsExactlyElementsOf(IntStream.rangeClosed(2, 61).boxed().toList());
+        assertThat(read.rows())
+                .allSatisfy(row -> assertThat(row.cells()).isEqualTo(row.headerWidth()))
+                .allSatisfy(row -> assertThat(row.value(ImportColumn.ADDRESS)).isPresent())
+                .allSatisfy(row -> assertThat(row.value(ImportColumn.REFERENCE)).isPresent());
+    }
+
+    @Test
     void GivenAnEmptyLineBetweenTwoRows_WhenRead_ThenTheRowBelowKeepsItsSpreadsheetNumber() {
         List<RawRow> rows = read(utf8(HEADER + "\n" + ROW + "\n\n" + ROW)).rows();
 
@@ -664,11 +678,15 @@ class OrderFileReaderTest {
     }
 
     private static byte[] tableA1() {
-        try (InputStream file = OrderFileReaderTest.class.getResourceAsStream("/import/table-a1.csv")) {
-            return Objects.requireNonNull(file, "the Table A.1 test file is on the classpath")
+        return resource("/import/table-a1.csv");
+    }
+
+    private static byte[] resource(String name) {
+        try (InputStream file = OrderFileReaderTest.class.getResourceAsStream(name)) {
+            return Objects.requireNonNull(file, name + " is on the test classpath")
                     .readAllBytes();
         } catch (IOException e) {
-            throw new AssertionError("the Table A.1 test file could not be read", e);
+            throw new AssertionError(name + " could not be read", e);
         }
     }
 }

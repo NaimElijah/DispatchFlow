@@ -683,8 +683,11 @@ src/research/
     simulation/   the disruption simulation (declared, empty)
     generator/    the order generator: addresses.py reads the houses, day.py draws a day, csv_file.py
                   writes its orders, and __main__.py is the command; the depot, the vehicles and the
-                  drivers are Python values only
+                  drivers are Python values only. demo_day.py is the Alpha demo's day and its
+                  command, and fake_esri.py writes the fake Esri's stubs for its addresses
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
+  demo/           the demo day, committed: orders.csv, fleet.json (the values the fleet forms take)
+                  and locations.json (where each address stands, for the stubs)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)
   tests/generator/  the generator's tests, on tiny extracts that extracts.py writes

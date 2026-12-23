@@ -4,20 +4,25 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dispatchflow.orders.adapter.in.web.importfile.OrderFileReadResult;
+import com.dispatchflow.orders.adapter.in.web.importfile.OrderFileReader;
 import com.dispatchflow.orders.adapter.out.geocoding.esri.EsriClient;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeQuery;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
 import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.ImportColumn;
 import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,6 +41,11 @@ import tools.jackson.databind.json.JsonMapper;
  * and sent, so a stub whose text the core never sends fails here, not in a demo: every stub's text
  * must be one an address below is sent as. No stub may clash with another, and only the catch-all
  * may answer every address.
+ *
+ * <p>The demo day's stubs, in {@code mappings/demo-day/}, are written by #179's command from the
+ * demo CSV's addresses, with its own copy of FR-398's normalization. Each address of the core's copy
+ * of that file is looked up here as the import's customer would be, so a drift between the two
+ * normalizations, or a stub the file lost, fails here.
  */
 class FakeEsriStubsTest {
 
@@ -43,6 +53,7 @@ class FakeEsriStubsTest {
     private static final Path ROOT = Path.of("../../../infra/deploy/wiremock");
 
     private static final String SERVER_PATH = "/arcgis/rest/services/World/GeocodeServer";
+    private static final String DEMO_FILE = "/import/demo-day.csv";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @RegisterExtension
@@ -68,6 +79,21 @@ class FakeEsriStubsTest {
                 Arguments.of("רחוב האסור 1, באר שבע", "status 403"),
                 Arguments.of("רחוב העומס 1, באר שבע", "status 429"),
                 Arguments.of("רחוב התקלה 1, באר שבע", "status 500"));
+    }
+
+    /** Every address of the demo day's CSV, as the core's copy of it holds them (#179). */
+    static Stream<String> demoAddresses() {
+        byte[] bytes;
+        try (InputStream file = FakeEsriStubsTest.class.getResourceAsStream(DEMO_FILE)) {
+            bytes = Objects.requireNonNull(file, DEMO_FILE + " is on the test classpath")
+                    .readAllBytes();
+        } catch (IOException e) {
+            throw new AssertionError(DEMO_FILE + " could not be read", e);
+        }
+        OrderFileReadResult read = new OrderFileReader().read(bytes);
+        assertThat(read).isInstanceOf(OrderFileReadResult.Read.class);
+        return ((OrderFileReadResult.Read) read)
+                .rows().stream().map(row -> row.value(ImportColumn.ADDRESS).orElseThrow());
     }
 
     private static Optional<GeocodeQuery> cut(String typed) {
@@ -96,10 +122,27 @@ class FakeEsriStubsTest {
                 .hasMessage(reason);
     }
 
+    @ParameterizedTest
+    @MethodSource("demoAddresses")
+    void GivenADemoDayAddress_WhenLookedUp_ThenItsStubAnswersAnExactMatch(String typed) {
+        assertThat(lookUp(typed)).map(GeocodeMatch::quality).contains(MatchQuality.EXACT);
+    }
+
+    @Test
+    void GivenTheDemoFile_WhenItsAddressesAreCut_ThenEachIsSentWhole() {
+        assertThat(demoAddresses())
+                .hasSize(60)
+                .allSatisfy(typed -> assertThat(cut(typed))
+                        .map(GeocodeQuery::text)
+                        .contains(NormalizedAddress.of(Address.of(typed)).text()));
+    }
+
     @Test
     void GivenEveryStub_WhenItsTextIsCompared_ThenAnAddressAboveIsSentAsIt() throws IOException {
-        Set<String> sent = Stream.concat(typedAddresses(), failingAddresses())
-                .map(arguments -> cut((String) arguments.get()[0]).orElseThrow().text())
+        Stream<String> typed = Stream.concat(typedAddresses(), failingAddresses())
+                .map(arguments -> (String) arguments.get()[0]);
+        Set<String> sent = Stream.concat(typed, demoAddresses())
+                .map(address -> cut(address).orElseThrow().text())
                 .collect(Collectors.toSet());
 
         assertThat(stubbedTexts(stubs())).isSubsetOf(sent);
@@ -126,8 +169,9 @@ class FakeEsriStubsTest {
                 .allSatisfy(stub -> assertThat(stub.path("priority").asInt()).isLessThan(catchAllPriority));
     }
 
+    /** Every stub, the demo day's folder included, since WireMock reads the folder's tree. */
     private static List<JsonNode> stubs() throws IOException {
-        try (Stream<Path> files = Files.list(ROOT.resolve("mappings"))) {
+        try (Stream<Path> files = Files.walk(ROOT.resolve("mappings"))) {
             return files.filter(file -> file.toString().endsWith(".json"))
                     .map(file -> JSON.readTree(file.toFile()))
                     .toList();

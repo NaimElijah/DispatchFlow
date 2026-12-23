@@ -1,0 +1,152 @@
+{
+  "depot": {
+    "name": "מחסן באר שבע",
+    "location": {
+      "latitude": 31.2586832,
+      "longitude": 34.8087647
+    },
+    "hours": {
+      "opens": "07:00",
+      "closes": "21:00"
+    }
+  },
+  "vehicles": [
+    {
+      "name": "V01",
+      "plate": "793-45-571",
+      "capacityKg": 180,
+      "capacityLitres": 390,
+      "startDepot": "מחסן באר שבע",
+      "endDepot": "מחסן באר שבע"
+    },
+    {
+      "name": "V02",
+      "plate": "508-49-553",
+      "capacityKg": 180,
+      "capacityLitres": 390,
+      "startDepot": "מחסן באר שבע",
+      "endDepot": "מחסן באר שבע"
+    },
+    {
+      "name": "V03",
+      "plate": "695-75-263",
+      "capacityKg": 180,
+      "capacityLitres": 390,
+      "startDepot": "מחסן באר שבע",
+      "endDepot": "מחסן באר שבע"
+    },
+    {
+      "name": "V04",
+      "plate": "164-44-472",
+      "capacityKg": 180,
+      "capacityLitres": 390,
+      "startDepot": "מחסן באר שבע",
+      "endDepot": "מחסן באר שבע"
+    },
+    {
+      "name": "V05",
+      "plate": "884-04-078",
+      "capacityKg": 180,
+      "capacityLitres": 390,
+      "startDepot": "מחסן באר שבע",
+      "endDepot": "מחסן באר שבע"
+    }
+  ],
+  "drivers": [
+    {
+      "name": "אלון טויטו",
+      "phone": "050-0074399",
+      "account": "driver-1@dispatchflow.test",
+      "defaultShift": {
+        "start": "07:00",
+        "end": "21:00"
+      },
+      "defaultVehicle": "V01"
+    },
+    {
+      "name": "גאיה מוזס",
+      "phone": "050-0098847",
+      "account": "driver-2@dispatchflow.test",
+      "defaultShift": {
+        "start": "07:00",
+        "end": "21:00"
+      },
+      "defaultVehicle": "V02"
+    },
+    {
+      "name": "מיכל ח'טיב",
+      "phone": "050-0039473",
+      "account": "driver-3@dispatchflow.test",
+      "defaultShift": {
+        "start": "07:00",
+        "end": "21:00"
+      },
+      "defaultVehicle": "V03"
+    },
+    {
+      "name": "אלה אליהו",
+      "phone": "050-0043058",
+      "account": "driver-4@dispatchflow.test",
+      "defaultShift": {
+        "start": "07:00",
+        "end": "21:00"
+      },
+      "defaultVehicle": "V04"
+    },
+    {
+      "name": "רותם נסאר",
+      "phone": "050-0066363",
+      "account": "driver-5@dispatchflow.test",
+      "defaultShift": {
+        "start": "07:00",
+        "end": "21:00"
+      },
+      "defaultVehicle": "V05"
+    }
+  ],
+  "roster": {
+    "date": "2027-01-05",
+    "entries": [
+      {
+        "driver": "driver-1@dispatchflow.test",
+        "vehicle": "V01",
+        "shift": {
+          "start": "07:00",
+          "end": "21:00"
+        }
+      },
+      {
+        "driver": "driver-2@dispatchflow.test",
+        "vehicle": "V02",
+        "shift": {
+          "start": "07:00",
+          "end": "21:00"
+        }
+      },
+      {
+        "driver": "driver-3@dispatchflow.test",
+        "vehicle": "V03",
+        "shift": {
+          "start": "07:00",
+          "end": "21:00"
+        }
+      },
+      {
+        "driver": "driver-4@dispatchflow.test",
+        "vehicle": "V04",
+        "shift": {
+          "start": "07:00",
+          "end": "21:00"
+        }
+      },
+      {
+        "driver": "driver-5@dispatchflow.test",
+        "vehicle": "V05",
+        "shift": {
+          "start": "07:00",
+          "end": "21:00"
+        }
+      }
+    ]
+  }
+}

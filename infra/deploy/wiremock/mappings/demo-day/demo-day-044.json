@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": {
+      "SingleLine": {
+        "equalTo": "קרל נטר 24 באר שבע"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "candidates": [
+        {
+          "address": "קרל נטר 24, באר שבע",
+          "location": {
+            "x": 34.8261766,
+            "y": 31.2727004
+          },
+          "score": 100,
+          "attributes": {
+            "Score": 100,
+            "Addr_type": "PointAddress"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": {
+      "SingleLine": {
+        "equalTo": "שדרות יצחק רגר 155 באר שבע"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "candidates": [
+        {
+          "address": "שדרות יצחק רגר 155, באר שבע",
+          "location": {
+            "x": 34.797747,
+            "y": 31.2664052
+          },
+          "score": 100,
+          "attributes": {
+            "Score": 100,
+            "Addr_type": "PointAddress"
+          }
+        }
+      ]
+    }
+  }
+}

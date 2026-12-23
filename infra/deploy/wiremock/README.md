@@ -41,6 +41,24 @@ answer, since the repository is public ([ADR-200]).
 
 The demo day's addresses (#179) must not use any text above.
 
+## The demo day's stubs
+
+`mappings/demo-day/` holds one stub per address of the Alpha demo's day, `demo-day-001.json` and on.
+They aren't written by hand: #179's command writes them from `src/research/demo/locations.json`, so
+never edit one. Each matches the address's normalized text, which the command computes as the core
+does, and answers a `PointAddress` scoring 100 at the house's OpenStreetMap point, which the core
+reads as EXACT; the one address passed as `--doubtful` answers a `StreetName` scoring 95, PARTIAL.
+The points are OpenStreetMap's (ODbL), never Esri's ([ADR-200]): when Esri can't place a demo
+address, replace the address, never its point.
+
+`FakeEsriStubsTest` reads them too: every address of the core's copy of the demo CSV,
+`src/backend/core/src/test/resources/import/demo-day.csv`, must come back EXACT. WireMock reads the
+folder's tree, so the service loads them with the stubs above.
+
+To write them again, from `src/research`:
+`mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day`. It re-dates the
+day into `data/demo/` and rewrites the stubs, which are the same for any date.
+
 `FakeEsriStubsTest` in the core types an address for each stub as a dispatcher would, runs it through
 the core's cutter and Esri client against these files, and checks the answer. It fails when a stub's
 text is none that its typed addresses are sent as, when two stubs share a text, and on a second

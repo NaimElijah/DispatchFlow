@@ -24,3 +24,7 @@ end_of_line = crlf
 # caddy fmt indents with tabs.
 [Caddyfile]
 indent_style = tab
+
+# The demo day's CSV keeps CSV's CRLF line ends (RFC 4180), as .gitattributes says.
+[{src/research/demo/orders.csv,src/backend/core/src/test/resources/import/demo-day.csv}]
+end_of_line = crlf
