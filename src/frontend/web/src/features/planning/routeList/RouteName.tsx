@@ -15,8 +15,7 @@ export interface RouteNameProps {
 /**
  * A route as every part of the planning screen names it: its label, the number of its index, on its
  * colour, and then its vehicle's name (FR-148). The label is written on the colour, so the colour
- * never tells a route alone (FR-240, NFR-46). The driver's name joins it once drivers can be read
- * (#201).
+ * never tells a route alone (FR-240, NFR-46). The driver's name joins it in #459.
  */
 export function RouteName({ route: { index, vehicleId }, details }: RouteNameProps) {
   const { t } = useTranslation('planning')
