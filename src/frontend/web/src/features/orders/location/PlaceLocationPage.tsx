@@ -167,6 +167,8 @@ export function PlaceLocationPage() {
   const current = customer.location
   const centre = current ?? CENTRAL_BEER_SHEVA_VIEW
   const onReload = () => void flagged.refetch()
+  // Until the customer is read again after a 412, a save would send the version just refused.
+  const isRereading = ownDraft?.isStale === true && flagged.isFetching
 
   return (
     <Layout
@@ -188,14 +190,26 @@ export function PlaceLocationPage() {
                 </h2>
                 {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
                 <Text size="sm">{t('placeLocation.instructions')}</Text>
+                {ownDraft?.isStale === true && (
+                  <Text size="sm" role="status">
+                    {t('placeLocation.changed')}
+                  </Text>
+                )}
                 {failure !== undefined && (
-                  <ProblemMessage operation="write" failure={failure} onReload={onReload} />
+                  <ProblemMessage
+                    operation="write"
+                    failure={failure}
+                    onReload={() => {
+                      save.reset()
+                      onReload()
+                    }}
+                  />
                 )}
                 {final && <BackToList />}
                 <Group gap="sm">
                   <Button
                     disabled={candidate === undefined || final}
-                    loading={save.isPending}
+                    loading={save.isPending || isRereading}
                     onClick={() => {
                       if (candidate !== undefined) {
                         save.mutate(
@@ -207,9 +221,12 @@ export function PlaceLocationPage() {
                             onSuccess: () => void navigate({ to: '/customers/flagged' }),
                             onError: (error) => {
                               if (error instanceof RequestError && error.failure.kind === 'stale') {
-                                // The version the point was dropped on is gone: the next save
-                                // sends the one read now.
-                                setDraft({ customerId, point: candidate })
+                                // The page reads the customer again by itself and says so in its
+                                // own words: the core's asks for a reload the page has done. The
+                                // version the point was dropped on is gone: the next save sends the
+                                // one read now.
+                                save.reset()
+                                setDraft({ customerId, point: candidate, isStale: true })
                                 onReload()
                               }
                             },
@@ -223,7 +240,10 @@ export function PlaceLocationPage() {
                   <Button
                     variant="default"
                     disabled={candidate === undefined || save.isPending}
-                    onClick={() => setDraft(undefined)}
+                    onClick={() => {
+                      save.reset()
+                      setDraft(undefined)
+                    }}
                   >
                     {t('placeLocation.cancel')}
                   </Button>
@@ -252,9 +272,11 @@ export function PlaceLocationPage() {
           <LocationMarker
             name={customer.name}
             at={candidate ?? { latitude: centre.latitude, longitude: centre.longitude }}
-            onDropped={(point) =>
+            onDropped={(point) => {
+              // A refusal was for the point it replaces.
+              save.reset()
               setDraft({ customerId, point, etag: ownDraft?.etag ?? customer.etag })
-            }
+            }}
             isDraggable={!save.isPending}
           />
         </BaseMap>
@@ -269,12 +291,14 @@ export function PlaceLocationPage() {
  *
  * `etag` is the customer's version when the marker was first dropped, which the save sends: the
  * point was placed for the customer as it was then, not as a later read in the background has it
- * (BR-76, ADR-121 P22). After a 412 it is left out, and the save sends the version read again.
+ * (BR-76, ADR-121 P22). After a 412 it is left out, and the save sends the version read again;
+ * `isStale` says the page is reading the customer again, or has, for that save.
  */
 interface Draft {
   readonly customerId: string
   readonly point: Placement
   readonly etag?: string
+  readonly isStale?: boolean
 }
 
 /** The panel on the start side, and the map filling the rest of the page. */

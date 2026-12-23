@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import type { Problem } from '@dispatchflow/api-client'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
-import { drawnMaps } from '../../../test/drawnMaps.ts'
+import { drawnMaps, shownMarkers } from '../../../test/drawnMaps.ts'
 import { draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
@@ -127,6 +127,15 @@ function heldBack(answer: () => Response): { answer: () => Promise<Response>; le
   })
   return { answer: () => answered, letGo: () => release(answer()) }
 }
+
+/** The faded marker on the map now, where the location was before the move. */
+function oldLocationMarker() {
+  return [...shownMarkers.values()].find((props) => props.draggable !== true)
+}
+
+/** What the page says once a save found the customer changed, and read it again. */
+const CHANGED =
+  'This customer changed while you were placing it. Your point is still on the map: check it, then save again.'
 
 /** The marker the dispatcher drags, once the page has drawn it. */
 async function marker(name: string): Promise<HTMLElement> {
@@ -309,13 +318,17 @@ describe('placing a location', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
 
+    // The page has read the customer again by itself, so it says to save again, not to reload.
+    expect(await screen.findByText(CHANGED)).toBeDefined()
     expect(
-      await screen.findByText(
+      screen.queryByText(
         'Someone else changed this after it was opened here, so your changes were not saved.',
       ),
-    ).toBeDefined()
-    await screen.findByRole('button', { name: 'Save location' })
-    // The customer was read again, and the dropped point is still the candidate.
+    ).toBeNull()
+    // Only the list read again puts the old location where the geocoding job moved it.
+    await waitFor(() => {
+      expect(oldLocationMarker()).toMatchObject(regeocoded.location ?? {})
+    })
     expect(list.reads()).toBe(2)
     expect(draggableMarker()).toMatchObject(ENTRANCE)
     await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
@@ -397,6 +410,87 @@ describe('placing a location', () => {
     expect(screen.getByText('Place the location inside the service area on the map.')).toBeDefined()
     // The marker stays where it was dropped, so the dispatcher can move it from there.
     expect(draggableMarker()).toMatchObject(tooFar)
+  })
+
+  test('GivenARefusalOutsideTheArea_WhenTheMarkerIsDroppedInside_ThenTheRefusalGoesAndTheSaveIsStored', async () => {
+    answering([ROUGH], [])
+    const sent = answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'), stored('"2"'))
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo({ latitude: 32.0779, longitude: 34.774 })
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+    await screen.findByText('This point is outside the area the company delivers to.')
+
+    dragMarkerTo(ENTRANCE)
+
+    expect(screen.queryByText('This point is outside the area the company delivers to.')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(sent.at(-1)?.body).toEqual(ENTRANCE)
+  })
+
+  test('GivenARefusal_WhenCancelling_ThenTheRefusalGoes', async () => {
+    answering([ROUGH])
+    answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo({ latitude: 32.0779, longitude: 34.774 })
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+    await screen.findByText('This point is outside the area the company delivers to.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByText('This point is outside the area the company delivers to.')).toBeNull()
+    expect(draggableMarker()).toMatchObject(ROUGH.location ?? {})
+  })
+
+  test('GivenA412_WhileTheCustomerIsReadAgain_ThenSaveWaitsForTheRead', async () => {
+    const regeocoded: FlaggedCustomer = { ...ROUGH, etag: '"2"' }
+    const held = heldBack(() => HttpResponse.json({ customers: [regeocoded] }))
+    let reads = 0
+    server.use(
+      http.get(FLAGGED_PATH, () => {
+        reads += 1
+        return reads === 1 ? HttpResponse.json({ customers: [ROUGH] }) : held.answer()
+      }),
+    )
+    answeringPlacings(() =>
+      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
+    )
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    // A save now would send the version that was just refused.
+    await screen.findByText(CHANGED)
+    expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
+    held.letGo()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty(
+        'disabled',
+        false,
+      )
+    })
+  })
+
+  test('GivenASaveThatFailedUnexpectedly_WhenReloading_ThenTheMessageGoesAndThePointStays', async () => {
+    const list = answering([ROUGH])
+    answeringPlacings(() => problem(500, 'UNEXPECTED_ERROR'))
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+    const reload = await screen.findByRole('button', { name: 'Reload' })
+
+    await userEvent.click(reload)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
+    })
+    expect(list.reads()).toBe(2)
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
   })
 
   test('GivenARetiredRefusal_WhenSaving_ThenItSaysSoAndLinksBackToTheList', async () => {

@@ -45,6 +45,8 @@ export const orders = {
     save: 'Save location',
     cancel: 'Cancel',
     saved: 'The location is saved.',
+    changed:
+      'This customer changed while you were placing it. Your point is still on the map: check it, then save again.',
     notListed:
       'This customer is not on the list of flagged addresses: its location is already placed, or the customer is retired.',
     backToList: 'Back to the flagged addresses',
