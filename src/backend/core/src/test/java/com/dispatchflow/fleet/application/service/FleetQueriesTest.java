@@ -79,16 +79,26 @@ class FleetQueriesTest {
         assertThat(unlinked(accounts, driver(FIRST, retired))).isEmpty();
     }
 
+    @Test
+    void GivenAnAnonymizedDriverWhoseAccountMayDriveAgain_WhenUnlinkedAccountsAreListed_ThenItIsLeftOut() {
+        FixedAccounts accounts = new FixedAccounts().withActiveDriver(FIRST, "a@example.test");
+        DriverStatus anonymized = new DriverStatus.Anonymized(Optional.empty(), Instant.parse("2027-06-01T08:00:00Z"));
+
+        assertThat(unlinked(accounts, driver(FIRST, anonymized))).isEmpty();
+    }
+
     private static List<DriverAccount> unlinked(FixedAccounts accounts, DriverView... drivers) {
         return new FleetQueries(new ListedDrivers(List.of(drivers)), accounts)
                 .unlinkedDriverAccounts(TestActors.dispatcher());
     }
 
+    /** A driver's view in this status, with a contact until they are anonymized. */
     private static DriverView driver(AccountId account, DriverStatus status) {
+        DriverContact contact = new DriverContact(DriverName.of("Dana Levi"), PhoneNumber.parse("052-345-6789"));
         return new DriverView(
                 account,
                 status,
-                Optional.of(new DriverContact(DriverName.of("Dana Levi"), PhoneNumber.parse("052-345-6789"))),
+                status instanceof DriverStatus.Anonymized ? Optional.empty() : Optional.of(contact),
                 ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0)),
                 FleetRegisterBuilder.vehicleId(1),
                 WeeklyShifts.none(),

@@ -140,6 +140,21 @@ class RegisterDriverTest {
         assertRegistrationRefused(proposed("Dana Levi", "052-345-6789", SEVEN, SEVEN), new InvalidShift(SEVEN, SEVEN));
     }
 
+    /** The order the contract states: the name answers first, then the phone, then the shift. */
+    @Test
+    void GivenABlankNameAndAnInvalidPhone_WhenRegistered_ThenBlankDriverName() {
+        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+
+        assertRegistrationRefused(proposed("   ", "12", SEVEN, THREE), new BlankDriverName());
+    }
+
+    @Test
+    void GivenAnInvalidPhoneAndAReversedShift_WhenRegistered_ThenInvalidPhoneNumber() {
+        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+
+        assertRegistrationRefused(proposed("Dana Levi", "12", THREE, SEVEN), new InvalidPhoneNumber());
+    }
+
     @Test
     void GivenADriversDetails_WhenPrinted_ThenTheNameAndPhoneAreHidden() {
         assertThat(valid()).hasToString("ProposedDriver[redacted]");

@@ -105,6 +105,14 @@ class ChangeDriverDetailsTest {
         assertChangeRefused(proposed("Dana Cohen", "12", SIX, TWO), new InvalidPhoneNumber());
     }
 
+    /** The order the contract states: the phone answers before the shift. */
+    @Test
+    void GivenAnInvalidPhoneAndAReversedShift_WhenChanged_ThenInvalidPhoneNumber() {
+        drivers.holding(aDriver().build());
+
+        assertChangeRefused(proposed("Dana Cohen", "12", TWO, SIX), new InvalidPhoneNumber());
+    }
+
     @Test
     void GivenAShiftThatEndsBeforeItStarts_WhenChanged_ThenInvalidShift() {
         drivers.holding(aDriver().build());

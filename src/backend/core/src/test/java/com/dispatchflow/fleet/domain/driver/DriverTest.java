@@ -122,6 +122,22 @@ class DriverTest {
                 new DriverAlreadyRegistered(DANA));
     }
 
+    /** An anonymized record has no contact, but its account still keys it. */
+    @Test
+    void GivenAnAnonymizedDriver_WhenTheirAccountIsRegisteredAgain_ThenDriverAlreadyRegistered() {
+        Driver anonymized = aDriver().anonymized().build();
+
+        assertRefused(
+                () -> Driver.register(
+                        DANA,
+                        DANA_CONTACT,
+                        DEFAULT_SHIFT,
+                        DEFAULT_VEHICLE,
+                        ActiveState.ACTIVE,
+                        Optional.of(anonymized)),
+                new DriverAlreadyRegistered(DANA));
+    }
+
     // --- the status rebuilt from its columns
 
     static Stream<Arguments> damagedStatuses() {
