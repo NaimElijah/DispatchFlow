@@ -36,6 +36,10 @@ tags:
   - name: fleet-depots
     description: >-
       The company's depots (Fleet): add one, and change its details or its opening hours.
+  - name: fleet-drivers
+    description: >-
+      The company's drivers (Fleet): list them, register one for an account, change a driver's
+      details, and list the accounts that may still get a driver record.
   - name: fleet-register
     description: >-
       The fleet register (Fleet): read every depot and vehicle, active or retired.
@@ -1280,6 +1284,213 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/drivers:
+    get:
+      operationId: listDrivers
+      summary: List the drivers
+      description: >-
+        Lists every driver record, active, retired or anonymized, in the order they were registered
+        (FR-56, FR-132, FR-193). Each carries its own version as `etag`, which `changeDriverDetails`
+        sends back (BR-76).
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The driver records, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Drivers'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+    post:
+      operationId: registerDriver
+      summary: Register a driver
+      description: >-
+        Registers a driver for an account that is active and holds the Driver role, with a name, a
+        contact phone, and the default shift and vehicle a date's roster starts from (FR-06, FR-132,
+        FR-189). The account keys the record, so it can have only one, even once retired. The default
+        vehicle is not checked: an ID that is retired, or that no vehicle has, is stored too, and a
+        roster fill then skips the driver.
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDriverRequest'
+      responses:
+        '201':
+          description: >-
+            The driver is registered. `Location` is their path, and the `ETag` is the version their
+            next change sends as `If-Match`. List the drivers for the name and the phone as stored,
+            since both are normalized (ADR-106, FR-377).
+          headers:
+            Location:
+              description: The new driver's path, `/api/v1/fleet/drivers/{accountId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredDriver'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no account has the ID in the body. `params` has the `kind` `UserAccount`,
+            and the `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: |-
+            A rule refused the driver. The first refusal answers, in this order. A refused name,
+            phone or shift answers even before the 404.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_DRIVER_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
+            | `INVALID_SHIFT` | The default shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `DRIVER_ALREADY_REGISTERED` | The account already has a driver record, active or not (FR-06). | `driver`, the account's ID |
+            | `NOT_AN_ACTIVE_DRIVER` | The account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/drivers/{accountId}:
+    put:
+      operationId: changeDriverDetails
+      summary: Change a driver's details
+      description: >-
+        Replaces an active driver's name, phone, default shift and default vehicle (FR-06, FR-56,
+        FR-132). The body carries every one of them. The defaults apply to dates filled later, never
+        to a value a roster already holds (FR-79, FR-189). As when registering, the default vehicle
+        is not checked. `If-Match` carries the driver's own `etag` (BR-76).
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDriverDetailsRequest'
+      responses:
+        '204':
+          description: >-
+            The details are changed, and the driver is at their new version. List the drivers again for
+            the name and the phone as stored, since both are normalized (ADR-106, FR-377).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change. The first refusal answers, in this order. A refused name,
+            phone or shift answers even before the 404 and the 412.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_DRIVER_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
+            | `INVALID_SHIFT` | The default shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `NOT_AN_ACTIVE_DRIVER` | The driver is retired or anonymized (FR-193, BR-43). | `driver`, the account's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/unlinked-driver-accounts:
+    get:
+      operationId: listUnlinkedDriverAccounts
+      summary: List the driver accounts with no driver record
+      description: >-
+        Lists the active accounts that hold the Driver role and have no driver record yet, ordered by
+        the address they sign in with, for the driver form to pick from (FR-06). It answers no
+        `ETag`, because it is no record's version.
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The accounts, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedDriverAccounts'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /fleet/vehicles:
     post:
       operationId: addVehicle
@@ -1481,6 +1692,13 @@ components:
       description: The depot's ID.
       schema:
         $ref: '#/components/schemas/DepotId'
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      description: The account's ID, which keys the driver's record.
+      schema:
+        $ref: '#/components/schemas/AccountId'
     VehicleId:
       name: vehicleId
       in: path
@@ -1584,8 +1802,8 @@ components:
     NotFound:
       description: >-
         `NOT_FOUND`: no record has the ID in the path, or a change needs the fleet register and none
-        is stored yet. `params` has its `kind`, the record's type, such as `Customer`, `Plan`,
-        `Route`, `SolveJob` or `FleetRegister`, and its `id`.
+        is stored yet. `params` has its `kind`, the record's type, such as `Customer`, `Driver`,
+        `Plan`, `Route`, `SolveJob` or `FleetRegister`, and its `id`.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -3332,6 +3550,165 @@ components:
       properties:
         depotId:
           $ref: '#/components/schemas/DepotId'
+    ShiftHours:
+      type: object
+      additionalProperties: false
+      required:
+        - start
+        - end
+      description: >-
+        A shift's hours on any date, as local times of day in Israel (FR-189, ADR-088). The domain
+        refuses hours whose end is not after their start with `INVALID_SHIFT` (FR-190).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    ShiftHoursView:
+      type: object
+      required:
+        - start
+        - end
+      description: A shift's hours as the drivers screen shows them (FR-189, ADR-088).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    RegisterDriverRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - accountId
+        - name
+        - phone
+        - defaultShift
+        - defaultVehicleId
+      description: >-
+        A new driver: the account that keys the record, their name and phone, and their defaults for
+        a date (FR-06, FR-132, FR-189). The name and the phone are left for the domain to check, so a
+        refused one answers 422, not 400.
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        name:
+          type: string
+          description: >-
+            The driver's name; the domain checks it is neither blank nor over-long (ADR-106).
+        phone:
+          type: string
+          description: >-
+            The driver's contact phone, as typed; the domain stores it in international form (FR-132,
+            FR-377).
+        defaultShift:
+          $ref: '#/components/schemas/ShiftHours'
+        defaultVehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    ChangeDriverDetailsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - phone
+        - defaultShift
+        - defaultVehicleId
+      description: >-
+        A driver's new details, all of them, checked as a new driver's are (FR-06, FR-132, FR-189).
+      properties:
+        name:
+          type: string
+          description: >-
+            The driver's name; the domain checks it is neither blank nor over-long (ADR-106).
+        phone:
+          type: string
+          description: >-
+            The driver's contact phone, as typed; the domain stores it in international form (FR-132,
+            FR-377).
+        defaultShift:
+          $ref: '#/components/schemas/ShiftHours'
+        defaultVehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    RegisteredDriver:
+      type: object
+      required:
+        - accountId
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+    Drivers:
+      type: object
+      required:
+        - drivers
+      properties:
+        drivers:
+          type: array
+          description: Every driver record, in the order they were registered.
+          items:
+            $ref: '#/components/schemas/DriverView'
+    DriverView:
+      type: object
+      required:
+        - accountId
+        - defaultShift
+        - defaultVehicleId
+        - active
+        - etag
+      description: >-
+        One driver as the drivers screen shows them (FR-06, FR-56, FR-132, FR-189). The name and the
+        phone are personal data: a client keeps them in memory only and never logs them (NFR-19,
+        NFR-230).
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        name:
+          type: string
+          description: The driver's name. Left out once the driver is anonymized (BR-98).
+        phone:
+          type: string
+          description: >-
+            The driver's contact phone, in international form (FR-132, FR-377). Left out once the
+            driver is anonymized (BR-98).
+        defaultShift:
+          $ref: '#/components/schemas/ShiftHoursView'
+        defaultVehicleId:
+          $ref: '#/components/schemas/VehicleId'
+          description: >-
+            The vehicle a date gets by default (FR-189). It may be retired, or an ID the fleet
+            register doesn't hold.
+        active:
+          type: boolean
+          description: >-
+            Whether the driver record is active; a retired or anonymized one stays on past plans
+            (FR-193, BR-43). It doesn't say whether their account still holds the Driver role.
+        etag:
+          $ref: '#/components/schemas/EntityTag'
+          description: >-
+            The driver's version as a strong entity tag, `"<version>"`. Changing the driver's details
+            sends it back as `If-Match`, exactly as it came (BR-76).
+    UnlinkedDriverAccounts:
+      type: object
+      required:
+        - accounts
+      properties:
+        accounts:
+          type: array
+          description: The accounts, ordered by address.
+          items:
+            $ref: '#/components/schemas/UnlinkedDriverAccount'
+    UnlinkedDriverAccount:
+      type: object
+      required:
+        - accountId
+        - address
+      description: >-
+        An active account that holds the Driver role and has no driver record (FR-06). Its address is
+        personal data: a client keeps it in memory only and never logs it (NFR-19, NFR-230).
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        address:
+          type: string
+          description: The address the account signs in with.
     AddVehicleRequest:
       type: object
       additionalProperties: false

@@ -117,6 +117,14 @@ public sealed interface FleetError extends DomainError {
     record NotAnActiveDriver(AccountId driver) implements FleetError {}
 
     /**
+     * The account already keys a driver record, active or not: a record stays for good, so an account
+     * is registered as a driver once (FR-06, BR-43).
+     *
+     * @param driver the driver's account
+     */
+    record DriverAlreadyRegistered(AccountId driver) implements FleetError {}
+
+    /**
      * A driver is anonymized only a year after retirement (BR-98, NFR-184, ADR-075). The same code
      * means the same in the other contexts that anonymize.
      */

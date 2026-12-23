@@ -10,7 +10,10 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/** The Spring Data interface behind {@link JpaDriverRepository}. */
+/**
+ * The Spring Data interface behind {@link JpaDriverRepository}, whose registration order {@link
+ * JpaFleetViews} reads too.
+ */
 interface Drivers extends Repository<Driver, UUID> {
 
     /**
