@@ -29,10 +29,12 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The transaction of {@link ConfirmOrderImport}: it loads the import, checks its version, reads the
- * context again — each address's candidates, and each date's capacity under the date's lock, in
- * ascending date order as the preview reads them, so two confirmations can't deadlock (ADR-162
- * decision 6) — confirms the batch, saves it, adds every new customer and order, writes a geocoding
+ * The transaction of {@link ConfirmOrderImport}: it first takes the confirmations' lock, so a second
+ * confirmation of the same import, or of another at the same new address, waits for this one and then
+ * reads what it stored, a moved version or the customer it created, instead of importing twice. Then
+ * it loads the import, checks its version, reads the context again — each address's candidates, and
+ * each date's capacity under the date's lock, in ascending date order as the preview reads them, so
+ * two confirmations can't deadlock (ADR-162 decision 6) — confirms the batch, saves it, adds every new customer and order, writes a geocoding
  * request for each new customer, and writes the audit record of its success, all in one
  * transaction (DL §6.1 point 1, TS §6.2, ADR-060, ADR-129, ADR-149). The batch is saved before the
  * adds, whose flush would otherwise write it outside {@code VersionedSave}'s check.

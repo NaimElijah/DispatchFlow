@@ -17,8 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * Answers Customers &amp; Orders' own web exceptions, before {@code web}'s handlers are asked
  * (ADR-142). A file the import's reader refused is a refused rule, 422 with the reader's code and
  * params, but for one over 5 MB, which answers 413 {@code BODY_TOO_LARGE} as the multipart cap
- * does (client-api {@code CLAUDE.md}, #140). Its params never hold a cell's text (NFR-19), and it is
- * not logged: its audit record already holds its code.
+ * does (client-api {@code CLAUDE.md}, #140). Its params never hold a cell's text (NFR-19).
  */
 @RestControllerAdvice
 @Order(HandlerOrder.MODULE)
