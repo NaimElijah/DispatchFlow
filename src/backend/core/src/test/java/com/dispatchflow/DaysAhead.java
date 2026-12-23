@@ -1,13 +1,13 @@
 package com.dispatchflow;
 
-import com.dispatchflow.shared.IsraelDateTime;
+import com.dispatchflow.shared.application.SettableClock;
 import java.time.LocalDate;
 
 /**
  * The delivery dates an integration test places its orders on when it goes through the API or the
- * use case. Those run on the real clock, which refuses a date more than a year ahead (BR-141), so
- * such a test counts its dates from today. One that calls the aggregate passes a today of its own,
- * and needs none of these.
+ * use case. Those run on the {@link SettableClock}, which refuses a date more than a year after its
+ * day (BR-141), so such a test counts its dates from that day. One that calls the aggregate passes
+ * a today of its own, and needs none of these.
  *
  * <p>The database is shared, so each class takes days no other class takes:
  *
@@ -16,14 +16,15 @@ import java.time.LocalDate;
  *   <li>{@code PlaceOrderIT}: 100
  *   <li>{@code RunSolveJobIT}: 110 and 111
  *   <li>{@code RunSolveJobDefectIT}: 120
+ *   <li>{@code OrderImportControllerIT}: 130 to 139
  * </ul>
  */
 public final class DaysAhead {
 
-    /** Today in Israel, read once, so every class counts from the same day in a run past midnight. */
-    private static final LocalDate TODAY = LocalDate.now(IsraelDateTime.ZONE);
+    /** The day the shared clock starts every test on, in Israel. */
+    private static final LocalDate TODAY = SettableClock.startDay();
 
-    /** Leaves out the days at either end, which midnight during a run could turn into refused ones. */
+    /** Leaves out the days at either end, which a test that advances the clock could refuse. */
     private static final int FIRST = 2;
 
     private static final int LAST = 360;
@@ -31,7 +32,16 @@ public final class DaysAhead {
     private DaysAhead() {}
 
     /**
-     * The day a number of days after today, in Israel (ADR-088).
+     * The day the shared clock starts every test on, in Israel, from which {@link #of} counts.
+     *
+     * @return the clock's start day
+     */
+    public static LocalDate today() {
+        return TODAY;
+    }
+
+    /**
+     * The day a number of days after the clock's day, in Israel (ADR-088).
      *
      * @param days how many days ahead, from the calling class's own
      * @return the day, which an order may have whenever the run reaches it
