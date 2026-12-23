@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 from osmium.osm.mutable import Node
 
-from dispatchflow_research.generator.__main__ import BEER_SHEVA_BOX, main
+from dispatchflow_research.generator.__main__ import main
+from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX
 from tests.generator.extracts import BOX, OUTSIDE, tagged, write_extract
 
 REGION = Path(__file__).parents[4] / "infra" / "osrm" / "beer-sheva.geojson"

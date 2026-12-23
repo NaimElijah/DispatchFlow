@@ -99,3 +99,10 @@ def test_given_a_blank_priority_on_an_order_not_of_priority_3_when_written_then_
 
     with pytest.raises(ValueError, match="no order of priority 3"):
         write_csv(day, tmp_path / "day.csv", blank_priorities={"SYN-7-0001"})
+
+
+def test_given_a_blank_priority_on_a_reference_not_in_the_day_when_written_then_refused(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="SYN-7-9999 is no order of priority 3"):
+        write_csv(DAY, tmp_path / "day.csv", blank_priorities={"SYN-7-9999"})

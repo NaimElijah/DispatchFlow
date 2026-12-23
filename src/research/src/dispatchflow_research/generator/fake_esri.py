@@ -2,11 +2,14 @@
 
 The core never sends an address as typed: it sends `NormalizedAddress.text()` (FR-398) with the
 apartment, floor, entrance and code details cut (ADR-173 decision 1, ADR-205). So a stub matches
-that form, which `normalize` computes here as the core's `NormalizedAddress.normalize` does, step
-for step. The cut isn't copied: `holds_a_door_detail` turns away any address the cut could touch,
-so a day's address is sent as its normalized text whole. The core's `FakeEsriStubsTest` runs every
-demo address through its own normalizer and cutter against these stubs, so a drift between the two
-fails there.
+that form, which `normalize` computes here as the core's `NormalizedAddress.normalize` does, through
+the same steps. It differs on a few rare characters no generated address holds: the core lower-cases
+`İ`, full-width Latin letters and Roman numerals such as `Ⅳ`, and this leaves them as they are. The
+cut isn't copied: `holds_a_door_detail` turns away any address the cut could touch, so a day's
+address is sent as its normalized text whole. `test_fake_esri.py` holds the core's own cases of the
+normalization, and the core's `FakeEsriStubsTest` runs every demo address through the core's
+normalizer and cutter against these stubs, so a drift between the two fails for the demo's
+addresses.
 
 A stub copies the answer shape of `infra/deploy/wiremock/README.md`: an exact match is one
 `PointAddress` candidate scoring 100, and the one doubtful address a `StreetName` candidate scoring
@@ -68,15 +71,21 @@ EXACT_SCORE: Final = 100
 PARTIAL_TYPE: Final = "StreetName"
 PARTIAL_SCORE: Final = 95
 WGS_84: Final = 4326
+STUB_NUMBER_PATTERN: Final = "[0-9][0-9][0-9]"
+"""A written stub's number in its file name, as a glob: three digits."""
 
 
 @dataclass(frozen=True)
 class Place:
-    """An address as typed, and where it stands in WGS 84 degrees."""
+    """An address as typed, where Esri is to put it in WGS 84 degrees, and whether it is doubtful.
+
+    A doubtful place's stub answers the street alone, which the core reads as partial (#222).
+    """
 
     address: str
     longitude: float
     latitude: float
+    doubtful: bool = False
 
 
 def normalize(typed: str) -> str:
@@ -117,17 +126,17 @@ def holds_a_door_detail(typed: str) -> bool:
     return False
 
 
-def stub(place: Place, *, doubtful: bool) -> dict[str, Any]:
+def stub(place: Place) -> dict[str, Any]:
     """The WireMock mapping that answers the place's normalized address with its location.
 
-    Args:
-        place: The address and its location.
-        doubtful: Whether Esri is to answer the street alone, which the core reads as partial.
+    It answers a house, or the street alone when the place is doubtful.
 
     Returns:
         The mapping, ready for `json.dump`.
     """
-    addr_type, score = (PARTIAL_TYPE, PARTIAL_SCORE) if doubtful else (EXACT_TYPE, EXACT_SCORE)
+    addr_type, score = (
+        (PARTIAL_TYPE, PARTIAL_SCORE) if place.doubtful else (EXACT_TYPE, EXACT_SCORE)
+    )
     candidate = {
         "address": place.address,
         "location": {"x": place.longitude, "y": place.latitude},
@@ -152,41 +161,49 @@ def stub(place: Place, *, doubtful: bool) -> dict[str, Any]:
     }
 
 
-def write_stubs(places: Sequence[Place], folder: Path, prefix: str, doubtful: str | None) -> int:
+def check_places(places: Sequence[Place]) -> None:
+    """Refuses places that can't each have a stub of their own.
+
+    Raises:
+        ValueError: When two places are sent as one text, more than one is doubtful, or an address
+            holds a door detail the core would cut.
+    """
+    texts = [normalize(place.address) for place in places]
+    if len(set(texts)) != len(texts):
+        raise ValueError("two of the places' addresses are sent as one text")
+    if sum(place.doubtful for place in places) > 1:
+        raise ValueError("more than one place is doubtful, but a day has one doubtful address")
+    detailed = [place.address for place in places if holds_a_door_detail(place.address)]
+    if detailed:
+        raise ValueError(f"the core would cut a door detail from {detailed[0]!r}")
+
+
+def write_stubs(places: Sequence[Place], folder: Path, prefix: str) -> int:
     """Writes one stub per place into the folder, after deleting the stubs it wrote there before.
 
-    The files are `<prefix>-001.json` and on, in the places' order. Only files of that form are
-    deleted, so a hand-written stub beside them stays.
+    The files are `<prefix>-001.json` and on, in the places' order. Only files of that form, the
+    prefix and three digits, are deleted, so a hand-written stub beside them stays. Each is written
+    with LF, as `.gitattributes` keeps it, on Windows too.
 
     Args:
         places: The day's places, each address sent as its normalized text whole.
         folder: The mappings folder the stubs go in, created when missing.
         prefix: What every stub's file name starts with.
-        doubtful: The one address, as typed, answered as a partial match, or None for none.
 
     Returns:
         How many stubs were written.
 
     Raises:
-        ValueError: When the doubtful address is none of the places', or two places are sent as one
-            text, or an address holds a door detail.
+        ValueError: From `check_places`, before any file is deleted or written.
         OSError: When a file can't be written or deleted.
     """
-    texts = [normalize(place.address) for place in places]
-    if len(set(texts)) != len(texts):
-        raise ValueError("two of the places' addresses are sent as one text")
-    if doubtful is not None and doubtful not in {place.address for place in places}:
-        raise ValueError(f"the doubtful address {doubtful!r} is none of the day's addresses")
-    detailed = [place.address for place in places if holds_a_door_detail(place.address)]
-    if detailed:
-        raise ValueError(f"the core would cut a door detail from {detailed[0]!r}")
+    check_places(places)
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob(f"{prefix}-*.json"):
+    for old in folder.glob(f"{prefix}-{STUB_NUMBER_PATTERN}.json"):
         old.unlink()
     for number, place in enumerate(places, 1):
-        mapping = stub(place, doubtful=place.address == doubtful)
-        text = json.dumps(mapping, ensure_ascii=False, indent=2) + "\n"
-        (folder / f"{prefix}-{number:03d}.json").write_text(text, encoding="utf-8")
+        text = json.dumps(stub(place), ensure_ascii=False, indent=2) + "\n"
+        (folder / f"{prefix}-{number:03d}.json").write_text(text, encoding="utf-8", newline="\n")
     return len(places)
 
 
