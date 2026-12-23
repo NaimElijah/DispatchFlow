@@ -11,6 +11,8 @@ export interface LocationMarkerProps {
   readonly at: Placement
   /** Called once a drag ends, with the point the marker was dropped on; never during the drag. */
   readonly onDropped: (point: Placement) => void
+  /** Whether it can be dragged now: not while the point it holds is being saved. */
+  readonly isDraggable: boolean
 }
 
 /**
@@ -22,14 +24,14 @@ export interface LocationMarkerProps {
  * Its element carries `data-testid="customer-location-marker"`, for a browser test to find on the
  * map (#259).
  */
-export function LocationMarker({ name, at, onDropped }: LocationMarkerProps) {
+export function LocationMarker({ name, at, onDropped, isDraggable }: LocationMarkerProps) {
   const { t } = useTranslation('orders')
   return (
     <Marker
       latitude={at.latitude}
       longitude={at.longitude}
       anchor="bottom"
-      draggable
+      draggable={isDraggable}
       onDragEnd={({ lngLat }) => onDropped(placementOf(lngLat))}
     >
       <div

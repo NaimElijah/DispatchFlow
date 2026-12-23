@@ -97,7 +97,7 @@ interface SentPlacing {
 }
 
 /** Answers each placing in turn with these answers, the last for every later one, and records each. */
-function answeringPlacings(...answers: (() => Response)[]): SentPlacing[] {
+function answeringPlacings(...answers: (() => Response | Promise<Response>)[]): SentPlacing[] {
   const sent: SentPlacing[] = []
   server.use(
     http.put('/api/v1/customers/:customerId/location', async ({ request, params }) => {
@@ -115,6 +115,16 @@ function answeringPlacings(...answers: (() => Response)[]): SentPlacing[] {
 
 function stored(etag: string): () => Response {
   return () => new HttpResponse(null, { status: 204, headers: { ETag: etag } })
+}
+
+/** An answer the core holds back until the test lets it go, so the test sees the save running. */
+function heldBack(answer: () => Response): { answer: () => Promise<Response>; letGo: () => void } {
+  // A promise runs what builds it at once, so `release` is set before this returns.
+  let release: (response: Response) => void = () => undefined
+  const answered = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  return { answer: () => answered, letGo: () => release(answer()) }
 }
 
 /** The marker the dispatcher drags, once the page has drawn it. */
@@ -198,6 +208,26 @@ describe('placing a location', () => {
 
     expect(draggableMarker()).toMatchObject(ENTRANCE)
     expect(await screen.findByRole('img', { name: 'Location before the move' })).toBeDefined()
+  })
+
+  test('GivenASaveRunning_WhenTheDispatcherTriesToDrag_ThenTheMarkerStaysPut', async () => {
+    answering([ROUGH], [])
+    const held = heldBack(stored('"2"'))
+    const sent = answeringPlacings(held.answer)
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    dragMarkerTo(ENTRANCE)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+
+    await waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+    // While the point is being stored, no other point can take its place.
+    expect(() => draggableMarker()).toThrow('No draggable marker is drawn.')
+    held.letGo()
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
   })
 
   test('GivenADraggedMarker_WhenCancelling_ThenNothingIsSent', async () => {

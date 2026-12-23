@@ -244,6 +244,7 @@ export function PlaceLocationPage() {
             name={customer.name}
             at={candidate ?? { latitude: centre.latitude, longitude: centre.longitude }}
             onDropped={(point) => setDraft({ customerId, point })}
+            isDraggable={!save.isPending}
           />
         </BaseMap>
       }
