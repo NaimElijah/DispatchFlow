@@ -7,7 +7,8 @@
   bean override is a deliberate choice of a fresh context, not an accident.
 - An `*IT` that places orders through the API or `PlaceOrder` takes its dates from `DaysAhead`, on
   days no other class lists there. An `@IntegrationTest` runs on `SettableClock`, which starts each
-  test at the same instant and moves only forward; `@TomcatIntegrationTest` keeps the real clock.
+  test at the same instant and moves only forward. `DaysAhead` is for it alone:
+  `@TomcatIntegrationTest` keeps the real clock, so those dates would slip into its past.
 - Test in layers ([DL §14], [TS §17.1]):
   - Domain tests use no Spring and no mocks. Aggregates take values, `now` and new IDs as
     parameters. Every invariant in [DL §4] has a test that breaks it and asserts the module's named

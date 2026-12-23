@@ -5,9 +5,10 @@ import java.time.LocalDate;
 
 /**
  * The delivery dates an integration test places its orders on when it goes through the API or the
- * use case. Those run on the {@link SettableClock}, which refuses a date more than a year after its
- * day (BR-141), so such a test counts its dates from that day. One that calls the aggregate passes
- * a today of its own, and needs none of these.
+ * use case. An {@code @IntegrationTest} runs on the {@link SettableClock}, which refuses a date
+ * more than a year after its day (BR-141), so such a test counts its dates from that day. The
+ * {@code TomcatIntegrationTest} kind keeps the real clock, so these dates slip into its past from
+ * 2027: it takes none of them. One that calls the aggregate passes a today of its own.
  *
  * <p>The database is shared, so each class takes days no other class takes:
  *
@@ -16,7 +17,8 @@ import java.time.LocalDate;
  *   <li>{@code PlaceOrderIT}: 100
  *   <li>{@code RunSolveJobIT}: 110 and 111
  *   <li>{@code RunSolveJobDefectIT}: 120
- *   <li>{@code OrderImportControllerIT}: 130 to 139
+ *   <li>{@code OrderImportControllerIT}: 130 to 169
+ *   <li>{@code ConfirmOrderImportIT}: 170 and 171
  * </ul>
  */
 public final class DaysAhead {
