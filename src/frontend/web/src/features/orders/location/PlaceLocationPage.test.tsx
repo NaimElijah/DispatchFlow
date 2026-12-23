@@ -329,6 +329,21 @@ describe('placing a location', () => {
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
   })
 
+  test('GivenTheCards_WhenChoosingAnotherCustomerByKeyboard_ThenTheFocusStaysOnItsCard', async () => {
+    answering([ROUGH, NO_MATCH])
+    renderApp({ path: locationPath(ROUGH) })
+    await marker('Dana Levi')
+    const cards = screen.getByRole('list', { name: 'Flagged customers' })
+    within(cards).getByRole('link', { name: 'Avi Cohen' }).focus()
+
+    await userEvent.keyboard('{Enter}')
+
+    await marker('Avi Cohen')
+    const chosen = within(cards).getByRole('link', { name: 'Avi Cohen' })
+    expect(chosen).toHaveProperty('ariaCurrent', 'page')
+    expect(document.activeElement).toBe(chosen)
+  })
+
   test('GivenHebrew_WhenThePageOpens_ThenItsTextAndMarkerAreInHebrew', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
     answering([ROUGH])
