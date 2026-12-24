@@ -65,6 +65,7 @@ class FillDayRosterTest {
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(fixtures.appended.only().records())
                 .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE), NamedRecord.of(DANA), NamedRecord.of(OMER));
+        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test

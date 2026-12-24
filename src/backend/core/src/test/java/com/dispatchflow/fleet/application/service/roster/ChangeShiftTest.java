@@ -183,6 +183,7 @@ class ChangeShiftTest {
         var record = fixtures.appended.only();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.records()).containsExactly(fixtures.storedRosterOn(ORDINARY_DAY), NamedRecord.of(DANA));
+        assertThat(record.at()).isEqualTo(RosterFixtures.NOW);
     }
 
     private void assertRecorded(AuditOutcome outcome) {

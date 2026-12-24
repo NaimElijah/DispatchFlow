@@ -43,7 +43,7 @@ public class ChangeShiftChange {
      * @param rosters where the day rosters are kept
      * @param drivers where the driver records are kept
      * @param accounts Access's answer on whether an account is an active driver (ADR-062)
-     * @param ids where a new roster's key comes from (ADR-127 decision 5)
+     * @param ids where a new roster's ID comes from (ADR-127 decision 5)
      * @param clock the time, for the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */

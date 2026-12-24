@@ -45,6 +45,7 @@ class UnassignVehicleTest {
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(fixtures.appended.only().records())
                 .containsExactly(fixtures.storedRosterOn(DATE), NamedRecord.of(DANA));
+        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test

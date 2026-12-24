@@ -6,6 +6,7 @@ import com.dispatchflow.architecture.RestrictedTypes;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DaySeconds;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
@@ -85,6 +86,7 @@ final class DomainShapeRules {
                     ProposalId.class,
                     AlertId.class,
                     RatingRequestId.class,
+                    DayRosterId.class,
                     DeliveryDate.class,
                     IsraelDateTime.class,
                     DaySeconds.class,

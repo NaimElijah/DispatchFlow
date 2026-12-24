@@ -7,6 +7,7 @@ with them. The placeholder message was brought up to date on 24 November 2026 fo
 Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
 The daily solve job's worker, #197, brought §10, the last row of §12, the solution package's table and `SolveJob`'s line count up to date on 11 December 2026. The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
 The daily solve job's end, #204, brought §9 up to date on 19 December 2026, its worker's half from #197 included, and with the optimizer client, #198, the diagrams of §1 and §5.4, §1's *Wired* and §7's listeners.
+The roster's typed ID, `DayRosterId`, was added to §2, §3 and §5.2 on 24 December 2026 for [ADR-220](../../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md).
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -209,7 +210,7 @@ There are 20 roots in Java (`extends AggregateRoot`). Audit has none, and the Py
 | `CompanyProfile` (Access) | none: one per company | `create` | 162 |
 | `FleetRegister` (Fleet) | none: one per company | `empty` | 432 |
 | `Driver` (Fleet) | `AccountId`, the driver's account | `register` | 428 |
-| `DayRoster` (Fleet) | `DeliveryDate` | `open` | 510 |
+| `DayRoster` (Fleet) | `DayRosterId`, found by its `DeliveryDate` | `open` | 510 |
 | `Customer` (Orders) | `CustomerId` | `register` | 624 |
 | `Order` (Orders) | `OrderId` | `place` | 689 |
 | `ImportBatch` (Orders) | `ImportBatchId` | `preview` | 558 |
@@ -684,10 +685,11 @@ classDiagram
   }
   class DayRoster {
     <<root>>
+    DayRosterId id
     DeliveryDate date
     List entries
     List unavailableVehicles
-    open(date)
+    open(id, date)
     fill(defaults, activeVehicles) RosterFill
     assign(...)
     moveVehicleWithRoute(...)

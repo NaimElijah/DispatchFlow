@@ -110,8 +110,8 @@ without a replay count, `V19` adds `orders.geocode_cache`, the geocoder's cache
 `V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71), `V21`
 adds `orders.geocode_request` and `orders.geocode_tries`, the geocoding outbox and its count of tries
 per Israel day (FR-64, NFR-135, ADR-204), and `V22` lets an audit record name a date's roster
-([ADR-220](../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md)). The 20 aggregate roots are
-JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
+([ADR-220](../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md)).
+The 20 aggregate roots are JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
 [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)).
@@ -171,9 +171,9 @@ building blocks ([ADR-097](../ADRs/ADR-097-the-shared-kernel-holds-the-domains-b
 `shared/adapter/out/persistence` is the persistence adapter every module shares
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md)):
 `VersionedSave`, which saves an aggregate so that its version moves by exactly 1, the converters
-that store the kernel's single-value types (the 14 typed IDs are in its `id` package), and the
-instantiators of the embeddable `TimeWindow`, `GeoPoint` and `DaySeconds`. That package is an
-adapter, not part of the kernel. Beside it, `shared/adapter/out/clock` holds `SystemClock`, the
+that store the kernel's single-value types (its `id` package has 14 of the 15 typed IDs: no table
+points to a roster by its `DayRosterId`), and the instantiators of the embeddable `TimeWindow`,
+`GeoPoint` and `DaySeconds`. That package is an adapter, not part of the kernel. Beside it, `shared/adapter/out/clock` holds `SystemClock`, the
 `Clock` of production, which reads the system's UTC clock cut to the microsecond and today's date in
 Israel, and `shared/adapter/out/uuid` holds `UuidV7Generator`, the `IdGenerator`, which makes UUID
 version 7 through `uuid-creator`. `shared/adapter/out/optimizer` holds the client generated from
@@ -706,11 +706,12 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   the same filter, session and interceptor run, and `PreconditionHeadersInterceptor` refuses a change
   with 400 when its `If-Match`/`If-None-Match` pair is wrong. `FleetRosterController` passes the date
   and the times as plain values, so `DeliveryDate` and `ShiftHours` are built inside `Refusals` and a
-  refused one is recorded. A change's `Change` loads the date's roster, or opens one when the date
-  has none, checks the sent version (BR-76), asks Access once whether the driver's account is an
-  active Driver (`unassignVehicle` doesn't ask), applies the change and saves, with its success
-  record, which names the roster and so its date (ADR-220); it answers 204 with the roster's new `ETag`. `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle`
-  refuse a driver the date doesn't roster. `fillDayRoster` sends no version: it reads every driver
+  refused one is recorded. A change's `Change` asks Access once whether the driver's account is an
+  active Driver (`unassignVehicle` doesn't ask), loads the date's roster, or opens one when the date
+  has none, checks the sent version (BR-76), applies the change and saves, with its success record,
+  which names the roster and so its date (ADR-220); it answers 204 with the roster's new `ETag`.
+  `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle` refuse a driver the date
+  doesn't roster. `fillDayRoster` sends no version: it reads every driver
   record, asks Access once, with `activeDriversAmong`, about the accounts of the active ones, fills
   what nobody set, and stores only when it gave someone a value. A fill that loses the race for the
   date's first roster breaks the date's unique key and is run again, then finds the roster filled

@@ -19,8 +19,9 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
 ([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V20`
-adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change `planning`'s solve job, `V16` seeds
-`access`'s company profile, and `V22` lets an audit record name a roster:
+adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change
+`planning`'s solve job, `V16` seeds `access`'s company profile, and `V22` lets an audit record name a
+roster:
 
 | Version | File | Module |
 |---|---|---|

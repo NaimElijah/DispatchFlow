@@ -12,8 +12,9 @@ the trail can say that a driver's shift was changed, but not on which day.
 
 The trail couldn't name a roster. [ADR-110] names a record by its kind and its ID, with one kind for
 each typed ID of the shared kernel, and a roster had no typed ID: its date finds it, and a plain UUID
-keys its row beside the date ([ADR-127] decision 5). [ADR-162] decision 5 lists `DayRoster` among the
-aggregates that name nothing, so a change refused because another came first named nothing at all.
+keys its row beside the date ([ADR-127] decision 5). [ADR-162] decision 5 has five aggregates that are
+keyed by no record the trail names, and so name nothing. `DayRoster` was one of them, so a change
+refused because another came first named nothing at all.
 
 ## Decision
 
@@ -25,29 +26,37 @@ Decided on 24 December 2026.
    ID wraps the key the row already has, so no stored roster changes. The date stays the roster's
    identity.
 2. **A stored change names the roster first,** then the driver, then the vehicle. The roster's row
-   holds the date. A fill names the date's roster when one is stored, and then the drivers it filled,
-   so a fill that found nothing to do still says which roster it read.
+   holds the date. That goes for every stored change of a roster, so also for the three that aren't
+   built yet: a driver's and a vehicle's availability, and the move that follows a hand-over. A fill
+   names the date's roster when one is stored, and then the drivers it filled, so a fill that found
+   nothing to do still says which roster it read.
 3. **A change refused with `STALE_VERSION` names the roster,** through [ADR-162]'s name table, where
    `DayRoster` now maps to `DAY_ROSTER`.
 4. **A change that a rule refuses keeps naming what the request names by ID:** the driver, and the
-   vehicle for `assignVehicle`. It changed no roster. The class that records a refusal opens no
-   transaction and so reads no data ([ADR-129] decision 3), and it knows only the date the request
-   gave. A refused `openPlan` names no plan for the same reason.
+   vehicle for `assignVehicle`. A refused fill names nothing. None of them changed a roster. The
+   class that records a refusal opens no transaction and so reads no data ([ADR-129] decision 3),
+   and it knows only the date the request gave. A refused `openPlan` names no plan for the same
+   reason.
 
 This extends [ADR-110] and amends [ADR-162] decision 5.
 
 ## Consequences
 
-- **Easy:** everything done to a date's roster is found from the date: the date gives the roster, and
-  the roster its records. The audit search ([FR-126]) finds a roster as it finds a plan or a vehicle.
-- **Hard:** a reader of one record needs the roster's row to learn the date. A roster is never
-  deleted, so the row is there for as long as the record is.
+- **Easy:** every stored change of a date's roster is found from the date, in the database: the date
+  gives the roster's row, and its ID the records. A stored roster is never deleted, so its row stays
+  for as long as its records do.
+- **Hard:** a reader of one record needs the roster's row to learn the date, and nothing outside the
+  database links the two yet. The audit search ([FR-126]) needs a read of Fleet's that gives a date's
+  roster ID, and a roster ID's date, since Audit reads no other module's tables.
 - **Cost:** one more row for each roster change.
 - **Risk:** the records of roster changes made before this one still name no roster. Only
   development databases hold any.
-- **Risk:** a change that names a version of a date nobody rostered, or that loses the race for a
+- **Risk:** a change that sends a version for a date nobody rostered, or that loses the race for a
   date's first roster, is refused with an ID that no stored roster has. The answer's `params` carry
-  the same ID. It is rare, and it changed nothing.
+  the same ID. So a refused record's roster may have no row, which doesn't mean that one was deleted.
+  It is rare, and it changed nothing.
+- **Risk:** a record of a change that a rule refused doesn't say which date it was for, even when the
+  date is why it was refused. The log doesn't either: it holds the refusal's code, not the request.
 
 ## Alternatives considered
 

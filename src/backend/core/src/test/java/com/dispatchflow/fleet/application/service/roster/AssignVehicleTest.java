@@ -56,6 +56,7 @@ class AssignVehicleTest {
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(fixtures.appended.only().records())
                 .containsExactly(fixtures.storedRosterOn(DATE), NamedRecord.of(DANA), NamedRecord.of(V2));
+        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test

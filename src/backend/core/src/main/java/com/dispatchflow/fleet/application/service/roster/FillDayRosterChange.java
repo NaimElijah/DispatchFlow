@@ -20,10 +20,10 @@ import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -56,7 +56,7 @@ public class FillDayRosterChange {
      * @param drivers where the driver records are kept, with their defaults
      * @param registers where the fleet register is kept, for its active vehicles
      * @param accounts Access's answer on which accounts are active drivers (ADR-062)
-     * @param ids where a new roster's key comes from (ADR-127 decision 5)
+     * @param ids where a new roster's ID comes from (ADR-127 decision 5)
      * @param clock the time, for the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
@@ -107,13 +107,17 @@ public class FillDayRosterChange {
         if (!fill.filled().isEmpty()) {
             RosterStore.store(rosters, roster);
         }
-        auditLog.succeeded(
-                actor.call(),
-                clock.now(),
-                Stream.concat(
-                                roster.savedVersion().stream().map(stored -> AuditedRecord.of(roster.id())),
-                                fill.filled().stream().map(AuditedRecord::of))
-                        .toList());
+        auditLog.succeeded(actor.call(), clock.now(), recordsNamedBy(roster, fill));
         return new FilledRoster(fill, roster.savedVersion());
+    }
+
+    /** The date's roster, when one is stored, and then the drivers filled. */
+    private static List<AuditedRecord> recordsNamedBy(DayRoster roster, RosterFill fill) {
+        List<AuditedRecord> named = new ArrayList<>();
+        if (roster.savedVersion().isPresent()) {
+            named.add(AuditedRecord.of(roster.id()));
+        }
+        fill.filled().forEach(driver -> named.add(AuditedRecord.of(driver)));
+        return List.copyOf(named);
     }
 }

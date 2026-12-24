@@ -28,7 +28,8 @@ import java.util.Optional;
  * transaction, which stores the roster and writes the audit record of its success (ADR-129). A
  * refused change rolls back, and the use case then records the refusal in a transaction of its own,
  * through {@link Refusals} (NFR-23, ADR-110, ADR-149, ADR-150). A success names the roster and the
- * driver, and a refusal the driver alone (ADR-220).
+ * driver. A rule's refusal names the driver, and a stale version's, which the call wrapper records,
+ * names the roster (ADR-220).
  */
 public final class ChangeShift {
 
