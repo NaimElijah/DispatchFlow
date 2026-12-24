@@ -8,8 +8,28 @@
  * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
  * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
  * `<name>` marks the customer's name, which the screen isolates in its own `<bdi>` (NFR-136).
+ *
+ * `customerForm` is the form that registers a customer (#203). A customer's default window and
+ * service time stand in for an order's own when the order gives none (FR-125); left empty, the
+ * company's stand in.
  */
 export const orders = {
+  customerForm: {
+    title: 'New customer',
+    intro:
+      "Enter the customer's details. The address is placed on the map after saving; a doubtful one appears in Flagged addresses.",
+    name: 'Customer name',
+    phone: 'Phone',
+    address: 'Address',
+    note: 'Notes for drivers',
+    noteHint: 'Drivers see these at every stop for this customer.',
+    window: 'Default delivery window',
+    windowHint: "Leave both times empty to use the company's default window.",
+    serviceTime: 'Default service time',
+    serviceTimeHint: "Only with a window. Leave it empty to use the company's.",
+    save: 'Save customer',
+    saved: 'The customer is saved.',
+  },
   flagged: {
     title: 'Flagged addresses',
     caption: 'Customers whose address is flagged',

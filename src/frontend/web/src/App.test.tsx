@@ -149,8 +149,8 @@ test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {
 })
 
 test('GivenAnAreaWithOnePage_WhenOpened_ThenThereIsNoRowOfPages', async () => {
-  renderApp({ path: '/customers/flagged' })
-  await screen.findByRole('heading', { level: 1, name: 'Flagged addresses' })
+  renderApp({ path: '/fleet' })
+  await screen.findByRole('heading', { level: 1, name: 'Fleet' })
 
   expect(screen.getAllByRole('navigation')).toEqual([await navigation()])
 })

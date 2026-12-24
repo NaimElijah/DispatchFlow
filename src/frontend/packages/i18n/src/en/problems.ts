@@ -191,6 +191,10 @@ export const problems = {
       text: 'The window has only one of its two times.',
       nextStep: 'Fill in both times, or leave both empty.',
     },
+    SERVICE_TIME_NEEDS_WINDOW: {
+      text: 'A service time needs a delivery window.',
+      nextStep: "Fill in the window's two times, or leave the service time empty.",
+    },
   },
   unknown: {
     text: 'Something went wrong.',

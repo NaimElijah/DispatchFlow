@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { z } from './zod.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
+import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
 
 const SENTINEL = 'translated by the error map'
@@ -100,4 +101,37 @@ test('GivenEachOfZodsOtherChecks_WhenRead_ThenItIsAWrongFormat', () => {
 
 test('GivenACodeZodsTypesDoNotName_WhenRead_ThenItIsAWrongFormat', () => {
   expect(refusalOf(issueOf('a_check_of_a_later_zod'))).toEqual({ code: 'WRONG_FORMAT', params: {} })
+})
+
+test('GivenTheCustomerFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const wrong = [
+    {
+      name: '',
+      phone: '123',
+      address: 'x'.repeat(201),
+      note: 'x'.repeat(501),
+      defaults: { window: { start: '12:00', end: '08:00' }, serviceTimeMinutes: 1441 },
+    },
+    {
+      name: 'Dana',
+      phone: '0501234567',
+      address: 'Herzl 5',
+      note: '',
+      defaults: { window: { start: '', end: '' }, serviceTimeMinutes: 10 },
+    },
+  ]
+
+  const paths = wrong.map((values) => {
+    const result = registerCustomerSchema.safeParse(values, { error: () => SENTINEL })
+    const issues = result.error?.issues ?? []
+    for (const issue of issues) {
+      expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+    }
+    return issues.map((issue) => issue.path.join('.')).sort()
+  })
+
+  expect(paths).toEqual([
+    ['address', 'defaults.serviceTimeMinutes', 'defaults.window', 'name', 'note', 'phone'],
+    ['defaults.window'],
+  ])
 })

@@ -32,7 +32,13 @@ const timesSchema = z.object({
 })
 
 /** A form of the fields whose markup is Mantine's own composite, to probe their wiring. */
-function TimesForm({ date = '' }: { readonly date?: string }) {
+function TimesForm({
+  date = '',
+  windowHint,
+}: {
+  readonly date?: string
+  readonly windowHint?: string
+}) {
   const form = useSchemaForm(timesSchema, {
     defaultValues: { opensAt: '', window: { start: '', end: '' }, date },
   })
@@ -46,7 +52,12 @@ function TimesForm({ date = '' }: { readonly date?: string }) {
       onSubmit={async () => undefined}
     >
       <TimeField control={control} name="opensAt" label="Opens at" required />
-      <TimeWindowField control={control} name="window" legend="Delivery window" />
+      <TimeWindowField
+        control={control}
+        name="window"
+        legend="Delivery window"
+        description={windowHint}
+      />
       <NumberField control={control} name="weightKg" label="Weight" unit="kg" decimals={2} />
       <DateField control={control} name="date" label="Delivery date" />
       <SaveButton />
@@ -187,6 +198,23 @@ describe('fields', () => {
     for (const box of within(group).getAllByRole('spinbutton')) {
       expect(box.getAttribute('aria-invalid')).toBe('true')
     }
+  })
+
+  test('GivenAWindowWithAHint_WhenShownThenRefused_ThenTheGroupIsDescribedByTheHintThenTheReason', async () => {
+    const user = userEvent.setup()
+    const hint = 'Leave both empty for the usual window.'
+    renderComponent(<TimesForm windowHint={hint} />)
+
+    expect(screen.getByRole('group', { name: 'Delivery window', description: hint })).toBeDefined()
+    await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), '0800')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Delivery window',
+        description: `${hint} The window has only one of its two times. Fill in both times, or leave both empty.`,
+      }),
+    ).toBeDefined()
   })
 
   test('GivenAFilledTime_WhenItsMinutesAreDeleted_ThenItsHoursStay', async () => {

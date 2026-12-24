@@ -1,5 +1,6 @@
 import { createRoute } from '@tanstack/react-router'
 import { shellRoute } from '../../routes/shellRoute.ts'
+import { NewCustomerPage } from './customers/NewCustomerPage.tsx'
 import { FlaggedAddressesPage } from './flagged/FlaggedAddressesPage.tsx'
 import { ImportPage } from './import/ImportPage.tsx'
 import { PlaceLocationPage } from './location/PlaceLocationPage.tsx'
@@ -26,6 +27,13 @@ export const flaggedAddressesRoute = createRoute({
   component: FlaggedAddressesPage,
 })
 
+/** `/customers/new`: the form that registers a customer (FR-08). */
+export const newCustomerRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: 'customers/new',
+  component: NewCustomerPage,
+})
+
 /** A UUID in its written form, the contract's `CustomerId`, in either case. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -50,5 +58,6 @@ export const ordersRoutes = [
   ordersRoute,
   orderImportRoute,
   flaggedAddressesRoute,
+  newCustomerRoute,
   placeLocationRoute,
 ] as const

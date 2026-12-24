@@ -180,6 +180,10 @@ export const problems: Strings<typeof english> = {
       text: 'בחלון מולאה רק אחת משתי השעות.',
       nextStep: 'יש למלא את שתי השעות, או להשאיר את שתיהן ריקות.',
     },
+    SERVICE_TIME_NEEDS_WINDOW: {
+      text: 'זמן שירות דורש חלון משלוח.',
+      nextStep: 'יש למלא את שתי השעות של החלון, או להשאיר את זמן השירות ריק.',
+    },
   },
   unknown: {
     text: 'משהו השתבש.',

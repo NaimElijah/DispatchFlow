@@ -8,6 +8,7 @@ test('GivenAnAddress_WhenItsPlaceInTheMenuIsFound_ThenItIsItsAreaAndTheClosestPa
     ['/orders/import', 'orders', '/orders/import'],
     ['/orders/new', 'orders', '/orders'],
     ['/customers/flagged', 'customers', '/customers/flagged'],
+    ['/customers/new', 'customers', '/customers/new'],
     // A page the menu doesn't show, such as the one that places a customer's location (#220).
     ['/customers/42/location', 'customers', undefined],
     ['/', undefined, undefined],
