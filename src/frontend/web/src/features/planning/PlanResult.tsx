@@ -15,8 +15,8 @@ export interface PlanResultProps {
 
 /**
  * What a solve gave, in the panel beside the map: what the validator says of it, its figures, its
- * routes, and what it leaves out. The orders and the fleet register are read here once for all of
- * them, so a read that fails says so once.
+ * routes, and what it leaves out. The orders, the fleet register and the drivers are read here once
+ * for all of them, so a read that fails says so once.
  */
 export function PlanResult({ plan, date }: PlanResultProps) {
   const details = usePlanDetails(plan, date)

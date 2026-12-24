@@ -60,6 +60,14 @@
   font-size: var(--mantine-font-size-xs);
 }
 
+/* Its line is there before the name is, so no card moves under the pointer when the names arrive. */
+.driver {
+  min-block-size: 1lh;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .facts {
   display: flex;
   flex-wrap: wrap;

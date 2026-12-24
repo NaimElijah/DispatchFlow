@@ -7,6 +7,8 @@ import theme from '../../../styles/theme.css?raw'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
+  driverNamed,
+  driverOf,
   holdTheAnswerOf,
   orderOnDate,
   paths,
@@ -53,6 +55,11 @@ describe('the route cards', () => {
       orderOnDate('c', { weight: 40 }),
     ]
     core.vehicles = [vehicleNamed('v1', 'Truck 1'), vehicleNamed('v2', 'Truck 2')]
+    // Not in the order of their routes, as the core lists them by when they were registered.
+    core.drivers = [
+      driverNamed(driverOf('v2'), 'Rina Shapiro'),
+      driverNamed(driverOf('v1'), 'Eli Ben-David'),
+    ]
     core.routes = [
       routeServing(1, 'v1', ['a', 'b']),
       routeServing(4, 'v2', ['c'], { distanceMetres: 37_440 }),
@@ -63,10 +70,11 @@ describe('the route cards', () => {
     renderApp({ path: PLAN_PATH })
     await screen.findByRole('button', { name: 'Route 1 Truck 1' })
     await screen.findByText('268 / 400 kg')
+    await screen.findByText('Eli Ben-David')
 
     expect(await cards()).toEqual([
-      'Route 1 Truck 107:30–11:172 stops49.3 km268 / 400 kg',
-      'Route 4 Truck 207:30–11:171 stop37.4 km40 / 400 kg',
+      'Route 1 Truck 107:30–11:17Driver: Eli Ben-David2 stops49.3 km268 / 400 kg',
+      'Route 4 Truck 207:30–11:17Driver: Rina Shapiro1 stop37.4 km40 / 400 kg',
     ])
   })
 
@@ -176,9 +184,9 @@ describe('the route cards', () => {
     expect(second).toContain('40 / 400 kg')
   })
 
-  test('GivenTheOrdersAndTheRegisterCannotBeRead_WhenShown_ThenOneMessageSaysSoAndRetriesBoth', async () => {
+  test('GivenNothingButThePlanCanBeRead_WhenShown_ThenOneMessageSaysSoAndRetriesEveryRead', async () => {
     const user = userEvent.setup()
-    for (const path of [paths.orders, paths.register]) {
+    for (const path of [paths.orders, paths.register, paths.drivers]) {
       server.use(http.get(path, () => refusal(500, 'INTERNAL'), { once: true }))
     }
     renderApp({ path: PLAN_PATH })
@@ -191,7 +199,32 @@ describe('the route cards', () => {
 
     expect(await screen.findByRole('button', { name: 'Route 1 Truck 1' })).toBeDefined()
     expect(await screen.findByText('268 / 400 kg')).toBeDefined()
+    expect(await screen.findByText('Eli Ben-David')).toBeDefined()
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  test('GivenTheOrdersAndTheRegisterCouldNotBeRead_WhileTheyAreReadAgain_ThenNothingIsCalledUnknown', async () => {
+    const user = userEvent.setup()
+    for (const path of [paths.orders, paths.register]) {
+      server.use(http.get(path, () => refusal(500, 'INTERNAL'), { once: true }))
+    }
+    renderApp({ path: PLAN_PATH })
+    await screen.findAllByRole('button', { name: /^Route [14] Vehicle not known$/ })
+    expect(await screen.findAllByText('Load not known')).toHaveLength(2)
+    const orders = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
+    const register = holdTheAnswerOf(paths.register, () => ({
+      depots: core.depots,
+      vehicles: core.vehicles,
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(orders.wasAsked() && register.wasAsked()).toBe(true))
+
+    expect(screen.getByRole('button', { name: 'Route 1 Loading its details…' })).toBeDefined()
+    expect(screen.queryByText('Load not known')).toBeNull()
+    orders()
+    register()
+    expect(await screen.findByText('268 / 400 kg')).toBeDefined()
   })
 
   test('GivenHebrew_WhenShown_ThenTheCardsAreInHebrewAndNamesKeepTheirDirection', async () => {
@@ -203,6 +236,146 @@ describe('the route cards', () => {
     expect(screen.getByText('שתי תחנות')).toBeDefined()
     expect(screen.getByText('תחנה אחת')).toBeDefined()
     expect(screen.getAllByText('49.3 ק״מ')).toHaveLength(1)
+  })
+
+  describe('the driver of each route', () => {
+    /** The text a user reads in the line of a route's card that names its driver. */
+    async function driverLines(): Promise<(string | undefined)[]> {
+      return (await cards()).map((text) => /Driver.*?(?=\d+ stop)/.exec(text)?.[0])
+    }
+
+    test('GivenAPlanWithTwoRoutes_WhenShown_ThenEachCardNamesItsDriver', async () => {
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Eli Ben-David')
+
+      expect(await driverLines()).toEqual(['Driver: Eli Ben-David', 'Driver: Rina Shapiro'])
+    })
+
+    test('GivenAChosenRoute_WhenShown_ThenItsButtonTheBarAndTheLegendNameNoDriver', async () => {
+      const user = userEvent.setup()
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Rina Shapiro')
+
+      await user.click(screen.getByRole('button', { name: 'Route 4 Truck 2' }))
+
+      expect(screen.getByText(/^Selected:/).textContent).toBe('Selected: Route 4 Truck 2')
+      const legend = screen.getByRole('list', { name: 'Map legend' })
+      expect(within(legend).getByText('Truck 2')).toBeDefined()
+      expect(screen.getAllByText('Rina Shapiro')).toHaveLength(1)
+    })
+
+    // A plan of last month keeps the names of those who drove it (FR-193).
+    test('GivenARetiredDriver_WhenShown_ThenTheCardStillNamesThem', async () => {
+      core.drivers = [
+        driverNamed(driverOf('v2'), 'Rina Shapiro'),
+        driverNamed(driverOf('v1'), 'Eli Ben-David', { active: false }),
+      ]
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Rina Shapiro')
+
+      expect(await driverLines()).toEqual(['Driver: Eli Ben-David', 'Driver: Rina Shapiro'])
+    })
+
+    test('GivenADriverTheRegisterNoLongerHas_WhenShown_ThenTheCardSaysSo', async () => {
+      core.drivers = [driverNamed(driverOf('v2'), 'Rina Shapiro')]
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Rina Shapiro')
+
+      expect(await driverLines()).toEqual(['Driver not known', 'Driver: Rina Shapiro'])
+    })
+
+    // The core lists an anonymized driver with no name (BR-98).
+    test('GivenADriverWhoseNameWasRemoved_WhenShown_ThenTheCardSaysTheyAreNotKnown', async () => {
+      core.drivers = [
+        driverNamed(driverOf('v2'), 'Rina Shapiro'),
+        driverNamed(driverOf('v1'), '', { name: undefined, phone: undefined, active: false }),
+      ]
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('Rina Shapiro')
+
+      expect(await driverLines()).toEqual(['Driver not known', 'Driver: Rina Shapiro'])
+    })
+
+    /** The cards of the two routes with nothing where their drivers' names go. */
+    const CARDS_WITH_NO_DRIVER_LINE = [
+      'Route 1 Truck 107:30–11:172 stops49.3 km268 / 400 kg',
+      'Route 4 Truck 207:30–11:171 stop37.4 km40 / 400 kg',
+    ]
+
+    test('GivenTheDriversAreStillOnTheirWay_WhenShown_ThenTheirLinesAreEmpty', async () => {
+      const answer = holdTheAnswerOf(paths.drivers, () => ({ drivers: core.drivers }))
+      renderApp({ path: PLAN_PATH })
+      await screen.findByRole('button', { name: 'Route 1 Truck 1' })
+      await screen.findByText('268 / 400 kg')
+      await waitFor(() => expect(answer.wasAsked()).toBe(true))
+
+      expect(await cards()).toEqual(CARDS_WITH_NO_DRIVER_LINE)
+      answer()
+      expect(await screen.findByText('Eli Ben-David')).toBeDefined()
+    })
+
+    // The message goes as the new try starts, so nothing would say why a driver isn't known.
+    test('GivenTheDriversCouldNotBeRead_WhileTheyAreReadAgain_ThenTheirLinesAreEmpty', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL'), { once: true }))
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('268 / 400 kg')
+      await screen.findAllByText('Driver not known')
+      const answer = holdTheAnswerOf(paths.drivers, () => ({ drivers: core.drivers }))
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(answer.wasAsked()).toBe(true))
+
+      expect(await cards()).toEqual(CARDS_WITH_NO_DRIVER_LINE)
+      answer()
+      expect(await screen.findByText('Eli Ben-David')).toBeDefined()
+    })
+
+    // The failure stays in the cache, which every plan shares, and this one has no driver to name.
+    test('GivenTheDriversCouldNotBeRead_WhenThePlanIsLeftWithNoRoute_ThenNoFailureShows', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL')))
+      renderApp({ path: PLAN_PATH })
+      await screen.findByRole('button', { name: 'Try again' })
+
+      // Another dispatcher solved it since, and every order was dropped.
+      core.routes = []
+      core.version += 1
+      await user.click(screen.getByRole('button', { name: 'Solve again' }))
+      await screen.findByText('No vehicle drives in this plan.')
+
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    })
+
+    test('GivenTheDriversCannotBeRead_WhenShown_ThenTheRoutesStillShowAndTheReadCanBeTriedAgain', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL'), { once: true }))
+      renderApp({ path: PLAN_PATH })
+      await screen.findByText('268 / 400 kg')
+      expect(await screen.findAllByText('Driver not known')).toHaveLength(2)
+      expect(screen.getByRole('button', { name: 'Route 1 Truck 1' })).toBeDefined()
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      const orderReads = core.count('GET', paths.orders)
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+      expect(await screen.findByText('Eli Ben-David')).toBeDefined()
+      expect(screen.queryByText('Driver not known')).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      // Only what failed is read again.
+      expect(core.count('GET', paths.orders)).toBe(orderReads)
+    })
+
+    test('GivenHebrew_WhenShown_ThenTheDriversNameKeepsItsDirection', async () => {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+      core.drivers = [driverNamed(driverOf('v1'), 'Eli Ben-David')]
+      renderApp({ path: PLAN_PATH })
+
+      const name = await screen.findByText('Eli Ben-David')
+      expect(name.tagName).toBe('BDI')
+      expect(name.closest('p')?.textContent).toBe('נהג: Eli Ben-David')
+      expect(screen.getByText('נהג לא ידוע')).toBeDefined()
+    })
   })
 })
 

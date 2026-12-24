@@ -173,6 +173,17 @@ describe('what a plan leaves out', () => {
     expect(core.count('GET', paths.register)).toBe(0)
   })
 
+  // Drivers are personal data too, and only a route has one to name.
+  test('GivenAPlanWithNoRoute_WhenItsDropsAndExcludedVehiclesShow_ThenNoDriverIsRead', async () => {
+    core.excluded = [{ vehicleId: VEHICLE_ID, cause: 'NO_DRIVER' }]
+    core.vehicles = [vehicleNamed(VEHICLE_ID, 'V2')]
+    renderApp({ path: PLAN_PATH })
+    await screen.findByText('BS-1047')
+    await screen.findByText('V2')
+
+    expect(core.count('GET', paths.drivers)).toBe(0)
+  })
+
   test('GivenAnExcludedVehicle_WhenShown_ThenItsNameAndItsCauseShow', async () => {
     core.excluded = [
       { vehicleId: VEHICLE_ID, cause: 'DEPOT_WITHOUT_LOCATION' },

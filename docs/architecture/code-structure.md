@@ -757,7 +757,8 @@ src/frontend/web/
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
                          answer reader of every call (coreCalls.ts), the one client of the core
                          (coreClient.ts), the one query cache
-                         (queryClient.ts) and the versioned save (versionedSave.ts)
+                         (queryClient.ts), the versioned save (versionedSave.ts) and the
+                         read of the company's drivers (useDrivers.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
