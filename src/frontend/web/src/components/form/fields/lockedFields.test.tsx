@@ -237,6 +237,20 @@ describe("a form's fields during a save", () => {
     },
   )
 
+  test('GivenASaveOnItsWay_WhenSaveIsPressedAgain_ThenTheFieldsStayLocked', async () => {
+    const user = userEvent.setup()
+    holdTheFirstSave()
+    renderComponent(<EveryFieldForm />)
+    await send()
+
+    // React Hook Form says that this ignored press has ended, while the first save has not.
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.type(name, 'x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+  })
+
   test('GivenASaveOnItsWay_WhenAChoiceIsPressed_ThenItsListStaysClosed', async () => {
     const user = userEvent.setup()
     holdTheFirstSave()
