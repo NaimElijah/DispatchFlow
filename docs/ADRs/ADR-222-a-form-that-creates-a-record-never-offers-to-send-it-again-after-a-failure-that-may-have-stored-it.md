@@ -1,6 +1,6 @@
 # ADR-222: A form that creates a record never offers to send it again after a failure that may have stored it
 
-- **Status:** Proposed; would amend ADR-153 and ADR-154
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context
