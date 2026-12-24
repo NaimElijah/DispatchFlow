@@ -43,6 +43,10 @@ tags:
   - name: fleet-register
     description: >-
       The fleet register (Fleet): read every depot and vehicle, active or retired.
+  - name: fleet-rosters
+    description: >-
+      A date's roster (Fleet): read it, fill it from the drivers' defaults, set a driver's shift,
+      and give or take a driver's vehicle.
   - name: fleet-vehicles
     description: >-
       The company's vehicles (Fleet): register one, and change its details.
@@ -1659,6 +1663,316 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}:
+    get:
+      operationId: getDayRoster
+      summary: Read a date's roster
+      description: >-
+        One date's roster: each rostered driver's shift, vehicle, availability and status, and the
+        vehicles marked unavailable that date (FR-54, FR-79, FR-193). A driver stays on the roster
+        whatever their status, so the dispatcher sees why one won't be planned (ADR-062). A date
+        nobody rostered answers an empty roster. The `ETag` is sent only once the date's roster has
+        been stored, so the first change sends `If-None-Match: *` and every later one `If-Match`
+        (BR-76); `fillDayRoster` sends neither.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The date's roster, possibly empty.
+          headers:
+            ETag:
+              description: >-
+                The roster's version, as a strong entity tag, `"<version>"`, sent only once the
+                date's roster has been stored; left out for a date nobody rostered (BR-76, ADR-057,
+                ADR-157).
+              required: false
+              schema:
+                type: string
+                pattern: '^"(0|[1-9][0-9]{0,17})"$'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayRoster'
+        '304':
+          description: >-
+            The roster is still at the version the call's `If-None-Match` names, so the answer has
+            no body. The version doesn't cover a driver's `status`, which can change without it. A
+            client needs no conditional read: it may keep no answer (ADR-157).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too.
+            `params` has the `date`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}/fill:
+    post:
+      operationId: fillDayRoster
+      summary: Fill a date's roster from the drivers' defaults
+      description: >-
+        Fills the values of the date's roster that nobody set from each driver's defaults and weekly
+        shifts (FR-54, FR-79, FR-189, ADR-103). A driver not yet on the roster gets their default
+        shift and vehicle; a driver already on it keeps their shift, and gets their default vehicle
+        only when nobody chose one. A driver whose default can't be used is skipped and listed with
+        the reason, and every other driver is still filled. Filling again changes nothing. A date
+        with no roster yet is opened. It sends no version, because it sets only values nobody set,
+        so a call that loses a race is retried, then answers 503 (BR-76, ADR-121).
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: >-
+            The drivers filled and the drivers skipped. Read the roster again for its entries.
+          headers:
+            ETag:
+              description: >-
+                The roster's version after the fill, as a strong entity tag, `"<version>"`; left out
+                when the date has no stored roster, because the fill gave nobody a value (BR-76,
+                ADR-157).
+              required: false
+              schema:
+                type: string
+                pattern: '^"(0|[1-9][0-9]{0,17})"$'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilledRoster'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too.
+            `params` has the `date`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}/drivers/{accountId}/shift:
+    put:
+      operationId: changeShift
+      summary: Set a driver's shift on a date
+      description: >-
+        Sets an active driver's shift on the date (FR-54, FR-190). A driver not yet on the roster is
+        added, available, with their vehicle not set, so a later fill may give them their default
+        vehicle (FR-79). A date with no roster yet is opened. The shift is two local times on the
+        date; neither may fall in the hour a clock change skips (BR-111). A 404 `NOT_FOUND` with
+        `kind` `UserAccount` means no account has the ID.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RosterIfMatch'
+        - $ref: '#/components/parameters/RosterIfNoneMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftHours'
+      responses:
+        '204':
+          description: The shift is set, and the roster is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the shift. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
+            and `INVALID_SHIFT` answer before the 404 and the 412, and the others after both.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `INVALID_SHIFT` | The shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+            | `NONEXISTENT_LOCAL_TIME` | The shift starts or ends in the hour a clock change skips on the date (BR-111). | `localTime`, the local date-time in Israel, such as `2027-03-26T02:30:00`, though the request sends `HH:mm` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}/drivers/{accountId}/vehicle:
+    put:
+      operationId: assignVehicle
+      summary: Give a rostered driver a vehicle on a date
+      description: >-
+        Gives a driver on the date's roster a vehicle (FR-54). On a date a driver drives at most one
+        vehicle and a vehicle has at most one driver, and both are active (FR-190). Giving the
+        vehicle they already drive changes nothing but the version. It never replaces a vehicle. To
+        change one, call `unassignVehicle` first, then this with the `ETag` it answers. On a date
+        with no roster yet, `If-None-Match: *` answers 422 `DRIVER_NOT_ROSTERED`: set a shift or
+        fill the date first. A 404 `NOT_FOUND` with `kind` `UserAccount` means no account has the
+        ID.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RosterIfMatch'
+        - $ref: '#/components/parameters/RosterIfNoneMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignVehicleRequest'
+      responses:
+        '204':
+          description: The driver has the vehicle, and the roster is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the vehicle. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
+            answers before the 404 and the 412, and the others after both.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+            | `VEHICLE_NOT_ACTIVE` | The vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
+            | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
+            | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the vehicle on the date (FR-190). | `vehicle`, and `driver`, the one who drives it |
+            | `DRIVER_ALREADY_HAS_VEHICLE` | The driver drives another vehicle on the date (FR-190). | `driver`, and `vehicle`, the one they drive |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+    delete:
+      operationId: unassignVehicle
+      summary: Record that a rostered driver drives no vehicle on a date
+      description: >-
+        Records that a driver on the date's roster drives no vehicle; they still work their shift
+        (FR-54). The choice counts as set, so a fill leaves it alone (FR-79). On a date with no
+        roster yet, `If-None-Match: *` answers 422 `DRIVER_NOT_ROSTERED`: set a shift or fill the
+        date first.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RosterIfMatch'
+        - $ref: '#/components/parameters/RosterIfNoneMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '204':
+          description: The driver drives no vehicle, and the roster is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
+            answers before the 412, and the other after it.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
 components:
   securitySchemes:
     accessToken:
@@ -1706,6 +2020,40 @@ components:
       description: The vehicle's ID.
       schema:
         $ref: '#/components/schemas/VehicleId'
+    RosterDate:
+      name: date
+      in: path
+      required: true
+      description: The roster's delivery date, a calendar day in Israel (ADR-088).
+      schema:
+        $ref: '#/components/schemas/DeliveryDate'
+    RosterIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: >-
+        The roster's `ETag`, exactly as the core sent it, when the date's roster has been stored: one
+        strong tag (BR-76, ADR-057, ADR-157). A wildcard, a weak tag or a list answers 400
+        `WRONG_FORMAT`; one that is no longer current answers 412 `STALE_VERSION`. Send this or
+        `If-None-Match`, never both and never neither: both or neither answer 400 `INVALID_REQUEST`
+        (ADR-157 decision 1).
+      schema:
+        type: string
+        pattern: '^"(0|[1-9][0-9]{0,17})"$'
+    RosterIfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: >-
+        Exactly `*`, sent in place of `If-Match` when the date's roster has never been stored, so
+        `changeShift` opens it (ADR-057, ADR-157). If the roster already exists it answers 412
+        `STALE_VERSION`, which is never retried. Send this or `If-Match`, never both and never
+        neither: both answer 400 `INVALID_REQUEST` with an `INVALID_VALUE` item naming
+        `If-None-Match`, and neither answers 400 with a `MISSING_PARAMETER` item naming `If-Match`
+        (ADR-157 decision 1). A value other than `*` answers 400 with a `WRONG_FORMAT` item.
+      schema:
+        type: string
+        pattern: '^\*$'
     ImportId:
       name: importId
       in: path
@@ -2056,6 +2404,163 @@ components:
           $ref: '#/components/schemas/LocalTimeOfDay'
         end:
           $ref: '#/components/schemas/LocalTimeOfDay'
+    DayRoster:
+      type: object
+      required:
+        - date
+        - entries
+        - unavailableVehicleIds
+      description: >-
+        One date's roster as its screen shows it (FR-54, FR-79): every rostered driver, whatever
+        their status, and the vehicles marked unavailable that date (FR-07, FR-301).
+      properties:
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        entries:
+          type: array
+          description: Every rostered driver, each once, in the order they were rostered.
+          items:
+            $ref: '#/components/schemas/RosterEntryView'
+        unavailableVehicleIds:
+          type: array
+          description: The vehicles marked unavailable that date, in the order they were marked.
+          items:
+            $ref: '#/components/schemas/VehicleId'
+    RosterEntryView:
+      type: object
+      required:
+        - accountId
+        - shift
+        - vehicle
+        - available
+        - status
+      description: >-
+        One driver on a date's roster: their shift, their vehicle, whether they are available, and
+        whether they may be planned now (FR-54, ADR-062).
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        shift:
+          $ref: '#/components/schemas/ShiftHoursView'
+        vehicle:
+          $ref: '#/components/schemas/RosterVehicle'
+        available:
+          type: boolean
+          description: Whether the driver works as planned, not marked unavailable (FR-82, FR-300).
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - NOT_A_DRIVER
+            - RETIRED
+            - ANONYMIZED
+          description: >-
+            Whether the driver may be planned now (ADR-062, FR-193). `ACTIVE`: the account is active
+            and holds the Driver role, and the driver record is active. `NOT_A_DRIVER`: the account
+            is deactivated or lacks the Driver role. `RETIRED` and `ANONYMIZED`: the driver record's
+            state. When several hold, the first of `ANONYMIZED`, `RETIRED` and `NOT_A_DRIVER` is
+            given. Only an `ACTIVE` driver is planned.
+    RosterVehicle:
+      description: >-
+        The vehicle a rostered driver drives on the date (FR-54). `kind` names the choice; the list is
+        closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/RosterVehicleNotSet'
+        - $ref: '#/components/schemas/RosterNoVehicle'
+        - $ref: '#/components/schemas/RosterVehicleAssigned'
+      discriminator:
+        propertyName: kind
+        mapping:
+          NOT_SET: '#/components/schemas/RosterVehicleNotSet'
+          NO_VEHICLE: '#/components/schemas/RosterNoVehicle'
+          ASSIGNED: '#/components/schemas/RosterVehicleAssigned'
+    RosterVehicleNotSet:
+      type: object
+      description: >-
+        Nobody chose the driver's vehicle yet, so a fill may still give them their default vehicle
+        (FR-79, ADR-103).
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          const: NOT_SET
+    RosterNoVehicle:
+      type: object
+      description: >-
+        A dispatcher chose no vehicle for the driver, or the vehicle went with a handed-over route.
+        The choice counts as set, so a fill leaves it alone.
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          const: NO_VEHICLE
+    RosterVehicleAssigned:
+      type: object
+      description: The driver drives the vehicle on the date.
+      required:
+        - kind
+        - vehicleId
+      properties:
+        kind:
+          type: string
+          const: ASSIGNED
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    AssignVehicleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - vehicleId
+      description: The vehicle a rostered driver drives on the date (FR-54).
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    FilledRoster:
+      type: object
+      required:
+        - filled
+        - skipped
+      description: >-
+        What a fill did (ADR-103), so the dispatcher sees who still needs setting by hand. A retired
+        or anonymized driver is in neither list, and nor is one whose vehicle is already set or
+        chosen as none.
+      properties:
+        filled:
+          type: array
+          description: The drivers that got a shift or a vehicle, in the order they were registered.
+          items:
+            $ref: '#/components/schemas/AccountId'
+        skipped:
+          type: array
+          description: The drivers whose default could not be used, in the order they were registered.
+          items:
+            $ref: '#/components/schemas/SkippedDriver'
+    SkippedDriver:
+      type: object
+      required:
+        - accountId
+        - code
+        - params
+      description: |-
+        A driver a fill skipped, with the code and `params` a problem carries (ADR-043).
+
+        | Code | Rule | `params` |
+        |---|---|---|
+        | `NOT_AN_ACTIVE_DRIVER` | The account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+        | `VEHICLE_NOT_ACTIVE` | The default vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
+        | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the default vehicle on the date (FR-190). | `vehicle`, and `driver`, the one who drives it |
+        | `NONEXISTENT_LOCAL_TIME` | The default shift starts or ends in the hour a clock change skips on the date (BR-111). | `localTime`, the local date-time in Israel, such as `2027-03-26T02:30:00` |
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
     LocalTimeOfDay:
       type: string
       pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'

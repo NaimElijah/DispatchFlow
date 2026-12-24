@@ -41,12 +41,12 @@ How DispatchFlow is built, as it is today. What it must do is in
 > and keeps it as an hour-long preview, `ConfirmOrderImport` and `DiscardOrderImport`, each with
 > its `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
 > built, and Fleet's `AddDepot`, `ChangeDepot`,
-> `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, and `FleetQueries`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
-> and `core` serves twenty-six operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
+> `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
+> and `core` serves thirty-one operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `placeCustomerLocation`, `listOrdersOnDate`,
-> `getFleetRegister`, `getRouteShape`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
-> `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
-> seventeen of which no screen calls yet, and calls the optimization API's `solve`,
+> `getFleetRegister`, `listDrivers`, `getRouteShape`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
+> `changeDepotHours`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
+> twenty-one of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
@@ -80,17 +80,17 @@ today.
 
 | Component | Is | Does today |
 |---|---|---|
-| `core` (`src/backend/core`) | Spring Boot 4.1.4, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's twenty-six operations under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's and #221's OSRM and #191's stored matrices (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), refuses to start with a geocoder mode it can't run: `real` under the `test` profile, without `DISPATCHFLOW_ESRI_API_KEY` or without an https base URL, and `fake`, the default, under anything but exactly one of `dev`, `test`, `e2e` or `schema-draft`, or without the fake's address (`GeocoderProperties`, [ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) decision 4), and logs the mode it chose, stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
+| `core` (`src/backend/core`) | Spring Boot 4.1.4, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's thirty-one operations under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's and #221's OSRM and #191's stored matrices (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), refuses to start with a geocoder mode it can't run: `real` under the `test` profile, without `DISPATCHFLOW_ESRI_API_KEY` or without an https base URL, and `fake`, the default, under anything but exactly one of `dev`, `test`, `e2e` or `schema-draft`, or without the fake's address (`GeocoderProperties`, [ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) decision 4), and logs the mode it chose, stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
 | `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, `GET /health/readiness` once its solver worker has loaded, and `POST /v1/solve` with a daily solve's outcome, run in that worker's own process; answers every error as the contract's `Problem` with a `code` and the request's trace ID. Holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes a daily problem within capacity and time and drops what doesn't fit. Logs each request in one JSON line carrying its trace ID |
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.22 through react-map-gl 8.1, pmtiles 4.5 and Zustand 5.1 | Renders its shell: a top bar with the logo, the areas *Plan*, *Orders*, *Customers* and *Fleet*, the delivery date on a page whose address holds one, and a switch between English and Hebrew, right to left; a row of the open area's pages when it has several; and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, the flagged addresses (`/customers/flagged`), placing a customer's location (`/customers/$customerId/location`) and fleet, with not-found and error pages. It takes its look from the pictures in `docs/design/`, through one theme and shared pieces ([ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)). The planning screen shows its date's plan: it opens one, requests its solve with a limit of 5 to 60 seconds, and follows the solve to its end, with the reason when it fails. Once the plan holds a result, a panel at the start side has what the validator says of it, its figures, a card for each route with its driver's name, each dropped order with its reason and fact, and each vehicle the solve left out with its cause (FR-18, FR-144, FR-148, FR-197, FR-232). The map fills the main area, with the plan's depots, its dropped orders and a legend on it (FR-149), and the chosen route's stops stand in a table under it. The map draws no route or stop until #228. The map is of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)); every page but planning, the flagged addresses and placing a location says it is not built yet. The flagged-addresses page lists `listFlaggedCustomers`' answer, opening without the customers flagged only for an import, with a filter by flag and a *Place location* link on each customer, and words a failed read with a way to try again. The location page lists the same customers as cards beside a map, with the chosen one's location as a marker to drag: *Save location* sends the dropped point through `placeCustomerLocation` with the list's `etag` as `If-Match`, and a stale version reads the list again and keeps the dropped point for a second save ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
 | `osrm` (the development stack's service, in `infra/deploy/compose.dev.yaml`) | OSRM 26.11.0, car profile, contraction hierarchies | Answers `table`, `route` and `nearest` on Be'er Sheva's roads on 127.0.0.1:5000, or the host port `DISPATCHFLOW_OSRM_HOST_PORT` sets, with no access log, from what `just data` prepares in `data/osrm/`, with tables of up to 256 locations; Orders' `OsrmRoadSnap` calls `nearest`, and Planning's `out/osrm` still holds stand-ins |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment. Its code imports neither yet: `tests/test_environment.py` checks that both can be found, and that PyVRP solves a small problem. `generator/` makes a seeded synthetic day, with Faker's `he_IL` names, from the house addresses pyosmium reads in the country's OSM extract, each with the town whose boundary holds it (FR-45). It writes the orders alone as Table A.1's CSV; the depot, the vehicles and the drivers are Python values; `python -m dispatchflow_research.generator` runs it. `generator/demo_day.py` is the Alpha demo's day (#179): `src/research/demo/` commits its orders as Table A.1's CSV, its fleet as the values the forms take, and where each address stands, and `python -m dispatchflow_research.generator.demo_day` re-dates it for the demo's date and writes the fake Esri's stubs for its addresses into `infra/deploy/wiremock/mappings/demo-day/`. `benchmark/` and `simulation/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
 
-`core`'s ten controllers serve the client API's twenty-six operations: Planning's `PlanController`
+`core`'s eleven controllers serve the client API's thirty-one operations: Planning's `PlanController`
 `listPlansOnDate`, `openPlan`, `getPlan` and `requestSolve`, its `SolveJobController`
 `getSolveProgress` and its `RouteController` `getRouteShape`, and Customers & Orders'
-`CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder` and `listOrdersOnDate`, and its `OrderImportController` `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`), `FleetVehicleController` (`addVehicle`, `changeVehicle`), `FleetDriverController` (`listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`) and `FleetRegisterController` (`getFleetRegister`).
+`CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder` and `listOrdersOnDate`, and its `OrderImportController` `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`), `FleetVehicleController` (`addVehicle`, `changeVehicle`), `FleetDriverController` (`listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`), `FleetRosterController` (`getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`) and `FleetRegisterController` (`getFleetRegister`).
 
 `core`'s `src/main/resources/db/migration/` holds twenty-one Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
@@ -228,7 +228,7 @@ it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Chang
 `ImportQueries`, which `OrderImportController` serves, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 customers and list the flagged ones, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
 `ofDate` lists a date's orders, which `OrderController` serves, and `OrdersForDateService`, whose
-`uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `register` and `drivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `unlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`; the roster use cases wait for #210, and retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
+`uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `register` and `drivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `unlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `roster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
@@ -236,10 +236,11 @@ missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
 and `StoredMatricesStandIn` keeps nothing; the tests
 and `just core-run` get a primary straight-line `TravelTimes` of their own
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
-Fleet's `FleetFactsService` is wired, but its bodies throw, so the tests and `just core-run` get
-the primary seed stand-in `SeededFleetFacts`, which reads one depot, its vehicles and the rostered
-drivers from `src/test/resources/seed/day.json` and places each shift on the asked date, so a
-background solve has a fleet to run on before #210 builds the real read and deletes it (#113). A
+Fleet's `FleetFactsService` reads the fleet register and the date's roster that a dispatcher
+stored, through the repositories, inside the solve's read-only transaction (#210, ADR-179): a test
+that solves stores its own depot, vehicles, drivers and roster, and under `just core-run` and
+`just dev` a dispatcher stores them through the fleet's operations. Its `assignability` and
+`changesSince`, which only Live Operations and re-optimization call, still throw. A
 date's orders are the ones stored on it, which Customers & Orders' `OrdersForDateService` reads
 (#211): a test that solves places its own, and under `just core-run` a dispatcher places them
 through `registerCustomer`, `placeCustomerLocation` and `placeOrder`. The service area has no stand-in: under every profile, Orders'
@@ -257,12 +258,13 @@ Each module's root package holds only its `package-info` and a package-private
 `PlaceCustomerLocationChange`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`,
 `ConfirmOrderImportChange`, `DiscardOrderImport`, `DiscardOrderImportChange`, `ImportQueries`,
 `RegisterCustomer`, `RegisterCustomerChange`, `PlaceOrder`, `PlaceOrderChange`, `GeocodeCustomers`,
-`GeocodeCustomersChange`, `CustomerQueries` and `OrderQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`, the vehicle use cases `AddVehicle`, `AddVehicleChange`, `ChangeVehicle` and `ChangeVehicleChange`, and the driver use cases `RegisterDriver`, `RegisterDriverChange`, `ChangeDriverDetails` and `ChangeDriverDetailsChange`. A use case and its `Change` join it in the
+`GeocodeCustomersChange`, `CustomerQueries` and `OrderQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`, the vehicle use cases `AddVehicle`, `AddVehicleChange`, `ChangeVehicle` and `ChangeVehicleChange`, and the driver use cases `RegisterDriver`, `RegisterDriverChange`, `ChangeDriverDetails` and `ChangeDriverDetailsChange`, and the roster's `RosterQueries`, `FillDayRoster`, `FillDayRosterChange`, `ChangeShift`, `ChangeShiftChange`, `AssignVehicle`, `AssignVehicleChange`, `UnassignVehicle` and `UnassignVehicleChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
 decision 10), but for the classes a built use case needs whole: `FleetConfiguration` names
 `FleetFactsService`, `OrdersConfiguration` `StopOrdersService`, `PlanningConfiguration`
 `OrderPlacementService` and `PublishedRoutesService`, and `LiveOpsConfiguration` `ExecutionFactsService`
-and `StopProgressService`, whose bodies still throw but for the two date reads the order list takes,
+and `StopProgressService`, whose bodies still throw, `FleetFactsService`'s but for its three built
+reads, and the others' but for the two date reads the order list takes,
 `OrderPlacementService.placementsOn` and `StopProgressService.statesOn`, which answer no entry until
 their reads are built and keep their "To Be Implemented." tag; `PublishedRoutesService` is wired only
 for `StopProgressService`'s constructor. All but `FleetFactsService` and `ExecutionFactsService` rest on
@@ -443,11 +445,14 @@ HTTP service, `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085):
   `changeDepot` and `changeDepotHours` under `/fleet/depots`, tagged `fleet-depots`, its `addVehicle` and `changeVehicle` under
   `/fleet/vehicles`, tagged `fleet-vehicles`, and its `listDrivers`, `registerDriver` and
   `changeDriverDetails` under `/fleet/drivers` and `listUnlinkedDriverAccounts` (`GET
-  /fleet/unlinked-driver-accounts`), tagged `fleet-drivers`, and Customers &
+  /fleet/unlinked-driver-accounts`), tagged `fleet-drivers`, its `getDayRoster` (`GET
+  /fleet/rosters/{date}`), `fillDayRoster` (`POST /fleet/rosters/{date}/fill`), `changeShift` (`PUT
+  /fleet/rosters/{date}/drivers/{accountId}/shift`), and `assignVehicle` and `unassignVehicle` (`PUT`
+  and `DELETE /fleet/rosters/{date}/drivers/{accountId}/vehicle`), tagged `fleet-rosters`, and Customers &
   Orders' `previewOrderImport` (`POST /order-imports`), `getOrderImport` (`GET
   /order-imports/{importId}`), `confirmOrderImport` and `discardOrderImport` (`POST
   /order-imports/{importId}/confirm` and `/discard`), tagged `orders-imports`, and `core`
-  serves all twenty-six. A contract
+  serves all thirty-one. A contract
   change goes in the pull request with the consumers that call what it changes
   ([ADR-159](../ADRs/ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md)).
   A moment, and every time a solve works out, travels as an RFC 3339 instant, which `web.ServedJson`
@@ -496,10 +501,9 @@ Three kinds of request cross a component today: the web app's planning screen, i
 location page call the core and, under
 `just dev`, asks the `tiles` service for its tiles, fonts and sprite, and the core's geocoding job
 asks OSRM's `nearest` how far a found point lies from a road. Both go through the web app's
-dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached in the
-tests and under `just core-run`, where the seed serves Fleet's facts (#113) and Customers & Orders
-reads the orders placed on the date (#211); under `just dev` its image carries no seed, so a solve
-still fails before the call, because `FleetFacts` isn't built there (#210). Three probes, the twenty-six operations `core` serves, the planning screen, the list of
+dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached once a
+date has a stored fleet and roster (#210) and orders (#211), in the tests and under `just core-run`;
+under `just dev` a solve still stops before it, at the road network (#178). Three probes, the thirty-one operations `core` serves, the planning screen, the list of
 flagged addresses, the location page and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
@@ -539,9 +543,9 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   through `PlanningErrorHandler`. An account that is neither Admin nor Dispatcher gets no plan, no job
   and no route but, as its driver, one of a plan in force (BR-02, BR-41). `getPlan` answers the plan's
   version as its `ETag`, and leaves a route's distance and driving time out unless the validator timed
-  the whole route as it is now. `FleetFacts` isn't built yet (#210), so under `just dev` no solve succeeds
-  and no plan holds a route; the seed serves the fleet in the tests and under `just core-run`, where
-  one can with `just optimizer-run` once the date's orders are placed (#113, #211). `PlanReadsIT` and
+  the whole route as it is now. A solve succeeds once the date has a
+  stored fleet and roster and its orders are placed, and an optimizer answers (#210, #211), but for
+  `just dev`, where none does until #178. `PlanReadsIT` and
   `PlanningViewsPersistenceIT` run against PostgreSQL, and `RouteControllerTest` and the query
   classes' tests over in-memory fakes.
 - The planning screen follows a solve by polling: from `requestSolve`'s 202, or from a plan it reads as
@@ -697,6 +701,25 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   `JpaFleetViews` without loading a driver (ADR-178), and `listUnlinkedDriverAccounts` answers Access's
   active driver accounts that key none. `RegisterDriverTest`, `ChangeDriverDetailsTest`,
   `FleetQueriesTest`, `DriverViewsPersistenceIT` and `FleetDriverControllerIT` test them.
+- A call to `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` or `unassignVehicle`:
+  the same filter, session and interceptor run, and `PreconditionHeadersInterceptor` refuses a change
+  with 400 when its `If-Match`/`If-None-Match` pair is wrong. `FleetRosterController` passes the date
+  and the times as plain values, so `DeliveryDate` and `ShiftHours` are built inside `Refusals` and a
+  refused one is recorded. A change's `Change` loads the date's roster, or opens one when the date
+  has none, checks the sent version (BR-76), asks Access once whether the driver's account is an
+  active Driver, applies the change and saves, with its success record; it answers 204 with the
+  roster's new `ETag`. `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle`
+  refuse a driver the date doesn't roster. `fillDayRoster` sends no version: it reads every driver
+  record, asks Access once, with `activeDriversAmong`, about the accounts of the active ones, fills
+  what nobody set, and stores only when it gave someone a value. A fill that loses the race for the
+  date's first roster breaks the date's unique key and is run again, then finds the roster filled
+  (ADR-121 decision 4). `getDayRoster` reads through `RosterQueries`, whose `roster` asks
+  `JpaFleetViews` for the version, the entries, the unavailable vehicles and the rostered drivers'
+  statuses by path (ADR-178), then asks Access once about the active ones; it sends the `ETag` only
+  once the roster is stored. A solve reads the same roster through `FleetFactsService.rosterOn`,
+  which keeps only the active drivers. `FillDayRosterTest`, `ChangeShiftTest`, `AssignVehicleTest`,
+  `UnassignVehicleTest`, `RosterQueriesTest`, `FleetFactsServiceTest`, `RosterViewsPersistenceIT`,
+  `FleetRosterControllerIT` and `RunSolveJobIT` test them.
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,

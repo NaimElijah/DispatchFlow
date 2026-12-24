@@ -16,6 +16,15 @@ import com.dispatchflow.fleet.application.service.register.ChangeDepotHours;
 import com.dispatchflow.fleet.application.service.register.ChangeDepotHoursChange;
 import com.dispatchflow.fleet.application.service.register.ChangeVehicle;
 import com.dispatchflow.fleet.application.service.register.ChangeVehicleChange;
+import com.dispatchflow.fleet.application.service.roster.AssignVehicle;
+import com.dispatchflow.fleet.application.service.roster.AssignVehicleChange;
+import com.dispatchflow.fleet.application.service.roster.ChangeShift;
+import com.dispatchflow.fleet.application.service.roster.ChangeShiftChange;
+import com.dispatchflow.fleet.application.service.roster.FillDayRoster;
+import com.dispatchflow.fleet.application.service.roster.FillDayRosterChange;
+import com.dispatchflow.fleet.application.service.roster.RosterQueries;
+import com.dispatchflow.fleet.application.service.roster.UnassignVehicle;
+import com.dispatchflow.fleet.application.service.roster.UnassignVehicleChange;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -27,14 +36,13 @@ import org.springframework.context.annotation.Import;
  * method and no scan. It stays package-private and lists only this module's {@code
  * application.service} classes ({@code ApplicationRules} rule 15).
  *
- * <p>{@code FleetFactsService} is wired before its bodies are built, because Planning's daily solve
- * takes it (ADR-187 decision 9): each unbuilt body still throws, and #210 builds them without
- * touching this list.
+ * <p>{@code FleetFactsService} was wired before its bodies were built, because Planning's daily solve
+ * takes it (ADR-187 decision 9); its hand-over and re-optimization reads still throw.
  *
  * <p>The depot slice (#195) wires {@code FleetQueries} and the depot use cases with their {@code
- * Change}s, #200 the use cases that add and change a vehicle, and #201 those that register a driver
- * and change their details. The other use cases of the register and the drivers, and the roster use
- * cases (#210), join this list as their bodies are built.
+ * Change}s, #200 the use cases that add and change a vehicle, #201 those that register a driver and
+ * change their details, and #210 the roster's query, fill, shift and vehicle use cases. The other
+ * use cases of the register, the drivers and the roster join this list as their bodies are built.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -53,6 +61,15 @@ import org.springframework.context.annotation.Import;
     RegisterDriver.class,
     RegisterDriverChange.class,
     ChangeDriverDetails.class,
-    ChangeDriverDetailsChange.class
+    ChangeDriverDetailsChange.class,
+    RosterQueries.class,
+    FillDayRoster.class,
+    FillDayRosterChange.class,
+    ChangeShift.class,
+    ChangeShiftChange.class,
+    AssignVehicle.class,
+    AssignVehicleChange.class,
+    UnassignVehicle.class,
+    UnassignVehicleChange.class
 })
 class FleetConfiguration {}

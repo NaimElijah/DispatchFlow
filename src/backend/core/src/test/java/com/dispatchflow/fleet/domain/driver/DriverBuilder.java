@@ -30,7 +30,7 @@ public final class DriverBuilder {
     public static final AccountId DANA = AccountId.of(UUID.fromString("0190a5e2-0000-7000-b000-000000000001"));
     public static final DriverContact DANA_CONTACT =
             new DriverContact(DriverName.of("Dana Levi"), PhoneNumber.parse("052-345-6789"));
-    static final ShiftHours DEFAULT_SHIFT = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
+    public static final ShiftHours DEFAULT_SHIFT = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
     public static final VehicleId DEFAULT_VEHICLE = FleetRegisterBuilder.vehicleId(1);
     /** The version {@link #build} leaves: a driver's first save stores 0 (ADR-126). */
     static final Version LOADED = Version.of(0);
@@ -77,7 +77,7 @@ public final class DriverBuilder {
         return this;
     }
 
-    DriverBuilder withDefaults(ShiftHours shift, VehicleId vehicle) {
+    public DriverBuilder withDefaults(ShiftHours shift, VehicleId vehicle) {
         this.defaultShift = shift;
         this.defaultVehicle = vehicle;
         return this;

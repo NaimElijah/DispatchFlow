@@ -1,17 +1,15 @@
 package com.dispatchflow.fleet.application.service.roster;
 
-import com.dispatchflow.access.application.api.Accounts;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.fleet.application.port.out.DayRosterRepository;
-import com.dispatchflow.fleet.application.port.out.DriverRepository;
-import com.dispatchflow.fleet.application.port.out.FleetRegisterRepository;
-import com.dispatchflow.fleet.domain.roster.RosterFill;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
-import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Fills a date's roster from each driver's defaults and weekly shifts, setting only the values
@@ -21,63 +19,50 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>It takes no version the caller read, unlike the roster's other changes (BR-76): a fill sets
  * only values nobody set, so it overwrites no one's change. The save's own version check still
- * catches a change made between the fill's read and its save.
+ * catches a change made between the fill's read and its save, and the web adapter retries the call
+ * (ADR-121 decision 4).
  *
- * <p>Whether the driver is active combines Access's answer on the account with the driver record's
- * own state, read now (ADR-062). Like every changing call it writes its audit record, a refused
- * attempt's in its own transaction (NFR-23, ADR-110).
- *
- * <p>To Be Implemented.
+ * <p>{@link FillDayRosterChange} holds the transaction, which stores the roster and writes the audit
+ * record of its success (ADR-129). A refused fill rolls back, and the use case then records the
+ * refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
+ * ADR-150). A refused fill's record names no record, because it is refused before it knows whom it
+ * would fill.
  */
-@Transactional
-public class FillDayRoster {
+public final class FillDayRoster {
 
-    private final DayRosterRepository rosters;
-    private final DriverRepository drivers;
-    private final FleetRegisterRepository registers;
-    private final Accounts accounts;
-    private final Clock clock;
+    private final FillDayRosterChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param rosters where the day rosters are kept
-     * @param drivers where the driver records are kept
-     * @param registers where the fleet register is kept
-     * @param accounts Access's answer on whether an account is an active driver
-     * @param clock the time
-     * @param auditLog where the audit record is written
+     * @param change the fill's transaction
+     * @param auditLog the audit trail, which a refused fill is recorded in
+     * @param clock the time a refused fill is recorded at
      */
-    public FillDayRoster(
-            DayRosterRepository rosters,
-            DriverRepository drivers,
-            FleetRegisterRepository registers,
-            Accounts accounts,
-            Clock clock,
-            AuditLog auditLog) {
-        this.rosters = rosters;
-        this.drivers = drivers;
-        this.registers = registers;
-        this.accounts = accounts;
-        this.clock = clock;
+    public FillDayRoster(FillDayRosterChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
      * Fills the roster.
      *
-     * <p>To Be Implemented.
-     *
      * @param actor the signed-in user acting
      * @param date the date to fill
-     * @return the drivers filled, and the drivers skipped with their reasons
-     * @throws NotFound when an account of a driver record no longer exists
+     * @return the drivers filled and skipped, and the roster's version once stored
+     * @throws RuleViolation with the kernel's {@code DateOutOfRange} for a date the calendar can't
+     *     hold, once its refused record is stored
+     * @throws NotFound when the account of an active driver record no longer exists, once its refused
+     *     record is stored
      * @throws StaleVersion when the roster changed between its read and its save (BR-76); the web
      *     adapter retries the call at once, up to three times, then answers 503 with {@code
      *     Retry-After} (ADR-121)
      */
-    public RosterFill fill(Actor actor, DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public FilledRoster fill(Actor actor, LocalDate date) {
+        return Refusals.recordedBy(
+                auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, DeliveryDate.of(date)));
     }
 }

@@ -372,6 +372,13 @@ erDiagram
   `depot_hours_whole` has `opens` and `closes` both null or both set.
 - **`driver_retired_at`** is a partial index, where `status = 'RETIRED'`, for the retention job.
 - **Registration order.** `registration_order` orders `DriverRepository.registered()`.
+- **Who writes and reads a roster** (#210). `FillDayRoster`, `ChangeShift`, `AssignVehicle` and
+  `UnassignVehicle` store a date's roster through `DayRosterRepository`, which a first change opens:
+  a roster row appears only once a dispatcher rosters someone on the date, and a fill that rosters
+  nobody stores none. They add entries and rewrite them in place, so `app` needs no `DELETE` on
+  these tables. `JpaFleetViews.roster` reads the version, the entries and the unavailable vehicles by
+  path, without loading the aggregate (ADR-178), and `FleetFactsService` loads the aggregate for a
+  solve. A date with no row reads as an empty roster with no version.
 
 ### `liveops` (V5)
 

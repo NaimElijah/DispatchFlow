@@ -1,7 +1,6 @@
 package com.dispatchflow;
 
 import com.dispatchflow.planning.application.port.out.TravelTimesTestConfiguration;
-import com.dispatchflow.seed.SeedConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -23,12 +22,11 @@ import org.testcontainers.utility.MountableFile;
  * TestDispatchFlowApplication} turn Flyway on in the core's JVM, on a pool of its own connected as
  * {@code dispatchflow_owner}: one of the two exceptions ADR-145 makes to the migrate step, for the
  * tests and {@code just core-run} alone (ADR-146 decision 4). It also brings the tests' travel times,
- * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197), and the seed
- * stand-in, {@link com.dispatchflow.seed.SeedConfiguration}, so Planning reads a day's fleet before
- * #210 builds the real read (#113). A date's orders are the ones stored on it (#211).
+ * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197). A date's
+ * orders, fleet and roster are the ones stored for it (#211, #210).
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class, SeedConfiguration.class})
+@Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class})
 public class TestcontainersConfiguration {
 
     /** compose.dev.yaml's tag; {@code just infra-check} fails when the two differ (ADR-152). */

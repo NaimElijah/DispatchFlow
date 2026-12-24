@@ -41,13 +41,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * FleetFacts.register()} thrown while the assembler reads the facts — the step fails the job as
  * <em>interrupted</em> once the read has rolled back, commits {@code SolveFailed}, and throws {@link
  * SolveJobDefect} naming the job, its cause the thrown exception. {@code RunSolveJobIT} covers the
- * optimizer-unavailable path the seed now reaches; this one keeps the interrupted path {@code
+ * optimizer-unavailable path a stored fleet reaches; this one keeps the interrupted path {@code
  * RunSolveJobTest} proves only over fakes.
  *
- * <p>The mock replaces the primary {@code seededFleetFacts} bean by name, since the production
- * {@code FleetFactsService} is a second {@code FleetFacts} bean; {@code enforceOverride} fails the
- * start if that bean is ever renamed, rather than leaving a second, non-primary {@code FleetFacts}.
- * The test places an order on its date through the API's use cases ({@link OrderDesk}, #211), so
+ * <p>The mock replaces the one {@code FleetFacts} bean, the production {@code FleetFactsService},
+ * by type: the test stand-in that was primary over it is gone (#210). {@code enforceOverride} fails
+ * the start if no such bean exists, rather than letting the test pass on a mock nothing replaced. The test places an order on its date through the API's use cases ({@link OrderDesk}, #211), so
  * the assembler reads it through the real {@code OrdersForDate}, then reaches the throwing {@code
  * register()} ({@code SolveRequestAssemblerChange}); with no order it would end as {@code
  * NO_ORDERS} before asking the fleet.
@@ -63,7 +62,7 @@ class RunSolveJobDefectIT {
     /** Counted from today: an order's date is neither past nor more than a year ahead (BR-141). */
     private static final LocalDate DATE = DaysAhead.of(120);
 
-    @MockitoBean(name = "seededFleetFacts", enforceOverride = true)
+    @MockitoBean(enforceOverride = true)
     private FleetFacts fleetFacts;
 
     @Autowired

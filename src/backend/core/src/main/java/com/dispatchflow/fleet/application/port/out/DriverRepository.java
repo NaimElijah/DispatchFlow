@@ -4,6 +4,7 @@ import com.dispatchflow.fleet.domain.driver.Driver;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,15 @@ public interface DriverRepository {
      * @return the record, or empty when the account has none
      */
     Optional<Driver> get(AccountId id);
+
+    /**
+     * The driver records of several accounts, read at once, so a roster's drivers cost one query
+     * whatever their number.
+     *
+     * @param ids the accounts
+     * @return the records of those that have one, in no order
+     */
+    List<Driver> getAll(Collection<AccountId> ids);
 
     /**
      * Every driver record, in any state, whose defaults a roster fill reads (FR-79, FR-189); {@code

@@ -14,8 +14,6 @@ import java.util.Optional;
  * from the shift's start and its {@code PositionSender} from the availability and the shift's end
  * (FR-101, FR-328, BR-20).
  *
- * <p>To Be Implemented.
- *
  * @param driver the driver's account
  * @param shift their shift on the date, as Israel times on that date
  * @param vehicle the vehicle they drive that date, or empty when they have none

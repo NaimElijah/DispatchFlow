@@ -7,9 +7,11 @@ import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -51,6 +53,15 @@ public final class InMemoryDriverRepository implements DriverRepository {
     @Override
     public Optional<Driver> get(AccountId id) {
         return Optional.ofNullable(drivers.get(id));
+    }
+
+    @Override
+    public List<Driver> getAll(Collection<AccountId> ids) {
+        return ids.stream()
+                .distinct()
+                .map(drivers::get)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     @Override
