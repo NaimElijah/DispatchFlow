@@ -96,6 +96,15 @@ class OsrmRoadSnapTest {
     }
 
     @Test
+    void GivenAPoint_WhenSnapping_ThenNoUpgradeToHttp2IsAskedFor() {
+        answer(okJson(waypointAt("3")));
+
+        roadSnap().metresToRoad(POINT);
+
+        assertThat(sent().containsHeader("Upgrade")).isFalse();
+    }
+
+    @Test
     void GivenNoRoadNearThePoint_WhenSnapping_ThenItIsFarFromAnyRoad() {
         answer(aResponse()
                 .withStatus(400)

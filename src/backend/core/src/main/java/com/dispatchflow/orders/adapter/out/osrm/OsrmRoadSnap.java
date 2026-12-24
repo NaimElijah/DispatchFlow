@@ -93,7 +93,7 @@ final class OsrmRoadSnap implements RoadSnap {
 
     /**
      * Creates the adapter with the given timeouts, which a test shortens; the client is otherwise
-     * the one the core runs, so it follows no redirect and asks for no compression.
+     * the one the core runs, so it speaks HTTP/1.1, follows no redirect and asks for no compression.
      *
      * @param baseUrl OSRM's base URL
      * @param connectTimeout how long a connection may take to open
@@ -184,6 +184,9 @@ final class OsrmRoadSnap implements RoadSnap {
 
     private static JdkClientHttpRequestFactory timedRequests(Duration connectTimeout, Duration readTimeout) {
         HttpClient httpClient = HttpClient.newBuilder()
+                // The JDK's client asks to upgrade to HTTP/2 by default. One small answer gains nothing
+                // from it, and against WireMock an answer over one 16 KiB frame sometimes stalled or broke.
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
