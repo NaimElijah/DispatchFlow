@@ -25,8 +25,9 @@ import java.util.List;
  * <p>{@link FillDayRosterChange} holds the transaction, which stores the roster and writes the audit
  * record of its success (ADR-129). A refused fill rolls back, and the use case then records the
  * refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
- * ADR-150). A refused fill's record names no record, because it is refused before it knows whom it
- * would fill.
+ * ADR-150). A rule's refusal names no record, because it comes before the fill knows whom it would
+ * fill. A fill that loses every retry leaves the call wrapper's record, which names the roster
+ * (ADR-220).
  */
 public final class FillDayRoster {
 

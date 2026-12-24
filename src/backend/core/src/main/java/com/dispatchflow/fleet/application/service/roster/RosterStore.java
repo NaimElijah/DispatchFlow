@@ -2,6 +2,7 @@ package com.dispatchflow.fleet.application.service.roster;
 
 import com.dispatchflow.fleet.application.port.out.DayRosterRepository;
 import com.dispatchflow.fleet.domain.roster.DayRoster;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.IdGenerator;
@@ -25,12 +26,12 @@ final class RosterStore {
      * The date's roster, or a new empty one, never saved, when nobody rostered the date.
      *
      * @param rosters where the day rosters are kept
-     * @param ids where a new roster's key comes from
+     * @param ids where a new roster's ID comes from
      * @param date the date
      * @return the roster
      */
     static DayRoster loadOrOpen(DayRosterRepository rosters, IdGenerator ids, DeliveryDate date) {
-        return rosters.get(date).orElseGet(() -> DayRoster.open(ids.next(), date));
+        return rosters.get(date).orElseGet(() -> DayRoster.open(DayRosterId.of(ids.next()), date));
     }
 
     /**
@@ -42,7 +43,7 @@ final class RosterStore {
      *     it is not stored and the caller read one
      */
     static void requireCurrent(DayRoster roster, Optional<Version> expected) {
-        StaleVersion.requireCurrent(KIND, roster.id(), roster.savedVersion(), expected);
+        StaleVersion.requireCurrent(KIND, roster.id().value(), roster.savedVersion(), expected);
     }
 
     /**

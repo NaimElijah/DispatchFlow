@@ -33,7 +33,7 @@ public class UnassignVehicleChange {
      * Creates the transaction.
      *
      * @param rosters where the day rosters are kept
-     * @param ids where a new roster's key comes from (ADR-127 decision 5)
+     * @param ids where a new roster's ID comes from (ADR-127 decision 5)
      * @param clock the time, for the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
@@ -63,7 +63,7 @@ public class UnassignVehicleChange {
         RosterStore.requireCurrent(roster, expected);
         roster.unassign(driver);
         Version version = RosterStore.store(rosters, roster);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(driver)));
+        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }
 }

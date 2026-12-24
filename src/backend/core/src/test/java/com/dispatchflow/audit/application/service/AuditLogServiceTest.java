@@ -25,6 +25,7 @@ import com.dispatchflow.audit.domain.TraceId;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.ImportBatchId;
@@ -251,7 +252,8 @@ class AuditLogServiceTest {
                 Arguments.of(AuditedRecord.of(JobId.of(id)), NamedRecord.of(JobId.of(id))),
                 Arguments.of(AuditedRecord.of(ProposalId.of(id)), NamedRecord.of(ProposalId.of(id))),
                 Arguments.of(AuditedRecord.of(AlertId.of(id)), NamedRecord.of(AlertId.of(id))),
-                Arguments.of(AuditedRecord.of(RatingRequestId.of(id)), NamedRecord.of(RatingRequestId.of(id))));
+                Arguments.of(AuditedRecord.of(RatingRequestId.of(id)), NamedRecord.of(RatingRequestId.of(id))),
+                Arguments.of(AuditedRecord.of(DayRosterId.of(id)), NamedRecord.of(DayRosterId.of(id))));
     }
 
     @ParameterizedTest

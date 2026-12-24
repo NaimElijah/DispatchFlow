@@ -47,7 +47,7 @@ public class AssignVehicleChange {
      * @param drivers where the driver records are kept
      * @param registers where the fleet register is kept, for whether the vehicle is active
      * @param accounts Access's answer on whether an account is an active driver (ADR-062)
-     * @param ids where a new roster's key comes from (ADR-127 decision 5)
+     * @param ids where a new roster's ID comes from (ADR-127 decision 5)
      * @param clock the time, for the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
@@ -93,7 +93,10 @@ public class AssignVehicleChange {
         RosterStore.requireCurrent(roster, expected);
         roster.assign(driver, vehicle, driverState, vehicleState);
         Version version = RosterStore.store(rosters, roster);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(driver), AuditedRecord.of(vehicle)));
+        auditLog.succeeded(
+                actor.call(),
+                clock.now(),
+                List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver), AuditedRecord.of(vehicle)));
         return version;
     }
 }

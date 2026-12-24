@@ -57,7 +57,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 class KernelConvertersTest {
 
     private static final UUID ID = UUID.fromString("0190a5e2-7c3b-7def-8a12-3456789abcde");
-    private static final int TYPED_IDS = 14;
+    /** All the typed IDs but {@code DayRosterId}, which no table points to a roster by (ADR-220). */
+    private static final int CONVERTED_TYPED_IDS = 14;
 
     /** Each converter with a kernel value and the column value it stores. */
     static Stream<Arguments> conversions() {
@@ -148,7 +149,7 @@ class KernelConvertersTest {
     }
 
     @Test
-    void GivenTheConverters_WhenTheTypedIdsAreCounted_ThenEachOfTheFourteenHasOne() {
-        assertThat(conversions().filter(row -> row.get()[2] instanceof UUID)).hasSize(TYPED_IDS);
+    void GivenTheConverters_WhenTheTypedIdsAreCounted_ThenEachButTheRostersHasOne() {
+        assertThat(conversions().filter(row -> row.get()[2] instanceof UUID)).hasSize(CONVERTED_TYPED_IDS);
     }
 }

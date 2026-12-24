@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.JobId;
@@ -43,7 +44,8 @@ class NamedRecordTest {
                 Arguments.of(factory(id -> NamedRecord.of(new JobId(id))), RecordKind.JOB),
                 Arguments.of(factory(id -> NamedRecord.of(new ProposalId(id))), RecordKind.PROPOSAL),
                 Arguments.of(factory(id -> NamedRecord.of(new AlertId(id))), RecordKind.ALERT),
-                Arguments.of(factory(id -> NamedRecord.of(new RatingRequestId(id))), RecordKind.RATING_REQUEST));
+                Arguments.of(factory(id -> NamedRecord.of(new RatingRequestId(id))), RecordKind.RATING_REQUEST),
+                Arguments.of(factory(id -> NamedRecord.of(new DayRosterId(id))), RecordKind.DAY_ROSTER));
     }
 
     // Gives each lambda its target type, which Arguments.of(Object...) cannot.
