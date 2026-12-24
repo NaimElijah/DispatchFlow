@@ -48,9 +48,8 @@ function halfTyped(hours: string, minutes: string): string | undefined {
  * tied to the field's error, which Mantine itself ties only to the picker's outer element, and to
  * the refusal of the group it sits in.
  *
- * It sits in a `SchemaForm`, which tells it of the form's resets: a reset to the empty text the
- * field already holds changes no value, so the picker would keep a half-typed time. It throws
- * outside one, as `useSchemaFormState` does.
+ * It sits in a `SchemaForm`, which tells it of the form's resets, so each one empties or refills the
+ * boxes even when it changes no value. It throws outside one, as `useSchemaFormState` does.
  */
 export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   control,
@@ -95,8 +94,9 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   }, [resetCount])
   const time: string = value ?? ''
   const isHalfTyped = time.includes(EMPTY_BOX)
-  // The picker reports only a whole time, so what one box holds is read from the boxes themselves,
-  // on each key: typing and the arrow keys both end in one.
+  // The picker reports only a whole time, so what one box holds is read from the boxes themselves:
+  // as a key is let go, and also before the next key acts and as focus leaves the picker, since in
+  // fast typing the next key or click comes first, and the box then never sees the key let go.
   const noteHalfTyped = () => {
     const half = halfTyped(hoursBox.current?.value ?? '', minutesBox.current?.value ?? '')
     if (half !== undefined && half !== time) {
@@ -122,6 +122,8 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
     'aria-describedby': describedBy,
     'aria-invalid': invalid,
     onKeyUp: noteHalfTyped,
+    // The capture handler, because Mantine's boxes have an `onKeyDown` this would replace.
+    onKeyDownCapture: noteHalfTyped,
   }
 
   return (
@@ -142,6 +144,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
       }}
       onBlur={() => {
         focused.current = false
+        noteHalfTyped()
         onBlur()
       }}
       hoursRef={(box: HTMLInputElement | null) => {

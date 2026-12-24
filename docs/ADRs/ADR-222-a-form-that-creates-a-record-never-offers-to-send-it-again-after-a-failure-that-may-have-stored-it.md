@@ -12,12 +12,12 @@ after a failure:
 
 - **Try again** ([ADR-153] decision 5) resends the same values after a busy core or a lost
   connection.
-- **Reload** ([ADR-154] decision 3) follows an unexpected failure, because "the change may be
-  stored all the same", and reading the record again shows whether it was.
+- **Reload** ([ADR-154] decision 3) follows an unexpected failure of a write, because the change may
+  be stored all the same, and reading the record again shows whether it was.
 
 The customer form ([#203][ISSUE-203]) is the first form that creates a record. `registerCustomer`
 takes no precondition header, and nothing in the contract tells a second registration of the same
-customer from a new one. Naim's review of #466 showed what follows. The core stored a customer, and
+customer from a new one. The review of #466 showed what follows. The core stored a customer, and
 its answer was then lost. The form said "The server could not be reached", and one press of
 *Try again* stored a second, identical customer. After a 500, "Reload the page to check" only empties
 the form: no screen lists the customers yet, and no screen can remove the second one.
@@ -37,8 +37,8 @@ and a write offers Reload after an unexpected failure.
    already be saved, and that saving again may store it twice: "No answer came from the server, so
    this may already be saved. Check the internet connection. Saving again may store it twice."
    After an unexpected failure it gives the reference too, when there is one. It has neither
-   Try again nor Reload. The values stay in the form, so the dispatcher can check, for example
-   through the customer search, before deciding to save again.
+   Try again nor Reload. The values stay in the form, so nothing typed is lost while the dispatcher
+   decides whether to save again.
 3. **A busy core (503 `TRY_AGAIN_LATER`) keeps Try again**, because it stored nothing. A refusal is
    unchanged: it shows on its field or in the summary, and the record was not made.
 4. **A real guard against a second record, such as a request key in the contract, is a separate
@@ -50,10 +50,10 @@ and a write offers Reload after an unexpected failure.
   a form says what it does with one prop.
 - **Easy:** the wording is the `problems` namespace's `create.network` and `create.unexpected`, in
   both languages, so the order form reuses it.
-- **Hard:** after a lost answer, the dispatcher has to find out alone whether the record was stored.
-  Until a screen lists customers, only the search can tell.
-- **Cost:** two more strings in each language, and a third branch in `ProblemMessage` that its tests
-  cover.
+- **Hard:** after a lost answer, the web app cannot tell the dispatcher whether the customer was
+  stored: no screen lists or searches customers yet. Only the API's `searchCustomers` can tell.
+- **Cost:** four more strings in each language, and two more branches in `ProblemMessage`, which its
+  tests cover.
 - **Risk:** a form that creates a record but leaves `operation` out still offers Try again. A
   reviewer has to check it, since nothing in the types tells a create from a change.
 
@@ -71,7 +71,7 @@ and a write offers Reload after an unexpected failure.
 ## Revisit when
 
 - the contract gains a request key for creates, which would let a create be sent again safely; or
-- a screen lists customers or orders, so the message can point to where to check.
+- a screen lists or searches customers, so the message can point to where to check.
 
 [ADR-057]: ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
 [ADR-153]: ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md

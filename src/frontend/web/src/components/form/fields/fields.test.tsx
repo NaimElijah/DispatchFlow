@@ -110,7 +110,7 @@ function ReadIntoForm({ onReset }: { readonly onReset: () => void }) {
   )
 }
 
-// Any text passes, so a half-typed time, which the form holds as empty, can be saved.
+// Any text passes, so a half-typed time, which the form holds as `08:--`, can be saved.
 const openingSchema = z.object({ opensAt: z.string() })
 
 /**

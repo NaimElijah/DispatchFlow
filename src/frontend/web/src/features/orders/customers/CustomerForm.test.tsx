@@ -358,6 +358,93 @@ describe('the customer form', () => {
     expect(requests).toHaveLength(0)
   })
 
+  // Fast typing presses the next key before it lets go of the last one, which then lands elsewhere.
+  test.each([
+    { next: 'Tab, then Save', keys: '{8>}{Tab}{/8}', pressesSave: true },
+    { next: 'Enter', keys: '{8>}{Enter}{/8}', pressesSave: false },
+    { next: 'Save', keys: '{8>}', pressesSave: true },
+  ])(
+    'GivenHoursStillHeldDownAt($next)_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused',
+    async ({ keys, pressesSave }) => {
+      const user = userEvent.setup()
+      const requests = answeringRegistrations(registered)
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+      await user.click(screen.getByRole('spinbutton', { name: 'From, hours' }))
+
+      await user.keyboard(keys)
+      if (pressesSave) {
+        await save(user)
+      }
+
+      expect(
+        await screen.findByRole('group', {
+          name: 'Default delivery window',
+          description: containing('The window has only one of its two times.'),
+        }),
+      ).toBeDefined()
+      expect(requests).toHaveLength(0)
+    },
+  )
+
+  test('GivenAWindowRefusedForItsHoursAlone_WhenTheyAreDeleted_ThenTheRefusalGoesAtOnce', async () => {
+    const user = userEvent.setup()
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    const hours = screen.getByRole('spinbutton', { name: 'From, hours' })
+    await user.type(hours, '08')
+    await save(user)
+    await screen.findByText(/only one of its two times/)
+
+    await user.type(hours, '{Backspace}')
+
+    // Focus is still in the box: the refusal does not wait for the dispatcher to leave it.
+    await waitFor(() => expect(screen.queryByText(/only one of its two times/)).toBeNull())
+    expect(document.activeElement).toBe(hours)
+  })
+
+  test('GivenAFilledWindowWhoseMinutesAreDeleted_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '0800', '1230')
+    await user.type(screen.getByRole('spinbutton', { name: 'From, minutes' }), '{Backspace}')
+    await user.type(screen.getByRole('spinbutton', { name: 'To, minutes' }), '{Backspace}')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Default delivery window',
+        description: containing('This is not in the expected form.'),
+      }),
+    ).toBeDefined()
+    expect(requests).toHaveLength(0)
+  })
+
+  test('GivenAPastedWindowEmptiedByHoldingBackspace_WhenSaved_ThenTheCustomerIsSavedWithoutAWindow', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    for (const [end, time] of [
+      ['From', '08:30'],
+      ['To', '12:30'],
+    ]) {
+      await user.click(screen.getByRole('spinbutton', { name: `${end}, hours` }))
+      await user.paste(time)
+      await user.click(screen.getByRole('spinbutton', { name: `${end}, minutes` }))
+      // Empties the minutes, moves to the hours, and empties them, before the key is let go.
+      await user.keyboard('{Backspace>3/}')
+    }
+
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).not.toHaveProperty('defaults')
+  })
+
   test('GivenHoursTypedThenEmptied_WhenSaved_ThenTheCustomerIsSavedWithoutAWindow', async () => {
     const user = userEvent.setup()
     const requests = answeringRegistrations(registered)
@@ -459,6 +546,18 @@ describe('the customer form', () => {
       phone: '0500012345',
       address: 'Herzl 5, Be’er Sheva',
     })
+  })
+
+  test('GivenACustomerSaved_WhenTheFormStartsAgain_ThenTheirDetailsAreNoLongerInMemory', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(registered)
+    const { queryClient } = renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })
 
   test('GivenAWindowAlone_WhenSaved_ThenTheDefaultsCarryOnlyTheWindow', async () => {

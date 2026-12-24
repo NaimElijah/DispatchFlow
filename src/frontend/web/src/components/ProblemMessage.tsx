@@ -25,7 +25,10 @@ export interface ProblemMessageProps {
   readonly onField?: boolean
   /** Reloads what the screen shows: offered for a stale record and a write's unexpected failure. */
   readonly onReload?: () => void
-  /** Sends the call again: offered when the core was busy or out of reach, or a read failed. */
+  /**
+   * Sends the call again: offered when the core was busy or out of reach, or a read failed, but
+   * never for a `create` that got no answer (ADR-222).
+   */
   readonly onRetry?: () => void
   /** The message's element, which takes focus when a form moves the user to it. */
   readonly ref?: Ref<HTMLDivElement>
