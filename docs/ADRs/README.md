@@ -131,7 +131,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; extended by ADR-204; amended by ADR-200 and ADR-205 |
 | [ADR-200](ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md) | Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates | Accepted; amended by ADR-219 |
 | [ADR-205](ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md) | A door code's cut reaches its digits, and a marker stuck to its number is cut | Accepted |
-| [ADR-219](ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md) | The demo day's Esri stubs are generated at OpenStreetMap's points | Accepted |
+| [ADR-219](ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md) | The demo day's Esri stubs are generated at OpenStreetMap's points | Accepted; extended by ADR-220 |
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
@@ -184,10 +184,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-182](ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md) | mise installs every toolchain, git hooks check each commit, and CI scans for secrets | Accepted; amended by ADR-183 and ADR-206 |
 | [ADR-183](ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md) | The audit of ADR-180 to ADR-182 tightens the hooks, the title check, the secret scan and the schema tests | Accepted |
 | [ADR-206](ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md) | CI builds a branch through its pull request, and scans every push for secrets | Accepted |
-| [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
+| [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; extended by ADR-220; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
 | [ADR-151](ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md) | The dev stack runs the core as a Compose service, and the core checks its database session at startup | Accepted; amended by ADR-152 and ADR-156 |
 | [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156, ADR-167 and ADR-182 |
 | [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted; extended by ADR-167 |
+| [ADR-220](ADR-220-just-seed-loads-a-development-day-through-the-client-api-from-research.md) | `just seed` loads a development day through the client API, from the research project | Accepted |
 | [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 |
 | [ADR-169](ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md) | The stack's check closes ADR-167's gaps, and postgres runs as its own user from the start | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 and ADR-182 |
@@ -832,5 +833,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-217, on 2026-12-22, has the apps' client type each answer from the contract itself: openapi-fetch
 > took a read-only list for an object, so every read of a list asserted its type. It amends ADR-162.
+>
+> ADR-220, on 2026-12-24, has `just seed` load a day to plan through the client API, from
+> `src/research`: an empty database gets a depot, vehicles, drivers, a roster, customers and orders by
+> the rules every record passes. The seed isn't the demo's day. It extends ADR-042 and ADR-219.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

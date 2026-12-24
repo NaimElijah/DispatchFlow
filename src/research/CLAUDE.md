@@ -4,7 +4,8 @@ The benchmark harness, the disruption simulation and the order generator. Never 
 Python 3.14, uv.
 
 It is a primary adapter over the optimizer's application layer ([TS §8]): it calls the
-optimizer's code directly, with no HTTP and no `core`.
+optimizer's code directly, with no HTTP and no `core`. The one exception is `seed/`, `just seed`'s
+command, which loads a development day through the core's client API ([ADR-220]).
 
 ## Layout
 
@@ -70,6 +71,11 @@ The demo day in `demo/` is committed: change it only through the `demo_day` comm
 `orders.csv` over `src/backend/core/src/test/resources/import/demo-day.csv` (`test_demo_day.py`
 checks they match) and commit the stubs it writes.
 
+`seed/day.json` is `just seed`'s day, in the shapes of the client API's requests. No check in CI sends
+it to a core, so after a change to a request it uses, run `just seed` against `just core-run`. With
+the demo day, it holds 82 of the 100 OpenStreetMap features ADR-219 allows, so count before you add
+a place.
+
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.
 
@@ -77,6 +83,7 @@ Google-style docstring, which ruff enforces; tests are exempt.
 [ADR-005]: ../../docs/ADRs/ADR-005-or-tools-first-research-solver-for-re-optimization.md
 [ADR-091]: ../../docs/ADRs/ADR-091-study-design-for-the-solver-comparison.md
 [ADR-123]: ../../docs/ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md
+[ADR-220]: ../../docs/ADRs/ADR-220-just-seed-loads-a-development-day-through-the-client-api-from-research.md
 [NFR-115]: ../../docs/requirements/requirements.md#nfr-115
 [TS §7]: ../../docs/architecture/tech_stack.md#7-optimization-service-python
 [TS §8]: ../../docs/architecture/tech_stack.md#8-research-harness

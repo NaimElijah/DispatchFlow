@@ -1,0 +1,298 @@
+"""The command behind `just seed`: it loads a day to plan into a running core (#243, ADR-220).
+
+It gives one date a depot, five vehicles, a driver for each on that date's roster, and twenty
+customers in Be'er Sheva with an order each. It calls the operations the web app's forms call, so
+the day passes the same rules. It is a day to develop on, never the demo's (#179).
+
+Run from the repository's root, for tomorrow in Israel or the date given::
+
+    just seed [YYYY-MM-DD]
+
+**An empty database only.** It first reads what the core holds, and stops before it writes when it
+finds a depot, a vehicle, a driver, or an order on the date. An account has one driver record, so a
+database holds one seeded day. A run that stopped halfway isn't finished by another: `just db-reset`
+empties the database.
+
+**The day** is `day.json`, beside this file, in the shapes of the contract's requests, without the
+IDs and the date, which this fills in. Its people, phones and plates are invented. Its customers are
+public places, never a home, each at the nearest point of a road OSRM routes on. Their names,
+addresses and positions are from OpenStreetMap, © OpenStreetMap contributors, under the Open
+Database Licence (https://opendatacommons.org/licenses/odbl/); ADR-220 counts them against ADR-219's
+limit. Its vehicles are small on purpose: the orders need at least four of them, so a plan has
+several routes to look at.
+"""
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from datetime import date, datetime
+from http import HTTPStatus
+from pathlib import Path
+from typing import Final
+
+from dispatchflow_research.order_dates import (
+    DateRefusedError,
+    refuse_an_out_of_range_date,
+    system_now,
+    tomorrow_in_israel,
+)
+from dispatchflow_research.seed.core_client import (
+    Answer,
+    Call,
+    CoreCallError,
+    JsonObject,
+    Send,
+    accepted,
+    core_url_from,
+    http_sender,
+)
+
+DAY_FILE: Final = Path(__file__).with_name("day.json")
+PLANS_PAGE: Final = "http://localhost:5173/plans"
+"""The web app's planning screen, as `just dev` and `just web-run` both serve it."""
+EMPTY_IT: Final = (
+    "just seed loads one day into an empty database. Empty it with just db-reset, then just dev, "
+    "or by starting just core-run again."
+)
+
+
+@dataclass(frozen=True)
+class SeedVehicle:
+    """A vehicle and the driver who takes it by default, as their requests without the IDs."""
+
+    vehicle: JsonObject
+    driver: JsonObject
+
+
+@dataclass(frozen=True)
+class SeedCustomer:
+    """A customer, where it stands, and its one order, as their requests without the ID and date."""
+
+    customer: JsonObject
+    location: JsonObject
+    order: JsonObject
+
+
+@dataclass(frozen=True)
+class SeedDay:
+    """The day `day.json` holds."""
+
+    depot: JsonObject
+    vehicles: tuple[SeedVehicle, ...]
+    customers: tuple[SeedCustomer, ...]
+
+
+class SeedStoppedError(Exception):
+    """Raised when the day can't be loaded; its message says why and what to do."""
+
+
+def read_day(path: Path = DAY_FILE) -> SeedDay:
+    """The day in the file.
+
+    Raises:
+        OSError: When the file can't be read.
+        KeyError: When a part of the day is missing.
+        TypeError: When a vehicle's or a customer's entry has another key, or lacks one.
+    """
+    day = json.loads(path.read_text(encoding="utf-8"))
+    return SeedDay(
+        depot=day["depot"],
+        vehicles=tuple(SeedVehicle(**entry) for entry in day["vehicles"]),
+        customers=tuple(SeedCustomer(**entry) for entry in day["customers"]),
+    )
+
+
+def load_day(day: SeedDay, day_date: date, send: Send) -> None:
+    """Loads the day onto the date, stopping at the first call the core refuses.
+
+    Args:
+        day: The day.
+        day_date: The date its roster and orders are for, one the core takes an order on.
+        send: What sends each call.
+
+    Raises:
+        SeedStoppedError: When the database isn't empty or has too few driver accounts, before
+            anything is written; or when a write is refused, which leaves part of the day behind.
+        CoreCallError: When a read before the first write fails, so nothing was written.
+    """
+    _refuse_a_used_database(day_date, send)
+    accounts = _driver_accounts(len(day.vehicles), send)
+    try:
+        _load_fleet(day, accounts, send)
+        _fill_roster(day_date, send)
+        customers = [_load_customer(customer, send) for customer in day.customers]
+        for customer_id, customer in zip(customers, day.customers, strict=True):
+            order = {**customer.order, "customerId": customer_id, "date": day_date.isoformat()}
+            _ask(send, Call("placeOrder", "POST", "/orders", order))
+    except CoreCallError as failed:
+        raise SeedStoppedError(
+            f"{failed}\nThe database may now hold part of the day. {EMPTY_IT}"
+        ) from failed
+
+
+def main(
+    arguments: Sequence[str] | None = None,
+    now: Callable[[], datetime] | None = None,
+    send: Send | None = None,
+) -> None:
+    """Loads the committed day onto the date and says what it loaded.
+
+    Args:
+        arguments: The command line; `sys.argv`'s when None.
+        now: The clock that settles tomorrow, the past and a year ahead; the system's when None.
+        send: What sends each call; HTTP to `DISPATCHFLOW_CORE_URL` when None.
+
+    Raises:
+        SystemExit: When the date or the core's address is refused, or the day can't be loaded.
+    """
+    parser = _parser()
+    parsed = parser.parse_args(arguments)
+    moment = (now or system_now)()
+    day_date: date = parsed.date or tomorrow_in_israel(moment)
+    try:
+        refuse_an_out_of_range_date(day_date, moment)
+    except DateRefusedError as refused:
+        parser.error(str(refused))
+    if send is None:
+        try:
+            send = http_sender(core_url_from(os.environ))
+        except ValueError as malformed:
+            parser.error(str(malformed))
+    day = read_day()
+    try:
+        load_day(day, day_date, send)
+    except (SeedStoppedError, CoreCallError) as stopped:
+        sys.exit(str(stopped))
+    print(
+        f"Loaded 1 depot, {len(day.vehicles)} vehicles, {len(day.vehicles)} drivers, "
+        f"{len(day.customers)} customers and {len(day.customers)} orders on {day_date}.\n"
+        f"Plan it at {PLANS_PAGE}/{day_date}"
+    )
+
+
+def _refuse_a_used_database(day_date: date, send: Send) -> None:
+    """Stops when the core holds what this would write; a fleet alone is what a failed run left."""
+    register = _ask(send, Call("getFleetRegister", "GET", "/fleet/register")).body
+    if register["depots"] or register["vehicles"]:
+        raise _already_holds("a fleet")
+    if _ask(send, Call("listDrivers", "GET", "/fleet/drivers")).body["drivers"]:
+        raise _already_holds("drivers")
+    if _ask(send, Call("listOrdersOnDate", "GET", f"/orders?date={day_date}")).body["orders"]:
+        raise _already_holds(f"orders on {day_date}")
+
+
+def _already_holds(found: str) -> SeedStoppedError:
+    return SeedStoppedError(f"The database already holds {found}. Nothing was written. {EMPTY_IT}")
+
+
+def _driver_accounts(count: int, send: Send) -> list[str]:
+    """The first of the seeded Driver accounts, by the address they sign in with, one per driver."""
+    unlinked = Call("listUnlinkedDriverAccounts", "GET", "/fleet/unlinked-driver-accounts")
+    accounts = [account["accountId"] for account in _ask(send, unlinked).body["accounts"]]
+    if len(accounts) < count:
+        raise SeedStoppedError(
+            f"The day has {count} drivers, but the core has {len(accounts)} accounts for them. "
+            "Nothing was written. The core stores the seeded accounts when it starts under dev."
+        )
+    return accounts[:count]
+
+
+def _load_fleet(day: SeedDay, accounts: Sequence[str], send: Send) -> None:
+    """Adds the depot, the vehicles that start and end there, then a driver for each vehicle."""
+    # The first depot creates the fleet register, so it sends no version (ADR-157).
+    depot = Call("addDepot", "POST", "/fleet/depots", day.depot, {"If-None-Match": "*"})
+    added = _ask(send, depot)
+    depot_id, register_version = added.body["depotId"], _etag_of(depot, added)
+    vehicle_ids = []
+    for entry in day.vehicles:
+        vehicle = Call(
+            "addVehicle",
+            "POST",
+            "/fleet/vehicles",
+            {**entry.vehicle, "startDepotId": depot_id, "endDepotId": depot_id},
+            {"If-Match": register_version},
+        )
+        added = _ask(send, vehicle)
+        register_version = _etag_of(vehicle, added)
+        vehicle_ids.append(added.body["vehicleId"])
+    for entry, vehicle_id, account in zip(day.vehicles, vehicle_ids, accounts, strict=True):
+        driver = {**entry.driver, "accountId": account, "defaultVehicleId": vehicle_id}
+        _ask(send, Call("registerDriver", "POST", "/fleet/drivers", driver))
+
+
+def _fill_roster(day_date: date, send: Send) -> None:
+    """Fills the date's roster from the drivers' defaults, which must leave no driver out."""
+    fill = Call("fillDayRoster", "POST", f"/fleet/rosters/{day_date}/fill")
+    skipped = _ask(send, fill).body["skipped"]
+    if skipped:
+        reasons = ", ".join(sorted({driver["code"] for driver in skipped}))
+        raise CoreCallError(f"{fill.operation} left {len(skipped)} drivers out: {reasons}")
+
+
+def _load_customer(entry: SeedCustomer, send: Send) -> str:
+    """Registers a customer and places it by hand, so the day never waits for a geocoder.
+
+    The core's geocoding job runs every 10 seconds, and may answer for the customer between the two
+    calls. Its version has then moved, and placing it answers 412. One more try with the new version
+    is enough: the job answers once, and nobody else knows the customer.
+    """
+    register = Call("registerCustomer", "POST", "/customers", entry.customer)
+    registered = _ask(send, register)
+    customer_id: str = registered.body["customerId"]
+    place = Call(
+        "placeCustomerLocation",
+        "PUT",
+        f"/customers/{customer_id}/location",
+        entry.location,
+        {"If-Match": _etag_of(register, registered)},
+    )
+    placed = send(place)
+    if placed.status == HTTPStatus.PRECONDITION_FAILED:
+        version = _version_once_geocoded(customer_id, send)
+        if version is not None:
+            placed = send(replace(place, headers={"If-Match": version}))
+    accepted(place, placed)
+    return customer_id
+
+
+def _version_once_geocoded(customer_id: str, send: Send) -> str | None:
+    """The customer's `ETag` from the flagged list, the only read that gives one; None when absent.
+
+    The fake geocoder knows none of the day's addresses, so it flags every customer it answers for.
+    """
+    flagged = _ask(send, Call("listFlaggedCustomers", "GET", "/customers/flagged")).body
+    for customer in flagged["customers"]:
+        if customer["customerId"] == customer_id:
+            etag: str = customer["etag"]
+            return etag
+    return None
+
+
+def _ask(send: Send, call: Call) -> Answer:
+    return accepted(call, send(call))
+
+
+def _etag_of(call: Call, answer: Answer) -> str:
+    if answer.etag is None:
+        raise CoreCallError(f"{call.operation} answered no ETag, which the next change must send")
+    return answer.etag
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="just seed", description="Load a day to plan into the running core's empty database."
+    )
+    parser.add_argument(
+        "date",
+        nargs="?",
+        type=date.fromisoformat,
+        help="YYYY-MM-DD, today to a year ahead (BR-116, BR-141); tomorrow in Israel by default",
+    )
+    return parser
+
+
+if __name__ == "__main__":
+    main()

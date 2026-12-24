@@ -111,9 +111,14 @@ curl http://localhost:8000/health/liveness   # {"status":"UP"}
 
 To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
 terminal. A solve plans the orders stored on its date with the fleet stored for it, and `just
-core-run` starts with neither, so store them first. The fleet has no screens yet, so use the API: a
-depot, a vehicle that starts and ends there, a driver for one of the seeded Driver accounts with
-that vehicle by default, and the date's roster, filled from the drivers' defaults:
+core-run` starts with neither, so store them first. `just seed` stores a whole day in that empty
+database, for tomorrow or the date you give it: a depot, 5 vehicles with their drivers on the date's
+roster, and 20 customers in Be'er Sheva with an order each
+([ADR-220](docs/ADRs/ADR-220-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
+
+Or store a day of your own. The fleet has no screens yet, so use the API: a depot, a vehicle that
+starts and ends there, a driver for one of the seeded Driver accounts with that vehicle by default,
+and the date's roster, filled from the drivers' defaults:
 
 ```bash
 # A depot: the answer's depotId is its ID, and its ETag, "0", the fleet register's version.
@@ -152,11 +157,11 @@ curl -i -X POST http://localhost:8080/api/v1/orders -H 'Content-Type: applicatio
 curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
 ```
 
-Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open a plan**,
-then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
-and the page then says "The plan is ready.", with the plan's figures, a card for each route, and the
-orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws
-no route yet (#228). The core answers the same plan:
+However you stored the day, open http://localhost:5173/plans, which shows tomorrow's date. Press
+**Open a plan**, then **Solve**. The solve takes about as long as its time limit, 45 seconds unless
+you change it, and the page then says "The plan is ready.", with the plan's figures, a card for each
+route, and the orders the solve dropped and why. Press a route's card to see its stops under the
+map. The map draws no route yet (#228). The core answers the same plan:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
@@ -180,6 +185,7 @@ Or start the whole stack, each service in its container, every port on `127.0.0.
 cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 just data                                         # once per checkout: Be'er Sheva's map into data/tiles/ and road network into data/osrm/ (about 150 MB with the download)
 just dev                                          # build, start, wait until healthy, then watch
+just seed                                         # in another terminal: a day to plan, for tomorrow
 ```
 
 The three passwords must each be filled in, and the two roles' passwords must differ; make all
@@ -195,6 +201,7 @@ is `real` in `.env`; real lookups are charged to a team member's card, so keep t
 | `just dev` | Builds and starts every service, waits until each one is healthy and the migrate step has finished, prints where each listens, then watches for edits |
 | `just dev-down` | Stops the stack and removes its containers; the database stays for the next `just dev`. Stop the watch first |
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
+| `just seed [YYYY-MM-DD]` | Loads a day to plan into the running core's empty database: a depot, 5 vehicles with their drivers on the date's roster, and 20 customers with an order each. The date is tomorrow in Israel unless given, from today to a year ahead. It stops without writing when the database holds a fleet, a driver or an order on the date, so it loads one date per database. Solving that date under `just dev` waits for #178's travel times. Never seed the demo's database: the seed uses the five Driver accounts the demo's own drivers need, so the demo starts from `just db-reset` |
 
 `just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
 also while `data/osrm/` holds no road network or one prepared from other pins, and
@@ -224,8 +231,9 @@ second `just dev` beside a running one rebuilds, runs the migrate step and resta
 then stops with an error at its watch.
 `docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml logs -f core` follows one service's
 log, one JSON object per line. The stack
-starts with no fleet and no orders, and its core's stand-in session signs the laptop's own calls in
-as the seeded Dispatcher (see [Configuration](#configuration)). Checked on Windows with Docker
+starts with no fleet and no orders, until `just seed` or your own calls store them, and its core's
+stand-in session signs the laptop's own calls in as the seeded Dispatcher (see
+[Configuration](#configuration)). Checked on Windows with Docker
 29.9.3 and Compose v5.7.1.
 
 ```bash
@@ -465,7 +473,8 @@ The components are `core`, `optimizer`, `research`, `web` and `mobile`. `just` l
 recipe; `just check` and `just format` run them all. The `web` recipes run from the pnpm
 workspace in `src/frontend`, so they also set up and check the shared packages. `just infra-check`
 and `just infra-format` cover the development stack in `infra/deploy`, which `just dev`,
-`just dev-down` and `just db-reset` run, and whose map files `just data` builds. `just gen`
+`just dev-down` and `just db-reset` run, whose map files `just data` builds, and whose empty database
+`just seed` gives a day to plan. `just gen`
 regenerates the code built from the contracts, which is never committed: the core's interfaces and
 models, which every core build writes into `src/backend/core/target/generated-sources/openapi` too,
 its optimizer client, which every core build writes into
@@ -500,7 +509,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and each use case that is built, against in-memory fakes of its ports; the others are declared, not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, Planning's read side gives each plan, route and solve job as it is stored, and each client API operation answers through its generated interface | `just core-check` |
 | Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the `Solve` use case and solver registry on fake solvers, the stopwatch, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
-| Research | Its environment, with the optimizer and PyVRP installed, and the order generator | `just research-check` |
+| Research | Its environment, with the optimizer and PyVRP installed, the order generator, and `just seed`'s day and command, against an in-memory core | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
@@ -527,7 +536,7 @@ src/
   frontend/web/        web app (React + Vite)
   frontend/mobile/     phone app (Expo)
   frontend/packages/   shared TypeScript packages: eslint-config, tsconfig, i18n, formatters, schemas, map-style and api-client
-  research/            benchmarks, simulation, order generator; never deployed
+  research/            benchmarks, simulation, order generator, and the day `just seed` loads; never deployed
 contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/
 infra/                 the map's boundary and the osmium image (osrm/), deployment (deploy/) and, from M13, terraform/
