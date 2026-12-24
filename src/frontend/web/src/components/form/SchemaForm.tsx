@@ -70,10 +70,15 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
  * again.
  *
  * A submission while the save is on its way is ignored, so a double press sends one write, even
- * two presses closer together than TanStack Query reports the first as pending. The form asks the
- * browser not to remember what it holds: its values are records the server sent, which must not
- * outlive the session (ADR-076). It asks for no spell check either, which some browsers run in a
- * cloud abroad on what is typed, and these values must stay in Israel (NFR-209).
+ * two presses closer together than TanStack Query reports the first as pending. Nor can a field be
+ * changed meanwhile: the values were read as Save was pressed, so an edit made after it would show
+ * on screen, miss the save and be lost. The fields are read-only and not disabled, which would drop
+ * a keyboard user's focus to the page, and they open again once the save ends.
+ *
+ * The form asks the browser not to remember what it holds: its values are records the server sent,
+ * which must not outlive the session (ADR-076). It asks for no spell check and no text prediction
+ * either: a browser may send what is typed to its maker's cloud for them, and these values must stay
+ * in Israel (NFR-209).
  */
 export function SchemaForm<TValues extends FieldValues, TParsed>({
   form,
@@ -110,7 +115,10 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
     summary.current?.focus()
   }, [failure, plan, form])
 
-  const { submitCount, isSubmitSuccessful } = useFormState({ control: form.control })
+  const { submitCount, isSubmitSuccessful, isSubmitting } = useFormState({ control: form.control })
+  // React Hook Form says so within the press itself. TanStack Query reports the save a moment later,
+  // when a quick key could already have changed a field whose value was sent.
+  const pending = isSubmitting || save.isPending
   useEffect(() => {
     // React Hook Form would focus in the order fields registered, which skips a refusal of a group
     // such as a window; the first refused control in reading order is the one a user meets first.
@@ -120,11 +128,19 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
     formElement.current?.querySelector<HTMLElement>(REFUSED_CONTROL)?.focus()
   }, [submitCount, isSubmitSuccessful])
 
-  // Built on each press rather than while rendering: its callback reads the `sending` flag, which
-  // only an event may touch.
-  const submit = (event?: BaseSyntheticEvent) =>
-    form.handleSubmit(async (values) => {
-      if (sending.current || save.isPending) {
+  // Its handler is built on each press rather than while rendering, since it reads the `sending`
+  // flag, which only an event may touch.
+  const submit = async (event?: BaseSyntheticEvent) => {
+    if (sending.current || save.isPending) {
+      // React Hook Form never hears of this press: it would report the form as done, and open the
+      // fields, as soon as the press was ignored.
+      event?.preventDefault()
+      return
+    }
+    await form.handleSubmit(async (values) => {
+      // Two presses with no pause between them both get here: the second comes while the schema still
+      // checks the first.
+      if (sending.current) {
         return
       }
       sending.current = true
@@ -140,14 +156,16 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
         sending.current = false
       }
     })(event)
+  }
 
   return (
-    <SchemaFormStateContext value={{ pending: save.isPending, resets: form.resets }}>
+    <SchemaFormStateContext value={{ pending, resets: form.resets }}>
       <form
         ref={formElement}
         noValidate
         autoComplete="off"
         spellCheck={false}
+        writingsuggestions="false"
         onSubmit={(event) => void submit(event)}
       >
         <Stack gap="md">

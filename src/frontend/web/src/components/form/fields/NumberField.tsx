@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../useLanguage.ts'
+import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps, NumberFieldPath } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
 
@@ -76,6 +77,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
     name,
     rules: rechecks === undefined ? undefined : { deps: rechecks },
   })
+  const { pending } = useSchemaFormState()
   const [typed, setTyped] = useState<Typed>('')
   const value: number | null = field.value ?? null
   const shown = typed !== '' && numberOf(typed) === value ? typed : (value ?? '')
@@ -89,6 +91,13 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
         const number = numberOf(next)
         if (number !== value) {
           field.onChange(number)
+        }
+      }}
+      readOnly={pending}
+      // Mantine enters a pasted number it rewrites, such as `1,5`, by itself, in a read-only box too.
+      onPasteCapture={(event) => {
+        if (pending) {
+          event.stopPropagation()
         }
       }}
       label={

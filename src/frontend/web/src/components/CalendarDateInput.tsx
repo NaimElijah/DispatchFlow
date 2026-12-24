@@ -18,6 +18,8 @@ type PickerProps = Omit<
   | 'label'
   | 'classNames'
   | 'aria-label'
+  | 'aria-disabled'
+  | 'onClickCapture'
 >
 
 /**
@@ -46,12 +48,16 @@ interface DateProps extends PickerProps {
  * mouse or with the arrow keys. Its months are named in the interface language, with Israel's week
  * (`DatesLanguage`). A calendar date has no time and no zone, so none is applied to it.
  *
+ * While `readOnly`, it can still take the focus, says through `aria-disabled` that it can't be
+ * changed, and ignores a press.
+ *
  * In a form, use `DateField`, which binds it to the form's value and its refusals.
  */
 export function CalendarDateInput({
   value,
   onChange,
   buttonClassName,
+  readOnly = false,
   ...props
 }: CalendarDateInputProps) {
   const { t } = useTranslation('common')
@@ -59,6 +65,15 @@ export function CalendarDateInput({
   return (
     <DatePickerInput
       {...props}
+      readOnly={readOnly}
+      aria-disabled={readOnly}
+      // Mantine keeps a read-only date's calendar out of sight but remembers a press, and would open
+      // the calendar by itself once the date can be changed again. So the press never reaches it.
+      onClickCapture={(event) => {
+        if (readOnly) {
+          event.stopPropagation()
+        }
+      }}
       value={value === '' ? null : value}
       onChange={(chosen) => onChange(chosen ?? '')}
       valueFormat={SHOWN_AS}

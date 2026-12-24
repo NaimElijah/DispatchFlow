@@ -732,6 +732,7 @@ src/frontend/web/
     i18n.ts              createI18n, over @dispatchflow/i18n
     i18next.d.ts         types t() keys against the strings
     appVersion.d.ts      types __APP_VERSION__, the release every call names
+    react.d.ts           adds a form's writingsuggestions attribute to React's types
     DocumentLanguage.tsx keeps <html lang> and the direction in step with the language
     styles/theme.css     the design's colours, under our names and Mantine's, and what Mantine
                          would inject as <style>: the font and the hiddenFrom rules

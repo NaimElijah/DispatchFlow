@@ -13,7 +13,7 @@ export interface SaveButtonProps {
 /**
  * Submits the `SchemaForm` it sits in. While the save is on its way it shows a spinner and says it
  * is busy, and stays focusable: a disabled button would drop a keyboard user's focus to the page.
- * The form ignores a second press meanwhile.
+ * The form ignores a second press meanwhile, and its fields are read-only.
  */
 export function SaveButton({ children, isMainAction = true }: SaveButtonProps) {
   const { t } = useTranslation('common')

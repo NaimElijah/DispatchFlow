@@ -3,7 +3,10 @@ import type { FormResets } from './formResets.ts'
 
 /** What a form's own pieces need to know of the form around them. */
 export interface SchemaFormState {
-  /** Whether the form's save is on its way, so the save button shows it and waits. */
+  /**
+   * Whether the form's save is on its way, from the press until it ends: the save button shows it
+   * and waits, and every field is read-only, so no edit misses the save.
+   */
   readonly pending: boolean
   /** The form's resets, for a field whose input keeps state of its own, such as a time field. */
   readonly resets: FormResets

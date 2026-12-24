@@ -2,6 +2,7 @@ import { Select } from '@mantine/core'
 import { useMemo } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
 
@@ -37,6 +38,7 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
 }: SelectFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
   const { field, fieldState } = useController({ control, name })
+  const { pending } = useSchemaFormState()
   const data = useMemo(() => options.map(({ value, label }) => ({ value, label })), [options])
   const { onChange } = field
   const value: string = field.value ?? ''
@@ -46,6 +48,7 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
       {...field}
       value={value === '' ? null : value}
       onChange={(chosen) => onChange(chosen ?? '')}
+      readOnly={pending}
       data={data}
       searchable
       allowDeselect={false}
