@@ -12,6 +12,10 @@
 - A field never changes the form's value as the user leaves it: that re-runs the field's check and
   wipes a refusal the server gave. Write a value out for display only, as `PhoneField` does, and
   keep Mantine from clamping or rewriting it, as `NumberField` does.
+- A field is read-only, never disabled, while its form's save is on its way: pass `pending` from
+  `useSchemaFormState()` as `readOnly`, or an edit made meanwhile is lost. Check that the Mantine
+  input honours it and tells a screen reader, as `TimeField` and `CalendarDateInput` had to add, and
+  add the field to `lockedFields.test.tsx`.
 - Pass a field's props by spreading `field`, as `TextField` does, or destructure `ref` from it, as
   `TimeField` does. A component that reads `field.ref` as a member fails ESLint's
   `react-hooks/refs` on every other member it reads.

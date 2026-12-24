@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../useLanguage.ts'
+import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps, NumberFieldPath } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
 
@@ -76,6 +77,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
     name,
     rules: rechecks === undefined ? undefined : { deps: rechecks },
   })
+  const { pending } = useSchemaFormState()
   const [typed, setTyped] = useState<Typed>('')
   const value: number | null = field.value ?? null
   const shown = typed !== '' && numberOf(typed) === value ? typed : (value ?? '')
@@ -91,6 +93,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
           field.onChange(number)
         }
       }}
+      readOnly={pending}
       label={
         unit === undefined ? label : t('withUnit', { label, unit: unitSymbol(unit, language) })
       }

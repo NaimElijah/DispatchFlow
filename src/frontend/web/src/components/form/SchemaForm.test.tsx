@@ -453,6 +453,23 @@ describe('SchemaForm', () => {
     expect(requests).toHaveLength(1)
   })
 
+  test('GivenAFormSentWithEnter_WhenAnotherKeyFollowsAtOnce_ThenTheFieldKeepsWhatWasSent', async () => {
+    // No pause between keys, so the second one comes before TanStack Query reports the save.
+    const user = userEvent.setup({ delay: null })
+    const requests = answerSaves(
+      () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } }),
+    )
+    renderComponent(<ContactForm etag='"3"' />)
+    await user.type(screen.getByRole('textbox', { name: 'Phone' }), '0501234567')
+    const name = screen.getByRole('textbox', { name: 'Name' })
+
+    await user.type(name, 'Ada{Enter}x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+    expect(await screen.findByText('The contact is saved.')).toBeDefined()
+    expect(await requests[0].json()).toMatchObject({ name: 'Ada' })
+  })
+
   test('GivenTheServersRefusalOfAWeightWithATrailingZero_WhenTheUserLeavesTheField_ThenTheRefusalStays', async () => {
     const user = userEvent.setup()
     answerSaves(() =>

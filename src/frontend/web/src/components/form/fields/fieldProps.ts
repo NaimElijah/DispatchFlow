@@ -8,7 +8,8 @@ import type {
 
 /**
  * What every field takes: the form's `control` and the field's `name`, which is type-checked
- * against the form's values so a field only binds a value of its own kind, and its words.
+ * against the form's values so a field only binds a value of its own kind, and its words. Every
+ * field sits in a `SchemaForm`, which tells it when to be read-only, and throws outside one.
  *
  * @typeParam TValues the form's values
  * @typeParam TValue the kind of value the field holds, such as `string` for a text field

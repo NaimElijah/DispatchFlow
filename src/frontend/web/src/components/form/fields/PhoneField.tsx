@@ -2,6 +2,7 @@ import { TextInput } from '@mantine/core'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import { useState } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
+import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
 
@@ -28,8 +29,8 @@ function writtenForm(typed: string): string {
  * field's check and never wipes a refusal the server gave. The server parses the number again and
  * is the authority on it (FR-377, TS §10).
  *
- * It asks for no autofill, inside a form or out of one: `tel` means the user's own number, so the
- * browser would offer the dispatcher's own in a customer's field, and keep the customers' it saw.
+ * It asks for no autofill itself, not only through its form: `tel` means the user's own number, so
+ * the browser would offer the dispatcher's own in a customer's field, and keep the customers' it saw.
  */
 export function PhoneField<TValues extends FieldValues, TParsed = TValues>({
   control,
@@ -39,6 +40,7 @@ export function PhoneField<TValues extends FieldValues, TParsed = TValues>({
   required,
 }: FieldProps<TValues, string, TParsed>) {
   const { field, fieldState } = useController({ control, name })
+  const { pending } = useSchemaFormState()
   const { onBlur } = field
   const [editing, setEditing] = useState(false)
   const value: string = field.value ?? ''
@@ -52,6 +54,7 @@ export function PhoneField<TValues extends FieldValues, TParsed = TValues>({
         setEditing(false)
         onBlur()
       }}
+      readOnly={pending}
       type="tel"
       inputMode="tel"
       autoComplete="off"

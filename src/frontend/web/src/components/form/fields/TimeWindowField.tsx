@@ -34,8 +34,7 @@ export interface TimeWindowFieldProps<TValues extends FieldValues, TParsed = TVa
  * only one of the two ends, shows once under the pair. It describes the group and each of the four
  * boxes, which it marks invalid, so the form's focus lands on the window's first box with the
  * reason. Once the form was sent, a change to either end checks the window again. A hint, such as
- * what leaving the window empty means, shows under the legend and describes the group. Like its
- * time fields, it sits in a `SchemaForm`, and throws outside one.
+ * what leaving the window empty means, shows under the legend and describes the group.
  */
 export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>({
   control,

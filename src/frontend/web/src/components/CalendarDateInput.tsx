@@ -18,6 +18,8 @@ type PickerProps = Omit<
   | 'label'
   | 'classNames'
   | 'aria-label'
+  | 'aria-disabled'
+  | 'onClickCapture'
 >
 
 /**
@@ -52,6 +54,7 @@ export function CalendarDateInput({
   value,
   onChange,
   buttonClassName,
+  readOnly = false,
   ...props
 }: CalendarDateInputProps) {
   const { t } = useTranslation('common')
@@ -59,6 +62,15 @@ export function CalendarDateInput({
   return (
     <DatePickerInput
       {...props}
+      readOnly={readOnly}
+      aria-disabled={readOnly}
+      // Mantine keeps a read-only date's calendar out of sight but remembers a press, and would open
+      // the calendar by itself once the date can be changed again. So the press never reaches it.
+      onClickCapture={(event) => {
+        if (readOnly) {
+          event.stopPropagation()
+        }
+      }}
       value={value === '' ? null : value}
       onChange={(chosen) => onChange(chosen ?? '')}
       valueFormat={SHOWN_AS}

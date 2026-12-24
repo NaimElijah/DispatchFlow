@@ -427,12 +427,19 @@ describe('fields', () => {
     function MinutesForm() {
       const form = useSchemaForm(minutesSchema)
       return (
-        <NumberField
-          control={form.control}
-          // @ts-expect-error a number that takes no `null` is no number field's
-          name="minutes"
-          label="Minutes"
-        />
+        <SchemaForm
+          form={form}
+          schema={minutesSchema}
+          save={{ isPending: false, error: null, reset: () => undefined }}
+          onSubmit={async () => undefined}
+        >
+          <NumberField
+            control={form.control}
+            // @ts-expect-error a number that takes no `null` is no number field's
+            name="minutes"
+            label="Minutes"
+          />
+        </SchemaForm>
       )
     }
     renderComponent(<MinutesForm />)
@@ -465,8 +472,8 @@ describe('fields', () => {
 
     const phone = screen.getByRole('textbox', { name: strings.phone })
     expect(phone.closest('form')?.getAttribute('autocomplete')).toBe('off')
-    // Each field asks too, even outside a form: a browser reads `tel` or a field named `name` as
-    // the user's own, and would offer the dispatcher's in a customer's field.
+    // Each field asks too, not only its form: a browser reads `tel` or a field named `name` as the
+    // user's own, and would offer the dispatcher's in a customer's field.
     for (const name of [strings.phone, strings.name, strings.notes]) {
       expect(screen.getByRole('textbox', { name }).getAttribute('autocomplete'), name).toBe('off')
     }

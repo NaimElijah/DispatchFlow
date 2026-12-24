@@ -48,8 +48,8 @@ function halfTyped(hours: string, minutes: string): string | undefined {
  * tied to the field's error, which Mantine itself ties only to the picker's outer element, and to
  * the refusal of the group it sits in.
  *
- * It sits in a `SchemaForm`, which tells it of the form's resets, so each one empties or refills the
- * boxes even when it changes no value. It throws outside one, as `useSchemaFormState` does.
+ * The `SchemaForm` it sits in also tells it of the form's resets, so each one empties or refills the
+ * boxes even when it changes no value.
  */
 export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   control,
@@ -76,7 +76,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   const [sentEmpty, setSentEmpty] = useState(false)
   // The picker remounts, on the form's value, on each reset that reaches the field; focus that was
   // in it moves to the new hours box, whose id stays the same so a notice can find it again.
-  const { resets } = useSchemaFormState()
+  const { pending, resets } = useSchemaFormState()
   const resetCount = useSyncExternalStore(resets.subscribe, () => resets.countFor(name))
   const hoursId = `${id}-hours`
   const [resetsSeen, setResetsSeen] = useState(resetCount)
@@ -121,6 +121,8 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   const boxProps = {
     'aria-describedby': describedBy,
     'aria-invalid': invalid,
+    // Mantine keeps a read-only picker's boxes from changing but marks neither.
+    'aria-readonly': pending,
     onKeyUp: noteHalfTyped,
     // The capture handler, because Mantine's boxes have an `onKeyDown` this would replace.
     onKeyDownCapture: noteHalfTyped,
@@ -139,6 +141,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
         setSentEmpty(next === '')
         onChange(next)
       }}
+      readOnly={pending}
       onFocus={() => {
         focused.current = true
       }}
