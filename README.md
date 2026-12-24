@@ -37,7 +37,9 @@ enterprise-scale fleets.
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, and its location page drags
 > one's location into place. A solve plans the orders placed on a date with the depots and vehicles
-> in the fleet register and the drivers on that date's roster (#210, #211).
+> in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` every
+> solve still ends as *road network unavailable* until #178; `just core-run`, with
+> `just optimizer-run` beside it, solves.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -124,7 +126,7 @@ curl -i -X POST http://localhost:8080/api/v1/fleet/vehicles -H 'Content-Type: ap
        "startDepotId":"<depotId>","endDepotId":"<depotId>"}'
 # A driver for the seeded account driver-2@dispatchflow.test, with that vehicle by default.
 curl -i -X POST http://localhost:8080/api/v1/fleet/drivers -H 'Content-Type: application/json' \
-  -d '{"accountId":"0198c3a0-5d1e-7a01-8a00-00000000e002","name":"Omer Cohen","phone":"052-3456789",
+  -d '{"accountId":"0198c3a0-5d1e-7a01-8a00-00000000e002","name":"Omer Cohen","phone":"050-0012346",
        "defaultShift":{"start":"08:00","end":"16:00"},"defaultVehicleId":"<vehicleId>"}'
 # Tomorrow's roster, filled from every driver's default shift and vehicle.
 curl -i -X POST http://localhost:8080/api/v1/fleet/rosters/<YYYY-MM-DD>/fill

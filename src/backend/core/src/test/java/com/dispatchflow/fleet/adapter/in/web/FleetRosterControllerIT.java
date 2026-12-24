@@ -5,22 +5,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
+import com.dispatchflow.Transactions;
+import com.dispatchflow.fleet.application.port.out.DayRosterRepository;
 import com.dispatchflow.fleet.application.service.FleetDesk;
 import com.dispatchflow.fleet.application.service.FleetQueries;
 import com.dispatchflow.fleet.application.service.driver.RegisterDriver;
 import com.dispatchflow.fleet.application.service.register.AddDepot;
 import com.dispatchflow.fleet.application.service.register.AddVehicle;
 import com.dispatchflow.fleet.application.service.roster.FillDayRoster;
+import com.dispatchflow.fleet.domain.ActiveState;
+import com.dispatchflow.fleet.domain.ShiftHours;
+import com.dispatchflow.fleet.domain.roster.DayRoster;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.VehicleId;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -54,8 +70,21 @@ class FleetRosterControllerIT {
     /** The day Israel's clocks go forward in 2027, when 02:00 to 03:00 doesn't happen (BR-111). */
     private static final LocalDate SPRING_FORWARD = LocalDate.of(2027, 3, 26);
 
+    /** How long a raced call may wait for the other. */
+    private static final Duration RACE_WAIT = Duration.ofSeconds(20);
+
     @Autowired
     private MockMvcTester mvc;
+
+    /** The core's own pool, connected as {@code app}, which sees the state of {@code app}'s sessions. */
+    @Autowired
+    private JdbcClient app;
+
+    @Autowired
+    private Transactions transactions;
+
+    @Autowired
+    private DayRosterRepository rosters;
 
     @Autowired
     @DatabaseOwner
@@ -111,7 +140,7 @@ class FleetRosterControllerIT {
                 .isEqualTo(DRIVER.value().toString());
         assertThat(read(read, "$.entries[0].shift.start")).isEqualTo("08:00");
         assertThat(read(read, "$.entries[0].shift.end")).isEqualTo("16:00");
-        assertThat(read(read, "$.entries[0].vehicleChoice")).isEqualTo("NOT_SET");
+        assertThat(read(read, "$.entries[0].vehicle.kind")).isEqualTo("NOT_SET");
         assertThat(this.<Boolean>readValue(read, "$.entries[0].available")).isTrue();
         assertThat(read(read, "$.entries[0].status")).isEqualTo("ACTIVE");
     }
@@ -157,7 +186,7 @@ class FleetRosterControllerIT {
         assertThat(this.<List<String>>readValue(result, "$.filled"))
                 .containsExactly(DRIVER.value().toString(), OTHER_DRIVER.value().toString());
         assertThat(this.<List<?>>readValue(result, "$.skipped")).isEmpty();
-        assertThat(read(getRoster(day(5)), "$.entries[1].vehicleChoice")).isEqualTo("ASSIGNED");
+        assertThat(read(getRoster(day(5)), "$.entries[1].vehicle.kind")).isEqualTo("ASSIGNED");
     }
 
     @Test
@@ -205,8 +234,9 @@ class FleetRosterControllerIT {
         assertThat(given).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(given).headers().hasValue(HttpHeaders.ETAG, "\"2\"");
         MvcTestResult read = getRoster(day(7));
-        assertThat(read(read, "$.entries[0].vehicleChoice")).isEqualTo("ASSIGNED");
-        assertThat(read(read, "$.entries[0].vehicleId")).isEqualTo(van.value().toString());
+        assertThat(read(read, "$.entries[0].vehicle.kind")).isEqualTo("ASSIGNED");
+        assertThat(read(read, "$.entries[0].vehicle.vehicleId"))
+                .isEqualTo(van.value().toString());
     }
 
     @Test
@@ -233,6 +263,136 @@ class FleetRosterControllerIT {
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("DRIVER_NOT_ROSTERED");
         assertThat(read(result, "$.params.driver")).isEqualTo(DRIVER.value().toString());
+    }
+
+    @Test
+    void
+            GivenAStoredRosterWithAnUnavailableDriverWithNoVehicleAndAnUnavailableVan_WhenRead_ThenTheWholeAnswerHasThem() {
+        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
+        desk().driver(DRIVER, van);
+        transactions.inTransaction(() -> {
+            DayRoster roster =
+                    DayRoster.open(UUID.fromString("0190a5e2-0000-7000-c000-000000002109"), DeliveryDate.of(day(9)));
+            roster.changeShift(DRIVER, ShiftHours.of(LocalTime.of(9, 30), LocalTime.of(17, 45)), ActiveState.ACTIVE);
+            roster.unassign(DRIVER);
+            roster.markDriverUnavailable(DRIVER);
+            roster.markVehicleUnavailable(van, ActiveState.ACTIVE);
+            rosters.add(roster);
+        });
+
+        MvcTestResult result = getRoster(day(9));
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+        assertThat(result).bodyJson().isStrictlyEqualTo("""
+                {"date":"%s",
+                 "entries":[{"accountId":"%s","shift":{"start":"09:30","end":"17:45"},
+                             "vehicle":{"kind":"NO_VEHICLE"},"available":false,"status":"ACTIVE"}],
+                 "unavailableVehicleIds":["%s"]}
+                """.formatted(day(9), DRIVER.value(), van.value()));
+    }
+
+    @Test
+    void GivenAFilledDate_WhenFilledAgain_ThenTheRosterStillReadsAtItsFirstVersion() {
+        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
+        fill(day(10));
+
+        MvcTestResult again = fill(day(10));
+
+        assertThat(again).hasStatus(HttpStatus.OK);
+        assertThat(this.<List<?>>readValue(again, "$.filled")).isEmpty();
+        assertThat(again).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+        assertThat(getRoster(day(10))).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "If-Match|W/\"0\"",
+                "If-Match|*",
+                "If-None-Match|\"0\"",
+            })
+    void GivenAPreconditionOutsideTheContract_WhenTheShiftIsChanged_Then400(String header, String value) {
+        MvcTestResult result = putShift(day(11), DRIVER, header, value, DAY_SHIFT);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+    }
+
+    @Test
+    void GivenABodyWithNoVehicleId_WhenAVehicleIsGiven_Then400() {
+        MvcTestResult result = mvc.put()
+                .uri("/api/v1/fleet/rosters/{date}/drivers/{accountId}/vehicle", day(11), DRIVER.value())
+                .header(HttpHeaders.IF_MATCH, "\"0\"")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+    }
+
+    /**
+     * Two fills of one date at once: the first holds the date's new roster uncommitted while the call
+     * waits for it, then commits. The call breaks the date's unique key, is run again, and finds the
+     * roster filled (ADR-121 decision 4).
+     */
+    @Test
+    void GivenAnotherCallIsFillingTheDate_WhenFillDayRosterWaitsForIt_Then200WithNobodyFilledAgain() throws Exception {
+        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
+        CompletableFuture<Void> filled = new CompletableFuture<>();
+        CompletableFuture<Void> commit = new CompletableFuture<>();
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> winner = threads.submit(() -> transactions.inTransaction(() -> {
+                desk().fill(day(12));
+                filled.complete(null);
+                commit.orTimeout(RACE_WAIT.toSeconds(), TimeUnit.SECONDS).join();
+            }));
+            filled.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
+            Future<MvcTestResult> waiting = threads.submit(() -> fill(day(12)));
+            awaitOneSessionWaitingForAnotherTransaction();
+            commit.complete(null);
+            winner.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
+
+            MvcTestResult result = waiting.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
+            assertThat(result).hasStatus(HttpStatus.OK);
+            assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+            assertThat(this.<List<?>>readValue(result, "$.filled")).isEmpty();
+        } finally {
+            commit.complete(null);
+            threads.shutdown();
+            assertThat(threads.awaitTermination(RACE_WAIT.toSeconds(), TimeUnit.SECONDS))
+                    .isTrue();
+        }
+    }
+
+    private void awaitOneSessionWaitingForAnotherTransaction() {
+        long deadline = System.nanoTime() + RACE_WAIT.toNanos();
+        while (sessionsWaitingForAnotherTransaction() != 1) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("no call waited for the first fill within " + RACE_WAIT);
+            }
+            Thread.onSpinWait();
+        }
+    }
+
+    /** The owner's login can't see what the core's sessions wait for, so this asks as {@code app}. */
+    private int sessionsWaitingForAnotherTransaction() {
+        return app.sql("""
+                        SELECT count(*) FROM pg_catalog.pg_stat_activity
+                        WHERE wait_event_type = 'Lock' AND wait_event = 'transactionid'
+                          AND datname = current_database()
+                        """).query(Integer.class).single();
+    }
+
+    private MvcTestResult fill(LocalDate date) {
+        return mvc.post()
+                .uri("/api/v1/fleet/rosters/{date}/fill", date)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
     }
 
     private FleetDesk desk() {

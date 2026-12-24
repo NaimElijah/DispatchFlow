@@ -28,7 +28,8 @@ public interface FleetViews {
      * One date's roster (FR-54, FR-79). Each line's status is the driver record's alone: {@code
      * RETIRED}, {@code ANONYMIZED}, or {@code ACTIVE} for an active record, which {@code
      * RosterQueries} turns into {@code NOT_A_DRIVER} when Access answers that the account is not an
-     * active Driver (ADR-062). The role lives in Access, so this port can't read it.
+     * active Driver (ADR-062). The role lives in Access, so this port can't read it. A rostered
+     * driver with no record reads as {@code NOT_A_DRIVER}.
      *
      * @param date the date
      * @return the roster, empty and with no version for a date nobody rostered

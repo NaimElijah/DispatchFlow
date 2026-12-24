@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  * §3.6, TS §6.2, ADR-129, ADR-149).
  *
  * <p>Only the accounts of active records are asked about: a retired or anonymized record gives no
- * default whatever Access answers, and an anonymized driver's account may be gone. A fill that gave
+ * default whatever Access answers. A fill that gave
  * nobody a value stores nothing, so it neither moves the version nor stores an empty roster. Its
  * success record names the drivers it filled.
  */

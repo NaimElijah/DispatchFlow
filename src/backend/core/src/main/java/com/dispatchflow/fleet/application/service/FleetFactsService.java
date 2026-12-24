@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -43,8 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Whether each driver is active combines Access's {@link Accounts} answer, asked at each read,
  * with the driver record's {@code DriverStatus}, read through {@code Driver.status} (ADR-062,
  * ADR-103): {@link #rosterOn} asks {@code activeDriversAmong} once for the date's drivers and keeps
- * the active ones (DL §4.2); {@link #driverOn} and {@link #assignability} ask {@code
- * isActiveDriver} for one. The combined answer becomes the domain's {@code ActiveState} for {@code
+ * the active ones (DL §4.2); {@link #driverOn} asks {@code activeDriversAmong} for its one
+ * driver, when their record is active, and {@link #assignability} will ask {@code isActiveDriver}. The combined answer becomes the domain's {@code ActiveState} for {@code
  * DayRoster.checkAssignable}, and its refusal becomes an {@link AssignabilityFact.Reason}.
  *
  * <p>Neither {@code FleetRegister} nor {@code DayRoster} records when an entry changed, which
@@ -166,9 +168,11 @@ public class FleetFactsService implements FleetFacts {
      * asked once for every driver whose record is active.
      */
     private Map<AccountId, DriverStatusFact> statusesOf(List<AccountId> asked) {
+        Map<AccountId, Driver> records =
+                drivers.getAll(asked).stream().collect(Collectors.toMap(Driver::id, Function.identity()));
         Map<AccountId, DriverStatusFact> statuses = new LinkedHashMap<>();
         for (AccountId driver : asked) {
-            statuses.put(driver, recordStatusOf(drivers.get(driver)));
+            statuses.put(driver, recordStatusOf(Optional.ofNullable(records.get(driver))));
         }
         List<AccountId> activeRecords = statuses.entrySet().stream()
                 .filter(status -> status.getValue() == DriverStatusFact.ACTIVE)

@@ -4,10 +4,12 @@ import static com.dispatchflow.fleet.domain.driver.DriverBuilder.aDriver;
 import static com.dispatchflow.fleet.domain.register.FleetRegisterBuilder.aRegister;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
 import com.dispatchflow.fleet.domain.FleetError.DriverNotRostered;
+import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.VehicleAlreadyAssigned;
 import com.dispatchflow.fleet.domain.FleetError.VehicleNotActive;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
@@ -19,6 +21,7 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -90,6 +93,31 @@ class AssignVehicleTest {
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.empty()), new DriverNotRostered(DANA));
         assertThat(fixtures.rosters.get(DATE)).isEmpty();
+    }
+
+    @Test
+    void GivenAStaleIfMatch_WhenAssignVehicle_ThenStaleVersion() {
+        activeDriver(DANA);
+        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+
+        assertThatThrownBy(() -> assign(DANA, V1, Optional.of(Version.of(7)))).isInstanceOf(StaleVersion.class);
+
+        assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
+        assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
+                .map(RosterEntry::vehicle)
+                .contains(new RosterVehicle.NotSet());
+    }
+
+    @Test
+    void GivenAnActiveRecordWhoseAccountLostTheDriverRole_WhenAssignVehicle_ThenNotAnActiveDriver() {
+        fixtures.drivers.holding(aDriver().withId(DANA).build());
+        fixtures.accounts.withoutTheDriverRole(DANA);
+        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+
+        assertAssignRefused(() -> assign(DANA, V1, Optional.of(Version.of(0))), new NotAnActiveDriver(DANA));
+        assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
     }
 
     private void activeDriver(AccountId account) {

@@ -1,6 +1,7 @@
 package com.dispatchflow.fleet.adapter.in.web;
 
 import com.dispatchflow.access.application.api.CurrentActor;
+import com.dispatchflow.fleet.application.api.DriverStatusFact;
 import com.dispatchflow.fleet.application.port.out.RosterView;
 import com.dispatchflow.fleet.application.service.roster.AssignVehicle;
 import com.dispatchflow.fleet.application.service.roster.ChangeShift;
@@ -21,6 +22,10 @@ import com.dispatchflow.shared.adapter.in.web.model.AssignVehicleRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.DayRosterDto;
 import com.dispatchflow.shared.adapter.in.web.model.FilledRosterDto;
 import com.dispatchflow.shared.adapter.in.web.model.RosterEntryViewDto;
+import com.dispatchflow.shared.adapter.in.web.model.RosterNoVehicleDto;
+import com.dispatchflow.shared.adapter.in.web.model.RosterVehicleAssignedDto;
+import com.dispatchflow.shared.adapter.in.web.model.RosterVehicleDto;
+import com.dispatchflow.shared.adapter.in.web.model.RosterVehicleNotSetDto;
 import com.dispatchflow.shared.adapter.in.web.model.ShiftHoursDto;
 import com.dispatchflow.shared.adapter.in.web.model.ShiftHoursViewDto;
 import com.dispatchflow.shared.adapter.in.web.model.SkippedDriverDto;
@@ -160,20 +165,36 @@ class FleetRosterController implements FleetRostersApi {
 
     private static RosterEntryViewDto entryDto(RosterView.Line line) {
         RosterEntry entry = line.entry();
-        RosterEntryViewDto.VehicleChoiceEnum choice = switch (entry.vehicle()) {
-            case RosterVehicle.NotSet notSet -> RosterEntryViewDto.VehicleChoiceEnum.NOT_SET;
-            case RosterVehicle.NoVehicle noVehicle -> RosterEntryViewDto.VehicleChoiceEnum.NO_VEHICLE;
-            case RosterVehicle.Assigned assigned -> RosterEntryViewDto.VehicleChoiceEnum.ASSIGNED;
-        };
         return new RosterEntryViewDto(
                 entry.driver().value(),
                 new ShiftHoursViewDto(
                         HOUR_AND_MINUTE.format(entry.shift().hours().start()),
                         HOUR_AND_MINUTE.format(entry.shift().hours().end())),
-                choice,
-                entry.vehicle().driven().map(VehicleId::value).orElse(null),
+                vehicleDto(entry.vehicle()),
                 entry.availability() == Availability.AVAILABLE,
-                RosterEntryViewDto.StatusEnum.fromValue(line.status().name()));
+                statusDto(line.status()));
+    }
+
+    /** A driver's vehicle on the date, with its {@code kind} (ADR-155 decision 2). */
+    static RosterVehicleDto vehicleDto(RosterVehicle vehicle) {
+        return switch (vehicle) {
+            case RosterVehicle.NotSet notSet -> new RosterVehicleNotSetDto(RosterVehicleNotSetDto.KindEnum.NOT_SET);
+            case RosterVehicle.NoVehicle noVehicle -> new RosterNoVehicleDto(RosterNoVehicleDto.KindEnum.NO_VEHICLE);
+            case RosterVehicle.Assigned assigned ->
+                new RosterVehicleAssignedDto(
+                        RosterVehicleAssignedDto.KindEnum.ASSIGNED,
+                        assigned.vehicle().value());
+        };
+    }
+
+    /** A driver's status, by a switch, so a status added to the fact fails here at compile time. */
+    private static RosterEntryViewDto.StatusEnum statusDto(DriverStatusFact status) {
+        return switch (status) {
+            case ACTIVE -> RosterEntryViewDto.StatusEnum.ACTIVE;
+            case NOT_A_DRIVER -> RosterEntryViewDto.StatusEnum.NOT_A_DRIVER;
+            case RETIRED -> RosterEntryViewDto.StatusEnum.RETIRED;
+            case ANONYMIZED -> RosterEntryViewDto.StatusEnum.ANONYMIZED;
+        };
     }
 
     private static SkippedDriverDto skippedDto(SkippedDriver skipped) {

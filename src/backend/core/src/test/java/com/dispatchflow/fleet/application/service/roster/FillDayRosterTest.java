@@ -2,6 +2,7 @@ package com.dispatchflow.fleet.application.service.roster;
 
 import static com.dispatchflow.fleet.domain.driver.DriverBuilder.aDriver;
 import static com.dispatchflow.fleet.domain.register.FleetRegisterBuilder.aRegister;
+import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
@@ -19,6 +20,7 @@ import com.dispatchflow.fleet.domain.roster.Shift;
 import com.dispatchflow.fleet.domain.roster.SkippedDriver;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.SharedKernelError.DateOutOfRange;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
 import java.time.LocalDate;
@@ -136,6 +138,49 @@ class FillDayRosterTest {
                 .singleElement()
                 .extracting(RosterEntry::vehicle)
                 .isEqualTo(new RosterVehicle.NoVehicle());
+    }
+
+    @Test
+    void GivenAShiftSetByHand_WhenFilled_ThenTheyGetTheirDefaultVehicleAndTheVersionMovesOn() {
+        aRegisterWithTwoVans();
+        activeDriver(DANA, EARLY, V1);
+        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+
+        FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
+
+        assertThat(filled.fill().filled()).containsExactly(DANA);
+        assertThat(filled.version()).contains(Version.of(1));
+        // The fake returns the live roster, so only the stored version proves the save.
+        assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(1));
+        assertThat(stored().orElseThrow().entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.shift().hours()).isEqualTo(DayRosterBuilder.DAY_SHIFT);
+            assertThat(entry.vehicle()).isEqualTo(new RosterVehicle.Assigned(V1));
+        });
+    }
+
+    /** Access may not know an anonymized driver's account, so asking about it would fail the fill. */
+    @Test
+    void GivenAnAnonymizedDriverAccessDoesNotKnow_WhenFilled_ThenNobodyIsFilledAndItsSuccessIsStillRecorded() {
+        aRegisterWithTwoVans();
+        fixtures.drivers.holding(
+                aDriver().withId(DANA).withDefaults(EARLY, V1).anonymized().build());
+
+        FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
+
+        assertThat(filled.fill().filled()).isEmpty();
+        assertThat(filled.fill().skipped()).isEmpty();
+        assertThat(filled.version()).isEmpty();
+        assertThat(fixtures.rosters.get(DELIVERY_DATE)).isEmpty();
+        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(fixtures.appended.only().records()).isEmpty();
+    }
+
+    @Test
+    void GivenAYearPast9999_WhenFilled_ThenDateOutOfRangeIsRecorded() {
+        LocalDate past9999 = LocalDate.of(10_000, 1, 1);
+
+        assertRefused(() -> fixtures.fillDayRoster().fill(fixtures.dispatcher, past9999), new DateOutOfRange(past9999));
+        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DateOutOfRange(past9999)));
     }
 
     private void aRegisterWithTwoVans() {

@@ -1,9 +1,8 @@
 package com.dispatchflow.fleet.application.service;
 
 import static com.dispatchflow.fleet.domain.driver.DriverBuilder.aDriver;
-import static com.dispatchflow.fleet.domain.register.FleetRegisterBuilder.aRegister;
+import static com.dispatchflow.shared.AsSaved.asSaved;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import com.dispatchflow.access.application.api.FixedAccounts;
 import com.dispatchflow.fleet.application.api.DepotFact;
@@ -15,12 +14,29 @@ import com.dispatchflow.fleet.application.api.VehicleFact;
 import com.dispatchflow.fleet.application.port.out.InMemoryDayRosterRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryDriverRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryFleetRegisterRepository;
+import com.dispatchflow.fleet.domain.PlanUses;
+import com.dispatchflow.fleet.domain.register.Capacity;
+import com.dispatchflow.fleet.domain.register.DepotHours;
+import com.dispatchflow.fleet.domain.register.DepotName;
+import com.dispatchflow.fleet.domain.register.FleetRegister;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
+import com.dispatchflow.fleet.domain.register.Plate;
+import com.dispatchflow.fleet.domain.register.VehicleDetails;
+import com.dispatchflow.fleet.domain.register.VehicleName;
 import com.dispatchflow.fleet.domain.roster.DayRosterBuilder;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.DepotId;
+import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.PlainText;
+import com.dispatchflow.shared.TextKind;
 import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.VehicleId;
+import com.dispatchflow.shared.Volume;
+import com.dispatchflow.shared.Weight;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -39,6 +55,15 @@ class FleetFactsServiceTest {
     private static final AccountId NOA = DayRosterBuilder.NOA;
     private static final VehicleId V1 = DayRosterBuilder.V1;
     private static final VehicleId V2 = DayRosterBuilder.V2;
+    private static final DepotId NORTH = FleetRegisterBuilder.NORTH;
+    private static final DepotId SOUTH = FleetRegisterBuilder.SOUTH;
+    private static final GeoPoint NORTH_POINT = GeoPoint.of(31.2518, 34.7913);
+    private static final DepotHours DAY_HOURS = DepotHours.of(LocalTime.of(6, 0), LocalTime.of(20, 0));
+    private static final Weight KILOGRAMS = Weight.kilograms(new BigDecimal("812.50"));
+    private static final Volume LITRES = Volume.litres(new BigDecimal("6000.25"));
+    private static final Capacity CAPACITY = Capacity.of(KILOGRAMS, LITRES);
+    private static final LocalDate RETIRED_ON = LocalDate.of(2027, 6, 1);
+    private static final Instant RETIRED_AT = Instant.parse("2027-06-01T08:00:00Z");
 
     private final InMemoryFleetRegisterRepository registers = new InMemoryFleetRegisterRepository();
     private final InMemoryDayRosterRepository rosters = new InMemoryDayRosterRepository();
@@ -102,6 +127,16 @@ class FleetFactsServiceTest {
         });
     }
 
+    /** Access may not know an anonymized driver's account, so it isn't asked. */
+    @Test
+    void GivenAnAnonymizedDriverOnTheRoster_WhenDriverOnIsRead_ThenTheirEntryIsGivenAsAnonymized() {
+        drivers.holding(aDriver().withId(NOA).anonymized().build());
+        rosters.holding(DayRosterBuilder.aRoster().withUnavailableDriver(NOA).build());
+
+        assertThat(facts.driverOn(DATE, NOA))
+                .hasValueSatisfying(driver -> assertThat(driver.status()).isEqualTo(DriverStatusFact.ANONYMIZED));
+    }
+
     @Test
     void GivenADriverNotOnTheRoster_WhenDriverOnIsRead_ThenItIsEmpty() {
         rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
@@ -109,27 +144,38 @@ class FleetFactsServiceTest {
         assertThat(facts.driverOn(DATE, OMER)).isEmpty();
     }
 
+    /**
+     * Each value is compared whole, with a vehicle that starts at one depot and ends at another and
+     * capacities no other number has, so a swapped depot, a swapped opening and closing time, or a
+     * wrong capacity fails here.
+     */
     @Test
-    void GivenARegister_WhenRegisterIsRead_ThenItsDepotsAndVehiclesAreTranslated() {
-        registers.holding(aRegister()
-                .withActiveVehicles(1)
-                .withVehicle(FleetRegisterBuilder.retiredVehicle(2))
-                .build());
+    void GivenARegister_WhenRegisterIsRead_ThenEachDepotAndVehicleIsTranslatedWhole() {
+        FleetRegister register = FleetRegister.empty();
+        register.addDepot(NORTH, DepotName.of("North"), Optional.of(NORTH_POINT), Optional.of(DAY_HOURS));
+        register.addDepot(SOUTH, DepotName.of("South"), Optional.empty(), Optional.empty());
+        register.addVehicle(
+                V1, new VehicleDetails(VehicleName.of("Van 1"), Plate.of("1111111"), CAPACITY, NORTH, SOUTH));
+        register.addVehicle(
+                V2, new VehicleDetails(VehicleName.of("Van 2"), Plate.of("2222222"), CAPACITY, SOUTH, SOUTH));
+        register.retireVehicle(V2, PlanUses.none(), RETIRED_ON, RETIRED_AT);
+        registers.holding(asSaved(register));
 
-        RegisterFacts register = facts.register();
+        RegisterFacts facts = this.facts.register();
 
-        assertThat(register.depots())
-                .extracting(DepotFact::depot)
-                .containsExactly(FleetRegisterBuilder.NORTH, FleetRegisterBuilder.SOUTH);
-        assertThat(register.depots().getFirst().location()).isPresent();
-        assertThat(register.depots().getFirst().hours()).isPresent();
-        assertThat(register.vehicles())
-                .extracting(VehicleFact::vehicle, VehicleFact::active)
-                .containsExactly(tuple(V1, true), tuple(V2, false));
-        VehicleFact first = register.vehicles().getFirst();
-        assertThat(first.name().text()).isEqualTo("Vehicle 1");
-        assertThat(first.startDepot()).isEqualTo(FleetRegisterBuilder.NORTH);
-        assertThat(first.endDepot()).isEqualTo(FleetRegisterBuilder.NORTH);
+        assertThat(facts.depots())
+                .containsExactly(
+                        new DepotFact(
+                                NORTH,
+                                Optional.of(NORTH_POINT),
+                                Optional.of(new DepotFact.OpeningHours(LocalTime.of(6, 0), LocalTime.of(20, 0)))),
+                        new DepotFact(SOUTH, Optional.empty(), Optional.empty()));
+        assertThat(facts.vehicles())
+                .containsExactly(
+                        new VehicleFact(
+                                V1, PlainText.of(TextKind.NAME, "Van 1"), KILOGRAMS, LITRES, NORTH, SOUTH, true),
+                        new VehicleFact(
+                                V2, PlainText.of(TextKind.NAME, "Van 2"), KILOGRAMS, LITRES, SOUTH, SOUTH, false));
     }
 
     @Test

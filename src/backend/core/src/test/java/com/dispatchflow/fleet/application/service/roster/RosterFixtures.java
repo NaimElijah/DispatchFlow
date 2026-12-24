@@ -12,7 +12,6 @@ import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.SequentialIds;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.UUID;
 
 /**
  * The in-memory ports every roster use case's test builds its use case over, with the real audit log
@@ -33,11 +32,6 @@ final class RosterFixtures {
     final FixedClock clock = new FixedClock(NOW, TODAY);
     final AuditLogService auditLog = new AuditLogService(appended);
     final SequentialIds ids = new SequentialIds(ID_PREFIX);
-
-    /** The key the first roster a use case opens takes. */
-    static UUID firstRosterId() {
-        return SequentialIds.nth(ID_PREFIX, 1);
-    }
 
     FillDayRoster fillDayRoster() {
         return new FillDayRoster(

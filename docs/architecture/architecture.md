@@ -44,9 +44,9 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves thirty-one operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `placeCustomerLocation`, `listOrdersOnDate`,
-> `getFleetRegister`, `getRouteShape`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
-> `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
-> twenty-two of which no screen calls yet, and calls the optimization API's `solve`,
+> `getFleetRegister`, `listDrivers`, `getRouteShape`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
+> `changeDepotHours`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
+> twenty-one of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
@@ -502,8 +502,8 @@ location page call the core and, under
 `just dev`, asks the `tiles` service for its tiles, fonts and sprite, and the core's geocoding job
 asks OSRM's `nearest` how far a found point lies from a road. Both go through the web app's
 dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached once a
-date has a stored fleet and roster (#210) and orders (#211), in the tests, under `just core-run`
-and under `just dev`. Three probes, the thirty-one operations `core` serves, the planning screen, the list of
+date has a stored fleet and roster (#210) and orders (#211), in the tests and under `just core-run`;
+under `just dev` a solve still stops before it, at the road network (#178). Three probes, the thirty-one operations `core` serves, the planning screen, the list of
 flagged addresses, the location page and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
@@ -544,7 +544,8 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   and no route but, as its driver, one of a plan in force (BR-02, BR-41). `getPlan` answers the plan's
   version as its `ETag`, and leaves a route's distance and driving time out unless the validator timed
   the whole route as it is now. A solve succeeds once the date has a
-  stored fleet and roster and its orders are placed, and an optimizer answers (#210, #211). `PlanReadsIT` and
+  stored fleet and roster and its orders are placed, and an optimizer answers (#210, #211), but for
+  `just dev`, where none does until #178. `PlanReadsIT` and
   `PlanningViewsPersistenceIT` run against PostgreSQL, and `RouteControllerTest` and the query
   classes' tests over in-memory fakes.
 - The planning screen follows a solve by polling: from `requestSolve`'s 202, or from a plan it reads as
@@ -700,6 +701,25 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   `JpaFleetViews` without loading a driver (ADR-178), and `listUnlinkedDriverAccounts` answers Access's
   active driver accounts that key none. `RegisterDriverTest`, `ChangeDriverDetailsTest`,
   `FleetQueriesTest`, `DriverViewsPersistenceIT` and `FleetDriverControllerIT` test them.
+- A call to `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` or `unassignVehicle`:
+  the same filter, session and interceptor run, and `PreconditionHeadersInterceptor` refuses a change
+  with 400 when its `If-Match`/`If-None-Match` pair is wrong. `FleetRosterController` passes the date
+  and the times as plain values, so `DeliveryDate` and `ShiftHours` are built inside `Refusals` and a
+  refused one is recorded. A change's `Change` loads the date's roster, or opens one when the date
+  has none, checks the sent version (BR-76), asks Access once whether the driver's account is an
+  active Driver, applies the change and saves, with its success record; it answers 204 with the
+  roster's new `ETag`. `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle`
+  refuse a driver the date doesn't roster. `fillDayRoster` sends no version: it reads every driver
+  record, asks Access once, with `activeDriversAmong`, about the accounts of the active ones, fills
+  what nobody set, and stores only when it gave someone a value. A fill that loses the race for the
+  date's first roster breaks the date's unique key and is run again, then finds the roster filled
+  (ADR-121 decision 4). `getDayRoster` reads through `RosterQueries`, whose `roster` asks
+  `JpaFleetViews` for the version, the entries, the unavailable vehicles and the rostered drivers'
+  statuses by path (ADR-178), then asks Access once about the active ones; it sends the `ETag` only
+  once the roster is stored. A solve reads the same roster through `FleetFactsService.rosterOn`,
+  which keeps only the active drivers. `FillDayRosterTest`, `ChangeShiftTest`, `AssignVehicleTest`,
+  `UnassignVehicleTest`, `RosterQueriesTest`, `FleetFactsServiceTest`, `RosterViewsPersistenceIT`,
+  `FleetRosterControllerIT` and `RunSolveJobIT` test them.
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,

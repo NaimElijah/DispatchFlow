@@ -102,13 +102,14 @@ class JpaFleetViews implements FleetViews {
         Map<UUID, DriverStatus> statuses = entries.isEmpty()
                 ? Map.of()
                 : driverRows
-                        .among(entries.stream()
+                        .statusesAmong(entries.stream()
                                 .map(entry -> entry.driver().value())
                                 .toList())
                         .stream()
                         .collect(Collectors.toMap(
-                                StoredDriverRow::id,
-                                row -> row.toView(WeeklyShifts.none()).status()));
+                                DriverRows.StatusRow::getId,
+                                row -> DriverStatus.ofStored(
+                                        row.getStatus(), row.getRetiredAt(), row.getAnonymizedAt())));
         List<RosterView.Line> lines = entries.stream()
                 .map(entry -> new RosterView.Line(
                         entry, statusOf(statuses.get(entry.driver().value()))))

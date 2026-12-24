@@ -6,6 +6,7 @@ import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.adapter.out.persistence.VersionedSave;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +45,19 @@ class JpaDriverRepository implements DriverRepository {
     @Override
     public Optional<Driver> get(AccountId id) {
         return drivers.findById(id.value());
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>It loads them with their weekly shifts in one query.
+     */
+    @Override
+    public List<Driver> getAll(Collection<AccountId> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return drivers.findByIdIn(ids.stream().map(AccountId::value).toList());
     }
 
     /**

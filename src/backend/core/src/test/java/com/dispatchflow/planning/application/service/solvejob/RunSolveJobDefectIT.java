@@ -45,7 +45,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * RunSolveJobTest} proves only over fakes.
  *
  * <p>The mock replaces the one {@code FleetFacts} bean, the production {@code FleetFactsService},
- * by type: the test stand-in that was primary over it is gone (#210). The test places an order on its date through the API's use cases ({@link OrderDesk}, #211), so
+ * by type: the test stand-in that was primary over it is gone (#210). {@code enforceOverride} fails
+ * the start if no such bean exists, rather than letting the test pass on a mock nothing replaced. The test places an order on its date through the API's use cases ({@link OrderDesk}, #211), so
  * the assembler reads it through the real {@code OrdersForDate}, then reaches the throwing {@code
  * register()} ({@code SolveRequestAssemblerChange}); with no order it would end as {@code
  * NO_ORDERS} before asking the fleet.
@@ -61,7 +62,7 @@ class RunSolveJobDefectIT {
     /** Counted from today: an order's date is neither past nor more than a year ahead (BR-141). */
     private static final LocalDate DATE = DaysAhead.of(120);
 
-    @MockitoBean
+    @MockitoBean(enforceOverride = true)
     private FleetFacts fleetFacts;
 
     @Autowired

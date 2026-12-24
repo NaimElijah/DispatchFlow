@@ -19,6 +19,7 @@ import com.dispatchflow.fleet.domain.roster.Shift;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
+import com.dispatchflow.shared.SharedKernelError.DateOutOfRange;
 import com.dispatchflow.shared.SharedKernelError.NonexistentLocalTime;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.NotFound;
@@ -142,6 +143,24 @@ class ChangeShiftTest {
         assertThat(fixtures.rosters.get(ORDINARY_DAY).orElseThrow().entryOf(DANA))
                 .map(entry -> entry.shift().hours())
                 .contains(ShiftHours.of(EIGHT, LocalTime.of(12, 0)));
+    }
+
+    @Test
+    void GivenAnActiveRecordWhoseAccountLostTheDriverRole_WhenTheirShiftIsChanged_ThenNotAnActiveDriver() {
+        fixtures.drivers.holding(aDriver().withId(DANA).build());
+        fixtures.accounts.withoutTheDriverRole(DANA);
+
+        assertChangeRefused(
+                () -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()), new NotAnActiveDriver(DANA));
+        assertThat(fixtures.rosters.get(ORDINARY_DAY)).isEmpty();
+    }
+
+    @Test
+    void GivenAYearPast9999_WhenTheShiftIsChanged_ThenDateOutOfRangeIsRecorded() {
+        activeDriver();
+        LocalDate past9999 = LocalDate.of(10_000, 1, 1);
+
+        assertChangeRefused(() -> change(past9999, EIGHT, FOUR, Optional.empty()), new DateOutOfRange(past9999));
     }
 
     private void activeDriver() {

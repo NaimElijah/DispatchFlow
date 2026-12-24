@@ -1,6 +1,7 @@
 package com.dispatchflow.fleet.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
@@ -25,6 +26,7 @@ import com.dispatchflow.fleet.domain.roster.Shift;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
 import java.time.Instant;
@@ -56,6 +58,13 @@ class RosterViewsPersistenceIT {
     private static final DeliveryDate NOBODY_ROSTERED = DeliveryDate.of(LocalDate.of(2033, 5, 2));
     private static final DeliveryDate ROSTERED = DeliveryDate.of(LocalDate.of(2033, 5, 3));
     private static final UUID ROSTER_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000002101");
+    private static final DeliveryDate CHANGED = DeliveryDate.of(LocalDate.of(2033, 5, 10));
+    private static final UUID CHANGED_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000002102");
+    private static final UUID NEXT_DAY_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000002103");
+    /** The day Israel's clocks go forward in 2033, when 02:00 to 03:00 doesn't happen (BR-111). */
+    private static final DeliveryDate SPRING_FORWARD = DeliveryDate.of(LocalDate.of(2033, 3, 25));
+
+    private static final UUID DAMAGED_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000002104");
     private static final AccountId ACTIVE = driver(1);
     private static final AccountId RETIRED = driver(2);
     private static final AccountId NO_RECORD = driver(3);
@@ -137,10 +146,83 @@ class RosterViewsPersistenceIT {
         assertThat(view.version()).contains(Version.of(0));
     }
 
+    /**
+     * ADR-178 decision 8: a list a command changed after the first save reads as the command left
+     * it, beside an anonymized driver's line and a roster on the next date, which the read leaves
+     * out.
+     */
+    @Test
+    void GivenARosterACommandChanged_WhenTheRosterViewIsRead_ThenItReadsAsTheCommandLeftItAndNoOtherDatesLines() {
+        register(ACTIVE);
+        register(RETIRED);
+        transactions.inTransaction(() -> {
+            Driver anonymized = drivers.get(RETIRED).orElseThrow();
+            anonymized.retire(PlanUses.none(), LocalDate.of(2031, 4, 1), Instant.parse("2031-04-01T08:00:00Z"));
+            anonymized.anonymize(RETIRED_AT);
+            drivers.save(anonymized);
+        });
+        transactions.inTransaction(() -> {
+            DayRoster roster = DayRoster.open(CHANGED_ID, CHANGED);
+            roster.fill(List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3));
+            roster.changeShift(RETIRED, DAY, ActiveState.ACTIVE);
+            rosters.add(roster);
+            DayRoster nextDay =
+                    DayRoster.open(NEXT_DAY_ID, DeliveryDate.of(CHANGED.value().plusDays(1)));
+            nextDay.changeShift(NO_RECORD, LATE, ActiveState.ACTIVE);
+            rosters.add(nextDay);
+        });
+        transactions.inTransaction(() -> {
+            DayRoster roster = rosters.get(CHANGED).orElseThrow();
+            roster.changeShift(ACTIVE, LATE, ActiveState.ACTIVE);
+            roster.unassign(ACTIVE);
+            roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
+            rosters.save(roster);
+        });
+
+        RosterView view = views.roster(CHANGED);
+
+        assertThat(view.entries())
+                .containsExactly(
+                        new RosterView.Line(
+                                new RosterEntry(
+                                        ACTIVE,
+                                        Shift.on(CHANGED, LATE),
+                                        new RosterVehicle.NoVehicle(),
+                                        Availability.AVAILABLE),
+                                DriverStatusFact.ACTIVE),
+                        new RosterView.Line(
+                                new RosterEntry(
+                                        RETIRED,
+                                        Shift.on(CHANGED, DAY),
+                                        new RosterVehicle.NotSet(),
+                                        Availability.AVAILABLE),
+                                DriverStatusFact.ANONYMIZED));
+        assertThat(view.unavailableVehicles()).containsExactly(V1);
+        assertThat(view.version()).contains(Version.of(1));
+    }
+
+    /** ADR-178 decision 8: a damaged row is an incident, as the aggregate's load makes it. */
+    @Test
+    void GivenAStoredShiftThatNowStartsInTheHourTheClockSkips_WhenTheRosterViewIsRead_ThenStoredStateInvalid() {
+        transactions.inTransaction(() -> {
+            DayRoster roster = DayRoster.open(DAMAGED_ID, SPRING_FORWARD);
+            roster.changeShift(ACTIVE, DAY, ActiveState.ACTIVE);
+            rosters.add(roster);
+        });
+        owner.sql("UPDATE fleet.roster_entry SET starts_at = '02:30' WHERE day_roster_id = ?")
+                .param(DAMAGED_ID)
+                .update();
+
+        assertThatThrownBy(() -> views.roster(SPRING_FORWARD))
+                .isInstanceOfSatisfying(
+                        StoredStateInvalid.class,
+                        invalid -> assertThat(invalid.subject()).isEqualTo("Shift"));
+    }
+
     private void register(AccountId account) {
         transactions.inTransaction(() -> drivers.add(Driver.register(
                 account,
-                new DriverContact(DriverName.of("Roster Driver"), PhoneNumber.parse("052-345-6789")),
+                new DriverContact(DriverName.of("Roster Driver"), PhoneNumber.parse("050-0012347")),
                 DAY,
                 V1,
                 ActiveState.ACTIVE,

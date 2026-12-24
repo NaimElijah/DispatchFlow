@@ -57,6 +57,28 @@ class RosterQueriesTest {
         assertThat(read.entries()).extracting(RosterView.Line::status).containsExactly(DriverStatusFact.RETIRED);
     }
 
+    /**
+     * Beside an active line, so the query can't return early: Access is asked about the active
+     * account alone, since it doesn't know the retired one's, and the unavailable vehicle stays.
+     */
+    @Test
+    void GivenARetiredLineBesideAnActiveOneAndAnUnavailableVehicle_WhenTheRosterIsRead_ThenEachKeepsItsStatus() {
+        views.withRoster(new RosterView(
+                DATE,
+                List.of(line(DANA, DriverStatusFact.RETIRED), line(OMER, DriverStatusFact.ACTIVE)),
+                List.of(DayRosterBuilder.V2),
+                Optional.of(Version.of(3))));
+        accounts.withActiveDriver(OMER, "omer@dispatchflow.test");
+
+        RosterView read = queries.roster(TestActors.dispatcher(), DATE.value());
+
+        assertThat(read.entries())
+                .extracting(RosterView.Line::status)
+                .containsExactly(DriverStatusFact.RETIRED, DriverStatusFact.ACTIVE);
+        assertThat(read.unavailableVehicles()).containsExactly(DayRosterBuilder.V2);
+        assertThat(read.version()).contains(Version.of(3));
+    }
+
     @Test
     void GivenADateNobodyRostered_WhenTheRosterIsRead_ThenItIsEmptyWithNoVersion() {
         RosterView read = queries.roster(TestActors.dispatcher(), DATE.value());

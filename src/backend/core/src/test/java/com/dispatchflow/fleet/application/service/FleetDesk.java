@@ -91,7 +91,7 @@ public record FleetDesk(
         registerDriver.register(
                 dispatcher(),
                 account,
-                new ProposedDriver("FleetDesk driver", "052-345-6789", SHIFT_START, SHIFT_END, vehicle));
+                new ProposedDriver("FleetDesk driver", "050-0012347", SHIFT_START, SHIFT_END, vehicle));
     }
 
     /**

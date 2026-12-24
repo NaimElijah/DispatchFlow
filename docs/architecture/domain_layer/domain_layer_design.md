@@ -453,7 +453,7 @@ version check.
 
 **In the Alpha:** the register, drivers and rosters, without weekly shifts. A dispatcher fills a
 date's roster from the drivers' defaults and changes its shifts and vehicles (#210); marking a
-driver or a vehicle unavailable waits for a later issue.
+driver or a vehicle unavailable is not in the Alpha.
 
 ### 4.3 Customers & Orders
 

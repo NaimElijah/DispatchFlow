@@ -2,6 +2,7 @@ package com.dispatchflow.fleet.application.service.roster;
 
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
@@ -12,6 +13,7 @@ import com.dispatchflow.fleet.domain.roster.RosterVehicle;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -52,5 +54,22 @@ class UnassignVehicleTest {
 
         assertThat(fixtures.rosters.get(DATE)).isEmpty();
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DriverNotRostered(DANA)));
+        assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
+    }
+
+    @Test
+    void GivenAStaleIfMatch_WhenUnassignVehicle_ThenStaleVersion() {
+        fixtures.rosters.holding(DayRosterBuilder.aRoster()
+                .withDriverDriving(DANA, DayRosterBuilder.V1)
+                .build());
+
+        assertThatThrownBy(() -> fixtures.unassignVehicle()
+                        .unassign(fixtures.dispatcher, DATE.value(), DANA, Optional.of(Version.of(7))))
+                .isInstanceOf(StaleVersion.class);
+
+        assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
+        assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
+                .map(RosterEntry::vehicle)
+                .contains(new RosterVehicle.Assigned(DayRosterBuilder.V1));
     }
 }
