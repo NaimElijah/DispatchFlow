@@ -24,10 +24,24 @@ export interface TimeFieldProps<TValues extends FieldValues, TParsed = TValues> 
   readonly group?: TimeFieldGroup<TValues>
 }
 
+/** What stands for a box with nothing in it, in a half-typed time such as `08:--`. */
+const EMPTY_BOX = '--'
+
+/**
+ * What the form holds of a time with only one of its boxes filled, such as `08:--`: no time, so the
+ * schema refuses it. `undefined` when both boxes are filled or both are empty.
+ */
+function halfTyped(hours: string, minutes: string): string | undefined {
+  return (hours === '') === (minutes === '')
+    ? undefined
+    : `${hours || EMPTY_BOX}:${minutes || EMPTY_BOX}`
+}
+
 /**
  * A time of day bound to the form, on a 24-hour clock in both languages (NFR-68): Mantine's time
  * picker, with a box for the hours and one for the minutes. Typing `0830` fills both, and the arrow
- * keys step each. The form holds `HH:mm`, or an empty text until both boxes are filled.
+ * keys step each. The form holds `HH:mm`, an empty text while both boxes are empty, or a text such as
+ * `08:--` while only one is filled, which the schema refuses, so a half-typed time is never lost.
  *
  * The boxes run hours then minutes from left to right in both directions, as a clock is read:
  * Mantine sets the boxes' `dir` to `ltr` itself. Each box is named after the field, and both are
@@ -73,12 +87,25 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   }
   const focused = useRef(false)
   const hoursBox = useRef<HTMLInputElement | null>(null)
+  const minutesBox = useRef<HTMLInputElement | null>(null)
   useLayoutEffect(() => {
     if (focused.current) {
       hoursBox.current?.focus()
     }
   }, [resetCount])
   const time: string = value ?? ''
+  const isHalfTyped = time.includes(EMPTY_BOX)
+  // The picker reports only a whole time, so what one box holds is read from the boxes themselves,
+  // on each key: typing and the arrow keys both end in one.
+  const noteHalfTyped = () => {
+    const half = halfTyped(hoursBox.current?.value ?? '', minutesBox.current?.value ?? '')
+    if (half !== undefined && half !== time) {
+      onChange(half)
+    } else if (half === undefined && isHalfTyped && hoursBox.current?.value === '') {
+      setSentEmpty(true)
+      onChange('')
+    }
+  }
   const error = useFieldErrorText(fieldState.error)
   // Mantine's own ids for the error and the description, from the id given to the picker.
   const groupErrorId = group?.errorId
@@ -91,7 +118,11 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
       .filter(Boolean)
       .join(' ') || undefined
   const invalid = error !== undefined || groupErrorId !== undefined
-  const boxProps = { 'aria-describedby': describedBy, 'aria-invalid': invalid }
+  const boxProps = {
+    'aria-describedby': describedBy,
+    'aria-invalid': invalid,
+    onKeyUp: noteHalfTyped,
+  }
 
   return (
     <TimePicker
@@ -101,7 +132,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
       description={description}
       required={required}
       error={error ?? invalid}
-      value={time === '' && sentEmpty ? undefined : time}
+      value={isHalfTyped || (time === '' && sentEmpty) ? undefined : time}
       onChange={(next: string) => {
         setSentEmpty(next === '')
         onChange(next)
@@ -117,6 +148,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
         hoursBox.current = box
         ref(box)
       }}
+      minutesRef={minutesBox}
       hoursInputLabel={t('timeOfDay.hours', { label })}
       minutesInputLabel={t('timeOfDay.minutes', { label })}
       hoursInputProps={{ ...boxProps, id: hoursId }}

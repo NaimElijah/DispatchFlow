@@ -17,12 +17,15 @@ export type RegisteredCustomer = Answer<Schemas['RegisteredCustomer']>
  * failure the customer may already be stored, and a second send would register it again. A refusal
  * rejects with a `RequestError`, which the form shows.
  *
- * The body is personal data: it stays in the mutation's memory and is never logged (NFR-19).
+ * The body is personal data: it is never logged (NFR-19), and the mutation keeps it only until the
+ * form resets it after a save, or the form goes away.
  */
 export function useRegisterCustomer() {
   return useMutation<RegisteredCustomer, Error, RegisterCustomerBody>({
     mutationFn: async (body) => answerOf(await coreClient.POST('/customers', { body })),
     retry: false,
     networkMode: 'always',
+    // The body and its answer are personal data: nothing is kept once the form lets them go.
+    gcTime: 0,
   })
 }

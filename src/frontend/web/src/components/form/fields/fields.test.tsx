@@ -472,6 +472,14 @@ describe('fields', () => {
     }
   })
 
+  test('GivenAForm_WhenRendered_ThenItAsksForNoSpellCheck', () => {
+    renderComponent(<ExampleForm etag={null} />)
+
+    // Some browsers send what is typed to a cloud spell checker abroad (NFR-209).
+    const form = screen.getByRole('textbox', { name: strings.name }).closest('form')
+    expect(form?.getAttribute('spellcheck')).toBe('false')
+  })
+
   test('GivenANoteOnTwoLines_WhenTyped_ThenItKeepsTheLineBreakAndTheFormIsNotSent', async () => {
     const user = userEvent.setup()
     renderComponent(<ExampleForm etag={null} />)

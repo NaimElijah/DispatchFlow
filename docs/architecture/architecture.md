@@ -16,12 +16,13 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its OR-Tools solver routes a daily problem within capacity and time and drops what doesn't fit, and
 > its `Solve` use case judges what a solver returns, run by `POST /v1/solve`.
 > The web app's shell is built: its routes, top bar, theme and languages, with its shared
-> form, refusal, table and design pieces and its client of the core, generated from the contract. Three screens
+> form, refusal, table and design pieces and its client of the core, generated from the contract. Four screens
 > call the API: the planning screen, which opens a date's plan, requests its solve, follows it and
 > shows what it gave: the plan's figures, its routes with their stops and what it leaves out, around
 > the map; the list of flagged addresses, which shows its answer in the table
 > and a failed read in the refusal message; and the location page, where a dispatcher drags a flagged
-> customer's location into place and saves it at the version it was dropped on. The
+> customer's location into place and saves it at the version it was dropped on; and the customer
+> form, which registers a customer and shows each refusal on its field. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
@@ -44,9 +45,9 @@ How DispatchFlow is built, as it is today. What it must do is in
 > `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves thirty-one operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `placeCustomerLocation`, `listOrdersOnDate`,
-> `getFleetRegister`, `listDrivers`, `getRouteShape`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
+> `getFleetRegister`, `listDrivers`, `registerCustomer`, `getRouteShape`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
 > `changeDepotHours`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
-> twenty-one of which no screen calls yet, and calls the optimization API's `solve`,
+> twenty of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
@@ -484,8 +485,8 @@ call's own middleware or `Request` did, the wrapper refuses a request outside th
 The web app builds its `coreClient` from it, sending through `fetchFromCore`, and its planning screen
 calls eight operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`,
 `getSolveProgress`, `listOrdersOnDate`, `getFleetRegister` and `listDrivers`. Its flagged-addresses
-page calls `listFlaggedCustomers`, and its location page `listFlaggedCustomers` and
-`placeCustomerLocation`.
+page calls `listFlaggedCustomers`, its location page `listFlaggedCustomers` and
+`placeCustomerLocation`, and its customer form `registerCustomer`.
 The phone app makes no request. The `core`
 health probe at `/actuator/health` is in neither contract. `research`'s `just seed` calls twelve
 operations of the client API to load a day into a development core
@@ -505,13 +506,13 @@ The planning screen's map loads them: the tiles by range requests, then the font
 ## Data flow
 
 Four kinds of request cross a component today. The web app's planning screen, its list of flagged
-addresses and its location page call the core and, under `just dev`, ask the `tiles` service for its
+addresses, its location page and its customer form call the core and, under `just dev`, ask the `tiles` service for its
 tiles, fonts and sprite, both through the web app's dev server, as `just infra-check`'s probes do. The
 core's geocoding job asks OSRM's `nearest` how far a found point lies from a road. The core calls the
 optimizer to solve a date that has a stored fleet, roster and orders, in the tests and under `just
 core-run`; under `just dev` a solve still stops before it, at the road network (#178). And `just seed`
 stores such a date in a development core, straight to its port. Three probes, the thirty-one operations `core` serves, the planning screen, the list of
-flagged addresses, the location page and the persistence adapters are tested, each inside its own component:
+flagged addresses, the location page, the customer form and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
   `src/backend/core/src/test/java/com/dispatchflow/DispatchFlowApplicationIT.java` asserts that

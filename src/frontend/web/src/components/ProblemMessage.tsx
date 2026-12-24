@@ -10,9 +10,10 @@ import { fieldErrorText, problemText, type ProblemText } from '../lib/problemTex
 export interface ProblemMessageProps {
   /**
    * What the call did: a `read` changed nothing, so an unexpected failure offers to read again; a
-   * `write` may already be stored, so it asks the user to reload before sending it again.
+   * `write` may already be stored, so it asks the user to reload before sending it again; a
+   * `create` may be too, and a second one would make a second record, so it says that instead.
    */
-  readonly operation: 'read' | 'write'
+  readonly operation: 'read' | 'write' | 'create'
   /** How the call failed. */
   readonly failure: RequestFailure
   /** A refusal's items that no field shows, listed under the message. */
@@ -57,6 +58,13 @@ function shownFor(
         action: 'retry',
       }
     case 'network':
+      if (operation === 'create') {
+        return {
+          words: { text: t('create.network.text'), nextStep: t('create.network.nextStep') },
+          problem: undefined,
+          action: undefined,
+        }
+      }
       return {
         words: { text: t('network.text'), nextStep: t('network.nextStep') },
         problem: undefined,
@@ -70,6 +78,13 @@ function shownFor(
           words: { text: t('unknown.text'), nextStep: t('unknown.nextStep') },
           problem: failure.problem,
           action: 'retry',
+        }
+      }
+      if (operation === 'create') {
+        return {
+          words: { text: t('create.unexpected.text'), nextStep: t('create.unexpected.nextStep') },
+          problem: failure.problem,
+          action: undefined,
         }
       }
       // With no problem, something in front of the core answered, so there is no reference; the

@@ -11,6 +11,7 @@ export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,
   localDate,
+  MINUTES_IN_A_DAY,
   optionalNumber,
   optionalPhoneNumber,
   optionalText,

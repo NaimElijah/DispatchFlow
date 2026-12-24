@@ -35,8 +35,8 @@ enterprise-scale fleets.
 > searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots and vehicles, listing, registering and changing drivers, and reading, filling and changing a date's roster, which the core serves as thirty-one API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
-> reasons, its flagged-addresses page lists the flagged customers, and its location page drags
-> one's location into place. A solve plans the orders placed on a date with the depots and vehicles
+> reasons, its flagged-addresses page lists the flagged customers, its location page drags
+> one's location into place, and its customer form registers a customer. A solve plans the orders placed on a date with the depots and vehicles
 > in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` every
 > solve still ends as *road network unavailable* until #178; `just core-run`, with
 > `just optimizer-run` beside it, solves.
@@ -138,7 +138,8 @@ curl -i -X POST http://localhost:8080/api/v1/fleet/rosters/<YYYY-MM-DD>/fill
 ```
 
 Then place a few orders on that date. Each needs a customer, placed on the map inside Be'er Sheva,
-near the depot. Registering a customer has no screen yet, so use the API too; a customer whose
+near the depot. The web app registers a customer under *Customers*, then *New customer*, but it
+doesn't show the ID that the next commands need, so use the API here too; a customer whose
 address is then flagged can be placed on the map from *Place location* on the flagged addresses:
 
 ```bash
@@ -296,13 +297,13 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen,
-its list of flagged addresses and its location page
+its list of flagged addresses, its location page and its customer form
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-one operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
-at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, and the location page that drags a
-flagged customer's location into place, all three through
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
+flagged customer's location into place, and the customer form, all four through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.

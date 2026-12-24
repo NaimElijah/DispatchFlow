@@ -5,7 +5,7 @@ import { registerCustomerSchema, type RegisterCustomerFormValues } from './regis
 /** A customer form filled in with what is required, and no defaults. */
 const REQUIRED_ONLY: RegisterCustomerFormValues = {
   name: '  Dana Levi  ',
-  phone: '050-123-4567',
+  phone: '050-001-2345',
   address: 'Herzl 5, Be’er Sheva',
   note: '',
   defaults: { window: { start: '', end: '' }, serviceTimeMinutes: null },
@@ -23,7 +23,7 @@ describe('the customer form schema', () => {
   test('GivenOnlyWhatIsRequired_WhenParsed_ThenTheBodyLeavesOutTheNoteAndTheDefaults', () => {
     expect(registerCustomerSchema.parse(REQUIRED_ONLY)).toEqual({
       name: 'Dana Levi',
-      phone: '050-123-4567',
+      phone: '050-001-2345',
       address: 'Herzl 5, Be’er Sheva',
       note: undefined,
       defaults: undefined,
@@ -47,7 +47,7 @@ describe('the customer form schema', () => {
   test('GivenAWindowWithoutAServiceTime_WhenParsed_ThenTheDefaultsCarryTheWindowAlone', () => {
     const parsed = registerCustomerSchema.parse({
       ...REQUIRED_ONLY,
-      defaults: { window: { start: '08:00', end: '12:00' }, serviceTimeMinutes: undefined },
+      defaults: { window: { start: '08:00', end: '12:00' }, serviceTimeMinutes: null },
     })
 
     expect(parsed.defaults).toEqual({

@@ -1,0 +1,7 @@
+/*
+ * A form as wide as a phone number and an address need, not the page's width: in Hebrew a field
+ * stretched across the page puts its value far from its label at the right.
+ */
+.form {
+  max-inline-size: 40rem;
+}

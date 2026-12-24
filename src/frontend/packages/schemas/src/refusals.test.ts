@@ -114,7 +114,7 @@ test('GivenTheCustomerFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCom
     },
     {
       name: 'Dana',
-      phone: '0501234567',
+      phone: '0500012345',
       address: 'Herzl 5',
       note: '',
       defaults: { window: { start: '', end: '' }, serviceTimeMinutes: 10 },

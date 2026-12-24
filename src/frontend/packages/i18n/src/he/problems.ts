@@ -86,7 +86,7 @@ export const problems: Strings<typeof english> = {
     },
     INVALID_PHONE_NUMBER: {
       text: 'זה אינו מספר טלפון תקין.',
-      nextStep: 'יש להזין את המספר המלא עם הקידומת, למשל 050-123-4567.',
+      nextStep: 'יש להזין את המספר המלא עם הקידומת, למשל 050-001-2345.',
     },
     NON_POSITIVE_QUANTITY: {
       text: 'הכמות חייבת להיות גדולה מאפס.',
@@ -193,6 +193,16 @@ export const problems: Strings<typeof english> = {
   network: {
     text: 'לא ניתן היה להתחבר לשרת.',
     nextStep: 'יש לבדוק את החיבור לאינטרנט ולנסות שוב.',
+  },
+  create: {
+    network: {
+      text: 'לא הגיעה תשובה מהשרת, וייתכן שהפרטים כבר נשמרו.',
+      nextStep: 'יש לבדוק את החיבור לאינטרנט. שמירה נוספת עלולה לשמור אותם פעמיים.',
+    },
+    unexpected: {
+      text: 'משהו השתבש בשרת, וייתכן שהפרטים כבר נשמרו.',
+      nextStep: 'שמירה נוספת עלולה לשמור אותם פעמיים.',
+    },
   },
   reference: 'אסמכתה: <id>{{traceId}}</id>',
 }
