@@ -67,11 +67,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-168](ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md) | Every layer of a module keeps to the `spi` its arrows name, and the registry's job is tested as scheduled | Accepted |
 | [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted; amended by ADR-171 and ADR-187 |
 | [ADR-171](ADR-171-tomcats-and-springs-lines-that-quote-a-request-are-held-off-by-tested-levels.md) | Tomcat's and Spring's lines that quote a request are held off by levels of their own, each one tested | Accepted |
-| [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140, ADR-161 and ADR-195; amended by ADR-123, ADR-153 and ADR-160 |
+| [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140, ADR-161 and ADR-195; amended by ADR-123, ADR-153, ADR-160 and ADR-221 |
 | [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted; amended by ADR-197 |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
 | [ADR-157](ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md) | An `If-Match` is exactly one strong tag the core sent, and the proxy leaves the API's tags alone | Accepted |
-| [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted; amended by ADR-197 |
+| [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted; amended by ADR-197 and ADR-221 |
 | [ADR-197](ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) | An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe | Accepted |
 | [ADR-160](ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md) | The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix | Accepted; amended by ADR-162 and ADR-166 |
 | [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
@@ -132,7 +132,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; extended by ADR-204; amended by ADR-200 and ADR-205 |
 | [ADR-200](ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md) | Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates | Accepted; amended by ADR-219 |
 | [ADR-205](ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md) | A door code's cut reaches its digits, and a marker stuck to its number is cut | Accepted |
-| [ADR-219](ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md) | The demo day's Esri stubs are generated at OpenStreetMap's points | Accepted |
+| [ADR-219](ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md) | The demo day's Esri stubs are generated at OpenStreetMap's points | Accepted; extended by ADR-221 |
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
@@ -185,10 +185,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-182](ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md) | mise installs every toolchain, git hooks check each commit, and CI scans for secrets | Accepted; amended by ADR-183 and ADR-206 |
 | [ADR-183](ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md) | The audit of ADR-180 to ADR-182 tightens the hooks, the title check, the secret scan and the schema tests | Accepted |
 | [ADR-206](ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md) | CI builds a branch through its pull request, and scans every push for secrets | Accepted |
-| [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
+| [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; extended by ADR-221; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
 | [ADR-151](ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md) | The dev stack runs the core as a Compose service, and the core checks its database session at startup | Accepted; amended by ADR-152 and ADR-156 |
 | [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156, ADR-167 and ADR-182 |
 | [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted; extended by ADR-167 |
+| [ADR-221](ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md) | `just seed` loads a development day through the client API, from the research project | Accepted |
 | [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 |
 | [ADR-169](ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md) | The stack's check closes ADR-167's gaps, and postgres runs as its own user from the start | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 and ADR-182 |
@@ -836,5 +837,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-220, on 2026-12-24, has the audit record of a roster change name the roster, so the trail says
 > which date was changed. It extends ADR-110 and amends ADR-162.
+>
+> ADR-221, on 2026-12-24, has `just seed` load a day to plan through the client API, from
+> `src/research`: an empty database gets a depot, vehicles, drivers, a roster, customers and orders by
+> the rules every record passes. The seed isn't the demo's day. It is a tool that is never deployed, so
+> it writes its requests by hand. It extends ADR-042 and ADR-219, and amends ADR-043 and ADR-159.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

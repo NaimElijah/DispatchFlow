@@ -39,7 +39,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
 | `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
-| `src/research/` | Benchmarks, simulation and the order generator: Python, uv. Never deployed |
+| `src/research/` | Benchmarks, simulation, the order generator and the day `just seed` loads: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
@@ -48,7 +48,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/`, `design/` (the web app's design: pictures of its screens and how to build one) and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
 | `.github/` | The CI workflow, the secret scan, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
-| `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
+| `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, `seed` loads a day to plan into its empty database, and `gen` regenerates the code built from the contracts |
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
 | `mise.toml`, `mise.lock` | Every toolchain's exact version, which `mise install` installs, and each download's checksum ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
 | `lefthook.yml` | The git hooks: a secret scan, and the format and lint of the staged files, before each commit; commitlint on its message |
@@ -68,18 +68,20 @@ folders hold one of their own.
 
 ```mermaid
 flowchart LR
-    web["web"] -.->|"client API"| core["core"]
+    web["web"] -->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
     core -->|"optimization API: solve"| optimizer["optimizer"]
     research["research"] -->|"editable path dependency"| optimizer
+    research -->|"client API: just seed"| core
 ```
 
 A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists today:
-the core's call to the optimizer's `solve`, and `research`'s
-build dependency.
+the web app's calls to `core`, the core's call to the optimizer's `solve`, and `research`'s
+build dependency and its `just seed`.
 
 - The two frontends talk only to `core`, through `contracts/client-api/v1`. `core` serves that
-  contract.
+  contract. `research`'s seed is its one other client, and calls a development core alone
+  ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
@@ -688,13 +690,17 @@ src/research/
                   writes its orders, and __main__.py is the command; the depot, the vehicles and the
                   drivers are Python values only. demo_day.py is the Alpha demo's day and its
                   command, and fake_esri.py writes the fake Esri's stubs for its addresses
+    seed/         just seed: day.json is the day, load_day.py the command that loads it into an empty
+                  core, and core_client.py sends its calls to the client API
+    order_dates.py  the dates the core takes an order on, which the demo day's command and the seed check
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
   demo/           the demo day, committed: orders.csv, fleet.json (the values the fleet forms take)
                   and locations.json (where each address stands, for the stubs)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)
   tests/generator/  the generator's tests, on tiny extracts that extracts.py writes
-  tests/test_environment.py
+  tests/seed/     the seed's tests, against fake_core.py, an in-memory core
+  tests/test_order_dates.py, tests/test_environment.py
 ```
 
 `test_environment.py` checks that the research environment holds both `dispatchflow_optimizer` and

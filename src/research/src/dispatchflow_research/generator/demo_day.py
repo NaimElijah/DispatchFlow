@@ -47,11 +47,10 @@ import json
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any, Final
-from zoneinfo import ZoneInfo
 
 from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX, Address, read_addresses
 from dispatchflow_research.generator.csv_file import (
@@ -70,6 +69,12 @@ from dispatchflow_research.generator.fake_esri import (
     normalize,
     write_stubs,
 )
+from dispatchflow_research.order_dates import (
+    DateRefusedError,
+    refuse_an_out_of_range_date,
+    system_now,
+    tomorrow_in_israel,
+)
 
 DEMO_SEED: Final = 179
 DEMO_ORDERS: Final = 60
@@ -86,9 +91,6 @@ The core's `seeded-accounts.properties` holds them, and a test checks this copy 
 """
 PLATE_RANGE: Final = range(10_000_000, 100_000_000)
 """Eight-digit plates, written `123-45-678` as Israel's are."""
-MOST_YEARS_AHEAD: Final = 1
-"""The most years after today an order's date may lie, as the core's `Order` has it (BR-141)."""
-ISRAEL: Final = ZoneInfo("Asia/Jerusalem")
 DATE_COLUMN: Final = TABLE_A1_COLUMNS.index("date")
 ORDERS_FILE: Final = "orders.csv"
 FLEET_FILE: Final = "fleet.json"
@@ -126,43 +128,6 @@ class DemoDay:
             raise ValueError(
                 f"{len(self.plates)} plates for {len(self.day.vehicles)} vehicles: give one each"
             )
-
-
-class DateRefusedError(ValueError):
-    """Raised when the import would refuse the day's date: past (BR-116) or too far (BR-141)."""
-
-
-def tomorrow_in_israel(now: datetime) -> date:
-    """The day after the date in Israel at the moment, which must carry its zone (ADR-088)."""
-    return now.astimezone(ISRAEL).date() + timedelta(days=1)
-
-
-def latest_date(now: datetime) -> date:
-    """The last date the import takes: a year after today in Israel (BR-141).
-
-    From 29 February it is 28 February, as Java's `plusYears` gives it in the core.
-    """
-    today = now.astimezone(ISRAEL).date()
-    try:
-        return today.replace(year=today.year + MOST_YEARS_AHEAD)
-    except ValueError:
-        return today.replace(year=today.year + MOST_YEARS_AHEAD, day=28)
-
-
-def refuse_an_unimportable_date(day_date: date, now: datetime) -> None:
-    """Refuses a date before today in Israel, or more than a year after it.
-
-    Raises:
-        DateRefusedError: When the date is out of that range, naming it and the bound it crosses.
-    """
-    today = now.astimezone(ISRAEL).date()
-    if day_date < today:
-        raise DateRefusedError(f"{day_date} is in the past: today in Israel is {today}")
-    latest = latest_date(now)
-    if day_date > latest:
-        raise DateRefusedError(
-            f"{day_date} is more than a year ahead: the import takes dates up to {latest}"
-        )
 
 
 def generate_demo_day(addresses: Sequence[Address], day_date: date) -> DemoDay:
@@ -340,10 +305,10 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     """
     parser = _parser()
     parsed = parser.parse_args(arguments)
-    moment = (now or _system_now)()
+    moment = (now or system_now)()
     day_date: date = parsed.date or tomorrow_in_israel(moment)
     try:
-        refuse_an_unimportable_date(day_date, moment)
+        refuse_an_out_of_range_date(day_date, moment)
     except DateRefusedError as error:
         parser.error(str(error))
     doubtful = _doubtful(parser, parsed.doubtful, parsed.doubtful_at)
@@ -454,10 +419,6 @@ def _fleet(demo: DemoDay) -> dict[str, Any]:
 def _write_json(path: Path, value: object) -> None:
     text = json.dumps(value, ensure_ascii=False, indent=2) + LF
     path.write_text(text, encoding="utf-8", newline=LF)
-
-
-def _system_now() -> datetime:
-    return datetime.now(UTC)
 
 
 def _parser() -> argparse.ArgumentParser:

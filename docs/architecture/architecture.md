@@ -60,17 +60,20 @@ Today the core and the optimizer each start and answer a health probe, and the c
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
 daily problem within capacity and time and drops what doesn't fit, called by its `Solve` use case,
 which `POST /v1/solve` runs. The core's optimizer client calls that operation, and its geocoding
-job calls OSRM's `nearest`, to measure how far a found point lies from a road. No other component
-calls another.
+job calls OSRM's `nearest`, to measure how far a found point lies from a road. The web app calls the
+core's client API, and so does `research`'s `just seed`, which loads a day to plan into a development
+core ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
+No other component calls another.
 
 ```mermaid
 flowchart LR
-    web["web"] -.->|"client API"| core["core"]
+    web["web"] -->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
     core -->|"optimization API: solve"| optimizer["optimizer"]
     core -->|"JDBC"| pg[("PostgreSQL")]
     core -->|"HTTP: nearest"| osrm["osrm"]
     research["research"] -->|"path dependency"| optimizer
+    research -->|"client API: just seed"| core
 ```
 
 A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists
@@ -85,7 +88,7 @@ today.
 | `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.22 through react-map-gl 8.1, pmtiles 4.5 and Zustand 5.1 | Renders its shell: a top bar with the logo, the areas *Plan*, *Orders*, *Customers* and *Fleet*, the delivery date on a page whose address holds one, and a switch between English and Hebrew, right to left; a row of the open area's pages when it has several; and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, the flagged addresses (`/customers/flagged`), placing a customer's location (`/customers/$customerId/location`) and fleet, with not-found and error pages. It takes its look from the pictures in `docs/design/`, through one theme and shared pieces ([ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)). The planning screen shows its date's plan: it opens one, requests its solve with a limit of 5 to 60 seconds, and follows the solve to its end, with the reason when it fails. Once the plan holds a result, a panel at the start side has what the validator says of it, its figures, a card for each route with its driver's name, each dropped order with its reason and fact, and each vehicle the solve left out with its cause (FR-18, FR-144, FR-148, FR-197, FR-232). The map fills the main area, with the plan's depots, its dropped orders and a legend on it (FR-149), and the chosen route's stops stand in a table under it. The map draws no route or stop until #228. The map is of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)); every page but planning, the flagged addresses and placing a location says it is not built yet. The flagged-addresses page lists `listFlaggedCustomers`' answer, opening without the customers flagged only for an import, with a filter by flag and a *Place location* link on each customer, and words a failed read with a way to try again. The location page lists the same customers as cards beside a map, with the chosen one's location as a marker to drag: *Save location* sends the dropped point through `placeCustomerLocation` with the list's `etag` as `If-Match`, and a stale version reads the list again and keeps the dropped point for a second save ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read or a write, a table over TanStack Table, and save notifications, which stay until closed when they offer an action ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
 | `osrm` (the development stack's service, in `infra/deploy/compose.dev.yaml`) | OSRM 26.11.0, car profile, contraction hierarchies | Answers `table`, `route` and `nearest` on Be'er Sheva's roads on 127.0.0.1:5000, or the host port `DISPATCHFLOW_OSRM_HOST_PORT` sets, with no access log, from what `just data` prepares in `data/osrm/`, with tables of up to 256 locations; Orders' `OsrmRoadSnap` calls `nearest`, and Planning's `out/osrm` still holds stand-ins |
-| `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment. Its code imports neither yet: `tests/test_environment.py` checks that both can be found, and that PyVRP solves a small problem. `generator/` makes a seeded synthetic day, with Faker's `he_IL` names, from the house addresses pyosmium reads in the country's OSM extract, each with the town whose boundary holds it (FR-45). It writes the orders alone as Table A.1's CSV; the depot, the vehicles and the drivers are Python values; `python -m dispatchflow_research.generator` runs it. `generator/demo_day.py` is the Alpha demo's day (#179): `src/research/demo/` commits its orders as Table A.1's CSV, its fleet as the values the forms take, and where each address stands, and `python -m dispatchflow_research.generator.demo_day` re-dates it for the demo's date and writes the fake Esri's stubs for its addresses into `infra/deploy/wiremock/mappings/demo-day/`. `benchmark/` and `simulation/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
+| `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment. Its code imports neither yet: `tests/test_environment.py` checks that both can be found, and that PyVRP solves a small problem. `generator/` makes a seeded synthetic day, with Faker's `he_IL` names, from the house addresses pyosmium reads in the country's OSM extract, each with the town whose boundary holds it (FR-45). It writes the orders alone as Table A.1's CSV; the depot, the vehicles and the drivers are Python values; `python -m dispatchflow_research.generator` runs it. `generator/demo_day.py` is the Alpha demo's day (#179): `src/research/demo/` commits its orders as Table A.1's CSV, its fleet as the values the forms take, and where each address stands, and `python -m dispatchflow_research.generator.demo_day` re-dates it for the demo's date and writes the fake Esri's stubs for its addresses into `infra/deploy/wiremock/mappings/demo-day/`. `seed/` is `just seed`: `load_day.py` loads the day in `day.json` into a development core's empty database through the client API ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)), with the date rules in `order_dates.py` that the demo day's command shares. `benchmark/` and `simulation/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
 
 `core`'s eleven controllers serve the client API's thirty-one operations: Planning's `PlanController`
 `listPlansOnDate`, `openPlan`, `getPlan` and `requestSolve`, its `SolveJobController`
@@ -484,8 +487,11 @@ calls eight operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`
 page calls `listFlaggedCustomers`, and its location page `listFlaggedCustomers` and
 `placeCustomerLocation`.
 The phone app makes no request. The `core`
-health probe at `/actuator/health` is in neither contract. The one link between components that
-exists is in the build: `research` installs `optimizer` as an editable path dependency
+health probe at `/actuator/health` is in neither contract. `research`'s `just seed` calls twelve
+operations of the client API to load a day into a development core
+([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
+The one link between components at build time is `research`'s: it installs `optimizer` as an editable
+path dependency
 ([code-structure.md](code-structure.md#how-the-components-depend-on-each-other)). In the
 development stack, the web app's dev server proxies `/api/` to the core on the app's own
 origin, forwarding the browser's `Host` and `Sec-Fetch-Site` as they were sent and answering no
@@ -498,13 +504,13 @@ The planning screen's map loads them: the tiles by range requests, then the font
 
 ## Data flow
 
-Three kinds of request cross a component today: the web app's planning screen, its list of flagged addresses and its
-location page call the core and, under
-`just dev`, asks the `tiles` service for its tiles, fonts and sprite, and the core's geocoding job
-asks OSRM's `nearest` how far a found point lies from a road. Both go through the web app's
-dev server, as `just infra-check`'s probes do. The core's call to the optimizer is reached once a
-date has a stored fleet and roster (#210) and orders (#211), in the tests and under `just core-run`;
-under `just dev` a solve still stops before it, at the road network (#178). Three probes, the thirty-one operations `core` serves, the planning screen, the list of
+Four kinds of request cross a component today. The web app's planning screen, its list of flagged
+addresses and its location page call the core and, under `just dev`, ask the `tiles` service for its
+tiles, fonts and sprite, both through the web app's dev server, as `just infra-check`'s probes do. The
+core's geocoding job asks OSRM's `nearest` how far a found point lies from a road. The core calls the
+optimizer to solve a date that has a stored fleet, roster and orders, in the tests and under `just
+core-run`; under `just dev` a solve still stops before it, at the road network (#178). And `just seed`
+stores such a date in a development core, straight to its port. Three probes, the thirty-one operations `core` serves, the planning screen, the list of
 flagged addresses, the location page and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and

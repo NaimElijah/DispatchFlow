@@ -1,0 +1,517 @@
+{
+  "depot": {
+    "name": "מחסן באר שבע",
+    "location": {
+      "latitude": 31.2518,
+      "longitude": 34.7913
+    },
+    "hours": {
+      "opens": "08:00",
+      "closes": "18:00"
+    }
+  },
+  "vehicles": [
+    {
+      "vehicle": {
+        "name": "Van 1",
+        "plate": "000-00-001",
+        "capacityKg": 100,
+        "capacityLitres": 500
+      },
+      "driver": {
+        "name": "נועם ברק",
+        "phone": "050-0000001",
+        "defaultShift": {
+          "start": "08:00",
+          "end": "16:00"
+        }
+      }
+    },
+    {
+      "vehicle": {
+        "name": "Van 2",
+        "plate": "000-00-002",
+        "capacityKg": 100,
+        "capacityLitres": 500
+      },
+      "driver": {
+        "name": "תמר אלון",
+        "phone": "050-0000002",
+        "defaultShift": {
+          "start": "08:00",
+          "end": "16:00"
+        }
+      }
+    },
+    {
+      "vehicle": {
+        "name": "Van 3",
+        "plate": "000-00-003",
+        "capacityKg": 100,
+        "capacityLitres": 500
+      },
+      "driver": {
+        "name": "יואב שלו",
+        "phone": "050-0000003",
+        "defaultShift": {
+          "start": "09:00",
+          "end": "17:00"
+        }
+      }
+    },
+    {
+      "vehicle": {
+        "name": "Truck 1",
+        "plate": "000-00-004",
+        "capacityKg": 120,
+        "capacityLitres": 650
+      },
+      "driver": {
+        "name": "הילה גולן",
+        "phone": "050-0000004",
+        "defaultShift": {
+          "start": "08:00",
+          "end": "17:00"
+        }
+      }
+    },
+    {
+      "vehicle": {
+        "name": "Truck 2",
+        "plate": "000-00-005",
+        "capacityKg": 120,
+        "capacityLitres": 650
+      },
+      "driver": {
+        "name": "עידן רז",
+        "phone": "050-0000005",
+        "defaultShift": {
+          "start": "10:00",
+          "end": "18:00"
+        }
+      }
+    }
+  ],
+  "customers": [
+    {
+      "customer": {
+        "name": "בית חולים סורוקה",
+        "phone": "050-0000101",
+        "address": "בית חולים סורוקה, באר שבע"
+      },
+      "location": {
+        "latitude": 31.25856,
+        "longitude": 34.80196
+      },
+      "order": {
+        "window": {
+          "start": "09:00",
+          "end": "12:00"
+        },
+        "weight": 12,
+        "volume": 60,
+        "serviceTimeMinutes": 8,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "היכל המשפט",
+        "phone": "050-0000102",
+        "address": "היכל המשפט, באר שבע"
+      },
+      "location": {
+        "latitude": 31.24623,
+        "longitude": 34.79866
+      },
+      "order": {
+        "window": {
+          "start": "09:30",
+          "end": "12:30"
+        },
+        "weight": 25,
+        "volume": 120,
+        "serviceTimeMinutes": 10,
+        "priority": 2
+      }
+    },
+    {
+      "customer": {
+        "name": "התחנה המרכזית",
+        "phone": "050-0000103",
+        "address": "התחנה המרכזית, באר שבע"
+      },
+      "location": {
+        "latitude": 31.24295,
+        "longitude": 34.79699
+      },
+      "order": {
+        "window": {
+          "start": "10:00",
+          "end": "13:00"
+        },
+        "weight": 8,
+        "volume": 40,
+        "serviceTimeMinutes": 5,
+        "priority": 4
+      }
+    },
+    {
+      "customer": {
+        "name": "המרכז לאמנויות",
+        "phone": "050-0000104",
+        "address": "המרכז לאמנויות, באר שבע"
+      },
+      "location": {
+        "latitude": 31.23753,
+        "longitude": 34.78826
+      },
+      "order": {
+        "window": {
+          "start": "08:30",
+          "end": "11:30"
+        },
+        "weight": 40,
+        "volume": 300,
+        "serviceTimeMinutes": 12,
+        "priority": 1
+      }
+    },
+    {
+      "customer": {
+        "name": "הקונסרבטוריון העירוני",
+        "phone": "050-0000105",
+        "address": "הקונסרבטוריון העירוני, באר שבע"
+      },
+      "location": {
+        "latitude": 31.25185,
+        "longitude": 34.79654
+      },
+      "order": {
+        "window": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "weight": 15,
+        "volume": 80,
+        "serviceTimeMinutes": 7,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "מכללת קיי",
+        "phone": "050-0000106",
+        "address": "מכללת קיי, באר שבע"
+      },
+      "location": {
+        "latitude": 31.27023,
+        "longitude": 34.78062
+      },
+      "order": {
+        "window": {
+          "start": "10:30",
+          "end": "13:30"
+        },
+        "weight": 20,
+        "volume": 100,
+        "serviceTimeMinutes": 9,
+        "priority": 2
+      }
+    },
+    {
+      "customer": {
+        "name": "המכללה הטכנולוגית",
+        "phone": "050-0000107",
+        "address": "המכללה הטכנולוגית, באר שבע"
+      },
+      "location": {
+        "latitude": 31.25075,
+        "longitude": 34.79121
+      },
+      "order": {
+        "window": {
+          "start": "09:00",
+          "end": "12:00"
+        },
+        "weight": 5,
+        "volume": 20,
+        "serviceTimeMinutes": 5,
+        "priority": 5
+      }
+    },
+    {
+      "customer": {
+        "name": "מתנ\"ס מרגליות",
+        "phone": "050-0000108",
+        "address": "מתנ\"ס מרגליות, באר שבע"
+      },
+      "location": {
+        "latitude": 31.23761,
+        "longitude": 34.78551
+      },
+      "order": {
+        "window": {
+          "start": "12:00",
+          "end": "15:00"
+        },
+        "weight": 30,
+        "volume": 150,
+        "serviceTimeMinutes": 11,
+        "priority": 2
+      }
+    },
+    {
+      "customer": {
+        "name": "מתנ\"ס י\"א",
+        "phone": "050-0000109",
+        "address": "הרב הרצוג 40, באר שבע"
+      },
+      "location": {
+        "latitude": 31.26058,
+        "longitude": 34.76635
+      },
+      "order": {
+        "window": {
+          "start": "11:30",
+          "end": "14:30"
+        },
+        "weight": 18,
+        "volume": 90,
+        "serviceTimeMinutes": 8,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "בית ספר רמות",
+        "phone": "050-0000110",
+        "address": "הדעת 98, באר שבע"
+      },
+      "location": {
+        "latitude": 31.27343,
+        "longitude": 34.80398
+      },
+      "order": {
+        "window": {
+          "start": "08:00",
+          "end": "11:00"
+        },
+        "weight": 22,
+        "volume": 110,
+        "serviceTimeMinutes": 10,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "תיכון מקיף א'",
+        "phone": "050-0000111",
+        "address": "השלום 15, באר שבע"
+      },
+      "location": {
+        "latitude": 31.25335,
+        "longitude": 34.80078
+      },
+      "order": {
+        "window": {
+          "start": "13:00",
+          "end": "16:00"
+        },
+        "weight": 9,
+        "volume": 45,
+        "serviceTimeMinutes": 6,
+        "priority": 4
+      }
+    },
+    {
+      "customer": {
+        "name": "תיכון מקיף ו'",
+        "phone": "050-0000112",
+        "address": "בית אל 6, באר שבע"
+      },
+      "location": {
+        "latitude": 31.24829,
+        "longitude": 34.77336
+      },
+      "order": {
+        "window": {
+          "start": "10:00",
+          "end": "13:00"
+        },
+        "weight": 14,
+        "volume": 70,
+        "serviceTimeMinutes": 7,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "בית יציב",
+        "phone": "050-0000113",
+        "address": "העצמאות 79, באר שבע"
+      },
+      "location": {
+        "latitude": 31.243,
+        "longitude": 34.78472
+      },
+      "order": {
+        "window": {
+          "start": "09:30",
+          "end": "12:30"
+        },
+        "weight": 35,
+        "volume": 200,
+        "serviceTimeMinutes": 12,
+        "priority": 1
+      }
+    },
+    {
+      "customer": {
+        "name": "אולם הקונכייה",
+        "phone": "050-0000114",
+        "address": "אצ\"ל 6, באר שבע"
+      },
+      "location": {
+        "latitude": 31.27204,
+        "longitude": 34.77776
+      },
+      "order": {
+        "window": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "weight": 11,
+        "volume": 55,
+        "serviceTimeMinutes": 6,
+        "priority": 4
+      }
+    },
+    {
+      "customer": {
+        "name": "גרנד קניון",
+        "phone": "050-0000115",
+        "address": "שדרות דוד טוביהו 125, באר שבע"
+      },
+      "location": {
+        "latitude": 31.25042,
+        "longitude": 34.77126
+      },
+      "order": {
+        "window": {
+          "start": "12:30",
+          "end": "15:30"
+        },
+        "weight": 16,
+        "volume": 85,
+        "serviceTimeMinutes": 8,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "מרכז המבקרים באר אברהם",
+        "phone": "050-0000116",
+        "address": "דרך חברון 2, באר שבע"
+      },
+      "location": {
+        "latitude": 31.23724,
+        "longitude": 34.79303
+      },
+      "order": {
+        "window": {
+          "start": "08:30",
+          "end": "11:30"
+        },
+        "weight": 7,
+        "volume": 30,
+        "serviceTimeMinutes": 5,
+        "priority": 5
+      }
+    },
+    {
+      "customer": {
+        "name": "מרכז קהילתי נווה זאב",
+        "phone": "050-0000117",
+        "address": "מרכז קהילתי נווה זאב, באר שבע"
+      },
+      "location": {
+        "latitude": 31.24066,
+        "longitude": 34.77088
+      },
+      "order": {
+        "window": {
+          "start": "10:30",
+          "end": "13:30"
+        },
+        "weight": 28,
+        "volume": 140,
+        "serviceTimeMinutes": 10,
+        "priority": 2
+      }
+    },
+    {
+      "customer": {
+        "name": "מרכז קהילתי נווה נוי",
+        "phone": "050-0000118",
+        "address": "מרכז קהילתי נווה נוי, באר שבע"
+      },
+      "location": {
+        "latitude": 31.22908,
+        "longitude": 34.78292
+      },
+      "order": {
+        "window": {
+          "start": "13:30",
+          "end": "16:30"
+        },
+        "weight": 13,
+        "volume": 65,
+        "serviceTimeMinutes": 7,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "מרכז קהילתי רמות",
+        "phone": "050-0000119",
+        "address": "מרכז קהילתי רמות, באר שבע"
+      },
+      "location": {
+        "latitude": 31.2808,
+        "longitude": 34.79983
+      },
+      "order": {
+        "window": {
+          "start": "09:00",
+          "end": "12:00"
+        },
+        "weight": 19,
+        "volume": 95,
+        "serviceTimeMinutes": 9,
+        "priority": 3
+      }
+    },
+    {
+      "customer": {
+        "name": "מרכז קהילתי בית פאני קפלן",
+        "phone": "050-0000120",
+        "address": "מרכז קהילתי בית פאני קפלן, באר שבע"
+      },
+      "location": {
+        "latitude": 31.26815,
+        "longitude": 34.79889
+      },
+      "order": {
+        "window": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "weight": 24,
+        "volume": 115,
+        "serviceTimeMinutes": 10,
+        "priority": 2
+      }
+    }
+  ]
+}

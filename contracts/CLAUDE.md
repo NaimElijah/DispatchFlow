@@ -5,7 +5,7 @@ each contract depend on it, and neither side owns it.
 
 | Contract | Provider | Consumers |
 |---|---|---|
-| `client-api/v1/openapi.yaml` | `src/backend/core` | `src/frontend/web`, `src/frontend/mobile` |
+| `client-api/v1/openapi.yaml` | `src/backend/core` | `src/frontend/web`, `src/frontend/mobile`, and `src/research`'s `just seed` |
 | `optimization-api/v1/openapi.yaml` | `src/backend/optimizer` | `src/backend/core` |
 
 Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
@@ -38,6 +38,9 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
   from `just optimizer-gen`, which its setup, check and run and `just gen` run ([ADR-195]). A
   consumer gets its generator with the first operation it calls ([ADR-159]). The core generates its
   optimizer client at every build too (`just gen`).
+- The exception is `just seed`, a development tool that writes its requests by hand ([ADR-221]), and no
+  check runs it against a core. After changing a request it sends, update
+  `src/research/src/dispatchflow_research/seed/` and run `just seed` against `just core-run`.
 - Both sides' tests read the examples of `POST /v1/solve`. A new 200 example needs its name in the
   core's `OptimizationApiExamplesTest`, and a new problem example the request that provokes it in
   the optimizer's `test_contract_examples.py`; each fails until it has it. The request example
@@ -66,5 +69,6 @@ Both are OpenAPI 3.1. `client-api` is served under `/api/v1`.
 [ADR-161]: ../docs/ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md
 [ADR-195]: ../docs/ADRs/ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md
 [ADR-197]: ../docs/ADRs/ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md
+[ADR-221]: ../docs/ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md
 [NFR-134]: ../docs/requirements/requirements.md#nfr-134
 [TS-1]: ../docs/architecture/tech_stack.md#1-what-decides-close-calls

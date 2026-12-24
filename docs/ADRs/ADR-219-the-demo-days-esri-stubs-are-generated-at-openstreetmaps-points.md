@@ -1,6 +1,6 @@
 # ADR-219: The demo day's Esri stubs are generated at OpenStreetMap's points
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-221
 - **Date:** 2026-12-23
 
 ## Context
