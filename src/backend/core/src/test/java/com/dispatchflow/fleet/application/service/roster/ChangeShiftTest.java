@@ -189,6 +189,21 @@ class ChangeShiftTest {
     }
 
     @Test
+    void GivenYesterdayAndNoAccountWithTheId_WhenTheShiftIsChanged_ThenNotFound() {
+        assertThatThrownBy(() -> change(RosterFixtures.TODAY.minusDays(1), EIGHT, FOUR, Optional.empty()))
+                .isInstanceOf(NotFound.class);
+    }
+
+    @Test
+    void GivenYesterdayAndAShiftThatEndsAsItStarts_WhenTheShiftIsChanged_ThenInvalidShift() {
+        activeDriver();
+
+        assertChangeRefused(
+                () -> change(RosterFixtures.TODAY.minusDays(1), EIGHT, EIGHT, Optional.empty()),
+                new InvalidShift(EIGHT, EIGHT));
+    }
+
+    @Test
     void GivenAYearPast9999_WhenTheShiftIsChanged_ThenDateOutOfRangeIsRecorded() {
         activeDriver();
         LocalDate past9999 = LocalDate.of(10_000, 1, 1);

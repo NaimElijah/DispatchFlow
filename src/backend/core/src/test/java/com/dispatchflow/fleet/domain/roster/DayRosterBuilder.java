@@ -22,9 +22,10 @@ import java.util.UUID;
  *
  * <p>The builder lists the entries and unavailable vehicles it wants, in order; {@link #build}
  * reaches that state through the roster's commands alone (ADR-127 decision 2), on the roster's own
- * day and with every driver and vehicle active, then saves it. Each entry's shift is set first, then its vehicle and its
- * availability. A state no command reaches, such as a shift on another date, fails the build. {@link
- * #description} is the state the builder describes, for a test to compare a roster with.
+ * day and with every driver and vehicle active, then saves it. Each entry's shift is set first,
+ * then its vehicle and its availability. A state no command reaches, such as a shift on another
+ * date, fails the build. {@link #description} is the state the builder describes, for a test to
+ * compare a roster with.
  */
 public final class DayRosterBuilder {
 

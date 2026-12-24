@@ -1671,9 +1671,9 @@ paths:
         One date's roster: each rostered driver's shift, vehicle, availability and status, and the
         vehicles marked unavailable that date (FR-54, FR-79, FR-193). A driver stays on the roster
         whatever their status, so the dispatcher sees why one won't be planned (ADR-062). A date
-        nobody rostered answers an empty roster. The `ETag` is sent only once the date's roster has
-        been stored, so the first change sends `If-None-Match: *` and every later one `If-Match`
-        (BR-76); `fillDayRoster` sends neither.
+        nobody rostered answers an empty roster, and a past date's roster still reads. The `ETag` is
+        sent only once the date's roster has been stored, so the first change sends
+        `If-None-Match: *` and every later one `If-Match` (BR-76); `fillDayRoster` sends neither.
       tags:
         - fleet-rosters
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -1740,8 +1740,9 @@ paths:
         shift and vehicle; a driver already on it keeps their shift, and gets their default vehicle
         only when nobody chose one. A driver whose default can't be used is skipped and listed with
         the reason, and every other driver is still filled. Filling again changes nothing. A date
-        with no roster yet is opened. It sends no version, because it sets only values nobody set,
-        so a call that loses a race is retried, then answers 503 (BR-76, ADR-121).
+        with no roster yet is opened. The date is today or later, in Israel (BR-142). It sends no
+        version, because it sets only values nobody set, so a call that loses a race is retried,
+        then answers 503 (BR-76, ADR-121).
       tags:
         - fleet-rosters
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -1799,9 +1800,10 @@ paths:
       description: >-
         Sets an active driver's shift on the date (FR-54, FR-190). A driver not yet on the roster is
         added, available, with their vehicle not set, so a later fill may give them their default
-        vehicle (FR-79). A date with no roster yet is opened. The shift is two local times on the
-        date; neither may fall in the hour a clock change skips (BR-111). A 404 `NOT_FOUND` with
-        `kind` `UserAccount` means no account has the ID.
+        vehicle (FR-79). A date with no roster yet is opened. The date is today or later, in Israel
+        (BR-142). The shift is two local times on the date; neither may fall in the hour a clock
+        change skips (BR-111). A 404 `NOT_FOUND` with `kind` `UserAccount` means no account has the
+        ID.
       tags:
         - fleet-rosters
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -1863,10 +1865,11 @@ paths:
       summary: Give a rostered driver a vehicle on a date
       description: >-
         Gives a driver on the date's roster a vehicle (FR-54). On a date a driver drives at most one
-        vehicle and a vehicle has at most one driver, and both are active (FR-190). Giving the
-        vehicle they already drive changes nothing but the version. It never replaces a vehicle. To
-        change one, call `unassignVehicle` first, then this with the `ETag` it answers. On a date
-        with no roster yet, `If-None-Match: *` answers 422 `DRIVER_NOT_ROSTERED`: set a shift or
+        vehicle and a vehicle has at most one driver, and both are active (FR-190). The date is
+        today or later, in Israel (BR-142). Giving the vehicle they already drive changes nothing
+        but the version. It never replaces a vehicle. To change one, call `unassignVehicle` first,
+        then this with the `ETag` it answers. On such a date with no roster yet, `If-None-Match: *`
+        answers 422 `DRIVER_NOT_ROSTERED` once the driver and the vehicle are active: set a shift or
         fill the date first. A 404 `NOT_FOUND` with `kind` `UserAccount` means no account has the
         ID.
       tags:
@@ -1931,9 +1934,9 @@ paths:
       summary: Record that a rostered driver drives no vehicle on a date
       description: >-
         Records that a driver on the date's roster drives no vehicle; they still work their shift
-        (FR-54). The choice counts as set, so a fill leaves it alone (FR-79). On a date with no
-        roster yet, `If-None-Match: *` answers 422 `DRIVER_NOT_ROSTERED`: set a shift or fill the
-        date first.
+        (FR-54). The choice counts as set, so a fill leaves it alone (FR-79). The date is today or
+        later, in Israel (BR-142). On such a date with no roster yet, `If-None-Match: *` answers 422
+        `DRIVER_NOT_ROSTERED`: set a shift or fill the date first.
       tags:
         - fleet-rosters
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS

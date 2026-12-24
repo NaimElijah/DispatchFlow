@@ -11,6 +11,7 @@ import com.dispatchflow.fleet.application.port.out.InMemoryDriverRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryFleetRegisterRepository;
 import com.dispatchflow.fleet.domain.roster.DayRosterBuilder;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.SequentialIds;
 import java.time.Instant;
@@ -34,9 +35,19 @@ final class RosterFixtures {
     final InMemoryFleetRegisterRepository registers = new InMemoryFleetRegisterRepository();
     final FixedAccounts accounts = new FixedAccounts();
     final AppendedAuditRecords appended = new AppendedAuditRecords();
-    final FixedClock clock = new FixedClock(NOW, TODAY);
+    final Clock clock;
     final AuditLogService auditLog = new AuditLogService(appended);
     final SequentialIds ids = new SequentialIds(ID_PREFIX);
+
+    /** Fixtures whose clock stands at {@link #NOW}. */
+    RosterFixtures() {
+        this(new FixedClock(NOW, TODAY));
+    }
+
+    /** Fixtures on a clock of the test's own. */
+    RosterFixtures(Clock clock) {
+        this.clock = clock;
+    }
 
     /** The date's stored roster, as an audit record names it. */
     NamedRecord storedRosterOn(DeliveryDate date) {

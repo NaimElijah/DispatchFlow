@@ -22,7 +22,9 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.LocalDate;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -137,6 +139,29 @@ class AssignVehicleTest {
                         .assign(fixtures.dispatcher, yesterday.value(), DANA, V1, Optional.of(Version.of(0))),
                 new DateInPast(yesterday));
         assertThat(fixtures.rosters.storedVersion(yesterday)).contains(Version.of(0));
+    }
+
+    /** The contract answers a stale version and a missing account before it reads the date. */
+    @Test
+    void GivenYesterdaysRosterAndAStaleIfMatch_WhenAssignVehicle_ThenStaleVersion() {
+        activeDriver(DANA);
+        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+        fixtures.rosters.holding(
+                DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
+
+        assertThatThrownBy(() -> fixtures.assignVehicle()
+                        .assign(fixtures.dispatcher, yesterday.value(), DANA, V1, Optional.of(Version.of(7))))
+                .isInstanceOf(StaleVersion.class);
+    }
+
+    @Test
+    void GivenYesterdayAndNoAccountWithTheId_WhenAssignVehicle_ThenNotFound() {
+        LocalDate yesterday = RosterFixtures.TODAY.minusDays(1);
+
+        assertThatThrownBy(() ->
+                        fixtures.assignVehicle().assign(fixtures.dispatcher, yesterday, DANA, V1, Optional.empty()))
+                .isInstanceOf(NotFound.class);
     }
 
     private void activeDriver(AccountId account) {

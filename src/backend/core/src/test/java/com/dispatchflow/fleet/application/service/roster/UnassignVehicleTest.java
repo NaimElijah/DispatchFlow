@@ -78,6 +78,18 @@ class UnassignVehicleTest {
         assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
     }
 
+    /** The contract answers a stale version before it reads the date. */
+    @Test
+    void GivenYesterdaysRosterAndAStaleIfMatch_WhenUnassignVehicle_ThenStaleVersion() {
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+        fixtures.rosters.holding(
+                DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
+
+        assertThatThrownBy(() -> fixtures.unassignVehicle()
+                        .unassign(fixtures.dispatcher, yesterday.value(), DANA, Optional.of(Version.of(7))))
+                .isInstanceOf(StaleVersion.class);
+    }
+
     @Test
     void GivenAStaleIfMatch_WhenUnassignVehicle_ThenStaleVersion() {
         fixtures.rosters.holding(DayRosterBuilder.aRoster()

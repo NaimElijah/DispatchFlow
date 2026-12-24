@@ -1653,6 +1653,7 @@ requirements.md is unchanged. Which to fix there is still to be decided.
   sign-in limits NFR-35 and NFR-216, and neither UC cites them.
 - UC-02: FR-52 and FR-177 mention changing an email, but the rows that define it (FR-387, FR-388,
   FR-392, FR-411) are uncited, so no use case covers it.
+- UC-03: BR-142 (no past rosters) is uncited, though step 4 depends on it.
 - UC-04: BR-13 (hand-corrected locations win) and BR-104 (an address change clears a hand-corrected
   location) are uncited, though steps 8 and 9 depend on them.
 - UC-05: BR-97 (invalid orders refused with their reason), BR-116 (no past dates), BR-141 (no dates

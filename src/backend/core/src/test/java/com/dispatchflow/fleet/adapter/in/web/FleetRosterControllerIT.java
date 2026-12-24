@@ -57,8 +57,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * <p>The fleet register is one record the register's tests empty before each test, and a fill reads
  * every driver record, which the driver tests share, so each test empties the register and deletes
  * every driver record, as the driver tests do, before registering the two seeded Driver accounts it
- * uses, {@code driver-4} and {@code driver-5}. Each test rosters its own date of 2034, which no
- * other class rosters, and the calls commit.
+ * uses, {@code driver-4} and {@code driver-5}. Each test rosters its own date of 2034, or the shared
+ * clock's own day, which no other class rosters, and the calls commit.
  */
 @IntegrationTest
 class FleetRosterControllerIT {

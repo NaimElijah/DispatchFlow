@@ -24,8 +24,8 @@ import java.util.Optional;
  * opened, and stored with the shift.
  *
  * <p>The shift's hours come plain from the request, and are built here inside the recorded attempt,
- * so a refused pair leaves an audit record (ADR-160 decision 8). {@link ChangeShiftChange} holds the
- * transaction, which stores the roster and writes the audit record of its success (ADR-129). A
+ * so a refused pair leaves an audit record (ADR-160 decision 8). {@link ChangeShiftChange} holds
+ * the transaction, which stores the roster and writes the audit record of its success (ADR-129). A
  * refused change rolls back, and the use case then records the refusal in a transaction of its own,
  * through {@link Refusals} (NFR-23, ADR-110, ADR-149, ADR-150). A success names the roster and the
  * driver. A rule's refusal names the driver, and a stale version's, which the call wrapper records,
@@ -62,10 +62,10 @@ public final class ChangeShift {
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
      * @return the roster's version once stored
      * @throws RuleViolation once its refused record is stored: with the kernel's {@code
-     *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code InvalidShift} when
-     *     the end is not after the start (FR-190); {@code DateInPast} for a past date (BR-142); {@code
-     *     NotAnActiveDriver} when the driver is not active; or the kernel's {@code NonexistentLocalTime} when the shift starts or ends in the
-     *     hour the clock skips (BR-111)
+     *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code InvalidShift}
+     *     when the end is not after the start (FR-190); {@code DateInPast} for a past date
+     *     (BR-142); {@code NotAnActiveDriver} when the driver is not active; or the kernel's {@code
+     *     NonexistentLocalTime} when the shift starts or ends in the hour the clock skips (BR-111)
      * @throws NotFound when no account has the driver's ID, once its refused record is stored
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)

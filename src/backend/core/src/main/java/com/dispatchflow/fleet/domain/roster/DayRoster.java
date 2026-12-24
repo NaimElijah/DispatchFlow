@@ -49,8 +49,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Dispatchers change it until its date is over: each of their commands takes today and refuses a
  * past date (BR-142). Planning's hand-over listener changes it too, through {@link
- * #moveVehicleWithRoute} (FR-191), on any date. Every method checks all its rules before it changes anything,
- * every change ends by checking the invariants at rest, and no method raises an event.
+ * #moveVehicleWithRoute} (FR-191), on any date. Every method checks all its rules before it changes
+ * anything, every change ends by checking the invariants at rest, and no method raises an event.
  *
  * <p>It is mapped for JPA (ADR-126): it is found by its date, which its table keeps unique, and
  * keyed by a UUID beside it (ADR-127 decision 5). Its entries have no ID, so they are values,
@@ -89,8 +89,8 @@ public class DayRoster extends AggregateRoot {
     /**
      * Opens an empty roster for a date. {@link #fill} then gives it the drivers' defaults.
      *
-     * @param id the new roster's ID, from {@code IdGenerator}; the date stays the roster's identity,
-     *     and its table refuses a second roster for one date
+     * @param id the new roster's ID, from {@code IdGenerator}; the date stays the roster's
+     *     identity, and its table refuses a second roster for one date
      * @param date the delivery date
      * @return the new roster, never saved
      */
@@ -150,8 +150,8 @@ public class DayRoster extends AggregateRoot {
     }
 
     /**
-     * The roster's ID, which its audit records and a refused version name (ADR-220); the date, not this
-     * ID, is its identity.
+     * The roster's ID, which its audit records and a refused version name (ADR-220); the date, not
+     * this ID, is its identity.
      *
      * @return the ID it was opened with
      */
@@ -197,8 +197,8 @@ public class DayRoster extends AggregateRoot {
      *
      * <p>A driver whose default can't be used is skipped and reported, and every other driver is
      * still filled: the driver is not active, the default vehicle is retired or unknown or another
-     * driver has it, or the shift falls in the hour the clock skips on this date. A skipped driver's
-     * entry stays as it was.
+     * driver has it, or the shift falls in the hour the clock skips on this date. A skipped
+     * driver's entry stays as it was.
      *
      * @param defaults each active driver record's default, from {@link
      *     com.dispatchflow.fleet.domain.driver.Driver#rosterDefaultOn},
@@ -276,8 +276,8 @@ public class DayRoster extends AggregateRoot {
      * @param activeState whether the driver is active and their account holds the Driver role
      * @param today the current date in {@code Asia/Jerusalem}
      * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), {@link
-     *     NotAnActiveDriver} when the driver is not active, or {@link NonexistentLocalTime} when the
-     *     shift starts or ends in the hour the clock skips on this date (BR-111)
+     *     NotAnActiveDriver} when the driver is not active, or {@link NonexistentLocalTime} when
+     *     the shift starts or ends in the hour the clock skips on this date (BR-111)
      */
     public void changeShift(AccountId driver, ShiftHours hours, ActiveState activeState, LocalDate today) {
         Objects.requireNonNull(driver, "driver");
@@ -303,9 +303,9 @@ public class DayRoster extends AggregateRoot {
      *     com.dispatchflow.fleet.domain.register.FleetRegister#activeStateOf}
      * @param today the current date in {@code Asia/Jerusalem}
      * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), {@link
-     *     NotAnActiveDriver}, {@link VehicleNotActive}, {@link DriverNotRostered} when the driver has
-     *     no shift this date, {@link VehicleAlreadyAssigned} when another driver drives the vehicle, or
-     *     {@link DriverAlreadyHasVehicle} when the driver drives another vehicle
+     *     NotAnActiveDriver}, {@link VehicleNotActive}, {@link DriverNotRostered} when the driver
+     *     has no shift this date, {@link VehicleAlreadyAssigned} when another driver drives the
+     *     vehicle, or {@link DriverAlreadyHasVehicle} when the driver drives another vehicle
      */
     public void assign(
             AccountId driver,
@@ -435,8 +435,8 @@ public class DayRoster extends AggregateRoot {
      * again, and a repeated delivery that finds the vehicle already moved changes nothing. The
      * driver it leaves has no vehicle, as a set value, so a fill doesn't give them their default.
      *
-     * <p>It takes no today and accepts a past date: the plan has already moved the route, and the event
-     * may arrive just after midnight (BR-142).
+     * <p>It takes no today and accepts a past date: the plan has already moved the route, and the
+     * event may arrive just after midnight (BR-142).
      *
      * @param vehicle the handed-over route's vehicle
      * @param from the driver the route was taken from

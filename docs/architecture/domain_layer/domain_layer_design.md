@@ -701,8 +701,8 @@ classDiagram
     <<AggregateRoot>>
     DeliveryDate date
     List~RosterEntry~ entries
-    fill(defaults, activeVehicles) RosterFill
-    assign(driver, vehicle, driverActiveState, vehicleActiveState)
+    fill(defaults, activeVehicles, today) RosterFill
+    assign(driver, vehicle, driverActiveState, vehicleActiveState, today)
     moveVehicleWithRoute(vehicle, from, to)
     checkAssignable(vehicle, driver, activeState) Assignability
   }

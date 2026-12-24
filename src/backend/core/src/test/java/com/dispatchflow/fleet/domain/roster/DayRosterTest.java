@@ -144,16 +144,29 @@ class DayRosterTest {
         assertThat(RosterDescription.of(roster)).isNotEqualTo(before);
     }
 
-    /** The contract lists the past date before the rules about the driver and the vehicle. */
-    @Test
-    void GivenYesterdaysRosterAndNobodyActive_WhenAssigned_ThenDateInPast() {
-        DayRoster roster = aRoster().withDriver(DANA).build();
+    /** Each command with another rule broken too: NOA has no shift, and nobody and nothing is active. */
+    static Stream<Arguments> commandsBreakingAnotherRule() {
+        ActiveState inactive = ActiveState.NOT_ACTIVE;
+        return Stream.of(
+                dated("change a shift", (roster, today) -> roster.changeShift(DANA, LATE, inactive, today)),
+                dated("assign", (roster, today) -> roster.assign(DANA, V1, inactive, inactive, today)),
+                dated("unassign", (roster, today) -> roster.unassign(NOA, today)),
+                dated("mark a driver unavailable", (roster, today) -> roster.markDriverUnavailable(NOA, today)),
+                dated("mark a driver available", (roster, today) -> roster.markDriverAvailable(NOA, today)),
+                dated(
+                        "mark a vehicle unavailable",
+                        (roster, today) -> roster.markVehicleUnavailable(V1, inactive, today)));
+    }
+
+    /** The contract lists the past date before the roster's other rules, so it is the one answered. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("commandsBreakingAnotherRule")
+    void GivenYesterdaysRosterAndAnotherRuleBroken_WhenADispatcherChangesIt_ThenDateInPast(
+            String name, DatedCommand command) {
+        DayRoster roster = aRosterEachCommandChanges();
         LocalDate dayAfter = ORDINARY_DAY.value().plusDays(1);
 
-        assertRefusedUnchanged(
-                roster,
-                () -> roster.assign(DANA, V1, ActiveState.NOT_ACTIVE, ActiveState.NOT_ACTIVE, dayAfter),
-                new DateInPast(ORDINARY_DAY));
+        assertRefusedUnchanged(roster, () -> command.run(roster, dayAfter), new DateInPast(ORDINARY_DAY));
     }
 
     // --- opening and filling (FR-79, FR-189, ADR-103)
