@@ -1774,10 +1774,13 @@ paths:
         '401':
           $ref: '#/components/responses/AccessTokenRefused'
         '422':
-          description: >-
-            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
-            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too.
-            `params` has the `date`.
+          description: |-
+            A rule refused the fill. The first refusal answers, in this order.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -1840,6 +1843,7 @@ paths:
             |---|---|---|
             | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
             | `INVALID_SHIFT` | The shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
             | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
             | `NONEXISTENT_LOCAL_TIME` | The shift starts or ends in the hour a clock change skips on the date (BR-111). | `localTime`, the local date-time in Israel, such as `2027-03-26T02:30:00`, though the request sends `HH:mm` |
           headers:
@@ -1905,6 +1909,7 @@ paths:
             | Code | Rule | `params` |
             |---|---|---|
             | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
             | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
             | `VEHICLE_NOT_ACTIVE` | The vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
             | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
@@ -1956,11 +1961,12 @@ paths:
         '422':
           description: |-
             A rule refused the change. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
-            answers before the 412, and the other after it.
+            answers before the 412, and the others after it.
 
             | Code | Rule | `params` |
             |---|---|---|
             | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
             | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
           headers:
             Cache-Control:

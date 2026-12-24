@@ -59,8 +59,8 @@ public final class AssignVehicle {
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
      * @return the roster's version once stored
      * @throws RuleViolation once its refused record is stored: with the kernel's {@code
-     *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code NotAnActiveDriver}
-     *     or {@code VehicleNotActive} when either is not active; {@code DriverNotRostered} when the
+     *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code DateInPast} for a
+     *     past date (BR-142); {@code NotAnActiveDriver} or {@code VehicleNotActive} when either is not active; {@code DriverNotRostered} when the
      *     driver has no shift that date; {@code VehicleAlreadyAssigned} when another driver drives
      *     the vehicle; {@code DriverAlreadyHasVehicle} when the driver drives another vehicle
      * @throws NotFound when no account has the driver's ID, once its refused record is stored

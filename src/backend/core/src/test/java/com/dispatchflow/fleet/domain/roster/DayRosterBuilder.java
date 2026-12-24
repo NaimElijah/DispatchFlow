@@ -21,8 +21,8 @@ import java.util.UUID;
  * June 2027.
  *
  * <p>The builder lists the entries and unavailable vehicles it wants, in order; {@link #build}
- * reaches that state through the roster's commands alone (ADR-127 decision 2), with every driver
- * and vehicle active, then saves it. Each entry's shift is set first, then its vehicle and its
+ * reaches that state through the roster's commands alone (ADR-127 decision 2), on the roster's own
+ * day and with every driver and vehicle active, then saves it. Each entry's shift is set first, then its vehicle and its
  * availability. A state no command reaches, such as a shift on another date, fails the build. {@link
  * #description} is the state the builder describes, for a test to compare a roster with.
  */
@@ -39,6 +39,9 @@ public final class DayRosterBuilder {
     public static final VehicleId V3 = FleetRegisterBuilder.vehicleId(3);
     public static final ShiftHours DAY_SHIFT = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
     public static final DayRosterId ROSTER_ID = DayRosterId.of(UUID.fromString("0190a5e2-0000-7000-c000-000000000001"));
+
+    /** A day before every date above, so none of their rosters is past (BR-142). */
+    public static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
 
     private DeliveryDate date = ORDINARY_DAY;
     private final List<RosterEntry> entries = new ArrayList<>();
@@ -107,18 +110,19 @@ public final class DayRosterBuilder {
         DayRoster roster = DayRoster.open(ROSTER_ID, date);
         for (RosterEntry entry : entries) {
             AccountId driver = entry.driver();
-            roster.changeShift(driver, entry.shift().hours(), ActiveState.ACTIVE);
+            roster.changeShift(driver, entry.shift().hours(), ActiveState.ACTIVE, date.value());
             switch (entry.vehicle()) {
                 case RosterVehicle.NotSet notSet -> {}
-                case RosterVehicle.NoVehicle noVehicle -> roster.unassign(driver);
+                case RosterVehicle.NoVehicle noVehicle -> roster.unassign(driver, date.value());
                 case RosterVehicle.Assigned(VehicleId vehicle) ->
-                    roster.assign(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE);
+                    roster.assign(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE, date.value());
             }
             if (entry.availability() == Availability.UNAVAILABLE) {
-                roster.markDriverUnavailable(driver);
+                roster.markDriverUnavailable(driver, date.value());
             }
         }
-        unavailableVehicles.forEach(vehicle -> roster.markVehicleUnavailable(vehicle, ActiveState.ACTIVE));
+        unavailableVehicles.forEach(
+                vehicle -> roster.markVehicleUnavailable(vehicle, ActiveState.ACTIVE, date.value()));
         if (!RosterDescription.of(roster).equals(description())) {
             throw new AssertionError("the commands reached " + RosterDescription.of(roster) + ", not " + description());
         }

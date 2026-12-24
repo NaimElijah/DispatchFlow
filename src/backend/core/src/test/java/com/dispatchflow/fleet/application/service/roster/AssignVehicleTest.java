@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
+import com.dispatchflow.fleet.domain.FleetError.DateInPast;
 import com.dispatchflow.fleet.domain.FleetError.DriverNotRostered;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.VehicleAlreadyAssigned;
@@ -121,6 +122,21 @@ class AssignVehicleTest {
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.of(Version.of(0))), new NotAnActiveDriver(DANA));
         assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
+    }
+
+    @Test
+    void GivenYesterdaysRoster_WhenAssignVehicle_ThenDateInPast() {
+        activeDriver(DANA);
+        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+        fixtures.rosters.holding(
+                DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
+
+        assertAssignRefused(
+                () -> fixtures.assignVehicle()
+                        .assign(fixtures.dispatcher, yesterday.value(), DANA, V1, Optional.of(Version.of(0))),
+                new DateInPast(yesterday));
+        assertThat(fixtures.rosters.storedVersion(yesterday)).contains(Version.of(0));
     }
 
     private void activeDriver(AccountId account) {

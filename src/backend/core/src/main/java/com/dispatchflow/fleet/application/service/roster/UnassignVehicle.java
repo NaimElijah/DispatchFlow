@@ -54,8 +54,8 @@ public final class UnassignVehicle {
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
      * @return the roster's version once stored
      * @throws RuleViolation once its refused record is stored: with the kernel's {@code
-     *     DateOutOfRange} for a date the calendar can't hold, or Fleet's {@code DriverNotRostered}
-     *     when the driver has no shift that date
+     *     DateOutOfRange} for a date the calendar can't hold, or Fleet's {@code DateInPast} for a past
+     *     date (BR-142) or {@code DriverNotRostered} when the driver has no shift that date
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */

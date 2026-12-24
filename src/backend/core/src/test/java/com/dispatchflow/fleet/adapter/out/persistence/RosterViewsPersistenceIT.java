@@ -56,6 +56,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @IntegrationTest
 class RosterViewsPersistenceIT {
 
+    /** A day before every date below, so none of their rosters is past (BR-142). */
+    private static final LocalDate TODAY = LocalDate.of(2033, 3, 1);
+
     private static final DeliveryDate NOBODY_ROSTERED = DeliveryDate.of(LocalDate.of(2033, 5, 2));
     private static final DeliveryDate ROSTERED = DeliveryDate.of(LocalDate.of(2033, 5, 3));
     private static final UUID ROSTER_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000002101");
@@ -120,13 +123,14 @@ class RosterViewsPersistenceIT {
         });
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(DayRosterId.of(ROSTER_ID), ROSTERED);
-            roster.changeShift(RETIRED, LATE, ActiveState.ACTIVE);
-            roster.fill(List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3));
-            roster.changeShift(NO_RECORD, DAY, ActiveState.ACTIVE);
-            roster.unassign(NO_RECORD);
-            roster.markDriverUnavailable(NO_RECORD);
-            roster.markVehicleUnavailable(V3, ActiveState.ACTIVE);
-            roster.markVehicleUnavailable(V2, ActiveState.ACTIVE);
+            roster.changeShift(RETIRED, LATE, ActiveState.ACTIVE, TODAY);
+            roster.fill(
+                    List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3), TODAY);
+            roster.changeShift(NO_RECORD, DAY, ActiveState.ACTIVE, TODAY);
+            roster.unassign(NO_RECORD, TODAY);
+            roster.markDriverUnavailable(NO_RECORD, TODAY);
+            roster.markVehicleUnavailable(V3, ActiveState.ACTIVE, TODAY);
+            roster.markVehicleUnavailable(V2, ActiveState.ACTIVE, TODAY);
             rosters.add(roster);
         });
 
@@ -164,19 +168,20 @@ class RosterViewsPersistenceIT {
         });
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(DayRosterId.of(CHANGED_ID), CHANGED);
-            roster.fill(List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3));
-            roster.changeShift(RETIRED, DAY, ActiveState.ACTIVE);
+            roster.fill(
+                    List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3), TODAY);
+            roster.changeShift(RETIRED, DAY, ActiveState.ACTIVE, TODAY);
             rosters.add(roster);
             DayRoster nextDay = DayRoster.open(
                     DayRosterId.of(NEXT_DAY_ID), DeliveryDate.of(CHANGED.value().plusDays(1)));
-            nextDay.changeShift(NO_RECORD, LATE, ActiveState.ACTIVE);
+            nextDay.changeShift(NO_RECORD, LATE, ActiveState.ACTIVE, TODAY);
             rosters.add(nextDay);
         });
         transactions.inTransaction(() -> {
             DayRoster roster = rosters.get(CHANGED).orElseThrow();
-            roster.changeShift(ACTIVE, LATE, ActiveState.ACTIVE);
-            roster.unassign(ACTIVE);
-            roster.markVehicleUnavailable(V1, ActiveState.ACTIVE);
+            roster.changeShift(ACTIVE, LATE, ActiveState.ACTIVE, TODAY);
+            roster.unassign(ACTIVE, TODAY);
+            roster.markVehicleUnavailable(V1, ActiveState.ACTIVE, TODAY);
             rosters.save(roster);
         });
 
@@ -207,7 +212,7 @@ class RosterViewsPersistenceIT {
     void GivenAStoredShiftThatNowStartsInTheHourTheClockSkips_WhenTheRosterViewIsRead_ThenStoredStateInvalid() {
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(DayRosterId.of(DAMAGED_ID), SPRING_FORWARD);
-            roster.changeShift(ACTIVE, DAY, ActiveState.ACTIVE);
+            roster.changeShift(ACTIVE, DAY, ActiveState.ACTIVE, TODAY);
             rosters.add(roster);
         });
         owner.sql("UPDATE fleet.roster_entry SET starts_at = '02:30' WHERE day_roster_id = ?")

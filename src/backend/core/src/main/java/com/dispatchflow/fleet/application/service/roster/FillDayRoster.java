@@ -55,7 +55,8 @@ public final class FillDayRoster {
      * @param date the date to fill
      * @return the drivers filled and skipped, and the roster's version once stored
      * @throws RuleViolation with the kernel's {@code DateOutOfRange} for a date the calendar can't
-     *     hold, once its refused record is stored
+     *     hold, or Fleet's {@code DateInPast} for a past date (BR-142), once its refused record is
+     *     stored
      * @throws NotFound when the account of an active driver record no longer exists, once its refused
      *     record is stored
      * @throws StaleVersion when the roster changed between its read and its save (BR-76); the web

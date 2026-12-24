@@ -709,7 +709,8 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   refused one is recorded. A change's `Change` asks Access once whether the driver's account is an
   active Driver (`unassignVehicle` doesn't ask), loads the date's roster, or opens one when the date
   has none, checks the sent version (BR-76), applies the change and saves, with its success record,
-  which names the roster and so its date (ADR-220); it answers 204 with the roster's new `ETag`.
+  which names the roster and so its date (ADR-220); it answers 204 with the roster's new `ETag`. The
+  roster refuses all four changes on a past date, today being the day in Israel (BR-142).
   `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle` refuse a driver the date
   doesn't roster. `fillDayRoster` sends no version: it reads every driver
   record, asks Access once, with `activeDriversAmong`, about the accounts of the active ones, fills

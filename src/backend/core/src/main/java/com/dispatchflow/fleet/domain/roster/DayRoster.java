@@ -1,6 +1,7 @@
 package com.dispatchflow.fleet.domain.roster;
 
 import com.dispatchflow.fleet.domain.ActiveState;
+import com.dispatchflow.fleet.domain.FleetError.DateInPast;
 import com.dispatchflow.fleet.domain.FleetError.DriverAlreadyHasVehicle;
 import com.dispatchflow.fleet.domain.FleetError.DriverMarkedUnavailable;
 import com.dispatchflow.fleet.domain.FleetError.DriverNotRostered;
@@ -28,6 +29,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -45,8 +47,9 @@ import org.jspecify.annotations.Nullable;
  * the vehicles marked unavailable (FR-54, FR-07, FR-82). On its date a driver drives at most one
  * vehicle and a vehicle has at most one driver, and every shift lies on the date (FR-190).
  *
- * <p>Dispatchers change it, and so does Planning's hand-over listener through {@link
- * #moveVehicleWithRoute} (FR-191). Every method checks all its rules before it changes anything,
+ * <p>Dispatchers change it until its date is over: each of their commands takes today and refuses a
+ * past date (BR-142). Planning's hand-over listener changes it too, through {@link
+ * #moveVehicleWithRoute} (FR-191), on any date. Every method checks all its rules before it changes anything,
  * every change ends by checking the invariants at rest, and no method raises an event.
  *
  * <p>It is mapped for JPA (ADR-126): it is found by its date, which its table keeps unique, and
@@ -202,9 +205,12 @@ public class DayRoster extends AggregateRoot {
      *     with Access's answer on the account
      * @param activeVehicles the fleet register's active vehicles, from {@link
      *     com.dispatchflow.fleet.domain.register.FleetRegister#activeVehicles()}
+     * @param today the current date in {@code Asia/Jerusalem}
      * @return the drivers filled and the drivers skipped, each with its reason
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142)
      */
-    public RosterFill fill(List<RosterDefault> defaults, List<VehicleId> activeVehicles) {
+    public RosterFill fill(List<RosterDefault> defaults, List<VehicleId> activeVehicles, LocalDate today) {
+        requireNotPast(today);
         Set<VehicleId> active = Set.copyOf(activeVehicles);
         Set<AccountId> seen = new LinkedHashSet<>();
         List<AccountId> filled = new ArrayList<>();
@@ -268,14 +274,16 @@ public class DayRoster extends AggregateRoot {
      * @param driver the driver
      * @param hours the shift's wall-clock hours, placed on this date
      * @param activeState whether the driver is active and their account holds the Driver role
-     * @throws RuleViolation with {@link NotAnActiveDriver} when the driver is not active, or {@link
-     *     NonexistentLocalTime} when the shift starts or ends in the hour the clock skips on this
-     *     date (BR-111)
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), {@link
+     *     NotAnActiveDriver} when the driver is not active, or {@link NonexistentLocalTime} when the
+     *     shift starts or ends in the hour the clock skips on this date (BR-111)
      */
-    public void changeShift(AccountId driver, ShiftHours hours, ActiveState activeState) {
+    public void changeShift(AccountId driver, ShiftHours hours, ActiveState activeState, LocalDate today) {
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(hours, "hours");
         Objects.requireNonNull(activeState, "activeState");
+        requireNotPast(today);
         requireActiveDriver(driver, activeState);
         Shift shift = Shift.on(date, hours);
         put(find(driver)
@@ -293,17 +301,23 @@ public class DayRoster extends AggregateRoot {
      * @param driverActiveState whether the driver is active and their account holds the Driver role
      * @param vehicleActiveState whether the vehicle is active, from {@link
      *     com.dispatchflow.fleet.domain.register.FleetRegister#activeStateOf}
-     * @throws RuleViolation with {@link NotAnActiveDriver}, {@link VehicleNotActive}, {@link
-     *     DriverNotRostered} when the driver has no shift this date, {@link VehicleAlreadyAssigned}
-     *     when another driver drives the vehicle, or {@link DriverAlreadyHasVehicle} when the driver
-     *     drives another vehicle
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), {@link
+     *     NotAnActiveDriver}, {@link VehicleNotActive}, {@link DriverNotRostered} when the driver has
+     *     no shift this date, {@link VehicleAlreadyAssigned} when another driver drives the vehicle, or
+     *     {@link DriverAlreadyHasVehicle} when the driver drives another vehicle
      */
     public void assign(
-            AccountId driver, VehicleId vehicle, ActiveState driverActiveState, ActiveState vehicleActiveState) {
+            AccountId driver,
+            VehicleId vehicle,
+            ActiveState driverActiveState,
+            ActiveState vehicleActiveState,
+            LocalDate today) {
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(driverActiveState, "driverActiveState");
         Objects.requireNonNull(vehicleActiveState, "vehicleActiveState");
+        requireNotPast(today);
         requireActiveDriver(driver, driverActiveState);
         requireActiveVehicle(vehicle, vehicleActiveState);
         RosterEntry entry = rostered(driver);
@@ -327,9 +341,12 @@ public class DayRoster extends AggregateRoot {
      * The choice counts as set, so a fill leaves it alone (FR-79).
      *
      * @param driver the driver
-     * @throws RuleViolation with {@link DriverNotRostered} when the driver has no shift this date
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), or {@link
+     *     DriverNotRostered} when the driver has no shift this date
      */
-    public void unassign(AccountId driver) {
+    public void unassign(AccountId driver, LocalDate today) {
+        requireNotPast(today);
         put(rostered(driver).withVehicle(new RosterVehicle.NoVehicle()));
         requireInvariants();
     }
@@ -339,9 +356,12 @@ public class DayRoster extends AggregateRoot {
      * starts a re-optimization (FR-332).
      *
      * @param driver the driver
-     * @throws RuleViolation with {@link DriverNotRostered} when the driver has no shift this date
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), or {@link
+     *     DriverNotRostered} when the driver has no shift this date
      */
-    public void markDriverUnavailable(AccountId driver) {
+    public void markDriverUnavailable(AccountId driver, LocalDate today) {
+        requireNotPast(today);
         put(rostered(driver).withAvailability(Availability.UNAVAILABLE));
         requireInvariants();
     }
@@ -351,9 +371,12 @@ public class DayRoster extends AggregateRoot {
      * (FR-300).
      *
      * @param driver the driver
-     * @throws RuleViolation with {@link DriverNotRostered} when the driver has no shift this date
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), or {@link
+     *     DriverNotRostered} when the driver has no shift this date
      */
-    public void markDriverAvailable(AccountId driver) {
+    public void markDriverAvailable(AccountId driver, LocalDate today) {
+        requireNotPast(today);
         put(rostered(driver).withAvailability(Availability.AVAILABLE));
         requireInvariants();
     }
@@ -365,12 +388,14 @@ public class DayRoster extends AggregateRoot {
      * @param vehicle the vehicle
      * @param activeState whether the vehicle is active, from {@link
      *     com.dispatchflow.fleet.domain.register.FleetRegister#activeStateOf}
-     * @throws RuleViolation with {@link VehicleNotActive} when the vehicle is retired or the
-     *     register doesn't hold it
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), or {@link
+     *     VehicleNotActive} when the vehicle is retired or the register doesn't hold it
      */
-    public void markVehicleUnavailable(VehicleId vehicle, ActiveState activeState) {
+    public void markVehicleUnavailable(VehicleId vehicle, ActiveState activeState, LocalDate today) {
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(activeState, "activeState");
+        requireNotPast(today);
         requireActiveVehicle(vehicle, activeState);
         if (!unavailableVehicles.contains(vehicle)) {
             unavailableVehicles.add(vehicle);
@@ -382,9 +407,12 @@ public class DayRoster extends AggregateRoot {
      * Marks a vehicle available again, effective from the next solve or re-optimization (FR-300).
      *
      * @param vehicle the vehicle
+     * @param today the current date in {@code Asia/Jerusalem}
+     * @throws RuleViolation with {@link DateInPast} for a past date (BR-142)
      */
-    public void markVehicleAvailable(VehicleId vehicle) {
+    public void markVehicleAvailable(VehicleId vehicle, LocalDate today) {
         Objects.requireNonNull(vehicle, "vehicle");
+        requireNotPast(today);
         unavailableVehicles.remove(vehicle);
         requireInvariants();
     }
@@ -406,6 +434,9 @@ public class DayRoster extends AggregateRoot {
      * {@link #checkAssignable}; so whether the new driver is active and available is not checked
      * again, and a repeated delivery that finds the vehicle already moved changes nothing. The
      * driver it leaves has no vehicle, as a set value, so a fill doesn't give them their default.
+     *
+     * <p>It takes no today and accepts a past date: the plan has already moved the route, and the event
+     * may arrive just after midnight (BR-142).
      *
      * @param vehicle the handed-over route's vehicle
      * @param from the driver the route was taken from
@@ -506,6 +537,12 @@ public class DayRoster extends AggregateRoot {
     private RosterEntry rostered(AccountId driver) {
         return find(Objects.requireNonNull(driver, "driver"))
                 .orElseThrow(() -> new RuleViolation(new DriverNotRostered(driver)));
+    }
+
+    private void requireNotPast(LocalDate today) {
+        if (date.isBefore(today)) {
+            throw new RuleViolation(new DateInPast(date));
+        }
     }
 
     private static void requireActiveDriver(AccountId driver, ActiveState activeState) {

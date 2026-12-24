@@ -63,8 +63,8 @@ public final class ChangeShift {
      * @return the roster's version once stored
      * @throws RuleViolation once its refused record is stored: with the kernel's {@code
      *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code InvalidShift} when
-     *     the end is not after the start (FR-190); {@code NotAnActiveDriver} when the driver is not
-     *     active; or the kernel's {@code NonexistentLocalTime} when the shift starts or ends in the
+     *     the end is not after the start (FR-190); {@code DateInPast} for a past date (BR-142); {@code
+     *     NotAnActiveDriver} when the driver is not active; or the kernel's {@code NonexistentLocalTime} when the shift starts or ends in the
      *     hour the clock skips (BR-111)
      * @throws NotFound when no account has the driver's ID, once its refused record is stored
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the

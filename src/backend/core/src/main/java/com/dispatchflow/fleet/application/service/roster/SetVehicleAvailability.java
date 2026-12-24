@@ -60,8 +60,8 @@ public class SetVehicleAvailability {
      * @param availability whether the vehicle may be used that date
      * @param expected the version of the date's roster the caller last read, or empty for a date
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
-     * @throws RuleViolation with Fleet's {@code VehicleNotActive} when a vehicle marked unavailable
-     *     is retired or not in the register
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142), or {@code
+     *     VehicleNotActive} when a vehicle marked unavailable is retired or not in the register
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */

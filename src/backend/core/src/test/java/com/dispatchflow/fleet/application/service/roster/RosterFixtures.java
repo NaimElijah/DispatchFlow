@@ -9,6 +9,7 @@ import com.dispatchflow.audit.domain.NamedRecord;
 import com.dispatchflow.fleet.application.port.out.InMemoryDayRosterRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryDriverRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryFleetRegisterRepository;
+import com.dispatchflow.fleet.domain.roster.DayRosterBuilder;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.SequentialIds;
@@ -21,8 +22,10 @@ import java.time.LocalDate;
  */
 final class RosterFixtures {
 
-    static final LocalDate TODAY = LocalDate.of(2027, 6, 1);
-    static final Instant NOW = Instant.parse("2027-06-01T05:00:00.123456Z");
+    /** Before every date the tests roster, so none is past but the ones a test counts back from it. */
+    static final LocalDate TODAY = DayRosterBuilder.TODAY;
+
+    static final Instant NOW = Instant.parse("2027-03-01T05:00:00.123456Z");
     static final long ID_PREFIX = 0x0210L;
 
     final Actor dispatcher = TestActors.dispatcher();

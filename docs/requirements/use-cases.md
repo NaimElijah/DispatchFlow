@@ -1593,7 +1593,7 @@ These look like steps of a process that no use case describes:
 - Solving again and failed solves: BR-59 and BR-60. Plans completing at midnight: BR-102.
 - Two dispatchers at once: BR-38 (one re-optimization at a time) and BR-76 (no silent overwrite).
 - A customer's address change, which clears a hand-corrected location after a warning: BR-104.
-- Past dates: BR-116 (orders) and BR-118 (plans). Dates too far ahead: BR-141 (orders).
+- Past dates: BR-116 (orders), BR-118 (plans) and BR-142 (rosters). Dates too far ahead: BR-141 (orders).
 - Limit refusals: BR-36 (vehicles), BR-101 and BR-113 (orders).
 - Personal-data removal and company exit: BR-98 and BR-99.
 

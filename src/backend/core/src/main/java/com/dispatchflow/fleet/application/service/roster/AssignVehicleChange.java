@@ -48,7 +48,7 @@ public class AssignVehicleChange {
      * @param registers where the fleet register is kept, for whether the vehicle is active
      * @param accounts Access's answer on whether an account is an active driver (ADR-062)
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param clock the time, for the past-date rule and the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public AssignVehicleChange(
@@ -79,8 +79,8 @@ public class AssignVehicleChange {
      *     with none yet (BR-76)
      * @return the roster's version once stored
      * @throws NotFound when no account has the driver's ID
-     * @throws RuleViolation with Fleet's {@code NotAnActiveDriver}, {@code VehicleNotActive}, {@code
-     *     DriverNotRostered}, {@code VehicleAlreadyAssigned} or {@code DriverAlreadyHasVehicle}
+     * @throws RuleViolation with Fleet's {@code DateInPast} (BR-142), {@code NotAnActiveDriver}, {@code
+     *     VehicleNotActive}, {@code DriverNotRostered}, {@code VehicleAlreadyAssigned} or {@code DriverAlreadyHasVehicle}
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save
      */
@@ -91,7 +91,7 @@ public class AssignVehicleChange {
                 registers.get().map(register -> register.activeStateOf(vehicle)).orElse(ActiveState.NOT_ACTIVE);
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.assign(driver, vehicle, driverState, vehicleState);
+        roster.assign(driver, vehicle, driverState, vehicleState, clock.today());
         Version version = RosterStore.store(rosters, roster);
         auditLog.succeeded(
                 actor.call(),

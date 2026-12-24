@@ -147,6 +147,14 @@ public sealed interface FleetError extends DomainError {
     record DriverAlreadyHasVehicle(AccountId driver, VehicleId vehicle) implements FleetError {}
 
     /**
+     * The roster's date is before today, so a dispatcher no longer changes it (BR-142). Other modules
+     * declare the same error with the same meaning.
+     *
+     * @param date the roster's date
+     */
+    record DateInPast(DeliveryDate date) implements FleetError {}
+
+    /**
      * The driver has no shift on this date's roster (FR-54).
      *
      * @param driver the driver

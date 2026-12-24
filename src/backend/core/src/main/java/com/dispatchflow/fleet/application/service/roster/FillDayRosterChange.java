@@ -15,6 +15,7 @@ import com.dispatchflow.fleet.domain.roster.DayRoster;
 import com.dispatchflow.fleet.domain.roster.RosterFill;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
@@ -57,7 +58,7 @@ public class FillDayRosterChange {
      * @param registers where the fleet register is kept, for its active vehicles
      * @param accounts Access's answer on which accounts are active drivers (ADR-062)
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param clock the time, for the past-date rule and the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public FillDayRosterChange(
@@ -84,6 +85,7 @@ public class FillDayRosterChange {
      * @param date the date to fill
      * @return the drivers filled and skipped, and the roster's version once stored
      * @throws NotFound when the account of an active driver record no longer exists
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142)
      * @throws StaleVersion when another call stored or changed the date's roster first
      */
     public FilledRoster apply(Actor actor, DeliveryDate date) {
@@ -103,7 +105,7 @@ public class FillDayRosterChange {
         List<VehicleId> activeVehicles =
                 registers.get().map(FleetRegister::activeVehicles).orElse(List.of());
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
-        RosterFill fill = roster.fill(defaults, activeVehicles);
+        RosterFill fill = roster.fill(defaults, activeVehicles, clock.today());
         if (!fill.filled().isEmpty()) {
             RosterStore.store(rosters, roster);
         }

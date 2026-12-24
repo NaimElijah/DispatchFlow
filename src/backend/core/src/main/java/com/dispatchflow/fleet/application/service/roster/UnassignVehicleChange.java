@@ -34,7 +34,7 @@ public class UnassignVehicleChange {
      *
      * @param rosters where the day rosters are kept
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param clock the time, for the past-date rule and the audit record
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public UnassignVehicleChange(DayRosterRepository rosters, IdGenerator ids, Clock clock, AuditLog auditLog) {
@@ -53,15 +53,15 @@ public class UnassignVehicleChange {
      * @param expected the version of the date's roster the caller last read, or empty for a date
      *     with none yet (BR-76)
      * @return the roster's version once stored
-     * @throws RuleViolation with Fleet's {@code DriverNotRostered} when the driver has no shift that
-     *     date
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142), or {@code
+     *     DriverNotRostered} when the driver has no shift that date
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save
      */
     public Version apply(Actor actor, DeliveryDate date, AccountId driver, Optional<Version> expected) {
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.unassign(driver);
+        roster.unassign(driver, clock.today());
         Version version = RosterStore.store(rosters, roster);
         auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
