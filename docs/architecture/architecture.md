@@ -96,7 +96,7 @@ today.
 `getSolveProgress` and its `RouteController` `getRouteShape`, and Customers & Orders'
 `CustomerController` `registerCustomer`, `searchCustomers`, `listFlaggedCustomers` and `placeCustomerLocation`, and its `OrderController` `placeOrder` and `listOrdersOnDate`, and its `OrderImportController` `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, and Fleet's `FleetDepotController` (`addDepot`, `changeDepot`, `changeDepotHours`), `FleetVehicleController` (`addVehicle`, `changeVehicle`), `FleetDriverController` (`listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`), `FleetRosterController` (`getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`) and `FleetRegisterController` (`getFleetRegister`).
 
-`core`'s `src/main/resources/db/migration/` holds twenty-one Flyway migrations:
+`core`'s `src/main/resources/db/migration/` holds twenty-two Flyway migrations:
 `V1` creates the eight module schemas, `V2` to `V9` add one module's tables each, `V10` refuses a
 negative position in every stored list, `V11` grants `app` what each adapter runs, and `V12` adds
 the audit trail's purge function and its cutoff, owned by `dispatchflow_owner`, of which `app` may
