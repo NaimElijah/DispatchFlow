@@ -20,6 +20,8 @@ import java.time.LocalDate;
  *   <li>{@code OrderImportControllerIT}: 130 to 169
  *   <li>{@code ConfirmOrderImportIT}: 170 and 171
  * </ul>
+ *
+ * <p>The roster of the clock's own day, {@link #today()}, is {@code FleetRosterControllerIT}'s alone.
  */
 public final class DaysAhead {
 

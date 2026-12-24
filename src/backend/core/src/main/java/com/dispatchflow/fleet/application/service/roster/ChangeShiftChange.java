@@ -17,6 +17,8 @@ import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,7 +46,8 @@ public class ChangeShiftChange {
      * @param drivers where the driver records are kept
      * @param accounts Access's answer on whether an account is an active driver (ADR-062)
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param clock the time, read before the day the past-date rule compares with, so that no
+     *     success is recorded at a time after the roster's date (BR-142)
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public ChangeShiftChange(
@@ -73,20 +76,22 @@ public class ChangeShiftChange {
      *     with none yet (BR-76)
      * @return the roster's version once stored
      * @throws NotFound when no account has the driver's ID
-     * @throws RuleViolation with Fleet's {@code NotAnActiveDriver} when the driver is not active, or
-     *     the kernel's {@code NonexistentLocalTime} when the shift starts or ends in the hour the
-     *     clock skips (BR-111)
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142) or {@code
+     *     NotAnActiveDriver} when the driver is not active, or the kernel's {@code
+     *     NonexistentLocalTime} when the shift starts or ends in the hour the clock skips (BR-111)
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save
      */
     public Version apply(
             Actor actor, DeliveryDate date, AccountId driver, ShiftHours hours, Optional<Version> expected) {
+        Instant now = clock.now();
+        LocalDate today = clock.today();
         ActiveState state = DriverActivity.of(drivers.get(driver), accounts.isActiveDriver(driver));
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.changeShift(driver, hours, state);
+        roster.changeShift(driver, hours, state, today);
         Version version = RosterStore.store(rosters, roster);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
+        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }
 }

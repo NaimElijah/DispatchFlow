@@ -437,6 +437,7 @@ in Semester B.
 | A driver has a default shift and vehicle; weekly shifts, when there are any, give each weekday its shift or none, with the default vehicle. A fill sets only the values nobody set: a new driver's shift and vehicle, or an existing driver's vehicle when it is not set; a dispatcher's "no vehicle" stays. A driver whose default can't be used is skipped, every other driver is filled, and the fill reports each skip with its reason (FR-06, FR-79, FR-189, [ADR-103]) | `Driver.rosterDefaultOn`, `DayRoster.fill`, which returns a `RosterFill` | — (reported, not thrown: `NotAnActiveDriver`, `VehicleNotActive`, `VehicleAlreadyAssigned`, `NonexistentLocalTime`) |
 | On a date, a driver drives at most one vehicle and a vehicle has at most one driver (FR-54, FR-190) | `DayRoster.assign`, `moveVehicleWithRoute` | `VehicleAlreadyAssigned`, `DriverAlreadyHasVehicle` |
 | Only active vehicles and active drivers are rostered | `DayRoster.assign`, `changeShift` and `markVehicleUnavailable`, which take the driver's or vehicle's active state; `fill`, which skips non-active drivers and unusable defaults and reports them | `VehicleNotActive`, `NotAnActiveDriver` |
+| A dispatcher doesn't change a past date's roster (BR-142); a hand-over's move is taken on any date, since the plan has already made it | Every command of `DayRoster` but `moveVehicleWithRoute`, given `today` | `DateInPast` |
 | A vehicle or a driver marked unavailable can be marked available again (FR-300) | `DayRoster.markVehicleAvailable`, `markDriverAvailable` | `DriverNotRostered` |
 | A route is handed over only to an active driver on the date's roster who is available and drives no other vehicle (FR-302) | `DayRoster.checkAssignable`, given the driver's active state, before the hand-over; `moveVehicleWithRoute` after it (FR-191) | `NotAnActiveDriver`, `DriverNotRostered`, `DriverMarkedUnavailable`, `DriverAlreadyHasVehicle` |
 | A shift ends after it starts and lies on its date (FR-190), and neither end falls in the hour the clock skips (BR-111) | `ShiftHours`; `Shift` | `InvalidShift`; `NonexistentLocalTime` |
@@ -700,8 +701,8 @@ classDiagram
     <<AggregateRoot>>
     DeliveryDate date
     List~RosterEntry~ entries
-    fill(defaults, activeVehicles) RosterFill
-    assign(driver, vehicle, driverActiveState, vehicleActiveState)
+    fill(defaults, activeVehicles, today) RosterFill
+    assign(driver, vehicle, driverActiveState, vehicleActiveState, today)
     moveVehicleWithRoute(vehicle, from, to)
     checkAssignable(vehicle, driver, activeState) Assignability
   }
@@ -1426,6 +1427,7 @@ routes, and the plan stores them, so the core never applies a factor. The rules 
 | Rule | Owner | When it is checked |
 |---|---|---|
 | A plan for a past date isn't solved or changed (BR-118) | `Plan`, with `today` | Each command |
+| A past date's roster isn't changed by a dispatcher (BR-142) | `DayRoster`, with `today` | Each command but `moveVehicleWithRoute` |
 | An order's date isn't in the past (BR-116) or more than a year after today (BR-141) | `Order`, with `today` | Place, reschedule, put back; an import's preview and confirmation |
 | A job waits at most 5 minutes queued (BR-112), builds its matrix within 2 minutes ([ADR-101]), and runs at most its limit plus 30 s (BR-32) | `SolveJob`'s deadlines | The watchdog, every 15 s, calls `expireIfOverdue(now)` |
 | A proposal is accepted only if nothing it relies on changed after its basis time (BR-25, BR-82) | `Plan.accept` | On acceptance |

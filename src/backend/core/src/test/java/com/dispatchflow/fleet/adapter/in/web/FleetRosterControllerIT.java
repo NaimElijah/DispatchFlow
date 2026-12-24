@@ -3,6 +3,7 @@ package com.dispatchflow.fleet.adapter.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseOwner;
+import com.dispatchflow.DaysAhead;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.TestActors;
 import com.dispatchflow.Transactions;
@@ -21,10 +22,13 @@ import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.IsraelDateTime;
 import com.dispatchflow.shared.VehicleId;
+import com.dispatchflow.shared.application.SettableClock;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -53,8 +57,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * <p>The fleet register is one record the register's tests empty before each test, and a fill reads
  * every driver record, which the driver tests share, so each test empties the register and deletes
  * every driver record, as the driver tests do, before registering the two seeded Driver accounts it
- * uses, {@code driver-4} and {@code driver-5}. Each test rosters its own date of 2034, which no
- * other class rosters, and the calls commit.
+ * uses, {@code driver-4} and {@code driver-5}. Each test rosters its own date of 2034, or the shared
+ * clock's own day, which no other class rosters, and the calls commit.
  */
 @IntegrationTest
 class FleetRosterControllerIT {
@@ -86,6 +90,9 @@ class FleetRosterControllerIT {
 
     @Autowired
     private DayRosterRepository rosters;
+
+    @Autowired
+    private SettableClock clock;
 
     @Autowired
     @DatabaseOwner
@@ -274,10 +281,14 @@ class FleetRosterControllerIT {
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(
                     DayRosterId.of(UUID.fromString("0190a5e2-0000-7000-c000-000000002109")), DeliveryDate.of(day(9)));
-            roster.changeShift(DRIVER, ShiftHours.of(LocalTime.of(9, 30), LocalTime.of(17, 45)), ActiveState.ACTIVE);
-            roster.unassign(DRIVER);
-            roster.markDriverUnavailable(DRIVER);
-            roster.markVehicleUnavailable(van, ActiveState.ACTIVE);
+            roster.changeShift(
+                    DRIVER,
+                    ShiftHours.of(LocalTime.of(9, 30), LocalTime.of(17, 45)),
+                    ActiveState.ACTIVE,
+                    DaysAhead.today());
+            roster.unassign(DRIVER, DaysAhead.today());
+            roster.markDriverUnavailable(DRIVER, DaysAhead.today());
+            roster.markVehicleUnavailable(van, ActiveState.ACTIVE, DaysAhead.today());
             rosters.add(roster);
         });
 
@@ -393,6 +404,43 @@ class FleetRosterControllerIT {
                         "unassignVehicle SUCCEEDED",
                         "assignVehicle SUCCEEDED",
                         "assignVehicle REFUSED STALE_VERSION");
+    }
+
+    /**
+     * Today is the day in Israel (ADR-088): a minute before midnight there the date's roster still
+     * changes, and at midnight, while UTC is still on the same day, no change is taken any more (BR-142).
+     */
+    @Test
+    void GivenTodaysRoster_WhenMidnightPassesInIsrael_ThenEveryChangeAnswers422DateInPastAndTheRosterStillReads() {
+        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
+        desk().driver(DRIVER, van);
+        LocalDate today = clock.today();
+        Instant midnight = today.plusDays(1).atStartOfDay(IsraelDateTime.ZONE).toInstant();
+        clock.advanceBy(Duration.between(clock.now(), midnight.minusSeconds(60)));
+        assertThat(fill(today)).hasStatus(HttpStatus.OK);
+
+        clock.advanceBy(Duration.ofSeconds(60));
+
+        assertDateInPast(fill(today), today);
+        assertDateInPast(putShift(today, DRIVER, HttpHeaders.IF_MATCH, "\"0\"", DAY_SHIFT), today);
+        assertDateInPast(takeVehicle(today, "\"0\""), today);
+        assertDateInPast(giveVehicle(today, "\"0\"", van), today);
+        MvcTestResult read = getRoster(today);
+        assertThat(read).hasStatus(HttpStatus.OK);
+        assertThat(read).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
+        assertThat(read(read, "$.entries[0].vehicle.kind")).isEqualTo("ASSIGNED");
+    }
+
+    /** The answer is a 422 {@code DATE_IN_PAST} naming the date, and its refusal is recorded. */
+    private void assertDateInPast(MvcTestResult result, LocalDate date) {
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo("DATE_IN_PAST");
+        assertThat(read(result, "$.params.date")).isEqualTo(date.toString());
+        assertThat(owner.sql("SELECT outcome || ' ' || error_code FROM audit.audit_record WHERE trace_id = ?")
+                        .param(read(result, "$.traceId"))
+                        .query(String.class)
+                        .list())
+                .containsExactly("REFUSED DATE_IN_PAST");
     }
 
     /** The operation and outcome of each audit record that names a date's roster, in no order. */

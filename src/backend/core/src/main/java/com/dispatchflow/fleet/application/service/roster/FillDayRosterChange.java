@@ -15,11 +15,14 @@ import com.dispatchflow.fleet.domain.roster.DayRoster;
 import com.dispatchflow.fleet.domain.roster.RosterFill;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -35,8 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Only the accounts of active records are asked about: a retired or anonymized record gives no
  * default whatever Access answers. A fill that gave nobody a value stores nothing, so it neither
- * moves the version nor stores an empty roster. Its success record names the date's roster, when one
- * is stored, and then the drivers it filled (ADR-220).
+ * moves the version nor stores an empty roster. Its success record names the date's roster, when
+ * one is stored, and then the drivers it filled (ADR-220).
  */
 @Transactional
 public class FillDayRosterChange {
@@ -57,7 +60,8 @@ public class FillDayRosterChange {
      * @param registers where the fleet register is kept, for its active vehicles
      * @param accounts Access's answer on which accounts are active drivers (ADR-062)
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param clock the time, read before the day the past-date rule compares with, so that no
+     *     success is recorded at a time after the roster's date (BR-142)
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public FillDayRosterChange(
@@ -84,9 +88,12 @@ public class FillDayRosterChange {
      * @param date the date to fill
      * @return the drivers filled and skipped, and the roster's version once stored
      * @throws NotFound when the account of an active driver record no longer exists
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142)
      * @throws StaleVersion when another call stored or changed the date's roster first
      */
     public FilledRoster apply(Actor actor, DeliveryDate date) {
+        Instant now = clock.now();
+        LocalDate today = clock.today();
         List<Driver> registered = drivers.registered();
         List<AccountId> activeRecords = registered.stream()
                 .filter(driver -> DriverActivity.hasActiveRecord(Optional.of(driver)))
@@ -103,11 +110,11 @@ public class FillDayRosterChange {
         List<VehicleId> activeVehicles =
                 registers.get().map(FleetRegister::activeVehicles).orElse(List.of());
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
-        RosterFill fill = roster.fill(defaults, activeVehicles);
+        RosterFill fill = roster.fill(defaults, activeVehicles, today);
         if (!fill.filled().isEmpty()) {
             RosterStore.store(rosters, roster);
         }
-        auditLog.succeeded(actor.call(), clock.now(), recordsNamedBy(roster, fill));
+        auditLog.succeeded(actor.call(), now, recordsNamedBy(roster, fill));
         return new FilledRoster(fill, roster.savedVersion());
     }
 

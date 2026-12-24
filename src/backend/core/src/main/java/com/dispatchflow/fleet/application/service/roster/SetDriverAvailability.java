@@ -54,8 +54,8 @@ public class SetDriverAvailability {
      * @param availability whether the driver works as planned
      * @param expected the version of the date's roster the caller last read, or empty for a date
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
-     * @throws RuleViolation with Fleet's {@code DriverNotRostered} when the driver has no shift
-     *     that date
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142), or {@code
+     *     DriverNotRostered} when the driver has no shift that date
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */
