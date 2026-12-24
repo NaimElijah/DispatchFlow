@@ -22,7 +22,7 @@ export interface TimeWindowValue {
 /** What a time-window field takes: the window's name, and a legend in place of a label. */
 export interface TimeWindowFieldProps<TValues extends FieldValues, TParsed = TValues> extends Omit<
   FieldProps<TValues, TimeWindowValue, TParsed>,
-  'label' | 'description'
+  'label'
 > {
   /** What the window is for, already translated, such as "Opening hours". */
   readonly legend: string
@@ -33,26 +33,41 @@ export interface TimeWindowFieldProps<TValues extends FieldValues, TParsed = TVa
  * From and a To time field. A refusal of the window as a whole, such as an end before the start or
  * only one of the two ends, shows once under the pair. It describes the group and each of the four
  * boxes, which it marks invalid, so the form's focus lands on the window's first box with the
- * reason. Once the form was sent, a change to either end checks the window again. Like its time
- * fields, it sits in a `SchemaForm`, and throws outside one.
+ * reason. Once the form was sent, a change to either end checks the window again. A hint, such as
+ * what leaving the window empty means, shows under the legend and describes the group. Like its
+ * time fields, it sits in a `SchemaForm`, and throws outside one.
  */
 export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>({
   control,
   name,
   legend,
+  description,
   required,
 }: TimeWindowFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
   const errorId = useId()
+  const descriptionId = useId()
   const { errors } = useFormState({ control, name })
   const windowError: FieldError | undefined = get(errors, name)
   const error = useFieldErrorText(windowError)
   // The window's own path joined with an end's key is that end's path in the same form.
   const end = (key: keyof TimeWindowValue) => `${name}.${key}` as FieldPathByValue<TValues, string>
   const group = { name, errorId: error === undefined ? undefined : errorId }
+  // The group is described by its hint and its refusal, each while it shows.
+  const describers = [description === undefined ? undefined : descriptionId, group.errorId].filter(
+    (id) => id !== undefined,
+  )
 
   return (
-    <Fieldset legend={legend} aria-describedby={error === undefined ? undefined : errorId}>
+    <Fieldset
+      legend={legend}
+      aria-describedby={describers.length === 0 ? undefined : describers.join(' ')}
+    >
+      {description !== undefined && (
+        <Input.Description id={descriptionId} mb="xs">
+          {description}
+        </Input.Description>
+      )}
       <div className={classes.ends}>
         <TimeField
           control={control}

@@ -1,0 +1,31 @@
+import type { components } from '@dispatchflow/api-client'
+import { useMutation } from '@tanstack/react-query'
+import { answerOf, type Answer } from '../../../lib/coreCalls.ts'
+import { coreClient } from '../../../lib/coreClient.ts'
+
+type Schemas = components['schemas']
+
+/** A new customer, as `registerCustomer` takes it. */
+export type RegisterCustomerBody = Schemas['RegisterCustomerRequest']
+
+/** What the core answers once a customer is registered: its ID, with its `ETag`. */
+export type RegisteredCustomer = Answer<Schemas['RegisteredCustomer']>
+
+/**
+ * Registers a customer (FR-08, FR-59): `mutateAsync(body)` sends it to `registerCustomer`. The
+ * customer is new, so the write carries no version. Nothing is sent twice on its own: after a
+ * failure the customer may already be stored, and a second send would register it again. A refusal
+ * rejects with a `RequestError`, which the form shows.
+ *
+ * The body is personal data: it is never logged (NFR-19), and the mutation keeps it only until the
+ * form resets it after a save, or the form goes away.
+ */
+export function useRegisterCustomer() {
+  return useMutation<RegisteredCustomer, Error, RegisterCustomerBody>({
+    mutationFn: async (body) => answerOf(await coreClient.POST('/customers', { body })),
+    retry: false,
+    networkMode: 'always',
+    // The body and its answer are personal data: nothing is kept once the form lets them go.
+    gcTime: 0,
+  })
+}

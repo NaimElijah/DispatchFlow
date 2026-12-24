@@ -43,11 +43,17 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
   readonly onSubmit: (values: TParsed) => Promise<unknown>
   /** The save the form sends: the form shows its pending state and its failure. */
   readonly save: FormSave
+  /**
+   * What the save does: a `write`, the default, changes a record at the version it was read at; a
+   * `create` makes a new one, which nothing stops from being stored twice, so a failure that may
+   * have stored it offers no way to send it again.
+   */
+  readonly operation?: 'write' | 'create'
   /** Maps a rule's code to its field, for the refusals the core names no field for. */
   readonly fieldFor?: FieldFor<TValues>
   /**
    * Reloads the record the form changes, offered when someone else changed it first or the core
-   * failed. The form drops the failure's message first.
+   * failed on a `write`. The form drops the failure's message first.
    */
   readonly onReload?: () => void
   /** The form's fields and its save button. */
@@ -60,18 +66,21 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
  * reading order, a window's own refusal included. The core's go onto the fields they name, and
  * what names no field goes into the error summary at the top, which then takes focus so a keyboard
  * or screen-reader user meets it first. The user's input stays in the form whatever the failure.
- * Try again, offered when the core was busy or out of reach, sends the same values again.
+ * Try again, offered when the core was busy, or out of reach on a `write`, sends the same values
+ * again.
  *
  * A submission while the save is on its way is ignored, so a double press sends one write, even
  * two presses closer together than TanStack Query reports the first as pending. The form asks the
  * browser not to remember what it holds: its values are records the server sent, which must not
- * outlive the session (ADR-076).
+ * outlive the session (ADR-076). It asks for no spell check either, which some browsers run in a
+ * cloud abroad on what is typed, and these values must stay in Israel (NFR-209).
  */
 export function SchemaForm<TValues extends FieldValues, TParsed>({
   form,
   schema,
   onSubmit,
   save,
+  operation = 'write',
   fieldFor,
   onReload,
   children,
@@ -138,13 +147,14 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
         ref={formElement}
         noValidate
         autoComplete="off"
+        spellCheck={false}
         onSubmit={(event) => void submit(event)}
       >
         <Stack gap="md">
           {failure !== undefined && (
             <ProblemMessage
               ref={summary}
-              operation="write"
+              operation={operation}
               failure={failure}
               items={plan?.items}
               onField={plan?.onField}

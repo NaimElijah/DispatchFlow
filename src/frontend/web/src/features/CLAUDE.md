@@ -15,7 +15,11 @@
   never a person: a notice with an action stays until closed, past the session it was shown in.
 - `SchemaForm` marks the field that a refused text or phone names, so `fieldFor` maps only the other
   codes (ADR-215).
-- A failed read shows in `ProblemMessage` with `operation="read"`, a write's with `"write"`.
+- A form that creates a record, such as the customer form, passes `operation="create"` to
+  `SchemaForm`: nothing stops a second send from storing it twice, so a failure that may have
+  stored it offers no Try again (ADR-222).
+- A failed read shows in `ProblemMessage` with `operation="read"`, a write's with `"write"` and a
+  create's with `"create"`.
 
 [ADR-153]: ../../../../../docs/ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md
 [ADR-154]: ../../../../../docs/ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md

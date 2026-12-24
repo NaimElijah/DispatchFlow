@@ -173,7 +173,7 @@ describe('SchemaForm', () => {
       await screen.findByRole('textbox', {
         name: 'Phone',
         description:
-          'This is not a valid phone number. Enter the full number with its area code, such as 050-123-4567.',
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
       }),
     ).toBeDefined()
     expect(screen.getByRole('alert').textContent).toContain(
@@ -538,7 +538,7 @@ describe('SchemaForm', () => {
       screen.getByRole('textbox', {
         name: 'Phone',
         description:
-          'This is not a valid phone number. Enter the full number with its area code, such as 050-123-4567.',
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
       }),
     ).toBeDefined()
     // No handler answers the contact here, so a request sent would fail the test (src/test/server.ts).

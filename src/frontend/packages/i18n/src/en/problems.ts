@@ -93,7 +93,7 @@ export const problems = {
     },
     INVALID_PHONE_NUMBER: {
       text: 'This is not a valid phone number.',
-      nextStep: 'Enter the full number with its area code, such as 050-123-4567.',
+      nextStep: 'Enter the full number with its area code, such as 050-001-2345.',
     },
     NON_POSITIVE_QUANTITY: {
       text: 'The amount must be more than zero.',
@@ -191,6 +191,10 @@ export const problems = {
       text: 'The window has only one of its two times.',
       nextStep: 'Fill in both times, or leave both empty.',
     },
+    SERVICE_TIME_NEEDS_WINDOW: {
+      text: 'A service time needs a delivery window.',
+      nextStep: "Fill in the window's two times, or leave the service time empty.",
+    },
   },
   unknown: {
     text: 'Something went wrong.',
@@ -200,6 +204,16 @@ export const problems = {
   network: {
     text: 'The server could not be reached.',
     nextStep: 'Check the internet connection, then try again.',
+  },
+  create: {
+    network: {
+      text: 'No answer came from the server, so this may already be saved.',
+      nextStep: 'Check the internet connection. Saving again may store it twice.',
+    },
+    unexpected: {
+      text: 'Something went wrong on the server, and this may already be saved.',
+      nextStep: 'Saving again may store it twice.',
+    },
   },
   reference: 'Reference: <id>{{traceId}}</id>',
 } as const

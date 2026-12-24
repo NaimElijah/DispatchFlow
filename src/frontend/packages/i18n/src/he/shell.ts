@@ -15,6 +15,7 @@ export const shell: Strings<typeof english> = {
     import: 'ייבוא',
     customers: 'לקוחות',
     flagged: 'כתובות מסומנות',
+    newCustomer: 'לקוח חדש',
     fleet: 'צי רכב',
   },
   deliveryDate: {

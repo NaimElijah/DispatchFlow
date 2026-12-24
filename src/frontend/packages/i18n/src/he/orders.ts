@@ -3,6 +3,22 @@ import type { Strings } from '../strings.ts'
 
 /** The Hebrew strings of the Orders area, key for key with `en/orders.ts`. */
 export const orders: Strings<typeof english> = {
+  customerForm: {
+    title: 'לקוח חדש',
+    intro:
+      'יש להזין את פרטי הלקוח. הכתובת ממוקמת על המפה אחרי השמירה; כתובת מוטלת בספק מופיעה בכתובות המסומנות.',
+    name: 'שם הלקוח',
+    phone: 'טלפון',
+    address: 'כתובת',
+    note: 'הערות לנהגים',
+    noteHint: 'הנהגים רואים אותן בכל עצירה אצל הלקוח הזה.',
+    window: 'חלון משלוח ברירת מחדל',
+    windowHint: 'כדי להשתמש בחלון ברירת המחדל של החברה, יש להשאיר את שתי השעות ריקות.',
+    serviceTime: 'זמן שירות ברירת מחדל',
+    serviceTimeHint: 'רק עם חלון. אם השדה ריק, צריך להזין זמן שירות בכל הזמנה.',
+    save: 'שמירת הלקוח',
+    saved: 'הלקוח נשמר.',
+  },
   flagged: {
     title: 'כתובות מסומנות',
     caption: 'לקוחות שהכתובת שלהם מסומנת',

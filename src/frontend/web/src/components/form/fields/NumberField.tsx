@@ -1,7 +1,7 @@
 import { unitSymbol, type Unit } from '@dispatchflow/formatters'
 import { NumberInput } from '@mantine/core'
 import { useState } from 'react'
-import { useController, type FieldValues } from 'react-hook-form'
+import { useController, type FieldPath, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../useLanguage.ts'
 import type { FieldProps, NumberFieldPath } from './fieldProps.ts'
@@ -22,6 +22,11 @@ export interface NumberFieldProps<TValues extends FieldValues, TParsed = TValues
   readonly min?: number
   /** The largest value the arrow keys step to; the schema, not the box, refuses one above it. */
   readonly max?: number
+  /**
+   * Another field whose refusal this one can put right, such as the window a service time needs:
+   * once the form was first sent, a change here checks it again.
+   */
+  readonly rechecks?: FieldPath<TValues>
 }
 
 /** What the input shows, as Mantine reports it: a number, or text such as `12.` or `0.0`. */
@@ -62,10 +67,15 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
   decimals = 0,
   min,
   max,
+  rechecks,
 }: NumberFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
   const language = useLanguage()
-  const { field, fieldState } = useController({ control, name })
+  const { field, fieldState } = useController({
+    control,
+    name,
+    rules: rechecks === undefined ? undefined : { deps: rechecks },
+  })
   const [typed, setTyped] = useState<Typed>('')
   const value: number | null = field.value ?? null
   const shown = typed !== '' && numberOf(typed) === value ? typed : (value ?? '')

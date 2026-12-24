@@ -11,6 +11,7 @@ export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,
   localDate,
+  MINUTES_IN_A_DAY,
   optionalNumber,
   optionalPhoneNumber,
   optionalText,
@@ -25,5 +26,6 @@ export {
   wholeNumber,
 } from './fields.ts'
 export { requestSolveSchema, SOLVE_LIMIT_SECONDS } from './requestSolve.ts'
+export { registerCustomerSchema, type RegisterCustomerFormValues } from './registerCustomer.ts'
 export { refusal, refusalOf, schemaCodes, type SchemaCode, type SchemaRefusal } from './refusals.ts'
 export { z } from './zod.ts'

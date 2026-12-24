@@ -147,6 +147,57 @@ describe('ProblemMessage', () => {
     expect(alertText()).not.toContain('Reference')
   })
 
+  test.each([
+    {
+      failure: { kind: 'network' } as const,
+      text: 'No answer came from the server, so this may already be saved.',
+      reference: false,
+    },
+    {
+      failure: { kind: 'unexpected', problem: problem(500, 'UNEXPECTED_ERROR') } as const,
+      text: 'Something went wrong on the server, and this may already be saved.',
+      reference: true,
+    },
+    {
+      failure: { kind: 'unexpected', problem: undefined } as const,
+      text: 'Something went wrong on the server, and this may already be saved.',
+      reference: false,
+    },
+  ])(
+    'GivenACreateThatMayHaveBeenStored($failure.kind)_WhenShown_ThenItWarnsOfASecondRecordAndOffersNoAction',
+    ({ failure, text, reference }) => {
+      renderComponent(
+        <ProblemMessage
+          operation="create"
+          failure={failure}
+          onRetry={() => undefined}
+          onReload={() => undefined}
+        />,
+      )
+
+      expect(alertText()).toContain(text)
+      expect(alertText()).toContain('Saving again may store it twice.')
+      expect(alertText().includes(`Reference: ${TRACE_ID}`)).toBe(reference)
+      expect(screen.queryByRole('button')).toBeNull()
+    },
+  )
+
+  test('GivenACreateTheCoreWasTooBusyFor_WhenShown_ThenItOffersToTryAgain', async () => {
+    const user = userEvent.setup()
+    const onRetry = vi.fn()
+    renderComponent(
+      <ProblemMessage
+        operation="create"
+        failure={{ kind: 'busy', problem: problem(503, 'TRY_AGAIN_LATER') }}
+        onRetry={onRetry}
+      />,
+    )
+
+    expect(alertText()).toContain('The server is busy and could not finish this just now.')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
   test('GivenItemsNoFieldShows_WhenShown_ThenEachIsListedWithItsText', () => {
     renderComponent(
       <ProblemMessage

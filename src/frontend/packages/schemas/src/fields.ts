@@ -12,8 +12,8 @@ const PHONE_REGION = 'IL'
 /** Weights and volumes carry at most two decimals (DL §3.3). */
 const HUNDREDTHS = 100
 
-/** The longest service time, in minutes: 24 hours (BR-140). */
-const MINUTES_IN_A_DAY = 1440
+/** The longest service time, in minutes: 24 hours (BR-140), the most a service time field takes. */
+export const MINUTES_IN_A_DAY = 1440
 
 /** The tolerance for reading a float's hundredths, below any amount a person can enter. */
 const FLOAT_TOLERANCE = 1e-9
