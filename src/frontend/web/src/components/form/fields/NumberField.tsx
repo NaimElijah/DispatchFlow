@@ -94,6 +94,12 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
         }
       }}
       readOnly={pending}
+      // Mantine enters a pasted number it rewrites, such as `1,5`, by itself, in a read-only box too.
+      onPasteCapture={(event) => {
+        if (pending) {
+          event.stopPropagation()
+        }
+      }}
       label={
         unit === undefined ? label : t('withUnit', { label, unit: unitSymbol(unit, language) })
       }

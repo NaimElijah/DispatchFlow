@@ -2,6 +2,7 @@ import {
   choice,
   localDate,
   optionalText,
+  optionalTimeWindow,
   phoneNumber,
   requiredText,
   timeOfDay,
@@ -28,6 +29,7 @@ import { SelectField } from './SelectField.tsx'
 import { TextAreaField } from './TextAreaField.tsx'
 import { TextField } from './TextField.tsx'
 import { TimeField } from './TimeField.tsx'
+import { TimeWindowField } from './TimeWindowField.tsx'
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -38,6 +40,7 @@ const everyFieldSchema = z.object({
   depot: choice,
   weightKg,
   opensAt: timeOfDay,
+  window: optionalTimeWindow,
   date: localDate,
 })
 
@@ -53,6 +56,7 @@ function EveryFieldForm() {
       depot: EXAMPLE_DEPOTS[0].value,
       weightKg: 3,
       opensAt: '08:30',
+      window: { start: '10:00', end: '12:00' },
       date: '2026-11-26',
     },
   })
@@ -76,6 +80,7 @@ function EveryFieldForm() {
       <SelectField control={control} name="depot" label="Depot" options={EXAMPLE_DEPOTS} />
       <NumberField control={control} name="weightKg" label="Weight" />
       <TimeField control={control} name="opensAt" label="Opens at" />
+      <TimeWindowField control={control} name="window" legend="Window" />
       <DateField control={control} name="date" label="Date" />
       <SaveButton />
     </SchemaForm>
@@ -114,7 +119,8 @@ const FIELD_KINDS: readonly FieldKind[] = [
   {
     kind: 'choice',
     control: () => screen.getByRole('combobox', { name: 'Depot' }),
-    change: async (user) => user.click(await screen.findByText(EXAMPLE_DEPOTS[1].label)),
+    // By keyboard, since user-event can click an option of a list that is hidden from the user.
+    change: (user) => user.keyboard('{ArrowDown}{Enter}'),
     changedTo: EXAMPLE_DEPOTS[1].label,
   },
   {
@@ -134,6 +140,12 @@ const FIELD_KINDS: readonly FieldKind[] = [
     control: () => screen.getByRole('spinbutton', { name: 'Opens at, minutes' }),
     change: (user) => user.keyboard('{ArrowDown}'),
     changedTo: '29',
+  },
+  {
+    kind: "window's time",
+    control: () => screen.getByRole('spinbutton', { name: 'From, hours' }),
+    change: (user) => user.keyboard('{ArrowUp}'),
+    changedTo: '11',
   },
   {
     kind: 'date',
@@ -162,6 +174,8 @@ function saysItIsLocked(control: HTMLElement): boolean {
 }
 
 const STORED = () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } })
+
+const BUSY_TEXT = /The server is busy/
 
 const BUSY = () =>
   HttpResponse.json(
@@ -198,6 +212,14 @@ function holdTheFirstSave() {
   return { answerWith, bodies }
 }
 
+/** Waits until the save has ended, so its notice and its answer fall in no other test. */
+async function theSaveEnds() {
+  await screen.findByText(SAVED)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Save' }).getAttribute('aria-busy')).toBe('false'),
+  )
+}
+
 /** Sends the form without moving the focus, and waits until its save is on its way. */
 async function send() {
   const button = screen.getByRole('button', { name: 'Save' })
@@ -225,35 +247,25 @@ describe("a form's fields during a save", () => {
         await user.keyboard(key)
         expect(shownBy(control()), key).toBe(sent)
       }
-      await user.paste('10:45')
-      expect(shownBy(control()), 'paste').toBe(sent)
+      // A time, and a number Mantine rewrites and enters by itself, its comma as a decimal point.
+      for (const pasted of ['10:45', '1,5']) {
+        await user.paste(pasted)
+        expect(shownBy(control()), pasted).toBe(sent)
+      }
 
       // A field could show one value and hold another, so what the form holds is sent again.
       answerWith(BUSY())
-      await screen.findByRole('alert')
+      await screen.findByText(BUSY_TEXT)
       await user.click(screen.getByRole('button', { name: 'Save' }))
-      await waitFor(() => expect(bodies).toHaveLength(2))
+      await theSaveEnds()
+      expect(bodies).toHaveLength(2)
       expect(bodies[1]).toEqual(bodies[0])
     },
   )
 
-  test('GivenASaveOnItsWay_WhenSaveIsPressedAgain_ThenTheFieldsStayLocked', async () => {
-    const user = userEvent.setup()
-    holdTheFirstSave()
-    renderComponent(<EveryFieldForm />)
-    await send()
-
-    // React Hook Form says that this ignored press has ended, while the first save has not.
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    const name = screen.getByRole('textbox', { name: 'Name' })
-    await user.type(name, 'x')
-
-    expect(name).toHaveProperty('value', 'Ada')
-  })
-
   test('GivenASaveOnItsWay_WhenAChoiceIsPressed_ThenItsListStaysClosed', async () => {
     const user = userEvent.setup()
-    holdTheFirstSave()
+    const { answerWith } = holdTheFirstSave()
     renderComponent(<EveryFieldForm />)
     await send()
     const depot = screen.getByRole('combobox', { name: 'Depot' })
@@ -262,6 +274,8 @@ describe("a form's fields during a save", () => {
     await user.keyboard('{ArrowDown}')
 
     expect(depot.getAttribute('aria-expanded')).toBe('false')
+    answerWith(STORED())
+    await theSaveEnds()
   })
 
   test.each(FIELD_KINDS)(
@@ -274,10 +288,10 @@ describe("a form's fields during a save", () => {
       await send()
 
       // A disabled control would drop a keyboard user's focus to the page.
-      expect(control()).toHaveProperty('disabled', false)
+      expect(control().matches(':disabled')).toBe(false)
       expect(document.activeElement).toBe(control())
       answerWith(STORED())
-      await screen.findByText(SAVED)
+      await theSaveEnds()
       expect(document.activeElement).toBe(control())
     },
   )
@@ -293,7 +307,8 @@ describe("a form's fields during a save", () => {
 
       expect(saysItIsLocked(control())).toBe(true)
       answerWith(STORED())
-      await waitFor(() => expect(saysItIsLocked(control())).toBe(false))
+      await theSaveEnds()
+      expect(saysItIsLocked(control())).toBe(false)
     },
   )
 
@@ -305,7 +320,7 @@ describe("a form's fields during a save", () => {
       renderComponent(<EveryFieldForm />)
       await send()
       answerWith(BUSY())
-      await screen.findByRole('alert')
+      await screen.findByText(BUSY_TEXT)
 
       await user.click(control())
       await change(user)
@@ -328,10 +343,7 @@ describe("a form's fields during a save", () => {
     expect(date.getAttribute('aria-expanded')).toBe('false')
     expect(dayInTheCalendar()).toBeNull()
     answerWith(STORED())
-    await screen.findByText(SAVED)
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Save' }).getAttribute('aria-busy')).toBe('false'),
-    )
+    await theSaveEnds()
     // Mantine remembers a press on a read-only date, and would open its calendar by itself here.
     expect(date.getAttribute('aria-expanded')).toBe('false')
     expect(dayInTheCalendar()).toBeNull()

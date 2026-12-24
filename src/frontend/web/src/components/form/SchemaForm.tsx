@@ -77,8 +77,8 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
  *
  * The form asks the browser not to remember what it holds: its values are records the server sent,
  * which must not outlive the session (ADR-076). It asks for no spell check and no text prediction
- * either, which some browsers run in a cloud abroad on what is typed, and these values must stay in
- * Israel (NFR-209).
+ * either: a browser may send what is typed to its maker's cloud for them, and these values must stay
+ * in Israel (NFR-209).
  */
 export function SchemaForm<TValues extends FieldValues, TParsed>({
   form,
@@ -128,11 +128,19 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
     formElement.current?.querySelector<HTMLElement>(REFUSED_CONTROL)?.focus()
   }, [submitCount, isSubmitSuccessful])
 
-  // Built on each press rather than while rendering: its callback reads the `sending` flag, which
-  // only an event may touch.
-  const submit = (event?: BaseSyntheticEvent) =>
-    form.handleSubmit(async (values) => {
-      if (sending.current || save.isPending) {
+  // Its handler is built on each press rather than while rendering, since it reads the `sending`
+  // flag, which only an event may touch.
+  const submit = async (event?: BaseSyntheticEvent) => {
+    if (sending.current || save.isPending) {
+      // React Hook Form never hears of this press: it would report the form as done, and open the
+      // fields, as soon as the press was ignored.
+      event?.preventDefault()
+      return
+    }
+    await form.handleSubmit(async (values) => {
+      // Two presses with no pause between them both get here: the second comes while the schema still
+      // checks the first.
+      if (sending.current) {
         return
       }
       sending.current = true
@@ -148,6 +156,7 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
         sending.current = false
       }
     })(event)
+  }
 
   return (
     <SchemaFormStateContext value={{ pending, resets: form.resets }}>

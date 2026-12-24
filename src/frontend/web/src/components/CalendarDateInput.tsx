@@ -48,6 +48,9 @@ interface DateProps extends PickerProps {
  * mouse or with the arrow keys. Its months are named in the interface language, with Israel's week
  * (`DatesLanguage`). A calendar date has no time and no zone, so none is applied to it.
  *
+ * While `readOnly`, it can still take the focus, says through `aria-disabled` that it can't be
+ * changed, and ignores a press.
+ *
  * In a form, use `DateField`, which binds it to the form's value and its refusals.
  */
 export function CalendarDateInput({

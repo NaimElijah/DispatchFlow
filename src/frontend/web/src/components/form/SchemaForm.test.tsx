@@ -61,6 +61,40 @@ function ContactForm({ etag, onReload, onSaved }: ContactFormProps) {
   )
 }
 
+interface ReadAgainFormProps {
+  /** What the screen still does once its record is stored, such as reading it again. */
+  readonly readAgain: () => Promise<void>
+}
+
+/** A form whose screen resets it to the record, on a press or once the record is stored. */
+function ReadAgainForm({ readAgain }: ReadAgainFormProps) {
+  const form = useSchemaForm(contactSchema, {
+    defaultValues: { name: 'Ada', phone: '0501234567' },
+  })
+  const save = useVersionedSave({
+    send: (body, headers) => sendJson('PUT', CONTACT_PATH, body, headers),
+  })
+
+  return (
+    <SchemaForm
+      form={form}
+      schema={contactSchema}
+      save={save}
+      onSubmit={async (body) => {
+        await save.mutateAsync({ body, etag: '"3"' })
+        await readAgain()
+        form.reset()
+      }}
+    >
+      <TextField control={form.control} name="name" label="Name" />
+      <button type="button" onClick={() => form.reset()}>
+        Reset
+      </button>
+      <SaveButton />
+    </SchemaForm>
+  )
+}
+
 const weightSchema = z.object({ weightKg })
 
 /** A form of one number field, to see what leaving the field does to a refusal on it. */
@@ -468,6 +502,59 @@ describe('SchemaForm', () => {
     expect(name).toHaveProperty('value', 'Ada')
     expect(await screen.findByText('The contact is saved.')).toBeDefined()
     expect(await requests[0].json()).toMatchObject({ name: 'Ada' })
+  })
+
+  test('GivenAStoredRecordItsScreenStillReads_WhenSaveIsPressedAgain_ThenTheFieldsStayLocked', async () => {
+    const user = userEvent.setup()
+    const requests = answerSaves(
+      () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } }),
+    )
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    const readAgain = vi.fn(() => held)
+    renderComponent(<ReadAgainForm readAgain={readAgain} />)
+    const button = screen.getByRole('button', { name: 'Save' })
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.click(button)
+    await waitFor(() => expect(readAgain).toHaveBeenCalledOnce())
+
+    await user.click(button)
+    await user.type(name, 'x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+    release()
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
+    expect(requests).toHaveLength(1)
+  })
+
+  test('GivenASaveOnItsWay_WhenItsScreenResetsTheForm_ThenTheFieldsStayLocked', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    server.use(
+      http.put(CONTACT_PATH, async () => {
+        await held
+        return new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } })
+      }),
+    )
+    renderComponent(<ReadAgainForm readAgain={async () => undefined} />)
+    const button = screen.getByRole('button', { name: 'Save' })
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.click(button)
+
+    // React Hook Form takes a reset as the end of the submission, though the save goes on.
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    await user.type(name, 'x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+    release()
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
   })
 
   test('GivenTheServersRefusalOfAWeightWithATrailingZero_WhenTheUserLeavesTheField_ThenTheRefusalStays', async () => {
