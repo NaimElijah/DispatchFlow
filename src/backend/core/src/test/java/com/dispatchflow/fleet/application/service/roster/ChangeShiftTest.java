@@ -63,7 +63,7 @@ class ChangeShiftTest {
                                 new RosterVehicle.NotSet(),
                                 Availability.AVAILABLE)),
                         List.of()));
-        assertRecorded(AuditOutcome.succeeded());
+        assertStoredChangeRecorded();
     }
 
     @Test
@@ -143,6 +143,7 @@ class ChangeShiftTest {
         assertThat(fixtures.rosters.get(ORDINARY_DAY).orElseThrow().entryOf(DANA))
                 .map(entry -> entry.shift().hours())
                 .contains(ShiftHours.of(EIGHT, LocalTime.of(12, 0)));
+        assertStoredChangeRecorded();
     }
 
     @Test
@@ -175,6 +176,13 @@ class ChangeShiftTest {
     private void assertChangeRefused(ThrowingCallable change, DomainError error) {
         assertRefused(change, error);
         assertRecorded(AuditOutcome.refused(error));
+    }
+
+    /** A stored change names the roster, whose row holds the date, and then the driver. */
+    private void assertStoredChangeRecorded() {
+        var record = fixtures.appended.only();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(record.records()).containsExactly(fixtures.storedRosterOn(ORDINARY_DAY), NamedRecord.of(DANA));
     }
 
     private void assertRecorded(AuditOutcome outcome) {

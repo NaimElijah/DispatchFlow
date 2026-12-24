@@ -370,7 +370,7 @@ How the pieces work together:
 ### Typed IDs
 
 Every ID is a record wrapping a UUID, so one kind can't be passed for another (DL
-[§3.3](domain_layer_design.md#33-value-objects)). There are 14, each in `core/shared/`:
+[§3.3](domain_layer_design.md#33-value-objects)). There are 15, each in `core/shared/`:
 
 | ID | Names | Also the key of |
 |---|---|---|
@@ -384,6 +384,7 @@ Every ID is a record wrapping a UUID, so one kind can't be passed for another (D
 | `JobId`, `ProposalId` | the other two Planning aggregates | none |
 | `AlertId` | an alert | none |
 | `RatingRequestId` | a rating request | none |
+| `DayRosterId` | a date's roster, which its date finds | none |
 
 Ids that only one module names stay in that module: `RefreshTokenId` in `core/access/domain/session/`,
 `CredentialLinkId` in `core/access/domain/account/`, `OutgoingMessageId` in `core/messaging/domain/`,

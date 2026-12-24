@@ -25,7 +25,8 @@ import java.util.Optional;
  * <p>{@link AssignVehicleChange} holds the transaction, which stores the roster and writes the audit
  * record of its success (ADR-129). A refused assignment rolls back, and the use case then records
  * the refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
- * ADR-150). Either record names the driver and the vehicle.
+ * ADR-150). A success names the roster, the driver and the vehicle, and a refusal the driver and
+ * the vehicle (ADR-220).
  */
 public final class AssignVehicle {
 

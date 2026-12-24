@@ -11,6 +11,7 @@ import com.dispatchflow.fleet.domain.RosterDefault;
 import com.dispatchflow.fleet.domain.ShiftHours;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AggregateRoot;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.RuleViolation;
@@ -77,20 +78,20 @@ public class DayRoster extends AggregateRoot {
     /** For Hibernate, which sets the fields from the stored rows and then runs {@link #checkStored}. */
     protected DayRoster() {}
 
-    private DayRoster(UUID id, DeliveryDate date) {
-        this.id = id;
+    private DayRoster(DayRosterId id, DeliveryDate date) {
+        this.id = id.value();
         this.date = date;
     }
 
     /**
      * Opens an empty roster for a date. {@link #fill} then gives it the drivers' defaults.
      *
-     * @param id the new roster's key, from {@code IdGenerator}; the date stays the roster's identity,
+     * @param id the new roster's ID, from {@code IdGenerator}; the date stays the roster's identity,
      *     and its table refuses a second roster for one date
      * @param date the delivery date
      * @return the new roster, never saved
      */
-    public static DayRoster open(UUID id, DeliveryDate date) {
+    public static DayRoster open(DayRosterId id, DeliveryDate date) {
         return new DayRoster(Objects.requireNonNull(id, "id"), Objects.requireNonNull(date, "date"));
     }
 
@@ -146,12 +147,13 @@ public class DayRoster extends AggregateRoot {
     }
 
     /**
-     * The roster's key, which a refused version names; the date, not this key, is its identity.
+     * The roster's ID, which its audit records and a refused version name (ADR-220); the date, not this
+     * ID, is its identity.
      *
-     * @return the UUID it was opened with
+     * @return the ID it was opened with
      */
-    public UUID id() {
-        return id;
+    public DayRosterId id() {
+        return DayRosterId.of(id);
     }
 
     /**

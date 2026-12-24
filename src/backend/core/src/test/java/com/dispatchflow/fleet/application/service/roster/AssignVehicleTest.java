@@ -53,7 +53,9 @@ class AssignVehicleTest {
         assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.Assigned(V2));
-        assertRecorded(AuditOutcome.succeeded());
+        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(fixtures.appended.only().records())
+                .containsExactly(fixtures.storedRosterOn(DATE), NamedRecord.of(DANA), NamedRecord.of(V2));
     }
 
     @Test

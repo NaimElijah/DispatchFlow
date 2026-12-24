@@ -62,7 +62,7 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
             throw new IllegalArgumentException("add takes a roster never saved");
         }
         if (rosters.containsKey(roster.date())) {
-            throw new StaleVersion(KIND, roster.id());
+            throw new StaleVersion(KIND, roster.id().value());
         }
         keep(asSaved(roster));
     }
@@ -70,7 +70,7 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
     @Override
     public void save(DayRoster roster) {
         if (!roster.version().equals(storedVersions.get(roster.date()))) {
-            throw new StaleVersion(KIND, roster.id());
+            throw new StaleVersion(KIND, roster.id().value());
         }
         keep(asSaved(roster));
     }

@@ -7,6 +7,7 @@ import com.dispatchflow.fleet.domain.ShiftHours;
 import com.dispatchflow.fleet.domain.driver.DriverBuilder;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.VehicleId;
 import java.time.LocalDate;
@@ -37,7 +38,7 @@ public final class DayRosterBuilder {
     public static final VehicleId V2 = FleetRegisterBuilder.vehicleId(2);
     public static final VehicleId V3 = FleetRegisterBuilder.vehicleId(3);
     public static final ShiftHours DAY_SHIFT = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
-    public static final UUID ROSTER_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000000001");
+    public static final DayRosterId ROSTER_ID = DayRosterId.of(UUID.fromString("0190a5e2-0000-7000-c000-000000000001"));
 
     private DeliveryDate date = ORDINARY_DAY;
     private final List<RosterEntry> entries = new ArrayList<>();

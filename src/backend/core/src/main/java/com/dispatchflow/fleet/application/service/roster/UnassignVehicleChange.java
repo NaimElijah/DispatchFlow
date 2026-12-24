@@ -63,7 +63,7 @@ public class UnassignVehicleChange {
         RosterStore.requireCurrent(roster, expected);
         roster.unassign(driver);
         Version version = RosterStore.store(rosters, roster);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(driver)));
+        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }
 }

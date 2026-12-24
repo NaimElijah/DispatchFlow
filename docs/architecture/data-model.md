@@ -19,8 +19,8 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
 ([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V20`
-adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change `planning`'s solve job, and `V16` seeds
-`access`'s company profile:
+adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change `planning`'s solve job, `V16` seeds
+`access`'s company profile, and `V22` lets an audit record name a roster:
 
 | Version | File | Module |
 |---|---|---|
@@ -44,8 +44,9 @@ adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `
 | `V19` | `V19__orders_geocode_cache.sql` | `orders`: the geocode cache |
 | `V20` | `V20__orders_placed_at.sql` | `orders`: the time an order joined its date |
 | `V21` | `V21__orders_geocode_requests.sql` | `orders`: the geocoding outbox and its count of tries per day |
+| `V22` | `V22__audit_names_day_rosters.sql` | `audit`: a record may name a date's roster |
 
-Every number from `V1` to `V21` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V22` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -87,6 +88,7 @@ Every table is one of five kinds, and its kind decides its key.
   (`company_profile_one_row`, `fleet_register_one_row`, `messaging_settings_one_row`,
   `planning_settings_one_row`).
 - `fleet.day_roster` is found by its date, so it takes a UUID beside a `date` column that is unique.
+  The audit trail names the roster by that UUID ([ADR-220][ADR-220]).
 - A first save stores version 0, and every save moves the version by exactly 1
   ([ADR-126][ADR-126], [ADR-057][ADR-057]).
 - A foreign key runs from a child table to its root's table. `planning` adds composite ones, from a
@@ -273,7 +275,7 @@ What the constraints enforce:
   `DispatchFlow`, in Hebrew, with a default window of 08:00–20:00 and no default service time until
   FR-89 is built.
 
-### `audit` (V3, V12)
+### `audit` (V3, V12, V22)
 
 The append-only audit trail ([§4.8](domain_layer/domain_layer_design.md#48-audit),
 [ADR-110][ADR-110]). It holds only IDs, codes, enums, numbers and instants.
@@ -297,7 +299,8 @@ erDiagram
 - `audit_record_app_whole`: `app` and `app_version` are both null or both set, and `app` is `WEB` or
   `PHONE`.
 - `audit_record_refused_has_code`: a `REFUSED` record has an `error_code`, and no other does.
-- `audit_record_named_record_kind_known` lists the 14 kinds a record may name.
+- `audit_record_named_record_kind_known` lists the 15 kinds a record may name
+  (`V22` adds `DAY_ROSTER`, [ADR-220][ADR-220]).
 - `audit_record_at` serves the purge of records older than a year.
 - `app` may only insert and read both tables (`V11`, [ADR-041][ADR-041]), so the core can neither
   change nor delete a record.
@@ -971,3 +974,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md
 [ADR-192]: ../ADRs/ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md
 [ADR-204]: ../ADRs/ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md
+[ADR-220]: ../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md

@@ -5,9 +5,11 @@ import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.FixedAccounts;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
+import com.dispatchflow.audit.domain.NamedRecord;
 import com.dispatchflow.fleet.application.port.out.InMemoryDayRosterRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryDriverRepository;
 import com.dispatchflow.fleet.application.port.out.InMemoryFleetRegisterRepository;
+import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.SequentialIds;
 import java.time.Instant;
@@ -32,6 +34,11 @@ final class RosterFixtures {
     final FixedClock clock = new FixedClock(NOW, TODAY);
     final AuditLogService auditLog = new AuditLogService(appended);
     final SequentialIds ids = new SequentialIds(ID_PREFIX);
+
+    /** The date's stored roster, as an audit record names it. */
+    NamedRecord storedRosterOn(DeliveryDate date) {
+        return NamedRecord.of(rosters.get(date).orElseThrow().id());
+    }
 
     FillDayRoster fillDayRoster() {
         return new FillDayRoster(

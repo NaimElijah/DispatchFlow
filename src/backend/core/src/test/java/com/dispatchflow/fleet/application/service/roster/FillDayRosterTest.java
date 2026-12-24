@@ -63,7 +63,8 @@ class FillDayRosterTest {
                 .contains(new RosterDescription(
                         DELIVERY_DATE, List.of(entry(DANA, EARLY, V1), entry(OMER, LATE, V2)), List.of()));
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA), NamedRecord.of(OMER));
+        assertThat(fixtures.appended.only().records())
+                .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE), NamedRecord.of(DANA), NamedRecord.of(OMER));
     }
 
     @Test
@@ -83,7 +84,7 @@ class FillDayRosterTest {
     }
 
     @Test
-    void GivenAFilledRoster_WhenFilledAgain_ThenNothingChanges() {
+    void GivenAFilledRoster_WhenFilledAgain_ThenNothingChangesAndTheRecordNamesTheRosterAlone() {
         aRegisterWithTwoVans();
         activeDriver(DANA, EARLY, V1);
         fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
@@ -96,6 +97,8 @@ class FillDayRosterTest {
         assertThat(again.version()).contains(Version.of(0));
         assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(0));
         assertThat(stored()).isEqualTo(once);
+        assertThat(fixtures.appended.records().getLast().records())
+                .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE));
     }
 
     @Test

@@ -17,6 +17,7 @@ import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.ShiftHours;
 import com.dispatchflow.fleet.domain.roster.DayRoster;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.GeoPoint;
@@ -271,8 +272,8 @@ class FleetRosterControllerIT {
         VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
         desk().driver(DRIVER, van);
         transactions.inTransaction(() -> {
-            DayRoster roster =
-                    DayRoster.open(UUID.fromString("0190a5e2-0000-7000-c000-000000002109"), DeliveryDate.of(day(9)));
+            DayRoster roster = DayRoster.open(
+                    DayRosterId.of(UUID.fromString("0190a5e2-0000-7000-c000-000000002109")), DeliveryDate.of(day(9)));
             roster.changeShift(DRIVER, ShiftHours.of(LocalTime.of(9, 30), LocalTime.of(17, 45)), ActiveState.ACTIVE);
             roster.unassign(DRIVER);
             roster.markDriverUnavailable(DRIVER);
@@ -367,6 +368,60 @@ class FleetRosterControllerIT {
             assertThat(threads.awaitTermination(RACE_WAIT.toSeconds(), TimeUnit.SECONDS))
                     .isTrue();
         }
+    }
+
+    /**
+     * The audit trail is read as someone looking for a date's changes reads it: from the date to its
+     * roster, and from the roster to the records that name it (NFR-93). A stale change names it too.
+     */
+    @Test
+    void GivenEveryChangeAndAStaleOne_WhenTheAuditTrailIsReadByTheDatesRoster_ThenEachRecordNamesIt() {
+        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
+        desk().driver(DRIVER, van);
+
+        assertThat(fill(day(13))).hasStatus(HttpStatus.OK);
+        assertThat(putShift(day(13), DRIVER, HttpHeaders.IF_MATCH, "\"0\"", DAY_SHIFT))
+                .hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(takeVehicle(day(13), "\"1\"")).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(giveVehicle(day(13), "\"2\"", van)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(giveVehicle(day(13), "\"0\"", van)).hasStatus(HttpStatus.PRECONDITION_FAILED);
+
+        assertThat(recordsNamingTheRosterOf(day(13)))
+                .containsExactlyInAnyOrder(
+                        "fillDayRoster SUCCEEDED",
+                        "changeShift SUCCEEDED",
+                        "unassignVehicle SUCCEEDED",
+                        "assignVehicle SUCCEEDED",
+                        "assignVehicle REFUSED STALE_VERSION");
+    }
+
+    /** The operation and outcome of each audit record that names a date's roster, in no order. */
+    private List<String> recordsNamingTheRosterOf(LocalDate date) {
+        return owner.sql("""
+                        SELECT concat_ws(' ', r.operation, r.outcome, r.error_code)
+                        FROM audit.audit_record r
+                        JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
+                        JOIN fleet.day_roster d ON d.id = n.record_id
+                        WHERE n.kind = 'DAY_ROSTER' AND d.date = ?
+                        """).param(date).query(String.class).list();
+    }
+
+    private MvcTestResult takeVehicle(LocalDate date, String ifMatch) {
+        return mvc.delete()
+                .uri("/api/v1/fleet/rosters/{date}/drivers/{accountId}/vehicle", date, DRIVER.value())
+                .header(HttpHeaders.IF_MATCH, ifMatch)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    private MvcTestResult giveVehicle(LocalDate date, String ifMatch, VehicleId vehicle) {
+        return mvc.put()
+                .uri("/api/v1/fleet/rosters/{date}/drivers/{accountId}/vehicle", date, DRIVER.value())
+                .header(HttpHeaders.IF_MATCH, ifMatch)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"vehicleId\":\"" + vehicle.value() + "\"}")
+                .exchange();
     }
 
     private void awaitOneSessionWaitingForAnotherTransaction() {

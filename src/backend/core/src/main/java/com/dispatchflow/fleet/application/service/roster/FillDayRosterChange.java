@@ -23,6 +23,7 @@ import com.dispatchflow.shared.application.StaleVersion;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -33,9 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
  * §3.6, TS §6.2, ADR-129, ADR-149).
  *
  * <p>Only the accounts of active records are asked about: a retired or anonymized record gives no
- * default whatever Access answers. A fill that gave
- * nobody a value stores nothing, so it neither moves the version nor stores an empty roster. Its
- * success record names the drivers it filled.
+ * default whatever Access answers. A fill that gave nobody a value stores nothing, so it neither
+ * moves the version nor stores an empty roster. Its success record names the date's roster, when one
+ * is stored, and then the drivers it filled (ADR-220).
  */
 @Transactional
 public class FillDayRosterChange {
@@ -109,7 +110,10 @@ public class FillDayRosterChange {
         auditLog.succeeded(
                 actor.call(),
                 clock.now(),
-                fill.filled().stream().map(AuditedRecord::of).toList());
+                Stream.concat(
+                                roster.savedVersion().stream().map(stored -> AuditedRecord.of(roster.id())),
+                                fill.filled().stream().map(AuditedRecord::of))
+                        .toList());
         return new FilledRoster(fill, roster.savedVersion());
     }
 }

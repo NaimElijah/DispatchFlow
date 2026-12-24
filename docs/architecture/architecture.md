@@ -107,9 +107,10 @@ and `V14` adds `orders.import_rejected_row`, a confirmed import's rejected rows
 `V17` keeps a job's seed within 0 to 2,147,483,647, `V18` lets a job's stats come with or
 without a replay count, `V19` adds `orders.geocode_cache`, the geocoder's cache
 ([ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md)),
-`V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71), and `V21`
+`V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71), `V21`
 adds `orders.geocode_request` and `orders.geocode_tries`, the geocoding outbox and its count of tries
-per Israel day (FR-64, NFR-135, ADR-204). The 20 aggregate roots are
+per Israel day (FR-64, NFR-135, ADR-204), and `V22` lets an audit record name a date's roster
+([ADR-220](../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md)). The 20 aggregate roots are
 JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -707,8 +708,8 @@ flagged addresses, the location page and the persistence adapters are tested, ea
   and the times as plain values, so `DeliveryDate` and `ShiftHours` are built inside `Refusals` and a
   refused one is recorded. A change's `Change` loads the date's roster, or opens one when the date
   has none, checks the sent version (BR-76), asks Access once whether the driver's account is an
-  active Driver, applies the change and saves, with its success record; it answers 204 with the
-  roster's new `ETag`. `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle`
+  active Driver (`unassignVehicle` doesn't ask), applies the change and saves, with its success
+  record, which names the roster and so its date (ADR-220); it answers 204 with the roster's new `ETag`. `changeShift` alone opens a roster: `assignVehicle` and `unassignVehicle`
   refuse a driver the date doesn't roster. `fillDayRoster` sends no version: it reads every driver
   record, asks Access once, with `activeDriversAmong`, about the accounts of the active ones, fills
   what nobody set, and stores only when it gave someone a value. A fill that loses the race for the
