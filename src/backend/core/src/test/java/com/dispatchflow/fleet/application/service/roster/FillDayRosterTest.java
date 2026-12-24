@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
+import com.dispatchflow.fleet.domain.FleetError.DateInPast;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.VehicleNotActive;
 import com.dispatchflow.fleet.domain.ShiftHours;
@@ -63,7 +64,9 @@ class FillDayRosterTest {
                 .contains(new RosterDescription(
                         DELIVERY_DATE, List.of(entry(DANA, EARLY, V1), entry(OMER, LATE, V2)), List.of()));
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA), NamedRecord.of(OMER));
+        assertThat(fixtures.appended.only().records())
+                .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE), NamedRecord.of(DANA), NamedRecord.of(OMER));
+        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test
@@ -83,7 +86,7 @@ class FillDayRosterTest {
     }
 
     @Test
-    void GivenAFilledRoster_WhenFilledAgain_ThenNothingChanges() {
+    void GivenAFilledRoster_WhenFilledAgain_ThenNothingChangesAndTheRecordNamesTheRosterAlone() {
         aRegisterWithTwoVans();
         activeDriver(DANA, EARLY, V1);
         fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
@@ -96,6 +99,8 @@ class FillDayRosterTest {
         assertThat(again.version()).contains(Version.of(0));
         assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(0));
         assertThat(stored()).isEqualTo(once);
+        assertThat(fixtures.appended.records().getLast().records())
+                .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE));
     }
 
     @Test
@@ -173,6 +178,28 @@ class FillDayRosterTest {
         assertThat(fixtures.rosters.get(DELIVERY_DATE)).isEmpty();
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(fixtures.appended.only().records()).isEmpty();
+    }
+
+    @Test
+    void GivenYesterday_WhenFilled_ThenDateInPast() {
+        aRegisterWithTwoVans();
+        activeDriver(DANA, EARLY, V1);
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+
+        assertRefused(
+                () -> fixtures.fillDayRoster().fill(fixtures.dispatcher, yesterday.value()), new DateInPast(yesterday));
+        assertThat(fixtures.rosters.get(yesterday)).isEmpty();
+        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DateInPast(yesterday)));
+        assertThat(fixtures.appended.only().records()).isEmpty();
+    }
+
+    /** With nobody to fill, a past date is still refused, never answered as a fill of nobody. */
+    @Test
+    void GivenYesterdayAndNoDrivers_WhenFilled_ThenDateInPast() {
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+
+        assertRefused(
+                () -> fixtures.fillDayRoster().fill(fixtures.dispatcher, yesterday.value()), new DateInPast(yesterday));
     }
 
     @Test

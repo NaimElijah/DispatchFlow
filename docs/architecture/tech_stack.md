@@ -148,7 +148,7 @@ renovate.json
   workflows/                      CI pipelines: ci.yml, secrets.yml, pr-title.yml, toolchain.yml
   CODEOWNERS  pull_request_template.md  ISSUE_TEMPLATE/
 contracts/
-  client-api/v1/openapi.yaml      OpenAPI: web and phone apps ↔ core (ADR-006)
+  client-api/v1/openapi.yaml      OpenAPI: web and phone apps, and just seed ↔ core (ADR-006)
   optimization-api/v1/openapi.yaml  OpenAPI: core ↔ optimization service
 src/
   backend/
@@ -228,6 +228,7 @@ atomic contract changes, and four copies of CI.
 | Editor settings | **EditorConfig**; `.gitattributes` fixes line endings (LF) | Decided · Alpha | Mixed Windows and macOS laptops (NFR-208): line endings break shell scripts and diffs first | — |
 | Containers on laptops | **Docker Desktop** (Windows, macOS) or Docker Engine (Linux) with Compose v2 | Decided (NFR-16, NFR-208) | Testcontainers, `compose.dev.yaml` and the production Compose file all assume Docker | **Podman:** works, but each of those three needs extra setup on Windows |
 | Local services | `compose.dev.yaml`: PostgreSQL, the `migrate` step, the core, the optimizer, the `tiles` service (Caddy, serving what `just data` builds), the `osrm` service (serving the road network `just data` prepares), the `wiremock` service (the fake Esri geocoder, since #165) and the web app's dev server, then Mailpit for SMS. **Compose Watch** copies an edit into the web app's and the optimizer's containers, which reload it; the IDE runs the core through `just core-run`'s `TestDispatchFlowApplication` | Decided ([ADR-042](../ADRs/ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md), [ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md)) · Alpha | The whole stack on a laptop, with no outside network (NFR-175), except that the Alpha demo reaches the real Esri geocoder ([14](#14-environments)) | **Starting containers by hand:** someone always forgets one. **Testcontainers for the whole stack at development time:** good too, but the Compose file is already shared with production; the core alone keeps it for `just core-run`. **Spring Boot's Docker Compose support:** it would connect the core as the database's superuser ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md)) |
+| A day to develop on | **`just seed`**: a command in `src/research` that loads one day into the running core's empty database through the client API, with Python's `urllib.request` and `json` | Decided ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)) · Alpha | The day passes the core's own rules, and about 76 JSON calls, 72 of them writes, need no client package | **SQL or a Flyway migration:** skips the rules and the audit, and breaks at every schema change. **httpx2:** a new dependency of the research project for what the standard library does |
 | IDEs | **IntelliJ IDEA** (free JetBrains educational licence) for Java; **PyCharm** or **VS Code** for Python; **VS Code** for TypeScript; **Android Studio** and **Xcode** for phone builds and emulators (Semester B) | Decided · Alpha | The best tool per language, all free for students | **One IDE for everything:** Java refactoring is weak outside IntelliJ |
 | API client | **Bruno**, with collections in the repository | Decided · Alpha | Requests are versioned with the code and need no account | **Postman:** collections live in its cloud by default and need an account. **IntelliJ HTTP files:** good, but only for IntelliJ users |
 | Database client | **DBeaver**, or IntelliJ's database tools | Decided · Alpha | Free, works with every OS | — |
@@ -450,7 +451,9 @@ solver stays a pure function (NFR-13). Recorded in [ADR-051](../ADRs/ADR-051-one
 
 ## 8. Research harness
 
-`src/research` is a primary adapter over the optimization service's application layer.
+`src/research` is a primary adapter over the optimization service's application layer. Its one other
+part is `just seed`'s command, which calls the core's client API
+([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md), §5).
 
 | Concern | Choice | Status | Why | Over |
 |---|---|---|---|---|

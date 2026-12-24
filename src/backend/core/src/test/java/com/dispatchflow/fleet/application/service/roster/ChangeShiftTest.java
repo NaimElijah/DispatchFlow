@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
+import com.dispatchflow.fleet.domain.FleetError.DateInPast;
 import com.dispatchflow.fleet.domain.FleetError.InvalidShift;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.ShiftHours;
@@ -63,7 +64,7 @@ class ChangeShiftTest {
                                 new RosterVehicle.NotSet(),
                                 Availability.AVAILABLE)),
                         List.of()));
-        assertRecorded(AuditOutcome.succeeded());
+        assertStoredChangeRecorded();
     }
 
     @Test
@@ -143,6 +144,7 @@ class ChangeShiftTest {
         assertThat(fixtures.rosters.get(ORDINARY_DAY).orElseThrow().entryOf(DANA))
                 .map(entry -> entry.shift().hours())
                 .contains(ShiftHours.of(EIGHT, LocalTime.of(12, 0)));
+        assertStoredChangeRecorded();
     }
 
     @Test
@@ -153,6 +155,52 @@ class ChangeShiftTest {
         assertChangeRefused(
                 () -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()), new NotAnActiveDriver(DANA));
         assertThat(fixtures.rosters.get(ORDINARY_DAY)).isEmpty();
+    }
+
+    @Test
+    void GivenYesterday_WhenTheShiftIsChanged_ThenDateInPast() {
+        activeDriver();
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+
+        assertChangeRefused(() -> change(yesterday.value(), EIGHT, FOUR, Optional.empty()), new DateInPast(yesterday));
+        assertThat(fixtures.rosters.get(yesterday)).isEmpty();
+    }
+
+    @Test
+    void GivenToday_WhenTheShiftIsChanged_ThenItIsStored() {
+        activeDriver();
+
+        change(RosterFixtures.TODAY, EIGHT, FOUR, Optional.empty());
+
+        assertThat(fixtures.rosters.storedVersion(DeliveryDate.of(RosterFixtures.TODAY)))
+                .contains(Version.of(0));
+    }
+
+    /** The contract answers a stale version first, so a dispatcher reloads before reading why. */
+    @Test
+    void GivenYesterdaysRosterAndAStaleIfMatch_WhenTheShiftIsChanged_ThenStaleVersion() {
+        activeDriver();
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+        fixtures.rosters.holding(
+                DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
+
+        assertThatThrownBy(() -> change(yesterday.value(), EIGHT, FOUR, Optional.of(Version.of(7))))
+                .isInstanceOf(StaleVersion.class);
+    }
+
+    @Test
+    void GivenYesterdayAndNoAccountWithTheId_WhenTheShiftIsChanged_ThenNotFound() {
+        assertThatThrownBy(() -> change(RosterFixtures.TODAY.minusDays(1), EIGHT, FOUR, Optional.empty()))
+                .isInstanceOf(NotFound.class);
+    }
+
+    @Test
+    void GivenYesterdayAndAShiftThatEndsAsItStarts_WhenTheShiftIsChanged_ThenInvalidShift() {
+        activeDriver();
+
+        assertChangeRefused(
+                () -> change(RosterFixtures.TODAY.minusDays(1), EIGHT, EIGHT, Optional.empty()),
+                new InvalidShift(EIGHT, EIGHT));
     }
 
     @Test
@@ -175,6 +223,14 @@ class ChangeShiftTest {
     private void assertChangeRefused(ThrowingCallable change, DomainError error) {
         assertRefused(change, error);
         assertRecorded(AuditOutcome.refused(error));
+    }
+
+    /** A stored change names the roster, whose row holds the date, and then the driver. */
+    private void assertStoredChangeRecorded() {
+        var record = fixtures.appended.only();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(record.records()).containsExactly(fixtures.storedRosterOn(ORDINARY_DAY), NamedRecord.of(DANA));
+        assertThat(record.at()).isEqualTo(RosterFixtures.NOW);
     }
 
     private void assertRecorded(AuditOutcome outcome) {

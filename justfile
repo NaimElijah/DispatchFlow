@@ -325,6 +325,19 @@ dev-down: _dev-env
 db-reset: _dev-env
     {{ dev_stack }} down --volumes
 
+# Give the core that `just dev` or `just core-run` started a day to plan: a depot, 5 vehicles with
+# their drivers on the date's roster, and 20 customers in Be'er Sheva with an order each, through
+# the client API (#243, ADR-221). It loads an empty database only, and one date per database, since
+# it gives every seeded Driver account its one driver record. So never seed the demo's database: the
+# demo enters its own fleet (#179), and starts from `just db-reset`. Run it with the fake geocoder: the
+# real one may be asked, and paid, for a customer before the seed places it (ADR-200). The date's
+# pattern keeps anything but a date out of the shell.
+[doc("Load a day to plan into the running core's empty database: tomorrow in Israel, or YYYY-MM-DD")]
+[working-directory('src/research')]
+[arg("date", pattern='(\d{4}-\d{2}-\d{2})?')]
+seed date="":
+    uv run --locked python -m dispatchflow_research.seed.load_day {{ date }}
+
 # On a clean clone data/osrm/ holds no road network, so the osrm service would never turn healthy and
 # `up --wait` would fail with no hint. BUILD is written last, after every step of `just data` passed,
 # and names the extract and the OSRM image that prepared the files: after either pin moves, the

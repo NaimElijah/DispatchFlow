@@ -22,7 +22,8 @@ import java.util.Optional;
  * <p>{@link UnassignVehicleChange} holds the transaction, which stores the roster and writes the
  * audit record of its success (ADR-129). A refused change rolls back, and the use case then records
  * the refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
- * ADR-150). Either record names the driver.
+ * ADR-150). A success names the roster and the driver. A rule's refusal names the driver, and a
+ * stale version's, which the call wrapper records, names the roster (ADR-220).
  */
 public final class UnassignVehicle {
 
@@ -53,8 +54,8 @@ public final class UnassignVehicle {
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
      * @return the roster's version once stored
      * @throws RuleViolation once its refused record is stored: with the kernel's {@code
-     *     DateOutOfRange} for a date the calendar can't hold, or Fleet's {@code DriverNotRostered}
-     *     when the driver has no shift that date
+     *     DateOutOfRange} for a date the calendar can't hold, or Fleet's {@code DateInPast} for a
+     *     past date (BR-142) or {@code DriverNotRostered} when the driver has no shift that date
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */

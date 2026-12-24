@@ -18,6 +18,8 @@ import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,8 +49,9 @@ public class AssignVehicleChange {
      * @param drivers where the driver records are kept
      * @param registers where the fleet register is kept, for whether the vehicle is active
      * @param accounts Access's answer on whether an account is an active driver (ADR-062)
-     * @param ids where a new roster's key comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param ids where a new roster's ID comes from (ADR-127 decision 5)
+     * @param clock the time, read before the day the past-date rule compares with, so that no
+     *     success is recorded at a time after the roster's date (BR-142)
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public AssignVehicleChange(
@@ -79,21 +82,27 @@ public class AssignVehicleChange {
      *     with none yet (BR-76)
      * @return the roster's version once stored
      * @throws NotFound when no account has the driver's ID
-     * @throws RuleViolation with Fleet's {@code NotAnActiveDriver}, {@code VehicleNotActive}, {@code
-     *     DriverNotRostered}, {@code VehicleAlreadyAssigned} or {@code DriverAlreadyHasVehicle}
+     * @throws RuleViolation with Fleet's {@code DateInPast} (BR-142), {@code NotAnActiveDriver},
+     *     {@code VehicleNotActive}, {@code DriverNotRostered}, {@code VehicleAlreadyAssigned} or
+     *     {@code DriverAlreadyHasVehicle}
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save
      */
     public Version apply(
             Actor actor, DeliveryDate date, AccountId driver, VehicleId vehicle, Optional<Version> expected) {
+        Instant now = clock.now();
+        LocalDate today = clock.today();
         ActiveState driverState = DriverActivity.of(drivers.get(driver), accounts.isActiveDriver(driver));
         ActiveState vehicleState =
                 registers.get().map(register -> register.activeStateOf(vehicle)).orElse(ActiveState.NOT_ACTIVE);
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.assign(driver, vehicle, driverState, vehicleState);
+        roster.assign(driver, vehicle, driverState, vehicleState, today);
         Version version = RosterStore.store(rosters, roster);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(driver), AuditedRecord.of(vehicle)));
+        auditLog.succeeded(
+                actor.call(),
+                now,
+                List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver), AuditedRecord.of(vehicle)));
         return version;
     }
 }

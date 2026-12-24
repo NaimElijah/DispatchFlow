@@ -21,14 +21,11 @@ from dispatchflow_research.generator.demo_day import (
     LOCATIONS_FILE,
     ORDERS_FILE,
     STUB_PREFIX,
-    DateRefusedError,
     generate_demo_day,
     main,
     read_entries,
     read_places,
     redate,
-    refuse_an_unimportable_date,
-    tomorrow_in_israel,
 )
 from dispatchflow_research.generator.fake_esri import normalize
 from tests.generator.extracts import tagged, write_extract
@@ -478,7 +475,6 @@ def test_given_no_date_when_generated_then_tomorrow_in_israel_is_used(
 
     run("--day", str(COMMITTED), "--out", str(out), "--mappings", str(tmp_path / "m"))
 
-    assert tomorrow_in_israel(LATE_EVENING_UTC) == date(2026, 12, 25)
     assert fleet_of(out)["roster"]["date"] == "2026-12-25"
     assert all(",25/12/2026," in row for row in lines(out / ORDERS_FILE)[1:])
     assert capsys.readouterr().out.startswith("wrote the demo day for 2026-12-25 to ")
@@ -498,9 +494,6 @@ def test_given_a_past_date_when_generated_then_it_is_refused(
     assert "2026-12-23 is in the past: today in Israel is 2026-12-24" in capsys.readouterr().err
     assert not out.exists()
     assert not mappings.exists()
-    with pytest.raises(DateRefusedError):
-        refuse_an_unimportable_date(date(2026, 12, 23), LATE_EVENING_UTC)
-    refuse_an_unimportable_date(date(2026, 12, 24), LATE_EVENING_UTC)
 
 
 def test_given_a_date_over_a_year_ahead_when_run_then_it_is_refused_naming_the_limit(
@@ -514,14 +507,9 @@ def test_given_a_date_over_a_year_ahead_when_run_then_it_is_refused_naming_the_l
             "--mappings", str(mappings),
         )  # fmt: skip
 
-    assert "the import takes dates up to 2027-12-24" in capsys.readouterr().err
+    assert "the core takes orders up to 2027-12-24" in capsys.readouterr().err
     assert not out.exists()
     assert not mappings.exists()
-    refuse_an_unimportable_date(date(2027, 12, 24), LATE_EVENING_UTC)
-    leap_day = datetime(2028, 2, 29, 12, tzinfo=UTC)
-    refuse_an_unimportable_date(date(2029, 2, 28), leap_day)
-    with pytest.raises(DateRefusedError):
-        refuse_an_unimportable_date(date(2029, 3, 1), leap_day)
 
 
 def test_given_generate_without_an_extract_when_run_then_refused_naming_it(

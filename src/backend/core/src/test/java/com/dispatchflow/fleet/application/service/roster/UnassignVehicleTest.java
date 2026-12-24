@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
+import com.dispatchflow.fleet.domain.FleetError.DateInPast;
 import com.dispatchflow.fleet.domain.FleetError.DriverNotRostered;
 import com.dispatchflow.fleet.domain.roster.DayRosterBuilder;
 import com.dispatchflow.fleet.domain.roster.RosterEntry;
@@ -43,7 +44,9 @@ class UnassignVehicleTest {
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.NoVehicle());
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
+        assertThat(fixtures.appended.only().records())
+                .containsExactly(fixtures.storedRosterOn(DATE), NamedRecord.of(DANA));
+        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test
@@ -55,6 +58,36 @@ class UnassignVehicleTest {
         assertThat(fixtures.rosters.get(DATE)).isEmpty();
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DriverNotRostered(DANA)));
         assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
+    }
+
+    @Test
+    void GivenYesterdaysRoster_WhenUnassignVehicle_ThenDateInPast() {
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+        fixtures.rosters.holding(DayRosterBuilder.aRoster()
+                .on(yesterday)
+                .withDriverDriving(DANA, DayRosterBuilder.V1)
+                .build());
+
+        assertRefused(
+                () -> fixtures.unassignVehicle()
+                        .unassign(fixtures.dispatcher, yesterday.value(), DANA, Optional.of(Version.of(0))),
+                new DateInPast(yesterday));
+
+        assertThat(fixtures.rosters.storedVersion(yesterday)).contains(Version.of(0));
+        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DateInPast(yesterday)));
+        assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
+    }
+
+    /** The contract answers a stale version before it reads the date. */
+    @Test
+    void GivenYesterdaysRosterAndAStaleIfMatch_WhenUnassignVehicle_ThenStaleVersion() {
+        DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
+        fixtures.rosters.holding(
+                DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
+
+        assertThatThrownBy(() -> fixtures.unassignVehicle()
+                        .unassign(fixtures.dispatcher, yesterday.value(), DANA, Optional.of(Version.of(7))))
+                .isInstanceOf(StaleVersion.class);
     }
 
     @Test

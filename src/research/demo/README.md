@@ -49,8 +49,9 @@ mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day 
 
 From Geofabrik's extract of 1 December 2026 (`israel-and-palestine-261201.osm.pbf`, the root
 justfile's `geofabrik_extract`), with the seed 179. The extract changes every month, so the same
-seed may later draw other addresses: these files keep the day stable. Generate again only to tune
-the day (#222), then copy `orders.csv` over the core's test copy,
+seed may later draw other addresses: these files keep the day stable. `just seed`'s day took 20 of
+the 100 OpenStreetMap features ADR-219 allows, so this one's 61 leave 19 for changes. Generate again
+only to tune the day (#222), then copy `orders.csv` over the core's test copy,
 `src/backend/core/src/test/resources/import/demo-day.csv`, and commit the stubs with it.
 
 The names come from Faker and the phones from #159's range, 050-0000000 to 050-0099999: no real

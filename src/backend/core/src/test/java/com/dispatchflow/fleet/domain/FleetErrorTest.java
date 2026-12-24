@@ -25,6 +25,7 @@ class FleetErrorTest {
                         "BLANK_DEPOT_NAME",
                         "BLANK_DRIVER_NAME",
                         "BLANK_VEHICLE_NAME",
+                        "DATE_IN_PAST",
                         "DEPOT_HAS_ACTIVE_VEHICLES",
                         "DEPOT_IN_USE",
                         "DRIVER_ALREADY_HAS_VEHICLE",

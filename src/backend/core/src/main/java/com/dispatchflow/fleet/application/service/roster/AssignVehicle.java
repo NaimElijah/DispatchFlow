@@ -22,10 +22,12 @@ import java.util.Optional;
  * vehicle they already drive changes nothing in the roster. A date with no roster yet is opened
  * empty, never saved, so the domain answers a driver who is not on it.
  *
- * <p>{@link AssignVehicleChange} holds the transaction, which stores the roster and writes the audit
- * record of its success (ADR-129). A refused assignment rolls back, and the use case then records
- * the refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
- * ADR-150). Either record names the driver and the vehicle.
+ * <p>{@link AssignVehicleChange} holds the transaction, which stores the roster and writes the
+ * audit record of its success (ADR-129). A refused assignment rolls back, and the use case then
+ * records the refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110,
+ * ADR-149, ADR-150). A success names the roster, the driver and the vehicle. A rule's refusal names
+ * the driver and the vehicle, and a stale version's, which the call wrapper records, names the
+ * roster (ADR-220).
  */
 public final class AssignVehicle {
 
@@ -57,10 +59,11 @@ public final class AssignVehicle {
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
      * @return the roster's version once stored
      * @throws RuleViolation once its refused record is stored: with the kernel's {@code
-     *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code NotAnActiveDriver}
-     *     or {@code VehicleNotActive} when either is not active; {@code DriverNotRostered} when the
-     *     driver has no shift that date; {@code VehicleAlreadyAssigned} when another driver drives
-     *     the vehicle; {@code DriverAlreadyHasVehicle} when the driver drives another vehicle
+     *     DateOutOfRange} for a date the calendar can't hold; with Fleet's {@code DateInPast} for a
+     *     past date (BR-142); {@code NotAnActiveDriver} or {@code VehicleNotActive} when either is
+     *     not active; {@code DriverNotRostered} when the driver has no shift that date; {@code
+     *     VehicleAlreadyAssigned} when another driver drives the vehicle; {@code
+     *     DriverAlreadyHasVehicle} when the driver drives another vehicle
      * @throws NotFound when no account has the driver's ID, once its refused record is stored
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
