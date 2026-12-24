@@ -269,7 +269,8 @@ src/backend/core/
                                    (ADR-173); V20 adds orders.customer_order.placed_at, the time
                                    an order joined its date (BR-71); V21 adds
                                    orders.geocode_request and orders.geocode_tries, the geocoding
-                                   outbox and its daily count (ADR-204)
+                                   outbox and its daily count (ADR-204); V22 lets an audit record
+                                   name a date's roster (ADR-220)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an

@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
  * A dispatcher marks a rostered driver unavailable for the rest of a date, so a re-optimization
  * redistributes their stops and they count as no driver when the plan is published (FR-82, FR-194);
  * or available again, effective from the next solve or re-optimization (FR-300). Only a person then
- * starts a re-optimization (FR-332). A date with no roster yet is opened empty, never saved,
- * so the domain answers a driver who is not on it. Like every changing call it writes
- * its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * starts a re-optimization (FR-332). A date with no roster yet is opened empty, never saved, so the
+ * domain answers a driver who is not on it. Like every changing call it writes its audit record, which
+ * names the roster first (ADR-220), a refused attempt's in its own transaction (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */
@@ -54,8 +54,8 @@ public class SetDriverAvailability {
      * @param availability whether the driver works as planned
      * @param expected the version of the date's roster the caller last read, or empty for a date
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
-     * @throws RuleViolation with Fleet's {@code DriverNotRostered} when the driver has no shift
-     *     that date
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142), or {@code
+     *     DriverNotRostered} when the driver has no shift that date
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */

@@ -33,5 +33,7 @@ public enum AuditedKind {
     /** An alert, named by an {@code AlertId}. */
     ALERT,
     /** A rating request, named by a {@code RatingRequestId}. */
-    RATING_REQUEST
+    RATING_REQUEST,
+    /** A delivery date's roster, named by a {@code DayRosterId}. */
+    DAY_ROSTER
 }

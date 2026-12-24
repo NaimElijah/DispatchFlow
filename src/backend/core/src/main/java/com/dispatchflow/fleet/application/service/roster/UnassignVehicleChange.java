@@ -12,6 +12,8 @@ import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.IdGenerator;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,8 +35,9 @@ public class UnassignVehicleChange {
      * Creates the transaction.
      *
      * @param rosters where the day rosters are kept
-     * @param ids where a new roster's key comes from (ADR-127 decision 5)
-     * @param clock the time, for the audit record
+     * @param ids where a new roster's ID comes from (ADR-127 decision 5)
+     * @param clock the time, read before the day the past-date rule compares with, so that no
+     *     success is recorded at a time after the roster's date (BR-142)
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public UnassignVehicleChange(DayRosterRepository rosters, IdGenerator ids, Clock clock, AuditLog auditLog) {
@@ -53,17 +56,19 @@ public class UnassignVehicleChange {
      * @param expected the version of the date's roster the caller last read, or empty for a date
      *     with none yet (BR-76)
      * @return the roster's version once stored
-     * @throws RuleViolation with Fleet's {@code DriverNotRostered} when the driver has no shift that
-     *     date
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142), or {@code
+     *     DriverNotRostered} when the driver has no shift that date
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save
      */
     public Version apply(Actor actor, DeliveryDate date, AccountId driver, Optional<Version> expected) {
+        Instant now = clock.now();
+        LocalDate today = clock.today();
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.unassign(driver);
+        roster.unassign(driver, today);
         Version version = RosterStore.store(rosters, roster);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(driver)));
+        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }
 }

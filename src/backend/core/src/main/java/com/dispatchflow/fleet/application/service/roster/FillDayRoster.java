@@ -25,8 +25,9 @@ import java.util.List;
  * <p>{@link FillDayRosterChange} holds the transaction, which stores the roster and writes the audit
  * record of its success (ADR-129). A refused fill rolls back, and the use case then records the
  * refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
- * ADR-150). A refused fill's record names no record, because it is refused before it knows whom it
- * would fill.
+ * ADR-150). A rule's refusal names no record, because it comes before the fill knows whom it would
+ * fill. A fill that loses every retry leaves the call wrapper's record, which names the roster
+ * (ADR-220).
  */
 public final class FillDayRoster {
 
@@ -54,7 +55,8 @@ public final class FillDayRoster {
      * @param date the date to fill
      * @return the drivers filled and skipped, and the roster's version once stored
      * @throws RuleViolation with the kernel's {@code DateOutOfRange} for a date the calendar can't
-     *     hold, once its refused record is stored
+     *     hold, or Fleet's {@code DateInPast} for a past date (BR-142), once its refused record is
+     *     stored
      * @throws NotFound when the account of an active driver record no longer exists, once its refused
      *     record is stored
      * @throws StaleVersion when the roster changed between its read and its save (BR-76); the web
