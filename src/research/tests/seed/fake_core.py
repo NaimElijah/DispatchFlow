@@ -9,6 +9,22 @@ from dispatchflow_research.seed.core_client import Answer, Call
 type Stored = dict[str, Any]
 
 DRIVER_ACCOUNTS = tuple(f"account-{n}" for n in range(1, 6))
+DATE = r"\d{4}-\d{2}-\d{2}"
+OPERATIONS = {
+    "getFleetRegister": ("GET", "/fleet/register"),
+    "listDrivers": ("GET", "/fleet/drivers"),
+    "listOrdersOnDate": ("GET", rf"/orders\?date={DATE}"),
+    "listUnlinkedDriverAccounts": ("GET", "/fleet/unlinked-driver-accounts"),
+    "listFlaggedCustomers": ("GET", "/customers/flagged"),
+    "addDepot": ("POST", "/fleet/depots"),
+    "addVehicle": ("POST", "/fleet/vehicles"),
+    "registerDriver": ("POST", "/fleet/drivers"),
+    "fillDayRoster": ("POST", rf"/fleet/rosters/{DATE}/fill"),
+    "registerCustomer": ("POST", "/customers"),
+    "placeCustomerLocation": ("PUT", r"/customers/customer-\d+/location"),
+    "placeOrder": ("POST", "/orders"),
+}
+"""Each operation's method and path, copied from the contract: all the core knows a call by."""
 
 
 def problem(status: int, code: str, **params: object) -> Answer:
@@ -53,6 +69,9 @@ class FakeCore:
         return [call.operation for call in self.calls if call.method != "GET"]
 
     def __call__(self, call: Call) -> Answer:
+        method, path = OPERATIONS[call.operation]
+        assert call.method == method, call
+        assert re.fullmatch(path, call.path), call
         self.calls.append(call)
         if call.operation in self.refusals:
             return self.refusals[call.operation]
@@ -112,7 +131,13 @@ class FakeCore:
 
     def _list_flagged_customers(self, _call: Call) -> Answer:
         flagged = [
-            {"customerId": customer_id, "etag": f'"{customer["version"]}"', "flags": ["NO_MATCH"]}
+            {
+                "customerId": customer_id,
+                "name": customer["name"],
+                "address": customer["address"],
+                "etag": f'"{customer["version"]}"',
+                "flags": ["NO_MATCH"],
+            }
             for customer_id, customer in self.customers.items()
             if customer["version"] > 0 and "location" not in customer
         ]

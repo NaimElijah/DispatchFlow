@@ -5,7 +5,7 @@ Python 3.14, uv.
 
 It is a primary adapter over the optimizer's application layer ([TS §8]): it calls the
 optimizer's code directly, with no HTTP and no `core`. The one exception is `seed/`, `just seed`'s
-command, which loads a development day through the core's client API ([ADR-220]).
+command, which loads a development day through the core's client API ([ADR-221]).
 
 ## Layout
 
@@ -64,6 +64,7 @@ the pinned Python and uv run.
 | `just research-check` | ruff format check, ruff lint, mypy strict, pytest |
 | `just research-format` | ruff format and `ruff check --fix` |
 | `mise exec -- uv run --locked pytest tests/test_x.py::test_name` | One test |
+| `just seed [YYYY-MM-DD]` | Loads `seed/day.json` into the empty database of the core at `DISPATCHFLOW_CORE_URL`, `http://127.0.0.1:8080` by default |
 | `mise exec -- uv run --locked python -m dispatchflow_research.generator --help` | A synthetic day's orders as CSV; write it under the root `data/`, which git ignores. Pass the full `israel-and-palestine-<pin>.osm.pbf`, never the `beer-sheva.osm.pbf` clip: the clip cuts town boundaries, and houses there are dropped silently |
 | `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]` | Re-dates the committed demo day in `demo/` into `data/demo/`, tomorrow in Israel by default, and rewrites the fake Esri's `demo-day/` stubs. `--generate --extract` draws a new day, for tuning only |
 
@@ -72,9 +73,9 @@ The demo day in `demo/` is committed: change it only through the `demo_day` comm
 checks they match) and commit the stubs it writes.
 
 `seed/day.json` is `just seed`'s day, in the shapes of the client API's requests. No check in CI sends
-it to a core, so after a change to a request it uses, run `just seed` against `just core-run`. With
-the demo day, it holds 82 of the 100 OpenStreetMap features ADR-219 allows, so count before you add
-a place.
+it to a core, so after a change to it, or to a request it uses, run `just seed` against
+`just core-run`. It and the demo day hold 81 of the 100 OpenStreetMap features ADR-219 allows, so
+count before you add a place to either.
 
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.
@@ -83,7 +84,7 @@ Google-style docstring, which ruff enforces; tests are exempt.
 [ADR-005]: ../../docs/ADRs/ADR-005-or-tools-first-research-solver-for-re-optimization.md
 [ADR-091]: ../../docs/ADRs/ADR-091-study-design-for-the-solver-comparison.md
 [ADR-123]: ../../docs/ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md
-[ADR-220]: ../../docs/ADRs/ADR-220-just-seed-loads-a-development-day-through-the-client-api-from-research.md
+[ADR-221]: ../../docs/ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md
 [NFR-115]: ../../docs/requirements/requirements.md#nfr-115
 [TS §7]: ../../docs/architecture/tech_stack.md#7-optimization-service-python
 [TS §8]: ../../docs/architecture/tech_stack.md#8-research-harness

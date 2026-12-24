@@ -1,4 +1,4 @@
-"""The command behind `just seed`: it loads a day to plan into a running core (#243, ADR-220).
+"""The command behind `just seed`: it loads a day to plan into a running core (#243, ADR-221).
 
 It gives one date a depot, five vehicles, a driver for each on that date's roster, and twenty
 customers in Be'er Sheva with an order each. It calls the operations the web app's forms call, so
@@ -15,11 +15,11 @@ empties the database.
 
 **The day** is `day.json`, beside this file, in the shapes of the contract's requests, without the
 IDs and the date, which this fills in. Its people, phones and plates are invented. Its customers are
-public places, never a home, each at the nearest point of a road OSRM routes on. Their names,
-addresses and positions are from OpenStreetMap, © OpenStreetMap contributors, under the Open
-Database Licence (https://opendatacommons.org/licenses/odbl/); ADR-220 counts them against ADR-219's
-limit. Its vehicles are small on purpose: the orders need at least four of them, so a plan has
-several routes to look at.
+20 public places, never a home. Their names, addresses and positions are from OpenStreetMap,
+© OpenStreetMap contributors, under the Open Database Licence
+(https://opendatacommons.org/licenses/odbl/); ADR-221 counts them against ADR-219's limit. Its
+vehicles are small on purpose: the orders need at least four of them, so a plan has several routes
+to look at.
 """
 
 import argparse
@@ -53,7 +53,7 @@ from dispatchflow_research.seed.core_client import (
 DAY_FILE: Final = Path(__file__).with_name("day.json")
 PLANS_PAGE: Final = "http://localhost:5173/plans"
 """The web app's planning screen, as `just dev` and `just web-run` both serve it."""
-EMPTY_IT: Final = (
+HOW_TO_EMPTY_THE_DATABASE: Final = (
     "just seed loads one day into an empty database. Empty it with just db-reset, then just dev, "
     "or by starting just core-run again."
 )
@@ -123,13 +123,13 @@ def load_day(day: SeedDay, day_date: date, send: Send) -> None:
     try:
         _load_fleet(day, accounts, send)
         _fill_roster(day_date, send)
-        customers = [_load_customer(customer, send) for customer in day.customers]
-        for customer_id, customer in zip(customers, day.customers, strict=True):
+        customer_ids = [_load_customer(customer, send) for customer in day.customers]
+        for customer_id, customer in zip(customer_ids, day.customers, strict=True):
             order = {**customer.order, "customerId": customer_id, "date": day_date.isoformat()}
             _ask(send, Call("placeOrder", "POST", "/orders", order))
     except CoreCallError as failed:
         raise SeedStoppedError(
-            f"{failed}\nThe database may now hold part of the day. {EMPTY_IT}"
+            f"{failed}\nThe database may now hold part of the day. {HOW_TO_EMPTY_THE_DATABASE}"
         ) from failed
 
 
@@ -174,7 +174,10 @@ def main(
 
 
 def _refuse_a_used_database(day_date: date, send: Send) -> None:
-    """Stops when the core holds what this would write; a fleet alone is what a failed run left."""
+    """Stops when the core holds what this would write.
+
+    The fleet counts too: a run that failed before its first driver leaves only depot and vehicles.
+    """
     register = _ask(send, Call("getFleetRegister", "GET", "/fleet/register")).body
     if register["depots"] or register["vehicles"]:
         raise _already_holds("a fleet")
@@ -185,7 +188,9 @@ def _refuse_a_used_database(day_date: date, send: Send) -> None:
 
 
 def _already_holds(found: str) -> SeedStoppedError:
-    return SeedStoppedError(f"The database already holds {found}. Nothing was written. {EMPTY_IT}")
+    return SeedStoppedError(
+        f"The database already holds {found}. Nothing was written. {HOW_TO_EMPTY_THE_DATABASE}"
+    )
 
 
 def _driver_accounts(count: int, send: Send) -> list[str]:
@@ -262,6 +267,7 @@ def _version_once_geocoded(customer_id: str, send: Send) -> str | None:
     """The customer's `ETag` from the flagged list, the only read that gives one; None when absent.
 
     The fake geocoder knows none of the day's addresses, so it flags every customer it answers for.
+    The real one may match an address exactly, which flags nothing, and the seed then stops.
     """
     flagged = _ask(send, Call("listFlaggedCustomers", "GET", "/customers/flagged")).body
     for customer in flagged["customers"]:

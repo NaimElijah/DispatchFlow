@@ -327,10 +327,11 @@ db-reset: _dev-env
 
 # Give the core that `just dev` or `just core-run` started a day to plan: a depot, 5 vehicles with
 # their drivers on the date's roster, and 20 customers in Be'er Sheva with an order each, through
-# the client API (#243, ADR-220). It loads an empty database only, and one date per database, since
+# the client API (#243, ADR-221). It loads an empty database only, and one date per database, since
 # it gives every seeded Driver account its one driver record. So never seed the demo's database: the
-# demo enters its own fleet (#179), and starts from `just db-reset`. The date's pattern keeps
-# anything but a date out of the shell.
+# demo enters its own fleet (#179), and starts from `just db-reset`. Run it with the fake geocoder: the
+# real one may be asked, and paid, for a customer before the seed places it (ADR-200). The date's
+# pattern keeps anything but a date out of the shell.
 [doc("Load a day to plan into the running core's empty database: tomorrow in Israel, or YYYY-MM-DD")]
 [working-directory('src/research')]
 [arg("date", pattern='(\d{4}-\d{2}-\d{2})?')]

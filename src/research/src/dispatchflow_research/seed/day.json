@@ -3,7 +3,7 @@
     "name": "מחסן באר שבע",
     "location": {
       "latitude": 31.2518,
-      "longitude": 34.79129
+      "longitude": 34.7913
     },
     "hours": {
       "opens": "08:00",
@@ -100,8 +100,8 @@
         "address": "בית חולים סורוקה, באר שבע"
       },
       "location": {
-        "latitude": 31.25813,
-        "longitude": 34.80239
+        "latitude": 31.25856,
+        "longitude": 34.80196
       },
       "order": {
         "window": {
@@ -122,7 +122,7 @@
       },
       "location": {
         "latitude": 31.24623,
-        "longitude": 34.79818
+        "longitude": 34.79866
       },
       "order": {
         "window": {
@@ -142,7 +142,7 @@
         "address": "התחנה המרכזית, באר שבע"
       },
       "location": {
-        "latitude": 31.24341,
+        "latitude": 31.24295,
         "longitude": 34.79699
       },
       "order": {
@@ -163,8 +163,8 @@
         "address": "המרכז לאמנויות, באר שבע"
       },
       "location": {
-        "latitude": 31.23738,
-        "longitude": 34.78829
+        "latitude": 31.23753,
+        "longitude": 34.78826
       },
       "order": {
         "window": {
@@ -184,7 +184,7 @@
         "address": "הקונסרבטוריון העירוני, באר שבע"
       },
       "location": {
-        "latitude": 31.2523,
+        "latitude": 31.25185,
         "longitude": 34.79654
       },
       "order": {
@@ -205,8 +205,8 @@
         "address": "מכללת קיי, באר שבע"
       },
       "location": {
-        "latitude": 31.26974,
-        "longitude": 34.78067
+        "latitude": 31.27023,
+        "longitude": 34.78062
       },
       "order": {
         "window": {
@@ -226,8 +226,8 @@
         "address": "המכללה הטכנולוגית, באר שבע"
       },
       "location": {
-        "latitude": 31.25092,
-        "longitude": 34.79084
+        "latitude": 31.25075,
+        "longitude": 34.79121
       },
       "order": {
         "window": {
@@ -247,8 +247,8 @@
         "address": "מתנ\"ס מרגליות, באר שבע"
       },
       "location": {
-        "latitude": 31.23779,
-        "longitude": 34.78568
+        "latitude": 31.23761,
+        "longitude": 34.78551
       },
       "order": {
         "window": {
@@ -268,8 +268,8 @@
         "address": "הרב הרצוג 40, באר שבע"
       },
       "location": {
-        "latitude": 31.26048,
-        "longitude": 34.76664
+        "latitude": 31.26058,
+        "longitude": 34.76635
       },
       "order": {
         "window": {
@@ -289,8 +289,8 @@
         "address": "הדעת 98, באר שבע"
       },
       "location": {
-        "latitude": 31.27361,
-        "longitude": 34.8037
+        "latitude": 31.27343,
+        "longitude": 34.80398
       },
       "order": {
         "window": {
@@ -310,8 +310,8 @@
         "address": "השלום 15, באר שבע"
       },
       "location": {
-        "latitude": 31.25337,
-        "longitude": 34.80112
+        "latitude": 31.25335,
+        "longitude": 34.80078
       },
       "order": {
         "window": {
@@ -331,8 +331,8 @@
         "address": "בית אל 6, באר שבע"
       },
       "location": {
-        "latitude": 31.24798,
-        "longitude": 34.77371
+        "latitude": 31.24829,
+        "longitude": 34.77336
       },
       "order": {
         "window": {
@@ -352,8 +352,8 @@
         "address": "העצמאות 79, באר שבע"
       },
       "location": {
-        "latitude": 31.24303,
-        "longitude": 34.78415
+        "latitude": 31.243,
+        "longitude": 34.78472
       },
       "order": {
         "window": {
@@ -373,8 +373,8 @@
         "address": "אצ\"ל 6, באר שבע"
       },
       "location": {
-        "latitude": 31.27236,
-        "longitude": 34.77761
+        "latitude": 31.27204,
+        "longitude": 34.77776
       },
       "order": {
         "window": {
@@ -394,8 +394,8 @@
         "address": "שדרות דוד טוביהו 125, באר שבע"
       },
       "location": {
-        "latitude": 31.25012,
-        "longitude": 34.7709
+        "latitude": 31.25042,
+        "longitude": 34.77126
       },
       "order": {
         "window": {
@@ -415,8 +415,8 @@
         "address": "דרך חברון 2, באר שבע"
       },
       "location": {
-        "latitude": 31.23719,
-        "longitude": 34.79281
+        "latitude": 31.23724,
+        "longitude": 34.79303
       },
       "order": {
         "window": {
@@ -436,8 +436,8 @@
         "address": "מרכז קהילתי נווה זאב, באר שבע"
       },
       "location": {
-        "latitude": 31.24071,
-        "longitude": 34.77131
+        "latitude": 31.24066,
+        "longitude": 34.77088
       },
       "order": {
         "window": {
@@ -457,8 +457,8 @@
         "address": "מרכז קהילתי נווה נוי, באר שבע"
       },
       "location": {
-        "latitude": 31.22923,
-        "longitude": 34.78299
+        "latitude": 31.22908,
+        "longitude": 34.78292
       },
       "order": {
         "window": {
@@ -478,8 +478,8 @@
         "address": "מרכז קהילתי רמות, באר שבע"
       },
       "location": {
-        "latitude": 31.28102,
-        "longitude": 34.80004
+        "latitude": 31.2808,
+        "longitude": 34.79983
       },
       "order": {
         "window": {
@@ -499,8 +499,8 @@
         "address": "מרכז קהילתי בית פאני קפלן, באר שבע"
       },
       "location": {
-        "latitude": 31.26776,
-        "longitude": 34.79871
+        "latitude": 31.26815,
+        "longitude": 34.79889
       },
       "order": {
         "window": {

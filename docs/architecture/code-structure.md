@@ -81,7 +81,7 @@ build dependency and its `just seed`.
 
 - The two frontends talk only to `core`, through `contracts/client-api/v1`. `core` serves that
   contract. `research`'s seed is its one other client, and calls a development core alone
-  ([ADR-220](../ADRs/ADR-220-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
+  ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.

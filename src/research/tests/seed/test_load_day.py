@@ -7,7 +7,7 @@ import pytest
 from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX
 from dispatchflow_research.generator.day import PHONE_RANGE
 from dispatchflow_research.generator.fake_esri import holds_a_door_detail, normalize
-from dispatchflow_research.seed.core_client import Answer, Call, CoreCallError
+from dispatchflow_research.seed.core_client import Answer, Call, CoreCallError, JsonObject
 from dispatchflow_research.seed.load_day import DAY_FILE, main, read_day
 from tests.seed.fake_core import DRIVER_ACCOUNTS, FakeCore, problem
 
@@ -53,6 +53,29 @@ def test_given_an_empty_database_when_seeding_then_it_holds_the_whole_day(
     said = capsys.readouterr().out
     assert "1 depot, 5 vehicles, 5 drivers, 20 customers and 20 orders on 2026-12-30" in said
     assert f"http://localhost:5173/plans/{SEED_DATE}" in said
+
+
+def test_given_the_day_when_seeding_then_every_request_carries_its_whole_entry(
+    core: FakeCore,
+) -> None:
+    seed(core, SEED_DATE)
+
+    def bodies(operation: str) -> list[JsonObject | None]:
+        return [call.body for call in core.calls if call.operation == operation]
+
+    depot = {"startDepotId": "depot-1", "endDepotId": "depot-1"}
+    assert bodies("addDepot") == [DAY.depot]
+    assert bodies("addVehicle") == [{**v.vehicle, **depot} for v in DAY.vehicles]
+    assert bodies("registerDriver") == [
+        {**v.driver, "accountId": f"account-{n}", "defaultVehicleId": f"vehicle-{n}"}
+        for n, v in enumerate(DAY.vehicles, 1)
+    ]
+    assert bodies("registerCustomer") == [c.customer for c in DAY.customers]
+    assert bodies("placeCustomerLocation") == [c.location for c in DAY.customers]
+    assert bodies("placeOrder") == [
+        {**c.order, "customerId": f"customer-{n}", "date": SEED_DATE}
+        for n, c in enumerate(DAY.customers, 1)
+    ]
 
 
 def test_given_the_day_when_seeding_then_each_driver_drives_their_own_vehicle(
@@ -206,6 +229,27 @@ def test_given_too_few_driver_accounts_when_seeding_then_it_stops_before_writing
     assert core.writes == []
 
 
+def test_given_more_driver_accounts_than_drivers_when_seeding_then_the_first_are_used(
+    core: FakeCore,
+) -> None:
+    core.driver_accounts.append("account-6")
+
+    seed(core, SEED_DATE)
+
+    assert [driver["accountId"] for driver in core.drivers] == list(DRIVER_ACCOUNTS)
+
+
+def test_given_a_new_record_with_no_version_when_seeding_then_it_stops_naming_the_operation(
+    core: FakeCore,
+) -> None:
+    core.refusals["addDepot"] = Answer(201, None, {"depotId": "depot-1"})
+
+    said = refusal_of(core, SEED_DATE)
+
+    assert "addDepot answered no ETag" in said
+    assert "just db-reset" in said
+
+
 def test_given_a_driver_the_fill_skips_when_seeding_then_it_stops_and_names_the_reason(
     core: FakeCore,
 ) -> None:
@@ -228,6 +272,18 @@ def test_given_the_geocoding_job_answers_first_when_seeding_then_the_location_is
 
     assert [c["location"] for c in core.customers.values()] == [c.location for c in DAY.customers]
     assert len(core.orders) == 20
+
+
+def test_given_another_flagged_customer_when_the_job_answers_first_then_its_version_is_not_used(
+    core: FakeCore,
+) -> None:
+    core.customers["customer-0"] = {"name": "Dana", "address": "Herzl 1", "version": 7}
+    core.geocoded_first = {DAY.customers[0].customer["name"]}
+
+    seed(core, SEED_DATE)
+
+    assert len(core.orders) == 20
+    assert "location" not in core.customers["customer-0"]
 
 
 def test_given_a_geocoded_customer_that_is_not_flagged_when_seeding_then_it_stops(
@@ -278,8 +334,17 @@ def test_given_no_core_when_seeding_then_it_says_so_and_never_names_db_reset() -
     assert "db-reset" not in str(stopped.value.code)
 
 
-@pytest.mark.parametrize("url", ["localhost:8080", "ftp://127.0.0.1", "http://", "http://["])
-def test_given_an_address_that_is_no_http_url_when_seeding_then_it_is_refused_naming_the_variable(
+@pytest.mark.parametrize(
+    "url",
+    [
+        "localhost:8080",
+        "ftp://127.0.0.1",
+        "http://",
+        "http://[",
+        "http://someone:not-a-secret@127.0.0.1:8080",
+    ],
+)
+def test_given_an_address_the_seed_cannot_use_when_seeding_then_it_is_refused_and_never_printed(
     url: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("DISPATCHFLOW_CORE_URL", url)
@@ -287,7 +352,9 @@ def test_given_an_address_that_is_no_http_url_when_seeding_then_it_is_refused_na
     with pytest.raises(SystemExit):
         main([SEED_DATE], now=lambda: LATE_EVENING_UTC)
 
-    assert "DISPATCHFLOW_CORE_URL must be an http or https URL" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "DISPATCHFLOW_CORE_URL must be an http or https URL" in said
+    assert url not in said
 
 
 def test_given_the_committed_day_when_read_then_it_has_5_vehicles_and_20_orders() -> None:

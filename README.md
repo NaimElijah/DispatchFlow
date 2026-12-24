@@ -114,7 +114,7 @@ terminal. A solve plans the orders stored on its date with the fleet stored for 
 core-run` starts with neither, so store them first. `just seed` stores a whole day in that empty
 database, for tomorrow or the date you give it: a depot, 5 vehicles with their drivers on the date's
 roster, and 20 customers in Be'er Sheva with an order each
-([ADR-220](docs/ADRs/ADR-220-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
+([ADR-221](docs/ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 
 Or store a day of your own. The fleet has no screens yet, so use the API: a depot, a vehicle that
 starts and ends there, a driver for one of the seeded Driver accounts with that vehicle by default,
@@ -201,7 +201,7 @@ is `real` in `.env`; real lookups are charged to a team member's card, so keep t
 | `just dev` | Builds and starts every service, waits until each one is healthy and the migrate step has finished, prints where each listens, then watches for edits |
 | `just dev-down` | Stops the stack and removes its containers; the database stays for the next `just dev`. Stop the watch first |
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
-| `just seed [YYYY-MM-DD]` | Loads a day to plan into the running core's empty database: a depot, 5 vehicles with their drivers on the date's roster, and 20 customers with an order each. The date is tomorrow in Israel unless given, from today to a year ahead. It stops without writing when the database holds a fleet, a driver or an order on the date, so it loads one date per database. Solving that date under `just dev` waits for #178's travel times. Never seed the demo's database: the seed uses the five Driver accounts the demo's own drivers need, so the demo starts from `just db-reset` |
+| `just seed [YYYY-MM-DD]` | Loads a day to plan into the running core's empty database: a depot, 5 vehicles with their drivers on the date's roster, and 20 customers with an order each. The date is tomorrow in Israel unless given, from today to a year ahead. It stops without writing when the database holds a fleet, a driver or an order on the date, so it loads one date per database. It calls the core at `http://127.0.0.1:8080`, or where `DISPATCHFLOW_CORE_URL` says, which `just web-run` reads too: always a loopback name, since a development core signs in no other call. Run it with the fake geocoder, because with the real one a customer may be looked up, and paid for, before the seed places it. Solving that date under `just dev` waits for #178's travel times. Never seed the demo's database: the seed uses the five Driver accounts the demo's own drivers need, so the demo starts from `just db-reset` |
 
 `just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
 also while `data/osrm/` holds no road network or one prepared from other pins, and
@@ -262,6 +262,7 @@ flowchart LR
     Core --> DB[(PostgreSQL)]
     Core -->|optimization-api v1| Optimizer[Optimizer<br/>FastAPI]
     Research[Research harness] -.->|imports| Optimizer
+    Research -.->|just seed, client-api v1| Core
 ```
 
 - **Core backend** (`src/backend/core`) is the system of record and the only API the clients

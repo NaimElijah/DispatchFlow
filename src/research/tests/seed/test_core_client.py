@@ -4,16 +4,18 @@ from email.message import Message
 from http.client import BadStatusLine
 from io import BytesIO
 from typing import Any
-from urllib.request import HTTPHandler, Request, build_opener
+from urllib.request import HTTPHandler, Request
 from urllib.response import addinfourl
 
 import pytest
 
 from dispatchflow_research.seed.core_client import (
     DEFAULT_CORE_URL,
+    TIMEOUT_SECONDS,
     Answer,
     Call,
     CoreCallError,
+    JsonObject,
     Send,
     accepted,
     core_url_from,
@@ -57,7 +59,7 @@ def failing(error: Exception) -> CannedHttp:
 
 
 def sender(network: CannedHttp) -> Send:
-    return http_sender(CORE, build_opener(network))
+    return http_sender(CORE, network)
 
 
 def test_given_a_call_when_sent_then_its_method_path_body_and_headers_go_out() -> None:
@@ -72,7 +74,22 @@ def test_given_a_call_when_sent_then_its_method_path_body_and_headers_go_out() -
     assert json.loads(request.data) == {"date": "2026-12-30"}
     assert request.get_header("Content-type") == "application/json"
     assert request.get_header("If-match") == '"3"'
+    assert request.timeout == TIMEOUT_SECONDS
     assert answer == Answer(201, '"0"', {"orderId": "order-1"})
+
+
+def test_given_a_proxy_on_the_laptop_when_sent_then_the_call_goes_straight_to_the_core(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.test:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    network = answering(200, "{}")
+
+    sender(network)(CALL)
+
+    [request] = network.requests
+    assert request.host == "127.0.0.1:8080"
+    assert not request.has_proxy()
 
 
 def test_given_a_call_with_no_body_when_sent_then_none_goes_out() -> None:
@@ -101,7 +118,9 @@ def test_given_a_problem_when_sent_then_it_is_answered_not_raised() -> None:
 def test_given_an_answer_that_is_no_json_object_when_sent_then_it_asks_whether_that_is_the_core(
     status: int, body: str
 ) -> None:
-    with pytest.raises(CoreCallError, match=f"placeOrder: .*{CORE} answered {status}.*the core"):
+    with pytest.raises(
+        CoreCallError, match=f"placeOrder: .*answered {status}.*other than the core"
+    ):
         sender(answering(status, body))(CALL)
 
 
@@ -129,6 +148,7 @@ def test_given_a_400_when_checked_then_each_failing_field_and_parameter_is_named
         "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
         "errors": [
             {"code": "REQUIRED", "pointer": "/weight"},
+            {"code": "TOO_LARGE", "pointer": "/serviceTimeMinutes", "params": {"max": 1440}},
             {"code": "WRONG_FORMAT", "parameter": {"name": "If-Match", "in": "header"}},
             {"code": "UNREADABLE_BODY"},
         ],
@@ -141,9 +161,24 @@ def test_given_a_400_when_checked_then_each_failing_field_and_parameter_is_named
         "placeOrder was refused: 400 Bad Request, INVALID_REQUEST "
         "(trace 4bf92f3577b34da6a3ce929d0e0e4736)\n"
         "  REQUIRED at /weight\n"
+        '  TOO_LARGE at /serviceTimeMinutes {"max": 1440}\n'
         "  WRONG_FORMAT at If-Match\n"
         "  UNREADABLE_BODY"
     )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"detail": "Not Found"},
+        {"timestamp": "2026-12-24", "status": 404, "error": "Not Found", "path": "/api/v1/orders"},
+    ],
+)
+def test_given_a_refusal_that_is_no_problem_when_checked_then_it_asks_whether_that_is_the_core(
+    body: JsonObject,
+) -> None:
+    with pytest.raises(CoreCallError, match="placeOrder: .*answered 404.*other than the core"):
+        accepted(CALL, Answer(404, None, body))
 
 
 @pytest.mark.parametrize("environment", [{}, {"DISPATCHFLOW_CORE_URL": ""}])
@@ -153,7 +188,6 @@ def test_given_no_address_when_read_then_it_is_the_dev_core_by_its_ipv4_address(
     assert core_url_from(environment) == DEFAULT_CORE_URL == "http://127.0.0.1:8080"
 
 
-def test_given_an_address_when_read_then_it_is_used_without_its_last_slash() -> None:
-    assert core_url_from({"DISPATCHFLOW_CORE_URL": "http://127.0.0.1:9000/"}) == (
-        "http://127.0.0.1:9000"
-    )
+@pytest.mark.parametrize("address", ["http://127.0.0.1:9000", "https://localhost:8443"])
+def test_given_an_address_when_read_then_it_is_used_without_its_last_slash(address: str) -> None:
+    assert core_url_from({"DISPATCHFLOW_CORE_URL": f"{address}/"}) == address
