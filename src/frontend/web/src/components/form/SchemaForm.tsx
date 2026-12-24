@@ -76,8 +76,9 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
  * a keyboard user's focus to the page, and they open again once the save ends.
  *
  * The form asks the browser not to remember what it holds: its values are records the server sent,
- * which must not outlive the session (ADR-076). It asks for no spell check either, which some
- * browsers run in a cloud abroad on what is typed, and these values must stay in Israel (NFR-209).
+ * which must not outlive the session (ADR-076). It asks for no spell check and no text prediction
+ * either, which some browsers run in a cloud abroad on what is typed, and these values must stay in
+ * Israel (NFR-209).
  */
 export function SchemaForm<TValues extends FieldValues, TParsed>({
   form,
@@ -155,6 +156,7 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
         noValidate
         autoComplete="off"
         spellCheck={false}
+        writingsuggestions="false"
         onSubmit={(event) => void submit(event)}
       >
         <Stack gap="md">

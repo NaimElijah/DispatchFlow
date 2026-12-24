@@ -487,6 +487,14 @@ describe('fields', () => {
     expect(form?.getAttribute('spellcheck')).toBe('false')
   })
 
+  test('GivenAForm_WhenRendered_ThenItAsksForNoTextPrediction', () => {
+    renderComponent(<ExampleForm etag={null} />)
+
+    // Edge sends what is typed to a cloud service that predicts the next words (NFR-209).
+    const form = screen.getByRole('textbox', { name: strings.name }).closest('form')
+    expect(form?.getAttribute('writingsuggestions')).toBe('false')
+  })
+
   test('GivenANoteOnTwoLines_WhenTyped_ThenItKeepsTheLineBreakAndTheFormIsNotSent', async () => {
     const user = userEvent.setup()
     renderComponent(<ExampleForm etag={null} />)
