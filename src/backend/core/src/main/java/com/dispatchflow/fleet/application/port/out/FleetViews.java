@@ -5,8 +5,7 @@ import java.util.List;
 
 /**
  * The read models of Fleet's screens: the register, the drivers and a date's roster (DL §3.6,
- * CQRS-lite). It never returns an aggregate. {@link #register} and {@link #drivers} are built;
- * {@link #roster} waits for #210.
+ * CQRS-lite). It never returns an aggregate.
  */
 public interface FleetViews {
 
@@ -30,8 +29,6 @@ public interface FleetViews {
      * RETIRED}, {@code ANONYMIZED}, or {@code ACTIVE} for an active record, which {@code
      * RosterQueries} turns into {@code NOT_A_DRIVER} when Access answers that the account is not an
      * active Driver (ADR-062). The role lives in Access, so this port can't read it.
-     *
-     * <p>To Be Implemented.
      *
      * @param date the date
      * @return the roster, empty and with no version for a date nobody rostered

@@ -17,8 +17,6 @@ import java.util.Optional;
  * roster change that takes a version sends back as {@code If-Match} (BR-76); {@code FillDayRoster}
  * sends none.
  *
- * <p>To Be Implemented.
- *
  * @param date the roster's date
  * @param entries every rostered driver, each once, whatever their status
  * @param unavailableVehicles the vehicles marked unavailable that date (FR-07, FR-301)
@@ -39,8 +37,6 @@ public record RosterView(
 
     /**
      * One rostered driver and their status.
-     *
-     * <p>To Be Implemented.
      *
      * @param entry the driver's shift, vehicle and availability
      * @param status whether they may be planned now, and why not (ADR-062)

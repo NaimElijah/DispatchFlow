@@ -451,7 +451,9 @@ A roster read that feeds a solve keeps only active drivers, asked of Access each
 rules are about the whole set. That replaces a set-wide check and an advisory lock with an ordinary
 version check.
 
-**In the Alpha:** the register, drivers and rosters, without weekly shifts (rosters are seeded).
+**In the Alpha:** the register, drivers and rosters, without weekly shifts. A dispatcher fills a
+date's roster from the drivers' defaults and changes its shifts and vehicles (#210); marking a
+driver or a vehicle unavailable waits for a later issue.
 
 ### 4.3 Customers & Orders
 

@@ -83,9 +83,9 @@ build dependency.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares twenty-six operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirty-one operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails` and `listUnlinkedDriverAccounts`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` and `unassignVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -315,12 +315,15 @@ src/backend/core/
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
-                                   register and roster a solve's tests read (the seed stand-in for
-                                   FleetFacts is under seed/, #113); application/service/
-                                   FleetQueriesTest, with register/ the depot and vehicle use-case
-                                   tests and driver/ the driver ones, application/port/out/
-                                   InMemoryFleetRegisterRepository and InMemoryDriverRepository,
-                                   the in-memory register and driver fakes,
+                                   register and roster a solve's tests read; application/service/
+                                   FleetQueriesTest, FleetFactsServiceTest and FleetDesk, which
+                                   stores a depot, vans, drivers and a roster through the use cases
+                                   for an IT that solves (#210), with register/ the depot and
+                                   vehicle use-case tests, driver/ the driver ones and roster/ the
+                                   roster ones, application/port/out/ InMemoryFleetRegisterRepository,
+                                   InMemoryDriverRepository, InMemoryDayRosterRepository and
+                                   FixedFleetViews, the in-memory register, driver and roster
+                                   fakes and the fixed read model,
                                    adapter/in/web/ the controllers' integration tests and
                                    out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
@@ -350,9 +353,6 @@ src/backend/core/
     reporting/                     the same as access/
     messaging/                     the same as access/
     liveops/                       the same as access/
-    seed/                          SeedDay, the SeededFleetFacts stand-in and its SeedConfiguration,
-                                   which TestcontainersConfiguration imports, with their tests; they
-                                   read resources/seed/day.json (#113) and #210 deletes them
     shared/adapter/in/web/         the problem factory's tests, ErrorParamsTest among them:
                                    every production error's params have a mapping; and
                                    TraceIdsTest, a fresh trace ID is never all zeros; and
@@ -393,8 +393,7 @@ src/backend/core/
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
                                          stack's server settings, the core's connection as app and
                                          the owner's pool, which Flyway runs on; it imports the
-                                         tests' straight-line travel times and the seed stand-in
-                                         (#197, #113)
+                                         tests' straight-line travel times (#197)
     LoopbackPortPublisher.java           publishes every port of every container Testcontainers
                                          starts on 127.0.0.1 alone, Ryuk's included (#441)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
@@ -428,8 +427,6 @@ src/backend/core/
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183); demo-day.csv, a copy of the demo day's CSV, which they
                                    and FakeEsriStubsTest read (#179)
-    seed/                          day.json, the one depot, five vehicles and rostered drivers the
-                                   seed stand-in reads (#113)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -514,9 +511,9 @@ file reader and row parser, which `in/web`'s `OrderImportController` uses, `out/
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController`,
-`FleetVehicleController`, `FleetDriverController` and `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the
-read adapter whose `register` and `drivers` read the depots, vehicles and drivers without loading an
-aggregate (ADR-178) and whose `roster` waits for #210.
+`FleetVehicleController`, `FleetDriverController`, `FleetRosterController` and `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the
+read adapter whose `register`, `drivers` and `roster` read the depots, vehicles, drivers and a
+date's roster without loading an aggregate (ADR-178, #210).
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -815,7 +812,7 @@ must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockup
 contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares twenty-six operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares thirty-one operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

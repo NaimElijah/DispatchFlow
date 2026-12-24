@@ -146,6 +146,15 @@ public class DayRoster extends AggregateRoot {
     }
 
     /**
+     * The roster's key, which a refused version names; the date, not this key, is its identity.
+     *
+     * @return the UUID it was opened with
+     */
+    public UUID id() {
+        return id;
+    }
+
+    /**
      * The date the roster is for, which finds it; its table keeps one roster per date.
      *
      * @return the delivery date

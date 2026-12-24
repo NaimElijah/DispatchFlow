@@ -33,9 +33,8 @@ import org.springframework.context.annotation.Import;
  * built and their re-optimization's and evaluation's still throwing, since the daily lane's worker
  * needs them whole (ADR-187 decision 9). {@code PlanQueries}, {@code RouteQueries} and {@code
  * RouteQueriesChange} are wired the same way: the planning screen's reads are built, and no handler
- * calls the ones that still throw. A route's line also needs Fleet's facts, whose service throws
- * until #210: no plan holds a route before then under {@code just dev}, though the tests' and {@code
- * just core-run}'s seed stand-in serves them already (#113).
+ * calls the ones that still throw. A plan holds a route once its date has a stored fleet and roster,
+ * which Fleet's facts read (#210).
  *
  * <p>{@code OrderPlacementService} is wired before it is built because Customers &amp; Orders'
  * order list takes it (ADR-214): its {@code placementsOn} answers no entry, and its {@code

@@ -32,13 +32,12 @@ enterprise-scale fleets.
 > every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
-> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots and vehicles, and listing, registering and changing drivers, which the core serves as twenty-six API operations, and the daily solve a worker
+> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots and vehicles, listing, registering and changing drivers, and reading, filling and changing a date's roster, which the core serves as thirty-one API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, and its location page drags
-> one's location into place; until the fleet's reads
-> are built, every solve under `just dev` ends as failed, while `just core-run`, with
-> `just optimizer-run` beside it, solves the orders placed on a date with a seeded fleet (#113, #211).
+> one's location into place. A solve plans the orders placed on a date with the depots and vehicles
+> in the fleet register and the drivers on that date's roster (#210, #211).
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -109,10 +108,31 @@ curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
 
 To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
-terminal. A solve plans the orders stored on its date, and `just core-run` starts with none, so
-place a few first. Each needs a customer, placed on the map inside Be'er Sheva, near the seeded
-depot. Registering a customer has no screen yet, so use the API; a customer whose address is then
-flagged can be placed on the map from *Place location* on the flagged addresses:
+terminal. A solve plans the orders stored on its date with the fleet stored for it, and `just
+core-run` starts with neither, so store them first. The fleet has no screens yet, so use the API: a
+depot, a vehicle that starts and ends there, a driver for one of the seeded Driver accounts with
+that vehicle by default, and the date's roster, filled from the drivers' defaults:
+
+```bash
+# A depot: the answer's depotId is its ID, and its ETag, "0", the fleet register's version.
+curl -i -X POST http://localhost:8080/api/v1/fleet/depots -H 'Content-Type: application/json' \
+  -H 'If-None-Match: *' \
+  -d '{"name":"North","location":{"latitude":31.2518,"longitude":34.7913},"hours":{"opens":"06:00","closes":"20:00"}}'
+# A vehicle, sending the register's ETag back; the answer's vehicleId is its ID.
+curl -i -X POST http://localhost:8080/api/v1/fleet/vehicles -H 'Content-Type: application/json' \
+  -H 'If-Match: "0"' -d '{"name":"Van 1","plate":"1234567","capacityKg":1000,"capacityLitres":5000,
+       "startDepotId":"<depotId>","endDepotId":"<depotId>"}'
+# A driver for the seeded account driver-2@dispatchflow.test, with that vehicle by default.
+curl -i -X POST http://localhost:8080/api/v1/fleet/drivers -H 'Content-Type: application/json' \
+  -d '{"accountId":"0198c3a0-5d1e-7a01-8a00-00000000e002","name":"Omer Cohen","phone":"052-3456789",
+       "defaultShift":{"start":"08:00","end":"16:00"},"defaultVehicleId":"<vehicleId>"}'
+# Tomorrow's roster, filled from every driver's default shift and vehicle.
+curl -i -X POST http://localhost:8080/api/v1/fleet/rosters/<YYYY-MM-DD>/fill
+```
+
+Then place a few orders on that date. Each needs a customer, placed on the map inside Be'er Sheva,
+near the depot. Registering a customer has no screen yet, so use the API too; a customer whose
+address is then flagged can be placed on the map from *Place location* on the flagged addresses:
 
 ```bash
 # A customer: the answer's customerId is its ID, and its ETag, "0", its version.
@@ -134,18 +154,14 @@ Then open http://localhost:5173/plans, which shows tomorrow's date. Press **Open
 then **Solve**. The solve takes about as long as its time limit, 45 seconds unless you change it,
 and the page then says "The plan is ready.", with the plan's figures, a card for each route, and the
 orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws
-no route yet (#228), and a vehicle has no name or capacity there until the fleet register holds it
-(#210). A seeded driver has a name there once you register them, with `POST /api/v1/fleet/drivers`.
-The core answers the same plan:
+no route yet (#228). The core answers the same plan:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
 curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stops and dropped orders
 ```
 
-Under `just core-run`, every date has the same vehicles and drivers, from
-[`day.json`](src/backend/core/src/test/resources/seed/day.json), until the fleet's reads are built
-(#210). A date with no orders ends its solve as *no orders*. With no optimizer running, the solve ends as *optimizer unavailable*,
+A date with no orders ends its solve as *no orders*. With no optimizer running, the solve ends as *optimizer unavailable*,
 and the plan keeps the routes it had, if any. The map has no streets, because only `just dev` serves
 its tiles, and stopping `just core-run` deletes its database, plans included.
 
@@ -272,8 +288,8 @@ The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web 
 its list of flagged addresses and its location page
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first twenty-six operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-one operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
 at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, and the location page that drags a
 flagged customer's location into place, all three through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are

@@ -15,7 +15,7 @@ import java.time.LocalDate;
  * <ul>
  *   <li>{@code OrderControllerIT}: 10 to 99, and the day a year ahead
  *   <li>{@code PlaceOrderIT}: 100
- *   <li>{@code RunSolveJobIT}: 110 and 111
+ *   <li>{@code RunSolveJobIT}: 110 to 112
  *   <li>{@code RunSolveJobDefectIT}: 120
  *   <li>{@code OrderImportControllerIT}: 130 to 169
  *   <li>{@code ConfirmOrderImportIT}: 170 and 171

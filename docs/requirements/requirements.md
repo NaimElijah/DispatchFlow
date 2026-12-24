@@ -149,9 +149,9 @@ route included.
 | FR-07 | A dispatcher can mark a vehicle unavailable during the day, so that re-optimization ([FR-35]: re-optimize after a disruption) redistributes its remaining stops. | Must |  |  |
 | FR-300 | A dispatcher can mark a vehicle or driver available again, effective from the next solve or re-optimization. | Must |  |  |
 | FR-301 | A vehicle out of service before the day starts is left out of that date through [FR-54] (per-date shifts and vehicles). | Must |  |  |
-| FR-54 | A dispatcher can set, for a given date, which drivers work, their shift hours and which vehicle each takes. | Must |  |  |
-| FR-189 | The values registered in [FR-06] (register drivers) are the default for a date. | Must |  |  |
-| FR-190 | A shift ends after it starts and lies on its date. | Must |  | `RegisterDriverTest`, `ChangeDriverDetailsTest` (a driver's default shift ends after it starts) |
+| FR-54 | A dispatcher can set, for a given date, which drivers work, their shift hours and which vehicle each takes. | Must |  | `DayRosterTest`, `ChangeShiftTest`, `AssignVehicleTest`, `UnassignVehicleTest`, `RosterQueriesTest`, `FleetFactsServiceTest` (only the date's active drivers reach a solve), `FleetRosterControllerIT` (a date's shifts and vehicles set and read back with the roster's version), `RunSolveJobIT` (a stored roster's drivers reach the solve) |
+| FR-189 | The values registered in [FR-06] (register drivers) are the default for a date. | Must |  | `DayRosterTest`, `FillDayRosterTest`, `FleetRosterControllerIT` (a date filled from every driver's default shift and vehicle, and a driver skipped with the reason) |
+| FR-190 | A shift ends after it starts and lies on its date. | Must |  | `RegisterDriverTest`, `ChangeDriverDetailsTest` (a driver's default shift ends after it starts), `ChangeShiftTest`, `FleetRosterControllerIT` (a date's shift ends after it starts, and a time the clocks skip is refused) |
 | FR-55 | A dispatcher can hand a route of a published plan to another driver. The new driver sees it, and the old one no longer does. | Must |  |  |
 | FR-191 | A handed-over route takes that date's vehicle assignment ([FR-54]: per-date shifts and vehicles) with it. | Must |  |  |
 | FR-192 | A handed-over route keeps its stops, and no optimization runs. | Must |  |  |
