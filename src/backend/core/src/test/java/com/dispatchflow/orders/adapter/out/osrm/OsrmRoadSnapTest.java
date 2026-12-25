@@ -153,6 +153,7 @@ class OsrmRoadSnapTest {
             assertThat(line.getLevel()).isEqualTo(Level.WARN);
             assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", OsrmRoadSnap.UNREACHABLE);
             holdsNoPoint(line);
+            holdsNoneOfTheHttpClientsMessage(line);
         });
     }
 
@@ -165,7 +166,10 @@ class OsrmRoadSnapTest {
         assertThatThrownBy(() -> impatient.metresToRoad(POINT))
                 .isInstanceOf(RoadSnapUnavailable.class)
                 .hasMessage(OsrmRoadSnap.UNREACHABLE);
-        assertThat(logs.at(Level.WARN)).singleElement().satisfies(OsrmRoadSnapTest::holdsNoPoint);
+        assertThat(logs.at(Level.WARN)).singleElement().satisfies(line -> {
+            holdsNoPoint(line);
+            holdsNoneOfTheHttpClientsMessage(line);
+        });
     }
 
     @Test
@@ -252,5 +256,10 @@ class OsrmRoadSnapTest {
     private static void holdsNoPoint(ILoggingEvent line) {
         String everything = String.join(" ", CapturedLogs.textsOf(line));
         assertThat(everything).doesNotContain("34.79").doesNotContain("31.25");
+    }
+
+    /** The client's own message quotes the address it asked. */
+    private static void holdsNoneOfTheHttpClientsMessage(ILoggingEvent line) {
+        assertThat(String.join(" ", CapturedLogs.textsOf(line))).doesNotContain(osrm.baseUrl());
     }
 }

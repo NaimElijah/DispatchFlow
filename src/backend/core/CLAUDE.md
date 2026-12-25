@@ -146,7 +146,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   Bearer`, logging neither. `fake` is the default; `test` refuses `real`, which needs a key and https
   (`GeocoderPropertiesTest`). No Esri answer is committed, fixtures and stubs included; `real` sends
   only synthetic and public addresses until Q-42 allows (ADR-173, ADR-200).
-- A call to OSRM is a `POST`, its points in the body, never in the URL (ADR-225). Review checks it.
+- A call to OSRM is a `POST`, its points in the body, not the URL (ADR-225; Planning's with #221).
 - Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
   personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
   the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.
