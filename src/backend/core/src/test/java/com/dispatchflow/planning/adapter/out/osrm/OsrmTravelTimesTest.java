@@ -65,7 +65,7 @@ class OsrmTravelTimesTest {
             .build();
 
     @RegisterExtension
-    final CapturedLogs logs = CapturedLogs.of(OsrmTravelTimes.class);
+    final CapturedLogs logs = CapturedLogs.of(OsrmClient.class);
 
     @AfterEach
     void clearTheInterrupt() {
@@ -74,9 +74,9 @@ class OsrmTravelTimesTest {
     }
 
     private static OsrmTravelTimes adapter(String baseUrl, String timeout) {
-        return new OsrmTravelTimes(new OsrmConnection(new MockEnvironment()
+        return new OsrmTravelTimes(new OsrmClient(new OsrmConnection(new MockEnvironment()
                 .withProperty(OsrmConnection.BASE_URL, baseUrl)
-                .withProperty(OsrmConnection.TIMEOUT, timeout)));
+                .withProperty(OsrmConnection.TIMEOUT, timeout))));
     }
 
     private static OsrmTravelTimes adapter(String timeout) {
@@ -200,7 +200,7 @@ class OsrmTravelTimesTest {
         Throwable thrown =
                 catchThrowable(() -> adapter("http://127.0.0.1:1", PATIENT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.UNREACHABLE);
+        assertUnavailable(thrown, OsrmClient.UNREACHABLE);
     }
 
     @Test
@@ -209,7 +209,7 @@ class OsrmTravelTimesTest {
 
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.CONNECTION_LOST);
+        assertUnavailable(thrown, OsrmClient.CONNECTION_LOST);
     }
 
     static Stream<Arguments> lateAnswers() {
@@ -227,7 +227,7 @@ class OsrmTravelTimesTest {
 
         Throwable thrown = catchThrowable(() -> adapter(SHORT_TIMEOUT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.PAST_THE_TIMEOUT);
+        assertUnavailable(thrown, OsrmClient.PAST_THE_TIMEOUT);
     }
 
     @Test

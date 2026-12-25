@@ -75,9 +75,9 @@ class OsrmTravelTimesIT {
 
     private static OsrmTravelTimes adapter() {
         String baseUrl = "http://" + osrm.getHost() + ":" + osrm.getMappedPort(OSRM_PORT);
-        return new OsrmTravelTimes(new OsrmConnection(new MockEnvironment()
+        return new OsrmTravelTimes(new OsrmClient(new OsrmConnection(new MockEnvironment()
                 .withProperty(OsrmConnection.BASE_URL, baseUrl)
-                .withProperty(OsrmConnection.TIMEOUT, "10s")));
+                .withProperty(OsrmConnection.TIMEOUT, "10s"))));
     }
 
     @Test
