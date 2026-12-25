@@ -37,6 +37,8 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
   images are the root justfile's caddy_image and osrm_image, which `just data` runs;
+- the osrm service logs only errors, since OSRM's warning for a request it fails on holds every
+  coordinate of it (NFR-19, ADR-224);
 - each default the core's environment gives a setting of the core's application.properties is
   that file's value, since Compose always passes it and the core never reads the file's own, and
   every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
@@ -76,6 +78,7 @@ secret.
 from __future__ import annotations
 
 import fnmatch
+import itertools
 import json
 import os
 import posixpath
@@ -308,6 +311,8 @@ CADDY_BROWSE = re.compile(r"\bbrowse\b")
 TILES_BINARY_PATHS = ("*.pmtiles", "*.pbf")
 # Each data service whose image a `just data` step also runs, and the justfile's pin of that image.
 DATA_IMAGE_PINS = (("tiles", "caddy_image"), ("osrm", "osrm_image"))
+# The option that keeps OSRM's log to its errors, as the osrm service's command writes it.
+OSRM_LOGS_ONLY_ERRORS = ("--verbosity", "ERROR")
 JUSTFILE_DEV_STACK = re.compile(r'^dev_stack := "(?P<command>[^"]+)"', re.MULTILINE)
 # A build's ignore file, beside its Dockerfile as BuildKit looks for it, and the patterns it needs
 # when the context holds infra/deploy/.env: ignore everything first, and every .env file last.
@@ -602,6 +607,7 @@ def static_problems(
             sources.optimizer_dockerfile_text,
         ),
         *data_image_pin_problems(resolved, sources.justfile_text),
+        *osrm_log_problems(written),
         *dev_stack_problems(sources.justfile_text),
         *caddyfile_problems(sources.caddyfile_text),
         *build_context_problems(resolved),
@@ -1424,6 +1430,29 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
                 f"{found}: bump both together"
             )
     return problems
+
+
+def osrm_log_problems(written: Configuration) -> list[str]:
+    """The osrm service when its command lets OSRM log more than its errors (NFR-19, ADR-224).
+
+    OSRM warns of a request it fails on with the request's whole address, which holds every
+    coordinate of a call by GET. It takes a level it doesn't know as INFO, without a word, so only
+    ERROR itself passes.
+
+    Args:
+        written: the file as written, since a developer's own .env could set a variable's level.
+
+    Returns:
+        The one problem, or none when the stack has no osrm service, which data_image_pin_problems
+        names.
+    """
+    if "osrm" not in written["services"]:
+        return []
+    command = written["services"]["osrm"].get("command") or []
+    if OSRM_LOGS_ONLY_ERRORS in itertools.pairwise(command):
+        return []
+    option = " ".join(OSRM_LOGS_ONLY_ERRORS)
+    return [f"osrm may log a failed request's coordinates: its command must hold {option}"]
 
 
 def caddyfile_problems(caddyfile_text: str) -> list[str]:

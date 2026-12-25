@@ -682,6 +682,49 @@ def test_given_both_data_images_apart_from_their_pins_when_checked_then_each_is_
     ]
 
 
+OSRM_LOGS_MORE = (
+    "osrm may log a failed request's coordinates: its command must hold --verbosity ERROR"
+)
+
+
+def osrm_command(*options: str) -> check.Configuration:
+    """A configuration whose osrm service serves the road network with the given options."""
+    return services(osrm={"command": ["osrm-routed", *options, "/data/beer-sheva.osrm"]})
+
+
+def test_given_an_osrm_that_logs_only_errors_when_its_log_is_checked_then_none_is_named() -> None:
+    configuration = osrm_command("--algorithm", "ch", "--verbosity", "ERROR")
+
+    assert check.osrm_log_problems(configuration) == []
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        (),
+        ("--verbosity", "WARNING"),
+        ("--verbosity", "INFO"),
+        ("--verbosity", "ERRORS"),
+        ("--verbosity", "${OSRM_VERBOSITY:-ERROR}"),
+        ("--algorithm", "ERROR", "--verbosity"),
+    ],
+)
+def test_given_an_osrm_that_logs_more_than_errors_when_its_log_is_checked_then_it_is_named(
+    options: tuple[str, ...],
+) -> None:
+    """OSRM takes a level it doesn't know, such as ERRORS, as INFO, and says nothing."""
+    assert check.osrm_log_problems(osrm_command(*options)) == [OSRM_LOGS_MORE]
+
+
+def test_given_an_osrm_with_its_images_command_when_its_log_is_checked_then_it_is_named() -> None:
+    assert check.osrm_log_problems(services(osrm={"image": OSRM_IMAGE})) == [OSRM_LOGS_MORE]
+
+
+def test_given_a_stack_without_osrm_when_its_log_is_checked_then_none_is_named() -> None:
+    """The missing service itself is data_image_pin_problems' to name."""
+    assert check.osrm_log_problems(services(tiles={})) == []
+
+
 def test_given_the_tiles_caddyfile_as_written_when_checked_then_none_is_named() -> None:
     assert check.caddyfile_problems(SAFE_CADDYFILE) == []
 
@@ -2022,6 +2065,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "packageManager names another pnpm",
         "copies another uv than mise.toml's",
         "the tiles service runs caddy:2.11.10-alpine",
+        "osrm may log a failed request's coordinates",
         "the tiles Caddyfile lists folders with browse",
         "the stack's postgres command differs",
         "osrm is under the osrm profile",
