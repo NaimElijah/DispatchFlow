@@ -1,0 +1,87 @@
+package com.dispatchflow.planning.adapter.out.osrm;
+
+import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
+import com.dispatchflow.planning.application.port.out.plan.RouteShape;
+import com.dispatchflow.planning.application.port.out.plan.RouteShapes;
+import com.dispatchflow.shared.GeoPoint;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/**
+ * Planning's {@link RouteShapes} over OSRM's {@code route} service (TS §6.4, FR-24): one call per
+ * route, through its waypoints in order, whose line {@link PolylineDecoder} reads (TS §9).
+ *
+ * <p>Whatever keeps the line from coming is {@link RoadNetworkUnavailable}, as {@link OsrmClient}
+ * says, naming no point (NFR-19). That includes OSRM's {@code NoRoute} and {@code NoSegment}, which
+ * waiting doesn't clear, though {@code getRouteShape} answers it as worth trying again. Nothing is
+ * cached: each call asks OSRM, since no document decides a cache for shapes.
+ */
+@Component
+final class OsrmRouteShapes implements RouteShapes {
+
+    /** The reason when the answer holds no line this can read. */
+    static final String UNREADABLE = "OSRM's route can't be read";
+
+    /** The fewest points a line runs through: {@code RouteQueries.shape} answers fewer itself. */
+    static final int FEWEST_WAYPOINTS = 2;
+
+    /**
+     * The whole line, at six decimal places, with no turn-by-turn steps, and no waypoints: OSRM would
+     * send back each place and its street's name.
+     */
+    static final OsrmClient.Call<Answer> ROUTE = new OsrmClient.Call<>(
+            "route", "overview=full&geometries=polyline6&steps=false&skip_waypoints=true", Answer.class, UNREADABLE);
+
+    private final OsrmClient osrm;
+
+    /**
+     * Creates the adapter.
+     *
+     * @param osrm the client of OSRM's services
+     */
+    OsrmRouteShapes(OsrmClient osrm) {
+        this.osrm = osrm;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws IllegalArgumentException when there are fewer than two waypoints, a caller's mistake
+     * @throws IllegalStateException when the thread's interrupt cut the call short
+     */
+    @Override
+    public RouteShape along(List<GeoPoint> waypoints) {
+        if (waypoints.size() < FEWEST_WAYPOINTS) {
+            throw new IllegalArgumentException(
+                    "a route's line needs at least " + FEWEST_WAYPOINTS + " waypoints, but got " + waypoints.size());
+        }
+        Answer answer = osrm.ask(ROUTE, waypoints);
+        String geometry = answer.routes() == null || answer.routes().isEmpty()
+                ? null
+                : answer.routes().getFirst().geometry();
+        if (geometry == null) {
+            throw OsrmClient.logged(ROUTE, new RoadNetworkUnavailable(UNREADABLE));
+        }
+        try {
+            return new RouteShape(PolylineDecoder.decode(geometry));
+        } catch (IllegalArgumentException unreadable) {
+            throw OsrmClient.logged(ROUTE, new RoadNetworkUnavailable(UNREADABLE));
+        }
+    }
+
+    /**
+     * OSRM's answer to a {@code route} call.
+     *
+     * @param code {@code Ok}, or why there is no route, such as {@code NoRoute}
+     * @param routes the routes it found, the best first; absent from a refusal
+     */
+    record Answer(@Nullable String code, @Nullable List<Route> routes) implements OsrmClient.Answer {}
+
+    /**
+     * One route of the answer.
+     *
+     * @param geometry its line, as {@code polyline6}
+     */
+    record Route(@Nullable String geometry) {}
+}

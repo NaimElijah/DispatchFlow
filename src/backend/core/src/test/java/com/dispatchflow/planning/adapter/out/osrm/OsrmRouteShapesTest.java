@@ -1,0 +1,174 @@
+package com.dispatchflow.planning.adapter.out.osrm;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+import ch.qos.logback.classic.Level;
+import com.dispatchflow.CapturedLogs;
+import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
+import com.dispatchflow.planning.application.port.out.plan.RouteShape;
+import com.dispatchflow.shared.GeoPoint;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.mock.env.MockEnvironment;
+
+/**
+ * Planning's route-shape adapter against a stub OSRM on loopback (#221): the call it makes, the line
+ * it reads, and what it makes of each refusal and broken answer, none of which may name a point
+ * (NFR-19). {@link OsrmTravelTimesTest} covers the transport's failures, which the two share through
+ * {@link OsrmClient}. No Spring context and no database.
+ */
+class OsrmRouteShapesTest {
+
+    private static final GeoPoint DEPOT = GeoPoint.of(31.25, 34.79);
+    private static final GeoPoint STOP = GeoPoint.of(31.25, 34.8);
+    private static final GeoPoint BACK = GeoPoint.of(31.262, 34.8);
+
+    /** Pieces of the points as a URL writes them, which no message and no log line may hold. */
+    private static final List<String> PLACES = List.of("31.25", "34.79", "31.262", "/route/");
+
+    private static final String THREE_POINTS_CALL = "/route/v1/driving/34.79,31.25;34.8,31.25;34.8,31.262"
+            + "?overview=full&geometries=polyline6&steps=false&skip_waypoints=true";
+
+    /** The three points' line, as {@link PolylineDecoderTest} decodes it. */
+    private static final String LINE = "_djrz@_fljaA?_pR_mV?";
+
+    @RegisterExtension
+    static final WireMockExtension osrm = WireMockExtension.newInstance()
+            .options(wireMockConfig().dynamicPort().bindAddress("127.0.0.1"))
+            .build();
+
+    @RegisterExtension
+    final CapturedLogs logs = CapturedLogs.of(OsrmClient.class);
+
+    private static OsrmRouteShapes adapter(String baseUrl) {
+        return new OsrmRouteShapes(new OsrmClient(new OsrmConnection(new MockEnvironment()
+                .withProperty(OsrmConnection.BASE_URL, baseUrl)
+                .withProperty(OsrmConnection.TIMEOUT, "10s"))));
+    }
+
+    private static OsrmRouteShapes adapter() {
+        return adapter("http://127.0.0.1:" + osrm.getPort());
+    }
+
+    private static void answer(ResponseDefinitionBuilder response) {
+        osrm.stubFor(get(anyUrl()).willReturn(response));
+    }
+
+    /** The failure is the port's error for the reason, logged once at WARN, and names no point. */
+    private void assertUnavailable(Throwable thrown, String reason) {
+        assertThat(thrown)
+                .isInstanceOf(RoadNetworkUnavailable.class)
+                .hasMessage(reason)
+                .hasNoCause();
+        assertThat(logs.events()).hasSize(1);
+        assertThat(logs.at(Level.WARN)).singleElement().satisfies(event -> {
+            assertThat(CapturedLogs.keyValues(event))
+                    .containsEntry("reason", reason)
+                    .containsEntry("service", "route");
+            assertThat(CapturedLogs.textsOf(event))
+                    .allSatisfy(text -> assertThat(text).doesNotContain(PLACES));
+        });
+    }
+
+    @Test
+    void GivenThreeWaypoints_WhenAlong_ThenOneRouteCallThroughThemAndTheDecodedLine() {
+        answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\",\"distance\":2283.3}]}"));
+
+        RouteShape shape = adapter().along(List.of(DEPOT, STOP, BACK));
+
+        assertThat(shape.line()).containsExactly(DEPOT, STOP, BACK);
+        osrm.verify(1, getRequestedFor(urlEqualTo(THREE_POINTS_CALL)));
+        osrm.verify(1, getRequestedFor(anyUrl()));
+        assertThat(logs.events()).isEmpty();
+    }
+
+    @Test
+    void GivenTwoRoutesInTheAnswer_WhenAlong_ThenTheFirstOsrmsBest() {
+        answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\"},{\"geometry\":\"??\"}]}"));
+
+        assertThat(adapter().along(List.of(DEPOT, BACK)).line()).containsExactly(DEPOT, STOP, BACK);
+    }
+
+    @ParameterizedTest
+    @MethodSource("fewerThanTwo")
+    void GivenFewerThanTwoWaypoints_WhenAlong_ThenRefusedAsTheCallersMistakeWithNoCall(List<GeoPoint> waypoints) {
+        assertThatThrownBy(() -> adapter().along(waypoints))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a route's line needs at least 2 waypoints, but got " + waypoints.size());
+        osrm.verify(0, getRequestedFor(anyUrl()));
+    }
+
+    static Stream<List<GeoPoint>> fewerThanTwo() {
+        return Stream.of(List.of(), List.of(DEPOT));
+    }
+
+    static Stream<Arguments> refusals() {
+        return Stream.of(
+                Arguments.argumentSet(
+                        "no route between the points",
+                        "{\"code\":\"NoRoute\",\"message\":\"Impossible route between points\"}",
+                        "OSRM answered 400 NoRoute"),
+                Arguments.argumentSet(
+                        "no road near a point, whose message names it",
+                        "{\"code\":\"NoSegment\",\"message\":\"Could not find a matching segment for coordinate 34.79,31.25\"}",
+                        "OSRM answered 400 NoSegment"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusals")
+    void GivenOsrmAnswersNoRoute_WhenAlong_ThenRoadNetworkUnavailableWithTheCodeOnly(String body, String reason) {
+        answer(aResponse()
+                .withStatus(400)
+                .withHeader("Content-Type", "application/json")
+                .withBody(body));
+
+        Throwable thrown = catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
+
+        assertUnavailable(thrown, reason);
+    }
+
+    static Stream<Arguments> answersWithNoLine() {
+        return Stream.of(
+                Arguments.argumentSet("no route", "{\"code\":\"Ok\",\"routes\":[]}"),
+                Arguments.argumentSet("no routes at all", "{\"code\":\"Ok\"}"),
+                Arguments.argumentSet("a route with no line", "{\"code\":\"Ok\",\"routes\":[{}]}"),
+                Arguments.argumentSet(
+                        "a line that is no polyline", "{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@ 34.79\"}]}"),
+                Arguments.argumentSet(
+                        "a line of another type", "{\"code\":\"Ok\",\"routes\":[{\"geometry\":[34.79]}]}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("answersWithNoLine")
+    void GivenAnAnswerWithNoLineToRead_WhenAlong_ThenRoadNetworkUnavailable(String body) {
+        answer(okJson(body));
+
+        Throwable thrown = catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
+
+        assertUnavailable(thrown, OsrmRouteShapes.UNREADABLE);
+    }
+
+    @Test
+    void GivenOsrmIsDown_WhenAlong_ThenRoadNetworkUnavailableNamingNoPoint() {
+        // Port 1 is closed on loopback, so the connection is refused at once.
+        Throwable thrown = catchThrowable(() -> adapter("http://127.0.0.1:1").along(List.of(DEPOT, BACK)));
+
+        assertUnavailable(thrown, OsrmClient.UNREACHABLE);
+    }
+}
