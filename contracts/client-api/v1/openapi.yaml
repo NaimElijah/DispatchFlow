@@ -141,39 +141,28 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
-    get:
+  /customers/search:
+    post:
       operationId: searchCustomers
       summary: Find customers
       description: >-
         Finds customers whose name, phone or address contains the text, retired ones included and
         anonymized ones never, ordered by name (FR-134, FR-259, FR-398). `more` is true when more
-        matched than `limit`, so the dispatcher types more to narrow it.
+        matched than `limit`, so the dispatcher types more to narrow it. It changes nothing, so it
+        leaves no audit record (NFR-23). It is a `POST` because the text may be a name, a phone or an
+        address, and logs keep URLs, so no URL holds personal data (NFR-19, ADR-223).
       tags:
         - orders-customers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
       parameters:
-        - name: text
-          in: query
-          required: true
-          description: >-
-            What the dispatcher typed, matched against the name, the phone in any form it is typed,
-            and the normalized address (FR-398). It holds at least one non-space character and no
-            control character, and is capped at the address length (ADR-106), so a blank text, or
-            one holding a NUL, answers 400.
-          schema:
-            type: string
-            maxLength: 200
-            pattern: '^(?=.*\S)[^\u0000-\u001f\u007f\u0080-\u009f]+$'
-        - name: limit
-          in: query
-          required: true
-          description: The most customers to answer, 1 to 50.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
         - $ref: '#/components/parameters/XApp'
         - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchCustomersRequest'
       responses:
         '200':
           description: The customers found, ordered by name, with `more` set when the list was cut at `limit`.
@@ -2581,6 +2570,28 @@ components:
       properties:
         customerId:
           $ref: '#/components/schemas/CustomerId'
+    SearchCustomersRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+        - limit
+      description: What a dispatcher looks for among the customers, and how many to answer (FR-134).
+      properties:
+        text:
+          type: string
+          maxLength: 200
+          pattern: '^(?=.*\S)[^\u0000-\u001f\u007f\u0080-\u009f]+$'
+          description: >-
+            What the dispatcher typed, matched against the name, the phone in any form it is typed,
+            and the normalized address (FR-398). It holds at least one non-space character and no
+            control character, and is capped at the address length (ADR-106), so a blank text, or
+            one holding a NUL, answers 400.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: The most customers to answer, 1 to 50.
     CustomerSearchResult:
       type: object
       required:

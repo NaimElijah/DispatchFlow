@@ -13,6 +13,7 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
+import com.dispatchflow.shared.adapter.in.web.ReadsOnly;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersCustomersApi;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerDefaultsDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerSearchResultDto;
@@ -23,6 +24,7 @@ import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomersDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceCustomerLocationRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisterCustomerRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisteredCustomerDto;
+import com.dispatchflow.shared.adapter.in.web.model.SearchCustomersRequestDto;
 import java.net.URI;
 import java.time.LocalTime;
 import java.util.List;
@@ -52,6 +54,9 @@ import org.springframework.web.util.UriComponentsBuilder;
  * tag, so this reads it without checking it again. A new customer is stored at version 0, which the
  * use case answers. The flagged list carries each customer's version as the same tag, in its
  * {@code etag} field, so the screen that places the location sends it back unchanged.
+ *
+ * <p>Finding customers is a {@code POST} that only reads: what the dispatcher types is personal data,
+ * so it comes in the body and never in the URL (ADR-223).
  *
  * <p>Placing a location: the contract bounds the latitude to -90 to 90 and the longitude to -180 to
  * 180, the kernel's own ranges, so the {@code GeoPoint} built here is never refused: only the
@@ -112,9 +117,11 @@ class CustomerController implements OrdersCustomersApi {
     }
 
     @Override
+    @ReadsOnly
     public ResponseEntity<CustomerSearchResultDto> searchCustomers(
-            String text, Integer limit, @Nullable String xApp, @Nullable String xAppVersion) {
-        CustomerList found = customerQueries.search(CurrentActor.get(), text, limit);
+            SearchCustomersRequestDto searchCustomersRequestDto, @Nullable String xApp, @Nullable String xAppVersion) {
+        CustomerList found = customerQueries.search(
+                CurrentActor.get(), searchCustomersRequestDto.text(), searchCustomersRequestDto.limit());
         List<CustomerSummaryDto> customers =
                 found.customers().stream().map(CustomerController::summaryOf).toList();
         return ResponseEntity.ok(new CustomerSearchResultDto(customers, found.more()));

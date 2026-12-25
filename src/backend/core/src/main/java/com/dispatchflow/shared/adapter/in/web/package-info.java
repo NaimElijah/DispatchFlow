@@ -7,7 +7,9 @@
  * with its types and stack frames and no message (ADR-170, ADR-187), and {@link
  * com.dispatchflow.shared.adapter.in.web.HandlerOrder}, the order of every exception handler, and
  * {@link com.dispatchflow.shared.adapter.in.web.FilterOrder}, the order of the core's own filters,
- * and {@link com.dispatchflow.shared.adapter.in.web.ClientApi}, where the client API is served.
+ * and {@link com.dispatchflow.shared.adapter.in.web.ClientApi}, where the client API is served, and
+ * {@link com.dispatchflow.shared.adapter.in.web.ReadsOnly}, the mark of a {@code POST} that changes
+ * nothing (ADR-223).
  * Below it sits the code generated from {@code client-api} at every build and never committed: each
  * module's {@code <Tag>Api} interface in {@code .api} and the {@code …Dto} models in {@code .model}
  * (ADR-140 decision 2, ADR-160). It will hold {@code @RequiresCapability}, which the generated
