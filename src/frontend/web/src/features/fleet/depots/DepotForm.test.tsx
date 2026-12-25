@@ -1,0 +1,443 @@
+import { resources } from '@dispatchflow/i18n'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { HttpResponse } from 'msw/http'
+import { describe, expect, test } from 'vitest'
+import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
+import { isProblemCode } from '../../../lib/problemText.ts'
+import { codesInOperationTable } from '../../../test/contractTable.ts'
+import { depotIdOf, problem, startFleetCore } from '../../../test/fleetCore.ts'
+import { renderApp } from '../../../test/renderApp.tsx'
+
+const LOCATION = { latitude: 31.2586832, longitude: 34.7976453 }
+
+const NORTH = {
+  depotId: depotIdOf(1),
+  name: 'North depot',
+  location: LOCATION,
+  hours: { opens: '06:00', closes: '20:00' },
+  active: true,
+}
+
+const NO_ROUTE = /With no location, this depot starts and ends no route/
+
+type User = ReturnType<typeof userEvent.setup>
+
+/** Matches an accessible description that holds this text, beside the field's hint. */
+const containing = (text: string) => (description: string) => description.includes(text)
+
+const field = (name: string) => screen.getByRole('textbox', { name })
+const hoursBox = (name: string) => screen.getByRole('spinbutton', { name })
+
+/** Opens the page, then the form that this button opens. */
+async function openForm(user: User, button: string) {
+  const app = renderApp({ path: '/fleet/depots' })
+  await screen.findByRole('table')
+  await user.click(screen.getByRole('button', { name: button }))
+  return app
+}
+
+/** Replaces what a text or number field holds. */
+async function retype(user: User, name: string, value: string) {
+  await user.clear(field(name))
+  await user.type(field(name), value)
+}
+
+const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save depot' }))
+
+/** Waits until the form has closed. */
+const formCloses = () =>
+  waitFor(() => expect(screen.queryByRole('button', { name: 'Save depot' })).toBeNull())
+
+describe('adding a depot', () => {
+  test('GivenANameAndALocation_WhenSaving_ThenTheDepotIsAdded', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'South depot')
+    await user.type(field('Latitude'), '31.2')
+    await user.type(field('Longitude'), '34.8')
+    expect(screen.queryByText(NO_ROUTE)).toBeNull()
+
+    await save(user)
+
+    expect(await screen.findByText('The depot is saved.')).toBeDefined()
+    expect(await screen.findByRole('row', { name: /South depot/ })).toBeDefined()
+    expect(core.writes).toEqual([
+      {
+        operation: 'addDepot',
+        ifMatch: '"5"',
+        ifNoneMatch: null,
+        body: { name: 'South depot', location: { latitude: 31.2, longitude: 34.8 } },
+      },
+    ])
+  })
+
+  test('GivenNoRegisterYet_WhenAddingTheFirstDepot_ThenTheRequestSendsIfNoneMatch', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    await user.type(hoursBox('From, hours'), '0600')
+    await user.type(hoursBox('To, hours'), '2000')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes).toEqual([
+      {
+        operation: 'addDepot',
+        ifMatch: null,
+        ifNoneMatch: '*',
+        body: { name: 'North depot', hours: { opens: '06:00', closes: '20:00' } },
+      },
+    ])
+
+    // The register now has a version, which the next change sends.
+    await user.click(screen.getByRole('button', { name: 'Change North depot' }))
+    await retype(user, 'Depot name', 'Main depot')
+    await save(user)
+    await formCloses()
+    expect(core.writes[1]).toMatchObject({ ifMatch: '"0"', ifNoneMatch: null })
+  })
+
+  test('GivenABlankName_WhenSaving_ThenTheFormRefusesBeforeSending', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), '   ')
+
+    await save(user)
+
+    const name = await screen.findByRole('textbox', {
+      name: 'Depot name',
+      description: 'This is required. Fill it in.',
+    })
+    expect(document.activeElement).toBe(name)
+    expect(core.writes).toEqual([])
+  })
+
+  test('GivenClosingBeforeOpening_WhenSaving_ThenTheFormRefusesBeforeSending', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    await user.type(hoursBox('From, hours'), '2000')
+    await user.type(hoursBox('To, hours'), '0600')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Opening hours',
+        description: containing('Choose an end time later than the start time.'),
+      }),
+    ).toBeDefined()
+    expect(core.writes).toEqual([])
+  })
+
+  test('GivenNoLocation_WhenSaving_ThenTheFormWarnsThatTheDepotStartsNoRoute', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    expect(screen.getByText(NO_ROUTE)).toBeDefined()
+    await user.type(field('Depot name'), 'North depot')
+
+    await save(user)
+
+    expect(
+      await screen.findByText(
+        'The depot is saved. It starts and ends no route until it has a location.',
+      ),
+    ).toBeDefined()
+    expect(core.writes).toHaveLength(1)
+    expect(core.writes[0].body).toEqual({ name: 'North depot' })
+  })
+
+  test('GivenOneCoordinateWithoutTheOther_WhenSaving_ThenTheEmptyOneIsAskedForUntilBothAreEmpty', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    await user.type(field('Latitude'), '31.2')
+
+    await save(user)
+
+    const refused = { name: 'Longitude', description: containing('This is required.') }
+    expect(document.activeElement).toBe(await screen.findByRole('textbox', refused))
+    expect(core.writes).toEqual([])
+
+    await user.clear(field('Latitude'))
+    await waitFor(() => expect(screen.queryByRole('textbox', refused)).toBeNull())
+  })
+
+  test('GivenNoAnswerFromTheCore_WhenSaving_ThenTheFormOffersNoSecondSendAndKeepsTheInput', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('addDepot', () => HttpResponse.error())
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'South depot')
+
+    await save(user)
+
+    expect(await screen.findByText(/this may already be saved/)).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(field('Depot name')).toHaveProperty('value', 'South depot')
+    // The list is read again, so it shows whether the depot was stored.
+    await waitFor(() => expect(core.reads()).toBe(2))
+  })
+
+  test('GivenTheRegisterChangedSinceTheFormOpened_WhenSaving_ThenReloadKeepsTheInputAndTakesTheNewVersion', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'South depot')
+    core.changeElsewhere((depots) => [...depots])
+
+    await save(user)
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull())
+    expect(field('Depot name')).toHaveProperty('value', 'South depot')
+    await waitFor(() => expect(core.reads()).toBeGreaterThan(1))
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"6"'])
+  })
+})
+
+describe('changing a depot', () => {
+  test('GivenARegisterVersion_WhenChangingADepot_ThenTheRequestSendsIfMatch', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    expect(field('Latitude')).toHaveProperty('value', '31.2586832')
+    await retype(user, 'Depot name', 'Main depot')
+
+    await save(user)
+
+    expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
+    // The hours didn't change, so nothing is sent for them.
+    expect(core.writes).toEqual([
+      {
+        operation: 'changeDepot',
+        ifMatch: '"5"',
+        ifNoneMatch: null,
+        body: { name: 'Main depot', location: LOCATION },
+      },
+    ])
+  })
+
+  test('GivenANewLocation_WhenSaving_ThenTheDepotMoves', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Longitude', '34.81')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ body }) => body)).toEqual([
+      { name: 'North depot', location: { latitude: 31.2586832, longitude: 34.81 } },
+    ])
+  })
+
+  test('GivenANewNameAndNewHours_WhenSaving_ThenTheSecondRequestSendsTheFirstAnswersVersion', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Main depot')
+    await user.type(hoursBox('To, hours'), '2130')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes).toEqual([
+      {
+        operation: 'changeDepot',
+        ifMatch: '"5"',
+        ifNoneMatch: null,
+        body: { name: 'Main depot', location: LOCATION },
+      },
+      {
+        operation: 'changeDepotHours',
+        ifMatch: '"6"',
+        ifNoneMatch: null,
+        body: { hours: { opens: '06:00', closes: '21:30' } },
+      },
+    ])
+  })
+
+  test('GivenALocationAndHours_WhenBothAreEmptiedAndSaved_ThenBothAreCleared', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await user.clear(field('Latitude'))
+    await user.clear(field('Longitude'))
+    for (const box of ['From, hours', 'From, minutes', 'To, hours', 'To, minutes']) {
+      await user.click(hoursBox(box))
+      await user.keyboard('{Backspace}')
+    }
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ operation, body }) => ({ operation, body }))).toEqual([
+      { operation: 'changeDepot', body: { name: 'North depot' } },
+      { operation: 'changeDepotHours', body: {} },
+    ])
+  })
+
+  test('GivenNothingChanged_WhenSaving_ThenTheFormClosesAndNothingIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes).toEqual([])
+  })
+
+  test('GivenTheNameStoredAndTheHoursNot_WhenSavedAgain_ThenOnlyTheHoursAreSentAtTheNewVersion', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('changeDepotHours', () => HttpResponse.error())
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Main depot')
+    await user.type(hoursBox('To, hours'), '2130')
+
+    await save(user)
+
+    expect(
+      await screen.findByText('The name and location are saved. The opening hours are not.'),
+    ).toBeDefined()
+    expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await formCloses()
+
+    expect(core.writes.map(({ operation, ifMatch }) => [operation, ifMatch])).toEqual([
+      ['changeDepot', '"5"'],
+      ['changeDepotHours', '"6"'],
+      ['changeDepotHours', '"6"'],
+    ])
+    expect(within(screen.getByRole('table')).getByText('06:00–21:30')).toBeDefined()
+  })
+
+  test('GivenTheServerAnswersStaleVersion_WhenSaving_ThenTheFormSaysWhyKeepsTheInputAndOffersAReload', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Mine')
+    core.changeElsewhere(([north]) => [{ ...north, name: 'Theirs' }])
+
+    await save(user)
+
+    expect(
+      await screen.findByText(/Someone else changed this after it was opened here/),
+    ).toBeDefined()
+    expect(field('Depot name')).toHaveProperty('value', 'Mine')
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    // The depot as it is now, for the dispatcher to change again.
+    await waitFor(() => expect(field('Depot name')).toHaveProperty('value', 'Theirs'))
+    await retype(user, 'Depot name', 'Mine')
+    await save(user)
+    await formCloses()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"6"'])
+  })
+
+  test('GivenAReadInTheBackgroundThatFindsANewVersion_WhenSaving_ThenTheVersionTheFormOpenedWithIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Mine')
+    core.changeElsewhere(([north]) => [{ ...north, name: 'Theirs' }])
+    // TanStack Query reads again when the browser's tab is shown.
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    })
+    expect(await screen.findByRole('row', { name: /Theirs/ })).toBeDefined()
+    expect(field('Depot name')).toHaveProperty('value', 'Mine')
+
+    await save(user)
+
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeDefined()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"'])
+  })
+
+  test('GivenADepotRetiredSinceTheFormOpened_WhenReloaded_ThenTheFormClosesAndFocusIsOnAdd', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Mine')
+    core.changeElsewhere(([north]) => [{ ...north, active: false }])
+    await save(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+    await formCloses()
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add depot' }))
+  })
+})
+
+describe('a refused depot', () => {
+  test('GivenTheServerRefusesWithACode_WhenSaving_ThenItsHebrewTextShows', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('changeDepot', () => problem(422, 'UNKNOWN_DEPOT', { depot: NORTH.depotId }))
+    await openForm(user, 'שינוי North depot')
+    await user.type(field('שם מרכז ההפצה'), ' 2')
+
+    await user.click(screen.getByRole('button', { name: 'שמירת מרכז ההפצה' }))
+
+    expect(await screen.findByText('מרכז ההפצה הזה כבר לא בשימוש.')).toBeDefined()
+    expect(
+      screen.getByText('יש לטעון את הדף מחדש כדי לראות את מרכזי ההפצה כפי שהם עכשיו.'),
+    ).toBeDefined()
+  })
+
+  test('GivenTheServerRefusesTheNameOrTheHours_WhenSaving_ThenTheTextShowsOnThatField', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    core.answerNext('addDepot', () => problem(422, 'BLANK_DEPOT_NAME', { field: 'name' }))
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'Depot name',
+        description: 'A depot name is needed. Enter the name, then save again.',
+      }),
+    ).toBeDefined()
+
+    await user.type(field('Depot name'), '!')
+    core.answerNext('addDepot', () =>
+      problem(422, 'INVALID_DEPOT_HOURS', { opens: '20:00:00', closes: '06:00:00' }),
+    )
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Opening hours',
+        description: containing('The closing time is not later than the opening time.'),
+      }),
+    ).toBeDefined()
+  })
+
+  test('GivenEveryCodeTheContractListsForADepot_WhenLookedUp_ThenEachHasItsOwnTextInBothLanguages', () => {
+    for (const operation of ['addDepot', 'changeDepot', 'changeDepotHours']) {
+      const codes = codesInOperationTable(operation, '422')
+      expect(codes.length, operation).toBeGreaterThan(0)
+      for (const code of [...codes, 'INVALID_COORDINATES', 'STALE_VERSION']) {
+        expect(isProblemCode(code), code).toBe(true)
+        expect(Object.keys(resources.he.problems.codes), code).toContain(code)
+      }
+    }
+  })
+})

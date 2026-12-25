@@ -21,6 +21,7 @@ export const shell = {
     flagged: 'Flagged addresses',
     newCustomer: 'New customer',
     fleet: 'Fleet',
+    depots: 'Depots',
   },
   deliveryDate: {
     shown: 'Delivery date: {{date}}',

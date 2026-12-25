@@ -1,0 +1,12 @@
+/*
+ * A form as wide as a name needs, not the page's width: in Hebrew a field stretched across the page
+ * puts its value far from its label at the right.
+ */
+.form {
+  max-inline-size: 40rem;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--mantine-font-size-lg);
+}

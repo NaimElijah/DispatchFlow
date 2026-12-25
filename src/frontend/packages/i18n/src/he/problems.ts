@@ -116,6 +116,18 @@ export const problems: Strings<typeof english> = {
       text: 'זו אינה נקודה על המפה.',
       nextStep: 'יש למקם את המיקום מחדש.',
     },
+    BLANK_DEPOT_NAME: {
+      text: 'יש להזין שם למרכז ההפצה.',
+      nextStep: 'יש להזין את השם ולשמור שוב.',
+    },
+    INVALID_DEPOT_HOURS: {
+      text: 'שעת הסגירה אינה מאוחרת משעת הפתיחה.',
+      nextStep: 'יש לבחור שעת סגירה מאוחרת משעת הפתיחה.',
+    },
+    UNKNOWN_DEPOT: {
+      text: 'מרכז ההפצה הזה כבר לא בשימוש.',
+      nextStep: 'יש לטעון את הדף מחדש כדי לראות את מרכזי ההפצה כפי שהם עכשיו.',
+    },
     INVALID_DAILY_WINDOW: {
       text: 'חלון המשלוח מסתיים לפני שהוא מתחיל.',
       nextStep: 'יש לבחור שעת סיום מאוחרת משעת ההתחלה.',

@@ -10,14 +10,14 @@ vi.mock('../features/fleet/routes.ts', async () => {
   const { NotFoundPage } = await import('./NotFoundPage.tsx')
   const missingInLoader = createRoute({
     getParentRoute: () => shellRoute,
-    path: 'fleet',
+    path: 'fleet/depots',
     loader: () => {
       throw notFound()
     },
   })
   const missingInPage = createRoute({
     getParentRoute: () => shellRoute,
-    path: 'fleet/missing',
+    path: 'fleet/depots/missing',
     component: () => {
       throw notFound()
     },
@@ -37,13 +37,13 @@ async function expectNotFoundInsideTheShell(): Promise<void> {
 }
 
 test('GivenALoaderThatFindsNothing_WhenItsPageIsOpened_ThenTheNotFoundPageShowsInsideTheShell', async () => {
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   await expectNotFoundInsideTheShell()
 })
 
 test('GivenAPageThatFindsNothingWhileRendering_WhenOpened_ThenItsRoutesNotFoundPageShowsInsideTheShell', async () => {
-  renderApp({ path: '/fleet/missing' })
+  renderApp({ path: '/fleet/depots/missing' })
 
   await expectNotFoundInsideTheShell()
 })

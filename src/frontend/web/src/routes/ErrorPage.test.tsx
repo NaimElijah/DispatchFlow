@@ -6,20 +6,20 @@ import { renderApp } from '../test/renderApp.tsx'
 
 const MARKER = 'internal-detail-7f3a'
 
-// Whether our own fleet page throws, with the marker in its message and so in its stack.
-const fleetPage = vi.hoisted(() => ({ fails: true }))
+// Whether our own depots page throws, with the marker in its message and so in its stack.
+const depotsPage = vi.hoisted(() => ({ fails: true }))
 
-vi.mock('../features/fleet/FleetPage.tsx', () => ({
-  FleetPage: () => {
-    if (fleetPage.fails) {
-      throw new Error(`${MARKER} at FleetPage (FleetPage.tsx:12:7)`)
+vi.mock('../features/fleet/depots/DepotsPage.tsx', () => ({
+  DepotsPage: () => {
+    if (depotsPage.fails) {
+      throw new Error(`${MARKER} at DepotsPage (DepotsPage.tsx:12:7)`)
     }
-    return <h1>Fleet</h1>
+    return <h1>Depots</h1>
   },
 }))
 
 beforeEach(() => {
-  fleetPage.fails = true
+  depotsPage.fails = true
 })
 
 /** Keeps React's and the router's own reports of the caught error out of the test output. */
@@ -35,7 +35,7 @@ function silenceTheErrorReport(): void {
 test('GivenAComponentThatThrows_WhenRendered_ThenATranslatedMessageShowsAndNoStackTrace', async () => {
   silenceTheErrorReport()
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
@@ -50,7 +50,7 @@ test('GivenHebrewAndAComponentThatThrows_WhenRendered_ThenTheMessageIsInHebrew',
   silenceTheErrorReport()
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   expect(await screen.findByRole('heading', { level: 1, name: 'משהו השתבש' })).toBeDefined()
   expectNoErrorDetail(MARKER)
@@ -58,11 +58,11 @@ test('GivenHebrewAndAComponentThatThrows_WhenRendered_ThenTheMessageIsInHebrew',
 
 test('GivenAnErrorThatHasCleared_WhenTryAgainIsPressed_ThenThePageShows', async () => {
   silenceTheErrorReport()
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
   const tryAgain = await screen.findByRole('button', { name: 'Try again' })
 
-  fleetPage.fails = false
+  depotsPage.fails = false
   fireEvent.click(tryAgain)
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Fleet' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Depots' })).toBeDefined()
 })
