@@ -430,6 +430,10 @@ src/backend/core/
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183); demo-day.csv, a copy of the demo day's CSV, which they
                                    and FakeEsriStubsTest read (#179)
+    osrm/                          test-roads.osm, a road map written by hand, whose one-way
+                                   street and street joined to nothing OsrmTravelTimesIT's
+                                   answers are read from; invented roads, so no OpenStreetMap
+                                   data (#178)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
