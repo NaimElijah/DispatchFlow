@@ -886,7 +886,8 @@ profile, the optimizer, the `wiremock` service (WireMock 3.13.3, the fake Esri, 
 `data/tiles/`) and the `osrm` service (OSRM 26.11.0, serving `data/osrm/`), both under the `data`
 Compose profile, which `just infra-check` doesn't start ([ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)),
 and the web app's dev server (`src/frontend/web/Dockerfile.dev`) on a laptop,
-each service with only its own credentials and every port bound to `127.0.0.1`. The web app's
+each service with only its own credentials, every port bound to `127.0.0.1`, and no copy of a
+service's memory left on the laptop when it crashes ([ADR-226](../ADRs/ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md)). The web app's
 `vite.config.ts` proxies `/api/` to the core, keeping the browser's `Host` and `Sec-Fetch-Site`,
 and `/map/` to the `tiles` service with the prefix removed. `just data` builds the map's files:
 Be'er Sheva's tiles, cut with the `pmtiles` CLI from a pinned Protomaps build to

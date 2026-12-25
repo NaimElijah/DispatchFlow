@@ -21,7 +21,12 @@ if sys.platform == "win32":
 import check_dev_stack as check
 
 SAFE_PORT = {"host_ip": "127.0.0.1", "published": "5173", "target": 5173}
-HARDENED = {"cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"]}
+NO_CRASH_DUMP = {"ulimits": {"core": 1}}
+HARDENED = {
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    **NO_CRASH_DUMP,
+}
 STACK_COMMAND = ["postgres", "-c", "lc_messages=C"]
 TESTS_AT_18_7 = (
     'DockerImageName WIREMOCK = DockerImageName.parse("wiremock/wiremock:3.13");\n'
@@ -265,7 +270,7 @@ def test_given_a_service_keeping_capabilities_when_hardening_is_checked_then_it_
     source: dict[str, Any],
 ) -> None:
     """Not only what we build: an image keeps its own capabilities unless the file drops them."""
-    service = {**source, "security_opt": ["no-new-privileges:true"]}
+    service = {**source, "security_opt": ["no-new-privileges:true"], **NO_CRASH_DUMP}
 
     assert check.hardening_problems(services(web=service)) == [
         "web keeps its capabilities: take *hardening"
@@ -275,10 +280,44 @@ def test_given_a_service_keeping_capabilities_when_hardening_is_checked_then_it_
 def test_given_a_service_that_may_gain_privileges_when_hardening_is_checked_then_it_is_named() -> (
     None
 ):
-    postgres = {"image": "postgres:18.7", "cap_drop": ["ALL"]}
+    postgres = {"image": "postgres:18.7", "cap_drop": ["ALL"], **NO_CRASH_DUMP}
 
     assert check.hardening_problems(services(postgres=postgres)) == [
         "postgres lacks no-new-privileges:true"
+    ]
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {},
+        {"ulimits": None},
+        {"ulimits": {"nofile": 1024}},
+        {"ulimits": {"core": {}}},  # core: 0, as Compose 5.8.1 resolves it
+        {"ulimits": {"core": 0}},
+        {"ulimits": {"core": 2}},
+        {"ulimits": {"core": -1}},
+        {"ulimits": {"core": {"soft": 1, "hard": -1}}},
+    ],
+)
+@pytest.mark.parametrize(
+    "source",
+    [{"image": OSRM_IMAGE, "profiles": ["data"]}, {"build": {"context": "."}}],
+)
+def test_given_a_service_that_may_leave_a_crash_dump_when_hardening_is_checked_then_it_is_named(
+    source: dict[str, Any], limits: dict[str, Any]
+) -> None:
+    """Where the kernel hands a dump to a program, a limit of 1 alone stops it, and a process may
+    raise its soft limit up to the hard one."""
+    service = {
+        **source,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+        **limits,
+    }
+
+    assert check.hardening_problems(services(osrm=service)) == [
+        "osrm may leave a crash dump of its memory: take *hardening, which sets ulimits: core: 1"
     ]
 
 
@@ -289,6 +328,7 @@ def test_given_hardened_services_when_hardening_is_checked_then_none_is_named() 
             "image": "postgres:18.7",
             "cap_drop": ["ALL"],
             "security_opt": ["no-new-privileges=true"],
+            **NO_CRASH_DUMP,
         },
     )
 
@@ -1171,6 +1211,7 @@ KEYS_OF_THE_REAL_FILE = [
     "profiles",
     "restart",
     "security_opt",
+    "ulimits",
     "user",
     "volumes",
 ]
@@ -1697,6 +1738,7 @@ def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
         ("volumes", [{"type": "bind", "source": "${CORE_FOLDER}", "target": "/x"}]),
         ("cap_drop", ["${CORE_DROP:-ALL}"]),
         ("security_opt", ["${CORE_OPTION:-no-new-privileges:true}"]),
+        ("ulimits", {"core": "${CORE_DUMP_LIMIT:-1}"}),
         ("devices", ["${CORE_DEVICE}"]),
         ("pid", "${CORE_PID:-}"),
         ("ipc", "${CORE_IPC:-}"),
@@ -2291,6 +2333,78 @@ def test_given_a_container_running_as_its_own_user_when_read_live_then_the_check
     stack = a_live_stack_answering(monkeypatch, AS_POSTGRES, AS_POSTGRES)
 
     stack.check_no_process_runs_as_root_or_in_its_group()
+
+
+def limits_of(soft: str, hard: str = "1") -> str:
+    """The lines of a /proc/<pid>/limits around the core-file limit's."""
+    return (
+        "Limit                     Soft Limit           Hard Limit           Units     \n"
+        "Max stack size            8388608              unlimited            bytes     \n"
+        f"Max core file size        {soft:<20} {hard:<20} bytes     \n"
+        "Max open files            1048576              1048576              files     \n"
+    )
+
+
+@pytest.mark.parametrize("soft", ["0", "unlimited", "1024"])
+def test_given_a_process_whose_limit_is_not_1_when_read_live_then_it_is_named(soft: str) -> None:
+    """A process may lower its own limit to 0, which the file never shows."""
+    under_docker_init = limits_of("1") + limits_of(soft)
+
+    assert check.crash_problems("optimizer", under_docker_init, "/sbin/docker-init\0\n") == [
+        f"a process of optimizer has a core-file limit of {soft} and not 1, so a crash may leave a "
+        "dump of its memory"
+    ]
+
+
+@pytest.mark.parametrize("java", ["java", "/opt/java/openjdk/bin/java"])
+def test_given_a_java_process_that_writes_crash_reports_when_read_live_then_it_is_named(
+    java: str,
+) -> None:
+    under_docker_init = f"/sbin/docker-init\0--\0{java}\0\n{java}\0-jar\0/app/app.jar\0\n"
+
+    assert check.crash_problems("core", limits_of("1"), under_docker_init) == [
+        "core's Java writes a crash report, which quotes its memory: start it with "
+        "-XX:ErrorFile=/dev/null"
+    ]
+
+
+@pytest.mark.parametrize(
+    "command_lines",
+    [
+        "java\0-XX:ErrorFile=/dev/null\0-jar\0/app/app.jar\0\n",
+        "postgres\0-c\0lc_messages=C\0\npostgres: checkpointer \0\n",
+        "grep\0java\0\n\n",
+    ],
+)
+def test_given_processes_that_leave_nothing_when_read_live_then_none_is_named(
+    command_lines: str,
+) -> None:
+    assert check.crash_problems("core", limits_of("1") * 2, command_lines) == []
+
+
+def test_given_limits_that_name_no_core_file_size_when_read_live_then_the_check_fails() -> None:
+    with pytest.raises(check.CheckFailedError, match="postgres's limits name no core file size"):
+        check.crash_problems("postgres", "Max open files  1  1  files\n", "postgres\0")
+
+
+def test_given_a_running_service_that_would_leave_a_dump_when_checked_live_then_the_check_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        outputs = {
+            "json": '{"Service": "postgres"}\n',
+            check.READ_EVERY_LIMIT: limits_of("1") + limits_of("0"),
+            check.READ_EVERY_COMMAND_LINE: "postgres\0\n",
+        }
+        return subprocess.CompletedProcess(command, 0, outputs[command[-1]], "")
+
+    monkeypatch.setattr(check, "run", answer)
+    stack = check.LiveStack("dispatchflow-check-x", Path("compose.check.yaml"), {})
+
+    with pytest.raises(
+        check.CheckFailedError, match="^a process of postgres has a core-file limit of 0"
+    ):
+        stack.check_a_crash_would_leave_nothing()
 
 
 @pytest.mark.parametrize(
