@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,14 +29,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * OSRM's {@code nearest} service behind {@code RoadSnap}, against WireMock and no real OSRM
  * (ADR-085), through the HTTP client the core runs: the distance is the first waypoint's, a point
- * with no road near is far from one, and every failure is {@link RoadSnapUnavailable} with no point
- * in its message, its cause or a log line (NFR-19). An outage logs at WARN, since the next try may
+ * with no road near is far from one, the point is sent in the body and never in the URL (ADR-225), and
+ * every failure is {@link RoadSnapUnavailable} with no point in its message, its cause or a log line
+ * (NFR-19). An outage logs at WARN, since the next try may
  * work; an answer the adapter can't use logs at ERROR, since it needs someone to look.
  */
 class OsrmRoadSnapTest {
 
     private static final GeoPoint POINT = GeoPoint.of(31.2518, 34.7913);
-    private static final String NEAREST = "/nearest/v1/driving/34.7913,31.2518?number=1";
+    private static final String NEAREST = "/nearest/v1/driving";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration SHORT_READ_TIMEOUT = Duration.ofMillis(200);
 
@@ -52,7 +54,7 @@ class OsrmRoadSnapTest {
     }
 
     private static void answer(ResponseDefinitionBuilder response) {
-        osrm.stubFor(get(urlEqualTo(NEAREST)).willReturn(response));
+        osrm.stubFor(post(urlEqualTo(NEAREST)).willReturn(response));
     }
 
     private static String waypointAt(String distance) {
@@ -72,6 +74,18 @@ class OsrmRoadSnapTest {
         assertThat(roadSnap().metresToRoad(POINT)).isEqualTo(12.5);
         assertThat(sent().getUrl()).isEqualTo(NEAREST);
         assertThat(logs.events()).isEmpty();
+    }
+
+    @Test
+    void GivenAPoint_WhenSnapping_ThenTheAddressHoldsNoCoordinateAndTheBodyHoldsThePoint() {
+        answer(okJson(waypointAt("3")));
+
+        roadSnap().metresToRoad(POINT);
+
+        assertThat(sent().getUrl()).isEqualTo("/nearest/v1/driving");
+        assertThat(sent().getHeader("Content-Type")).startsWith("application/json");
+        // OSRM takes longitude first.
+        assertThat(sent().getBodyAsString()).isEqualTo("{\"coordinates\":[[34.7913,31.2518]],\"number\":1}");
     }
 
     @Test

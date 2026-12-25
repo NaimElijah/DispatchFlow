@@ -1,6 +1,6 @@
 # ADR-224: OSRM logs only errors, so no customer's coordinates reach its log
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-225
 - **Date:** 2026-12-25
 
 ## Context
