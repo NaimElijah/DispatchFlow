@@ -53,7 +53,7 @@ test.each([
 
 test.each([
   ['src/features/fleet/routes.ts', '../../routes/shellRoute.ts'],
-  ['src/features/orders/import/ImportPage.tsx', '../OrdersPage.tsx'],
+  ['src/features/orders/import/ImportPage.tsx', '../orders/NewOrderPage.tsx'],
   ['src/features/planning/PlanPage.tsx', '../../components/usePageTitle.ts'],
   ['src/routes/LanguageSwitch.tsx', '@dispatchflow/i18n'],
   ['src/routes/rootRoute.ts', '../lib/languageSetting.ts'],

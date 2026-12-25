@@ -1,0 +1,6 @@
+/* A customer's name over its phone and address, so a long address wraps under its own customer. */
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

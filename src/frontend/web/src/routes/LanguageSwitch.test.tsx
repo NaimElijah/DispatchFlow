@@ -20,9 +20,9 @@ test('GivenTheTopBar_WhenHebrewIsChosen_ThenTheAppTurnsRightToLeftAndKeepsTheCho
   expect(document.title).toBe('צי רכב · DispatchFlow')
 
   first.unmount()
-  renderApp({ path: '/orders' })
+  renderApp({ path: '/orders/import' })
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'הזמנות' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'ייבוא' })).toBeDefined()
   expect(document.documentElement.dir).toBe('rtl')
 })
 

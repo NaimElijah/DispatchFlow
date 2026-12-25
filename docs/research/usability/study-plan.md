@@ -74,7 +74,7 @@ several (`src/frontend/web/src/routes/areas.ts`, [ADR-216]). *Orders* opens on t
 | Place a location without dragging | [#227][I-227] | The same screen as #220 | #219's *Place location* link | 2 |
 | Import: upload and the rejected rows | [#224][I-224] | For example `/orders/import` | *Orders*, then *Import* | 3 |
 | Import: confirm or discard | [#231][I-231] | The same screen as #224 | *Orders*, then *Import* | 3 |
-| Order form | [#212][I-212] | For example `/orders/new` | To confirm at the dry run | 3 |
+| Order form | [#212][I-212] | `/orders/new` | *Orders* | 3 |
 | Planning: solve and watch the progress | [#225][I-225] | `/plans/$date` | *Plan* | 4 |
 | Planning: each route's stop list | [#233][I-233] | `/plans/$date` | *Plan* | 4 |
 | Planning: the dropped orders | [#234][I-234] | `/plans/$date` | *Plan* | 4 |

@@ -303,7 +303,7 @@ describe('the flagged addresses', () => {
 
   test('GivenTheShell_WhenChoosingCustomersInTheMenu_ThenTheListOpens', async () => {
     answering([DOUBTFUL])
-    renderApp({ path: '/orders' })
+    renderApp({ path: '/orders/import' })
 
     await userEvent.click(
       within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', {
