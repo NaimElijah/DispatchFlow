@@ -31,7 +31,7 @@ async function fillInWhatIsRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: 'Volume (L)' }), '2')
 }
 
-/** The example form under a view that can be read again, which hands it the view's new ETag. */
+/** The example form under a view that can be read again, which finds a newer version of the record. */
 function ReadAgainForm() {
   const [etag, setEtag] = useState<string | null>('"1"')
   return (
@@ -39,6 +39,7 @@ function ReadAgainForm() {
       <button type="button" onClick={() => setEtag('"5"')}>
         Read again
       </button>
+      <output>{etag}</output>
       <ExampleForm etag={etag} />
     </>
   )
@@ -136,17 +137,35 @@ describe('the example form', () => {
     expect(requests[1].headers.get('If-None-Match')).toBeNull()
   })
 
-  test('GivenTheViewReadAgain_WhenTheFormIsSaved_ThenItSendsTheVersionItWasHandedLast', async () => {
+  test('GivenTheViewReadAgain_WhenTheFormIsSaved_ThenItSendsTheVersionItsValuesWereReadWith', async () => {
     const user = userEvent.setup()
     const requests = answerSaves()
     renderComponent(<ReadAgainForm />)
     await fillInWhatIsRequired(user)
 
     await user.click(screen.getByRole('button', { name: 'Read again' }))
+    // The view did find a newer version, which the form was handed.
+    expect(screen.getByText('"5"')).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('The example is saved.')).toBeDefined()
-    expect(requests[0].headers.get('If-Match')).toBe('"5"')
+    // The real core refuses this one as stale, so the change behind version 5 is not overwritten (BR-76).
+    expect(requests[0].headers.get('If-Match')).toBe('"1"')
+  })
+
+  test('GivenAChangeSavedAndTheViewReadAgain_WhenSavedAgain_ThenItSendsTheVersionTheFirstSaveReturned', async () => {
+    const user = userEvent.setup()
+    const requests = answerSaves()
+    renderComponent(<ReadAgainForm />)
+    await fillInWhatIsRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('The example is saved.')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Read again' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(requests).toHaveLength(2))
+    expect(requests[1].headers.get('If-Match')).toBe('"2"')
   })
 
   test('GivenTheOptionalServiceTimeLeftEmpty_WhenSaved_ThenTheBodyLeavesItOut', async () => {
