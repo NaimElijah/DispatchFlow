@@ -12,6 +12,7 @@ import {
   serviceTimeMinutes,
   timeOfDay,
   timeWindow,
+  volumeLitres,
   weightKg,
   wholeNumber,
 } from './fields.ts'
@@ -150,6 +151,17 @@ describe('numbers', () => {
   test('GivenAWeightWithThreeDecimals_WhenChecked_ThenItIsInTheWrongFormat', () => {
     expect(refusalsOf(weightKg, 1.234)).toEqual([{ path: '', code: 'WRONG_FORMAT', params: {} }])
     expect(refusalsOf(weightKg, 12.35)).toEqual([])
+  })
+
+  test('GivenALargeAmountWithTwoDecimals_WhenChecked_ThenItIsAccepted', () => {
+    // Each times 100 lands beside a whole number: a float holds fewer decimals the larger it is.
+    for (const amount of [131_115.48, 131_344.42, 999_999.99]) {
+      expect(refusalsOf(weightKg, amount), String(amount)).toEqual([])
+      expect(refusalsOf(volumeLitres, amount), String(amount)).toEqual([])
+    }
+    expect(refusalsOf(weightKg, 131_115.485)).toEqual([
+      { path: '', code: 'WRONG_FORMAT', params: {} },
+    ])
   })
 
   test('GivenNoWeight_WhenChecked_ThenItIsRequired', () => {

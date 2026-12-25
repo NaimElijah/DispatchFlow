@@ -15,9 +15,6 @@ const HUNDREDTHS = 100
 /** The longest service time, in minutes: 24 hours (BR-140), the most a service time field takes. */
 export const MINUTES_IN_A_DAY = 1440
 
-/** The tolerance for reading a float's hundredths, below any amount a person can enter. */
-const FLOAT_TOLERANCE = 1e-9
-
 const isFilled = (text: string) => text !== ''
 
 /**
@@ -119,9 +116,12 @@ export const optionalTimeWindow = z
   })
   .transform((window) => (isFilled(window.start) ? window : undefined))
 
+/**
+ * Rounds to two decimals and compares, because a float's hundredths may land beside a whole number,
+ * by more the larger the value is: 131,115.48 times 100 is not 13,111,548.
+ */
 function hasAtMostTwoDecimals(value: number): boolean {
-  const hundredths = value * HUNDREDTHS
-  return Math.abs(hundredths - Math.round(hundredths)) < FLOAT_TOLERANCE
+  return Math.round(value * HUNDREDTHS) / HUNDREDTHS === value
 }
 
 /** A weight or volume: a positive number with at most two decimals (BR-50). */
