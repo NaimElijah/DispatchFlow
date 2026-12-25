@@ -60,7 +60,7 @@ With ``--live``, the whole stack then starts in a project of its own, with a ran
 on the host, so it never meets a running ``just dev`` or another check. It first removes what an
 interrupted earlier check left stopped:
 
-- a crash of a service's main process would leave nothing of its memory: its own core-file limit is
+- a crash of any process of a service would leave nothing of its memory: its own core-file limit is
   still 1, and one that runs Java writes no crash report (ADR-226);
 - every service turns healthy, neither a service's main process nor what it execs, its health
   check among them, runs as root or in root's group inside its container, by any of its real,
@@ -151,6 +151,12 @@ ALL_CAPABILITIES = "ALL"
 # The core-file limit, in bytes, under which a crash leaves no dump. Where the kernel hands the dump
 # to a program, as under Docker Desktop on Windows, it ignores every limit but exactly 1 (ADR-226).
 NO_CRASH_DUMP = 1
+# What a service's shell runs to print each of its processes' limits, and each one's command line, a
+# NUL after every argument and a line for every process. One that ends meanwhile prints nothing.
+READ_EVERY_LIMIT = "cat /proc/[0-9]*/limits 2>/dev/null; true"
+READ_EVERY_COMMAND_LINE = (
+    'for process in /proc/[0-9]*; do cat "$process/cmdline" 2>/dev/null; echo; done'
+)
 # The line of /proc/<pid>/limits that holds a process's own core-file limit, the soft one first.
 CORE_FILE_LIMIT = re.compile(r"^Max core file size\s+(?P<soft>\S+)", re.MULTILINE)
 # The option that keeps the report Java itself writes when it crashes, hs_err_pid<n>.log, off the
@@ -1771,16 +1777,17 @@ def process_problems(who: str, status_text: str) -> list[str]:
     return problems
 
 
-def crash_problems(name: str, limits_text: str, command_line: str) -> list[str]:
-    """What a crash of a service's main process would leave of its memory (ADR-226).
+def crash_problems(name: str, limits_text: str, command_lines: str) -> list[str]:
+    """What a crash of any process of a service would leave of its memory (ADR-226).
 
-    The file's limit is only where the process starts: it may lower its own to 0, at which the
-    kernel hands the dump over again.
+    The file's limit is only where a process starts: it may lower its own to 0, at which the kernel
+    hands the dump over again. Every process counts, since a service with `init: true` runs its
+    program under Docker's own.
 
     Args:
         name: the service.
-        limits_text: its main process's /proc/<pid>/limits.
-        command_line: its main process's /proc/<pid>/cmdline, a NUL after each argument.
+        limits_text: what READ_EVERY_LIMIT prints in it.
+        command_lines: what READ_EVERY_COMMAND_LINE prints in it.
 
     Returns:
         The problems found, none when neither a dump nor Java's own report would be written.
@@ -1788,17 +1795,19 @@ def crash_problems(name: str, limits_text: str, command_line: str) -> list[str]:
     Raises:
         CheckFailedError: when the limits name no core-file size.
     """
-    limit = CORE_FILE_LIMIT.search(limits_text)
-    if limit is None:
+    limits = {match["soft"] for match in CORE_FILE_LIMIT.finditer(limits_text)}
+    if not limits:
         raise CheckFailedError(f"{name}'s limits name no core file size")
-    problems = []
-    if limit["soft"] != str(NO_CRASH_DUMP):
-        problems.append(
-            f"{name}'s core-file limit is {limit['soft']} and not {NO_CRASH_DUMP}, so a crash may "
-            "leave a dump of its memory"
-        )
-    program, *arguments = command_line.split("\0")
-    if posixpath.basename(program) == JAVA and NO_JAVA_CRASH_REPORT not in arguments:
+    problems = [
+        f"a process of {name} has a core-file limit of {limit} and not {NO_CRASH_DUMP}, so a crash "
+        "may leave a dump of its memory"
+        for limit in sorted(limits - {str(NO_CRASH_DUMP)})
+    ]
+    commands = [line.split("\0") for line in command_lines.splitlines()]
+    if any(
+        posixpath.basename(program) == JAVA and NO_JAVA_CRASH_REPORT not in arguments
+        for program, *arguments in commands
+    ):
         problems.append(
             f"{name}'s Java writes a crash report, which quotes its memory: start it with "
             f"{NO_JAVA_CRASH_REPORT}"
@@ -1922,17 +1931,17 @@ class LiveStack:
             raise CheckFailedError("; ".join(problems))
 
     def check_a_crash_would_leave_nothing(self) -> None:
-        """No running service's main process would leave a copy of its memory (ADR-226)."""
+        """No process of a running service would leave a copy of its memory (ADR-226)."""
         problems: list[str] = []
         for name in self.running_services():
-            limits, command_line = (
+            limits, command_lines = (
                 self.checked(
-                    self.command("exec", "-T", name, "cat", f"/proc/1/{file}"),
-                    f"reading {name}'s {file}",
+                    self.command("exec", "-T", name, "sh", "-c", script),
+                    f"reading {name}'s processes",
                 )
-                for file in ("limits", "cmdline")
+                for script in (READ_EVERY_LIMIT, READ_EVERY_COMMAND_LINE)
             )
-            problems += crash_problems(name, limits, command_line)
+            problems += crash_problems(name, limits, command_lines)
         if problems:
             raise CheckFailedError("; ".join(problems))
 

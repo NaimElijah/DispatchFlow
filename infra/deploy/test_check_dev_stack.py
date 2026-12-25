@@ -2348,8 +2348,11 @@ def limits_of(soft: str, hard: str = "1") -> str:
 @pytest.mark.parametrize("soft", ["0", "unlimited", "1024"])
 def test_given_a_process_whose_limit_is_not_1_when_read_live_then_it_is_named(soft: str) -> None:
     """A process may lower its own limit to 0, which the file never shows."""
-    assert check.crash_problems("core", limits_of(soft), "python\0-m\0app\0") == [
-        f"core's core-file limit is {soft} and not 1, so a crash may leave a dump of its memory"
+    under_docker_init = limits_of("1") + limits_of(soft)
+
+    assert check.crash_problems("optimizer", under_docker_init, "/sbin/docker-init\0\n") == [
+        f"a process of optimizer has a core-file limit of {soft} and not 1, so a crash may leave a "
+        "dump of its memory"
     ]
 
 
@@ -2357,22 +2360,26 @@ def test_given_a_process_whose_limit_is_not_1_when_read_live_then_it_is_named(so
 def test_given_a_java_process_that_writes_crash_reports_when_read_live_then_it_is_named(
     java: str,
 ) -> None:
-    command_line = f"{java}\0-Duser.timezone=Asia/Jerusalem\0-jar\0/app/app.jar\0"
+    under_docker_init = f"/sbin/docker-init\0--\0{java}\0\n{java}\0-jar\0/app/app.jar\0\n"
 
-    assert check.crash_problems("core", limits_of("1"), command_line) == [
+    assert check.crash_problems("core", limits_of("1"), under_docker_init) == [
         "core's Java writes a crash report, which quotes its memory: start it with "
         "-XX:ErrorFile=/dev/null"
     ]
 
 
 @pytest.mark.parametrize(
-    "command_line",
-    ["java\0-XX:ErrorFile=/dev/null\0-jar\0/app/app.jar\0", "postgres\0-c\0lc_messages=C\0"],
+    "command_lines",
+    [
+        "java\0-XX:ErrorFile=/dev/null\0-jar\0/app/app.jar\0\n",
+        "postgres\0-c\0lc_messages=C\0\npostgres: checkpointer \0\n",
+        "grep\0java\0\n\n",
+    ],
 )
-def test_given_a_process_that_leaves_nothing_when_read_live_then_none_is_named(
-    command_line: str,
+def test_given_processes_that_leave_nothing_when_read_live_then_none_is_named(
+    command_lines: str,
 ) -> None:
-    assert check.crash_problems("core", limits_of("1"), command_line) == []
+    assert check.crash_problems("core", limits_of("1") * 2, command_lines) == []
 
 
 def test_given_limits_that_name_no_core_file_size_when_read_live_then_the_check_fails() -> None:
@@ -2386,15 +2393,17 @@ def test_given_a_running_service_that_would_leave_a_dump_when_checked_live_then_
     def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
         outputs = {
             "json": '{"Service": "postgres"}\n',
-            "/proc/1/limits": limits_of("0"),
-            "/proc/1/cmdline": "postgres\0",
+            check.READ_EVERY_LIMIT: limits_of("1") + limits_of("0"),
+            check.READ_EVERY_COMMAND_LINE: "postgres\0\n",
         }
         return subprocess.CompletedProcess(command, 0, outputs[command[-1]], "")
 
     monkeypatch.setattr(check, "run", answer)
     stack = check.LiveStack("dispatchflow-check-x", Path("compose.check.yaml"), {})
 
-    with pytest.raises(check.CheckFailedError, match="^postgres's core-file limit is 0 and not 1"):
+    with pytest.raises(
+        check.CheckFailedError, match="^a process of postgres has a core-file limit of 0"
+    ):
         stack.check_a_crash_would_leave_nothing()
 
 

@@ -41,7 +41,7 @@ Decided on 25 December 2026.
 3. **`just infra-check` fails on a service without the limit.** Any other number fails, and so does a
    soft limit under a higher hard one, which a process could raise, and a limit given through a
    variable. `ulimits` joins the keys a service may set ([ADR-167]). On the running stack it also reads
-   each main process's own limit and, if it is Java, its option.
+   the limit each process of a service has by then and, if one runs Java, its option.
 4. **The deployed Compose file does the same** when it is written ([#250][ISSUE-250]). A server's
    Linux often hands its dumps to a program too, and the limit stops a dump written to a file as well:
    1 byte is too small for one. It doesn't stop a third way, a `core_pattern` that starts with `@` and
