@@ -185,7 +185,8 @@ version 7 through `uuid-creator`. `shared/adapter/out/optimizer` holds the clien
 leaves an optional field with no value out and writes decimals plainly. Planning's `optimizer`
 adapter wraps it, and Reporting's will. `shared/adapter/in/web` holds `Problems`, the one factory of every error body, its
 `ProblemItem`, `HandlerOrder`, the order of every exception handler, `ClientApi`, the base path
-`/api/v1` and the package of the generated interfaces, and `ValueFreeException`, which an adapter
+`/api/v1` and the package of the generated interfaces, `ReadsOnly`, the mark of a `POST` that changes
+nothing (ADR-223), and `ValueFreeException`, which an adapter
 puts on a log line in place of an exception: its chain's types and stack frames, no messages
 ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md),
 [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)). Its `api` and `model` packages are the code
@@ -422,7 +423,9 @@ Below it, `web.security` knows who the caller is
   function or the 404 of a path no operation has. It keeps the client only when `X-App-Version` is
   three numbers, and puts a signed-in caller's `accountId` and `sessionId` in the MDC, which the
   trace filter puts back on the request's error and async dispatches; a changing call to an
-  operation first writes its refused audit record, as a race's is (see below). No operation is open yet, and #171 adds the role check's 403 here.
+  operation first writes its refused audit record, as a race's is (see below). Every method but `GET`,
+  `HEAD`, `OPTIONS` and `TRACE` counts as changing, unless the handler is marked `@ReadsOnly`, as the
+  customer search is (ADR-223). No operation is open yet, and #171 adds the role check's 403 here.
 - `PreconditionHeadersInterceptor`, after `AccessInterceptor` on the client API, refuses a call to
   an operation whose generated signature takes both `If-Match` and `If-None-Match` when it carries
   neither (400 `MISSING_PARAMETER` on `If-Match`) or both (400 `INVALID_VALUE` on `If-None-Match`),
@@ -444,7 +447,7 @@ HTTP service, `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085):
   (`GET /plans/{planId}`) and `requestSolve` (`POST /plans/{planId}/solves`), tagged
   `planning-plans`, `getSolveProgress` (`GET /solve-jobs/{jobId}`), tagged `planning-solve-jobs`, and
   `getRouteShape` (`GET /routes/{routeId}/shape`), tagged `planning-routes`, and Customers & Orders'
-  `registerCustomer` (`POST /customers`), `searchCustomers` (`GET /customers`),
+  `registerCustomer` (`POST /customers`), `searchCustomers` (`POST /customers/search`),
   `listFlaggedCustomers` (`GET /customers/flagged`) and `placeCustomerLocation` (`PUT /customers/{customerId}/location`), tagged `orders-customers`,
   and `placeOrder` (`POST /orders`) and `listOrdersOnDate` (`GET /orders`), tagged `orders-orders`, and Fleet's `getFleetRegister` (`GET /fleet/register`), tagged `fleet-register`, and its `addDepot`,
   `changeDepot` and `changeDepotHours` under `/fleet/depots`, tagged `fleet-depots`, its `addVehicle` and `changeVehicle` under
@@ -592,7 +595,8 @@ flagged addresses, the location page, the customer form and the persistence adap
   `Refusals`: one transaction builds those values — so a blank name, an invalid phone or an
   inverted window is refused with its code and recorded — takes the company's defaults when the
   form sends none, stores the customer, writes its geocoding request and the success record; the controller answers 201
-  with the new `ETag`. `searchCustomers` reads through `CustomerQueries`, whose search asks
+  with the new `ETag`. `searchCustomers` takes what the dispatcher typed in its body, never in the URL
+  ([ADR-223](../ADRs/ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md)), and reads through `CustomerQueries`, whose search asks
   `JpaOrdersViews` for one more customer than the limit and scans `orders.customer` by name, E.164
   phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
   `RegisterCustomerTest`, `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and
@@ -1140,7 +1144,8 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   read-write commit answers 500 `UNEXPECTED_ERROR` and is neither retried nor audited, because the
   change is stored and a 503 would invite a duplicate
   ([ADR-142](../ADRs/ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md),
-  decisions 1 and 2). `CallRetry` writes the refused audit record of a 412, 409 or 503, naming the
+  decisions 1 and 2). `CallRetry` writes the refused audit record of a 412, 409 or 503 of a call that may change
+  something, naming the
   record whose version moved through the name table beside it
   ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md)),
   `AccessInterceptor` that of a changing call's 401, and `ContractErrorHandler` that of a signed-in

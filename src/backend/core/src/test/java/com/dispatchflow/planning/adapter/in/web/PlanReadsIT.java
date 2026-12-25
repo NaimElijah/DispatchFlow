@@ -477,6 +477,7 @@ class PlanReadsIT {
                 "/plans?date={value},date,query,2035-05-07+03:00",
                 "/plans?date={value},date,query, 2035-05-07 ",
                 "/plans?date={value},date,query,+02035-05-07",
+                "/plans?date={value}&date=2035-05-08,date,query,2035-05-07",
                 "/plans?date={value},date,query,''"
             })
     void GivenAnIdOrADateOfAnotherForm_WhenItIsRead_Then400NamingTheParameter(

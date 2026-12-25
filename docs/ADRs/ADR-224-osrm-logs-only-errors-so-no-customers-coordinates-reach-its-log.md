@@ -53,7 +53,8 @@ Decided on 25 December 2026.
   been asked about nobody yet.
 - **Risk:** the address still holds the points, so anything else that records addresses would hold them
   too, such as the traces the core sends from the pilot on ([TS §16][TS-16]). ASVS item 14.2.1, which
-  the self-check reaches before the pilot ([ADR-070]), also wants no sensitive data in a URL.
+  the self-check reaches before the pilot ([ADR-070]), also wants no sensitive data in a URL, which
+  [ADR-223] settles for the client API alone.
 - **Risk:** an OSRM that crashes may leave its memory, addresses included, in a dump on its host, as
   WSL does on a Windows laptop. That is no log, and this decision doesn't prevent it.
 
@@ -79,6 +80,7 @@ Decided on 25 December 2026.
 - a failure inside OSRM can't be explained without its warning.
 
 [ADR-070]: ADR-070-security-and-accessibility-standards.md
+[ADR-223]: ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md
 [NFR-19]: ../requirements/requirements.md#nfr-19
 [TS-16]: ../architecture/tech_stack.md#16-observability-and-alerting
 [ISSUE-250]: https://github.com/NaimElijah/DispatchFlow/issues/250

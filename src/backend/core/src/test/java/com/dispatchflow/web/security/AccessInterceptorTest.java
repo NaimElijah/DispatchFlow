@@ -28,6 +28,7 @@ import com.dispatchflow.audit.domain.OperationName;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.adapter.in.web.Problems;
+import com.dispatchflow.shared.adapter.in.web.ReadsOnly;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.FixedClock;
 import com.dispatchflow.shared.application.StaleVersion;
@@ -103,6 +104,7 @@ class AccessInterceptorTest {
     private static final String NOTE = "/api/v1/access-interceptor-test/note";
     private static final String RETRIED = "/api/v1/access-interceptor-test/retried";
     private static final String COUNTED = "/api/v1/access-interceptor-test/counted";
+    private static final String SEARCHED = "/api/v1/access-interceptor-test/searched";
     private static final String ANSWERED = "/api/v1/access-interceptor-test/answered";
     private static final String SHORT_NOTE = "/api/v1/access-interceptor-test/short-note";
     private static final int SHORT_NOTE_LENGTH = 4;
@@ -307,6 +309,21 @@ class AccessInterceptorTest {
     }
 
     @Test
+    void GivenNoPrincipal_WhenAPostThatOnlyReadsIsCalled_Then401AndNoAuditRecord() {
+        withNoStandIn(fixture -> {
+            MvcTestResult result = fixture.mvc()
+                    .post()
+                    .uri(SEARCHED)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"text\":\"found\"}")
+                    .exchange();
+
+            isTheOne401(result);
+            assertThat(fixture.auditLog().refusals).isEmpty();
+        });
+    }
+
+    @Test
     void GivenNoPrincipalAndAnInvalidBody_WhenAChangingOperationIsCalled_Then401NotTheBodysRefusal() {
         withNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc()
@@ -350,6 +367,21 @@ class AccessInterceptorTest {
         under(StandInProfiles.TEST, fixture -> {
             MvcTestResult result =
                     fixture.mvc().get().uri(COUNTED).param("count", "many").exchange();
+
+            assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+            assertThat(fixture.auditLog().refusals).isEmpty();
+        });
+    }
+
+    @Test
+    void GivenASignedInPostThatOnlyReads_WhenTheContractRefusesIt_Then400AndNoRecord() {
+        under(StandInProfiles.TEST, fixture -> {
+            MvcTestResult result = fixture.mvc()
+                    .post()
+                    .uri(SEARCHED)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"undeclared\":1}")
+                    .exchange();
 
             assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
             assertThat(fixture.auditLog().refusals).isEmpty();
@@ -1035,6 +1067,12 @@ class AccessInterceptorTest {
         @GetMapping(COUNTED)
         String readCounted(@RequestParam int count) {
             return String.valueOf(count);
+        }
+
+        @ReadsOnly
+        @PostMapping(SEARCHED)
+        String search(@Valid @RequestBody Note note) {
+            return note.text();
         }
 
         @GetMapping(RETRIED)
