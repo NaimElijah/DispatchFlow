@@ -396,9 +396,9 @@ services:
     # day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
     #
     # The log keeps only errors. When a request fails inside OSRM, its warning prints the request's
-    # whole address, every customer's coordinates included (NFR-19), and OSRM warns of nothing else
-    # while it serves. The core logs the failed call itself, with OSRM's status and no point. A
-    # healthy OSRM's log is empty (ADR-224).
+    # whole address, which holds every coordinate of a call by GET (NFR-19), and OSRM warns of
+    # nothing else while it serves. The core logs the failed call itself, with OSRM's status and no
+    # point. A healthy OSRM's log is empty (ADR-224).
     command:
       - osrm-routed
       - --algorithm
@@ -408,7 +408,7 @@ services:
       - --verbosity
       - ERROR
       - /data/beer-sheva.osrm
-    # At INFO, OSRM also writes every request, every coordinate in it, to its log unless this
+    # At INFO, OSRM also writes every request, a POST's body included, to its log unless this
     # variable exists, whatever its value. ERROR already leaves those lines out: this keeps them out
     # when someone raises the level to look into a failure (NFR-19). The warnings above come back
     # with the level, so do that with made-up points alone (ADR-224).
