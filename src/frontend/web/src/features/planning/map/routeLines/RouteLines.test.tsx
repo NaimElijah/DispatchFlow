@@ -111,6 +111,7 @@ describe('the route lines', () => {
     await draw()
 
     expect(paintOf(ROUTE_LAYERS.line)).toMatchObject({ 'line-opacity': 1, 'line-width': 4 })
+    expect(paintOf(ROUTE_LAYERS.stop)['circle-stroke-opacity']).toBe(1)
   })
 
   it('GivenASelectedRoute_WhenRendered_ThenTheOtherRoutesAreFaded', async () => {
@@ -121,6 +122,13 @@ describe('the route lines', () => {
       'line-opacity': ['case', ['==', ['get', 'routeId'], chosen], 1, 0.35],
       'line-width': ['case', ['==', ['get', 'routeId'], chosen], 7, 4],
     })
+    // Its stops stay at full strength, and the others' fade, as the design's picture draws them.
+    expect(paintOf(ROUTE_LAYERS.stop)['circle-stroke-opacity']).toEqual([
+      'case',
+      ['==', ['get', 'index'], 2],
+      1,
+      0.35,
+    ])
     // Labels stay readable on a faded route (FR-240).
     expect(paintOf(ROUTE_LAYERS.label)).not.toHaveProperty('text-opacity')
   })

@@ -131,6 +131,10 @@ export function RouteLines({
     none: LINE_WIDTH,
   })
   const opacity = forChosen(selectedRoute, { chosen: 1, other: FADED, none: 1 })
+  // A stop knows its route by index, so the chosen route's index fades the others' stops.
+  const chosenIndex = routes.find(({ routeId }) => routeId === selectedRoute)?.index
+  const stopOpacity: ExpressionSpecification | number =
+    chosenIndex === undefined ? 1 : ['case', ['==', ['get', 'index'], chosenIndex], 1, FADED]
 
   return (
     <>
@@ -186,6 +190,7 @@ export function RouteLines({
             'circle-color': colours.stop,
             'circle-stroke-width': STOP_EDGE,
             'circle-stroke-color': colours.route,
+            'circle-stroke-opacity': stopOpacity,
           }}
         />
         <Layer
