@@ -21,7 +21,12 @@ if sys.platform == "win32":
 import check_dev_stack as check
 
 SAFE_PORT = {"host_ip": "127.0.0.1", "published": "5173", "target": 5173}
-HARDENED = {"cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"]}
+NO_CRASH_DUMP = {"ulimits": {"core": 1}}
+HARDENED = {
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    **NO_CRASH_DUMP,
+}
 STACK_COMMAND = ["postgres", "-c", "lc_messages=C"]
 TESTS_AT_18_7 = (
     'DockerImageName WIREMOCK = DockerImageName.parse("wiremock/wiremock:3.13");\n'
@@ -265,7 +270,7 @@ def test_given_a_service_keeping_capabilities_when_hardening_is_checked_then_it_
     source: dict[str, Any],
 ) -> None:
     """Not only what we build: an image keeps its own capabilities unless the file drops them."""
-    service = {**source, "security_opt": ["no-new-privileges:true"]}
+    service = {**source, "security_opt": ["no-new-privileges:true"], **NO_CRASH_DUMP}
 
     assert check.hardening_problems(services(web=service)) == [
         "web keeps its capabilities: take *hardening"
@@ -275,10 +280,38 @@ def test_given_a_service_keeping_capabilities_when_hardening_is_checked_then_it_
 def test_given_a_service_that_may_gain_privileges_when_hardening_is_checked_then_it_is_named() -> (
     None
 ):
-    postgres = {"image": "postgres:18.7", "cap_drop": ["ALL"]}
+    postgres = {"image": "postgres:18.7", "cap_drop": ["ALL"], **NO_CRASH_DUMP}
 
     assert check.hardening_problems(services(postgres=postgres)) == [
         "postgres lacks no-new-privileges:true"
+    ]
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {},
+        {"ulimits": None},
+        {"ulimits": {"nofile": 1024}},
+        {"ulimits": {"core": {}}},  # core: 0, as Compose resolves it
+        {"ulimits": {"core": -1}},
+        {"ulimits": {"core": {"soft": 1, "hard": -1}}},
+    ],
+)
+def test_given_a_service_that_may_leave_a_crash_dump_when_hardening_is_checked_then_it_is_named(
+    limits: dict[str, Any],
+) -> None:
+    """Where the kernel hands a dump to a program, a limit of 0 stops nothing, and a process may
+    raise its soft limit up to the hard one."""
+    service = {
+        "image": OSRM_IMAGE,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+        **limits,
+    }
+
+    assert check.hardening_problems(services(osrm=service)) == [
+        "osrm may leave a crash dump of its memory: take *hardening, which sets ulimits: core: 1"
     ]
 
 
@@ -289,6 +322,7 @@ def test_given_hardened_services_when_hardening_is_checked_then_none_is_named() 
             "image": "postgres:18.7",
             "cap_drop": ["ALL"],
             "security_opt": ["no-new-privileges=true"],
+            **NO_CRASH_DUMP,
         },
     )
 
@@ -1171,6 +1205,7 @@ KEYS_OF_THE_REAL_FILE = [
     "profiles",
     "restart",
     "security_opt",
+    "ulimits",
     "user",
     "volumes",
 ]
@@ -1697,6 +1732,7 @@ def test_given_a_service_outside_the_root_group_when_checked_then_none_is_named(
         ("volumes", [{"type": "bind", "source": "${CORE_FOLDER}", "target": "/x"}]),
         ("cap_drop", ["${CORE_DROP:-ALL}"]),
         ("security_opt", ["${CORE_OPTION:-no-new-privileges:true}"]),
+        ("ulimits", {"core": "${CORE_DUMP_LIMIT:-1}"}),
         ("devices", ["${CORE_DEVICE}"]),
         ("pid", "${CORE_PID:-}"),
         ("ipc", "${CORE_IPC:-}"),

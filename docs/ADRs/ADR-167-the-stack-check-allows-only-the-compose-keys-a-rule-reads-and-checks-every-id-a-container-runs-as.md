@@ -1,6 +1,6 @@
 # ADR-167: The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as
 
-- **Status:** Accepted; extended by ADR-169
+- **Status:** Accepted; extended by ADR-169 and ADR-226
 - **Date:** 2026-12-02
 
 ## Context

@@ -191,9 +191,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156, ADR-167 and ADR-182 |
 | [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted; extended by ADR-167 |
 | [ADR-221](ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md) | `just seed` loads a development day through the client API, from the research project | Accepted |
-| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 |
+| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 and ADR-226 |
 | [ADR-169](ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md) | The stack's check closes ADR-167's gaps, and postgres runs as its own user from the start | Accepted |
 | [ADR-224](ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md) | OSRM logs only errors, so no customer's coordinates reach its log | Accepted |
+| [ADR-226](ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md) | A service that crashes leaves no copy of its memory on its host | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 and ADR-182 |
 | [ADR-072](ADR-072-images-scanned-by-pinned-trivy-and-secrets-by-gitleaks.md) | A pinned Trivy scans images and Terraform, and Gitleaks scans the full history for secrets | Accepted; extended by ADR-182 |
 | [ADR-074](ADR-074-dependency-licences-checked-against-an-allow-list.md) | Dependency licences are checked in CI against an allow-list, and GPL and AGPL services run unmodified | Accepted; amended by ADR-173 |
@@ -861,5 +862,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > whole address, every customer's coordinates included. `just infra-check` holds the `osrm` service to
 > `--verbosity ERROR`. The core's calls stay `GET` for now, and moving them to `POST` is looked at
 > again before the pilot.
+>
+> ADR-226, on 2026-12-25, keeps a crashed service's memory off its host: every service of the dev stack
+> runs with a core-file limit of 1 byte, since Linux ignores 0 where it hands the dump to a program, as
+> under Docker Desktop on Windows. It extends ADR-167 (NFR-19).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

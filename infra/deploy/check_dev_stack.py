@@ -17,12 +17,13 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
   or mounts Docker's socket, infra/deploy/.env or anything outside the repository, so the stand-in
   session answers nobody off the laptop (ADR-019, ADR-140 decision 4); the file as written sets
-  none of these, nor the capabilities it drops, through a variable, which a developer's own
-  infra/deploy/.env could change;
+  none of these, nor the capabilities it drops or its limits, through a variable, which a
+  developer's own infra/deploy/.env could change;
 - each lifecycle hook and Compose Watch exec, and each step another service waits on to finish,
   names a numeric non-root `"<uid>:<gid>"` user, and no hook runs privileged, since the live checks
   see none of them run;
-- every service gains no privilege and drops every capability;
+- every service gains no privilege, drops every capability, and leaves no dump of its memory when
+  it crashes (ADR-226);
 - each service holds only its own secrets, and no service reads an env file or a Compose secret or
   config, which the holder rule can't follow: the core never sees the owner's password (ADR-041,
   ADR-145). A key read with no default, a bare environment entry among them, is a secret, and must
@@ -145,6 +146,9 @@ SHARED_NAMESPACE_PREFIXES = ("service:", "container:")
 DOCKER_SOCKETS = ("/var/run/docker.sock", "/run/docker.sock")
 NO_NEW_PRIVILEGES = "no-new-privileges:true"
 ALL_CAPABILITIES = "ALL"
+# The core-file limit, in bytes, under which a crash leaves no dump. Where the kernel hands the dump
+# to a program, as under Docker Desktop on Windows, it ignores every limit but exactly 1 (ADR-226).
+NO_CRASH_DUMP = 1
 
 # The one profile `just dev` starts, for the services whose files git ignores (ADR-152, #172).
 DEV_PROFILES = frozenset({"data"})
@@ -187,6 +191,7 @@ SERVICE_KEYS_READ = frozenset(
         "profiles",
         "restart",
         "security_opt",
+        "ulimits",
         "user",
         "volumes",
         "volumes_from",
@@ -223,6 +228,7 @@ SETTINGS_WITHOUT_VARIABLES = (
     "cap_drop",
     "devices",
     "security_opt",
+    "ulimits",
     "volumes",
     "build",
     "develop",
@@ -1058,13 +1064,23 @@ def is_root(identifier: str) -> bool:
 
 
 def hardening_problems(configuration: Configuration) -> list[str]:
-    """Each service that may gain a privilege, or that keeps a capability, its image's or ours."""
+    """Each service that may gain a privilege, keeps a capability, or may leave a crash dump.
+
+    A capability counts whether it is its image's or ours. A dump holds the service's memory,
+    customers' data and its own secrets included, so the limit is one number, soft and hard alike:
+    under a higher hard limit, a process could raise its own (ADR-226).
+    """
     problems = []
     for name, service in configuration["services"].items():
         if NO_NEW_PRIVILEGES not in security_options(service):
             problems.append(f"{name} lacks {NO_NEW_PRIVILEGES}")
         if ALL_CAPABILITIES not in service.get("cap_drop", []):
             problems.append(f"{name} keeps its capabilities: take *hardening")
+        if (service.get("ulimits") or {}).get("core") != NO_CRASH_DUMP:
+            problems.append(
+                f"{name} may leave a crash dump of its memory: take *hardening, which sets "
+                f"ulimits: core: {NO_CRASH_DUMP}"
+            )
     return problems
 
 

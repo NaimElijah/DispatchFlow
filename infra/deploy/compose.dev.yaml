@@ -56,9 +56,9 @@
 #   named past the project or set by a service, on a network_mode but none, on a service that names
 #   no log driver or one past Docker's own files, on any line but a comment that names include or
 #   extends, on a bind mount, a build context or a watch path outside the repository, on a writable
-#   bind, on initial_sync, and on a user, group, power, image, log driver, namespace or mount set
-#   through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists with the rule
-#   that reads it.
+#   bind, on initial_sync, and on a user, group, power, limit, image, log driver, namespace or
+#   mount set through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists
+#   with the rule that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image
@@ -81,11 +81,18 @@ x-logging: &logging
 # Every service holds no Linux capability and can't gain one: those built from our own images run
 # as the non-root dispatchflow (ADR-019), tiles, osrm and wiremock as nobody, and postgres as its
 # image's postgres user from the start (ADR-169).
+#
+# Nor does one that crashes leave a copy of its memory, which holds customers' data and its own
+# passwords: Docker Desktop on Windows saves one in the laptop's temp folder. The limit is 1 byte
+# and not 0, because Linux ignores 0 where it hands the copy to a program, as it does there
+# (ADR-226).
 x-hardening: &hardening
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
+  ulimits:
+    core: 1
 
 # The core's image, which both the migrate step and the core run. Its context is the repository's
 # root, so the build sees contracts/ (ADR-140 decision 2). Its ignore file is Dockerfile.dockerignore
