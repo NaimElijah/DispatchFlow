@@ -724,7 +724,8 @@ src/frontend/web/
     main.tsx             reads the language setting, then builds i18next, the query cache and the router
     App.tsx              the last error boundary over AppProviders, then the router
     AppProviders.tsx     the providers the app and the component tests share: i18next, TanStack
-                         Query, Mantine's direction and theme, its notifications, DatesLanguage
+                         Query, Mantine's direction and theme, SavedNotices, DatesLanguage
+    SavedNotices.tsx     where the notices useNotifySaved raises show, away from a save button
     DatesLanguage.tsx    the date pickers' language and Israel's week; the one file that imports Day.js
     AppErrorBoundary.tsx the last error boundary, around the whole app
     router.ts            createAppRouter, over routeTree.ts

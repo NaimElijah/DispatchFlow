@@ -1,0 +1,8 @@
+/*
+ * While a notice is at the top of a narrow window, the browser brings a field that takes the focus
+ * into the part below it, rather than under it (WCAG 2.4.11). The space is what a notice with an
+ * action takes when its text runs to two lines, with the gap above it.
+ */
+:root:has(.atTop [role='alert']) {
+  scroll-padding-block-start: 8rem;
+}

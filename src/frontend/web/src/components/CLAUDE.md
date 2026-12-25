@@ -16,6 +16,8 @@
   meanwhile is lost: pass `pending` from `useSchemaFormState()` as `readOnly`. Mantine's inputs
   honour it only in part: `NumberField` stops a paste, `CalendarDateInput` a press, and `TimeField`
   tells a screen reader. Read the input's source, and add the field to `lockedFields.test.tsx`.
+- A save button stands at its form's start side: `SavedNotices` shows the saved notice at the end
+  side, and at the top of a narrow window, so that it covers no save button.
 - Pass a field's props by spreading `field`, as `TextField` does, or destructure `ref` from it, as
   `TimeField` does. A component that reads `field.ref` as a member fails ESLint's
   `react-hooks/refs` on every other member it reads.
