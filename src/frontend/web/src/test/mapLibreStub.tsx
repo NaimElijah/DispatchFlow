@@ -4,6 +4,7 @@ import type {
   LayerProps,
   MapProps,
   MarkerProps,
+  PopupProps,
   SourceProps,
 } from 'react-map-gl/maplibre'
 import { drawnMaps, drawnOnMaps, shownMarkers } from './drawnMaps.ts'
@@ -100,6 +101,20 @@ export function Layer(props: LayerProps) {
   useMapAround('Layer')
   drawnOnMaps.layers.push(props)
   return null
+}
+
+/**
+ * Stands in for `Popup`: what it holds, which MapLibre shows over the map as page content, and its
+ * close button, which calls `onClose` as MapLibre's does.
+ */
+export function Popup({ children, onClose }: PopupProps) {
+  useMapAround('Popup')
+  return (
+    <div role="dialog">
+      {children}
+      <button type="button" aria-label="Close popup" onClick={() => onClose?.({} as never)} />
+    </div>
+  )
 }
 
 /**
