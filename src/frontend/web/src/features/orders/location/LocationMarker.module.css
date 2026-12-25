@@ -1,0 +1,23 @@
+/* A teardrop whose tip is the point: a square turned 45°, rounded on every corner but the tip. */
+.marker {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  /* Lifts the turned square so its tip, not its box, ends on the point the marker's anchor sits at. */
+  margin-block-end: 0.3625rem;
+  background-color: var(--app-color-warning);
+  border: 3px solid var(--app-color-card);
+  border-radius: 50% 50% 50% 0;
+  box-shadow: var(--app-shadow-bar);
+  transform: rotate(-45deg);
+  cursor: grab;
+}
+
+.marker:active {
+  cursor: grabbing;
+}
+
+/* Where the location was: faded, and not for dragging. */
+.marker[data-old] {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -1,0 +1,20 @@
+/* The marker's middle is the icon's, so the name stands beside it and moves nothing. */
+.depot {
+  position: relative;
+  display: flex;
+}
+
+.depotName {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: calc(100% + 0.25rem);
+  padding-inline: 0.25rem;
+  background-color: var(--app-color-card);
+  border-radius: var(--mantine-radius-sm);
+  /* MapLibre sets a font of its own on all it holds. */
+  font-family: var(--mantine-font-family);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}

@@ -78,7 +78,7 @@ function SearchTimeBar({
         <Progress.Section
           withAria={false}
           value={(filledSeconds / limitSeconds) * 100}
-          color={overruns ? 'orange' : 'blue'}
+          color={overruns ? 'yellow' : 'brand'}
         />
       </Progress.Root>
       <Text size="sm">

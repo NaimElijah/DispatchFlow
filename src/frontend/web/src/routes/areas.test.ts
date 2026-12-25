@@ -1,0 +1,22 @@
+import { expect, test } from 'vitest'
+import { menuPlaceOf } from './areas.ts'
+
+test('GivenAnAddress_WhenItsPlaceInTheMenuIsFound_ThenItIsItsAreaAndTheClosestPage', () => {
+  for (const [address, area, page] of [
+    ['/plans/2026-11-26', 'plan', '/plans'],
+    ['/orders', 'orders', '/orders'],
+    ['/orders/import', 'orders', '/orders/import'],
+    ['/orders/new', 'orders', '/orders'],
+    ['/customers/flagged', 'customers', '/customers/flagged'],
+    ['/customers/new', 'customers', '/customers/new'],
+    // A page the menu doesn't show, such as the one that places a customer's location (#220).
+    ['/customers/42/location', 'customers', undefined],
+    ['/', undefined, undefined],
+    ['/ordersome', undefined, undefined],
+  ]) {
+    const place = menuPlaceOf(address ?? '')
+
+    expect(place.area?.label, address).toBe(area)
+    expect(place.page?.to, address).toBe(page)
+  }
+})

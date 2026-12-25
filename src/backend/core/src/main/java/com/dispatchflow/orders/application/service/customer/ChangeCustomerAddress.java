@@ -3,7 +3,7 @@ package com.dispatchflow.orders.application.service.customer;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.RuleViolation;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A dispatcher changes a customer's address (BR-104): {@code Customer.changeAddress} clears the
  * location, hand-placed or not, and its flags. When the address changed, the use case writes a
- * geocoding request in the same transaction once geocoding is built (FR-12, DL §6.1). The screen
+ * geocoding request through {@code GeocodeRequests.request} in the same transaction (FR-12, DL §6.1). The screen
  * warns the dispatcher before.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own

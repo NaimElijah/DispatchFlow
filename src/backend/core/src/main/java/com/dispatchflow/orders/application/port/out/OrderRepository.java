@@ -34,6 +34,14 @@ public interface OrderRepository {
     void add(Order order);
 
     /**
+     * Stores new orders together, in the caller's transaction, written in one flush: a bulk import
+     * adds hundreds at once while it holds their dates' locks (ADR-136).
+     *
+     * @param orders the orders, none ever saved
+     */
+    void addAll(List<Order> orders);
+
+    /**
      * Stores a changed order and publishes the events it raised, in the caller's transaction, if
      * its stored version is still the one it was loaded at (BR-76, ADR-057, DL §3.6).
      *

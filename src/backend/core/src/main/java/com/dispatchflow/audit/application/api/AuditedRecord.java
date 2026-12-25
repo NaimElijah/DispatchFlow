@@ -3,6 +3,7 @@ package com.dispatchflow.audit.application.api;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.JobId;
@@ -171,5 +172,15 @@ public record AuditedRecord(AuditedKind kind, UUID id) {
      */
     public static AuditedRecord of(RatingRequestId id) {
         return new AuditedRecord(AuditedKind.RATING_REQUEST, id.value());
+    }
+
+    /**
+     * Names a delivery date's roster.
+     *
+     * @param id the roster's ID
+     * @return the audited record
+     */
+    public static AuditedRecord of(DayRosterId id) {
+        return new AuditedRecord(AuditedKind.DAY_ROSTER, id.value());
     }
 }

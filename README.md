@@ -29,13 +29,17 @@ enterprise-scale fleets.
 > **Pre-alpha: the repository holds working skeletons, the domain layer, the core's persistence and a
 > declared application layer, not features yet.**
 > Every component builds and passes its tests with `just check`, and CI runs the same recipes on
-> every push and on every pull request into `dev` or `main`. The application layer is declared but
+> every pull request into `dev` or `main` and every push to them. The application layer is declared but
 > not built, beyond the audit log, a few use cases and what they call: opening a date's plan, requesting
-> its solve and the planning screen's reads, and placing a customer's location, registering a customer
-> and searching customers, which the core serves as nine API operations, and the daily solve a worker
+> its solve and the planning screen's reads, and placing a customer's location, registering a customer,
+> searching customers and listing the flagged addresses, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots and vehicles, listing, registering and changing drivers, and reading, filling and changing a date's roster, which the core serves as thirty-one API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
-> page opens a date's plan, requests its solve and follows it; until the fleet's and the orders' reads
-> are built, every solve there ends as failed.
+> page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
+> reasons, its flagged-addresses page lists the flagged customers, its location page drags
+> one's location into place, and its customer form registers a customer. A solve plans the orders placed on a date with the depots and vehicles
+> in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` a solve
+> takes its travel times from the stack's OSRM; `just core-run`, with `just optimizer-run` beside
+> it, solves on straight-line times.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -105,6 +109,70 @@ curl http://localhost:8080/actuator/health   # {"groups":["liveness","readiness"
 curl http://localhost:8000/health/liveness   # {"status":"UP"}
 ```
 
+To solve a day's plan, run `just core-run`, `just optimizer-run` and `just web-run`, each in its own
+terminal. A solve plans the orders stored on its date with the fleet stored for it, and `just
+core-run` starts with neither, so store them first. `just seed` stores a whole day in that empty
+database, for tomorrow or the date you give it: a depot, 5 vehicles with their drivers on the date's
+roster, and 20 customers in Be'er Sheva with an order each
+([ADR-221](docs/ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
+
+Or store a day of your own. The fleet has no screens yet, so use the API: a depot, a vehicle that
+starts and ends there, a driver for one of the seeded Driver accounts with that vehicle by default,
+and the date's roster, filled from the drivers' defaults:
+
+```bash
+# A depot: the answer's depotId is its ID, and its ETag, "0", the fleet register's version.
+curl -i -X POST http://localhost:8080/api/v1/fleet/depots -H 'Content-Type: application/json' \
+  -H 'If-None-Match: *' \
+  -d '{"name":"North","location":{"latitude":31.2518,"longitude":34.7913},"hours":{"opens":"06:00","closes":"20:00"}}'
+# A vehicle, sending the register's ETag back; the answer's vehicleId is its ID.
+curl -i -X POST http://localhost:8080/api/v1/fleet/vehicles -H 'Content-Type: application/json' \
+  -H 'If-Match: "0"' -d '{"name":"Van 1","plate":"1234567","capacityKg":1000,"capacityLitres":5000,
+       "startDepotId":"<depotId>","endDepotId":"<depotId>"}'
+# A driver for the seeded account driver-2@dispatchflow.test, with that vehicle by default.
+curl -i -X POST http://localhost:8080/api/v1/fleet/drivers -H 'Content-Type: application/json' \
+  -d '{"accountId":"0198c3a0-5d1e-7a01-8a00-00000000e002","name":"Omer Cohen","phone":"050-0012346",
+       "defaultShift":{"start":"08:00","end":"16:00"},"defaultVehicleId":"<vehicleId>"}'
+# Tomorrow's roster, filled from every driver's default shift and vehicle.
+curl -i -X POST http://localhost:8080/api/v1/fleet/rosters/<YYYY-MM-DD>/fill
+```
+
+Then place a few orders on that date. Each needs a customer, placed on the map inside Be'er Sheva,
+near the depot. The web app registers a customer under *Customers*, then *New customer*, but it
+doesn't show the ID that the next commands need, so use the API here too; a customer whose
+address is then flagged can be placed on the map from *Place location* on the flagged addresses:
+
+```bash
+# A customer: the answer's customerId is its ID, and its ETag, "0", its version.
+curl -i -X POST http://localhost:8080/api/v1/customers -H 'Content-Type: application/json' \
+  -d '{"name":"Dana Levi","phone":"050-0012345","address":"Herzl 1, Beer Sheva",
+       "defaults":{"window":{"start":"08:00","end":"18:00"},"serviceTimeMinutes":5}}'
+# Its location, placed by hand, sending that ETag back. The geocoding job may record its answer
+# first, within about 10 seconds, which moves the version to 1: on a 412, send "1".
+curl -i -X PUT http://localhost:8080/api/v1/customers/<customerId>/location \
+  -H 'Content-Type: application/json' -H 'If-Match: "0"' -d '{"latitude":31.2530,"longitude":34.7880}'
+# Its order on tomorrow's date, which takes the customer's window and service time.
+curl -i -X POST http://localhost:8080/api/v1/orders -H 'Content-Type: application/json' \
+  -d '{"customerId":"<customerId>","date":"<YYYY-MM-DD>","weight":10,"volume":50}'
+# The date's orders, each with its address, window, kg, litres and location.
+curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
+```
+
+However you stored the day, open http://localhost:5173/plans, which shows tomorrow's date. Press
+**Open a plan**, then **Solve**. The solve takes about as long as its time limit, 45 seconds unless
+you change it, and the page then says "The plan is ready.", with the plan's figures, a card for each
+route, and the orders the solve dropped and why. Press a route's card to see its stops under the
+map. The map draws no route yet (#228). The core answers the same plan:
+
+```bash
+curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
+curl http://localhost:8080/api/v1/plans/<planId>              # its routes, stops and dropped orders
+```
+
+A date with no orders ends its solve as *no orders*. With no optimizer running, the solve ends as *optimizer unavailable*,
+and the plan keeps the routes it had, if any. The map has no streets, because only `just dev` serves
+its tiles, and stopping `just core-run` deletes its database, plans included.
+
 `just core-run` and `just optimizer-run` print readable lines, each carrying its request's trace
 ID. They write the same lines as JSON, the deployed format, to `logs/core.log` and
 `logs/optimizer.log`, which hold every field and which git ignores
@@ -118,17 +186,23 @@ Or start the whole stack, each service in its container, every port on `127.0.0.
 cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 just data                                         # once per checkout: Be'er Sheva's map into data/tiles/ and road network into data/osrm/ (about 150 MB with the download)
 just dev                                          # build, start, wait until healthy, then watch
+just seed                                         # in another terminal: a day to plan, for tomorrow
 ```
 
 The three passwords must each be filled in, and the two roles' passwords must differ; make all
 three differ, as `.env.example` says. A first start that stopped on them leaves the database
 without its roles, so run `just db-reset` before `just dev` again.
 
+Geocoding runs against a fake Esri, the stack's `wiremock` service, unless `DISPATCHFLOW_GEOCODER_MODE`
+is `real` in `.env`; real lookups are charged to a team member's card, so keep the fake
+([`infra/deploy/wiremock/README.md`](infra/deploy/wiremock/README.md), ADR-200).
+
 | Command | What it does |
 |---|---|
 | `just dev` | Builds and starts every service, waits until each one is healthy and the migrate step has finished, prints where each listens, then watches for edits |
 | `just dev-down` | Stops the stack and removes its containers; the database stays for the next `just dev`. Stop the watch first |
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
+| `just seed [YYYY-MM-DD]` | Loads a day to plan into the running core's empty database: a depot, 5 vehicles with their drivers on the date's roster, and 20 customers with an order each. The date is tomorrow in Israel unless given, from today to a year ahead. It stops without writing when the database holds a fleet, a driver or an order on the date, so it loads one date per database. It calls the core at `http://127.0.0.1:8080`, or where `DISPATCHFLOW_CORE_URL` says, which `just web-run` reads too: always a loopback name, since a development core signs in no other call. Run it with the fake geocoder, because with the real one a customer may be looked up, and paid for, before the seed places it.. Never seed the demo's database: the seed uses the five Driver accounts the demo's own drivers need, so the demo starts from `just db-reset` |
 
 `just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
 also while `data/osrm/` holds no road network or one prepared from other pins, and
@@ -141,7 +215,8 @@ on 127.0.0.1:8090. The tiles service serves what `just data` built in the checko
 `just dev`: run it once in each checkout before its first `just dev`, or every `/map/` file
 answers 404. OSRM answers on 127.0.0.1:5000 (`table`, `route` and `nearest`) from the road
 network `just data` prepared; a Mac whose AirPlay Receiver holds port 5000 sets
-`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`. OSRM loads the road network at start, so after a new
+`DISPATCHFLOW_OSRM_HOST_PORT` in that `.env`, and then sets `DISPATCHFLOW_OSRM_BASEURL` to that port
+for `just core-run`. OSRM loads the road network at start, so after a new
 `just data`, which prints this command at its end, restart it:
 `docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data restart osrm`. `just data` needs Docker Desktop, on Windows or macOS; a native Linux Docker is
 untested. `just dev` starts the tiles and osrm services under the `data` profile, and
@@ -157,8 +232,9 @@ second `just dev` beside a running one rebuilds, runs the migrate step and resta
 then stops with an error at its watch.
 `docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml logs -f core` follows one service's
 log, one JSON object per line. The stack
-starts with no fleet and no orders, and its core's stand-in session signs the laptop's own calls in
-as the seeded Dispatcher (see [Configuration](#configuration)). Checked on Windows with Docker
+starts with no fleet and no orders, until `just seed` or your own calls store them, and its core's
+stand-in session signs the laptop's own calls in as the seeded Dispatcher (see
+[Configuration](#configuration)). Checked on Windows with Docker
 29.9.3 and Compose v5.7.1.
 
 ```bash
@@ -187,6 +263,7 @@ flowchart LR
     Core --> DB[(PostgreSQL)]
     Core -->|optimization-api v1| Optimizer[Optimizer<br/>FastAPI]
     Research[Research harness] -.->|imports| Optimizer
+    Research -.->|just seed, client-api v1| Core
 ```
 
 - **Core backend** (`src/backend/core`) is the system of record and the only API the clients
@@ -219,17 +296,19 @@ Components meet only at the versioned OpenAPI contracts in `contracts/`. Inside 
 dependencies point one way: the domain imports no framework, I/O or transport types, and
 adapters depend on the domain.
 
-The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning page
-calls the core.
+The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen,
+its list of flagged addresses, its location page and its customer form
+call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
-solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first nine operations: `listPlansOnDate`, `openPlan`,
-`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer` and `searchCustomers`; the web app its shell (navigation, routes, and English, or Hebrew right to left
-once its Settings page says so, and a map of Be'er Sheva from our own tiles on the planning page), where that page opens a date's plan, requests its solve and follows it through
+solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-one operations: `listPlansOnDate`, `openPlan`,
+`getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
+flagged customer's location into place, and the customer form, all four through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
-side reads its own for the planning screen, Customers & Orders' its own for the customer search.
+side reads its own for the planning screen, Customers & Orders' its own for the customer search, the flagged addresses and a date's orders, and Fleet's its own for the register and the drivers.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 
@@ -255,7 +334,7 @@ progress to the web app over server-sent events, which the web app polls for unt
 
 | Layer | Technology | Version | Why |
 |---|---|---|---|
-| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.3, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
+| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.4, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
 | Database | PostgreSQL 18.7; Flyway (version from the Spring Boot parent) | 18.7 | Relational data with real constraints; versioned SQL migrations |
 | Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
 | Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
@@ -311,7 +390,7 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #221, #191 and #208), the core starts only under the `dev` or
+are built (#193, #221 and #191), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -329,9 +408,13 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: the customer's point travels in the URL (NFR-209) | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
 | `DISPATCHFLOW_OSRM_BASEURL` | Where OSRM answers with travel times, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
 | `DISPATCHFLOW_OSRM_TIMEOUT` | How long the core waits for OSRM's whole answer, with its unit; a bare number, zero or a negative value is refused | `10s` | No |
+| `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
+| `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
+| `DISPATCHFLOW_ESRI_API_KEY` | Esri's key, a secret: only in a git-ignored `.env` | none | In `real` mode |
 | `DISPATCHFLOW_SERVICEAREA_BOUNDARY` | The GeoJSON file of the service area's boundary (FR-320); the core refuses to start if it holds no valid area in degrees | The committed clip, `../../../infra/osrm/beer-sheva.geojson`, reached only from `src/backend/core` | When run from any other folder, such as the image |
 
 The four `DISPATCHFLOW_SOLVE_` values default in the core's `application.properties`; a variable set
@@ -344,9 +427,16 @@ The optimizer's address has no default. `just dev` sets `http://optimizer:8000` 
 overrides it. While no optimizer answers there, a solve that reaches it ends as *optimizer
 unavailable*.
 
-Nor has OSRM's. `just dev` sets `http://osrm:5000` for its core, and `core-run.properties` names
-`http://localhost:5000`, where `just dev` publishes it, though `just core-run` still solves on
-made-up straight-line times. While no OSRM answers, a solve fails as *road network unavailable*.
+The fake Esri's address has no default either. `just dev` sets
+`http://wiremock:8089/arcgis/rest/services/World/GeocodeServer` for its core, and `just core-run` reads
+`http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer`, the port the dev stack's `wiremock` service publishes,
+from the same file.
+
+OSRM's address has no default either. `just dev` sets `http://osrm:5000` for its core, and
+`just core-run` reads `http://127.0.0.1:5000`, the port the dev stack's osrm service publishes, from
+the same file, though `just core-run` still solves on made-up straight-line times. While no OSRM
+answers there, a found point waits, and the geocoding job tries it again 15 minutes later (FR-64),
+and a solve under `just dev` fails as *road network unavailable*.
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
@@ -388,7 +478,8 @@ The components are `core`, `optimizer`, `research`, `web` and `mobile`. `just` l
 recipe; `just check` and `just format` run them all. The `web` recipes run from the pnpm
 workspace in `src/frontend`, so they also set up and check the shared packages. `just infra-check`
 and `just infra-format` cover the development stack in `infra/deploy`, which `just dev`,
-`just dev-down` and `just db-reset` run, and whose map files `just data` builds. `just gen`
+`just dev-down` and `just db-reset` run, whose map files `just data` builds, and whose empty database
+`just seed` gives a day to plan. `just gen`
 regenerates the code built from the contracts, which is never committed: the core's interfaces and
 models, which every core build writes into `src/backend/core/target/generated-sources/openapi` too,
 its optimizer client, which every core build writes into
@@ -423,7 +514,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Core unit (`*Test`) | Domain and use cases, no I/O. Today: the shared kernel's values, the eight modules' domains, the ArchUnit rules (purity, shape, package structure, the application layer's shape and the JPA mapping), Spring Modulith's module check (`ModularityTest`), the event registry's retry rule, the clock and ID adapters, the problem factory, `web`'s trace filter, log scrubber, error handlers and call wrapper, Audit's audit log and refusal helper, and each use case that is built, against in-memory fakes of its ports; the others are declared, not built, so none has a behaviour test yet | `just core-check` |
 | Core integration (`*IT`) | Against a real PostgreSQL in a container. Today: the application starts, each module's aggregates are saved and loaded, with a damaged stored value refused, the shared version helper's saves, conflicts and storing of the kernel's values are checked, each module of the graph has exactly one schema of its name and Flyway has nothing pending or failed, the audit trail is append-only for `app` and its purge deletes nothing a year old or younger, the audit log's records commit or roll back with their transaction, the event registry stores a publication with its change and the kernel's job resubmits and purges publications, `web`'s pieces are wired in the whole application, Planning's read side gives each plan, route and solve job as it is stored, and each client API operation answers through its generated interface | `just core-check` |
 | Optimizer | The domain (the validator's crafted-violation catalogue, Hypothesis properties, Solomon best-known solutions accepted), the OR-Tools solver, the `Solve` use case and solver registry on fake solvers, the stopwatch, the HTTP adapter, the dependency boundary and import-linter | `just optimizer-check` |
-| Research | Its environment: the optimizer and PyVRP are installed | `just research-check` |
+| Research | Its environment, with the optimizer and PyVRP installed, the order generator, and `just seed`'s day and command, against an in-memory core | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
@@ -432,8 +523,11 @@ comments. The rules apply to people and to coding assistants alike.
 | Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
 | Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
-Test names follow Given/When/Then. CI runs every row above, on every push and on every pull
-request into `dev` and `main`; any red job fails the run. `toolchain.yml` also runs `just setup` and
+Test names follow Given/When/Then. CI runs every row above on every push to `dev` and `main`, and
+every row but the secret scan on every pull request into them; the secret scan runs on every push
+to any branch
+([ADR-206](docs/ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)).
+Any red job fails its check. `toolchain.yml` also runs `just setup` and
 the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
 whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
 and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
@@ -447,7 +541,7 @@ src/
   frontend/web/        web app (React + Vite)
   frontend/mobile/     phone app (Expo)
   frontend/packages/   shared TypeScript packages: eslint-config, tsconfig, i18n, formatters, schemas, map-style and api-client
-  research/            benchmarks, simulation, order generator; never deployed
+  research/            benchmarks, simulation, order generator, and the day `just seed` loads; never deployed
 contracts/             versioned OpenAPI contracts between the components
 tests/                 cross-component tests only: e2e/, load/
 infra/                 the map's boundary and the osmium image (osrm/), deployment (deploy/) and, from M13, terraform/
@@ -493,7 +587,7 @@ checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
 [ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
 [ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
-Cost: every contributor installs mise, and CI builds every component on every push.
+Cost: every contributor installs mise, and CI builds every component on every pull request.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
 the [ADR index](docs/ADRs/README.md). It also lists ADR-037 to ADR-047, accepted in this round, on
@@ -529,20 +623,20 @@ Known limitations:
 
 - Nothing is deployed; there is no staging or production environment yet.
 - Six vulnerabilities in the phone app's build, lint and test tooling are ignored by the audit
-  until 2027-01-31. All six were accepted: one minimatch and one glob advisory in ADR-023, zod
-  in ADR-095, a second glob and a second minimatch advisory in ADR-163, and a third glob advisory
-  in ADR-176. The reasons are in `src/frontend/mobile/osv-scanner.toml`
+  until 2027-01-31. All six were accepted: one minimatch and one glob advisory in ADR-023, a
+  second of each in ADR-163, and the parse5 and plist advisories in ADR-208. The reasons are in
+  `src/frontend/mobile/osv-scanner.toml`
   ([ADR-016](docs/ADRs/ADR-016-dependency-audit-with-osv-scanner.md),
   [ADR-023](docs/ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
-  [ADR-095](docs/ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md),
   [ADR-163](docs/ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
-  [ADR-176](docs/ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md)).
+  [ADR-208](docs/ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md)).
 
 ## Contributing
 
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
-issue templates (feature, bug, spike) and the pull request template. Run `just check` before you
-push. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
+issue templates (feature, bug, spike) and the pull request template. Before you push, run the
+[checks of what the push changes](.claude/skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md);
+CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).

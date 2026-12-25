@@ -98,16 +98,15 @@ public class CustomerQueries {
 
     /**
      * Every active customer whose address is flagged: no, a partial or an ambiguous match, outside
-     * the service area, or far from a road (FR-63). The map shows them apart from routed stops
-     * (FR-149), and no flag stops a solve (FR-216).
+     * the service area, far from a road, or created by an import (FR-63, FR-311). The map shows
+     * them apart from routed stops (FR-149), and no flag stops a solve (FR-216).
      *
-     * <p>To Be Implemented.
-     *
-     * @param actor the dispatcher
-     * @return the flagged customers
+     * @param actor the dispatcher, authorized by role from the operation, so the list depends on no
+     *     one's data
+     * @return the flagged customers, each once, ordered by name, as the view answers them
      */
     public FlaggedAddresses flagged(Actor actor) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return new FlaggedAddresses(views.flaggedCustomers());
     }
 
     /**

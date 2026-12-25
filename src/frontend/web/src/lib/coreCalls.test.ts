@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test, vi } from 'vitest'
 import { server } from '../test/server.ts'
-import { answerOf, fetchFromCore, retryRead } from './coreCalls.ts'
+import { answerOf, bodyOf, fetchFromCore, retryRead } from './coreCalls.ts'
 import type { Problem } from '@dispatchflow/api-client'
 import { RequestError } from './problems.ts'
 
@@ -122,6 +122,18 @@ describe('calls to the core', () => {
     const response = new Response(null, { status: 204 })
 
     expect(answerOf({ response })).toEqual({ data: undefined, etag: null })
+  })
+
+  test('GivenAnAnswerWithABody_WhenItsBodyIsRead_ThenItIsThatBody', () => {
+    expect(bodyOf({ data: { id: 'e1' }, etag: null })).toEqual({ id: 'e1' })
+  })
+
+  // A bug rather than a failed call, so it reaches the error page and no "try again".
+  test('GivenAnAnswerWithNoBody_WhenItsBodyIsRead_ThenItThrowsAnErrorThatIsNoFailedCall', async () => {
+    const thrown = await thrownBy(() => bodyOf({ data: undefined, etag: null }))
+
+    expect(thrown).toBeInstanceOf(Error)
+    expect(thrown).not.toBeInstanceOf(RequestError)
   })
 
   test('GivenARefusal_WhenItsAnswerIsRead_ThenItThrowsHowTheCallFailed', async () => {

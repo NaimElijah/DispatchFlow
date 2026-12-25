@@ -1,0 +1,33 @@
+.switch {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--app-color-field-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+.option {
+  padding-block: 0.25rem;
+  padding-inline: 0.625rem;
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+
+.option:hover {
+  background-color: var(--app-color-page);
+}
+
+.option[aria-pressed='true'] {
+  background-color: var(--app-color-brand);
+  color: var(--app-color-card);
+}
+
+/* Inside the button, since the switch clips what lies outside it. */
+.option:focus-visible {
+  outline: 2px solid var(--app-color-brand);
+  outline-offset: -3px;
+}
+
+.option[aria-pressed='true']:focus-visible {
+  outline-color: var(--app-color-card);
+}

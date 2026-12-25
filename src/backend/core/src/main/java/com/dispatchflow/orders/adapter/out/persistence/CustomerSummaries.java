@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
 import com.dispatchflow.orders.domain.Customer;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
@@ -52,4 +53,45 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
             @Param("normalizedText") String normalizedText,
             @Param("phoneDigits") String phoneDigits,
             @Param("limit") int limit);
+
+    /**
+     * One row for each flag of each active customer, without loading a customer: a customer with no
+     * flag has no row (FR-63, FR-217).
+     *
+     * @return the rows, ordered by the customer's name, then its ID, so each customer's rows are
+     *     together
+     */
+    @Query("""
+            select new com.dispatchflow.orders.adapter.out.persistence.FlaggedCustomerRow(
+                c.id, c.name, c.address, cast(c.locationKind as String), c.locationPoint, c.matchQuality,
+                c.storedVersion, f)
+            from Customer c join c.addressFlags f
+            where c.state = ACTIVE
+            order by c.name, c.id
+            """)
+    List<FlaggedCustomerRow> flaggedRows();
+
+    /**
+     * The customers of some IDs that are not anonymized, which an import preview lists by name and
+     * address for a row whose address several of them share (FR-312). One query for the whole
+     * preview, never one per row (ADR-178 decision 2).
+     *
+     * @param ids the customers' UUIDs, each once
+     * @return one {@link StoredCustomerSummary} per customer found and not anonymized, ordered by
+     *     ID; an ID that names no such customer has none
+     */
+    @Query(value = """
+                    SELECT c.id AS id,
+                           c.name AS name,
+                           c.phone AS phone,
+                           c.address AS address,
+                           c.state AS state,
+                           c.state_since AS "stateSince",
+                           c.created_at AS "createdAt"
+                    FROM orders.customer c
+                    WHERE c.state <> 'ANONYMIZED'
+                      AND c.id IN (:ids)
+                    ORDER BY c.id
+                    """, nativeQuery = true)
+    List<StoredCustomerSummary> notAnonymizedAmong(@Param("ids") Collection<UUID> ids);
 }

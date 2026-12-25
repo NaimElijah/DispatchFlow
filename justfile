@@ -1,5 +1,5 @@
-# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml), so a check that
-# passes here passes there. `just` lists them all.
+# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml and secrets.yml),
+# so a check that passes here passes there. `just` lists them all.
 
 # Every recipe line runs through `mise exec`, with JAVA_HOME set to mise.toml's Java and its tools
 # first on PATH (ADR-182). A tool not yet installed is installed on first use, except in CI, where
@@ -301,6 +301,7 @@ dev: _dev-env _dev-data
     @echo "Web app:    http://$({{ dev_stack }} port web 5173)"
     @echo "Core:       http://$({{ dev_stack }} port core 8080)"
     @echo "Optimizer:  http://$({{ dev_stack }} port optimizer 8000)"
+    @echo "Fake Esri:  http://$({{ dev_stack }} port wiremock 8089)"
     @echo "Tiles:      http://$({{ dev_stack }} port tiles 8090)"
     @echo "OSRM:       http://$({{ dev_stack }} port osrm 5000)"
     @echo "PostgreSQL: $({{ dev_stack }} port postgres 5432)"
@@ -323,6 +324,19 @@ dev-down: _dev-env
 [doc("Stop the development stack and delete its database")]
 db-reset: _dev-env
     {{ dev_stack }} down --volumes
+
+# Give the core that `just dev` or `just core-run` started a day to plan: a depot, 5 vehicles with
+# their drivers on the date's roster, and 20 customers in Be'er Sheva with an order each, through
+# the client API (#243, ADR-221). It loads an empty database only, and one date per database, since
+# it gives every seeded Driver account its one driver record. So never seed the demo's database: the
+# demo enters its own fleet (#179), and starts from `just db-reset`. Run it with the fake geocoder: the
+# real one may be asked, and paid, for a customer before the seed places it (ADR-200). The date's
+# pattern keeps anything but a date out of the shell.
+[doc("Load a day to plan into the running core's empty database: tomorrow in Israel, or YYYY-MM-DD")]
+[working-directory('src/research')]
+[arg("date", pattern='(\d{4}-\d{2}-\d{2})?')]
+seed date="":
+    uv run --locked python -m dispatchflow_research.seed.load_day {{ date }}
 
 # On a clean clone data/osrm/ holds no road network, so the osrm service would never turn healthy and
 # `up --wait` would fail with no hint. BUILD is written last, after every step of `just data` passed,
@@ -381,8 +395,8 @@ infra-format:
 #      older extract of Israel and Palestine, and leaves every other file in data/osm/.
 #   6. Clip it to infra/osrm/beer-sheva.geojson with osmium.
 #   7. Prepare the clip for contraction hierarchies with OSRM's car profile, in two steps.
-#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, which the demo's addresses are checked
-#      against (#179, #159), replace data/osrm/'s files with the prepared ones, and write BUILD
+#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, for a look at the roads OSRM routes on
+#      (the demo's addresses are checked against infra/osrm/beer-sheva.geojson), replace data/osrm/'s files with the prepared ones, and write BUILD
 #      last. A running osrm service keeps what it loaded until it restarts, so the recipe ends
 #      with the command that restarts it.
 # Steps 6 to 8 fetch nothing, so they run with no network.

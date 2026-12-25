@@ -10,9 +10,10 @@ import { fieldErrorText, problemText, type ProblemText } from '../lib/problemTex
 export interface ProblemMessageProps {
   /**
    * What the call did: a `read` changed nothing, so an unexpected failure offers to read again; a
-   * `write` may already be stored, so it asks the user to reload before sending it again.
+   * `write` may already be stored, so it asks the user to reload before sending it again; a
+   * `create` may be too, and a second one would make a second record, so it says that instead.
    */
-  readonly operation: 'read' | 'write'
+  readonly operation: 'read' | 'write' | 'create'
   /** How the call failed. */
   readonly failure: RequestFailure
   /** A refusal's items that no field shows, listed under the message. */
@@ -24,7 +25,10 @@ export interface ProblemMessageProps {
   readonly onField?: boolean
   /** Reloads what the screen shows: offered for a stale record and a write's unexpected failure. */
   readonly onReload?: () => void
-  /** Sends the call again: offered when the core was busy or out of reach, or a read failed. */
+  /**
+   * Sends the call again: offered when the core was busy or out of reach, or a read failed, but
+   * never for a `create` that got no answer (ADR-222).
+   */
   readonly onRetry?: () => void
   /** The message's element, which takes focus when a form moves the user to it. */
   readonly ref?: Ref<HTMLDivElement>
@@ -57,6 +61,13 @@ function shownFor(
         action: 'retry',
       }
     case 'network':
+      if (operation === 'create') {
+        return {
+          words: { text: t('create.network.text'), nextStep: t('create.network.nextStep') },
+          problem: undefined,
+          action: undefined,
+        }
+      }
       return {
         words: { text: t('network.text'), nextStep: t('network.nextStep') },
         problem: undefined,
@@ -70,6 +81,13 @@ function shownFor(
           words: { text: t('unknown.text'), nextStep: t('unknown.nextStep') },
           problem: failure.problem,
           action: 'retry',
+        }
+      }
+      if (operation === 'create') {
+        return {
+          words: { text: t('create.unexpected.text'), nextStep: t('create.unexpected.nextStep') },
+          problem: failure.problem,
+          action: undefined,
         }
       }
       // With no problem, something in front of the core answered, so there is no reference; the
@@ -148,12 +166,12 @@ export function ProblemMessage({
           </Text>
         )}
         {action === 'reload' && onReload !== undefined && (
-          <Button variant="light" color="red" onClick={onReload} w="fit-content">
+          <Button variant="outline" color="red" onClick={onReload} w="fit-content">
             {tCommon('reload')}
           </Button>
         )}
         {action === 'retry' && onRetry !== undefined && (
-          <Button variant="light" color="red" onClick={onRetry} w="fit-content">
+          <Button variant="outline" color="red" onClick={onRetry} w="fit-content">
             {tCommon('tryAgain')}
           </Button>
         )}

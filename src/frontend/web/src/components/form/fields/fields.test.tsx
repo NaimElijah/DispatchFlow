@@ -1,7 +1,7 @@
 import {
-  durationMinutes,
   localDate,
   optionalTimeWindow,
+  serviceTimeMinutes,
   timeOfDay,
   weightKg,
 } from '@dispatchflow/schemas'
@@ -32,7 +32,13 @@ const timesSchema = z.object({
 })
 
 /** A form of the fields whose markup is Mantine's own composite, to probe their wiring. */
-function TimesForm({ date = '' }: { readonly date?: string }) {
+function TimesForm({
+  date = '',
+  windowHint,
+}: {
+  readonly date?: string
+  readonly windowHint?: string
+}) {
   const form = useSchemaForm(timesSchema, {
     defaultValues: { opensAt: '', window: { start: '', end: '' }, date },
   })
@@ -46,7 +52,12 @@ function TimesForm({ date = '' }: { readonly date?: string }) {
       onSubmit={async () => undefined}
     >
       <TimeField control={control} name="opensAt" label="Opens at" required />
-      <TimeWindowField control={control} name="window" legend="Delivery window" />
+      <TimeWindowField
+        control={control}
+        name="window"
+        legend="Delivery window"
+        description={windowHint}
+      />
       <NumberField control={control} name="weightKg" label="Weight" unit="kg" decimals={2} />
       <DateField control={control} name="date" label="Delivery date" />
       <SaveButton />
@@ -99,7 +110,7 @@ function ReadIntoForm({ onReset }: { readonly onReset: () => void }) {
   )
 }
 
-// Any text passes, so a half-typed time, which the form holds as empty, can be saved.
+// Any text passes, so a half-typed time, which the form holds as `08:--`, can be saved.
 const openingSchema = z.object({ opensAt: z.string() })
 
 /**
@@ -187,6 +198,23 @@ describe('fields', () => {
     for (const box of within(group).getAllByRole('spinbutton')) {
       expect(box.getAttribute('aria-invalid')).toBe('true')
     }
+  })
+
+  test('GivenAWindowWithAHint_WhenShownThenRefused_ThenTheGroupIsDescribedByTheHintThenTheReason', async () => {
+    const user = userEvent.setup()
+    const hint = 'Leave both empty for the usual window.'
+    renderComponent(<TimesForm windowHint={hint} />)
+
+    expect(screen.getByRole('group', { name: 'Delivery window', description: hint })).toBeDefined()
+    await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), '0800')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Delivery window',
+        description: `${hint} The window has only one of its two times. Fill in both times, or leave both empty.`,
+      }),
+    ).toBeDefined()
   })
 
   test('GivenAFilledTime_WhenItsMinutesAreDeleted_ThenItsHoursStay', async () => {
@@ -395,16 +423,23 @@ describe('fields', () => {
   test('GivenANumberWhoseSchemaTakesNoNull_WhenBoundToANumberField_ThenTheFormDoesNotCompile', () => {
     // `tsc -b` checks this: the field writes `null` to an emptied box, which `.optional()` alone
     // refuses as missing. The render only keeps the form in use.
-    const minutesSchema = z.object({ minutes: durationMinutes.optional() })
+    const minutesSchema = z.object({ minutes: serviceTimeMinutes.optional() })
     function MinutesForm() {
       const form = useSchemaForm(minutesSchema)
       return (
-        <NumberField
-          control={form.control}
-          // @ts-expect-error a number that takes no `null` is no number field's
-          name="minutes"
-          label="Minutes"
-        />
+        <SchemaForm
+          form={form}
+          schema={minutesSchema}
+          save={{ isPending: false, error: null, reset: () => undefined }}
+          onSubmit={async () => undefined}
+        >
+          <NumberField
+            control={form.control}
+            // @ts-expect-error a number that takes no `null` is no number field's
+            name="minutes"
+            label="Minutes"
+          />
+        </SchemaForm>
       )
     }
     renderComponent(<MinutesForm />)
@@ -437,11 +472,27 @@ describe('fields', () => {
 
     const phone = screen.getByRole('textbox', { name: strings.phone })
     expect(phone.closest('form')?.getAttribute('autocomplete')).toBe('off')
-    // Each field asks too, even outside a form: a browser reads `tel` or a field named `name` as
-    // the user's own, and would offer the dispatcher's in a customer's field.
+    // Each field asks too, not only its form: a browser reads `tel` or a field named `name` as the
+    // user's own, and would offer the dispatcher's in a customer's field.
     for (const name of [strings.phone, strings.name, strings.notes]) {
       expect(screen.getByRole('textbox', { name }).getAttribute('autocomplete'), name).toBe('off')
     }
+  })
+
+  test('GivenAForm_WhenRendered_ThenItAsksForNoSpellCheck', () => {
+    renderComponent(<ExampleForm etag={null} />)
+
+    // Some browsers send what is typed to a cloud spell checker abroad (NFR-209).
+    const form = screen.getByRole('textbox', { name: strings.name }).closest('form')
+    expect(form?.getAttribute('spellcheck')).toBe('false')
+  })
+
+  test('GivenAForm_WhenRendered_ThenItAsksForNoTextPrediction', () => {
+    renderComponent(<ExampleForm etag={null} />)
+
+    // With its text prediction on, Edge sends what is typed to Microsoft's cloud (NFR-209).
+    const form = screen.getByRole('textbox', { name: strings.name }).closest('form')
+    expect(form?.getAttribute('writingsuggestions')).toBe('false')
   })
 
   test('GivenANoteOnTwoLines_WhenTyped_ThenItKeepsTheLineBreakAndTheFormIsNotSent', async () => {

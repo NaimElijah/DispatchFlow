@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * Stands in for {@link RouteShapes} until #221's OSRM adapter draws the lines and replaces it
  * (ADR-140 decision 10, ADR-187 decision 8). Every call fails as the road network being unreachable,
  * so {@code getRouteShape} answers the 503 its contract declares, never a made-up line. It is asked
- * only for a route with stops, which no plan has until the fleet's and the orders' facts are served
+ * only for a route with stops, which a plan has once its date has a stored fleet, roster and orders
  * (#210, #211).
  *
  * <p>It exists only where the stand-in session does, exactly {@code dev} or exactly {@code test}

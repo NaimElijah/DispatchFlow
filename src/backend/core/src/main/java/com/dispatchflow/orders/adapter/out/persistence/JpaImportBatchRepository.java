@@ -3,6 +3,7 @@ package com.dispatchflow.orders.adapter.out.persistence;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
 import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.shared.ImportBatchId;
+import com.dispatchflow.shared.adapter.out.persistence.OpenTransaction;
 import com.dispatchflow.shared.adapter.out.persistence.VersionedSave;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -36,6 +37,12 @@ class JpaImportBatchRepository implements ImportBatchRepository {
         this.batches = Objects.requireNonNull(batches, "batches");
         this.versionedSave = Objects.requireNonNull(versionedSave, "versionedSave");
         this.entityManager = Objects.requireNonNull(entityManager, "entityManager");
+    }
+
+    @Override
+    public void lockConfirmations() {
+        OpenTransaction.require("lockConfirmations");
+        batches.lockConfirmations();
     }
 
     @Override

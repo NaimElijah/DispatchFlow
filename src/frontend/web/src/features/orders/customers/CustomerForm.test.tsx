@@ -1,0 +1,713 @@
+import type { Problem } from '@dispatchflow/api-client'
+import { resources } from '@dispatchflow/i18n'
+import { screen, waitFor, within } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
+import { userEvent } from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw/http'
+import { describe, expect, test } from 'vitest'
+import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
+import { isProblemCode } from '../../../lib/problemText.ts'
+import { codesInOperationTable } from '../../../test/contractTable.ts'
+import { renderApp } from '../../../test/renderApp.tsx'
+import { renderComponent } from '../../../test/renderComponent.tsx'
+import { server } from '../../../test/server.ts'
+import { CustomerForm } from './CustomerForm.tsx'
+
+const CUSTOMERS_PATH = '/api/v1/customers'
+
+const CUSTOMER_ID = '0190a5e2-0000-7000-8000-000000000001'
+
+const REQUIRED = 'This is required. Fill it in.'
+
+type User = ReturnType<typeof userEvent.setup>
+
+/**
+ * Matches an accessible description that holds this text: a field's hint and its refusal make one
+ * description together.
+ */
+const containing = (text: string) => (description: string) => description.includes(text)
+
+/** Records each registration the core receives, and answers each with these answers in turn. */
+function answeringRegistrations(...answers: (() => Response)[]): Request[] {
+  const requests: Request[] = []
+  server.use(
+    http.post(CUSTOMERS_PATH, ({ request }) => {
+      requests.push(request.clone())
+      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? registered
+      return answer()
+    }),
+  )
+  return requests
+}
+
+/** The core's answer to a registration it stored. */
+function registered(): Response {
+  return HttpResponse.json(
+    { customerId: CUSTOMER_ID },
+    {
+      status: 201,
+      headers: { Location: `/api/v1/customers/${CUSTOMER_ID}`, ETag: '"0"' },
+    },
+  )
+}
+
+/** A problem the core answers with, as `application/problem+json`. */
+function problem(
+  status: number,
+  code: string,
+  params: Problem['params'] = {},
+  errors?: Problem['errors'],
+): () => Response {
+  const body: Problem = {
+    type: 'about:blank',
+    title: code,
+    status,
+    code,
+    params,
+    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+    ...(errors === undefined ? {} : { errors }),
+  }
+  return () =>
+    HttpResponse.json(body, {
+      status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    })
+}
+
+/** Fills in the name, phone and address, which are all the form requires. */
+async function fillInWhatIsRequired(user: User) {
+  await user.type(screen.getByRole('textbox', { name: 'Customer name' }), 'Dana Levi')
+  await user.type(screen.getByRole('textbox', { name: 'Phone' }), '0500012345')
+  await user.type(screen.getByRole('textbox', { name: 'Address' }), 'Herzl 5, Be’er Sheva')
+}
+
+/** Types a window's two ends into the default window's boxes. */
+async function typeWindow(user: User, start: string, end: string) {
+  await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), start)
+  await user.type(screen.getByRole('spinbutton', { name: 'To, hours' }), end)
+}
+
+const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save customer' }))
+
+describe('the customer form', () => {
+  test('GivenAnEmptyName_WhenSaved_ThenTheNameFieldSaysItIsRequired', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await user.type(screen.getByRole('textbox', { name: 'Phone' }), '0500012345')
+    await user.type(screen.getByRole('textbox', { name: 'Address' }), 'Herzl 5')
+
+    await save(user)
+
+    const name = await screen.findByRole('textbox', {
+      name: 'Customer name',
+      description: REQUIRED,
+    })
+    expect(document.activeElement).toBe(name)
+    expect(requests).toHaveLength(0)
+  })
+
+  test('GivenAWindowThatClosesBeforeItOpens_WhenSaved_ThenNothingIsSent', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '1200', '0800')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Default delivery window',
+        description: containing(
+          'The window ends before it starts. Choose an end time later than the start time.',
+        ),
+      }),
+    ).toBeDefined()
+    expect(requests).toHaveLength(0)
+  })
+
+  test('GivenAValidForm_WhenSaved_ThenTheApiReceivesTheBodyAndASuccessIsShown', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await user.type(screen.getByRole('textbox', { name: 'Notes for drivers' }), 'Ring twice')
+    await typeWindow(user, '0800', '1230')
+    await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '15')
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(requests).toHaveLength(1)
+    expect(requests[0].headers.get('X-App')).toBe('web')
+    expect(requests[0].headers.get('X-App-Version')).not.toBeNull()
+    expect(requests[0].headers.get('If-Match')).toBeNull()
+    expect(await requests[0].json()).toEqual({
+      name: 'Dana Levi',
+      phone: '0500012345',
+      address: 'Herzl 5, Be’er Sheva',
+      note: 'Ring twice',
+      defaults: { window: { start: '08:00', end: '12:30' }, serviceTimeMinutes: 15 },
+    })
+  })
+
+  test('GivenACustomerSaved_WhenTheFormComesBack_ThenItIsEmptyWithFocusOnTheName', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    const name = screen.getByRole('textbox', { name: 'Customer name' })
+    await waitFor(() => expect(document.activeElement).toBe(name))
+    expect(name).toHaveProperty('value', '')
+    expect(screen.getByRole('textbox', { name: 'Phone' })).toHaveProperty('value', '')
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveProperty('value', '')
+    // Saving the emptied form sends nothing: the same customer can't be registered twice.
+    await save(user)
+    expect(
+      await screen.findByRole('textbox', { name: 'Customer name', description: REQUIRED }),
+    ).toBeDefined()
+    expect(requests).toHaveLength(1)
+  })
+
+  test('GivenOnlyWhatIsRequired_WhenSaved_ThenTheBodyLeavesOutTheNoteAndTheDefaults', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(await requests[0].json()).toEqual({
+      name: 'Dana Levi',
+      phone: '0500012345',
+      address: 'Herzl 5, Be’er Sheva',
+    })
+  })
+
+  test('GivenTheServerAnswersInvalidPhoneNumber_WhenSaved_ThenThePhoneFieldShowsItsText', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'Phone',
+        description:
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
+      }),
+    ).toBeDefined()
+    // What was typed stays, for the dispatcher to correct.
+    expect(screen.getByRole('textbox', { name: 'Customer name' })).toHaveProperty(
+      'value',
+      'Dana Levi',
+    )
+    expect(screen.queryByText('The customer is saved.')).toBeNull()
+  })
+
+  test.each([
+    {
+      field: 'name',
+      label: 'Customer name',
+      code: 'BLANK_CONTACT_NAME',
+      params: { field: 'name' },
+      text: 'A name is needed. Enter the name, then save again.',
+    },
+    {
+      field: 'address',
+      label: 'Address',
+      code: 'TEXT_HAS_FORBIDDEN_CHARACTERS',
+      params: { field: 'address', kind: 'ADDRESS' },
+      text: 'This text has characters that cannot be stored. Remove any unusual characters, then save again.',
+    },
+    {
+      field: 'note',
+      label: 'Notes for drivers',
+      code: 'TEXT_TOO_LONG',
+      params: { field: 'note', kind: 'NOTE', maxLength: 500 },
+      text: 'This text is too long. Shorten it to 500 characters or fewer.',
+    },
+  ])(
+    'GivenTheServerRefusesThe($field)_WhenSaved_ThenItsFieldShowsTheText',
+    async ({ label, code, params, text }) => {
+      const user = userEvent.setup()
+      // Each as the core sends it: the field, and the kind and limit only where the code names them.
+      answeringRegistrations(problem(422, code, params))
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+
+      await save(user)
+
+      expect(
+        await screen.findByRole('textbox', {
+          name: label,
+          description: containing(text),
+        }),
+      ).toBeDefined()
+    },
+  )
+
+  test('GivenTheServerRefusesTheWindow_WhenSaved_ThenTheWindowShowsItsText', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(problem(422, 'INVALID_DAILY_WINDOW', { start: '08:00', end: '12:00' }))
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '0800', '1200')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Default delivery window',
+        description: containing(
+          'The delivery window ends before it starts. Choose an end time later than the start time.',
+        ),
+      }),
+    ).toBeDefined()
+  })
+
+  test('GivenTheServerRefusesTheServiceTimeByPointer_WhenSaved_ThenItsFieldShowsTheText', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(
+      problem(400, 'INVALID_REQUEST', {}, [
+        { code: 'TOO_LARGE', pointer: '/defaults/serviceTimeMinutes', params: { max: 1440 } },
+      ]),
+    )
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '0800', '1200')
+    await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '30')
+
+    await save(user)
+
+    const serviceTime = await screen.findByRole('textbox', {
+      name: 'Default service time (min)',
+      description: containing('This is more than the largest value allowed.'),
+    })
+    expect(serviceTime.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  test('GivenTheServerIsBusy_WhenSaved_ThenTheSummarySaysSoAndTheValuesStay', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(problem(503, 'TRY_AGAIN_LATER'), registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const summary = await screen.findByRole('alert')
+    expect(
+      within(summary).getByText('The server is busy and could not finish this just now.', {
+        exact: false,
+      }),
+    ).toBeDefined()
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveProperty(
+      'value',
+      'Herzl 5, Be’er Sheva',
+    )
+    await user.click(within(summary).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(requests).toHaveLength(2)
+  })
+
+  test('GivenAServiceTimeWithNoWindow_WhenSaved_ThenNothingIsSentAndTheFormAsksForTheWindow', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '10')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Default delivery window',
+        description: containing(
+          "A service time needs a delivery window. Fill in the window's two times, or leave the service time empty.",
+        ),
+      }),
+    ).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('spinbutton', { name: 'From, hours' }))
+    expect(requests).toHaveLength(0)
+  })
+
+  test('GivenOnlyTheHoursOfAWindow_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '08', '12')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Default delivery window',
+        description: containing('This is not in the expected form.'),
+      }),
+    ).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('spinbutton', { name: 'From, hours' }))
+    expect(requests).toHaveLength(0)
+  })
+
+  // Fast typing presses the next key before it lets go of the last one, which then lands elsewhere.
+  test.each([
+    { next: 'Tab, then Save', keys: '{8>}{Tab}{/8}', pressesSave: true },
+    { next: 'Enter', keys: '{8>}{Enter}{/8}', pressesSave: false },
+    { next: 'Save', keys: '{8>}', pressesSave: true },
+  ])(
+    'GivenHoursStillHeldDownAt($next)_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused',
+    async ({ keys, pressesSave }) => {
+      const user = userEvent.setup()
+      const requests = answeringRegistrations(registered)
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+      await user.click(screen.getByRole('spinbutton', { name: 'From, hours' }))
+
+      await user.keyboard(keys)
+      if (pressesSave) {
+        await save(user)
+      }
+
+      expect(
+        await screen.findByRole('group', {
+          name: 'Default delivery window',
+          description: containing('The window has only one of its two times.'),
+        }),
+      ).toBeDefined()
+      expect(requests).toHaveLength(0)
+    },
+  )
+
+  test('GivenAWindowRefusedForItsHoursAlone_WhenTheyAreDeleted_ThenTheRefusalGoesAtOnce', async () => {
+    const user = userEvent.setup()
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    const hours = screen.getByRole('spinbutton', { name: 'From, hours' })
+    await user.type(hours, '08')
+    await save(user)
+    await screen.findByText(/only one of its two times/)
+
+    await user.type(hours, '{Backspace}')
+
+    // Focus is still in the box: the refusal does not wait for the dispatcher to leave it.
+    await waitFor(() => expect(screen.queryByText(/only one of its two times/)).toBeNull())
+    expect(document.activeElement).toBe(hours)
+  })
+
+  test('GivenAFilledWindowWhoseMinutesAreDeleted_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '0800', '1230')
+    await user.type(screen.getByRole('spinbutton', { name: 'From, minutes' }), '{Backspace}')
+    await user.type(screen.getByRole('spinbutton', { name: 'To, minutes' }), '{Backspace}')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Default delivery window',
+        description: containing('This is not in the expected form.'),
+      }),
+    ).toBeDefined()
+    expect(requests).toHaveLength(0)
+  })
+
+  test('GivenAPastedWindowEmptiedByHoldingBackspace_WhenSaved_ThenTheCustomerIsSavedWithoutAWindow', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    for (const [end, time] of [
+      ['From', '08:30'],
+      ['To', '12:30'],
+    ]) {
+      await user.click(screen.getByRole('spinbutton', { name: `${end}, hours` }))
+      await user.paste(time)
+      await user.click(screen.getByRole('spinbutton', { name: `${end}, minutes` }))
+      // Empties the minutes, moves to the hours, and empties them, before the key is let go.
+      await user.keyboard('{Backspace>3/}')
+    }
+
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).not.toHaveProperty('defaults')
+  })
+
+  test('GivenHoursTypedThenEmptied_WhenSaved_ThenTheCustomerIsSavedWithoutAWindow', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    const hours = screen.getByRole('spinbutton', { name: 'From, hours' })
+    await user.type(hours, '08')
+    await user.type(hours, '{Backspace}')
+
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).not.toHaveProperty('defaults')
+  })
+
+  test('GivenNoAnswerCame_WhenSaved_ThenTheFormSaysItMayBeStoredAndOffersNoTryAgain', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(() => HttpResponse.error())
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const summary = await screen.findByRole('alert')
+    expect(summary.textContent).toContain('this may already be saved')
+    expect(summary.textContent).toContain('Saving again may store it twice.')
+    expect(within(summary).queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(requests).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'Customer name' })).toHaveProperty(
+      'value',
+      'Dana Levi',
+    )
+  })
+
+  test('GivenTheServerBroke_WhenSaved_ThenTheFormSaysItMayBeStoredAndNeverToReload', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(problem(500, 'UNEXPECTED_ERROR'))
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const summary = await screen.findByRole('alert')
+    expect(summary.textContent).toContain('Saving again may store it twice.')
+    expect(summary.textContent).not.toContain('Reload')
+  })
+
+  test('GivenTheBrowserOffline_WhenSaved_ThenTheFormSaysNoAnswerCame', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(() => HttpResponse.error())
+    onlineManager.setOnline(false)
+    try {
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+      await save(user)
+
+      const summary = await screen.findByRole('alert')
+      expect(summary.textContent).toContain('No answer came from the server')
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('GivenAServiceTimeRefusedForItsWindow_WhenTheServiceTimeIsEmptied_ThenTheRefusalGoes', async () => {
+    const user = userEvent.setup()
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    const serviceTime = screen.getByRole('textbox', { name: 'Default service time (min)' })
+    await user.type(serviceTime, '10')
+    await save(user)
+    await screen.findByText(/A service time needs a delivery window/)
+
+    await user.clear(serviceTime)
+
+    await waitFor(() =>
+      expect(screen.queryByText(/A service time needs a delivery window/)).toBeNull(),
+    )
+  })
+
+  test('GivenACustomerSavedWithEveryField_WhenTheNextIsSavedWithOnlyWhatIsRequired_ThenNothingOfTheFirstIsSent', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await user.type(screen.getByRole('textbox', { name: 'Notes for drivers' }), 'Ring twice')
+    await typeWindow(user, '0800', '1230')
+    await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '15')
+    await save(user)
+    const name = screen.getByRole('textbox', { name: 'Customer name' })
+    await waitFor(() => expect(name).toHaveProperty('value', ''))
+
+    await fillInWhatIsRequired(user)
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await waitFor(() => expect(document.activeElement).toBe(name))
+    expect(await requests[1].json()).toEqual({
+      name: 'Dana Levi',
+      phone: '0500012345',
+      address: 'Herzl 5, Be’er Sheva',
+    })
+  })
+
+  test('GivenACustomerSaved_WhenTheFormStartsAgain_ThenTheirDetailsAreNoLongerInMemory', async () => {
+    const user = userEvent.setup()
+    answeringRegistrations(registered)
+    const { queryClient } = renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
+  })
+
+  test('GivenAWindowAlone_WhenSaved_ThenTheDefaultsCarryOnlyTheWindow', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await typeWindow(user, '0800', '1230')
+
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).toHaveProperty('defaults', {
+      window: { start: '08:00', end: '12:30' },
+    })
+  })
+
+  test('GivenTheEmptyForm_WhenRendered_ThenItsHintsDescribeTheirFieldsAndTheRequiredOnesAreMarked', () => {
+    renderComponent(<CustomerForm />)
+
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Notes for drivers',
+        description: 'Drivers see these at every stop for this customer.',
+      }),
+    ).toBeDefined()
+    expect(
+      screen.getByRole('group', {
+        name: 'Default delivery window',
+        description: "Leave both times empty to use the company's default window.",
+      }),
+    ).toBeDefined()
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Default service time (min)',
+        description: "Only with a window. If it's empty, each order needs its own service time.",
+      }),
+    ).toBeDefined()
+    for (const name of ['Customer name', 'Phone', 'Address']) {
+      expect(screen.getByRole('textbox', { name })).toHaveProperty('required', true)
+    }
+  })
+
+  test('GivenAnEmptyForm_WhenSaved_ThenTheNamePhoneAndAddressEachSayTheyAreRequired', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+
+    await save(user)
+
+    for (const name of ['Customer name', 'Phone', 'Address']) {
+      expect(await screen.findByRole('textbox', { name, description: REQUIRED })).toBeDefined()
+    }
+    expect(requests).toHaveLength(0)
+  })
+
+  test('GivenAPhoneTheServerRefused_WhenCorrectedAndSaved_ThenTheNewPhoneIsSentAndTheRefusalGoes', async () => {
+    const user = userEvent.setup()
+    const requests = answeringRegistrations(
+      problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }),
+      registered,
+    )
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await screen.findByText(/not a valid phone number/)
+
+    const phone = screen.getByRole('textbox', { name: 'Phone' })
+    await user.clear(phone)
+    await user.type(phone, '0500012346')
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(await requests[1].json()).toMatchObject({ name: 'Dana Levi', phone: '0500012346' })
+    expect(screen.queryByText(/not a valid phone number/)).toBeNull()
+  })
+
+  test('GivenHebrew_WhenTheFormRenders_ThenItIsRightToLeft', async () => {
+    renderComponent(<CustomerForm />, { language: 'he' })
+
+    expect(document.documentElement.dir).toBe('rtl')
+    expect(screen.getByRole('textbox', { name: 'שם הלקוח' })).toBeDefined()
+    expect(screen.getByRole('group', { name: 'חלון משלוח ברירת מחדל' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'שמירת הלקוח' })).toBeDefined()
+    // The phone reads left to right in a right-to-left form, so its plus sign stays in front.
+    expect(
+      screen.getByRole('textbox', { name: 'טלפון' }).closest('[dir]')?.getAttribute('dir'),
+    ).toBe('ltr')
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'שמירת הלקוח' }))
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'שם הלקוח',
+        description: 'זהו שדה חובה. יש למלא אותו.',
+      }),
+    ).toBeDefined()
+  })
+
+  test('GivenEveryCodeRegisterCustomerRefusesWith_WhenLookedUp_ThenEachHasTextAndANextStepInBothLanguages', () => {
+    const codes = codesInOperationTable('registerCustomer', '422')
+
+    expect(codes).toContain('INVALID_PHONE_NUMBER')
+    for (const code of [...codes, 'SERVICE_TIME_NEEDS_WINDOW']) {
+      expect(isProblemCode(code), code).toBe(true)
+      if (isProblemCode(code)) {
+        for (const language of ['en', 'he'] as const) {
+          const { text, nextStep } = resources[language].problems.codes[code]
+          expect(text, `${language} ${code}`).not.toBe('')
+          expect(nextStep, `${language} ${code}`).not.toBe('')
+        }
+      }
+    }
+  })
+})
+
+describe('the new customer page', () => {
+  test('GivenTheMenu_WhenCustomersThenNewCustomerIsFollowed_ThenTheFormOpens', async () => {
+    const user = userEvent.setup()
+    renderApp({ path: '/plans' })
+    const menu = await screen.findByRole('navigation', { name: 'Main' })
+
+    await user.click(within(menu).getByRole('link', { name: 'Customers' }))
+    const pages = await screen.findByRole('navigation', { name: 'Pages of Customers' })
+    await user.click(within(pages).getByRole('link', { name: 'New customer' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'New customer' })).toBeDefined()
+    expect(screen.getByText('Customers › New customer')).toBeDefined()
+    expect(screen.getByRole('textbox', { name: 'Customer name' })).toBeDefined()
+    expect(document.title).toBe('New customer · DispatchFlow')
+  })
+
+  test.each([
+    {
+      language: 'en',
+      title: 'New customer',
+      path: 'Customers › New customer',
+      pagesOf: 'Pages of Customers',
+    },
+    { language: 'he', title: 'לקוח חדש', path: 'לקוחות › לקוח חדש', pagesOf: 'הדפים של לקוחות' },
+  ] as const)(
+    'GivenTheAppIn($language)_WhenTheFormOpens_ThenItsHeadingPathAndMenuAreInThatLanguage',
+    async ({ language, title, path, pagesOf }) => {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
+      renderApp({ path: '/customers/new' })
+
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeDefined()
+      expect(screen.getByText(path)).toBeDefined()
+      expect(document.documentElement.dir).toBe(language === 'he' ? 'rtl' : 'ltr')
+      const pages = screen.getByRole('navigation', { name: pagesOf })
+      expect(within(pages).getByRole('link', { current: 'page' }).textContent).toBe(title)
+    },
+  )
+})

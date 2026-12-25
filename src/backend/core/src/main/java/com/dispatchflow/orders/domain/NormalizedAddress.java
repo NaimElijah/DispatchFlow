@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.domain;
 
 import com.dispatchflow.shared.PersonalData;
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Objects;
@@ -19,7 +20,9 @@ import org.jspecify.annotations.Nullable;
  *   <li>Unicode NFC;
  *   <li>the combining marks NFC leaves (such as niqqud) deleted, so two ways of typing one address
  *       match: {@code הֶרְצֵל} matches {@code הרצל} (ADR-102). Only the matching key drops these and
- *       the format characters; the {@link Address} keeps them;
+ *       the format characters; the {@link Address} keeps them. NFC runs again after, because a
+ *       deleted mark can leave two characters that compose side by side, and the text must not
+ *       change when it is normalized a second time;
  *   <li>one geresh: {@code '}, {@code ‘}, {@code ’} and the backtick become {@code ׳};
  *   <li>one gershayim: two gereshes, {@code "}, {@code “} and {@code ”} become {@code ״}, so
  *       {@code ''} and {@code ’’} count as it too;
@@ -38,8 +41,9 @@ import org.jspecify.annotations.Nullable;
  * flat, or Be'er Sheva's neighbourhood ד׳), ק׳ (a floor, or a town's קריית) or ב״ש (באר שבע, or בית
  * שמש), stays out, because expanding it wrongly would merge two customers.
  *
- * <p>It is a class with one factory, so a normalized address is always computed from an {@link
- * Address} and never typed. It is personal data: {@link #toString()} hides it.
+ * <p>It is a class whose one factory for new values computes it from an {@link Address}, so it is
+ * never typed; {@link #ofStored} only rebuilds a text that is already in normal form. It is personal
+ * data: {@link #toString()} hides it.
  */
 public final class NormalizedAddress implements PersonalData {
 
@@ -94,6 +98,23 @@ public final class NormalizedAddress implements PersonalData {
     }
 
     /**
+     * Rebuilds a normalized address that an adapter stored by its {@link #text()}, such as the
+     * geocoding outbox's (#208). Normalizing a normalized text changes nothing, so a text that
+     * normalization would still change, or one with no letter or digit, was never one of ours.
+     *
+     * @param stored the text as stored
+     * @return the normalized address, equal to the one whose text was stored
+     * @throws StoredStateInvalid when the text isn't in normal form or holds no letter or digit
+     */
+    public static NormalizedAddress ofStored(String stored) {
+        if (stored.codePoints().noneMatch(Character::isLetterOrDigit)
+                || !normalize(stored).equals(stored)) {
+            throw new StoredStateInvalid(NormalizedAddress.class, "a stored normalized address is not in normal form");
+        }
+        return new NormalizedAddress(stored);
+    }
+
+    /**
      * The normalized text a customer search matches against a stored normalized address (FR-398, FR-134,
      * #196): the same steps as {@link #of(Address)}, so a term typed with an abbreviation or in another
      * form finds the stored address. It is the search text's normal form, not a {@link NormalizedAddress}
@@ -111,7 +132,7 @@ public final class NormalizedAddress implements PersonalData {
     static String normalize(String typed) {
         String unformatted = FORMAT_CHARACTERS.matcher(typed).replaceAll("");
         String composed = Normalizer.normalize(unformatted, Normalizer.Form.NFC);
-        String visible = COMBINING_MARKS.matcher(composed).replaceAll("");
+        String visible = Normalizer.normalize(COMBINING_MARKS.matcher(composed).replaceAll(""), Normalizer.Form.NFC);
         String geresh = GERESH_VARIANTS.matcher(visible).replaceAll(GERESH);
         String gershayim = GERSHAYIM_VARIANTS.matcher(geresh).replaceAll(GERSHAYIM);
         String wordEnds = GERESH_BEFORE_A_LETTER.matcher(gershayim).replaceAll(GERESH + SPACE);

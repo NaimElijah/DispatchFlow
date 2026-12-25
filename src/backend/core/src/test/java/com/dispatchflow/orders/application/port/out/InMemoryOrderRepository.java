@@ -10,6 +10,7 @@ import com.dispatchflow.shared.OrderId;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,12 +19,18 @@ import java.util.Optional;
  * Orders kept in memory for application tests. A test seeds a date's capacity with {@link
  * #withCapacity}; {@link #capacityUnderLock} answers it, an empty date for one with none, and
  * records each date it locks in order, so a test can check the dates are locked in ascending order
- * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.asSaved}.
+ * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.asSaved} and keeps
+ * the order, which {@link #get} answers.
+ *
+ * <p>Unlike PostgreSQL, {@link #capacityUnderLock} doesn't count the orders passed to {@link #add}:
+ * it answers only the capacity a test seeded. A test that places two orders on one date and expects
+ * the second to see the first seeds that capacity itself.
  */
 public final class InMemoryOrderRepository implements OrderRepository {
 
     private final Map<DeliveryDate, DateCapacity> capacities = new HashMap<>();
     private final List<DeliveryDate> locked = new ArrayList<>();
+    private final Map<OrderId, Order> added = new LinkedHashMap<>();
 
     /**
      * Seeds a date's capacity.
@@ -51,19 +58,29 @@ public final class InMemoryOrderRepository implements OrderRepository {
         return capacities.computeIfAbsent(date, empty -> DateCapacity.readUnderLock(empty, List.of()));
     }
 
+    /**
+     * The orders added, in the order they were added.
+     *
+     * @return the orders
+     */
+    public List<Order> added() {
+        return List.copyOf(added.values());
+    }
+
     @Override
     public void add(Order order) {
         asSaved(order);
+        added.put(order.id(), order);
     }
 
-    /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
-     */
+    @Override
+    public void addAll(List<Order> orders) {
+        orders.forEach(this::add);
+    }
+
     @Override
     public Optional<Order> get(OrderId id) {
-        throw new UnsupportedOperationException("the in-memory orders don't load an order by ID");
+        return Optional.ofNullable(added.get(id));
     }
 
     /**

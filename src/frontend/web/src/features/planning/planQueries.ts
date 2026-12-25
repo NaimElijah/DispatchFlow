@@ -1,15 +1,24 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, type Answer, type SendResult } from '../../lib/coreCalls.ts'
+import { answerOf, bodyOf, isBug, type Answer } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
-import type { PlanDate } from './planDate.ts'
+import type { DeliveryDate } from '../../lib/deliveryDate.ts'
 
 type Schemas = components['schemas']
 
 /** A plan as the planning screen reads it: its state, routes, drops and excluded vehicles. */
 export type PlanWorkspace = Schemas['PlanWorkspace']
+
+/** One vehicle's route in a plan, with its stops in planned order. */
+export type Route = Schemas['Route']
+
+/** One order's place on a route. */
+export type Stop = Schemas['Stop']
+
+/** The name of a plan's state, as the contract's `PlanStatus` gives it. */
+export type PlanStatusKind = PlanWorkspace['status']['kind']
 
 /** Where a solve job is, as the server last said. */
 export type SolveProgress = Schemas['SolveProgress']
@@ -27,40 +36,31 @@ export interface VersionedPlan {
  */
 export const SOLVE_READ_INTERVAL_MS = 2000
 
-const plansOnDateKey = (date: PlanDate) => ['plans', 'onDate', date] as const
+const plansOnDateKey = (date: DeliveryDate) => ['plans', 'onDate', date] as const
 const planKey = (planId: string) => ['plans', 'byId', planId] as const
 const solveProgressKey = (jobId: string) => ['solveJobs', jobId] as const
-
-/** A failed call shows on the screen; anything else a read throws is a bug, for the error page. */
-const isBug = (error: Error) => !(error instanceof RequestError)
-
-/**
- * The body of a successful answer.
- *
- * @throws Error when there is none, which the contract rules out for every operation read here
- */
-function bodyOf<TData>({ data }: Answer<TData>): TData {
-  if (data === undefined) {
-    throw new Error('The core answered a planning call with no body')
-  }
-  return data
-}
 
 /**
  * Reads a date's plans, oldest first: at most one that isn't cancelled, after the cancelled ones
  * (BR-34).
  */
-export function usePlansOnDate(date: PlanDate) {
+export function usePlansOnDate(date: DeliveryDate) {
   return useQuery({
     queryKey: plansOnDateKey(date),
-    queryFn: async ({ signal }) => {
-      const result = await coreClient.GET('/plans', { params: { query: { date } }, signal })
-      // openapi-fetch types a read-only list as an object without its methods (#407), so the body is
-      // read as the contract's own type.
-      return bodyOf(answerOf(result as SendResult<Schemas['DatePlans']>)).plans
-    },
+    queryFn: async ({ signal }) =>
+      bodyOf(answerOf(await coreClient.GET('/plans', { params: { query: { date } }, signal })))
+        .plans,
     throwOnError: isBug,
   })
+}
+
+/**
+ * Reads a date's plans, and picks the one the screen is about: the date's one plan that isn't
+ * cancelled (BR-34), or none.
+ */
+export function usePlanOnDate(date: DeliveryDate) {
+  const plans = usePlansOnDate(date)
+  return { plans, plan: plans.data?.find(({ status }) => status.kind !== 'CANCELLED') }
 }
 
 /**
@@ -69,7 +69,7 @@ export function usePlansOnDate(date: PlanDate) {
  * @param date the delivery date
  * @returns what starts the read; its promise settles once the read has
  */
-export function useReadPlansAgain(date: PlanDate): () => Promise<void> {
+export function useReadPlansAgain(date: DeliveryDate): () => Promise<void> {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: plansOnDateKey(date) })
 }
@@ -80,7 +80,7 @@ export function useReadPlansAgain(date: PlanDate): () => Promise<void> {
  *
  * @param date the delivery date
  */
-export function useOpenPlan(date: PlanDate) {
+export function useOpenPlan(date: DeliveryDate) {
   const readPlansAgain = useReadPlansAgain(date)
 
   return useMutation<Answer<Schemas['OpenedPlan']>, Error, void>({
@@ -126,24 +126,24 @@ function hasCode(error: Error, code: string): boolean {
  * A plan takes its solve's result a moment after the job ends, so one read then can still find it
  * solving. While that lasts, the plan is read again at every interval.
  *
- * @param planId the plan's ID
+ * @param planId the plan's ID, or `undefined` for none, which reads nothing
  * @param endedJobId the solve job the screen knows has ended, if any
  */
-export function usePlan(planId: string, endedJobId: string | undefined) {
+export function usePlan(planId: string | undefined, endedJobId?: string) {
   return useQuery({
-    queryKey: planKey(planId),
-    queryFn: async ({ signal }): Promise<VersionedPlan> => {
-      const result = await coreClient.GET('/plans/{planId}', {
-        params: { path: { planId } },
-        signal,
-      })
-      // Read as the contract's own type, for the lists in it (#407).
-      const answer = answerOf(result as SendResult<PlanWorkspace>)
-      if (answer.etag === null) {
-        throw new Error('The core answered a plan with no ETag')
-      }
-      return { plan: bodyOf(answer), etag: answer.etag }
-    },
+    queryKey: planKey(planId ?? ''),
+    queryFn:
+      planId === undefined
+        ? skipToken
+        : async ({ signal }): Promise<VersionedPlan> => {
+            const answer = answerOf(
+              await coreClient.GET('/plans/{planId}', { params: { path: { planId } }, signal }),
+            )
+            if (answer.etag === null) {
+              throw new Error('The core answered a plan with no ETag')
+            }
+            return { plan: bodyOf(answer), etag: answer.etag }
+          },
     refetchInterval: ({ state }) => {
       const status = state.data?.plan.status
       const awaitsResult = status?.kind === 'SOLVING' && status.jobId === endedJobId

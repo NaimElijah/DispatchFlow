@@ -2,14 +2,14 @@ import { Button, Loader, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ProblemMessage } from '../../components/ProblemMessage.tsx'
 import { RequestError } from '../../lib/problems.ts'
-import type { PlanDate } from './planDate.ts'
+import type { DeliveryDate } from '../../lib/deliveryDate.ts'
 import { useOpenPlan, useReadPlansAgain } from './planQueries.ts'
 
 /**
  * Says that a date has no plan, and offers to open one (FR-15). Whether the date may have one is the
  * core's to say (BR-118), so a past date's refusal shows here too.
  */
-export function OpenPlan({ date }: { readonly date: PlanDate }) {
+export function OpenPlan({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('planning')
   const opening = useOpenPlan(date)
   const readPlansAgain = useReadPlansAgain(date)

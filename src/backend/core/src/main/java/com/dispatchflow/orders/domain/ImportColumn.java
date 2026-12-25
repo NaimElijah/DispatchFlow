@@ -17,7 +17,7 @@ public enum ImportColumn {
     ADDRESS,
     /** The customer's contact phone (FR-59, FR-377). */
     PHONE,
-    /** The delivery date (BR-116). */
+    /** The delivery date (BR-116, BR-141). */
     DATE,
     /** The start of the delivery window (BR-49). */
     WINDOW_START,

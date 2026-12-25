@@ -1,12 +1,14 @@
 package com.dispatchflow.orders.application.service.customer;
 
+import static com.dispatchflow.shared.RuleViolation.inField;
+
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
 import com.dispatchflow.access.application.api.CompanyFacts;
 import com.dispatchflow.audit.application.api.AuditLog;
 import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer.Command;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer.ProposedDefaults;
 import com.dispatchflow.orders.domain.Address;
@@ -30,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * writes the audit record of its success, all in one transaction (DL §6.1, TS §6.2, ADR-129,
  * ADR-149). The phone arrives as typed and becomes E.164 through {@link PhoneNumber#parse}
  * (FR-377). The customer has no location until geocoding answers (FR-12), so the registration
- * writes a geocoding request in this transaction once geocoding is built; until #208 builds that,
- * {@link GeocodeRequests} stays injected and unused.
+ * writes a geocoding request in this transaction, which commits with the customer or not at all
+ * (DL §6.1 point 2), and the geocoding job answers it later.
  */
 @Transactional
 public class RegisterCustomerChange {
@@ -77,8 +79,9 @@ public class RegisterCustomerChange {
      * @param command what the form gives, as plain values
      * @return the new customer's ID and the version its first entity tag carries
      * @throws RuleViolation with the customer value the domain refused — {@code BlankContactName},
-     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, or a kernel
-     *     text error
+     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, {@code
+     *     NonPositiveServiceTime}, {@code ServiceTimeTooLong}, or a kernel text error. A refused text or
+     *     phone names its field (ADR-215)
      */
     public RegisteredCustomer apply(Actor actor, Command command) {
         Instant now = clock.now();
@@ -87,13 +90,15 @@ public class RegisterCustomerChange {
         CustomerId id = CustomerId.of(ids.next());
         Customer customer = Customer.register(
                 id,
-                ContactName.of(command.name()),
-                PhoneNumber.parse(command.phone()),
-                Address.of(command.address()),
-                command.note().flatMap(DriverNote::of),
+                inField("name", () -> ContactName.of(command.name())),
+                inField("phone", () -> PhoneNumber.parse(command.phone())),
+                inField("address", () -> Address.of(command.address())),
+                inField("note", () -> command.note().flatMap(DriverNote::of)),
                 defaults,
                 now);
         customers.add(customer);
+        // A registered customer always has an address; only anonymization takes it away.
+        geocodeRequests.request(id, customer.normalizedAddress().orElseThrow(), now);
         auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(id)));
         return new RegisteredCustomer(id, customer.version());
     }

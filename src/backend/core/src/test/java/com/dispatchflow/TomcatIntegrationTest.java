@@ -25,6 +25,8 @@ import org.springframework.test.context.ActiveProfiles;
         properties = {
             IntegrationTest.STAND_IN_DISPATCHER,
             IntegrationTest.NO_OPTIMIZER,
+            IntegrationTest.FAKE_GEOCODER,
+            IntegrationTest.NO_FAKE_GEOCODER,
             IntegrationTest.NO_OSRM,
             TomcatIntegrationTest.LOOPBACK
         })

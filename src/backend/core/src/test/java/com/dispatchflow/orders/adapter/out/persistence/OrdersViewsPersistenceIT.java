@@ -1,51 +1,101 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
+import static com.dispatchflow.orders.domain.CustomerBuilder.AREA;
+import static com.dispatchflow.orders.domain.CustomerBuilder.INSIDE;
+import static com.dispatchflow.orders.domain.CustomerBuilder.OUTSIDE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
+import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.CustomerSummary;
+import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
+import com.dispatchflow.orders.application.port.out.OrderRepository;
+import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
+import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
+import com.dispatchflow.orders.domain.CustomerBuilder;
 import com.dispatchflow.orders.domain.DailyWindow;
+import com.dispatchflow.orders.domain.DriverNote;
+import com.dispatchflow.orders.domain.ExternalReference;
+import com.dispatchflow.orders.domain.GeocodeResult;
 import com.dispatchflow.orders.domain.InUse;
+import com.dispatchflow.orders.domain.Location;
+import com.dispatchflow.orders.domain.MatchQuality;
+import com.dispatchflow.orders.domain.NormalizedAddress;
+import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.orders.domain.OrderDefaults;
+import com.dispatchflow.orders.domain.OrderDetails;
+import com.dispatchflow.orders.domain.Placement;
+import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.ServiceTime;
+import com.dispatchflow.orders.domain.StopState;
+import com.dispatchflow.shared.Attempt;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.Priority;
 import com.dispatchflow.shared.StoredStateInvalid;
+import com.dispatchflow.shared.TimeWindow;
+import com.dispatchflow.shared.Version;
+import com.dispatchflow.shared.Volume;
+import com.dispatchflow.shared.Weight;
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link JpaOrdersViews}, the core's first {@code *Views} read adapter, against PostgreSQL (ADR-178,
- * FR-134, FR-398, #196): the search scans the table (ADR-192), rebuilds each matching customer's
- * whole summary through the rules that first made it, leaves anonymized customers out, matches a
- * phone in any form and an address through its normalized text, and reports a damaged row as a
- * {@code StoredStateInvalid} incident. The pooled connection's reset to {@code READ COMMITTED} after
- * a view's read-only transaction is covered by {@code DispatchFlowApplicationIT} (ADR-178 decision
- * 8).
+ * FR-134, FR-398, FR-63, FR-149, #196, #219): what each view reads back of customers written
+ * through their commands and their repository. The search scans the table (ADR-192), rebuilds each
+ * matching customer's whole summary through the rules that first made it, leaves anonymized
+ * customers out, matches a phone in any form and an address through its normalized text, and
+ * reports a damaged row as a {@code StoredStateInvalid} incident. The flagged list holds each active
+ * customer with a flag once, with all its flags, ordered by name. The pooled connection's reset to
+ * {@code READ COMMITTED} after a view's read-only transaction is covered by {@code
+ * DispatchFlowApplicationIT} (ADR-178 decision 8). A date's two reads (#211) join each order to its
+ * customer: {@code uncancelledOn} answers each uncancelled order's fact, with the customer's point
+ * and its outside-service-area flag, and {@code ordersOn} each order's row, cancelled ones included,
+ * with the customer's point and flags, ordered by window.
  *
- * <p>The database is shared and never cleaned, so each test seeds customers of its own under {@link
- * #KEY_PREFIX} and searches a token only they carry.
+ * <p>The database is shared and never cleaned, so each test seeds customers of its own: a search
+ * test under {@link #SEARCH_KEY_PREFIX}, searching a token only they carry, a flagged-list test
+ * under {@link #FLAGGED_KEY_PREFIX} ({@code customer(n)}), reading only its own out of the list,
+ * and a date test under {@link #DATED_KEY_PREFIX}, with orders on a date of its own ({@code
+ * dateOf(n)}).
  */
 @IntegrationTest
 class OrdersViewsPersistenceIT {
 
-    private static final long KEY_PREFIX = 0x0196f0a0_7669_6577L;
+    private static final long SEARCH_KEY_PREFIX = 0x0196f0a0_7669_6577L;
+    private static final long FLAGGED_KEY_PREFIX = 0x0190a5e2_7669_6577L;
+    private static final long DATED_KEY_PREFIX = 0x0211da7e_7669_6577L;
+    private static final LocalDate FIRST_DAY = LocalDate.of(2041, 3, 4);
+    private static final LocalDate TODAY = FIRST_DAY.minusDays(10);
+    private static final Instant PLACED_AT = Instant.parse("2041-02-20T07:30:00Z");
+    private static final Instant CANCELLED_AT = PLACED_AT.plusSeconds(600);
     private static final Instant CREATED = Instant.parse("2025-01-01T08:00:00Z");
     private static final Instant RETIRED_AT = CREATED.plusSeconds(60);
     private static final Instant RETENTION_OVER = Instant.parse("2027-06-01T08:00:00Z");
@@ -62,8 +112,16 @@ class OrdersViewsPersistenceIT {
     private CustomerRepository customers;
 
     @Autowired
+    private OrderRepository orders;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
     @DatabaseOwner
     private JdbcClient owner;
+
+    // --- the customer search (FR-134, FR-398)
 
     @Test
     void GivenAnActiveAndARetiredCustomer_WhenSearched_ThenEachComesBackWholeWithItsState() {
@@ -152,7 +210,7 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenATextOfUnicodeSpace_WhenSearched_ThenNoCustomerIsFound() {
         // U+3000 passes the contract's \S but strips to empty, which must not match everyone (item 19).
-        assertThat(views.customersMatching("　", 50)).isEmpty();
+        assertThat(views.customersMatching("\u3000", 50)).isEmpty();
     }
 
     @Test
@@ -187,7 +245,7 @@ class OrdersViewsPersistenceIT {
     }
 
     private CustomerId seed(int n, ContactName name, PhoneNumber phone, Address address) {
-        CustomerId id = CustomerId.of(new UUID(KEY_PREFIX, n));
+        CustomerId id = CustomerId.of(new UUID(SEARCH_KEY_PREFIX, n));
         transactions.inTransaction(
                 () -> customers.add(Customer.register(id, name, phone, address, Optional.empty(), DEFAULTS, CREATED)));
         return id;
@@ -203,5 +261,607 @@ class OrdersViewsPersistenceIT {
 
     private static List<CustomerId> ids(List<CustomerSummary> summaries) {
         return summaries.stream().map(CustomerSummary::customer).toList();
+    }
+
+    // --- flagged customers (FR-63, FR-149, FR-217)
+
+    @Test
+    void GivenAGeocodedCustomerWithTwoFlags_WhenListing_ThenItComesBackOnceWithItsPointQualityFlagsAndVersion() {
+        int n = 1;
+        added(geocodedOutsideAndPartly(n));
+
+        assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
+            assertThat(flagged.customer()).isEqualTo(customer(n));
+            assertThat(flagged.name()).isEqualTo(name(n));
+            assertThat(flagged.address()).isEqualTo(address(n));
+            assertThat(flagged.location()).isEqualTo(new Location.Geocoded(OUTSIDE, MatchQuality.PARTIAL));
+            assertThat(flagged.flags()).containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+            assertThat(flagged.version()).isEqualTo(Version.of(0));
+        });
+    }
+
+    @Test
+    void GivenACustomerGeocodingFoundNothingFor_WhenListing_ThenItComesBackWithNoLocationAndNoMatch() {
+        int n = 2;
+        added(notFound(n));
+
+        assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
+            assertThat(flagged.location()).isEqualTo(new Location.Missing());
+            assertThat(flagged.flags()).containsExactly(AddressFlag.NO_MATCH);
+        });
+    }
+
+    @Test
+    void GivenACustomerChangedSinceItWasAdded_WhenListing_ThenItCarriesItsCurrentVersion() {
+        int n = 3;
+        added(notFound(n));
+        transactions.inTransaction(() -> {
+            Customer customer = customers.get(customer(n)).orElseThrow();
+            customer.recordGeocode(
+                    new GeocodeResult.Found(NormalizedAddress.of(address(n)), OUTSIDE, MatchQuality.PARTIAL, 12.5),
+                    AREA);
+            customers.save(customer);
+            return customer;
+        });
+
+        assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
+            assertThat(flagged.version()).isEqualTo(Version.of(1));
+            assertThat(flagged.location()).isEqualTo(new Location.Geocoded(OUTSIDE, MatchQuality.PARTIAL));
+            assertThat(flagged.flags()).containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+        });
+    }
+
+    @Test
+    void GivenFlaggedCustomers_WhenListing_ThenTheyAreOrderedByName() {
+        // "QXFLAG 41" sorts before "QXFLAG 5", so the name's order is not the key's.
+        added(notFound(5));
+        added(notFound(41));
+
+        assertThat(flaggedAmong(5, 41))
+                .extracting(FlaggedCustomer::customer)
+                .containsExactly(customer(41), customer(5));
+    }
+
+    @Test
+    void GivenThreeFlaggedCustomersWhoseNamesSortApartFromTheirKeysAndAddresses_WhenListing_ThenTheyAreOrderedByName() {
+        // By key the order is 10, 11, 12, by address 10, 12, 11, and by a HashMap of their keys
+        // 12, 10, 11: only the names give 11, 12, 10.
+        added(notFound(registered(10, "Gal", "אחד העם 1, תל אביב")));
+        added(notFound(registered(11, "Avi", "גורדון 1, תל אביב")));
+        added(notFound(registered(12, "Dana", "בלפור 1, תל אביב")));
+
+        assertThat(flaggedAmong(10, 11, 12))
+                .extracting(FlaggedCustomer::customer)
+                .containsExactly(customer(11), customer(12), customer(10));
+    }
+
+    @Test
+    void GivenTwoFlaggedCustomersWithOneName_WhenListing_ThenTheLowerIdComesFirstEachWithBothItsFlags() {
+        added(geocodedOutsideAndPartly(registered(14, "Noa", "ויצמן 14, תל אביב")));
+        added(geocodedOutsideAndPartly(registered(13, "Noa", "ויצמן 13, תל אביב")));
+
+        assertThat(flaggedAmong(13, 14))
+                .satisfiesExactly(
+                        first -> {
+                            assertThat(first.customer()).isEqualTo(customer(13));
+                            assertThat(first.flags())
+                                    .containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+                        },
+                        second -> {
+                            assertThat(second.customer()).isEqualTo(customer(14));
+                            assertThat(second.flags())
+                                    .containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
+                        });
+    }
+
+    @Test
+    void GivenACustomerAnImportCreated_WhenListing_ThenItComesBackWithNoLocationAndTheImportFlag() {
+        int n = 15;
+        added(CustomerBuilder.registeredFromImport(customer(n), name(n), phone(n), address(n), DEFAULTS, CREATED));
+
+        assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
+            assertThat(flagged.location()).isEqualTo(new Location.Missing());
+            assertThat(flagged.flags()).containsExactly(AddressFlag.CREATED_BY_IMPORT);
+        });
+    }
+
+    @Test
+    void GivenARetiredFlaggedCustomer_WhenListing_ThenItIsLeftOut() {
+        int n = 6;
+        Customer customer = geocodedOutsideAndPartly(n);
+        customer.retire(InUse.NONE, RETIRED_AT);
+        added(customer);
+
+        assertThat(flaggedAmong(n)).isEmpty();
+    }
+
+    @Test
+    void GivenAHandPlacedCustomer_WhenListing_ThenItIsLeftOut() {
+        int n = 7;
+        Customer customer = notFound(n);
+        customer.placeLocation(INSIDE, AREA);
+        added(customer);
+
+        assertThat(flaggedAmong(n)).isEmpty();
+    }
+
+    @Test
+    void GivenAnActiveCustomerWithNoFlag_WhenListing_ThenItIsLeftOut() {
+        int n = 8;
+        added(registered(n));
+
+        assertThat(flaggedAmong(n)).isEmpty();
+    }
+
+    @Test
+    void GivenAStoredNameTheNameRuleRefuses_WhenListing_ThenTheConvertersStoredStateInvalidIsTheCause() {
+        int n = 9;
+        added(notFound(n));
+
+        // The damage and the read share a transaction, which the refused read rolls back, so no other
+        // test's list meets the damaged name.
+        assertThatThrownBy(() -> transactions.inTransaction(() -> {
+                    jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
+                            .param(customer(n).value())
+                            .update();
+                    return views.flaggedCustomers();
+                }))
+                .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
+                        .hasValueSatisfying(
+                                invalid -> assertThat(invalid.subject()).isEqualTo("ContactName")));
+    }
+
+    // --- states, reached through the domain's commands
+
+    private void added(Customer customer) {
+        transactions.inTransaction(() -> {
+            customers.add(customer);
+            return customer;
+        });
+    }
+
+    private static Customer registered(int n) {
+        return registered(n, name(n).text(), address(n).text());
+    }
+
+    /** Customer {@code n} under a name and address of the test's choosing. */
+    private static Customer registered(int n, String name, String address) {
+        return Customer.register(
+                customer(n),
+                ContactName.of(name),
+                phone(n),
+                Address.of(address),
+                DriverNote.of("הכניסה מהחצר " + n),
+                DEFAULTS,
+                CREATED);
+    }
+
+    /** Geocoded outside the service area with a partial match, so it carries two flags. */
+    private static Customer geocodedOutsideAndPartly(int n) {
+        return geocodedOutsideAndPartly(registered(n));
+    }
+
+    private static Customer geocodedOutsideAndPartly(Customer customer) {
+        customer.recordGeocode(
+                new GeocodeResult.Found(
+                        NormalizedAddress.of(customer.address().orElseThrow()), OUTSIDE, MatchQuality.PARTIAL, 12.5),
+                AREA);
+        return customer;
+    }
+
+    private static Customer notFound(int n) {
+        return notFound(registered(n));
+    }
+
+    private static Customer notFound(Customer customer) {
+        customer.recordGeocode(
+                new GeocodeResult.NotFound(
+                        NormalizedAddress.of(customer.address().orElseThrow())),
+                AREA);
+        return customer;
+    }
+
+    // --- reads and keys
+
+    /** The flagged customers among this test's own, in the view's order. */
+    private List<FlaggedCustomer> flaggedAmong(int... ns) {
+        Set<CustomerId> ours =
+                Arrays.stream(ns).mapToObj(OrdersViewsPersistenceIT::customer).collect(Collectors.toSet());
+        return transactions.inTransaction(() -> views.flaggedCustomers().stream()
+                .filter(flagged -> ours.contains(flagged.customer()))
+                .toList());
+    }
+
+    private static CustomerId customer(int n) {
+        return CustomerId.of(new UUID(FLAGGED_KEY_PREFIX, n));
+    }
+
+    private static ContactName name(int n) {
+        return ContactName.of("QXFLAG " + n);
+    }
+
+    /** An Israeli mobile number of its own for each {@code n}, in a band no other test uses. */
+    private static PhoneNumber phone(int n) {
+        return PhoneNumber.ofStored("+97252%07d".formatted(6_000_000 + n));
+    }
+
+    private static Address address(int n) {
+        return Address.of("ויצמן " + n + ", תל אביב");
+    }
+
+    // --- a date's orders (FR-15, FR-76, FR-320, BR-14, BR-22, #211)
+
+    @Test
+    void GivenAnOrderWhoseCustomerHasNoLocation_WhenUncancelledOnIsRead_ThenItsLocationIsEmpty() {
+        int n = 1;
+        added(notFound(datedCustomer(n)));
+        OrderId order = placed(n, 1, bare(false));
+
+        assertThat(factsOn(n)).singleElement().satisfies(fact -> {
+            assertThat(fact.order()).isEqualTo(order);
+            assertThat(fact.location()).isEmpty();
+            assertThat(fact.outsideServiceArea()).isFalse();
+        });
+    }
+
+    @Test
+    void GivenAHandPlacedCustomer_WhenUncancelledOnIsRead_ThenItHasThePlacedPointAndIsNotOutside() {
+        int n = 2;
+        Customer customer = geocodedOutsideAndPartly(datedCustomer(n));
+        customer.placeLocation(INSIDE, AREA);
+        added(customer);
+        OrderId order = placed(n, 1, bare(false));
+
+        // Every other part comes from the order's own columns, its window and service time the
+        // customer's defaults that placing took (BR-49, BR-124).
+        assertThat(factsOn(n))
+                .containsExactly(new OrderFact(
+                        order,
+                        Attempt.FIRST,
+                        Optional.of(INSIDE),
+                        false,
+                        TimeWindow.on(dateOf(n), LocalTime.of(9, 0), LocalTime.of(17, 0)),
+                        Weight.kilograms(new BigDecimal("12.5")),
+                        Volume.litres(new BigDecimal("40")),
+                        Duration.ofSeconds(300),
+                        Priority.of(2),
+                        false,
+                        PLACED_AT,
+                        PLACED_AT));
+    }
+
+    @Test
+    void GivenACustomerFlaggedOutsideTheServiceArea_WhenUncancelledOnIsRead_ThenTheOrderIsOutside() {
+        int n = 3;
+        added(geocodedOutsideAndPartly(datedCustomer(n)));
+        placed(n, 1, bare(false));
+
+        assertThat(factsOn(n)).singleElement().satisfies(fact -> {
+            assertThat(fact.location()).contains(OUTSIDE);
+            assertThat(fact.outsideServiceArea()).isTrue();
+        });
+    }
+
+    @Test
+    void GivenACancelledOrder_WhenUncancelledOnIsRead_ThenItIsLeftOut() {
+        int n = 4;
+        added(located(datedCustomer(n)));
+        OrderId kept = placed(n, 1, bare(false));
+        OrderId cancelled = placed(n, 2, bare(false));
+        cancel(cancelled);
+
+        assertThat(factsOn(n)).extracting(OrderFact::order).containsExactly(kept);
+    }
+
+    @Test
+    void GivenOrdersOnTwoDates_WhenOneDateIsRead_ThenOnlyItsOrdersComeBack() {
+        int n = 5;
+        added(located(datedCustomer(n)));
+        OrderId first = placed(n, 1, bare(false));
+        OrderId second = placed(n, 2, bare(false));
+        placedOn(n, 3, dateOf(n).value().plusDays(1), bare(false));
+
+        assertThat(factsOn(n)).extracting(OrderFact::order).containsExactlyInAnyOrder(first, second);
+    }
+
+    @Test
+    void GivenAnImportedOrderWithDoorYes_WhenUncancelledOnIsRead_ThenLeaveAtDoorIsTrue() {
+        int n = 7;
+        added(located(datedCustomer(n)));
+        // An import row whose door column is "yes" carries leaveAtDoor into the order it places (#183).
+        placed(n, 1, bare(true));
+
+        assertThat(factsOn(n))
+                .singleElement()
+                .satisfies(fact -> assertThat(fact.leaveAtDoor()).isTrue());
+    }
+
+    @Test
+    void GivenADateWithNoOrder_WhenItsOrdersAreRead_ThenBothReadsAreEmpty() {
+        int n = 8;
+
+        assertThat(factsOn(n)).isEmpty();
+        assertThat(rowsOn(n)).isEmpty();
+    }
+
+    @Test
+    void
+            GivenACancelledOrderAndACustomerWithAFlag_WhenOrdersOnTheDateAreRead_ThenTheCancelledOrderIsListedAsCancelledAndTheRowCarriesTheLocationAndFlags() {
+        int n = 9;
+        added(geocodedOutsideAndPartly(datedCustomer(n)));
+        OrderId order = placed(n, 1, withReference(bare(false), "SHOP-9"));
+        cancel(order);
+
+        assertThat(rowsOn(n))
+                .containsExactly(new OrderRow(
+                        order,
+                        datedCustomerId(n),
+                        Optional.of(datedName(n)),
+                        Optional.of(datedAddress(n)),
+                        TimeWindow.on(dateOf(n), LocalTime.of(9, 0), LocalTime.of(17, 0)),
+                        Weight.kilograms(new BigDecimal("12.5")),
+                        Volume.litres(new BigDecimal("40")),
+                        Priority.of(2),
+                        false,
+                        ExternalReference.of("SHOP-9"),
+                        Attempt.FIRST,
+                        true,
+                        Optional.of(OUTSIDE),
+                        Set.of(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA)));
+    }
+
+    @Test
+    void GivenThreeOrdersPlacedOutOfWindowOrder_WhenOrdersOnTheDateAreRead_ThenTheyComeInWindowOrder() {
+        int n = 10;
+        added(located(datedCustomer(n)));
+        OrderId afternoon = placed(n, 1, windowed(dateOf(n), LocalTime.of(14, 0), LocalTime.of(16, 0)));
+        OrderId lateMorning = placed(n, 2, windowed(dateOf(n), LocalTime.of(9, 0), LocalTime.of(12, 0)));
+        OrderId morning = placed(n, 3, windowed(dateOf(n), LocalTime.of(9, 0), LocalTime.of(11, 0)));
+
+        // By start, then by end; by key the order would be 1, 2, 3.
+        assertThat(rowsOn(n)).extracting(OrderRow::order).containsExactly(morning, lateMorning, afternoon);
+    }
+
+    @Test
+    void GivenAnAnonymizedCustomer_WhenOrdersOnTheDateAreRead_ThenItsRowHasNoNameAddressOrLocation() {
+        int n = 11;
+        added(located(datedCustomer(n)));
+        placed(n, 1, bare(false));
+        change(datedCustomerId(n), customer -> customer.anonymize(Optional.empty(), RETENTION_OVER));
+
+        assertThat(rowsOn(n)).singleElement().satisfies(row -> {
+            assertThat(row.customerName()).isEmpty();
+            assertThat(row.address()).isEmpty();
+            assertThat(row.location()).isEmpty();
+            assertThat(row.flags()).isEmpty();
+        });
+    }
+
+    @Test
+    void
+            GivenAStoredCustomerNameTheNameRuleRefuses_WhenOrdersOnTheDateAreRead_ThenTheConvertersStoredStateInvalidIsTheCause() {
+        int n = 12;
+        added(located(datedCustomer(n)));
+        placed(n, 1, bare(false));
+
+        // The damage and the read share a transaction, which the refused read rolls back.
+        assertThatThrownBy(() -> transactions.inTransaction(() -> {
+                    jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
+                            .param(datedCustomerId(n).value())
+                            .update();
+                    return views.ordersOn(dateOf(n));
+                }))
+                .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
+                        .hasValueSatisfying(
+                                invalid -> assertThat(invalid.subject()).isEqualTo("ContactName")));
+    }
+
+    @Test
+    void
+            GivenAnOrderWithItsOwnServiceTimePutBackOnItsDateAnHourLater_WhenBothReadsAreRead_ThenEachTakesItsOwnColumns() {
+        int n = 13;
+        added(located(datedCustomer(n)));
+        // A service time of its own, unlike the customer's 300 seconds, and a door flag, set.
+        OrderId order = placed(n, 1, withServiceTime(bare(true), ServiceTime.ofSeconds(240)));
+        TimeWindow later = TimeWindow.on(dateOf(n), LocalTime.of(10, 0), LocalTime.of(13, 0));
+        Instant anHourLater = PLACED_AT.plusSeconds(3_600);
+        // Put back on its own date, it starts its second attempt and changes, but never left its
+        // date, so the time it joined stays (BR-71): each time column differs from the other.
+        transactions.inTransaction(() -> {
+            Order placedOrder = orders.get(order).orElseThrow();
+            placedOrder.putBack(
+                    new Placement.Dropped(Attempt.FIRST, Placement.PlanStatus.IN_FORCE),
+                    new StopState.NoFact(),
+                    later,
+                    orders.capacityUnderLock(dateOf(n)),
+                    TODAY,
+                    anHourLater);
+            orders.save(placedOrder);
+            return placedOrder;
+        });
+
+        assertThat(factsOn(n))
+                .containsExactly(new OrderFact(
+                        order,
+                        Attempt.FIRST.next(),
+                        Optional.of(INSIDE),
+                        false,
+                        later,
+                        Weight.kilograms(new BigDecimal("12.5")),
+                        Volume.litres(new BigDecimal("40")),
+                        Duration.ofSeconds(240),
+                        Priority.of(2),
+                        true,
+                        PLACED_AT,
+                        anHourLater));
+        assertThat(rowsOn(n)).singleElement().satisfies(row -> {
+            assertThat(row.attempt()).isEqualTo(Attempt.FIRST.next());
+            assertThat(row.window()).isEqualTo(later);
+            assertThat(row.leaveAtDoor()).isTrue();
+            assertThat(row.cancelled()).isFalse();
+        });
+    }
+
+    @Test
+    void GivenTwoOrdersWithTheSameWindowPlacedOutOfKeyOrder_WhenBothReadsAreRead_ThenTheyComeInKeyOrder() {
+        int n = 14;
+        added(located(datedCustomer(n)));
+        OrderId second = placed(n, 2, bare(false));
+        OrderId first = placed(n, 1, bare(false));
+
+        // The same window, so the order's ID decides, not the order they were placed in.
+        assertThat(factsOn(n)).extracting(OrderFact::order).containsExactly(first, second);
+        assertThat(rowsOn(n)).extracting(OrderRow::order).containsExactly(first, second);
+    }
+
+    @Test
+    void GivenAStoredCustomerNameTheNameRuleRefuses_WhenUncancelledOnIsRead_ThenTheSolveStillGetsTheOrder() {
+        int n = 15;
+        added(located(datedCustomer(n)));
+        OrderId order = placed(n, 1, bare(false));
+        List<OrderFact> read = new ArrayList<>();
+
+        // The solve reads no name, so a damaged one can't fail it; the damage is rolled back.
+        transactions.inRolledBackTransaction(() -> {
+            jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
+                    .param(datedCustomerId(n).value())
+                    .update();
+            read.addAll(views.uncancelledOn(dateOf(n)));
+        });
+
+        assertThat(read).extracting(OrderFact::order).containsExactly(order);
+    }
+
+    private List<OrderFact> factsOn(int n) {
+        return transactions.inTransaction(() -> views.uncancelledOn(dateOf(n)));
+    }
+
+    private List<OrderRow> rowsOn(int n) {
+        return transactions.inTransaction(() -> views.ordersOn(dateOf(n)));
+    }
+
+    /** Order {@code o} of test {@code n}, for its customer, placed on its date. */
+    private OrderId placed(int n, int o, OrderDetails details) {
+        return placedOn(n, o, dateOf(n).value(), details);
+    }
+
+    private OrderId placedOn(int n, int o, LocalDate date, OrderDetails details) {
+        OrderId id = OrderId.of(new UUID(DATED_KEY_PREFIX + 1, 100L * n + o));
+        transactions.inTransaction(() -> {
+            Order order = Order.place(
+                    id,
+                    datedCustomerId(n),
+                    details,
+                    DEFAULTS,
+                    orders.capacityUnderLock(DeliveryDate.of(date)),
+                    TODAY,
+                    PLACED_AT);
+            orders.add(order);
+            return order;
+        });
+        return id;
+    }
+
+    private void cancel(OrderId id) {
+        transactions.inTransaction(() -> {
+            Order order = orders.get(id).orElseThrow();
+            order.cancel(new StopState.NoFact(), CANCELLED_AT);
+            orders.save(order);
+            return order;
+        });
+    }
+
+    /** No window or service time of its own, so the customer's defaults decide. */
+    private static OrderDetails bare(boolean leaveAtDoor) {
+        return new OrderDetails(
+                Optional.empty(),
+                Weight.kilograms(new BigDecimal("12.5")),
+                Volume.litres(new BigDecimal("40")),
+                Optional.empty(),
+                Priority.of(2),
+                leaveAtDoor,
+                Optional.empty(),
+                Recipient.NONE,
+                Optional.empty(),
+                AccessDetails.NONE);
+    }
+
+    private static OrderDetails withReference(OrderDetails base, String reference) {
+        return new OrderDetails(
+                base.window(),
+                base.weight(),
+                base.volume(),
+                base.serviceTime(),
+                base.priority(),
+                base.leaveAtDoor(),
+                ExternalReference.of(reference),
+                base.recipient(),
+                base.note(),
+                base.access());
+    }
+
+    /** A service time of its own, which the customer's default doesn't replace. */
+    private static OrderDetails withServiceTime(OrderDetails base, ServiceTime serviceTime) {
+        return new OrderDetails(
+                base.window(),
+                base.weight(),
+                base.volume(),
+                Optional.of(serviceTime),
+                base.priority(),
+                base.leaveAtDoor(),
+                base.reference(),
+                base.recipient(),
+                base.note(),
+                base.access());
+    }
+
+    /** A window of its own on the date. */
+    private static OrderDetails windowed(DeliveryDate date, LocalTime start, LocalTime end) {
+        OrderDetails base = bare(false);
+        return new OrderDetails(
+                Optional.of(TimeWindow.on(date, start, end)),
+                base.weight(),
+                base.volume(),
+                base.serviceTime(),
+                base.priority(),
+                base.leaveAtDoor(),
+                base.reference(),
+                base.recipient(),
+                base.note(),
+                base.access());
+    }
+
+    /** Located by hand inside the service area, so it carries no flag. */
+    private static Customer located(Customer customer) {
+        customer.placeLocation(INSIDE, AREA);
+        return customer;
+    }
+
+    private static Customer datedCustomer(int n) {
+        return Customer.register(
+                datedCustomerId(n),
+                datedName(n),
+                PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n)),
+                datedAddress(n),
+                Optional.empty(),
+                DEFAULTS,
+                CREATED);
+    }
+
+    private static CustomerId datedCustomerId(int n) {
+        return CustomerId.of(new UUID(DATED_KEY_PREFIX, n));
+    }
+
+    private static ContactName datedName(int n) {
+        return ContactName.of("Dated customer " + n);
+    }
+
+    private static Address datedAddress(int n) {
+        return Address.of("הרצל " + n + ", תל אביב");
+    }
+
+    /** Test {@code n}'s own date, a week apart from the next test's. */
+    private static DeliveryDate dateOf(int n) {
+        return DeliveryDate.of(FIRST_DAY.plusDays(7L * n));
     }
 }

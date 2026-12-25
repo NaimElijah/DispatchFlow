@@ -33,7 +33,9 @@ public enum FieldRefusal {
     /** The priority was outside 1 to 5 (BR-53). */
     PRIORITY_OUT_OF_RANGE,
     /** The service time was zero or negative (BR-35). */
-    NON_POSITIVE_SERVICE_TIME;
+    NON_POSITIVE_SERVICE_TIME,
+    /** The service time was longer than a day (BR-140). */
+    SERVICE_TIME_TOO_LONG;
 
     /**
      * The field refusal a value's refusal stands for, matched by its code.

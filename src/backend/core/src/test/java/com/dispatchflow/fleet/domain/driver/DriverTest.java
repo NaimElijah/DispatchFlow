@@ -11,8 +11,10 @@ import static com.dispatchflow.fleet.domain.driver.DriverBuilder.aDriver;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.fleet.domain.ActiveState;
+import com.dispatchflow.fleet.domain.FleetError.DriverAlreadyRegistered;
 import com.dispatchflow.fleet.domain.FleetError.DriverInUse;
 import com.dispatchflow.fleet.domain.FleetError.NotAnActiveDriver;
 import com.dispatchflow.fleet.domain.FleetError.RetentionNotOver;
@@ -27,6 +29,7 @@ import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.EventId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,6 +40,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -68,7 +72,8 @@ class DriverTest {
 
     @Test
     void GivenAnActiveAccountWithTheDriverRole_WhenRegistered_ThenTheDriverIsActiveWithTheirDefaults() {
-        Driver driver = Driver.register(DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE);
+        Driver driver = Driver.register(
+                DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE, Optional.empty());
 
         assertThat(driver.id()).isEqualTo(DANA);
         assertThat(driver.savedVersion()).isEmpty();
@@ -86,8 +91,76 @@ class DriverTest {
     @Test
     void GivenAnAccountThatIsNotAnActiveDriver_WhenRegistered_ThenNotAnActiveDriver() {
         assertRefused(
-                () -> Driver.register(DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.NOT_ACTIVE),
+                () -> Driver.register(
+                        DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.NOT_ACTIVE, Optional.empty()),
                 new NotAnActiveDriver(DANA));
+    }
+
+    @Test
+    void GivenAnAccountWithADriverRecord_WhenRegisteredAgain_ThenDriverAlreadyRegistered() {
+        Driver existing = aDriver().build();
+
+        assertRefused(
+                () -> Driver.register(
+                        DANA, DANA_CONTACT, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE, Optional.of(existing)),
+                new DriverAlreadyRegistered(DANA));
+    }
+
+    /** Retiring a driver takes the role off their account, so both rules refuse, and the record's wins. */
+    @Test
+    void GivenARetiredDriverWhoseAccountLostTheRole_WhenRegisteredAgain_ThenDriverAlreadyRegistered() {
+        Driver retired = aDriver().retired().build();
+
+        assertRefused(
+                () -> Driver.register(
+                        DANA,
+                        DANA_CONTACT,
+                        DEFAULT_SHIFT,
+                        DEFAULT_VEHICLE,
+                        ActiveState.NOT_ACTIVE,
+                        Optional.of(retired)),
+                new DriverAlreadyRegistered(DANA));
+    }
+
+    /** An anonymized record has no contact, but its account still keys it. */
+    @Test
+    void GivenAnAnonymizedDriver_WhenTheirAccountIsRegisteredAgain_ThenDriverAlreadyRegistered() {
+        Driver anonymized = aDriver().anonymized().build();
+
+        assertRefused(
+                () -> Driver.register(
+                        DANA,
+                        DANA_CONTACT,
+                        DEFAULT_SHIFT,
+                        DEFAULT_VEHICLE,
+                        ActiveState.ACTIVE,
+                        Optional.of(anonymized)),
+                new DriverAlreadyRegistered(DANA));
+    }
+
+    // --- the status rebuilt from its columns
+
+    static Stream<Arguments> damagedStatuses() {
+        String ownTimes = "a driver's status keeps exactly its own times";
+        return Stream.of(
+                Arguments.of("GONE", null, null, "the stored status has no known name"),
+                Arguments.of("ACTIVE", RETIRED_AT, null, ownTimes),
+                Arguments.of("ACTIVE", null, ANONYMIZED_AT, ownTimes),
+                Arguments.of("RETIRED", null, null, ownTimes),
+                Arguments.of("RETIRED", RETIRED_AT, ANONYMIZED_AT, ownTimes),
+                Arguments.of("ANONYMIZED", RETIRED_AT, null, ownTimes),
+                Arguments.of(
+                        "ANONYMIZED", ANONYMIZED_AT, RETIRED_AT, "a driver is anonymized only after being retired"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("damagedStatuses")
+    void GivenColumnsNoStatusKeeps_WhenTheStatusIsRebuilt_ThenStoredStateInvalidNamesTheRule(
+            String kind, @Nullable Instant retiredAt, @Nullable Instant anonymizedAt, String rule) {
+        assertThatThrownBy(() -> DriverStatus.ofStored(kind, retiredAt, anonymizedAt))
+                .isInstanceOfSatisfying(
+                        StoredStateInvalid.class,
+                        invalid -> assertThat(invalid.detail()).isEqualTo(rule));
     }
 
     @Test

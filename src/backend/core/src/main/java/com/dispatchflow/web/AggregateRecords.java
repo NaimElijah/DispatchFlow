@@ -23,10 +23,10 @@ import java.util.stream.Stream;
  * listed as naming nothing, and never both, which the class checks as it loads. A root keyed by
  * another record's ID names that record, since its key is that ID: a {@code Baseline} its plan, a
  * {@code Delivery} and the {@code StopMessages} their stop, a {@code RouteRun} its route, a {@code
- * Driver} its account. The singletons and a date's roster are keyed by no record the audit trail
- * names. {@code AggregateRecordsTest} fails when a root is in neither list, so a new aggregate
- * can't drop its record without a decision; a name in neither list at run time, such as a
- * hand-written check's misspelling, is {@link #lists unlisted}.
+ * Driver} its account. Only the singletons are keyed by no record the audit trail names. {@code
+ * AggregateRecordsTest} fails when a root is in neither list, so a new aggregate can't drop its
+ * record without a decision; a name in neither list at run time, such as a hand-written check's
+ * misspelling, is {@link #lists unlisted}.
  */
 final class AggregateRecords {
 
@@ -45,10 +45,11 @@ final class AggregateRecords {
             Map.entry("Delivery", AuditedKind.STOP),
             Map.entry("StopMessages", AuditedKind.STOP),
             Map.entry("Alert", AuditedKind.ALERT),
-            Map.entry("RatingRequest", AuditedKind.RATING_REQUEST));
+            Map.entry("RatingRequest", AuditedKind.RATING_REQUEST),
+            Map.entry("DayRoster", AuditedKind.DAY_ROSTER));
 
     private static final Set<String> NAMING_NOTHING =
-            Set.of("CompanyProfile", "PlanningSettings", "MessagingSettings", "FleetRegister", "DayRoster");
+            Set.of("CompanyProfile", "PlanningSettings", "MessagingSettings", "FleetRegister");
 
     static {
         List<String> inBoth =

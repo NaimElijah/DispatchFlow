@@ -2,14 +2,27 @@
 # which the audit fails again and the entry must be fixed, re-justified or removed.
 
 [[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
+id = "GHSA-wp8c-jm64-5g84"
 ignoreUntil = 2027-01-31
-reason = """zod 3.25.76 reaches us only through build tooling (@expo/cli, and
-eslint-plugin-react-hooks via eslint-config-expo), never the app bundle. At expo start it checks
-installed dev-tools plugins (none are installed) and an MCP tool schema of scalars, used only if
-EXPO_UNSTABLE_MCP_SERVER is set (it is not). The first fixed version is zod 4.6.6, and @expo/cli
-declares ^3.25.76. This entry matches the ID for every zod in the lockfile, so any zod the app
-uses must be declared and 4.6.6 or later (ADR-095)."""
+reason = """parse5 7.3.0 (CVE-2026-133245) is dev-only and reaches us only through the test DOM,
+never an app bundle: jest-environment-jsdom 30.5.2 declares jsdom ^26.1.0, and jsdom 26.1.0
+declares parse5 ^7.2.1 (@types/jsdom declares ^7.0.0, for types only). Nothing in the shipped
+JavaScript parses HTML with it. The flaw crashes the parser with a RangeError on two consecutive low
+surrogates, a denial of service against a process that parses outside input, which the tests never
+do. The first fixed version is parse5 8.1.1, which the web app's jsdom 31.3.0 already uses, but
+jest-environment-jsdom's range keeps the phone app on jsdom 26. This entry matches the ID for every
+parse5 in the lockfile, so any parse5 the app itself uses must be 8.1.1 or later (ADR-208)."""
+
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+ignoreUntil = 2027-01-31
+reason = """plist 3.1.1 (CVE-2026-124078) reaches us only through xcode 4.0.0 and its simple-plist
+1.3.1, the iOS build toolchain that edits the Xcode project at build time, never an app bundle. The
+advisory's range starts at 0, but the code it describes, the uncontrolled recursion in parseBinary,
+is only in plist 5.0.0, which added it: 3.1.1 parses XML plists only, and simple-plist reads binary
+plists with bplist-parser 0.3.1, never with plist. So no copy in this lockfile holds the flawed
+code. The only fix is plist 5.0.1, which simple-plist does not accept: it declares ^3.0.5. A plist
+5.0.0 in this lockfile must be fixed at once, not hidden by this entry (ADR-208)."""
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
@@ -47,14 +60,3 @@ patterns that embed literal text, through minimatch.escape() or escaped by hand.
 tree calls escape(), and every pattern comes from the repository itself. 3.1.5 is outside the
 advisory's range. The only fix is minimatch 11.0.8 or later, which those packages do not accept
 (ADR-163)."""
-
-[[IgnoredVulns]]
-id = "GHSA-c6wh-w8c3-cv3g"
-ignoreUntil = 2027-01-31
-reason = """glob 7.2.3, 10.5.0 and 13.0.7 are dev-only, never an app bundle: 13.0.7 through
-Jest 30.5.2, 10.5.0 through the test-exclude 7.0.2 copies under it, and 7.2.3 through test-exclude
-6.0.0 under babel-jest 29.7.0, which @react-native/jest-preset declares. The advisory's range starts
-at 0, but the code it describes, which pastes the root path into an ignore pattern, is only in glob
-14.0.0 to 14.0.5, and none of these copies holds it. The only fix is glob 14.0.6 or later, which
-none of their parents accepts (^13.0.6, ^10.4.1, ^7.1.4). A glob 14.0.0 to 14.0.5 in this lockfile
-must be fixed at once, not hidden by this entry (ADR-176)."""

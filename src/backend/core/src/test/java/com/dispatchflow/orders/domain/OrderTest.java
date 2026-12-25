@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.domain;
 
 import static com.dispatchflow.orders.domain.OrderBuilder.anOrder;
+import static com.dispatchflow.orders.domain.OrdersTestData.A_YEAR_AHEAD;
 import static com.dispatchflow.orders.domain.OrdersTestData.CUSTOMER;
 import static com.dispatchflow.orders.domain.OrdersTestData.DEFAULTS;
 import static com.dispatchflow.orders.domain.OrdersTestData.LATER;
@@ -9,6 +10,7 @@ import static com.dispatchflow.orders.domain.OrdersTestData.NINE_TO_FIVE;
 import static com.dispatchflow.orders.domain.OrdersTestData.NOW;
 import static com.dispatchflow.orders.domain.OrdersTestData.NO_DEFAULT_SERVICE_TIME;
 import static com.dispatchflow.orders.domain.OrdersTestData.ORDER;
+import static com.dispatchflow.orders.domain.OrdersTestData.OVER_A_YEAR_AHEAD;
 import static com.dispatchflow.orders.domain.OrdersTestData.REFERENCE;
 import static com.dispatchflow.orders.domain.OrdersTestData.TODAY;
 import static com.dispatchflow.orders.domain.OrdersTestData.TODAY_DATE;
@@ -29,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.orders.domain.OrdersError.AlreadyOnThatDate;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.OnlyFailedOrDroppedOrdersArePutBack;
@@ -49,6 +52,7 @@ import com.dispatchflow.shared.Priority;
 import com.dispatchflow.shared.SharedKernelError.NonexistentLocalTime;
 import com.dispatchflow.shared.TimeWindow;
 import com.dispatchflow.shared.Version;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -71,6 +75,9 @@ class OrderTest {
     private static final Placement NOT_PLACED = new Placement.NotPlaced();
     private static final Placement DROPPED_IN_FORCE = new Placement.Dropped(Attempt.FIRST, PlanStatus.IN_FORCE);
     private static final StopState FAILED_FIRST = new StopState.Failed(Attempt.FIRST);
+
+    /** A second before {@code NOW}, the time the built orders joined their date: a clock that stepped back. */
+    private static final Instant STEPPED_BACK = NOW.minusSeconds(1);
 
     /** A refused call leaves the order and its pending events as they were. */
     private static void assertRefusedUnchanged(Order order, ThrowingCallable call, DomainError expected) {
@@ -105,6 +112,7 @@ class OrderTest {
             assertThat(order.serviceTime()).isEqualTo(ServiceTime.ofSeconds(180));
             assertThat(order.attempt()).isEqualTo(Attempt.FIRST);
             assertThat(order.state()).isEqualTo(new Order.State.Active());
+            assertThat(order.placedAt()).isEqualTo(NOW);
             assertThat(order.lastChangedAt()).isEqualTo(NOW);
             assertThat(order.savedVersion()).isEmpty();
             assertThat(order.pendingEvents()).isEmpty();
@@ -139,6 +147,50 @@ class OrderTest {
             assertRefused(
                     () -> Order.place(ORDER, CUSTOMER, details(YESTERDAY), DEFAULTS, emptyDate(YESTERDAY), TODAY, NOW),
                     new DateInPast(YESTERDAY));
+        }
+
+        @Test
+        void GivenADateOneYearAhead_WhenPlaced_ThenItIsPlaced() {
+            Order order =
+                    Order.place(ORDER, CUSTOMER, details(A_YEAR_AHEAD), DEFAULTS, emptyDate(A_YEAR_AHEAD), TODAY, NOW);
+
+            assertThat(order.date()).isEqualTo(A_YEAR_AHEAD);
+        }
+
+        @Test
+        void GivenADateOneYearAndADayAhead_WhenPlaced_ThenDateTooFarAhead() {
+            assertRefused(
+                    () -> Order.place(
+                            ORDER,
+                            CUSTOMER,
+                            details(OVER_A_YEAR_AHEAD),
+                            DEFAULTS,
+                            emptyDate(OVER_A_YEAR_AHEAD),
+                            TODAY,
+                            NOW),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
+        }
+
+        /** The next year has no 29 February, so its 28th is the same day a year on. */
+        @Test
+        void GivenLeapDayToday_WhenPlacedOn28FebruaryNextYear_ThenItIsPlaced() {
+            LocalDate leapDay = LocalDate.of(2028, 2, 29);
+            DeliveryDate latest = DeliveryDate.of(LocalDate.of(2029, 2, 28));
+
+            Order order = Order.place(ORDER, CUSTOMER, details(latest), DEFAULTS, emptyDate(latest), leapDay, NOW);
+
+            assertThat(order.date()).isEqualTo(latest);
+        }
+
+        @Test
+        void GivenLeapDayToday_WhenPlacedOn1MarchNextYear_ThenDateTooFarAhead() {
+            LocalDate leapDay = LocalDate.of(2028, 2, 29);
+            DeliveryDate latest = DeliveryDate.of(LocalDate.of(2029, 2, 28));
+            DeliveryDate dayAfter = DeliveryDate.of(LocalDate.of(2029, 3, 1));
+
+            assertRefused(
+                    () -> Order.place(ORDER, CUSTOMER, details(dayAfter), DEFAULTS, emptyDate(dayAfter), leapDay, NOW),
+                    new DateTooFarAhead(dayAfter, latest));
         }
 
         @Test
@@ -205,10 +257,34 @@ class OrderTest {
                             ORDER, CUSTOMER, bareDetails(), NO_DEFAULT_SERVICE_TIME, emptyDate(YESTERDAY), TODAY, NOW),
                     new DateInPast(YESTERDAY));
         }
+
+        @Test
+        void GivenADateTooFarAheadAndAWindowOffIt_WhenPlaced_ThenTheDateIsRefusedFirst() {
+            assertRefused(
+                    () -> Order.place(
+                            ORDER,
+                            CUSTOMER,
+                            details(TOMORROW),
+                            NO_DEFAULT_SERVICE_TIME,
+                            emptyDate(OVER_A_YEAR_AHEAD),
+                            TODAY,
+                            NOW),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
+        }
     }
 
     @Nested
     class Changing {
+
+        @Test
+        void GivenAClockThatSteppedBack_WhenChanged_ThenTheChangeIsRecordedAtTheJoinTime() {
+            Order order = anOrder().build();
+
+            order.change(changeOn(TOMORROW), NO_FACT, STEPPED_BACK);
+
+            assertThat(order.lastChangedAt()).isEqualTo(NOW);
+            assertThat(order.placedAt()).isEqualTo(NOW);
+        }
 
         @Test
         void GivenAnActiveOrder_WhenChanged_ThenItHoldsTheNewValuesAndTheChangeTime() {
@@ -237,6 +313,7 @@ class OrderTest {
                             before.attempt(),
                             before.state(),
                             false,
+                            before.placedAt(),
                             LATER));
             assertThat(order.pendingEvents()).isEmpty();
         }
@@ -295,6 +372,15 @@ class OrderTest {
         }
 
         @Test
+        void GivenAnOrderPlacedThenRescheduled_WhenItsJoinTimeIsRead_ThenItIsTheRescheduleTime() {
+            Order order = anOrder().build();
+
+            order.reschedule(tenToNoon(NEXT_WEEK), emptyDate(NEXT_WEEK), NO_FACT, TODAY, LATER);
+
+            assertThat(order.placedAt()).isEqualTo(LATER);
+        }
+
+        @Test
         void GivenItsOwnDate_WhenRescheduled_ThenAlreadyOnThatDate() {
             Order order = anOrder().build();
 
@@ -312,6 +398,26 @@ class OrderTest {
                     order,
                     () -> order.reschedule(tenToNoon(YESTERDAY), emptyDate(YESTERDAY), NO_FACT, TODAY, LATER),
                     new DateInPast(YESTERDAY));
+        }
+
+        @Test
+        void GivenADateOneYearAhead_WhenRescheduled_ThenItMoves() {
+            Order order = anOrder().build();
+
+            order.reschedule(tenToNoon(A_YEAR_AHEAD), emptyDate(A_YEAR_AHEAD), NO_FACT, TODAY, LATER);
+
+            assertThat(order.date()).isEqualTo(A_YEAR_AHEAD);
+        }
+
+        @Test
+        void GivenADateOneYearAndADayAhead_WhenRescheduled_ThenDateTooFarAhead() {
+            Order order = anOrder().build();
+
+            assertRefusedUnchanged(
+                    order,
+                    () -> order.reschedule(
+                            tenToNoon(OVER_A_YEAR_AHEAD), emptyDate(OVER_A_YEAR_AHEAD), NO_FACT, TODAY, LATER),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
         }
 
         @Test
@@ -365,6 +471,19 @@ class OrderTest {
     class Cancelling {
 
         @Test
+        void GivenAClockThatSteppedBack_WhenCancelled_ThenTheCancellationIsRecordedAtTheJoinTime() {
+            Order order = anOrder().build();
+
+            order.cancel(NO_FACT, STEPPED_BACK);
+
+            assertThat(order.state()).isEqualTo(new Order.State.Cancelled(NOW));
+            assertThat(order.lastChangedAt()).isEqualTo(NOW);
+            assertThat(order.pendingEvents())
+                    .containsExactly(new OrderCancelled(
+                            new EventId("OrderCancelled", ORDER.value(), Version.of(1), 0), NOW, ORDER, TOMORROW, 1));
+        }
+
+        @Test
         void GivenAnActiveOrder_WhenCancelled_ThenItIsCancelledAndRaisesOrderCancelled() {
             Order order = anOrder().build();
 
@@ -398,6 +517,17 @@ class OrderTest {
 
     @Nested
     class PuttingBack {
+
+        @Test
+        void GivenAClockThatSteppedBack_WhenPutBackOnItsOwnDate_ThenThePutBackIsRecordedAtTheJoinTime() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(TOMORROW), emptyDate(TOMORROW), TODAY, STEPPED_BACK);
+
+            assertThat(order.attempt()).isEqualTo(Attempt.of(2));
+            assertThat(order.lastChangedAt()).isEqualTo(NOW);
+            assertThat(order.placedAt()).isEqualTo(NOW);
+        }
 
         @Test
         void GivenAFailedOrder_WhenPutBackOnAnotherDate_ThenItStartsTheNextAttemptThereAndRaisesOrderPutBack() {
@@ -459,6 +589,25 @@ class OrderTest {
             assertThat(order.pendingEvents())
                     .extracting(event -> ((OrderPutBack) event).attempt())
                     .containsExactly(2);
+        }
+
+        @Test
+        void GivenADroppedOrder_WhenPutBackOnAnotherDate_ThenItsJoinTimeIsThePutBackTime() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(NEXT_WEEK), emptyDate(NEXT_WEEK), TODAY, LATER);
+
+            assertThat(order.placedAt()).isEqualTo(LATER);
+        }
+
+        @Test
+        void GivenADroppedOrder_WhenPutBackOnItsOwnDate_ThenItKeepsTheTimeItJoinedTheDate() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(TOMORROW), emptyDate(TOMORROW), TODAY, LATER);
+
+            assertThat(order.placedAt()).isEqualTo(NOW);
+            assertThat(order.lastChangedAt()).isEqualTo(LATER);
         }
 
         @Test
@@ -558,6 +707,31 @@ class OrderTest {
                     () -> order.putBack(
                             DROPPED_IN_FORCE, NO_FACT, tenToNoon(YESTERDAY), emptyDate(YESTERDAY), TODAY, LATER),
                     new DateInPast(YESTERDAY));
+        }
+
+        @Test
+        void GivenATargetDateOneYearAhead_WhenPutBack_ThenItMoves() {
+            Order order = anOrder().build();
+
+            order.putBack(DROPPED_IN_FORCE, NO_FACT, tenToNoon(A_YEAR_AHEAD), emptyDate(A_YEAR_AHEAD), TODAY, LATER);
+
+            assertThat(order.date()).isEqualTo(A_YEAR_AHEAD);
+        }
+
+        @Test
+        void GivenATargetDateOneYearAndADayAhead_WhenPutBack_ThenDateTooFarAhead() {
+            Order order = anOrder().build();
+
+            assertRefusedUnchanged(
+                    order,
+                    () -> order.putBack(
+                            DROPPED_IN_FORCE,
+                            NO_FACT,
+                            tenToNoon(OVER_A_YEAR_AHEAD),
+                            emptyDate(OVER_A_YEAR_AHEAD),
+                            TODAY,
+                            LATER),
+                    new DateTooFarAhead(OVER_A_YEAR_AHEAD, A_YEAR_AHEAD));
         }
 
         @Test

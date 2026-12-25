@@ -49,7 +49,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * statuses and headers, and what the calls store.
  *
  * <p>Every test opens its plan for a date of its own, from {@link #FIRST_DATE}, far from the other
- * tests' dates and from any today the core's real clock reads, since the database is shared and
+ * tests' dates and from any today the tests' clock reads, since the database is shared and
  * never cleaned. The daily lane is shared too, and refuses a sixth queued job (BR-112), so each test
  * starts and ends by ending every unfinished daily job, its own and those other test classes left,
  * as {@code SolveJobPersistenceIT} does inside its transactions: here the calls commit, so the
@@ -64,7 +64,7 @@ class PlanControllerIT {
     private static final long QUEUED_KEYS = 0x0194d6f0_0000_7000L;
     /** Where the race test's planted jobs start among {@link #QUEUED_KEYS}, past the full lane's five. */
     private static final long RACE_KEYS = 10;
-    /** A date always past, whatever today the core's real clock reads. */
+    /** A date always past, whatever today the tests' clock reads. */
     private static final LocalDate A_PAST_DATE = LocalDate.of(2020, 1, 1);
 
     private static final String PLANS = "/api/v1/plans";
@@ -189,6 +189,37 @@ class PlanControllerIT {
                 .extractingPath("$.errors[0].pointer")
                 .asString()
                 .isEqualTo("/date");
+    }
+
+    /** A lenient reader takes each form for the date, and opens its plan (#438). */
+    @ParameterizedTest
+    @MethodSource("aDateInOtherForms")
+    void GivenADateInAnotherForm_WhenOpeningAPlan_Then400AtTheDate(String date) {
+        MvcTestResult result = mvc.post()
+                .uri(PLANS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":" + date + "}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/date");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_REQUEST");
+        assertThat(mvc.get().uri(PLANS + "?date={date}", dateOf(95)).exchange())
+                .bodyJson()
+                .extractingPath("$.plans")
+                .asArray()
+                .isEmpty();
+    }
+
+    private static Stream<String> aDateInOtherForms() {
+        LocalDate date = dateOf(95);
+        return Stream.of(
+                "\"" + date + "T10:00:00\"",
+                "\"" + date + "T23:30:00Z\"",
+                "[" + date.getYear() + "," + date.getMonthValue() + "," + date.getDayOfMonth() + "]",
+                "\" " + date + " \"");
     }
 
     @Test

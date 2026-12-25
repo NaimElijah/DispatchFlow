@@ -46,6 +46,23 @@ describe('problemText', () => {
     ).toEqual({ text: 'This text is too long.', nextStep: 'Shorten it to 5 characters or fewer.' })
   })
 
+  test('GivenAnOrderDatedTooFarAhead_WhenWorded_ThenItNamesTheDateAndTheLatestOneAllowed', () => {
+    const params = { date: '9999-12-31', latest: '2027-12-22' }
+
+    expect(
+      problemText(createI18n('en').getFixedT('en', 'problems'), 'DATE_TOO_FAR_AHEAD', params),
+    ).toEqual({
+      text: 'The date 31/12/9999 is more than a year away.',
+      nextStep: 'Check the year. The latest date you can choose is 22/12/2027.',
+    })
+    expect(
+      problemText(createI18n('he').getFixedT('he', 'problems'), 'DATE_TOO_FAR_AHEAD', params),
+    ).toEqual({
+      text: 'התאריך 31/12/9999 רחוק מהיום ביותר משנה.',
+      nextStep: 'יש לבדוק את השנה. התאריך המאוחר ביותר שאפשר לבחור הוא 22/12/2027.',
+    })
+  })
+
   test('GivenACodeWithNoTextOfItsOwn_WhenLookedUp_ThenTheGeneralTextIsShown', () => {
     const t = createI18n('he').getFixedT('he', 'problems')
 

@@ -1,5 +1,6 @@
 package com.dispatchflow;
 
+import com.dispatchflow.shared.application.SettableClock;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -9,12 +10,16 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.modulith.test.EnableScenarios;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestExecutionListeners;
+import org.springframework.test.context.TestExecutionListeners.MergeMode;
 
 /**
  * Marks an integration test: the whole application against a real PostgreSQL container, driven
  * through {@code MockMvcTester}. Every {@code *IT} uses this one annotation, so they share one
  * cached Spring context and one container instead of starting their own, but for one that needs a
- * real Tomcat, which takes {@link TomcatIntegrationTest} and its context.
+ * real Tomcat, which takes {@link TomcatIntegrationTest} and its context, and {@code
+ * RunSolveJobDefectIT}, whose {@code @MockitoBean} override changes the cache key and so gets a
+ * context and container of its own.
  *
  * <p>The core connects as {@code app}, so every adapter call runs on the grants the migrations give
  * it, and Flyway runs as the owner ({@link TestcontainersConfiguration}, ADR-145). A test that must
@@ -30,6 +35,11 @@ import org.springframework.test.context.ActiveProfiles;
  * dispatchflow.stand-in.account}, never a {@code @TestPropertySource} each, which would start a
  * context and a container per class.
  *
+ * <p>Every such test runs on the {@link SettableClock}, a {@code @Primary} {@code Clock} that stands
+ * at {@link SettableClock#START} and moves only when a test advances it; {@link SettableClockReset}
+ * puts it back before each test. So a date an order is placed on comes from {@link DaysAhead},
+ * counted from that clock's day.
+ *
  * <p>A test method may take Spring Modulith's {@code Scenario}, through which an event test
  * publishes or stimulates and waits for its outcome, never sleeping (ADR-166). {@code
  * EnableScenarios} only adds a parameter resolver, so the context stays the shared one. The
@@ -41,10 +51,17 @@ import org.springframework.test.context.ActiveProfiles;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(
-        properties = {IntegrationTest.STAND_IN_DISPATCHER, IntegrationTest.NO_OPTIMIZER, IntegrationTest.NO_OSRM})
+        properties = {
+            IntegrationTest.STAND_IN_DISPATCHER,
+            IntegrationTest.NO_OPTIMIZER,
+            IntegrationTest.FAKE_GEOCODER,
+            IntegrationTest.NO_FAKE_GEOCODER,
+            IntegrationTest.NO_OSRM
+        })
 @AutoConfigureMockMvc
 @ActiveProfiles(StandInProfiles.TEST)
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, SettableClock.class})
+@TestExecutionListeners(listeners = SettableClockReset.class, mergeMode = MergeMode.MERGE_WITH_DEFAULTS)
 @EnableScenarios
 public @interface IntegrationTest {
 
@@ -63,8 +80,25 @@ public @interface IntegrationTest {
     String NO_OPTIMIZER = "dispatchflow.optimizer.base-url=http://127.0.0.1:1";
 
     /**
-     * OSRM's address, a closed loopback port like {@link #NO_OPTIMIZER}'s, so no test reaches a road
-     * network by accident: the tests' travel times are made up, and OSRM's own test starts its own.
+     * The geocoder's mode, the fake, set where it outranks the environment, so a {@code
+     * DISPATCHFLOW_GEOCODER_MODE=real} exported for the demo never makes the suite call Esri, pay for
+     * a lookup or send a test address out (ADR-139 decision 4, ADR-173 decision 4). The {@code test}
+     * profile refuses {@code real} besides.
+     */
+    String FAKE_GEOCODER = "dispatchflow.geocoder.mode=fake";
+
+    /**
+     * The fake's address, a closed loopback port, so a test that reaches the geocoder through the
+     * context never depends on a WireMock left running: a lookup there ends as the geocoder being
+     * unavailable. A test that needs answers runs its own WireMock and builds the client on it.
+     */
+    String NO_FAKE_GEOCODER = "dispatchflow.esri.fake-base-url=http://127.0.0.1:1";
+
+    /**
+     * OSRM's address, a closed loopback port, set where it outranks the environment, so a {@code
+     * DISPATCHFLOW_OSRM_BASEURL} exported for {@code just core-run} never sends a test's point to a
+     * running OSRM: a snap there ends as the road network being unavailable. The tests' travel times
+     * are made up, and the OSRM adapter's own test starts its own OSRM.
      */
     String NO_OSRM = "dispatchflow.osrm.base-url=http://127.0.0.1:1";
 }

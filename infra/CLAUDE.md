@@ -24,8 +24,9 @@
 - A moved `geofabrik_extract` needs `israel_extract_sha256` retaken from the new download in the
   same change; [ADR-185] says when it moves. The `osrm` service loads its files at start, so
   restart it after `just data`.
-- The fake Esri's stubs (`deploy/wiremock/`) are written by hand with invented values, never copied
-  from an Esri answer: the repository is public ([ADR-200]).
+- The fake Esri's stubs are written by hand with invented values, except
+  `deploy/wiremock/mappings/demo-day/`, which research's `demo_day` command writes and nobody edits.
+  None is copied from an Esri answer: the repository is public ([ADR-200], [ADR-219]).
 - ruff enforces Google-style docstrings (`deploy/ruff.toml`); tests are exempt.
 
 ## Commands
@@ -44,3 +45,4 @@ Run them from the repository root, `uv` through `mise exec --` so the pinned Pyt
 [ADR-169]: ../docs/ADRs/ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md
 [ADR-185]: ../docs/ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md
 [ADR-200]: ../docs/ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md
+[ADR-219]: ../docs/ADRs/ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md

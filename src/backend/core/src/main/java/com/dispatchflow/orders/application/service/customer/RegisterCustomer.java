@@ -54,8 +54,9 @@ public final class RegisterCustomer {
      * @param command what the form gives, as plain values
      * @return the new customer's ID and the version its first entity tag carries
      * @throws RuleViolation with the customer value the domain refused — {@code BlankContactName},
-     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, or a kernel
-     *     text error — once its refused record is stored
+     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, {@code
+     *     NonPositiveServiceTime}, {@code ServiceTimeTooLong}, or a kernel text error — once its refused
+     *     record is stored. A refused text or phone names its field (ADR-215)
      */
     public RegisteredCustomer register(Actor actor, Command command) {
         return Refusals.recordedBy(auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, command));

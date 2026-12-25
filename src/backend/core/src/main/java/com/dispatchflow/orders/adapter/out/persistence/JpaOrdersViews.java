@@ -9,38 +9,71 @@ import com.dispatchflow.orders.application.port.out.CustomerView;
 import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
 import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
+import com.dispatchflow.orders.domain.AddressFlag;
+import com.dispatchflow.orders.domain.ImportBatch;
+import com.dispatchflow.orders.domain.Location;
+import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
+import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
+import com.dispatchflow.orders.domain.PreviewRow;
+import com.dispatchflow.orders.domain.StoredPreviewRow;
+import com.dispatchflow.orders.domain.StoredRejectedRow;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.DeliveryDate;
+import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.Version;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
  * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
- * tables, without loading aggregates. So far it finds customers for the search (FR-134); the rest
- * is still to build, so every other read throws {@code To Be Implemented.} as its signature does.
- * #219 adds {@code flaggedCustomers} here, and {@code OrdersForDateService} and #213 build theirs
- * without touching this class.
+ * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
+ * rebuilds it with on load. So far it finds customers for the search (FR-134), reads the flagged
+ * customers (FR-63, #219), reads a date's orders with their customers' locations and flags, for
+ * a solve and for the order list (FR-15, FR-76, FR-320, BR-22, #211), and reads an import's preview
+ * and a confirmed import's rejected rows (FR-203, FR-312, FR-414, #213); the rest is still to build,
+ * so every other read throws {@code To Be Implemented.} as its signature does.
  */
 @Component
 class JpaOrdersViews implements OrdersViews {
 
-    private static final String NOT_BUILT = "To Be Implemented.";
-
     private final CustomerSummaries customers;
+    private final OrderCustomerFlagRows dateOrders;
+    private final ImportBatchRows importBatches;
 
-    JpaOrdersViews(CustomerSummaries customers) {
+    /**
+     * Creates the adapter.
+     *
+     * @param customers the Spring Data interface over {@code orders.customer} for the views' reads
+     * @param dateOrders the Spring Data interface over a date's orders joined to their customers
+     * @param importBatches the Spring Data interface over an import's columns and rows
+     */
+    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows dateOrders, ImportBatchRows importBatches) {
         this.customers = Objects.requireNonNull(customers, "customers");
+        this.dateOrders = Objects.requireNonNull(dateOrders, "dateOrders");
+        this.importBatches = Objects.requireNonNull(importBatches, "importBatches");
     }
 
     @Override
@@ -71,59 +104,275 @@ class JpaOrdersViews implements OrdersViews {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>One query reads the date's uncancelled orders joined to their customers, a row for each of
+     * a customer's flags, and reads no name, address or reference, which a solve doesn't use, so a
+     * damaged one can't fail it. An order's location is its customer's point, geocoded or placed by hand,
+     * and empty while missing, so the solve drops it as missing location (BR-14). It lies outside
+     * the service area when its customer carries that flag, which a hand-placed location never does
+     * (FR-217). The window and service time are the order's own columns, where placing already put
+     * the customer's defaults (BR-49, BR-124).
+     */
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        return byOrder(dateOrders.uncancelledOn(date), OrderFactFlagRow::id).stream()
+                .map(JpaOrdersViews::factOf)
+                .toList();
     }
 
+    /** One order's fact from its rows, which share every column but the flag. */
+    private static OrderFact factOf(List<OrderFactFlagRow> rows) {
+        OrderFactFlagRow first = rows.getFirst();
+        return new OrderFact(
+                OrderId.of(first.id()),
+                first.attempt(),
+                locationOf(first.locationKind(), first.point(), first.quality()),
+                flagsOf(rows, OrderFactFlagRow::flag).contains(AddressFlag.OUTSIDE_SERVICE_AREA),
+                first.window(),
+                first.weight(),
+                first.volume(),
+                Duration.ofSeconds(first.serviceTime().seconds()),
+                first.priority(),
+                first.leaveAtDoor(),
+                first.placedAt(),
+                first.lastChangedAt());
+    }
+
+    /**
+     * Groups a query's rows by order, keeping the query's order: each order's rows are together,
+     * one per flag of its customer.
+     */
+    private static <R> List<List<R>> byOrder(List<R> rows, Function<R, UUID> orderOf) {
+        Map<UUID, List<R>> byOrder = new LinkedHashMap<>();
+        for (R row : rows) {
+            byOrder.computeIfAbsent(orderOf.apply(row), id -> new ArrayList<>()).add(row);
+        }
+        return List.copyOf(byOrder.values());
+    }
+
+    /** The customer's point, rebuilt through the code its load rebuilds it with (ADR-178 decision 3). */
+    private static Optional<GeoPoint> locationOf(
+            String kind, @Nullable GeoPoint point, @Nullable MatchQuality quality) {
+        return Location.ofStored(kind, point, quality).point();
+    }
+
+    /** The customer's flags, from its rows; a customer with none has one row with a null flag. */
+    private static <R> Set<AddressFlag> flagsOf(List<R> rows, Function<R, @Nullable AddressFlag> flagOf) {
+        EnumSet<AddressFlag> flags = EnumSet.noneOf(AddressFlag.class);
+        for (R row : rows) {
+            AddressFlag flag = flagOf.apply(row);
+            if (flag != null) {
+                flags.add(flag);
+            }
+        }
+        return flags;
+    }
+
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public OrderChanges changesSince(DeliveryDate date, Instant since) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<StopOrderFact> stopOrders(List<OrderId> orders) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public List<CustomerSummary> likelyDuplicatesOf(
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>One query reads a row for each flag of each active customer, so a customer with no flag
+     * never appears, and each customer's rows are joined into one, kept in the query's order.
+     */
     @Override
     public List<FlaggedCustomer> flaggedCustomers() {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        Map<UUID, List<FlaggedCustomerRow>> byCustomer = new LinkedHashMap<>();
+        for (FlaggedCustomerRow row : customers.flaggedRows()) {
+            byCustomer.computeIfAbsent(row.id(), id -> new ArrayList<>()).add(row);
+        }
+        return byCustomer.values().stream().map(JpaOrdersViews::flaggedCustomer).toList();
     }
 
+    /** One customer from its rows, which share every column but the flag. */
+    private static FlaggedCustomer flaggedCustomer(List<FlaggedCustomerRow> rows) {
+        FlaggedCustomerRow first = rows.getFirst();
+        EnumSet<AddressFlag> flags = EnumSet.noneOf(AddressFlag.class);
+        rows.forEach(row -> flags.add(row.flag()));
+        return new FlaggedCustomer(
+                CustomerId.of(first.id()),
+                first.name(),
+                first.address(),
+                Location.ofStored(first.locationKind(), first.point(), first.quality()),
+                flags,
+                Version.of(first.version()));
+    }
+
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until #396 builds it over the geocoding outbox
+     */
     @Override
     public GeocodingBacklog geocodingBacklog(LocalDate today) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>One query reads the date's orders, cancelled ones included, joined to their customers, a
+     * row for each of a customer's flags, ordered by the window's start, then its end, then the
+     * order's ID. An anonymized customer has no name or address (BR-98), and no location.
+     *
+     * <p>No index serves it: the partial indexes on the date leave cancelled orders out. With about
+     * three years of full days, some 230,000 orders, it scans in about 24 ms, far under NFR-59's
+     * 500 ms, so an index waits until the list nears that budget, as the customer search's does
+     * (ADR-192).
+     */
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        return byOrder(dateOrders.listedOn(date), OrderCustomerFlagRow::id).stream()
+                .map(JpaOrdersViews::rowOf)
+                .toList();
     }
 
+    /** One order's row from its rows, which share every column but the flag. */
+    private static OrderRow rowOf(List<OrderCustomerFlagRow> rows) {
+        OrderCustomerFlagRow first = rows.getFirst();
+        return new OrderRow(
+                OrderId.of(first.id()),
+                first.customer(),
+                Optional.ofNullable(first.customerName()),
+                Optional.ofNullable(first.address()),
+                first.window(),
+                first.weight(),
+                first.volume(),
+                first.priority(),
+                first.leaveAtDoor(),
+                Optional.ofNullable(first.reference()),
+                first.attempt(),
+                first.cancelled(),
+                locationOf(first.locationKind(), first.point(), first.quality()),
+                flagsOf(rows, OrderCustomerFlagRow::flag));
+    }
+
+    /**
+     * To Be Implemented.
+     *
+     * @throws UnsupportedOperationException always, until its ticket builds it
+     */
     @Override
     public Optional<OrderDetail> order(OrderId order) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        throw new UnsupportedOperationException("To Be Implemented.");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Three queries read the import's own columns, its rows as their stored form, and the
+     * customers its {@code AmbiguousAddress} errors name, so the preview is read without loading the
+     * batch, whose rows a confirmation may hold a thousand of. Each row's errors decode through the
+     * converter its batch decodes them with (ADR-127 decision 7).
+     */
     @Override
     public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
-        throw new UnsupportedOperationException(NOT_BUILT);
+        return importBatches
+                .head(batch.value())
+                .filter(head -> head.state() instanceof ImportBatch.State.Previewed)
+                .map(head -> {
+                    List<PreviewRow> rows = importBatches.previewRows(batch.value()).stream()
+                            .map(StoredPreviewRow::row)
+                            .toList();
+                    int rejected = (int)
+                            rows.stream().filter(row -> !row.errors().isEmpty()).count();
+                    return new ImportPreviewView(
+                            batch,
+                            head.encoding(),
+                            head.previewedAt().plus(ImportBatch.PREVIEW_LIFETIME),
+                            rejected,
+                            rows,
+                            Version.of(head.version()),
+                            matchesOf(rows));
+                });
+    }
+
+    /** The customers the rows' {@code AmbiguousAddress} errors name, read in one query. */
+    private List<CustomerSummary> matchesOf(List<PreviewRow> rows) {
+        Set<UUID> named = rows.stream()
+                .flatMap(row -> row.errors().stream())
+                .filter(AmbiguousAddress.class::isInstance)
+                .flatMap(error -> ((AmbiguousAddress) error).customers().stream())
+                .map(CustomerId::value)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (named.isEmpty()) {
+            return List.of();
+        }
+        return customers.notAnonymizedAmong(named).stream()
+                .map(StoredCustomerSummary::toSummary)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Two queries read the import's own columns and its rejected rows as their stored form, which
+     * hold each row's number and reasons only (FR-417).
+     */
+    @Override
+    public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+        return importBatches
+                .head(batch.value())
+                .map(ImportBatchHead::state)
+                .filter(ImportBatch.State.Confirmed.class::isInstance)
+                .map(ImportBatch.State.Confirmed.class::cast)
+                .map(confirmed -> new ImportRejectedRowsView(
+                        batch,
+                        confirmed.at(),
+                        importBatches.rejectedRows(batch.value()).stream()
+                                .map(StoredRejectedRow::row)
+                                .toList()));
     }
 }

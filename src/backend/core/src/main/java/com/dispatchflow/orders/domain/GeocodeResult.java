@@ -74,7 +74,8 @@ public sealed interface GeocodeResult extends PersonalData {
     }
 
     /**
-     * The geocoder could not be reached for 24 hours, so the outbox stopped retrying (FR-64, DL §12).
+     * The geocoder, or OSRM asked how far its point lies from a road, could not answer for 24 hours,
+     * so the outbox stopped retrying (FR-64, DL §12).
      * The customer stays flagged for a hand-placed location.
      *
      * @param lookedUp the address the lookup was for

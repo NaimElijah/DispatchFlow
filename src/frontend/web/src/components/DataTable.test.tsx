@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { formatTimeRange } from '@dispatchflow/formatters'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { renderComponent } from '../test/renderComponent.tsx'
 import { DataTable } from './DataTable.tsx'
 import { createDataTableColumns } from './dataTableColumns.ts'
@@ -137,5 +138,56 @@ describe('DataTable', () => {
 
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('table').closest('[dir="ltr"]')).toBeNull()
+  })
+
+  test('GivenASelectedAndARefusedRow_WhenShown_ThenOnlyTheSelectedOneIsTheCurrentRow', () => {
+    renderComponent(
+      <DataTable
+        caption="Rows"
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="No rows."
+        markOf={({ row }) => (row === 2 ? 'selected' : row === 3 ? 'refused' : undefined)}
+      />,
+    )
+
+    const [, ...shown] = screen.getAllByRole('row')
+    expect(shown.map((row) => row.getAttribute('aria-current'))).toEqual(['true', null, null, null])
+    expect(shown.map(({ dataset }) => dataset.mark)).toEqual([
+      'selected',
+      'refused',
+      undefined,
+      undefined,
+    ])
+  })
+
+  test('GivenRowsThatCanBeClicked_WhenOneIsClickedOrItsButtonIsPressedByKey_ThenItIsThatRowOnce', async () => {
+    const user = userEvent.setup()
+    const onRowClick = vi.fn<(row: Row) => void>()
+    const withButton = helper.columns([
+      helper.accessor('row', {
+        header: 'Row',
+        cell: ({ getValue }) => <button type="button">{`Row ${getValue()}`}</button>,
+      }),
+      helper.accessor('address', { header: 'Address' }),
+    ])
+    renderComponent(
+      <DataTable
+        caption="Rows"
+        columns={withButton}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="None"
+        onRowClick={onRowClick}
+      />,
+    )
+
+    await user.click(screen.getByText('ORD-2026-0042'))
+    expect(onRowClick.mock.calls).toEqual([[rows[3]]])
+
+    screen.getByRole('button', { name: 'Row 3' }).focus()
+    await user.keyboard('{Enter}')
+    expect(onRowClick.mock.calls).toEqual([[rows[3]], [rows[1]]])
   })
 })

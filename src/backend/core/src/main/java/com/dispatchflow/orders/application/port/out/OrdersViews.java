@@ -25,13 +25,11 @@ import java.util.Optional;
 public interface OrdersViews {
 
     /**
-     * Every uncancelled order of a date, with its customer's location, its outside-service-area
-     * flag and defaults applied (FR-15, FR-320, BR-22, BR-49, BR-124). Each order's {@code
-     * placedAt} has no column to read yet: the time the order joined its date, set by
-     * {@code place}, {@code reschedule} and a put-back to another date (BR-71), is not recorded
-     * yet.
-     *
-     * <p>To Be Implemented.
+     * Every uncancelled order of a date, with its customer's location and its outside-service-area
+     * flag (FR-15, FR-320, BR-22). Its window and service time are its own columns, where placing
+     * put the customer's defaults (BR-49, BR-124). Each order's {@code placedAt} reads its {@code
+     * placed_at} column: the time it joined its date, which {@code place}, {@code reschedule} and a
+     * put-back to another date set (BR-71).
      *
      * @param date the date
      * @return the orders, each once; empty for a date with none
@@ -110,15 +108,15 @@ public interface OrdersViews {
     /**
      * Every active customer whose address carries a flag (FR-63, FR-149).
      *
-     * <p>To Be Implemented.
-     *
      * @return the flagged customers, each once, ordered by name
      */
     List<FlaggedCustomer> flaggedCustomers();
 
     /**
      * The geocoding outbox's backlog on one Israel day: how many requests wait, and whether the
-     * day's tries reached {@value GeocodeRequests#DAILY_LOOKUPS} (NFR-135, FR-64).
+     * day's tries reached {@value
+     * com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests#DAILY_LOOKUPS} (NFR-135,
+     * FR-64).
      *
      * <p>To Be Implemented.
      *
@@ -128,10 +126,8 @@ public interface OrdersViews {
     GeocodingBacklog geocodingBacklog(LocalDate today);
 
     /**
-     * Every order of a date, cancelled ones included, without their statuses, which the query
-     * derives (FR-76, DL §9.6).
-     *
-     * <p>To Be Implemented.
+     * Every order of a date, cancelled ones included, with its customer's location and flags,
+     * without their statuses, which the query derives (FR-76, DL §9.6).
      *
      * @param date the date
      * @return the orders, each once, ordered by window
@@ -149,13 +145,21 @@ public interface OrdersViews {
     Optional<OrderDetail> order(OrderId order);
 
     /**
-     * An import's preview, while it is still previewed (FR-203, ADR-086).
-     *
-     * <p>To Be Implemented.
+     * An import's preview, while it is still previewed (FR-203, ADR-086), with the names and
+     * addresses of the customers its ambiguous rows match (FR-312).
      *
      * @param batch the import
      * @return the preview, or empty when no import has the ID or it is no longer previewed, so its
      *     rows are gone (NFR-31)
      */
     Optional<ImportPreviewView> importPreview(ImportBatchId batch);
+
+    /**
+     * A confirmed import's rejected rows, by number with every reason, without their contents
+     * (FR-414, NFR-31).
+     *
+     * @param batch the import
+     * @return the confirmed import, or empty when no import has the ID or it is not confirmed
+     */
+    Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch);
 }

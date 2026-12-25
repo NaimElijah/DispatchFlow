@@ -33,22 +33,22 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 
 | Path | Holds |
 |---|---|
-| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.3, Maven |
+| `src/backend/core/` | The REST API and system of record: Java 25, Spring Boot 4.1.4, Maven |
 | `src/backend/optimizer/` | The optimization service: Python 3.14, FastAPI, NumPy, uv |
 | `src/frontend/` | The pnpm workspace's root, over `web/` and `packages/*` ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `package.json`, `pnpm-workspace.yaml` and its one lockfile, `pnpm-lock.yaml`; `.prettierrc.json`, Prettier's one file for both apps and the packages ([ADR-141](../ADRs/ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md)); `commitlint.config.mjs`, the rule for commit messages and pull request titles, with commitlint, Prettier and ESLint as the root's own development dependencies for the git hooks ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)); and `.dockerignore`, for the web app's dev image |
 | `src/frontend/web/` | The web app, for every role: React, TypeScript, Vite, pnpm |
 | `src/frontend/mobile/` | The phone app, for every role: React Native, Expo SDK 58, TypeScript |
 | `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
-| `src/research/` | Benchmarks, simulation and the order generator: Python, uv. Never deployed |
+| `src/research/` | Benchmarks, simulation, the order generator and the day `just seed` loads: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
-| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/` and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
+| `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/`, `design/` (the web app's design: pictures of its screens and how to build one) and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
 | `.claude/` | Claude Code's context: the root `CLAUDE.md`, the team agents (`agents/`), the team skills (`skills/`), `settings.json`, and an empty `rules/` folder ([ADR-018](../ADRs/ADR-018-ai-assistant-context-in-the-repository.md), [ADR-020](../ADRs/ADR-020-team-subagents-in-the-repository.md), [ADR-025](../ADRs/ADR-025-team-skills-in-the-repository.md)) |
-| `.github/` | The CI workflow, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
-| `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, and `gen` regenerates the code built from the contracts |
+| `.github/` | The CI workflow, the secret scan, the pull request title's check and the toolchain's check on Windows and macOS, Dependabot configuration, and issue and pull request templates |
+| `justfile` | Every command. CI runs the same recipes. `dev`, `dev-down` and `db-reset` start, stop and reset the development stack on a laptop, `seed` loads a day to plan into its empty database, and `gen` regenerates the code built from the contracts |
 | `README.md`, `.editorconfig`, `.gitattributes`, `.gitignore` | The readme, and the editor, line-ending and ignore settings |
 | `mise.toml`, `mise.lock` | Every toolchain's exact version, which `mise install` installs, and each download's checksum ([ADR-182](../ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)) |
 | `lefthook.yml` | The git hooks: a secret scan, and the format and lint of the staged files, before each commit; commitlint on its message |
@@ -68,24 +68,26 @@ folders hold one of their own.
 
 ```mermaid
 flowchart LR
-    web["web"] -.->|"client API"| core["core"]
+    web["web"] -->|"client API"| core["core"]
     mobile["mobile"] -.->|"client API"| core
     core -->|"optimization API: solve"| optimizer["optimizer"]
     research["research"] -->|"editable path dependency"| optimizer
+    research -->|"client API: just seed"| core
 ```
 
 A dotted arrow is a contract that is defined but that no code calls yet. A solid arrow exists today:
-the core's call to the optimizer's `solve`, and `research`'s
-build dependency.
+the web app's calls to `core`, the core's call to the optimizer's `solve`, and `research`'s
+build dependency and its `just seed`.
 
 - The two frontends talk only to `core`, through `contracts/client-api/v1`. `core` serves that
-  contract.
+  contract. `research`'s seed is its one other client, and calls a development core alone
+  ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares nine operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirty-one operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers` and `placeCustomerLocation`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` and `unassignVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -165,12 +167,14 @@ src/backend/core/
                                    every module's root holds the same, as <Module>Configuration
     fleet/                         domain/ (register, roster, driver), events/, application/ and
                                    adapter/
-    orders/                        domain/ (flat), events/, application/ and adapter/
+    orders/                        domain/ (flat), events/, application/, with the geocoder's
+                                   ports in port/out/geocoding/, and adapter/, with converter/
+                                   and geocoding/ under out/persistence/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
                                    adapter/, with plan/ under out/persistence/ for Plan, and
                                    PlanController, SolveJobController and
-                                   RouteController in in/web/, three of the core's four
+                                   RouteController in in/web/, three of the core's eight
                                    controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
@@ -215,9 +219,14 @@ src/backend/core/
                                    (ADR-160)
       NoStoreFilter.java           Cache-Control: no-store, no-transform on every /api/ answer
                                    (ADR-157, ADR-160)
-      ServedJson.java              the served JSON converter refuses unknown and duplicate keys,
+      ServedJson.java              the served JSON converter refuses unknown and duplicate keys
+                                   and a value in another form than the contract's (ADR-212),
                                    leaves absent values out, and writes each instant in UTC
                                    to the millisecond (ADR-155)
+      ServedParameters.java        reads a path's, a query's and a header's values only in the
+                                   contract's form (ADR-212)
+      ContractForms.java           the contract's form of a date, an ID and a whole number, which
+                                   those two read through
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
@@ -256,7 +265,12 @@ src/backend/core/
                                    objective and stats (ADR-187); V16 inserts the one
                                    access.company_profile row (ADR-190); V17 keeps a job's seed
                                    within 0 to 2,147,483,647; V18 lets a job's stats come with
-                                   or without a replay count
+                                   or without a replay count; V19 adds orders.geocode_cache
+                                   (ADR-173); V20 adds orders.customer_order.placed_at, the time
+                                   an order joined its date (BR-71); V21 adds
+                                   orders.geocode_request and orders.geocode_tries, the geocoding
+                                   outbox and its daily count (ADR-204); V22 lets an audit record
+                                   name a date's roster (ADR-220)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -265,7 +279,9 @@ src/backend/core/
                                    reaches a saved state through commands; SaveEvents, the
                                    helper that in-memory fakes use to publish events as a save
                                    does; application/ holds FixedClock and SequentialIds, which the
-                                   use case tests share;
+                                   use case tests share, and SettableClock, the clock every
+                                   @IntegrationTest runs on, which starts each test at one instant
+                                   and moves only forward;
                                    adapter/out/persistence/ holds the shared adapter's tests and
                                    the test-only entities Ledger and its child LedgerEntry, and
                                    EventPublicationRegistryIT, the event registry beside JPA;
@@ -302,12 +318,27 @@ src/backend/core/
                                    and the in-memory accounts they use, and adapter/in/job/ its
                                    seed trigger's tests
     fleet/                         the same as access/, and application/api/ FixedFleetFacts, the
-                                   register and roster a solve's tests read
+                                   register and roster a solve's tests read; application/service/
+                                   FleetQueriesTest, FleetFactsServiceTest and FleetDesk, which
+                                   stores a depot, vans, drivers and a roster through the use cases
+                                   for an IT that solves (#210), with register/ the depot and
+                                   vehicle use-case tests, driver/ the driver ones and roster/ the
+                                   roster ones, application/port/out/ InMemoryFleetRegisterRepository,
+                                   InMemoryDriverRepository, InMemoryDayRosterRepository and
+                                   FixedFleetViews, the in-memory register, driver and roster
+                                   fakes and the fixed read model,
+                                   adapter/in/web/ the controllers' integration tests and
+                                   out/persistence/ the view's
     orders/                        the same as access/, application/api/ FixedOrdersForDate, the
-                                   orders a solve's tests read, application/port/out/ the in-memory
+                                   orders a solve's tests read, application/service/order/
+                                   OrderDesk, which places a solve's orders through the use cases,
+                                   and FixedOrdersViews, the views' fake, application/port/out/ the in-memory
                                    customer, order and import-batch fakes the use cases' tests use,
-                                   adapter/in/web/importfile/ ImportRowParserTest, and the stand-ins'
-                                   tests under adapter/out/
+                                   adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
+                                   tests under adapter/out/geocoding/, the geocoding schedule's
+                                   under adapter/in/job/, OSRM's road snap's under
+                                   adapter/out/osrm/, and the cache's and the outbox's tests under
+                                   adapter/out/persistence/geocoding/
     planning/                      the same as access/; the Plan's is in
                                    adapter/out/persistence/plan/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
@@ -318,7 +349,8 @@ src/backend/core/
                                    tests use and the tests' straight-line travel times, which
                                    TestcontainersConfiguration imports, and application/service/ DayToSolve, the facts of
                                    a day to solve, beside SolveRequestAssemblerTest;
-                                   solvejob/ holds RunSolveJobTest and RunSolveJobChangeIT, and
+                                   solvejob/ holds RunSolveJobTest, RunSolveJobChangeIT, RunSolveJobIT
+                                   and RunSolveJobDefectIT, and
                                    plan/reaction/ the tests of what a job's end does to its plan
     audit/                         the same as access/
     reporting/                     the same as access/
@@ -339,7 +371,9 @@ src/backend/core/
     TransactionalBeanTest.java           a final transactional bean fails the context
     IntegrationTest.java                 the annotation every *IT uses but one that needs a real
                                          Tomcat: the whole app as app and PostgreSQL, under the
-                                         test profile
+                                         test profile, on SettableClock
+    SettableClockReset.java              puts SettableClock back at its start before each test
+                                         method; SettableClockResetIT shows it does
     TomcatIntegrationTest.java           the same on a random port, in a context of its own
     CapturedLogs.java                    a unit test's view of a logger's events, read from logback
     DispatchFlowApplicationIT.java       the health probe answers UP against PostgreSQL
@@ -348,14 +382,23 @@ src/backend/core/
     DatabaseRolesIT.java                 the two roles, the migrate command and the grants' guard
     DatabaseSessionGuardIT.java          each session the core refuses to start on, against PostgreSQL;
                                          DatabaseSessionGuardTest, the messages settings
+    TestcontainersConfigurationIT.java   the container and Testcontainers' own Ryuk are published on
+                                         loopback alone, and its superuser's password is random
+                                         (#434, #441)
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
                                          Israel's zone set by its own main, a text console with
                                          the trace ID and JSON in logs/core.log (ADR-164)
     TestActors.java                      the Actor of any seeded entry, read from the shared list
+    DaysAhead.java                       the days after SettableClock's day that each
+                                         @IntegrationTest placing orders takes (BR-141); a
+                                         @TomcatIntegrationTest keeps the real clock, so it never
+                                         takes them
     TestcontainersConfiguration.java     the PostgreSQL container with both roles and the dev
-                                         stack's server settings, the core's
-                                         connection as app and the owner's pool, which Flyway runs
-                                         on
+                                         stack's server settings, the core's connection as app and
+                                         the owner's pool, which Flyway runs on; it imports the
+                                         tests' straight-line travel times (#197)
+    LoopbackPortPublisher.java           publishes every port of every container Testcontainers
+                                         starts on 127.0.0.1 alone, Ryuk's included (#441)
     DatabaseRoles.java                   the roles' names and a run's passwords, from the init script
     DatabaseOwner.java                   the qualifier of the owner's pool and JdbcClient, which a
                                          test's own damage SQL runs on
@@ -375,6 +418,8 @@ src/backend/core/
                                    account, the loopback address, Flyway in the JVM, and the
                                    scheduled jobs and the solve worker off
     core-run.properties            `just core-run`'s stand-in account, below the environment
+    META-INF/services/             org.testcontainers.core.CreateContainerCmdModifier, which
+                                   registers LoopbackPortPublisher (#441)
     db/fixture/                    V0_1__persistence_fixture.sql, the test-only schema
                                    persistence_fixture and its two tables behind Ledger and
                                    LedgerEntry, V0_2, app's grants on them, and V0_3, a ledger's
@@ -383,7 +428,8 @@ src/backend/core/
                                    versions V0_* are reserved for tests)
     import/                        table-a1.csv, Table A.1's columns with Hebrew sample rows,
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
-                                   #183)
+                                   #183); demo-day.csv, a copy of the demo day's CSV, which they
+                                   and FakeEsriStubsTest read (#179)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -411,7 +457,10 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` and `CustomerQueries`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ImportQueries`' `preview` and `show`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's
+`FleetQueries`, `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`,
+`RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle`,
+`UnassignVehicle`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
 Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
@@ -420,13 +469,20 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `RegisterCustomer` with its `Change` and `CustomerQueries`' search, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search and `flagged`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`, and `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle` with their `Change`s, `RosterQueries`, and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
 a built use case needs whole, which join it before their bodies are built: Fleet's
 `FleetFactsService`, Customers & Orders' `OrdersForDateService` and `ServiceAreaCheckService`, and
-Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9);
+Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
+and, under [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
+Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
+`PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
+`statesOn` answer no entry until they are built,
+and the query services wired once the first body an adapter calls is built, whose other bodies
+still throw: Customers & Orders' `CustomerQueries`, whose `search` and `flagged` are built, and
+`OrderQueries`, whose `ofDate` is built (ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that
@@ -440,8 +496,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 45 of them are still
-empty, 44 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 40 of them are still
+empty, 39 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
@@ -453,10 +509,17 @@ which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundS
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
 address and grace (#198), `out/osrm`'s `OsrmTravelTimes`, with its connection settings, and the stand-ins, `out/osrm`'s `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
-and Orders': `in/web`'s `CustomerController`, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser (the import operations' controller waits for #213), `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search is built (#196, ADR-178), its `GeocodeRequestsStandIn`,
+and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
+`GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `out/osrm`'s
+`OsrmRoadSnap`, which asks OSRM's `nearest` how far a found point lies from a road, with
+`RoadSnapConnection`, its bound address, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
+file reader and row parser, which `in/web`'s `OrderImportController` uses, `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers, a date's orders, an import's preview and a confirmed import's rejected rows are built (#196, #219, #211, #213, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
+outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
-boundary from a GeoJSON file at startup.
+boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController`,
+`FleetVehicleController`, `FleetDriverController`, `FleetRosterController` and `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the
+read adapter whose `register`, `drivers` and `roster` read the depots, vehicles, drivers and a
+date's roster without loading an aggregate (ADR-178, #210).
 The names follow two rules:
 
 - An inbound adapter is `adapter/in/<kind>`, of six kinds: `web` (a screen calls the client API),
@@ -484,13 +547,20 @@ sit below `web`, so every module's controllers and `sse` adapter reach them with
 Each of the eight modules has an
 `adapter/out/persistence/` package ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md), [ADR-127](../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md)). A module's package holds:
 
-- the `Jpa…` classes, which implement the module's repository and record ports;
+- the `Jpa…` classes, which implement the module's repository and record ports, and
+  `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
+  Data interface of its own into package-private records (`JpaOrdersViews` through
+  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, through
+  `OrderCustomerFlagRows` into `OrderCustomerFlagRow` and `OrderFactFlagRow`, and through
+  `ImportBatchRows` into `ImportBatchHead` and the domain's public stored row forms, `JpaFleetViews` through
+  `FleetRegisterRows`, and through `DriverRows` into `StoredDriverRow` and `StoredWeeklyShiftRow`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
   (`…Instantiator`, registered in `package-info.java`), which store the module's single-column and
   multi-column values, beside the entities; Customers & Orders, whose persistence package passed 20
-  files, keeps its ten converters and their tests in a `converter/` subpackage
+  files, keeps its ten converters and their tests in a `converter/` subpackage, and its geocode
+  cache and geocoding outbox, with their tests, in a `geocoding/` subpackage
   ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md));
 - a `Stored…` entity for each record it keeps: `StoredAuditRecord`, `StoredPosition`, `StoredReply`,
   `StoredOptOut` and `StoredBaselineOutcome`;
@@ -616,15 +686,27 @@ src/research/
     __init__.py   the package marker
     benchmark/    the benchmark harness (declared, empty)
     simulation/   the disruption simulation (declared, empty)
-    generator/    the order generator (declared, empty)
+    generator/    the order generator: addresses.py reads the houses, day.py draws a day, csv_file.py
+                  writes its orders, and __main__.py is the command; the depot, the vehicles and the
+                  drivers are Python values only. demo_day.py is the Alpha demo's day and its
+                  command, and fake_esri.py writes the fake Esri's stubs for its addresses
+    seed/         just seed: day.json is the day, load_day.py the command that loads it into an empty
+                  core, and core_client.py sends its calls to the client API
+    order_dates.py  the dates the core takes an order on, which the demo day's command and the seed check
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
+  demo/           the demo day, committed: orders.csv, fleet.json (the values the fleet forms take)
+                  and locations.json (where each address stands, for the stubs)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)
-  tests/test_environment.py
+  tests/generator/  the generator's tests, on tiny extracts that extracts.py writes
+  tests/seed/     the seed's tests, against fake_core.py, an in-memory core
+  tests/test_order_dates.py, tests/test_environment.py
 ```
 
 `test_environment.py` checks that the research environment holds both `dispatchflow_optimizer` and
-`pyvrp`. Benchmark instances live in the git-ignored `data/` at the repository root, not here
+`pyvrp`, and that `pyvrp` solves a small problem without the matplotlib it declares
+([ADR-209](../ADRs/ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md)).
+Benchmark instances live in the git-ignored `data/` at the repository root, not here
 ([ADR-123](../ADRs/ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md),
 [ADR-130][ADR-130]).
 
@@ -650,29 +732,51 @@ src/frontend/web/
     i18n.ts              createI18n, over @dispatchflow/i18n
     i18next.d.ts         types t() keys against the strings
     appVersion.d.ts      types __APP_VERSION__, the release every call names
+    react.d.ts           adds a form's writingsuggestions attribute to React's types
     DocumentLanguage.tsx keeps <html lang> and the direction in step with the language
-    styles/theme.css     what Mantine would inject as <style>: the font and the hiddenFrom rules
-    routes/              the shell: the root route, shellRoute and its layout, /, the not-found
+    styles/theme.css     the design's colours, under our names and Mantine's, and what Mantine
+                         would inject as <style>: the font and the hiddenFrom rules
+    assets/              the logo, cut from docs/brand/
+    routes/              the shell: the root route, shellRoute and its layout, the menu (areas.ts),
+                         the bar's delivery date and language switch, /, the not-found
                          route and page, the error page
-    features/<context>/  each area's pages and its routes.ts; access/ holds the Settings page,
-                         planning/ the /plans and /plans/$date routes, their dates and the planning page:
-                         the plan's panel, its solve in solve/, and the calls behind them
-                         (planQueries.ts)
-    components/          the UI no area owns: NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
+    features/<context>/  each area's pages and its routes.ts;
+                         planning/ the /plans and /plans/$date routes and the planning screen:
+                         its frame (PlanningScreen.tsx) and what acts on the plan (PlanOnDate.tsx),
+                         its solve in solve/, its heading, figures and verdict in summary/, the
+                         route cards and the stop table in routeList/, the dropped orders and
+                         excluded vehicles in dropped/, the map and what is on it in map/, the one
+                         selection they share (selectionStore.ts), and the calls behind them
+                         (planQueries.ts, usePlanDetails.ts, useFleetRegister.ts,
+                         useOrdersOnDate.ts), orders/
+                         the flagged-addresses list and its query in flagged/, with the filter
+                         the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
+                         the location page in location/, with its marker and its save, and
+                         the customer form and its page in customers/, with its save
+                         (registerCustomer.ts)
+    components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
+                         NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
-                         map/, BaseMap, the map every screen draws on, and loadMapLibre, which
-                         loads MapLibre once and sets up its tiles protocol and worker
-    lib/                 the code no layer owns: the language setting, the refusal reader
+                         map/, BaseMap, the map every screen draws on, loadMapLibre, which
+                         loads MapLibre once and sets up its tiles protocol and worker,
+                         mapViews.ts, the views a map opens at, such as Be'er Sheva's centre,
+                         and themeColour, which gives a map layer one of the theme's colours
+    lib/                 the code no layer owns: the language setting, the delivery date's type
+                         and arithmetic (deliveryDate.ts), the refusal reader
                          (problems.ts), the refusal texts (problemText.ts), the one fetch and
                          answer reader of every call (coreCalls.ts), the one client of the core
                          (coreClient.ts), the one query cache
-                         (queryClient.ts) and the versioned save (versionedSave.ts)
+                         (queryClient.ts), the versioned save (versionedSave.ts) and the
+                         read of the company's drivers (useDrivers.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
-                         the example form, and mapLibreStub.tsx, react-map-gl's MapLibre components
-                         as every test sees them, with drawnMaps.ts, the props of each map drawn
+                         contractTable.ts, the codes a table of the contract lists,
+                         the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
+                         MapLibre components and hook as every test sees them, with drawnMaps.ts,
+                         the props of each map drawn, of what is drawn on it and of the markers
+                         on a map now, and dragMarker.ts, which drops a marker as a drag ends
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
@@ -683,8 +787,8 @@ map goes through `BaseMap`. `eslint.config.js` refuses each static import that b
 `src/test/lint/importDirection.test.ts` pins them
 ([ADR-144](../ADRs/ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md)).
 `src/features/` holds one folder for each
-bounded context ([TS §10](tech_stack.md#10-web-app)): `access`, `fleet`, `orders` and `planning`
-hold their routes and pages, and `audit`, `liveops`, `messaging` and `reporting` are placeholders
+bounded context ([TS §10](tech_stack.md#10-web-app)): `fleet`, `orders` and `planning`
+hold their routes and pages, and `access`, `audit`, `liveops`, `messaging` and `reporting` are placeholders
 ([ADR-130][ADR-130]). `src/test/setup.ts` starts the
 tests' one MSW server, `src/test/server.ts`, over the handlers in `src/test/handlers.ts`; a
 request no handler answers fails its test, and so does a `<style>` element left in the document.
@@ -697,11 +801,10 @@ root: the two `tsconfig` files extend `@dispatchflow/tsconfig`, and `eslint.conf
 An Expo project. `src/index.ts` registers `src/App.tsx`, which renders a heading. `app.json`
 and `assets/` hold the Expo configuration and icons. `osv-scanner.toml` lists the vulnerabilities
 the audit ignores, each with a reason and an expiry date. The minimatch and glob entries were
-accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
-[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
-and [ADR-176](../ADRs/ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md),
-and the zod entry in
-[ADR-095](../ADRs/ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md). Its
+accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md) and
+[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
+and the parse5 and plist entries in
+[ADR-208](../ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
 are. It has no route folder:
 that comes with `expo-router` at M10 ([ADR-130][ADR-130]).
@@ -714,12 +817,15 @@ namespace per area in `src/en/` and `src/he/`, with `common` for the shared comp
 `problems` for every refusal's text and next step), `formatters` (`@dispatchflow/formatters`,
 dates, times and quantities as Israel reads them) and `schemas` (`@dispatchflow/schemas`, the
 building blocks of every form's Zod schema, and each form's own) ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md)), `map-style`
-(`@dispatchflow/map-style`, `buildMapStyle`, the MapLibre style both apps draw their maps
-with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)) and `api-client`
-(`@dispatchflow/api-client`, the client of the core: `createCoreClient`, the problem types and the
+(`@dispatchflow/map-style`: `buildMapStyle`, the MapLibre style both apps draw their maps
+with, [ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), `routeColour`,
+each route's one colour, and `mapBackgroundColours`, the basemap's colours what is drawn on it
+must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)) and `api-client`
+(`@dispatchflow/api-client`, the client of the core: `createCoreClient`, whose answers keep the
+contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares seven operations: `core` generates its
+`api-client` generates its types before lint and test. `contracts/client-api/v1` declares thirty-one operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

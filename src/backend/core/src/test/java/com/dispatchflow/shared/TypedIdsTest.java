@@ -37,7 +37,8 @@ class TypedIdsTest {
                 JobId::of,
                 ProposalId::of,
                 AlertId::of,
-                RatingRequestId::of);
+                RatingRequestId::of,
+                DayRosterId::of);
     }
 
     /**
@@ -45,7 +46,7 @@ class TypedIdsTest {
      * generated web models, some of which carry one UUID too (ADR-160).
      */
     @Test
-    void GivenTheKernel_WhenItsIdsAreCounted_ThenThereAreFourteenAndThisTestCoversEach() {
+    void GivenTheKernel_WhenItsIdsAreCounted_ThenThereAreFifteenAndThisTestCoversEach() {
         List<String> productionIds = new ClassFileImporter()
                         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                         .importPackages(PlanId.class.getPackageName())
@@ -65,7 +66,7 @@ class TypedIdsTest {
         List<String> testedIds =
                 ids().map(id -> id.apply(UUID_V7).getClass().getName()).sorted().toList();
 
-        assertThat(productionIds).hasSize(14).isEqualTo(testedIds);
+        assertThat(productionIds).hasSize(15).isEqualTo(testedIds);
     }
 
     @ParameterizedTest

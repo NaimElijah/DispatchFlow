@@ -1,3 +1,4 @@
+import { resources } from '@dispatchflow/i18n'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
@@ -9,6 +10,7 @@ import {
   PLAN_DATE,
   PLAN_ID,
   PLAN_PATH,
+  planStatus,
   refusal,
   startPlanningCore,
 } from '../../../test/planningCore.ts'
@@ -32,7 +34,7 @@ test('GivenADraftPlan_WhenSolveIsPressed_ThenItSendsIfMatchAndTheLimit', async (
   await user.type(limit, '20')
   await user.click(screen.getByRole('button', { name: 'Solve' }))
 
-  expect(await screen.findByText('Plan status: solving')).toBeDefined()
+  expect(await screen.findByText(planStatus('Solving'))).toBeDefined()
   expect(core.count('POST', paths.solves)).toBe(1)
   const sent = core.requests.find((request) => request.method === 'POST')
   expect(sent?.headers.get('If-Match')).toBe('"3"')
@@ -81,7 +83,7 @@ test('GivenA412_WhenSolving_ThenThePlanIsRefetchedAndTheDispatcherIsTold', async
   // The next solve carries the version just read and the limit still in the form, and takes the
   // message away.
   await user.click(await screen.findByRole('button', { name: 'Solve' }))
-  expect(await screen.findByText('Plan status: solving')).toBeDefined()
+  expect(await screen.findByText(planStatus('Solving'))).toBeDefined()
   expect(screen.queryByText(/^The plan changed after/)).toBeNull()
   expect(core.limitSeconds).toBe(20)
 })
@@ -114,7 +116,7 @@ test('GivenAnotherDispatchersSolveRunning_WhenSolving_ThenTheScreenFollowsThatSo
   core.version = 7
   core.status = { kind: 'SOLVING', jobId: JOB_ID }
 
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  await user.click(screen.getByRole('button', { name: 'Solve again' }))
 
   expect(await screen.findByText('Waiting in the queue')).toBeDefined()
   expect(screen.getByText(/^The plan changed after it was opened here/)).toBeDefined()
@@ -216,8 +218,40 @@ test('GivenAPlanPublishedMeanwhile_WhenTheSolveIsRefused_ThenThePlanShowsAsItIs'
   await limitField()
   core.status = { kind: 'PUBLISHED' }
 
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  await user.click(screen.getByRole('button', { name: 'Solve again' }))
 
-  expect(await screen.findByText('Plan status: published')).toBeDefined()
-  expect(screen.queryByRole('button', { name: 'Solve' })).toBeNull()
+  expect(await screen.findByText(planStatus('Published'))).toBeDefined()
+  expect(screen.queryByRole('button', { name: /^Solve/ })).toBeNull()
+})
+
+test('GivenARefusedLimit_WhenTheLanguageIsChangedInTheBar_ThenTheRefusalTurnsHebrewAndTheInputStays', async () => {
+  const user = userEvent.setup()
+  startPlanningCore({ kind: 'DRAFT' })
+  renderApp({ path: PLAN_PATH })
+  const limit = await limitField()
+  await user.clear(limit)
+  await user.type(limit, '4')
+  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  expect(await screen.findByText(/less than the smallest value allowed/)).toBeDefined()
+
+  await user.click(screen.getByRole('button', { name: 'עברית' }))
+
+  const hebrew = resources.he.problems.codes.TOO_SMALL
+  expect(await screen.findByText(`${hebrew.text} ${hebrew.nextStep}`)).toBeDefined()
+  expect(screen.queryByText(/less than the smallest value allowed/)).toBeNull()
+  expect(limit).toHaveProperty('value', '4')
+})
+
+// Of a page's buttons only its main action is filled (ADR-216): once solved, that is publishing.
+test('GivenAPlanNotSolvedYetOrSolved_WhenShown_ThenOnlyTheFirstSolveIsTheMainAction', async () => {
+  startPlanningCore({ kind: 'DRAFT' })
+  const { unmount } = renderApp({ path: PLAN_PATH })
+  const first = await screen.findByRole('button', { name: 'Solve' })
+  expect(first.dataset.variant).toBe('filled')
+  unmount()
+
+  startPlanningCore({ kind: 'READY' })
+  renderApp({ path: PLAN_PATH })
+  const again = await screen.findByRole('button', { name: 'Solve again' })
+  expect(again.dataset.variant).toBe('default')
 })

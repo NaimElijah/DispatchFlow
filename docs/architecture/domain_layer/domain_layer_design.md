@@ -205,7 +205,7 @@ company's own data, as a depot's location does ([ADR-181]).
 | `AccountGeneration`, `SessionGeneration` | Access | Counters that only grow, one on the account and one on the session, of distinct types so neither is passed for the other; tokens issued under an older one are refused (NFR-177, NFR-227) | — |
 | `ActiveAdmins` | Access | The active Admin accounts, read under row locks, or under a table or advisory lock when none is active (FR-291); refuses a change that leaves fewer than two (BR-19), and the first Admin while one exists (FR-291) | `TooFewAdmins`, `ActiveAdminExists` |
 | `PasswordHash`, `TokenHash` | Access | Opaque results of the hashing adapter, printed redacted (NFR-36, NFR-91, NFR-211) | — |
-| `CompanyName`, `DefaultWindow`, `DefaultServiceTime` | Access | The company's name, at most 19 characters (FR-382); the window a new customer starts with, opening before it closes, on no date (FR-125); the service duration a new customer starts with, positive (FR-184) ([ADR-104]) | `BlankCompanyName`, `CompanyNameTooLong`, `InvalidDefaultWindow`, `NonPositiveDefaultServiceTime` |
+| `CompanyName`, `DefaultWindow`, `DefaultServiceTime` | Access | The company's name, at most 19 characters (FR-382); the window a new customer starts with, opening before it closes, on no date (FR-125); the service duration a new customer starts with, positive (FR-184) and at most a day (BR-140) ([ADR-104]) | `BlankCompanyName`, `CompanyNameTooLong`, `InvalidDefaultWindow`, `NonPositiveDefaultServiceTime`, `DefaultServiceTimeTooLong` |
 | `Capacity`, `Plate`, `ShiftHours`, `Shift`, `DepotHours`, `WeeklyShifts` | Fleet | A vehicle's weight and volume limits; a normalized plate ([ADR-103]); a shift's hours, with the end after the start; those hours placed on a date, where both must exist (FR-190, BR-111); one opening and closing time for every date (FR-129); per weekday an optional shift and no vehicle (FR-79) | `InvalidPlate`, `InvalidShift`, `InvalidDepotHours` |
 | `VehicleName`, `DepotName`, `DriverName` | Fleet | Names read as `PlainText` `NAME` ([ADR-106]) and non-blank; a driver's is personal data | `BlankVehicleName`, `BlankDepotName`, `BlankDriverName`, `TextTooLong`, `TextHasForbiddenCharacters` |
 | `PlanUses`, `ActiveState`, `RosterDefault`, `Assignability`, `RosterVehicle`, `RosterFill` | Fleet | The facts Fleet's methods judge: the plans that use a record (FR-305); Access's and the register's answer on whether a driver or vehicle is active; a driver's default for a date (FR-189); the roster's answer to a hand-over (FR-302). A roster entry's vehicle: not set, none, or a vehicle (FR-79); and what a fill filled and skipped ([ADR-103]) | — |
@@ -215,7 +215,7 @@ company's own data, as a depot's location does ([ADR-181]).
 | `CustomerMatch` | Customers & Orders | None, one, or several active customers for a normalized address; several can't be used (FR-310 to FR-312) | `AmbiguousAddress` |
 | `Location` | Customers & Orders | None, geocoded (with its quality), or placed by hand; a hand-placed location always wins (BR-13, FR-215) | — |
 | `ServiceArea` | Customers & Orders | The company's area, from the road-data build; `contains(point)` (FR-320) | — |
-| `ServiceTime`, `ExternalReference` | Customers & Orders | Positive seconds (BR-124); a non-blank reference | `NonPositiveServiceTime` |
+| `ServiceTime`, `ExternalReference` | Customers & Orders | Positive seconds (BR-124), at most a day (BR-140); a non-blank reference | `NonPositiveServiceTime`, `ServiceTimeTooLong` |
 | `DateCapacity` | Customers & Orders | A date's uncancelled orders with their references, read under the date's lock, and the limit (BR-101, BR-113, FR-211, [ADR-102]) | `DateFull`, `DuplicateOrderReference` |
 | `StopState` | Customers & Orders | What has happened at an order's stop: nothing, arrived, or an outcome (BR-92) | — |
 | `OrderStatus` | Customers & Orders | Derived from three owners (§9.6) | — |
@@ -307,6 +307,9 @@ none of them. None exists in the current requirements.
   the error of every invariant.
 - **A method throws `RuleViolation` with one error, or `RuleViolations` with all of them** where the
   requirements say to list everything at once (publishing, BR-72; an import, every row).
+- **The error names the rule, not the field.** Several fields of one form can hold the same kind of text,
+  so the use case that builds a text or a phone from a request names its field on the `RuleViolation`
+  ([ADR-215]). The error's own fields stay as §4 gives them.
 - **Each error has a stable code** (`DRIVER_ALREADY_HAS_ROUTE`) that the web adapter puts in an RFC 9457
   response and both apps translate (NFR-69, NFR-144). A test fails when an error has no translation.
 - **No generic errors.** Domain code never throws `IllegalArgumentException` or `IllegalStateException`
@@ -405,7 +408,7 @@ and every aggregate that holds one inherits them.
 | Admin-only operations need the password confirmed in the last 5 minutes: the Admin-only rows, plus the limited rows used beyond their limit, such as changing another user's email; `Capability.requiresStepUp` names them (NFR-214, NFR-227, [ADR-104]) | `Session.requireFreshStepUp` | `StepUpRequired`, `SessionRevoked` |
 | A session keeps its contact times for 14 days, as long as a late report can arrive (NFR-235, NFR-280): every request from it other than a token refresh or an outbox send, at most one a minute, and only for a session of an account with the Driver role. One time is not enough, because a later request would hide an earlier one inside the window. The endpoint decides which requests count, never a header the client sets (BR-132). The data inventory lists them (NFR-72, NFR-280) | `Session.recordContact(now)`, called only for an account with the Driver role. It appends a time unless the last one is under a minute old, so the times never decrease and an instant is kept once, even by two concurrent requests, and never moves the `Version` or the `SessionGeneration`, so it can't make a refresh fail `STALE_VERSION`. Times older than 14 days are dropped, here and by `Session.dropOldContacts`, which the retention job calls without waiting for a new contact | `SessionRevoked` |
 | The company's name is at most 19 characters, so every message fits one SMS (FR-382) | `CompanyName` | `BlankCompanyName`, `CompanyNameTooLong` |
-| A new customer's default window opens before it closes, and its default service duration is positive (FR-125, FR-184) | `DefaultWindow`, `DefaultServiceTime` | `InvalidDefaultWindow`, `NonPositiveDefaultServiceTime` |
+| A new customer's default window opens before it closes, and its default service duration is positive and at most a day (FR-125, FR-184, BR-140) | `DefaultWindow`, `DefaultServiceTime` | `InvalidDefaultWindow`, `NonPositiveDefaultServiceTime`, `DefaultServiceTimeTooLong` |
 
 **In the Alpha:** seeded accounts, sign-in and `RoleSet.can`. Sessions in full, links and step-up come
 in Semester B.
@@ -429,10 +432,12 @@ in Semester B.
 | A vehicle, depot or driver that an uncancelled plan for today or a later date uses can't be retired, and the refusal names the plan (FR-305) | `FleetRegister.retire…` and `Driver.retire`, which require `today` and the `PlanUses` answer read through `RecordUsage` | `VehicleInUse`, `DepotInUse`, `DriverInUse` |
 | Retiring a driver removes the Driver role from their account, which keeps its other roles (FR-307) | `Driver.retire` raises `DriverRetired`; Fleet's listener calls Access's API ([ADR-103]) | — |
 | A driver is registered only for an active account with the Driver role | `Driver.register`, which takes the account's active state | `NotAnActiveDriver` |
+| An account keys at most one driver record, which stays once the driver is retired, so it is registered once (FR-06, BR-43) | `Driver.register`, which takes the account's record, if any | `DriverAlreadyRegistered` |
 | A retired driver is anonymized a year after retirement, in Israel time (BR-98, NFR-152, NFR-184); a driver of any state is anonymized when Access anonymizes their account, a year after its deactivation (NFR-258, [ADR-103]) | `Driver.anonymize(now)`; `Driver.anonymizeWithAccount(now)`, from Fleet's listener on `AccountAnonymized`, which records the later of `now` and the retirement | `RetentionNotOver`; — |
 | A driver has a default shift and vehicle; weekly shifts, when there are any, give each weekday its shift or none, with the default vehicle. A fill sets only the values nobody set: a new driver's shift and vehicle, or an existing driver's vehicle when it is not set; a dispatcher's "no vehicle" stays. A driver whose default can't be used is skipped, every other driver is filled, and the fill reports each skip with its reason (FR-06, FR-79, FR-189, [ADR-103]) | `Driver.rosterDefaultOn`, `DayRoster.fill`, which returns a `RosterFill` | — (reported, not thrown: `NotAnActiveDriver`, `VehicleNotActive`, `VehicleAlreadyAssigned`, `NonexistentLocalTime`) |
 | On a date, a driver drives at most one vehicle and a vehicle has at most one driver (FR-54, FR-190) | `DayRoster.assign`, `moveVehicleWithRoute` | `VehicleAlreadyAssigned`, `DriverAlreadyHasVehicle` |
 | Only active vehicles and active drivers are rostered | `DayRoster.assign`, `changeShift` and `markVehicleUnavailable`, which take the driver's or vehicle's active state; `fill`, which skips non-active drivers and unusable defaults and reports them | `VehicleNotActive`, `NotAnActiveDriver` |
+| A dispatcher doesn't change a past date's roster (BR-142); a hand-over's move is taken on any date, since the plan has already made it | Every command of `DayRoster` but `moveVehicleWithRoute`, given `today` | `DateInPast` |
 | A vehicle or a driver marked unavailable can be marked available again (FR-300) | `DayRoster.markVehicleAvailable`, `markDriverAvailable` | `DriverNotRostered` |
 | A route is handed over only to an active driver on the date's roster who is available and drives no other vehicle (FR-302) | `DayRoster.checkAssignable`, given the driver's active state, before the hand-over; `moveVehicleWithRoute` after it (FR-191) | `NotAnActiveDriver`, `DriverNotRostered`, `DriverMarkedUnavailable`, `DriverAlreadyHasVehicle` |
 | A shift ends after it starts and lies on its date (FR-190), and neither end falls in the hour the clock skips (BR-111) | `ShiftHours`; `Shift` | `InvalidShift`; `NonexistentLocalTime` |
@@ -447,21 +452,23 @@ A roster read that feeds a solve keeps only active drivers, asked of Access each
 rules are about the whole set. That replaces a set-wide check and an advisory lock with an ordinary
 version check.
 
-**In the Alpha:** the register, drivers and rosters, without weekly shifts (rosters are seeded).
+**In the Alpha:** the register, drivers and rosters, without weekly shifts. A dispatcher fills a
+date's roster from the drivers' defaults and changes its shifts and vehicles (#210); marking a
+driver or a vehicle unavailable is not in the Alpha.
 
 ### 4.3 Customers & Orders
 
 | Aggregate | Holds | Operations | Size and writers |
 |---|---|---|---|
 | `Customer` | Name, `PhoneNumber`, `Address` and its `NormalizedAddress`, notes for drivers (FR-08), `Location`, address flags (FR-63), default window and service time, creation time, state (*active*, *retired* or *anonymized*). The defaults start as the company's, which Access's `CompanyProfile` holds and the application layer passes in; the service time may be absent ([ADR-104]) | `register`, `changeAddress`, `recordGeocode`, `placeLocation`, `retire`, `anonymize` | One per address; dispatchers, imports, geocoding results |
-| `Order` | Customer, `DeliveryDate`, `TimeWindow`, `Weight`, `Volume`, `ServiceTime`, `Priority`, leave-at-door, `ExternalReference`, recipient, delivery note, floor, apartment and entrance code (FR-86), `Attempt`, the earlier attempt's date and window while a put-back is open ([ADR-121]), state (*active* or *cancelled*), whether its personal fields were removed, last change time | `place`, `change`, `reschedule`, `cancel`, `putBack`, `endPutBack`, `anonymize` | One per order; dispatchers and imports |
+| `Order` | Customer, `DeliveryDate`, `TimeWindow`, `Weight`, `Volume`, `ServiceTime`, `Priority`, leave-at-door, `ExternalReference`, recipient, delivery note, floor, apartment and entrance code (FR-86), `Attempt`, the earlier attempt's date and window while a put-back is open ([ADR-121]), state (*active* or *cancelled*), whether its personal fields were removed, the time it joined its date (placed on it, rescheduled to it, or put back to it from another date, BR-71), last change time | `place`, `change`, `reschedule`, `cancel`, `putBack`, `endPutBack`, `anonymize` | One per order; dispatchers and imports |
 | `ImportBatch` | One uploaded file: its hash and encoding, every row with its errors while previewed, the number and reasons of each rejected row once confirmed ([ADR-172]), state (*previewed*, *confirmed*, *discarded* or *expired*) | `preview`, `confirm`, `discard`, `expire` | One per upload; the dispatcher who uploaded it |
 
 | Invariant | Owner | Error |
 |---|---|---|
-| An order's date isn't in the past (BR-116) | `Order.place`, `reschedule`, `putBack` | `DateInPast` |
+| An order's date isn't in the past (BR-116) or more than a year after today (BR-141) | `Order.place`, `reschedule`, `putBack`; `ImportBatch` for each row | `DateInPast`, `DateTooFarAhead` |
 | An order's window is valid and on its date (BR-35) | `TimeWindow`; `Order.place`, `change` | `InvalidTimeWindow`, `WindowNotOnDate` |
-| Weight and volume are present and positive (BR-50); priority is 1 to 5, blank meaning 3 (BR-53); service time is positive, or the customer's default, and an order with neither is refused (BR-124) | `Weight`, `Volume`, `Priority`, `ServiceTime`; `Order.place` | `NonPositiveQuantity`, `PriorityOutOfRange`, `NonPositiveServiceTime`, `NoServiceTime` |
+| Weight and volume are present and positive (BR-50); priority is 1 to 5, blank meaning 3 (BR-53); service time is positive and at most a day (BR-140), or the customer's default, and an order with neither is refused (BR-124) | `Weight`, `Volume`, `Priority`, `ServiceTime`; `Order.place` | `NonPositiveQuantity`, `PriorityOutOfRange`, `NonPositiveServiceTime`, `ServiceTimeTooLong`, `NoServiceTime` |
 | A reference is unique among its date's uncancelled orders (FR-211); a reschedule or a put-back is checked as a new order on its date, and a cancelled order's reference no longer counts ([ADR-102]); within an import, of two rows with one reference the first imports (BR-137, [ADR-172]) | `Order.place`, `reschedule`, `putBack`, through the `DateCapacity`; `ImportBatch` within the file; a unique index (§5) | `DuplicateOrderReference` |
 | A date holds at most 200 uncancelled orders, and a put-back on its own date doesn't count again (BR-101, BR-113); within an import only a row that imports takes a place, in row order (BR-137, [ADR-172]) | `Order.place`, `reschedule`, `putBack` and `ImportBatch.confirm`, which require a `DateCapacity` with room | `DateFull` |
 | An order can't be changed, rescheduled or cancelled once its stop has a fact (BR-92) | `Order`, given the `StopState` read through `StopProgress` | `StopAlreadyHasFact` |
@@ -694,8 +701,8 @@ classDiagram
     <<AggregateRoot>>
     DeliveryDate date
     List~RosterEntry~ entries
-    fill(defaults, activeVehicles) RosterFill
-    assign(driver, vehicle, driverActiveState, vehicleActiveState)
+    fill(defaults, activeVehicles, today) RosterFill
+    assign(driver, vehicle, driverActiveState, vehicleActiveState, today)
     moveVehicleWithRoute(vehicle, from, to)
     checkAssignable(vehicle, driver, activeState) Assignability
   }
@@ -1420,7 +1427,8 @@ routes, and the plan stores them, so the core never applies a factor. The rules 
 | Rule | Owner | When it is checked |
 |---|---|---|
 | A plan for a past date isn't solved or changed (BR-118) | `Plan`, with `today` | Each command |
-| An order's date isn't in the past (BR-116) | `Order`, with `today` | Place, reschedule, put back |
+| A past date's roster isn't changed by a dispatcher (BR-142) | `DayRoster`, with `today` | Each command but `moveVehicleWithRoute` |
+| An order's date isn't in the past (BR-116) or more than a year after today (BR-141) | `Order`, with `today` | Place, reschedule, put back; an import's preview and confirmation |
 | A job waits at most 5 minutes queued (BR-112), builds its matrix within 2 minutes ([ADR-101]), and runs at most its limit plus 30 s (BR-32) | `SolveJob`'s deadlines | The watchdog, every 15 s, calls `expireIfOverdue(now)` |
 | A proposal is accepted only if nothing it relies on changed after its basis time (BR-25, BR-82) | `Plan.accept` | On acceptance |
 | A report is judged at its corrected time (BR-110, BR-114) | `CorrectedTime`, `Entitlement` | Each report |
@@ -1708,7 +1716,7 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 | Proposal | Planning | A re-optimization's result, waiting for a dispatcher | הצעה | `ReoptimizationProposal` |
 | Hand-over | Planning | Moving a route to another driver during the day | העברת מסלול | `Plan.handOver` |
 | Withdrawn vehicle | Planning, Reporting | A vehicle a re-optimization took off its route after it had served stops (FR-267) | רכב שהוצא | `Withdrawal` |
-| Excluded vehicle | Planning, Optimization | A vehicle a solve left out, with its cause; the fact of a *no vehicle available* drop (FR-197, [ADR-100], [ADR-112]) | — | `ExcludedVehicle` |
+| Excluded vehicle | Planning, Optimization | A vehicle a solve left out, with its cause; the fact of a *no vehicle available* drop (FR-197, [ADR-100], [ADR-112]) | רכב שנשאר בחוץ | `ExcludedVehicle` |
 | Served late | Planning | A stop whose fact arrived after the plan moved, dropped or cancelled it (§8) | — | `LateOutcome` |
 | Report | Live Operations | What a driver sends about a stop: arrived, delivered or failed | דיווח | `DriverReport` |
 | Fact | Live Operations, Planning | Something that happened on the street: an arrival or an outcome | — | — |
@@ -1734,7 +1742,7 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 | Planned on-time rate | Reporting | Orders a plan serves inside their windows, over every order of the day; a dropped order counts as not on time (FR-266); cancelled orders are left out (BR-30) | אחוז בזמן מתוכנן | `PlannedOnTimeRate` |
 | Problem | Optimization | Everything one solve needs | — | `Problem` |
 | Solution | Optimization | The routes and drops a solver proposes | — | `Solution` |
-| Validator | Optimization | The single definition of feasibility (BR-42) | — | `Problem.validate` |
+| Validator | Optimization | The single definition of feasibility (BR-42) | בדיקת התוכנית | `Problem.validate` |
 | Objective | Optimization | The cost every solver and every score uses | — | `Problem.cost` |
 | Door stop | Planning, Optimization | The stop of a leave-at-door order | — | `door` |
 | Reported prefix | Optimization | A route's stops already reported, fixed during a re-optimization (BR-10, BR-23) | — | `ReoptContext` |
@@ -1797,6 +1805,7 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-181]: ../../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-187]: ../../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
 [ADR-198]: ../../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
+[ADR-215]: ../../ADRs/ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md
 [ADR-107]: ../../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-108]: ../../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
 [ADR-109]: ../../ADRs/ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md

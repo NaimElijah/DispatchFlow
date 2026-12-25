@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link #placementOf} reads only the plans of the date the caller names, so an order's old date
  * never answers for it after a reschedule.
  *
- * <p>To Be Implemented. ADR-121 settles it.
+ * <p>To Be Implemented. ADR-121 settles it. {@link #placementOf} still throws, and {@link
+ * #placementsOn} answers no entry until its read is built (ADR-214).
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrderPlacementService implements OrderPlacement {
@@ -49,10 +50,12 @@ public class OrderPlacementService implements OrderPlacement {
     /**
      * {@inheritDoc}
      *
-     * <p>To Be Implemented.
+     * <p>To Be Implemented. It answers no entry for now, which reads as "no plan holds any order",
+     * so no operation sends an order's status until this is built (ADR-214). It waits for {@link
+     * PlanningViews#placementsOn}, the read of where the date's stored plans hold its orders.
      */
     @Override
     public List<OrderPlacementFact> placementsOn(DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return List.of();
     }
 }

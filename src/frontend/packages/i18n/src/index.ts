@@ -10,13 +10,13 @@
  *
  * @module @dispatchflow/i18n
  */
-import { access as englishAccess } from './en/access.ts'
 import { common as englishCommon } from './en/common.ts'
+import { orders as englishOrders } from './en/orders.ts'
 import { planning as englishPlanning } from './en/planning.ts'
 import { problems as englishProblems } from './en/problems.ts'
 import { shell as englishShell } from './en/shell.ts'
-import { access as hebrewAccess } from './he/access.ts'
 import { common as hebrewCommon } from './he/common.ts'
+import { orders as hebrewOrders } from './he/orders.ts'
 import { planning as hebrewPlanning } from './he/planning.ts'
 import { problems as hebrewProblems } from './he/problems.ts'
 import { shell as hebrewShell } from './he/shell.ts'
@@ -45,21 +45,31 @@ export const languageNames = {
   he: 'עברית',
 } as const satisfies Record<Language, string>
 
+/**
+ * Each language's short name, for a switch with little room. But for its case, each is the start of
+ * its {@link languageNames} entry, so a control that shows the short name and is named by the full one
+ * is still found by what it shows (WCAG 2.2 SC 2.5.3).
+ */
+export const languageShortNames = {
+  en: 'EN',
+  he: 'עב',
+} as const satisfies Record<Language, string>
+
 /** Every namespace's strings, by language and then by namespace, in i18next's resource shape. */
 export const resources = {
   en: {
     shell: englishShell,
     common: englishCommon,
     problems: englishProblems,
-    access: englishAccess,
     planning: englishPlanning,
+    orders: englishOrders,
   },
   he: {
     shell: hebrewShell,
     common: hebrewCommon,
     problems: hebrewProblems,
-    access: hebrewAccess,
     planning: hebrewPlanning,
+    orders: hebrewOrders,
   },
 } as const satisfies Record<Language, object>
 

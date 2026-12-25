@@ -1,6 +1,6 @@
 # ADR-176: Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-208; amended by ADR-210
 - **Date:** 2026-12-06
 
 ## Context

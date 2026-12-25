@@ -1,10 +1,12 @@
 import { unitSymbol, type Unit } from '@dispatchflow/formatters'
 import { NumberInput } from '@mantine/core'
 import { useState } from 'react'
-import { useController, type FieldValues } from 'react-hook-form'
+import { useController, type FieldPath, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../useLanguage.ts'
+import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps, NumberFieldPath } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** What a number field takes beyond every field's props. */
 export interface NumberFieldProps<TValues extends FieldValues, TParsed = TValues> extends Omit<
@@ -21,6 +23,11 @@ export interface NumberFieldProps<TValues extends FieldValues, TParsed = TValues
   readonly min?: number
   /** The largest value the arrow keys step to; the schema, not the box, refuses one above it. */
   readonly max?: number
+  /**
+   * Another field whose refusal this one can put right, such as the window a service time needs:
+   * once the form was first sent, a change here checks it again.
+   */
+  readonly rechecks?: FieldPath<TValues>
 }
 
 /** What the input shows, as Mantine reports it: a number, or text such as `12.` or `0.0`. */
@@ -61,10 +68,16 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
   decimals = 0,
   min,
   max,
+  rechecks,
 }: NumberFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
   const language = useLanguage()
-  const { field, fieldState } = useController({ control, name })
+  const { field, fieldState } = useController({
+    control,
+    name,
+    rules: rechecks === undefined ? undefined : { deps: rechecks },
+  })
+  const { pending } = useSchemaFormState()
   const [typed, setTyped] = useState<Typed>('')
   const value: number | null = field.value ?? null
   const shown = typed !== '' && numberOf(typed) === value ? typed : (value ?? '')
@@ -80,12 +93,19 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
           field.onChange(number)
         }
       }}
+      readOnly={pending}
+      // Mantine enters a pasted number it rewrites, such as `1,5`, by itself, in a read-only box too.
+      onPasteCapture={(event) => {
+        if (pending) {
+          event.stopPropagation()
+        }
+      }}
       label={
         unit === undefined ? label : t('withUnit', { label, unit: unitSymbol(unit, language) })
       }
       description={description}
       required={required}
-      error={fieldState.error?.message}
+      error={useFieldErrorText(fieldState.error)}
       decimalScale={decimals}
       allowDecimal={decimals > 0}
       allowNegative={false}

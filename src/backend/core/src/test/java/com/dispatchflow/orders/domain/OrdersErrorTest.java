@@ -31,6 +31,7 @@ class OrdersErrorTest {
                         "CUSTOMER_RETIRED",
                         "DATE_FULL",
                         "DATE_IN_PAST",
+                        "DATE_TOO_FAR_AHEAD",
                         "DUPLICATE_ORDER_REFERENCE",
                         "ENCODING_NOT_CONFIRMED",
                         "FIELD_MISSING",
@@ -52,6 +53,7 @@ class OrdersErrorTest {
                         "RETENTION_NOT_OVER",
                         "ROW_REFUSED",
                         "ROW_WIDTH_MISMATCH",
+                        "SERVICE_TIME_TOO_LONG",
                         "STOP_ALREADY_HAS_FACT",
                         "WINDOW_NOT_ON_DATE");
     }

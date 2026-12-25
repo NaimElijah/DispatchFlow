@@ -1,4 +1,5 @@
 import type { components } from '@dispatchflow/api-client'
+import type { JsonBodyType } from 'msw'
 import { http, HttpResponse } from 'msw/http'
 import { server } from './server.ts'
 
@@ -32,7 +33,23 @@ export const paths = {
   plan: `/api/v1/plans/${PLAN_ID}`,
   solves: `/api/v1/plans/${PLAN_ID}/solves`,
   progress: `/api/v1/solve-jobs/${JOB_ID}`,
+  orders: '/api/v1/orders',
+  register: '/api/v1/fleet/register',
+  drivers: '/api/v1/fleet/drivers',
 } as const
+
+/**
+ * Matches the badge that says a plan's state, by all that a screen reader hears of it: the words
+ * before the state are hidden from the eye alone, so they are in an element of their own.
+ *
+ * @param state the state as the badge shows it, such as `Ready`
+ */
+export function planStatus(state: string) {
+  return (_: string, element: Element | null) =>
+    element instanceof HTMLElement &&
+    element.dataset.tone !== undefined &&
+    element.textContent === `Plan status: ${state}`
+}
 
 /** A refusal as the core sends one. */
 export function refusal(status: number, code: string, params: Record<string, unknown> = {}) {
@@ -47,6 +64,23 @@ export function refusal(status: number, code: string, params: Record<string, unk
     } satisfies Schemas['Problem'],
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
+}
+
+/** Holds back the next answer of a read until the returned function is called. */
+export function holdTheAnswerOf(path: string, body: () => JsonBodyType) {
+  let release = () => {}
+  let asked = false
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.use(
+    http.get(path, async () => {
+      asked = true
+      await released
+      return HttpResponse.json(body())
+    }),
+  )
+  return Object.assign(() => release(), { wasAsked: () => asked })
 }
 
 /** A plan as a date's list names it. */
@@ -122,12 +156,142 @@ export function progressOf(jobId: string, limitSeconds: number, progress: FakePr
   } satisfies Schemas['SolveProgress'])
 }
 
+/** An order of {@link PLAN_DATE}, as the date's list has it; a test names what it is about. */
+export function orderOnDate(
+  orderId: string,
+  details: Partial<Schemas['DateOrder']> = {},
+): Schemas['DateOrder'] {
+  return {
+    orderId,
+    customerId: '0193a5b0-0000-7000-8000-00000000c001',
+    window: { start: '08:00', end: '09:00' },
+    weight: 12,
+    volume: 40,
+    priority: 3,
+    leaveAtDoor: false,
+    cancelled: false,
+    flags: [],
+    ...details,
+  }
+}
+
+/** The depot every vehicle of {@link vehicleNamed} starts from and returns to. */
+export const DEPOT_ID = '0193a5b0-0000-7000-8000-00000000d001'
+
+/** A vehicle of the fleet register, under its name. */
+export function vehicleNamed(vehicleId: string, name: string): Schemas['VehicleView'] {
+  return {
+    vehicleId,
+    name,
+    plate: '12-345-67',
+    capacityKg: 400,
+    capacityLitres: 2000,
+    startDepotId: DEPOT_ID,
+    endDepotId: DEPOT_ID,
+    active: true,
+  }
+}
+
+/**
+ * A driver's record, under their name; a test names what it is about. {@link routeServing} gives a
+ * route the driver whose ID {@link driverOf} gives for its vehicle.
+ */
+export function driverNamed(
+  accountId: string,
+  name: string,
+  details: Partial<Schemas['DriverView']> = {},
+): Schemas['DriverView'] {
+  return {
+    accountId,
+    name,
+    phone: '+972500000001',
+    defaultShift: { start: '07:00', end: '16:00' },
+    defaultVehicleId: 'v1',
+    active: true,
+    etag: '"0"',
+    ...details,
+  }
+}
+
+/** The ID of the driver of a vehicle's route in {@link routeServing}. */
+export function driverOf(vehicleId: string): string {
+  return `driver of ${vehicleId}`
+}
+
+/** A depot of the fleet register, with a place unless `details` takes it away. */
+export function depotNamed(
+  name: string,
+  details: Partial<Schemas['DepotView']> = {},
+): Schemas['DepotView'] {
+  return {
+    depotId: DEPOT_ID,
+    name,
+    location: { latitude: 31.244, longitude: 34.812 },
+    active: true,
+    ...details,
+  }
+}
+
+/** The ID of the stop that serves an order in {@link routeServing}. */
+export function stopOf(orderId: string): string {
+  return `stop of ${orderId}`
+}
+
+/**
+ * A route of {@link PLAN_DATE}'s plan that serves some orders, 20 minutes apart from 08:05 in Israel,
+ * as the validator timed it; a test names what it is about.
+ *
+ * @param index its index, which is its label and its colour
+ * @param vehicleId its vehicle
+ * @param orderIds its orders, in the order it serves them
+ */
+export function routeServing(
+  index: number,
+  vehicleId: string,
+  orderIds: readonly string[],
+  details: Partial<Schemas['Route']> = {},
+): Schemas['Route'] {
+  const firstArrival = Date.parse('2026-11-26T06:05:00Z')
+  return {
+    routeId: `route ${index}`,
+    index,
+    vehicleId,
+    driverId: driverOf(vehicleId),
+    withdrawn: false,
+    leavesAt: '2026-11-26T05:30:00Z',
+    returnsAt: '2026-11-26T09:17:00Z',
+    distanceMetres: 49_300,
+    drivingSeconds: 6_000,
+    stops: orderIds.map((orderId, position) => ({
+      stopId: stopOf(orderId),
+      orderId,
+      attempt: 1,
+      plannedArrival: new Date(firstArrival + position * 20 * 60_000).toISOString(),
+    })),
+    ...details,
+  }
+}
+
 /** The planning operations of a core that holds one date's plan and one job, for a test to drive. */
 export interface PlanningCore {
   /** The plan's state, or `undefined` while the date has no plan. */
   status: PlanStatus | undefined
   /** The plan's version, which its `ETag` carries. */
   version: number
+  /** The plan's routes, and what the validator says of them. */
+  routes: readonly Schemas['Route'][]
+  ruleCheck: Schemas['RuleCheck'] | undefined
+  /** The orders the plan leaves unserved, and the vehicles its last solve left out. */
+  dropped: readonly Schemas['DroppedOrder'][]
+  excluded: readonly Schemas['ExcludedVehicle'][]
+  /**
+   * The date's orders, the fleet register and the drivers, which name what the plan gives by ID
+   * alone.
+   */
+  orders: readonly Schemas['DateOrder'][]
+  vehicles: readonly Schemas['VehicleView'][]
+  depots: readonly Schemas['DepotView'][]
+  drivers: readonly Schemas['DriverView'][]
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
   /** The job's limit: what the last solve asked for. */
@@ -151,6 +315,14 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
   const core: PlanningCore = {
     status,
     version: 0,
+    routes: [],
+    ruleCheck: undefined,
+    dropped: [],
+    excluded: [],
+    orders: [],
+    vehicles: [],
+    depots: [],
+    drivers: [],
     progress: queued(),
     limitSeconds: RUNNING_LIMIT_SECONDS,
     requests,
@@ -191,9 +363,10 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
           planId: PLAN_ID,
           date: PLAN_DATE,
           status: core.status,
-          routes: [],
-          dropped: [],
-          excluded: [],
+          routes: core.routes,
+          dropped: core.dropped,
+          excluded: core.excluded,
+          ...(core.ruleCheck === undefined ? {} : { ruleCheck: core.ruleCheck }),
         } satisfies Schemas['PlanWorkspace'],
         { headers: { ETag: etag() } },
       )
@@ -215,6 +388,25 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     http.get(paths.progress, ({ request }) => {
       record(request)
       return progressOf(JOB_ID, core.limitSeconds, core.progress)
+    }),
+    http.get(paths.orders, ({ request }) => {
+      record(request)
+      const date = new URL(request.url).searchParams.get('date') ?? ''
+      return HttpResponse.json({
+        date,
+        orders: date === PLAN_DATE ? core.orders : [],
+      } satisfies Schemas['DateOrders'])
+    }),
+    http.get(paths.register, ({ request }) => {
+      record(request)
+      return HttpResponse.json({
+        depots: core.depots,
+        vehicles: core.vehicles,
+      } satisfies Schemas['FleetRegister'])
+    }),
+    http.get(paths.drivers, ({ request }) => {
+      record(request)
+      return HttpResponse.json({ drivers: core.drivers } satisfies Schemas['Drivers'])
     }),
   )
   return core

@@ -14,6 +14,17 @@ import java.util.Optional;
 public interface ImportBatchRepository {
 
     /**
+     * Takes the confirmations' lock for the caller's transaction, held until it ends. A confirmation
+     * takes it before it loads its import, so a second click on one import waits and then reads it
+     * confirmed, and two imports never both create a customer at one new address (ADR-162 decision
+     * 6: its key sorts before every date's).
+     *
+     * @throws org.springframework.transaction.IllegalTransactionStateException when no read-write
+     *     transaction is open
+     */
+    void lockConfirmations();
+
+    /**
      * Loads an import, whatever its state.
      *
      * @param id the import's ID

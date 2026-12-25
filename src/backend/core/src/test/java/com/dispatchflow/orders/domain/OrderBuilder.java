@@ -110,6 +110,7 @@ final class OrderBuilder {
                 attempt,
                 cancelledAt == null ? new Order.State.Active() : new Order.State.Cancelled(cancelledAt),
                 anonymized,
+                lastChangedAt,
                 cancelledAt == null ? lastChangedAt : cancelledAt);
     }
 

@@ -93,15 +93,15 @@ export const problems = {
     },
     INVALID_PHONE_NUMBER: {
       text: 'This is not a valid phone number.',
-      nextStep: 'Enter the full number with its area code, such as 050-123-4567.',
+      nextStep: 'Enter the full number with its area code, such as 050-001-2345.',
     },
     NON_POSITIVE_QUANTITY: {
       text: 'The amount must be more than zero.',
       nextStep: 'Enter an amount greater than zero.',
     },
     QUANTITY_OUT_OF_RANGE: {
-      text: 'This amount is larger than the system can store.',
-      nextStep: 'Enter a smaller amount.',
+      text: 'This amount is too large, or has more than two decimals.',
+      nextStep: 'Enter a smaller amount, with at most two decimals.',
     },
     TEXT_TOO_LONG: {
       text: 'This text is too long.',
@@ -129,24 +129,45 @@ export const problems = {
       nextStep: 'Choose an end time later than the start time.',
     },
     BLANK_CONTACT_NAME: {
-      text: 'A customer name is needed.',
-      nextStep: "Enter the customer's name, then save again.",
+      text: 'A name is needed.',
+      nextStep: 'Enter the name, then save again.',
     },
     BLANK_ADDRESS: {
       text: 'A customer address is needed.',
       nextStep: "Enter the customer's address, then save again.",
     },
     CUSTOMER_RETIRED: {
-      text: 'This customer has been retired, so it can no longer be changed.',
+      text: 'This customer has been retired, so it can no longer be changed or get new orders.',
       nextStep: 'If deliveries to this address go on, add it as a new customer.',
     },
     CUSTOMER_ANONYMIZED: {
-      text: "This customer's personal details were removed at the end of their retention, so it can no longer be changed.",
+      text: "This customer's personal details were removed at the end of their retention, so it can no longer be changed or get new orders.",
       nextStep: 'If deliveries to this address go on, add it as a new customer.',
     },
     OUTSIDE_SERVICE_AREA: {
       text: 'This point is outside the area the company delivers to.',
       nextStep: 'Place the location inside the service area on the map.',
+    },
+    // Customers & Orders: placing an order.
+    NO_SERVICE_TIME: {
+      text: 'This order has no service time, and its customer has no default one.',
+      nextStep: "Enter the order's service time, then save again.",
+    },
+    SERVICE_TIME_TOO_LONG: {
+      text: 'This service time is longer than a day.',
+      nextStep: 'Enter 1,440 minutes (24 hours) or fewer.',
+    },
+    DUPLICATE_ORDER_REFERENCE: {
+      text: 'Another order on {{date}} already has this reference.',
+      nextStep: 'Check the reference, or leave it empty.',
+    },
+    DATE_FULL: {
+      text: 'The date {{date}} already holds the most orders a day can take: {{limit}}.',
+      nextStep: 'Choose another date.',
+    },
+    DATE_TOO_FAR_AHEAD: {
+      text: 'The date {{date}} is more than a year away.',
+      nextStep: 'Check the year. The latest date you can choose is {{latest}}.',
     },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {
@@ -170,6 +191,10 @@ export const problems = {
       text: 'The window has only one of its two times.',
       nextStep: 'Fill in both times, or leave both empty.',
     },
+    SERVICE_TIME_NEEDS_WINDOW: {
+      text: 'A service time needs a delivery window.',
+      nextStep: "Fill in the window's two times, or leave the service time empty.",
+    },
   },
   unknown: {
     text: 'Something went wrong.',
@@ -179,6 +204,16 @@ export const problems = {
   network: {
     text: 'The server could not be reached.',
     nextStep: 'Check the internet connection, then try again.',
+  },
+  create: {
+    network: {
+      text: 'No answer came from the server, so this may already be saved.',
+      nextStep: 'Check the internet connection. Saving again may store it twice.',
+    },
+    unexpected: {
+      text: 'Something went wrong on the server, and this may already be saved.',
+      nextStep: 'Saving again may store it twice.',
+    },
   },
   reference: 'Reference: <id>{{traceId}}</id>',
 } as const

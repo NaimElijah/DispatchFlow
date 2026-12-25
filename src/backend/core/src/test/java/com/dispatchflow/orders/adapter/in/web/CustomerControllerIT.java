@@ -16,6 +16,7 @@ import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.GeocodeResult;
 import com.dispatchflow.orders.domain.InUse;
 import com.dispatchflow.orders.domain.Location;
+import com.dispatchflow.orders.domain.MatchQuality;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.OrderDefaults;
 import com.dispatchflow.orders.domain.ServiceTime;
@@ -26,13 +27,21 @@ import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -43,19 +52,23 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
- * searching customers, and placing a customer's location by hand — as the stand-in Dispatcher,
- * against PostgreSQL and the committed Be'er Sheva boundary (#209): the contract's validation, the
- * statuses and headers, and what the calls store.
+ * searching customers, listing the flagged customers (#219) and placing a customer's location by
+ * hand — as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva boundary
+ * (#209): the contract's validation, the statuses and headers, and what the calls store or answer.
  *
  * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
- * alone carries, since the database is shared and never cleaned. A location test's customer is
- * registered and then flagged {@code NO_MATCH}, as one geocoding found nothing for (FR-218).
+ * alone carries, since the database is shared and never cleaned. A location or listing test's
+ * customer is registered and then flagged {@code NO_MATCH}, as one geocoding found nothing for
+ * (FR-218). The flagged list holds every test's customers, so a listing test reads only its own out
+ * of it.
  */
 @IntegrationTest
 class CustomerControllerIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_706c_6163L;
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
+    private static final OrderDefaults DEFAULTS = new OrderDefaults(
+            DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
 
     /** Be'er Sheva's central bus station, inside the committed boundary. */
     private static final GeoPoint BEER_SHEVA = GeoPoint.of(31.2433, 34.7965);
@@ -234,6 +247,119 @@ class CustomerControllerIT {
     }
 
     @Test
+    void GivenACustomerGeocodingFoundNothingFor_WhenListingTheFlagged_Then200WithItsFlagAndETagButNoLocation() {
+        CustomerId customer = aFlaggedCustomer(21);
+
+        MvcTestResult result = listFlagged();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        Map<String, Object> listed = listedIn(result, customer);
+        assertThat(listed)
+                .containsEntry("name", "Customer 21")
+                .containsEntry("address", "רגר 21, באר שבע")
+                .containsEntry("flags", List.of("NO_MATCH"))
+                .containsEntry("etag", "\"0\"")
+                .doesNotContainKey("location");
+    }
+
+    @Test
+    void GivenACustomerGeocodedOutsideTheArea_WhenListingTheFlagged_ThenItCarriesItsPointAndBothFlags() {
+        CustomerId customer = aCustomerGeocodedOutsideTheArea(22);
+
+        Map<String, Object> listed = listedIn(listFlagged(), customer);
+
+        assertThat(listed.get("location"))
+                .isEqualTo(Map.of(
+                        "latitude", CustomerBuilder.OUTSIDE.latitude(),
+                        "longitude", CustomerBuilder.OUTSIDE.longitude()));
+        assertThat(listed.get("flags"))
+                .asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactly("PARTIAL_MATCH", "OUTSIDE_SERVICE_AREA");
+    }
+
+    @Test
+    void GivenACustomerAnImportCreated_WhenListingTheFlagged_ThenItCarriesTheImportFlagAndNoLocation() {
+        int n = 25;
+        Customer customer = CustomerBuilder.registeredFromImport(
+                CustomerId.of(new UUID(KEY_PREFIX, n)),
+                ContactName.of("Customer " + n),
+                phoneOf(n),
+                addressOf(n),
+                DEFAULTS,
+                CREATED);
+        transactions.inTransaction(() -> customers.add(customer));
+
+        Map<String, Object> listed = listedIn(listFlagged(), customer.id());
+
+        assertThat(listed).containsEntry("flags", List.of("CREATED_BY_IMPORT")).doesNotContainKey("location");
+    }
+
+    @Test
+    void
+            GivenACustomerGeocodedAmbiguouslyFarFromARoad_WhenListingTheFlagged_ThenItCarriesAmbiguousMatchAndFarFromRoad() {
+        int n = 26;
+        Customer customer = registered(n);
+        customer.recordGeocode(
+                new GeocodeResult.Found(
+                        NormalizedAddress.of(addressOf(n)),
+                        CustomerBuilder.INSIDE,
+                        MatchQuality.AMBIGUOUS,
+                        Customer.FAR_FROM_ROAD_METRES + 1),
+                CustomerBuilder.AREA);
+        transactions.inTransaction(() -> customers.add(customer));
+
+        Map<String, Object> listed = listedIn(listFlagged(), customer.id());
+
+        assertThat(listed.get("flags"))
+                .asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactly("AMBIGUOUS_MATCH", "FAR_FROM_ROAD");
+    }
+
+    @Test
+    void GivenTheListedETag_WhenPuttingTheLocation_Then204AndTheCustomerLeavesTheList() {
+        CustomerId customer = aFlaggedCustomer(23);
+        String listedETag = (String) listedIn(listFlagged(), customer).get("etag");
+
+        MvcTestResult placed =
+                put(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+
+        // The list's tag is the one #220's screen sends back, and a hand-placed location has no flag.
+        assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
+    }
+
+    @Test
+    void GivenARegeocodedCustomer_WhenListingTheFlagged_ThenItsETagIsOneAndPlacingWithItSucceeds() {
+        int n = 27;
+        CustomerId customer = aFlaggedCustomer(n);
+        // A second answer moves the version, as the geocoding job's save does after a registration.
+        transactions.inTransaction(() -> {
+            Customer stored = customers.get(customer).orElseThrow();
+            stored.recordGeocode(
+                    new GeocodeResult.Found(
+                            NormalizedAddress.of(addressOf(n)), CustomerBuilder.INSIDE, MatchQuality.PARTIAL, 12.5),
+                    CustomerBuilder.AREA);
+            customers.save(stored);
+        });
+        String listedETag = (String) listedIn(listFlagged(), customer).get("etag");
+
+        MvcTestResult placed =
+                put(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+
+        assertThat(listedETag).isEqualTo("\"1\"");
+        assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(placed).headers().hasValue(HttpHeaders.ETAG, "\"2\"");
+    }
+
+    @Test
+    void GivenARetiredFlaggedCustomer_WhenListingTheFlagged_ThenItIsLeftOut() {
+        CustomerId customer = aFlaggedCustomer(24, true);
+
+        assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
+    }
+
+    @Test
     void GivenAnInvalidPhone_WhenRegisterCustomer_ThenInvalidPhoneNumberAndNoCustomerStored() {
         MvcTestResult result = postCustomer(registerBody("QXBADPHONE חנות", "not-a-phone", "רחוב 9, תל אביב"));
 
@@ -258,6 +384,87 @@ class CustomerControllerIT {
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("REQUIRED");
         assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/window");
+    }
+
+    @Test
+    void GivenADefaultServiceTimeOf1440Minutes_WhenRegisterCustomer_Then201() {
+        assertThat(postCustomer(bodyWithDefaultServiceTime("052-765-4343", 1440)))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1441, Integer.MAX_VALUE})
+    void GivenADefaultServiceTimeOver1440Minutes_WhenRegisterCustomer_Then400AtTheServiceTime(int minutes) {
+        MvcTestResult result = postCustomer(bodyWithDefaultServiceTime("052-765-4344", minutes));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/defaults/serviceTimeMinutes");
+    }
+
+    @Test
+    void GivenANumberAsTheName_WhenRegisterCustomer_Then400AtTheNameAndNoCustomerStored() {
+        MvcTestResult result =
+                postCustomer("{\"name\":438438,\"phone\":\"052-765-4350\",\"address\":\"רחוב 9, תל אביב\"}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/name");
+        assertThat(readList(searchCustomers("438438", 50), "$.customers[*].customerId"))
+                .isEmpty();
+    }
+
+    /** Jackson reads each as a number that isn't finite, and the contract's range refuses it (ADR-212). */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"NaN\"", "\"Infinity\"", "\"-Infinity\"", "1e400"})
+    void GivenALatitudeThatIsNoFiniteNumber_WhenPuttingTheLocation_Then400AtTheLatitude(String latitude) {
+        MvcTestResult result = mvc.put()
+                .uri("/api/v1/customers/{customerId}/location", NO_CUSTOMER)
+                .header(HttpHeaders.IF_MATCH, "\"0\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"latitude\":" + latitude + ",\"longitude\":34.7965}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(Set.copyOf(readList(result, "$.errors[*].pointer"))).containsExactly("/latitude");
+        assertThat(readList(result, "$.errors[*].code")).isNotEmpty().isSubsetOf("TOO_SMALL", "TOO_LARGE");
+    }
+
+    /** Spring's own reader takes {@code 0x10} as 16, {@code 010} as 10 and an empty text as no limit. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0x10", "#10", "+10", "010", "1 0", " 10 ", "١٠", "10.0", "2147483648", ""})
+    void GivenALimitInAnotherForm_WhenSearched_Then400NamingTheLimit(String limit) {
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/customers?text={text}&limit={limit}", "QXLIMIT", limit)
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+    }
+
+    /** Spring's own reader takes the first of them. */
+    @Test
+    void GivenTheLimitTwice_WhenSearched_Then400NamingTheLimit() {
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/customers?text={text}&limit=10&limit=20", "QXLIMIT")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+    }
+
+    @Test
+    void GivenANegativeLimit_WhenSearched_ThenTheContractsRangeRefusesIt() {
+        MvcTestResult result = searchCustomers("QXLIMIT", -5);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_SMALL");
+        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
     }
 
     @Test
@@ -356,13 +563,49 @@ class CustomerControllerIT {
     @Test
     void GivenANameWithABidiCharacter_WhenRegisterCustomer_Then422ForbiddenCharactersAndItsRefusalIsRecorded() {
         // U+202E (right-to-left override) passes the contract but the name refuses it (ADR-111).
-        MvcTestResult result = postCustomer(registerBody("QXBIDI‮ חנות", "052-765-4341", "רחוב 9, תל אביב"));
+        MvcTestResult result = postCustomer(registerBody("QXBIDI\u202E חנות", "052-765-4341", "רחוב 9, תל אביב"));
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(read(result, "$.code")).isEqualTo("TEXT_HAS_FORBIDDEN_CHARACTERS");
         assertThat(read(result, "$.params.kind")).isEqualTo("NAME");
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED TEXT_HAS_FORBIDDEN_CHARACTERS");
+    }
+
+    /**
+     * The contract refuses a property it doesn't declare, so a name that comes back is one the form can
+     * find its field by.
+     */
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource("refusedCustomerFields")
+    void GivenARefusedTextOrPhone_WhenRegisterCustomer_Then422NamesItsField(
+            String field, String code, String refused, Map<String, Object> paramsOfTheRule) {
+        Map<String, String> form =
+                new HashMap<>(Map.of("name", "QXFIELD חנות", "phone", "052-765-4342", "address", "רחוב 9, תל אביב"));
+        form.put(field, refused);
+
+        MvcTestResult result = postCustomer(jsonOf(form));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(read(result, "$.code")).isEqualTo(code);
+        Map<String, Object> expected = new HashMap<>(paramsOfTheRule);
+        expected.put("field", field);
+        assertThat(paramsOf(result)).isEqualTo(expected);
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED " + code);
+    }
+
+    static Stream<Arguments> refusedCustomerFields() {
+        String forbidden = "QX\u202Eחנות";
+        return Stream.of(
+                Arguments.of("name", "TEXT_HAS_FORBIDDEN_CHARACTERS", forbidden, Map.of("kind", "NAME")),
+                Arguments.of("address", "TEXT_HAS_FORBIDDEN_CHARACTERS", forbidden, Map.of("kind", "ADDRESS")),
+                Arguments.of("note", "TEXT_HAS_FORBIDDEN_CHARACTERS", forbidden, Map.of("kind", "NOTE")),
+                Arguments.of("name", "TEXT_TOO_LONG", "א".repeat(101), Map.of("kind", "NAME", "maxLength", 100)),
+                Arguments.of("address", "TEXT_TOO_LONG", "א".repeat(201), Map.of("kind", "ADDRESS", "maxLength", 200)),
+                Arguments.of("note", "TEXT_TOO_LONG", "א".repeat(501), Map.of("kind", "NOTE", "maxLength", 500)),
+                Arguments.of("phone", "INVALID_PHONE_NUMBER", "not-a-phone", Map.of()),
+                Arguments.of("name", "BLANK_CONTACT_NAME", " ", Map.of()),
+                Arguments.of("address", "BLANK_ADDRESS", " ", Map.of()));
     }
 
     @Test
@@ -422,6 +665,43 @@ class CustomerControllerIT {
         return "{\"name\":\"" + name + "\",\"phone\":\"" + phone + "\",\"address\":\"" + address + "\"}";
     }
 
+    private static String bodyWithDefaultServiceTime(String phone, int minutes) {
+        return "{\"name\":\"QXDAY חנות\",\"phone\":\"" + phone + "\",\"address\":\"רחוב 9, תל אביב\",\"defaults\":"
+                + "{\"window\":{\"start\":\"08:00\",\"end\":\"20:00\"},\"serviceTimeMinutes\":" + minutes + "}}";
+    }
+
+    /** A form of texts alone, as a JSON object. */
+    private static String jsonOf(Map<String, String> form) {
+        return form.entrySet().stream()
+                .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
+                .collect(Collectors.joining(",", "{", "}"));
+    }
+
+    private MvcTestResult listFlagged() {
+        return mvc.get()
+                .uri("/api/v1/customers/flagged")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    /** The one entry of the list that is the customer's, refused unless there is exactly one. */
+    private static Map<String, Object> listedIn(MvcTestResult result, CustomerId customer) {
+        List<Map<String, Object>> entries = listedEntriesOf(result, customer);
+        assertThat(entries).hasSize(1);
+        return entries.getFirst();
+    }
+
+    /** The entries of the list that are the customer's. */
+    private static List<Map<String, Object>> listedEntriesOf(MvcTestResult result, CustomerId customer) {
+        try {
+            return JsonPath.read(
+                    result.getResponse().getContentAsString(),
+                    "$.customers[?(@.customerId == '" + customer.value() + "')]");
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
     /** Sends the apps' {@code Accept}, as the first operation with no success body must (ADR-162). */
     private MvcTestResult put(String customer, String ifMatch, double latitude, double longitude) {
         return mvc.put()
@@ -447,28 +727,51 @@ class CustomerControllerIT {
      * before storing it, which makes its version 1.
      */
     private CustomerId aFlaggedCustomer(int n, boolean retired) {
-        CustomerId id = CustomerId.of(new UUID(KEY_PREFIX, n));
-        Address address = Address.of("רגר " + n + ", באר שבע");
-        Customer customer = Customer.register(
-                id,
-                ContactName.of("Customer " + n),
-                PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n)),
-                address,
-                DriverNote.of("הכניסה מהחצר"),
-                new OrderDefaults(
-                        DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)),
-                        Optional.of(ServiceTime.ofSeconds(300))),
-                CREATED);
-        customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address)), CustomerBuilder.AREA);
+        Customer customer = registered(n);
+        customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(addressOf(n))), CustomerBuilder.AREA);
         transactions.inTransaction(() -> customers.add(customer));
         if (retired) {
             transactions.inTransaction(() -> {
-                Customer stored = customers.get(id).orElseThrow();
+                Customer stored = customers.get(customer.id()).orElseThrow();
                 stored.retire(InUse.NONE, CREATED.plusSeconds(60));
                 customers.save(stored);
             });
         }
-        return id;
+        return customer.id();
+    }
+
+    /**
+     * Registers a customer and records that geocoding placed it only partly, outside the geocoding's
+     * test area, so it carries two flags and a point, at version 0.
+     */
+    private CustomerId aCustomerGeocodedOutsideTheArea(int n) {
+        Customer customer = registered(n);
+        customer.recordGeocode(
+                new GeocodeResult.Found(
+                        NormalizedAddress.of(addressOf(n)), CustomerBuilder.OUTSIDE, MatchQuality.PARTIAL, 12.5),
+                CustomerBuilder.AREA);
+        transactions.inTransaction(() -> customers.add(customer));
+        return customer.id();
+    }
+
+    private static Address addressOf(int n) {
+        return Address.of("רגר " + n + ", באר שבע");
+    }
+
+    /** Customer {@code n}, registered with no location yet and not stored. */
+    private static Customer registered(int n) {
+        return Customer.register(
+                CustomerId.of(new UUID(KEY_PREFIX, n)),
+                ContactName.of("Customer " + n),
+                phoneOf(n),
+                addressOf(n),
+                DriverNote.of("הכניסה מהחצר"),
+                DEFAULTS,
+                CREATED);
+    }
+
+    private static PhoneNumber phoneOf(int n) {
+        return PhoneNumber.ofStored("+97252%07d".formatted(7_000_000 + n));
     }
 
     /** The customer's stored location and flags, read inside a transaction of their own. */
@@ -498,6 +801,15 @@ class CustomerControllerIT {
                         FROM audit.audit_record r JOIN audit.audit_record_named_record n ON n.audit_record_id = r.id
                         WHERE n.kind = 'CUSTOMER' AND n.record_id = ?
                         """).param(customer.value()).query(String.class).list();
+    }
+
+    /** Every value a refusal's text needs, under its name. */
+    private static Map<String, Object> paramsOf(MvcTestResult result) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), "$.params");
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
     }
 
     /** One string of an answer's JSON body. */

@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from './lib/languageSetting.ts'
 import { renderApp } from './test/renderApp.tsx'
@@ -6,6 +7,14 @@ import { renderApp } from './test/renderApp.tsx'
 /** The shell's navigation, once the page has rendered. */
 function navigation(name = 'Main'): Promise<HTMLElement> {
   return screen.findByRole('navigation', { name })
+}
+
+/** The names of the items the menu marks as current, whichever of its two marks they carry. */
+function markedItems(items: HTMLElement): (string | null)[] {
+  return within(items)
+    .getAllByRole('link')
+    .filter((link) => link.hasAttribute('aria-current'))
+    .map(({ textContent }) => textContent)
 }
 
 test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAndInEnglish', async () => {
@@ -17,7 +26,7 @@ test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAnd
   expect(document.documentElement.dir).toBe('ltr')
 })
 
-test('GivenHebrewInTheSettings_WhenTheShellRenders_ThenTheDocumentIsRightToLeftAndInHebrew', async () => {
+test('GivenHebrewKeptFromAnEarlierVisit_WhenTheShellRenders_ThenTheDocumentIsRightToLeftAndInHebrew', async () => {
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
 
   renderApp({ path: '/fleet' })
@@ -28,7 +37,7 @@ test('GivenHebrewInTheSettings_WhenTheShellRenders_ThenTheDocumentIsRightToLeftA
   expect(document.documentElement.dir).toBe('rtl')
 })
 
-test('GivenTheShell_WhenRendered_ThenItsHeaderNamesTheProductAndLeadsToThePlanningScreen', async () => {
+test('GivenTheShell_WhenItsLogoIsFollowed_ThenThePlanningScreenOpens', async () => {
   renderApp({ path: '/fleet' })
   await screen.findByRole('heading', { level: 1, name: 'Fleet' })
 
@@ -68,39 +77,116 @@ test('GivenTheRootPath_WhenOpened_ThenTomorrowsPlanInIsraelOpensInPlaceOfIt', as
   expect(router.history.length).toBe(1)
 })
 
-test('GivenTheNavigation_WhenALinkIsFollowed_ThenItsPageShowsAndOnlyItsItemIsCurrent', async () => {
-  renderApp({ path: '/settings' })
+test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCurrent', async () => {
+  renderApp({ path: '/orders/import' })
   const items = await navigation()
 
   for (const [link, heading] of [
     ['Orders', 'Orders'],
-    ['Import', 'Import'],
+    ['Customers', 'Flagged addresses'],
     ['Fleet', 'Fleet'],
-    ['Planning', 'Plan for 26/11/2026'],
-    ['Settings', 'Settings'],
+    ['Plan', 'Plan for 26/11/2026'],
   ]) {
     fireEvent.click(within(items).getByRole('link', { name: link }))
 
     expect(await screen.findByRole('heading', { level: 1, name: heading }), link).toBeDefined()
-    expect(within(items).getAllByRole('link', { current: 'page' }), link).toEqual([
-      within(items).getByRole('link', { name: link }),
-    ])
+    expect(markedItems(items), link).toEqual([link])
   }
 })
 
-test('GivenAPlanForAnotherDate_WhenOpened_ThenThePlanningItemIsCurrent', async () => {
+test('GivenAPlanForAnotherDate_WhenOpened_ThenThePlanItemIsCurrent', async () => {
   renderApp({ path: '/plans/2026-12-03' })
 
-  const planning = within(await navigation()).getByRole('link', { name: 'Planning' })
+  const plan = within(await navigation()).getByRole('link', { name: 'Plan' })
 
-  expect(planning.getAttribute('aria-current')).toBe('page')
+  expect(plan.getAttribute('aria-current')).toBe('page')
 })
 
-test('GivenAnImpossiblePlanDate_WhenThePlanningItemIsFollowed_ThenTomorrowsPlanOpens', async () => {
+test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOne', async () => {
+  renderApp({ path: '/orders' })
+  const row = await navigation('Pages of Orders')
+  const areaItem = within(await navigation()).getByRole('link', { name: 'Orders' })
+
+  expect(
+    within(row)
+      .getAllByRole('link')
+      .map(({ textContent }) => textContent),
+  ).toEqual(['Orders', 'Import'])
+  expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('Orders')
+  expect(areaItem.getAttribute('aria-current')).toBe('page')
+
+  fireEvent.click(within(row).getByRole('link', { name: 'Import' }))
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeDefined()
+  expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('Import')
+  expect(screen.getByText('Orders › Import')).toBeDefined()
+  // The area is where the user is, though its own link opens another page.
+  expect(areaItem.getAttribute('aria-current')).toBe('true')
+  expect(markedItems(await navigation())).toEqual(['Orders'])
+})
+
+test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {
+  renderApp({ path: '/orders' })
+  const areas = await navigation()
+  const row = await navigation('Pages of Orders')
+
+  for (const link of [
+    within(row).getByRole('link', { name: 'Import' }),
+    within(areas).getByRole('link', { name: 'Fleet' }),
+  ]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }))
+    expect(
+      screen.getByRole('button', { name: 'Close the menu' }).getAttribute('aria-expanded'),
+    ).toBe('true')
+    expect(areas.dataset.open).toBe('true')
+
+    fireEvent.click(link)
+
+    const button = await screen.findByRole('button', { name: 'Open the menu' })
+    expect(button.getAttribute('aria-expanded'), link.textContent ?? '').toBe('false')
+    expect(areas.dataset.open, link.textContent ?? '').toBeUndefined()
+  }
+})
+
+test('GivenAnAreaWithOnePage_WhenOpened_ThenThereIsNoRowOfPages', async () => {
+  renderApp({ path: '/fleet' })
+  await screen.findByRole('heading', { level: 1, name: 'Fleet' })
+
+  expect(screen.getAllByRole('navigation')).toEqual([await navigation()])
+})
+
+test('GivenOnlyTheKeyboard_WhenTabbing_ThenFocusRunsLogoMenuDateLanguageThenThePage', async () => {
+  const user = userEvent.setup()
+  renderApp({ path: '/plans/2026-11-26' })
+  const openPlan = await screen.findByRole('button', { name: 'Open a plan' })
+  // The menu button comes first, and shows on a phone alone: jsdom reads no media query.
+  screen.getByRole('button', { name: 'Open the menu' }).focus()
+
+  for (const [role, name] of [
+    ['link', 'DispatchFlow'],
+    ['link', 'Plan'],
+    ['link', 'Orders'],
+    ['link', 'Customers'],
+    ['link', 'Fleet'],
+    ['button', 'Previous day'],
+    ['button', 'Delivery date: 26/11/2026'],
+    ['button', 'Next day'],
+    ['button', 'English'],
+    ['button', 'עברית'],
+  ]) {
+    await user.tab()
+    expect(screen.getByRole(role, { name }), name).toBe(document.activeElement)
+  }
+  await user.tab()
+
+  expect(document.activeElement).toBe(openPlan)
+})
+
+test('GivenAnImpossiblePlanDate_WhenThePlanItemIsFollowed_ThenTomorrowsPlanOpens', async () => {
   renderApp({ path: '/plans/2026-02-30' })
   await screen.findByRole('heading', { level: 1, name: 'Page not found' })
 
-  fireEvent.click(within(await navigation()).getByRole('link', { name: 'Planning' }))
+  fireEvent.click(within(await navigation()).getByRole('link', { name: 'Plan' }))
 
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Plan for 26/11/2026' }),

@@ -1,6 +1,7 @@
+import { resources } from '@dispatchflow/i18n'
 import { phoneNumber, requiredText, weightKg } from '@dispatchflow/schemas'
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -55,6 +56,40 @@ function ContactForm({ etag, onReload, onSaved }: ContactFormProps) {
     >
       <TextField control={form.control} name="name" label="Name" required />
       <PhoneField control={form.control} name="phone" label="Phone" required />
+      <SaveButton />
+    </SchemaForm>
+  )
+}
+
+interface ReadAgainFormProps {
+  /** What the screen still does once its record is stored, such as reading it again. */
+  readonly readAgain: () => Promise<void>
+}
+
+/** A form whose screen resets it to the record, on a press or once the record is stored. */
+function ReadAgainForm({ readAgain }: ReadAgainFormProps) {
+  const form = useSchemaForm(contactSchema, {
+    defaultValues: { name: 'Ada', phone: '0501234567' },
+  })
+  const save = useVersionedSave({
+    send: (body, headers) => sendJson('PUT', CONTACT_PATH, body, headers),
+  })
+
+  return (
+    <SchemaForm
+      form={form}
+      schema={contactSchema}
+      save={save}
+      onSubmit={async (body) => {
+        await save.mutateAsync({ body, etag: '"3"' })
+        await readAgain()
+        form.reset()
+      }}
+    >
+      <TextField control={form.control} name="name" label="Name" />
+      <button type="button" onClick={() => form.reset()}>
+        Reset
+      </button>
       <SaveButton />
     </SchemaForm>
   )
@@ -172,12 +207,47 @@ describe('SchemaForm', () => {
       await screen.findByRole('textbox', {
         name: 'Phone',
         description:
-          'This is not a valid phone number. Enter the full number with its area code, such as 050-123-4567.',
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
       }),
     ).toBeDefined()
     expect(screen.getByRole('alert').textContent).toContain(
       'Some of what was sent could not be accepted.',
     )
+  })
+
+  test('GivenARuleRefusalThatNamesItsField_WhenReceived_ThenThatFieldSaysWhyAndNoOther', async () => {
+    const user = userEvent.setup()
+    const params = { field: 'name', kind: 'NAME' }
+    answerSaves(() => json(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
+    renderComponent(<ContactForm etag='"3"' />)
+
+    await fillAndSave(user)
+
+    const name = await screen.findByRole('textbox', {
+      name: 'Name',
+      description:
+        'This text has characters that cannot be stored. Remove any unusual characters, then save again.',
+    })
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('textbox', { name: 'Phone' }).getAttribute('aria-invalid')).not.toBe(
+      'true',
+    )
+  })
+
+  test('GivenTheServersRefusalOnAField_WhenTheLanguageChanges_ThenItTurnsHebrewAndTheInputStays', async () => {
+    const user = userEvent.setup()
+    const params = { field: 'name', kind: 'NAME' }
+    answerSaves(() => json(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
+    const { i18n } = renderComponent(<ContactForm etag='"3"' />)
+    await fillAndSave(user)
+    await screen.findByText(/This text has characters that cannot be stored/)
+
+    await act(() => i18n.changeLanguage('he'))
+
+    const { text, nextStep } = resources.he.problems.codes.TEXT_HAS_FORBIDDEN_CHARACTERS
+    expect(screen.getByText(`${text} ${nextStep}`)).toBeDefined()
+    expect(screen.queryByText(/This text has characters that cannot be stored/)).toBeNull()
+    expectInputKept()
   })
 
   test('GivenAnItemForAFieldTheFormLacks_WhenReceived_ThenTheSummaryListsIt', async () => {
@@ -417,6 +487,76 @@ describe('SchemaForm', () => {
     expect(requests).toHaveLength(1)
   })
 
+  test('GivenAFormSentWithEnter_WhenAnotherKeyFollowsAtOnce_ThenTheFieldKeepsWhatWasSent', async () => {
+    // No pause between keys, so the second one comes before TanStack Query reports the save.
+    const user = userEvent.setup({ delay: null })
+    const requests = answerSaves(
+      () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } }),
+    )
+    renderComponent(<ContactForm etag='"3"' />)
+    await user.type(screen.getByRole('textbox', { name: 'Phone' }), '0501234567')
+    const name = screen.getByRole('textbox', { name: 'Name' })
+
+    await user.type(name, 'Ada{Enter}x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+    expect(await screen.findByText('The contact is saved.')).toBeDefined()
+    expect(await requests[0].json()).toMatchObject({ name: 'Ada' })
+  })
+
+  test('GivenAStoredRecordItsScreenStillReads_WhenSaveIsPressedAgain_ThenTheFieldsStayLocked', async () => {
+    const user = userEvent.setup()
+    const requests = answerSaves(
+      () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } }),
+    )
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    const readAgain = vi.fn(() => held)
+    renderComponent(<ReadAgainForm readAgain={readAgain} />)
+    const button = screen.getByRole('button', { name: 'Save' })
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.click(button)
+    await waitFor(() => expect(readAgain).toHaveBeenCalledOnce())
+
+    await user.click(button)
+    await user.type(name, 'x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+    release()
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
+    expect(requests).toHaveLength(1)
+  })
+
+  test('GivenASaveOnItsWay_WhenItsScreenResetsTheForm_ThenTheFieldsStayLocked', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    server.use(
+      http.put(CONTACT_PATH, async () => {
+        await held
+        return new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } })
+      }),
+    )
+    renderComponent(<ReadAgainForm readAgain={async () => undefined} />)
+    const button = screen.getByRole('button', { name: 'Save' })
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.click(button)
+
+    // React Hook Form takes a reset as the end of the submission, though the save goes on.
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    await user.type(name, 'x')
+
+    expect(name).toHaveProperty('value', 'Ada')
+    release()
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
+  })
+
   test('GivenTheServersRefusalOfAWeightWithATrailingZero_WhenTheUserLeavesTheField_ThenTheRefusalStays', async () => {
     const user = userEvent.setup()
     answerSaves(() =>
@@ -502,7 +642,7 @@ describe('SchemaForm', () => {
       screen.getByRole('textbox', {
         name: 'Phone',
         description:
-          'This is not a valid phone number. Enter the full number with its area code, such as 050-123-4567.',
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
       }),
     ).toBeDefined()
     // No handler answers the contact here, so a request sent would fail the test (src/test/server.ts).

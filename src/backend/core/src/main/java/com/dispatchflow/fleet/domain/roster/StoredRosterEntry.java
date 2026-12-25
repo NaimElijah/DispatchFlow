@@ -16,10 +16,12 @@ import org.jspecify.annotations.Nullable;
  * The columns one {@link RosterEntry} is stored in, a row of its {@link DayRoster}'s entry table
  * (ADR-127 decision 3). An entry has no ID of its own and its vehicle is a sealed state, so it is
  * stored as this embeddable, with the vehicle as a kind and a nullable vehicle; {@link #entry()}
- * builds the public record every caller sees. Only {@code DayRoster} makes one.
+ * builds the public record every caller sees. It is public only for the module's read side, which
+ * selects it and calls that getter; only Hibernate and {@code DayRoster} make one (ADR-178 decision
+ * 2).
  */
 @Embeddable
-class StoredRosterEntry {
+public class StoredRosterEntry {
 
     /** Which {@link RosterVehicle} an entry holds. */
     private enum VehicleChoice {
@@ -80,7 +82,7 @@ class StoredRosterEntry {
      * @throws StoredStateInvalid when its shift falls in an hour the clock skips on its date, which a
      *     change to the time-zone rules can do to a stored shift
      */
-    RosterEntry entry() {
+    public RosterEntry entry() {
         Shift shift = StoredStateInvalid.whileRestoring(Shift.class, () -> Shift.on(shiftDate, shiftHours));
         RosterVehicle chosen = switch (vehicleChoice) {
             case NOT_SET -> new RosterVehicle.NotSet();

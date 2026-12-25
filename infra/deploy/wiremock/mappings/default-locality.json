@@ -1,0 +1,13 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": { "SingleLine": { "equalTo": "רחוב שלא נמצא 1 באר שבע" } }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "spatialReference": { "wkid": 4326, "latestWkid": 4326 }, "candidates": [{ "address": "באר שבע", "location": { "x": 34.7913, "y": 31.2524 }, "score": 80, "attributes": { "Score": 80, "Addr_type": "Locality" } }] }
+  }
+}

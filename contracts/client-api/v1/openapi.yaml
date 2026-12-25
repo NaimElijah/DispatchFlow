@@ -33,10 +33,35 @@ servers:
 security:
   - accessToken: []
 tags:
+  - name: fleet-depots
+    description: >-
+      The company's depots (Fleet): add one, and change its details or its opening hours.
+  - name: fleet-drivers
+    description: >-
+      The company's drivers (Fleet): list them, register one for an account, change a driver's
+      details, and list the accounts that may still get a driver record.
+  - name: fleet-register
+    description: >-
+      The fleet register (Fleet): read every depot and vehicle, active or retired.
+  - name: fleet-rosters
+    description: >-
+      A date's roster (Fleet): read it, fill it from the drivers' defaults, set a driver's shift,
+      and give or take a driver's vehicle.
+  - name: fleet-vehicles
+    description: >-
+      The company's vehicles (Fleet): register one, and change its details.
   - name: orders-customers
     description: >-
-      The company's customers (Customers & Orders): register a customer, find customers, and place a
-      customer's location by hand.
+      The company's customers (Customers & Orders): register a customer, find customers, list the
+      customers whose address is flagged, and place a customer's location by hand.
+  - name: orders-imports
+    description: >-
+      The company's order imports (Customers & Orders): upload an order file and preview it, read
+      it, and confirm or discard it.
+  - name: orders-orders
+    description: >-
+      The company's orders (Customers & Orders): place an order for a customer on a delivery date,
+      and list a date's orders.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): list a date's plans, open one, read one, and request its
@@ -56,8 +81,7 @@ paths:
         Creates a customer with a name, a contact phone, an address, standing notes for drivers and
         a default delivery window (FR-08, FR-59, FR-125). A default service time needs a window,
         because the defaults carry one. Without `defaults`, the customer takes the company's
-        (FR-125, ADR-104). The customer has no location until geocoding answers (FR-12), so its
-        address shows as flagged until then.
+        (FR-125, ADR-104). The customer has no location until geocoding answers (FR-12).
       tags:
         - orders-customers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -100,11 +124,11 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | none |
-            | `BLANK_ADDRESS` | The address is blank once trimmed (FR-08). | none |
-            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a control or bidi character (ADR-106). | `kind` |
-            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | none |
+            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | `field` |
+            | `BLANK_ADDRESS` | The address holds no letter or digit (FR-08). | `field` |
+            | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
             | `INVALID_DAILY_WINDOW` | The window's start is not before its end (BR-49). | `start` and `end` |
           headers:
             Cache-Control:
@@ -168,6 +192,37 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /customers/flagged:
+    get:
+      operationId: listFlaggedCustomers
+      summary: List the customers whose address is flagged
+      description: >-
+        Every active customer whose address carries at least one flag, ordered by name: what a
+        dispatcher checks before a solve (FR-63, FR-149). No flag stops a solve (FR-216), and a
+        hand-placed location carries none (FR-217), so placing one takes the customer off the list.
+        Each customer carries its `etag`, which placing its location sends as `If-Match` (BR-76).
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The flagged customers, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlaggedCustomers'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /customers/{customerId}/location:
     put:
       operationId: placeCustomerLocation
@@ -219,6 +274,434 @@ paths:
             | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it is never changed again (BR-98). | `customer`, its ID |
             | `CUSTOMER_RETIRED` | The customer is retired, so it is never changed again (BR-43). | `customer`, its ID |
             | `OUTSIDE_SERVICE_AREA` | The point lies outside the service area (FR-320). | none |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /orders:
+    get:
+      operationId: listOrdersOnDate
+      summary: List a date's orders
+      description: >-
+        Every order of one delivery date, cancelled ones included, ordered by window, each with its
+        customer's location and flags, so the planning screens can show the orders a solve plans,
+        and place each stop on the map (FR-76). Planning answers a plan's stops and dropped orders
+        by order ID only; this read gives each one its reference, address, window, kg and litres.
+        It leaves out the order's status, which needs reads that are not built yet; adding it later
+        is not breaking. An order's ETA is never here: the screen takes it from Live Operations.
+      tags:
+        - orders-orders
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: The delivery date.
+          schema:
+            $ref: '#/components/schemas/DeliveryDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The date's orders, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DateOrders'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too
+            (sent as `%2B10000-01-01`, since a bare `+` in a query is a space).
+            `params` has the `date`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+    post:
+      operationId: placeOrder
+      summary: Place an order
+      description: >-
+        Places an order for a customer on a delivery date, from today to one year after it (FR-09,
+        BR-116, BR-141). A window or service time left out takes the customer's default (BR-49,
+        BR-124), and a priority left out is 3 (BR-53). The order joins its date under the date's
+        lock, so a date never holds more than 200 uncancelled orders (BR-101, BR-113) and a
+        reference is used by one of them only (FR-211). A retired or anonymized customer gets no new
+        order (FR-193). Leave-at-door orders are not in the Alpha, so a placed order is never left
+        at the door (FR-364). An order added to a date whose plan is published reaches the routes
+        through a re-optimization (FR-11).
+      tags:
+        - orders-orders
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceOrderRequest'
+      responses:
+        '201':
+          description: >-
+            The order is placed. `Location` is its path, and the `ETag` is the version its next
+            change sends as `If-Match`.
+          headers:
+            Location:
+              description: The new order's path, `/api/v1/orders/{orderId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacedOrder'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no customer has the body's `customerId`. `params` has its `kind`,
+            `Customer`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: |-
+            A rule refused the order, or a value the form sent. The first refusal answers, in this
+            order: the customer's, then the form's values in the order the body lists them, then the
+            date's. A window's `start`, `end` and `localTime` come back as local date-times in
+            Israel, such as `2035-05-07T10:00:00`, though the request sends `HH:mm`.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it gets no new order (FR-193). | `customer`, its ID |
+            | `CUSTOMER_RETIRED` | The customer is retired, so it gets no new order (FR-193). | `customer`, its ID |
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` and `DATE_TOO_FAR_AHEAD` instead, with the date's refusals. | `localTime` |
+            | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
+            | `QUANTITY_OUT_OF_RANGE` | The weight or volume has more than two decimals, or is too large to store (BR-50). | `measure` |
+            | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | `field` |
+            | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | `field` |
+            | `DATE_IN_PAST` | The date is before today (BR-116). | `date` |
+            | `DATE_TOO_FAR_AHEAD` | The date is more than one year after today in Israel (BR-141). A year after 29 February is 28 February. | `date` and `latest`, the latest date allowed today |
+            | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
+            | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
+            | `DATE_FULL` | The date already holds 200 uncancelled orders (BR-101). | `date` and `limit` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports:
+    post:
+      operationId: previewOrderImport
+      summary: Upload an order file and preview it
+      description: >-
+        Reads an order file, checks every row and keeps the file as a preview for one hour (FR-10,
+        FR-203, FR-399, ADR-086). The Alpha reads a CSV file saved as UTF-8 only, with the
+        template's fixed columns (FR-309, FR-209). A file the reader can't read is refused whole
+        with its reason; otherwise the preview is never refused: every row comes back with every
+        error found, and confirming leaves the rejected rows out (FR-204, ADR-172). A file over 5 MB
+        answers 413 `BODY_TOO_LARGE` before it is read (NFR-37): the import screen words that code
+        with its own text, naming the 5 MB limit. Empty rows are skipped and keep their numbers
+        (FR-415). The rows hold personal data: a client keeps them in memory only and never logs
+        them (NFR-19, NFR-230).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrderImportUpload'
+      responses:
+        '201':
+          description: >-
+            The file is kept as a preview. `Location` is its path, and the `ETag` is the version
+            confirming or discarding it sends as `If-Match`.
+          headers:
+            Location:
+              description: The preview's path, `/api/v1/order-imports/{importId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderImportPreview'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '413':
+          description: >-
+            `BODY_TOO_LARGE`: the file is over 5 MB (NFR-37). It was refused before it was read.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: |-
+            The reader refused the file before any row was checked. The params never hold a cell's
+            text (NFR-19).
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `IMPORT_FILE_IS_A_WORKBOOK` | The file is an Excel workbook, which the Alpha doesn't read. | none |
+            | `IMPORT_FILE_HAS_FORBIDDEN_BYTES` | The file starts with a UTF-16 byte order mark or holds a NUL byte (FR-314). | none |
+            | `IMPORT_FILE_NOT_UTF8` | The bytes aren't strict UTF-8 (FR-209). | none |
+            | `IMPORT_FILE_EMPTY` | The file has a header and no order row, or nothing readable at all. | none |
+            | `IMPORT_FILE_NO_HEADER` | The first line is empty or names no column (FR-309). | none |
+            | `IMPORT_FILE_UNKNOWN_COLUMN` | A header names no column the core knows (FR-309). | `position`, the header's 1-based position |
+            | `IMPORT_FILE_REPEATED_COLUMN` | The header names one column twice (FR-309). | `column`, the column's key, such as `WEIGHT_KG`, as a row's error names it, which the screen shows by its label |
+            | `IMPORT_FILE_MISSING_COLUMN` | The header lacks a required column (FR-309). | `column`, the column's key |
+            | `IMPORT_FILE_MALFORMED` | A quote is left open or not doubled, or a line break sits inside a cell (FR-416, FR-418). | `row`, the spreadsheet row, the header being row 1 |
+            | `IMPORT_FILE_LINE_TOO_LONG` | A line holds more than 16,384 characters, far more than any row the columns' limits allow. | `row`, the line's number, the header being 1, and `limit`, 16384 |
+            | `IMPORT_FILE_TOO_MANY_ROWS` | The file holds more than 1,000 order rows (NFR-287). | `limit`, 1000 |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports/{importId}:
+    get:
+      operationId: getOrderImport
+      summary: Read an order import
+      description: >-
+        An import while it is previewed, with every row and every error, as the upload answered it;
+        or, once confirmed, each row the confirmation left out, by its number with every reason,
+        and never a row's contents (FR-203, FR-414, NFR-31). A discarded or expired import keeps
+        nothing to show, so it answers 404 `NOT_FOUND`, as an unknown ID does (FR-399).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The import, by its `kind`.
+          headers:
+            ETag:
+              description: >-
+                A preview's version, which confirming or discarding it sends as `If-Match`; sent
+                for a preview only, since a confirmed import never changes.
+              schema:
+                $ref: '#/components/schemas/EntityTag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderImport'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no import has the ID, or it was discarded or expired. `params` has its
+            `kind`, `ImportBatch`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports/{importId}/confirm:
+    post:
+      operationId: confirmOrderImport
+      summary: Confirm an order import
+      description: >-
+        Imports every row that is valid now, within the preview's hour (FR-204, FR-399, ADR-086,
+        ADR-172). Every row is checked again against the current customers, references and dates,
+        so a row the preview showed as fine can be left out, such as one whose date filled since:
+        the answer's `rejected` is the list that counts. Each row that imports adds its order, and
+        a new customer for an address no customer has (FR-311); each other row is listed by its
+        number with every reason, and the import keeps that list (FR-414). When no row is valid,
+        nothing is imported and the preview stays as it was (FR-413). `If-Match` carries the
+        preview's `ETag` (BR-76).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmOrderImportRequest'
+      responses:
+        '200':
+          description: The valid rows are imported, and the rest are listed.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderImportOutcome'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no import has the ID. `params` has its `kind`, `ImportBatch`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the confirmation. The first refusal answers, in this order. The version
+            is checked before them, and confirming or discarding an import moves it, so a client
+            that sends the preview's own `ETag` meets 412 `STALE_VERSION` instead of
+            `IMPORT_ALREADY_CONFIRMED` or `IMPORT_DISCARDED`: reading the import again shows what
+            happened to it.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `IMPORT_ALREADY_CONFIRMED` | The import was confirmed already (FR-399). | none |
+            | `IMPORT_DISCARDED` | The import was discarded (FR-399). | none |
+            | `IMPORT_EXPIRED` | The preview's hour has passed (FR-399). Upload the file again. | none |
+            | `ENCODING_NOT_CONFIRMED` | The file was read as Windows-1255 and `encodingConfirmed` isn't `true` (FR-313). The Alpha reads UTF-8 only, so no client meets it yet. | none |
+            | `NOTHING_TO_IMPORT` | No row is valid now, so nothing is imported (FR-413). `errors` lists a `ROW_REFUSED` for every error of every row, in row order, each with `row` and `reason`, the row's error as `{code, params}` (ADR-043). | `rejectedRows`, how many rows were rejected |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /order-imports/{importId}/discard:
+    post:
+      operationId: discardOrderImport
+      summary: Discard an order import
+      description: >-
+        Discards a preview, whose rows are deleted at once (FR-399, NFR-31). A preview past its hour
+        that no sweep has expired yet is discarded too, which deletes its rows sooner. `If-Match`
+        carries the preview's `ETag` (BR-76).
+      tags:
+        - orders-imports
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '204':
+          description: The preview is discarded.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no import has the ID. `params` has its `kind`, `ImportBatch`, and its `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the discard. The version is checked before them, and confirming,
+            discarding or expiring an import moves it, so a client that sends the preview's own
+            `ETag` meets 412 `STALE_VERSION` instead: reading the import again shows what happened
+            to it.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `IMPORT_ALREADY_CONFIRMED` | The import was confirmed already (FR-399). | none |
+            | `IMPORT_DISCARDED` | The import was discarded already (FR-399). | none |
+            | `IMPORT_EXPIRED` | The hourly sweep expired the preview (FR-399, #223). | none |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -344,11 +827,11 @@ paths:
       operationId: getPlan
       summary: Read a plan
       description: >-
-        One plan as the planning workspace shows it: its state, its routes and stops with their
-        planned times, its dropped orders with the reason and fact behind each, and the vehicles its
-        last solve left out (FR-16, FR-18, FR-24, FR-144, FR-148, FR-197). It holds Planning's data
-        only: an order's window and location, and a vehicle's capacity, come from those modules'
-        operations.
+        One plan as the planning workspace shows it: its state, its routes with their stops, planned
+        times, distance and driving time, what the validator says of them, its dropped orders with
+        the reason and fact behind each, and the vehicles its last solve left out (FR-16, FR-18,
+        FR-24, FR-144, FR-148, FR-197, FR-232, FR-395). It holds Planning's data only: an order's
+        window and location, and a vehicle's capacity, come from those modules' operations.
       tags:
         - planning-plans
       x-capability: PLAN_AND_RUN_THE_DAY
@@ -545,6 +1028,960 @@ paths:
                 $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/register:
+    get:
+      operationId: getFleetRegister
+      summary: Read the fleet register
+      description: >-
+        The company's one fleet register: every depot and vehicle, active or retired (FR-56,
+        FR-193). A retired record is shown so it can be read, and is not offered for a new plan
+        (FR-193, BR-43). The `ETag` is sent only once the register has been stored, so the first
+        change sends `If-None-Match: *` and every later one `If-Match` (BR-76).
+      tags:
+        - fleet-register
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The fleet register.
+          headers:
+            ETag:
+              description: >-
+                The register's version, as a strong entity tag, `"<version>"`, sent only once the
+                register has been stored; left out before its first depot (BR-76, ADR-057,
+                ADR-157).
+              required: false
+              schema:
+                type: string
+                pattern: '^"(0|[1-9][0-9]{0,17})"$'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetRegister'
+        '304':
+          description: >-
+            The register is unchanged since the `ETag` the caller sent as `If-None-Match`, so its
+            body is not resent (a conditional GET): the core answers 304 whenever the register's
+            `ETag` matches the request's `If-None-Match`.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/depots:
+    post:
+      operationId: addDepot
+      summary: Add a depot
+      description: >-
+        Adds a depot, which may have no location yet, and may have opening hours that routes keep to
+        (FR-04, FR-129, FR-197, BR-46). A location is set by coordinates only; by address waits for
+        geocoding (FR-130). Before the register has ever been stored the call sends `If-None-Match:
+        *`; once it exists, the call sends the register's `ETag` as `If-Match` (BR-76, ADR-157).
+      tags:
+        - fleet-depots
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: >-
+            The register's `ETag`, exactly as the core sent it, when the register has been stored:
+            one strong tag (BR-76, ADR-057, ADR-157). A wildcard, a weak tag or a list answers 400
+            `WRONG_FORMAT`; one that is no longer current answers 412 `STALE_VERSION`. Send this or
+            `If-None-Match`, never both and never neither: both or neither answer 400
+            `INVALID_REQUEST` (ADR-157 decision 1).
+          schema:
+            type: string
+            pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: >-
+            Exactly `*`, sent in place of `If-Match` when the register has never been stored, so the
+            add creates it (ADR-057, ADR-157). If the register already exists it answers 412
+            `STALE_VERSION`, which is never retried. Send this or `If-Match`, never both and never
+            neither: both answer 400 `INVALID_REQUEST` with an `INVALID_VALUE` item naming
+            `If-None-Match`, and neither answers 400 with a `MISSING_PARAMETER` item naming `If-Match`
+            (ADR-157 decision 1). A value other than `*` answers 400 with a `WRONG_FORMAT` item.
+          schema:
+            type: string
+            pattern: '^\*$'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDepotRequest'
+      responses:
+        '201':
+          description: The depot is added, and the register is at its new version.
+          headers:
+            Location:
+              description: The new depot's path, `/api/v1/fleet/depots/{depotId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedDepot'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the depot:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_DEPOT_HOURS` | The closing time is not after the opening time (FR-129, BR-46). | `opens`, `closes`, each a full-precision `HH:mm:ss` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/depots/{depotId}:
+    put:
+      operationId: changeDepot
+      summary: Change a depot
+      description: >-
+        Renames an active depot and sets or clears its location (FR-04, FR-130, FR-197). Leaving the
+        location out clears it. `If-Match` carries the register's `ETag` (BR-76). A 404 `NOT_FOUND`
+        with `kind` `FleetRegister` and the register's key as `id` means no depot has been added
+        yet; an unknown depot ID answers 422 `UNKNOWN_DEPOT`.
+      tags:
+        - fleet-depots
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/DepotId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDepotRequest'
+      responses:
+        '204':
+          description: The depot is changed, and the register is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `UNKNOWN_DEPOT` | No active depot has the ID (FR-193, BR-43). | `depot`, its ID |
+            | `BLANK_DEPOT_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/depots/{depotId}/hours:
+    put:
+      operationId: changeDepotHours
+      summary: Change a depot's opening hours
+      description: >-
+        Sets or clears an active depot's opening hours, one opening and one closing time for every
+        date (FR-129, BR-46, ADR-103). Leaving the hours out clears them. `If-Match` carries the
+        register's `ETag` (BR-76). A 404 `NOT_FOUND` with `kind` `FleetRegister` and the register's
+        key as `id` means no depot has been added yet; an unknown depot ID answers 422
+        `UNKNOWN_DEPOT`.
+      tags:
+        - fleet-depots
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/DepotId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDepotHoursRequest'
+      responses:
+        '204':
+          description: The hours are changed, and the register is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change:
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `UNKNOWN_DEPOT` | No active depot has the ID (FR-193, BR-43). | `depot`, its ID |
+            | `INVALID_DEPOT_HOURS` | The closing time is not after the opening time (FR-129, BR-46). | `opens`, `closes`, each a full-precision `HH:mm:ss` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/drivers:
+    get:
+      operationId: listDrivers
+      summary: List the drivers
+      description: >-
+        Lists every driver record, active, retired or anonymized, in the order they were registered
+        (FR-56, FR-132, FR-193). Each carries its own version as `etag`, which `changeDriverDetails`
+        sends back (BR-76).
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The driver records, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Drivers'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+    post:
+      operationId: registerDriver
+      summary: Register a driver
+      description: >-
+        Registers a driver for an account that is active and holds the Driver role, with a name, a
+        contact phone, and the default shift and vehicle a date's roster starts from (FR-06, FR-132,
+        FR-189). The account keys the record, so it can have only one, even once retired. The default
+        vehicle is not checked: an ID that is retired, or that no vehicle has, is stored too, and a
+        roster fill then skips the driver.
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDriverRequest'
+      responses:
+        '201':
+          description: >-
+            The driver is registered. `Location` is their path, and the `ETag` is the version their
+            next change sends as `If-Match`. List the drivers for the name and the phone as stored,
+            since both are normalized (ADR-106, FR-377).
+          headers:
+            Location:
+              description: The new driver's path, `/api/v1/fleet/drivers/{accountId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredDriver'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          description: >-
+            `NOT_FOUND`: no account has the ID in the body. `params` has the `kind` `UserAccount`,
+            and the `id`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: |-
+            A rule refused the driver. The first refusal answers, in this order. A refused name,
+            phone or shift answers even before the 404.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_DRIVER_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
+            | `INVALID_SHIFT` | The default shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `DRIVER_ALREADY_REGISTERED` | The account already has a driver record, active or not (FR-06). | `driver`, the account's ID |
+            | `NOT_AN_ACTIVE_DRIVER` | The account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/drivers/{accountId}:
+    put:
+      operationId: changeDriverDetails
+      summary: Change a driver's details
+      description: >-
+        Replaces an active driver's name, phone, default shift and default vehicle (FR-06, FR-56,
+        FR-132). The body carries every one of them. The defaults apply to dates filled later, never
+        to a value a roster already holds (FR-79, FR-189). As when registering, the default vehicle
+        is not checked. `If-Match` carries the driver's own `etag` (BR-76).
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDriverDetailsRequest'
+      responses:
+        '204':
+          description: >-
+            The details are changed, and the driver is at their new version. List the drivers again for
+            the name and the phone as stored, since both are normalized (ADR-106, FR-377).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change. The first refusal answers, in this order. A refused name,
+            phone or shift answers even before the 404 and the 412.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_DRIVER_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
+            | `INVALID_SHIFT` | The default shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `NOT_AN_ACTIVE_DRIVER` | The driver is retired or anonymized (FR-193, BR-43). | `driver`, the account's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/unlinked-driver-accounts:
+    get:
+      operationId: listUnlinkedDriverAccounts
+      summary: List the driver accounts with no driver record
+      description: >-
+        Lists the active accounts that hold the Driver role and have no driver record yet, ordered by
+        the address they sign in with, for the driver form to pick from (FR-06). It answers no
+        `ETag`, because it is no record's version.
+      tags:
+        - fleet-drivers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The accounts, possibly none.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedDriverAccounts'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/vehicles:
+    post:
+      operationId: addVehicle
+      summary: Register a vehicle
+      description: >-
+        Registers an active vehicle with its display name, its plate, its weight and volume
+        capacities and its start and end depots (FR-05, FR-131, FR-198). The register holds at most
+        15 active vehicles (BR-36). A vehicle needs an active depot, so the register is normally
+        stored already, and the call sends its `ETag` as `If-Match`. Before the register has ever
+        been stored the call sends `If-None-Match: *`, and answers 422 `UNKNOWN_DEPOT`, since there
+        is no depot yet (BR-40, BR-76, ADR-157).
+      tags:
+        - fleet-vehicles
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: >-
+            The register's `ETag`, exactly as the core sent it, when the register has been stored:
+            one strong tag (BR-76, ADR-057, ADR-157). A wildcard, a weak tag or a list answers 400
+            `WRONG_FORMAT`; one that is no longer current answers 412 `STALE_VERSION`. Send this or
+            `If-None-Match`, never both and never neither: both or neither answer 400
+            `INVALID_REQUEST` (ADR-157 decision 1).
+          schema:
+            type: string
+            pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: >-
+            Exactly `*`, sent in place of `If-Match` when the register has never been stored
+            (ADR-057, ADR-157). If the register already exists it answers 412 `STALE_VERSION`, which
+            is never retried. Send this or `If-Match`, never both and never neither: both answer 400
+            `INVALID_REQUEST` with an `INVALID_VALUE` item naming `If-None-Match`, and neither
+            answers 400 with a `MISSING_PARAMETER` item naming `If-Match` (ADR-157 decision 1). A
+            value other than `*` answers 400 with a `WRONG_FORMAT` item.
+          schema:
+            type: string
+            pattern: '^\*$'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddVehicleRequest'
+      responses:
+        '201':
+          description: The vehicle is registered, and the register is at its new version.
+          headers:
+            Location:
+              description: The new vehicle's path, `/api/v1/fleet/vehicles/{vehicleId}`.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedVehicle'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the vehicle. The first refusal answers, in this order. A refused name,
+            plate or capacity answers even before the 412.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_VEHICLE_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 ASCII letters or digits (ADR-103). | `field` |
+            | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is over 999,999.99 kg or 9,999,999.99 litres (BR-50, ADR-061). | `measure`: `WEIGHT` for `capacityKg`, `VOLUME` for `capacityLitres` |
+            | `FLEET_FULL` | 15 vehicles are already active; a retired one doesn't count (BR-36, FR-307). | `limit` |
+            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
+            | `DUPLICATE_VEHICLE_NAME` | Another active vehicle has the name, or one that looks the same (BR-48, ADR-111). | `usedBy`, that vehicle's ID |
+            | `DUPLICATE_PLATE` | Another active vehicle has the plate, compared without spaces and hyphens (BR-48, ADR-103). | `usedBy`, that vehicle's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/vehicles/{vehicleId}:
+    put:
+      operationId: changeVehicle
+      summary: Change a vehicle
+      description: >-
+        Replaces an active vehicle's details, which later plans use (FR-05, FR-56, FR-306). The body
+        carries every one of them. `If-Match` carries the register's `ETag` (BR-76). A 404
+        `NOT_FOUND` with `kind` `FleetRegister` and the register's key as `id` means no depot has
+        been added yet; an unknown vehicle ID answers 422 `UNKNOWN_VEHICLE`.
+      tags:
+        - fleet-vehicles
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/VehicleId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeVehicleRequest'
+      responses:
+        '204':
+          description: >-
+            The vehicle is changed, and the register is at its new version. Read the register again
+            for the name and the plate as stored, since both are normalized (ADR-103, ADR-106).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change. The first refusal answers, in this order. A refused name,
+            plate or capacity answers even before the 404 and the 412.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_VEHICLE_NAME` | The name is blank once normalized (ADR-106). | `field` |
+            | `TEXT_TOO_LONG` | The name is longer than the kind's cap once normalized (ADR-106). | `field`, `kind`, `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name holds a character the kind forbids (ADR-106). | `field`, `kind` |
+            | `INVALID_PLATE` | The plate, without its spaces and hyphens, isn't 1 to 10 ASCII letters or digits (ADR-103). | `field` |
+            | `QUANTITY_OUT_OF_RANGE` | A capacity has more than two decimals, or is over 999,999.99 kg or 9,999,999.99 litres (BR-50, ADR-061). | `measure`: `WEIGHT` for `capacityKg`, `VOLUME` for `capacityLitres` |
+            | `UNKNOWN_VEHICLE` | The register has no vehicle with the ID. | `vehicle`, its ID |
+            | `VEHICLE_NOT_ACTIVE` | The vehicle is retired (FR-193, BR-43). | `vehicle`, its ID |
+            | `UNKNOWN_DEPOT` | No active depot has the start or end depot's ID; the start depot is checked first (BR-40, BR-43). | `depot`, the refused ID: compare it with the `startDepotId` and `endDepotId` sent to find the field |
+            | `DUPLICATE_VEHICLE_NAME` | Another active vehicle has the name, or one that looks the same (BR-48, ADR-111). | `usedBy`, that vehicle's ID |
+            | `DUPLICATE_PLATE` | Another active vehicle has the plate, compared without spaces and hyphens (BR-48, ADR-103). | `usedBy`, that vehicle's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}:
+    get:
+      operationId: getDayRoster
+      summary: Read a date's roster
+      description: >-
+        One date's roster: each rostered driver's shift, vehicle, availability and status, and the
+        vehicles marked unavailable that date (FR-54, FR-79, FR-193). A driver stays on the roster
+        whatever their status, so the dispatcher sees why one won't be planned (ADR-062). A date
+        nobody rostered answers an empty roster, and a past date's roster still reads. The `ETag` is
+        sent only once the date's roster has been stored, so the first change sends
+        `If-None-Match: *` and every later one `If-Match` (BR-76); `fillDayRoster` sends neither.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The date's roster, possibly empty.
+          headers:
+            ETag:
+              description: >-
+                The roster's version, as a strong entity tag, `"<version>"`, sent only once the
+                date's roster has been stored; left out for a date nobody rostered (BR-76, ADR-057,
+                ADR-157).
+              required: false
+              schema:
+                type: string
+                pattern: '^"(0|[1-9][0-9]{0,17})"$'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayRoster'
+        '304':
+          description: >-
+            The roster is still at the version the call's `If-None-Match` names, so the answer has
+            no body. The version doesn't cover a driver's `status`, which can change without it. A
+            client needs no conditional read: it may keep no answer (ADR-157).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: the date's year is outside 1 to 9999, such as a year `0000`, or one
+            written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too.
+            `params` has the `date`.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}/fill:
+    post:
+      operationId: fillDayRoster
+      summary: Fill a date's roster from the drivers' defaults
+      description: >-
+        Fills the values of the date's roster that nobody set from each driver's defaults and weekly
+        shifts (FR-54, FR-79, FR-189, ADR-103). A driver not yet on the roster gets their default
+        shift and vehicle; a driver already on it keeps their shift, and gets their default vehicle
+        only when nobody chose one. A driver whose default can't be used is skipped and listed with
+        the reason, and every other driver is still filled. Filling again changes nothing. A date
+        with no roster yet is opened. The date is today or later, in Israel (BR-142). It sends no
+        version, because it sets only values nobody set, so a call that loses a race is retried,
+        then answers 503 (BR-76, ADR-121).
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: >-
+            The drivers filled and the drivers skipped. Read the roster again for its entries.
+          headers:
+            ETag:
+              description: >-
+                The roster's version after the fill, as a strong entity tag, `"<version>"`; left out
+                when the date has no stored roster, because the fill gave nobody a value (BR-76,
+                ADR-157).
+              required: false
+              schema:
+                type: string
+                pattern: '^"(0|[1-9][0-9]{0,17})"$'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilledRoster'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: |-
+            A rule refused the fill. The first refusal answers, in this order.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}/drivers/{accountId}/shift:
+    put:
+      operationId: changeShift
+      summary: Set a driver's shift on a date
+      description: >-
+        Sets an active driver's shift on the date (FR-54, FR-190). A driver not yet on the roster is
+        added, available, with their vehicle not set, so a later fill may give them their default
+        vehicle (FR-79). A date with no roster yet is opened. The date is today or later, in Israel
+        (BR-142). The shift is two local times on the date; neither may fall in the hour a clock
+        change skips (BR-111). A 404 `NOT_FOUND` with `kind` `UserAccount` means no account has the
+        ID.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RosterIfMatch'
+        - $ref: '#/components/parameters/RosterIfNoneMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftHours'
+      responses:
+        '204':
+          description: The shift is set, and the roster is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the shift. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
+            and `INVALID_SHIFT` answer before the 404 and the 412, and the others after both.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `INVALID_SHIFT` | The shift's end is not after its start (FR-190). | `start`, `end`, each a full-precision `HH:mm:ss` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
+            | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+            | `NONEXISTENT_LOCAL_TIME` | The shift starts or ends in the hour a clock change skips on the date (BR-111). | `localTime`, the local date-time in Israel, such as `2027-03-26T02:30:00`, though the request sends `HH:mm` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /fleet/rosters/{date}/drivers/{accountId}/vehicle:
+    put:
+      operationId: assignVehicle
+      summary: Give a rostered driver a vehicle on a date
+      description: >-
+        Gives a driver on the date's roster a vehicle (FR-54). On a date a driver drives at most one
+        vehicle and a vehicle has at most one driver, and both are active (FR-190). The date is
+        today or later, in Israel (BR-142). Giving the vehicle they already drive changes nothing
+        but the version. It never replaces a vehicle. To change one, call `unassignVehicle` first,
+        then this with the `ETag` it answers. On such a date with no roster yet, `If-None-Match: *`
+        answers 422 `DRIVER_NOT_ROSTERED` once the driver and the vehicle are active: set a shift or
+        fill the date first. A 404 `NOT_FOUND` with `kind` `UserAccount` means no account has the
+        ID.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RosterIfMatch'
+        - $ref: '#/components/parameters/RosterIfNoneMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignVehicleRequest'
+      responses:
+        '204':
+          description: The driver has the vehicle, and the roster is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the vehicle. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
+            answers before the 404 and the 412, and the others after both.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
+            | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+            | `VEHICLE_NOT_ACTIVE` | The vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
+            | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
+            | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the vehicle on the date (FR-190). | `vehicle`, and `driver`, the one who drives it |
+            | `DRIVER_ALREADY_HAS_VEHICLE` | The driver drives another vehicle on the date (FR-190). | `driver`, and `vehicle`, the one they drive |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+    delete:
+      operationId: unassignVehicle
+      summary: Record that a rostered driver drives no vehicle on a date
+      description: >-
+        Records that a driver on the date's roster drives no vehicle; they still work their shift
+        (FR-54). The choice counts as set, so a fill leaves it alone (FR-79). The date is today or
+        later, in Israel (BR-142). On such a date with no roster yet, `If-None-Match: *` answers 422
+        `DRIVER_NOT_ROSTERED`: set a shift or fill the date first.
+      tags:
+        - fleet-rosters
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/RosterDate'
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RosterIfMatch'
+        - $ref: '#/components/parameters/RosterIfNoneMatch'
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '204':
+          description: The driver drives no vehicle, and the roster is at its new version.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '422':
+          description: |-
+            A rule refused the change. The first refusal answers, in this order. `DATE_OUT_OF_RANGE`
+            answers before the 412, and the others after it.
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
+            | `DATE_IN_PAST` | The date is before today, in Israel, so its roster is no longer changed (BR-142). | `date` |
+            | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
 components:
   securitySchemes:
     accessToken:
@@ -571,6 +2008,68 @@ components:
       description: The plan's ID.
       schema:
         $ref: '#/components/schemas/PlanId'
+    DepotId:
+      name: depotId
+      in: path
+      required: true
+      description: The depot's ID.
+      schema:
+        $ref: '#/components/schemas/DepotId'
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      description: The account's ID, which keys the driver's record.
+      schema:
+        $ref: '#/components/schemas/AccountId'
+    VehicleId:
+      name: vehicleId
+      in: path
+      required: true
+      description: The vehicle's ID.
+      schema:
+        $ref: '#/components/schemas/VehicleId'
+    RosterDate:
+      name: date
+      in: path
+      required: true
+      description: The roster's delivery date, a calendar day in Israel (ADR-088).
+      schema:
+        $ref: '#/components/schemas/DeliveryDate'
+    RosterIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: >-
+        The roster's `ETag`, exactly as the core sent it, when the date's roster has been stored: one
+        strong tag (BR-76, ADR-057, ADR-157). A wildcard, a weak tag or a list answers 400
+        `WRONG_FORMAT`; one that is no longer current answers 412 `STALE_VERSION`. Send this or
+        `If-None-Match`, never both and never neither: both or neither answer 400 `INVALID_REQUEST`
+        (ADR-157 decision 1).
+      schema:
+        type: string
+        pattern: '^"(0|[1-9][0-9]{0,17})"$'
+    RosterIfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: >-
+        Exactly `*`, sent in place of `If-Match` when the date's roster has never been stored, so
+        `changeShift` opens it (ADR-057, ADR-157). If the roster already exists it answers 412
+        `STALE_VERSION`, which is never retried. Send this or `If-Match`, never both and never
+        neither: both answer 400 `INVALID_REQUEST` with an `INVALID_VALUE` item naming
+        `If-None-Match`, and neither answers 400 with a `MISSING_PARAMETER` item naming `If-Match`
+        (ADR-157 decision 1). A value other than `*` answers 400 with a `WRONG_FORMAT` item.
+      schema:
+        type: string
+        pattern: '^\*$'
+    ImportId:
+      name: importId
+      in: path
+      required: true
+      description: The order import's ID.
+      schema:
+        $ref: '#/components/schemas/ImportId'
     IfMatch:
       name: If-Match
       in: header
@@ -583,8 +2082,7 @@ components:
         always exists: an operation whose first save sends `If-None-Match: *` declares its own
         pair of headers.
       schema:
-        type: string
-        pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        $ref: '#/components/schemas/EntityTag'
     XApp:
       name: X-App
       in: header
@@ -614,8 +2112,7 @@ components:
         sends it back as `If-Match`, exactly as it came (BR-76, ADR-057, ADR-157).
       required: true
       schema:
-        type: string
-        pattern: '^"(0|[1-9][0-9]{0,17})"$'
+        $ref: '#/components/schemas/EntityTag'
     RetryAfter:
       description: The seconds to wait before trying again.
       required: true
@@ -661,8 +2158,9 @@ components:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: >-
-        `NOT_FOUND`: no record has the ID in the path. `params` has its `kind`, the record's type,
-        `Customer`, `Plan`, `Route` or `SolveJob`, and its `id`.
+        `NOT_FOUND`: no record has the ID in the path, or a change needs the fleet register and none
+        is stored yet. `params` has its `kind`, the record's type, such as `Customer`, `Driver`,
+        `Plan`, `Route`, `SolveJob` or `FleetRegister`, and its `id`.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -673,8 +2171,9 @@ components:
     StaleVersion:
       description: >-
         `STALE_VERSION`: `If-Match` isn't the record's current version, because the record changed
-        since it was read. `params` has `kind`, the record's type, such as `Plan`, and `id`. Not
-        retried: read the record again.
+        since it was read, or `If-None-Match: *` was sent for a record that is already stored.
+        `params` has `kind`, the record's type, such as `Plan`, and `id`. Not retried: read the
+        record again.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -725,7 +2224,7 @@ components:
 
         | Status | Code | Meaning |
         |---|---|---|
-        | 400 | `INVALID_REQUEST` | The request breaks this contract. `errors` names every failing field or parameter of a failed validation at once, up to 100 of them. An unreadable body, an unknown property or a duplicate key is named alone, as the first one found. |
+        | 400 | `INVALID_REQUEST` | The request breaks this contract. `errors` names every failing field or parameter of a failed validation at once, up to 100 of them. An unreadable body, a value of the wrong type, a missing parameter, an unknown property or a duplicate key is named alone, as the first one found. |
         | 401 | `ACCESS_TOKEN_REFUSED` | The call needs a signed-in caller, and its access token is missing, expired, malformed or revoked, or its session was revoked. With exactly `WWW-Authenticate: Bearer`; `params` is empty, so every such refusal looks the same. Refresh once and retry; sign in again when the refresh is refused or the retried call answers this again. |
         | 404 | `NOT_FOUND` | The record doesn't exist; `params` has its `kind` and `id`. |
         | 404 | `NO_SUCH_OPERATION` | No operation has this path. Answered to a signed-in caller; a call with none gets the 401 first, since a path no operation has is never open. |
@@ -781,7 +2280,10 @@ components:
             The values the code's text needs: IDs, numbers, booleans, short strings, enum names,
             ISO-8601 dates and times (Israel's local time unless an instant), lists of these, a
             nested refusal as `{code, params}` and a variant as `{kind, ...}`; never personal data,
-            a secret or a token. Empty when the code needs none.
+            a secret or a token. When a text or a phone is itself refused, `field` names the body's
+            property that held it, such as `recipientName`: the bare name, not a JSON Pointer
+            (ADR-215). A rule about the whole record, such as `DUPLICATE_ORDER_REFERENCE`, has no
+            `field`. Empty when there is nothing to carry.
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
@@ -889,10 +2391,12 @@ components:
         serviceTimeMinutes:
           type: integer
           minimum: 1
+          maximum: 1440
           description: >-
-            How long a stop at this customer takes, in whole minutes (FR-89). A value below 1
-            answers 400 before the rule's own `NON_POSITIVE_SERVICE_TIME` could, so no client meets
-            that code.
+            How long a stop at this customer takes, in whole minutes (FR-89), at most a day
+            (BR-140). A value outside 1 to 1440 answers 400 before the rules' own
+            `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets those
+            codes here.
     DailyWindow:
       type: object
       additionalProperties: false
@@ -909,6 +2413,163 @@ components:
           $ref: '#/components/schemas/LocalTimeOfDay'
         end:
           $ref: '#/components/schemas/LocalTimeOfDay'
+    DayRoster:
+      type: object
+      required:
+        - date
+        - entries
+        - unavailableVehicleIds
+      description: >-
+        One date's roster as its screen shows it (FR-54, FR-79): every rostered driver, whatever
+        their status, and the vehicles marked unavailable that date (FR-07, FR-301).
+      properties:
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        entries:
+          type: array
+          description: Every rostered driver, each once, in the order they were rostered.
+          items:
+            $ref: '#/components/schemas/RosterEntryView'
+        unavailableVehicleIds:
+          type: array
+          description: The vehicles marked unavailable that date, in the order they were marked.
+          items:
+            $ref: '#/components/schemas/VehicleId'
+    RosterEntryView:
+      type: object
+      required:
+        - accountId
+        - shift
+        - vehicle
+        - available
+        - status
+      description: >-
+        One driver on a date's roster: their shift, their vehicle, whether they are available, and
+        whether they may be planned now (FR-54, ADR-062).
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        shift:
+          $ref: '#/components/schemas/ShiftHoursView'
+        vehicle:
+          $ref: '#/components/schemas/RosterVehicle'
+        available:
+          type: boolean
+          description: Whether the driver works as planned, not marked unavailable (FR-82, FR-300).
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - NOT_A_DRIVER
+            - RETIRED
+            - ANONYMIZED
+          description: >-
+            Whether the driver may be planned now (ADR-062, FR-193). `ACTIVE`: the account is active
+            and holds the Driver role, and the driver record is active. `NOT_A_DRIVER`: the account
+            is deactivated or lacks the Driver role. `RETIRED` and `ANONYMIZED`: the driver record's
+            state. When several hold, the first of `ANONYMIZED`, `RETIRED` and `NOT_A_DRIVER` is
+            given. Only an `ACTIVE` driver is planned.
+    RosterVehicle:
+      description: >-
+        The vehicle a rostered driver drives on the date (FR-54). `kind` names the choice; the list is
+        closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/RosterVehicleNotSet'
+        - $ref: '#/components/schemas/RosterNoVehicle'
+        - $ref: '#/components/schemas/RosterVehicleAssigned'
+      discriminator:
+        propertyName: kind
+        mapping:
+          NOT_SET: '#/components/schemas/RosterVehicleNotSet'
+          NO_VEHICLE: '#/components/schemas/RosterNoVehicle'
+          ASSIGNED: '#/components/schemas/RosterVehicleAssigned'
+    RosterVehicleNotSet:
+      type: object
+      description: >-
+        Nobody chose the driver's vehicle yet, so a fill may still give them their default vehicle
+        (FR-79, ADR-103).
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          const: NOT_SET
+    RosterNoVehicle:
+      type: object
+      description: >-
+        A dispatcher chose no vehicle for the driver, or the vehicle went with a handed-over route.
+        The choice counts as set, so a fill leaves it alone.
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          const: NO_VEHICLE
+    RosterVehicleAssigned:
+      type: object
+      description: The driver drives the vehicle on the date.
+      required:
+        - kind
+        - vehicleId
+      properties:
+        kind:
+          type: string
+          const: ASSIGNED
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    AssignVehicleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - vehicleId
+      description: The vehicle a rostered driver drives on the date (FR-54).
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    FilledRoster:
+      type: object
+      required:
+        - filled
+        - skipped
+      description: >-
+        What a fill did (ADR-103), so the dispatcher sees who still needs setting by hand. A retired
+        or anonymized driver is in neither list, and nor is one whose vehicle is already set or
+        chosen as none.
+      properties:
+        filled:
+          type: array
+          description: The drivers that got a shift or a vehicle, in the order they were registered.
+          items:
+            $ref: '#/components/schemas/AccountId'
+        skipped:
+          type: array
+          description: The drivers whose default could not be used, in the order they were registered.
+          items:
+            $ref: '#/components/schemas/SkippedDriver'
+    SkippedDriver:
+      type: object
+      required:
+        - accountId
+        - code
+        - params
+      description: |-
+        A driver a fill skipped, with the code and `params` a problem carries (ADR-043).
+
+        | Code | Rule | `params` |
+        |---|---|---|
+        | `NOT_AN_ACTIVE_DRIVER` | The account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
+        | `VEHICLE_NOT_ACTIVE` | The default vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
+        | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the default vehicle on the date (FR-190). | `vehicle`, and `driver`, the one who drives it |
+        | `NONEXISTENT_LOCAL_TIME` | The default shift starts or ends in the hour a clock change skips on the date (BR-111). | `localTime`, the local date-time in Israel, such as `2027-03-26T02:30:00` |
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
     LocalTimeOfDay:
       type: string
       pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
@@ -957,6 +2618,271 @@ components:
         retired:
           type: boolean
           description: True for a retired customer, shown but never chosen for a new order (BR-43).
+    FlaggedCustomers:
+      type: object
+      required:
+        - customers
+      properties:
+        customers:
+          type: array
+          description: The flagged customers, each once, ordered by name.
+          items:
+            $ref: '#/components/schemas/FlaggedCustomer'
+    FlaggedCustomer:
+      type: object
+      description: >-
+        One active customer whose address is flagged. Its name, address and location are personal
+        data: a client keeps them in memory only and never logs them (NFR-19, NFR-230).
+      required:
+        - customerId
+        - name
+        - address
+        - flags
+        - etag
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        name:
+          type: string
+        address:
+          type: string
+          description: The address as it was typed.
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+          description: >-
+            Where the customer is, its geocoded point. Left out when the address has no location
+            yet, as after no match.
+        flags:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: The address's flags, at least one.
+          items:
+            $ref: '#/components/schemas/AddressFlag'
+        etag:
+          $ref: '#/components/schemas/EntityTag'
+          description: >-
+            The customer's version as a strong entity tag, `"<version>"`, as its `ETag` would carry
+            it. Placing the customer's location sends it back as `If-Match`, exactly as it came
+            (BR-76, ADR-121 P22).
+    GeoPoint:
+      type: object
+      description: A point on the globe in WGS 84 degrees.
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    EntityTag:
+      type: string
+      pattern: '^"(0|[1-9][0-9]{0,17})"$'
+      description: >-
+        A record's version as one strong entity tag, `"<version>"` (BR-76, ADR-057, ADR-157).
+    AddressFlag:
+      type: string
+      description: >-
+        A doubt about a customer's location (FR-63, DL §17): `NO_MATCH`, the geocoder found none;
+        `PARTIAL_MATCH`, it placed the address only roughly, unsure of the house or finding only
+        the street or the town (ADR-173); `AMBIGUOUS_MATCH`, it found several candidates;
+        `OUTSIDE_SERVICE_AREA`, the point lies outside the service area (FR-320); `FAR_FROM_ROAD`,
+        the point is far from the nearest road; `CREATED_BY_IMPORT`, an import created the
+        customer, so its location is to be checked by hand (FR-311).
+      enum:
+        - NO_MATCH
+        - PARTIAL_MATCH
+        - AMBIGUOUS_MATCH
+        - OUTSIDE_SERVICE_AREA
+        - FAR_FROM_ROAD
+        - CREATED_BY_IMPORT
+    PlaceOrderRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - customerId
+        - date
+        - weight
+        - volume
+      description: >-
+        A new order (FR-09). The texts are checked by the domain, not the contract, so an over-long
+        text, forbidden characters or a bad phone answer 422, not 400 (ADR-106, FR-377). A blank
+        reference, note, floor, apartment or entrance code reads as left out.
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        window:
+          $ref: '#/components/schemas/OrderWindow'
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        serviceTimeMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: >-
+            How long the stop takes, in whole minutes and at most a day (BR-140), or left out for
+            the customer's default (BR-124). A value outside 1 to 1440 answers 400 before the rules'
+            own `NON_POSITIVE_SERVICE_TIME` and `SERVICE_TIME_TOO_LONG` could, so no client meets
+            those codes here.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: >-
+            1, the highest, to 5, or left out for 3 (BR-53). A value outside 1 to 5 answers 400
+            before the rule's own `PRIORITY_OUT_OF_RANGE` could, so no client meets that code.
+        reference:
+          type: string
+          description: The order's reference in an outside system, such as a shop's order number (FR-85).
+        note:
+          type: string
+          description: The order's own delivery note, which its driver sees (FR-135).
+        recipientName:
+          type: string
+          description: >-
+            Who receives the order, when not the customer (FR-87). Leave it out for none: a blank
+            name answers 422 `BLANK_CONTACT_NAME`, so leave an empty box out rather than send an empty string.
+        recipientPhone:
+          type: string
+          description: >-
+            The recipient's phone, as typed (FR-87, FR-377). Leave it out for none: a blank phone
+            answers 422 `INVALID_PHONE_NUMBER`, so leave an empty box out rather than send an empty string.
+        floor:
+          type: string
+          description: The floor to deliver to (FR-86).
+        apartment:
+          type: string
+          description: The apartment to deliver to (FR-86).
+        entranceCode:
+          type: string
+          description: The building's entrance code (FR-86).
+    OrderWindow:
+      type: object
+      additionalProperties: false
+      required:
+        - start
+        - end
+      description: >-
+        An order's own delivery window, as local times of day on its delivery date in Israel
+        (ADR-088, ADR-155), which the core resolves on that date (BR-111). Its start must be
+        before its end (BR-35).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    PlacedOrder:
+      type: object
+      required:
+        - orderId
+      properties:
+        orderId:
+          $ref: '#/components/schemas/OrderId'
+    DateOrders:
+      type: object
+      required:
+        - date
+        - orders
+      properties:
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        orders:
+          type: array
+          description: >-
+            The date's orders, cancelled ones included, each once, ordered by the window's start,
+            then its end.
+          items:
+            $ref: '#/components/schemas/DateOrder'
+    DateOrder:
+      type: object
+      description: >-
+        One order of a date, with its customer's location and flags (FR-76). Its customer's name,
+        address and location and its reference are personal data: a client keeps them in memory
+        only and never logs them (NFR-19, NFR-230).
+      required:
+        - orderId
+        - customerId
+        - window
+        - weight
+        - volume
+        - priority
+        - leaveAtDoor
+        - cancelled
+        - flags
+      properties:
+        orderId:
+          $ref: '#/components/schemas/OrderId'
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        customerName:
+          type: string
+          description: The customer's name; left out once the customer is anonymized (BR-98).
+        address:
+          type: string
+          description: >-
+            The customer's address as it was typed; left out once the customer is anonymized
+            (BR-98).
+        reference:
+          type: string
+          description: >-
+            The order's reference in an outside system, if it has one (FR-85); left out once the
+            order is anonymized (NFR-257).
+        window:
+          $ref: '#/components/schemas/OrderWindowView'
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 1, the highest, to 5 (BR-53).
+        leaveAtDoor:
+          type: boolean
+          description: >-
+            Whether it may be left at the door, as stored: an imported row whose door column is yes
+            stores true (FR-364).
+        cancelled:
+          type: boolean
+          description: Whether it is cancelled (FR-58).
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+          description: >-
+            Where its customer is, geocoded or placed by hand. Left out while the customer has no
+            location, so a solve drops the order as missing location (BR-14).
+        flags:
+          type: array
+          uniqueItems: true
+          description: >-
+            Its customer's address flags, possibly none; a hand-placed location has none (FR-63,
+            FR-217).
+          items:
+            $ref: '#/components/schemas/AddressFlag'
+    OrderWindowView:
+      type: object
+      required:
+        - start
+        - end
+      description: >-
+        An order's window, as local times of day on its delivery date in Israel (ADR-088,
+        ADR-155): its own, or its customer's default when placing took it (BR-49).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
     PlaceCustomerLocationRequest:
       type: object
       additionalProperties: false
@@ -977,6 +2903,304 @@ components:
           format: double
           minimum: -180
           maximum: 180
+    ImportId:
+      type: string
+      format: uuid
+    OrderImportUpload:
+      type: object
+      additionalProperties: false
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: >-
+            The order file, a CSV saved as UTF-8, of at most 5 MB and 1,000 order rows (NFR-37,
+            NFR-287).
+    OrderImport:
+      description: >-
+        An order import by its `kind`: a preview to check before confirming, or a confirmed import
+        with the rows it left out. The list is closed for v1 (ADR-155).
+      oneOf:
+        - $ref: '#/components/schemas/OrderImportPreview'
+        - $ref: '#/components/schemas/ConfirmedOrderImport'
+      discriminator:
+        propertyName: kind
+        mapping:
+          PREVIEWED: '#/components/schemas/OrderImportPreview'
+          CONFIRMED: '#/components/schemas/ConfirmedOrderImport'
+    OrderImportPreview:
+      type: object
+      description: >-
+        A preview, as the dispatcher checks it before confirming (FR-203, FR-313, FR-399). Its rows
+        are personal data: a client keeps them in memory only and never logs them (NFR-19,
+        NFR-230).
+      required:
+        - kind
+        - importId
+        - encoding
+        - expiresAt
+        - rejectedRows
+        - rows
+      properties:
+        kind:
+          type: string
+          const: PREVIEWED
+        importId:
+          $ref: '#/components/schemas/ImportId'
+        encoding:
+          type: string
+          description: >-
+            How the file was decoded: `UTF_8`, or `WINDOWS_1255`, which confirming needs the
+            dispatcher to accept (FR-313). The Alpha reads UTF-8 only. Sent as a string, since the
+            list may grow (ADR-155).
+        expiresAt:
+          $ref: '#/components/schemas/Instant'
+        rejectedRows:
+          type: integer
+          minimum: 0
+          description: >-
+            How many rows the preview's check rejected, so the screen can show how many should
+            import. It is no promise: confirming checks every row again (ADR-172 decision 2).
+        rows:
+          type: array
+          description: Every row, in row order (FR-203).
+          items:
+            $ref: '#/components/schemas/OrderImportRow'
+    OrderImportRow:
+      type: object
+      description: >-
+        One row of the file: its number, its fields when every one could be read, and its errors.
+        A row with no error imports, if it is still valid at confirmation.
+      required:
+        - row
+        - errors
+      properties:
+        row:
+          $ref: '#/components/schemas/ImportRowNumber'
+        fields:
+          $ref: '#/components/schemas/OrderImportFields'
+        errors:
+          type: array
+          description: >-
+            Every error found, in the order found; empty for a row that imports. A row whose
+            fields couldn't all be read has no `fields`, and an error for each field it refused,
+            such as `FIELD_MISSING` or `FIELD_REFUSED` with the `column`.
+          items:
+            $ref: '#/components/schemas/OrderImportRowError'
+    ImportRowNumber:
+      type: integer
+      minimum: 2
+      description: >-
+        A row's number as a spreadsheet shows it: the header is row 1, so the first order is row 2,
+        and an empty row keeps its number (FR-412, FR-415).
+    OrderImportFields:
+      type: object
+      description: >-
+        A row's fields as the reader parsed them (FR-309). The customer's name and phone name a new
+        customer when no customer has the address (FR-311).
+      required:
+        - address
+        - date
+        - weight
+        - volume
+        - priority
+        - leaveAtDoor
+      properties:
+        address:
+          type: string
+        customerName:
+          type: string
+        phone:
+          type: string
+          description: The phone in E.164 form.
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        window:
+          $ref: '#/components/schemas/OrderWindowView'
+          description: >-
+            The row's own window. Left out when the file gives none: the order then takes its
+            customer's default, or the company's for a new customer, once confirmed (BR-49).
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        serviceTimeSeconds:
+          type: integer
+          minimum: 1
+          description: >-
+            The row's own service time in seconds, or left out for its customer's default (BR-124).
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+        leaveAtDoor:
+          type: boolean
+        reference:
+          type: string
+        recipientName:
+          type: string
+        recipientPhone:
+          type: string
+          description: The phone in E.164 form.
+        note:
+          type: string
+        floor:
+          type: string
+        apartment:
+          type: string
+        entranceCode:
+          type: string
+    OrderImportRowError:
+      type: object
+      description: |-
+        One error of a row, with the code and `params` a problem carries (ADR-043). A row lists
+        every error it has (FR-203).
+
+        | Code | Rule | `params` |
+        |---|---|---|
+        | `FIELD_MISSING` | A required cell is empty (FR-309). | `column` |
+        | `FIELD_UNREADABLE` | A cell can't be read as its column's type, such as a weight that isn't a number. | `column` |
+        | `FIELD_REFUSED` | A cell was read, and its value refused. | `column` and `refusal` |
+        | `ROW_WIDTH_MISMATCH` | The row has another number of cells than the header. | `cells` and `expected` |
+        | `NEW_CUSTOMER_NEEDS_NAME_AND_PHONE` | No customer has the address, and the row lacks the name or the phone a new one needs (FR-311). | none |
+        | `NO_SERVICE_TIME` | Neither the row, its customer nor the company gives a service time. | none |
+        | `AMBIGUOUS_ADDRESS` | Several customers have the address (FR-312); `matches` lists them. | `customers`, their IDs |
+        | `DATE_IN_PAST` | The date is before today, in Israel (BR-116). | `date` |
+        | `DATE_TOO_FAR_AHEAD` | The date is more than a year ahead (BR-141). | `date` and `latest` |
+        | `DUPLICATE_ORDER_REFERENCE` | Another order on the date, or an earlier row that imports, has the reference (FR-211, BR-137). | `date` |
+        | `DATE_FULL` | The date holds its limit of orders already, counting the earlier rows that import (BR-113, BR-137). | `date` and `limit` |
+        | `NONEXISTENT_LOCAL_TIME` | The default window starts or ends in the hour a clock change skips (ADR-201). | `localTime` |
+
+        `column` is the column's key, such as `WEIGHT_KG`, and never a cell's text (NFR-19).
+        `refusal` is one of `BLANK_ADDRESS`, `BLANK_CONTACT_NAME`, `INVALID_PHONE_NUMBER`,
+        `TEXT_TOO_LONG`, `TEXT_HAS_FORBIDDEN_CHARACTERS`, `DATE_OUT_OF_RANGE`,
+        `INVALID_TIME_WINDOW`, `NONEXISTENT_LOCAL_TIME`, `NON_POSITIVE_QUANTITY`,
+        `QUANTITY_OUT_OF_RANGE`, `PRIORITY_OUT_OF_RANGE`, `NON_POSITIVE_SERVICE_TIME` and
+        `SERVICE_TIME_TOO_LONG`.
+      required:
+        - code
+        - params
+        - matches
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
+        matches:
+          type: array
+          description: >-
+            On an `AMBIGUOUS_ADDRESS`, each customer the row matched when it was checked, by ID, name
+            and address, so the dispatcher can tell them apart (FR-312); empty for any other code.
+            A customer retired since is still listed, and one anonymized since is left out. They
+            are personal data.
+          items:
+            $ref: '#/components/schemas/ImportAddressMatch'
+    ImportAddressMatch:
+      type: object
+      required:
+        - customerId
+        - name
+        - address
+      properties:
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        name:
+          type: string
+        address:
+          type: string
+    ConfirmedOrderImport:
+      type: object
+      description: >-
+        A confirmed import, read again: each row it left out, by its number with every reason,
+        and never a row's contents (FR-414, NFR-31).
+      required:
+        - kind
+        - importId
+        - confirmedAt
+        - rejected
+      properties:
+        kind:
+          type: string
+          const: CONFIRMED
+        importId:
+          $ref: '#/components/schemas/ImportId'
+        confirmedAt:
+          $ref: '#/components/schemas/Instant'
+        rejected:
+          type: array
+          description: The rows left out, in row order; empty when every row imported.
+          items:
+            $ref: '#/components/schemas/RejectedImportRow'
+    RejectedImportRow:
+      type: object
+      description: A row an import left out, by its number with every reason (FR-204, FR-412).
+      required:
+        - row
+        - errors
+      properties:
+        row:
+          $ref: '#/components/schemas/ImportRowNumber'
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ImportRowReason'
+    ImportRowReason:
+      type: object
+      description: >-
+        One reason a row was left out, with its `code` and `params` (ADR-043): one of the codes
+        `OrderImportRowError` lists, with the same `params`. An `AMBIGUOUS_ADDRESS` here carries
+        the customers' IDs alone, with no name or address.
+      required:
+        - code
+        - params
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+        params:
+          type: object
+          additionalProperties: true
+    ConfirmOrderImportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        encodingConfirmed:
+          type: boolean
+          description: >-
+            Whether the dispatcher accepts a Windows-1255 file as the preview decoded it (FR-313).
+            Left out means `false`. A UTF-8 file needs nothing.
+    OrderImportOutcome:
+      type: object
+      description: >-
+        What the confirmation imported, by ID only, and what it left out, by row number and
+        reasons (FR-204, ADR-172).
+      required:
+        - orders
+        - newCustomers
+        - rejected
+      properties:
+        orders:
+          type: array
+          description: The new orders, one per row that imported, in row order.
+          items:
+            $ref: '#/components/schemas/OrderId'
+        newCustomers:
+          type: array
+          description: >-
+            The customers the import created, in the order of their first rows (FR-311). Each is
+            flagged to have its location checked.
+          items:
+            $ref: '#/components/schemas/CustomerId'
+        rejected:
+          type: array
+          description: The rows left out, in row order; empty when every row imported.
+          items:
+            $ref: '#/components/schemas/RejectedImportRow'
     PlanId:
       type: string
       format: uuid
@@ -1219,6 +3443,23 @@ components:
           description: The vehicles the plan's last solve left out, each with its cause (FR-197).
           items:
             $ref: '#/components/schemas/ExcludedVehicle'
+        ruleCheck:
+          $ref: '#/components/schemas/RuleCheck'
+          description: >-
+            What the validator says of the plan's routes; absent while the plan has no route.
+    RuleCheck:
+      type: string
+      description: >-
+        What the validator says of a plan's routes (BR-42, FR-395). `EVERY_RULE_KEPT`: it knows of no
+        broken rule, and no route waits to be checked again. It leaves out a shift that a dispatcher
+        confirmed as broken at a hand-over (FR-304), and a stop that a late report put on a route,
+        which isn't checked (BR-89, BR-130). `RULES_BROKEN`: the plan has an open violation.
+        `NOT_YET_CHECKED`: it knows of no violation, but a route waits to be checked again. A client
+        shows this and never works it out from the plan's state.
+      enum:
+        - EVERY_RULE_KEPT
+        - RULES_BROKEN
+        - NOT_YET_CHECKED
     Route:
       type: object
       required:
@@ -1252,6 +3493,22 @@ components:
           description: >-
             When it returns to its end depot; absent when the validator hasn't timed the route, or
             couldn't.
+        distanceMetres:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Its planned distance by road, from its start depot through its stops to its end depot
+            (FR-232). Absent when the validator hasn't timed the whole route as it is now, such as
+            after a stop left it, even if the route's times are still there; and for a route with no
+            stops, which isn't driven.
+        drivingSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Its planned driving time along the same way: travel with its safety margin (FR-401),
+            without waiting or service. Absent when `distanceMetres` is.
         stops:
           type: array
           description: Its stops, in planned order.
@@ -1699,11 +3956,45 @@ components:
             (NFR-19).
           items:
             $ref: '#/components/schemas/GeoPoint'
-    GeoPoint:
+    DepotId:
+      type: string
+      format: uuid
+    DepotHours:
       type: object
+      additionalProperties: false
+      required:
+        - opens
+        - closes
+      description: >-
+        A depot's opening hours: one opening and one closing time that apply on every delivery date
+        (FR-129, BR-46, ADR-103). The domain refuses hours whose closing time is not after the
+        opening time with `INVALID_DEPOT_HOURS`.
+      properties:
+        opens:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        closes:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    DepotHoursView:
+      type: object
+      required:
+        - opens
+        - closes
+      description: A depot's opening hours as the register screen shows them (FR-129, ADR-103).
+      properties:
+        opens:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        closes:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    DepotLocation:
+      type: object
+      additionalProperties: false
       required:
         - latitude
         - longitude
+      description: >-
+        A depot's location in WGS 84 degrees; both coordinates are required, so a depot has a whole
+        location or none. Leaving the enclosing field out means none on add and clears it on change
+        (FR-130, ADR-160).
       properties:
         latitude:
           type: number
@@ -1715,3 +4006,366 @@ components:
           format: double
           minimum: -180
           maximum: 180
+    DepotLocationView:
+      type: object
+      required:
+        - latitude
+        - longitude
+      description: A depot's location as the register screen shows it, in WGS 84 degrees (FR-130).
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+    AddDepotRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      description: >-
+        A depot's name, an optional location and optional opening hours. The name is left for the
+        domain to bound, which counts it after normalizing (ADR-106), so a blank or over-long name
+        answers 422, not 400.
+      properties:
+        name:
+          type: string
+          description: The depot's name; the domain checks it is neither blank nor over-long (ADR-106).
+        location:
+          $ref: '#/components/schemas/DepotLocation'
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+    ChangeDepotRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      description: >-
+        A depot's new name and an optional location. Leaving the location out clears it (FR-130).
+      properties:
+        name:
+          type: string
+          description: The depot's name; the domain checks it is neither blank nor over-long (ADR-106).
+        location:
+          $ref: '#/components/schemas/DepotLocation'
+    ChangeDepotHoursRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        A depot's new opening hours. Leaving the hours out clears them (FR-129).
+      properties:
+        hours:
+          $ref: '#/components/schemas/DepotHours'
+    AddedDepot:
+      type: object
+      required:
+        - depotId
+      properties:
+        depotId:
+          $ref: '#/components/schemas/DepotId'
+    ShiftHours:
+      type: object
+      additionalProperties: false
+      required:
+        - start
+        - end
+      description: >-
+        A shift's hours on any date, as local times of day in Israel (FR-189, ADR-088). The domain
+        refuses hours whose end is not after their start with `INVALID_SHIFT` (FR-190).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    ShiftHoursView:
+      type: object
+      required:
+        - start
+        - end
+      description: A shift's hours as the drivers screen shows them (FR-189, ADR-088).
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+        end:
+          $ref: '#/components/schemas/LocalTimeOfDay'
+    RegisterDriverRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - accountId
+        - name
+        - phone
+        - defaultShift
+        - defaultVehicleId
+      description: >-
+        A new driver: the account that keys the record, their name and phone, and their defaults for
+        a date (FR-06, FR-132, FR-189). The name and the phone are left for the domain to check, so a
+        refused one answers 422, not 400.
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        name:
+          type: string
+          description: >-
+            The driver's name; the domain checks it is neither blank nor over-long (ADR-106).
+        phone:
+          type: string
+          description: >-
+            The driver's contact phone, as typed; the domain stores it in international form (FR-132,
+            FR-377).
+        defaultShift:
+          $ref: '#/components/schemas/ShiftHours'
+        defaultVehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    ChangeDriverDetailsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - phone
+        - defaultShift
+        - defaultVehicleId
+      description: >-
+        A driver's new details, all of them, checked as a new driver's are (FR-06, FR-132, FR-189).
+      properties:
+        name:
+          type: string
+          description: >-
+            The driver's name; the domain checks it is neither blank nor over-long (ADR-106).
+        phone:
+          type: string
+          description: >-
+            The driver's contact phone, as typed; the domain stores it in international form (FR-132,
+            FR-377).
+        defaultShift:
+          $ref: '#/components/schemas/ShiftHours'
+        defaultVehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    RegisteredDriver:
+      type: object
+      required:
+        - accountId
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+    Drivers:
+      type: object
+      required:
+        - drivers
+      properties:
+        drivers:
+          type: array
+          description: Every driver record, in the order they were registered.
+          items:
+            $ref: '#/components/schemas/DriverView'
+    DriverView:
+      type: object
+      required:
+        - accountId
+        - defaultShift
+        - defaultVehicleId
+        - active
+        - etag
+      description: >-
+        One driver as the drivers screen shows them (FR-06, FR-56, FR-132, FR-189). The name and the
+        phone are personal data: a client keeps them in memory only and never logs them (NFR-19,
+        NFR-230).
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        name:
+          type: string
+          description: The driver's name. Left out once the driver is anonymized (BR-98).
+        phone:
+          type: string
+          description: >-
+            The driver's contact phone, in international form (FR-132, FR-377). Left out once the
+            driver is anonymized (BR-98).
+        defaultShift:
+          $ref: '#/components/schemas/ShiftHoursView'
+        defaultVehicleId:
+          $ref: '#/components/schemas/VehicleId'
+          description: >-
+            The vehicle a date gets by default (FR-189). It may be retired, or an ID the fleet
+            register doesn't hold.
+        active:
+          type: boolean
+          description: >-
+            Whether the driver record is active; a retired or anonymized one stays on past plans
+            (FR-193, BR-43). It doesn't say whether their account still holds the Driver role.
+        etag:
+          $ref: '#/components/schemas/EntityTag'
+          description: >-
+            The driver's version as a strong entity tag, `"<version>"`. Changing the driver's details
+            sends it back as `If-Match`, exactly as it came (BR-76).
+    UnlinkedDriverAccounts:
+      type: object
+      required:
+        - accounts
+      properties:
+        accounts:
+          type: array
+          description: The accounts, ordered by address.
+          items:
+            $ref: '#/components/schemas/UnlinkedDriverAccount'
+    UnlinkedDriverAccount:
+      type: object
+      required:
+        - accountId
+        - address
+      description: >-
+        An active account that holds the Driver role and has no driver record (FR-06). Its address is
+        personal data: a client keeps it in memory only and never logs it (NFR-19, NFR-230).
+      properties:
+        accountId:
+          $ref: '#/components/schemas/AccountId'
+        address:
+          type: string
+          description: The address the account signs in with.
+    AddVehicleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - plate
+        - capacityKg
+        - capacityLitres
+        - startDepotId
+        - endDepotId
+      description: >-
+        A new vehicle: its name, plate, capacities, and the depots its routes start and end at, which
+        may be the same one (FR-05, FR-131, BR-40). The name and the plate are left for the domain to
+        check, which reads them after normalizing, so a refused one answers 422, not 400. A capacity
+        of zero or less answers 400 `TOO_SMALL` before the rules' own `NON_POSITIVE_QUANTITY` could,
+        so no client meets that code here.
+      properties:
+        name:
+          type: string
+          description: >-
+            The vehicle's display name; the domain checks it is neither blank nor over-long
+            (FR-131, ADR-106).
+        plate:
+          type: string
+          description: >-
+            The licence plate, with or without spaces and hyphens and in either case, which the
+            domain drops and upper-cases: `12-345-67` and `1234567` are one plate (ADR-103).
+        capacityKg:
+          $ref: '#/components/schemas/Kilograms'
+        capacityLitres:
+          $ref: '#/components/schemas/Litres'
+        startDepotId:
+          $ref: '#/components/schemas/DepotId'
+        endDepotId:
+          $ref: '#/components/schemas/DepotId'
+    ChangeVehicleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - plate
+        - capacityKg
+        - capacityLitres
+        - startDepotId
+        - endDepotId
+      description: >-
+        A vehicle's new details, all of them, checked as a new vehicle's are (FR-05, FR-131, BR-40).
+      properties:
+        name:
+          type: string
+          description: >-
+            The vehicle's display name; the domain checks it is neither blank nor over-long
+            (FR-131, ADR-106).
+        plate:
+          type: string
+          description: >-
+            The licence plate, with or without spaces and hyphens and in either case, which the
+            domain drops and upper-cases: `12-345-67` and `1234567` are one plate (ADR-103).
+        capacityKg:
+          $ref: '#/components/schemas/Kilograms'
+        capacityLitres:
+          $ref: '#/components/schemas/Litres'
+        startDepotId:
+          $ref: '#/components/schemas/DepotId'
+        endDepotId:
+          $ref: '#/components/schemas/DepotId'
+    AddedVehicle:
+      type: object
+      required:
+        - vehicleId
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+    FleetRegister:
+      type: object
+      required:
+        - depots
+        - vehicles
+      description: >-
+        The fleet register as its screen shows it: every depot and vehicle, active or retired
+        (FR-56, FR-193). Its version travels as the `ETag`, sent only once the register is stored.
+      properties:
+        depots:
+          type: array
+          description: Every depot, in the order they were added.
+          items:
+            $ref: '#/components/schemas/DepotView'
+        vehicles:
+          type: array
+          description: Every vehicle, in the order they were added.
+          items:
+            $ref: '#/components/schemas/VehicleView'
+    DepotView:
+      type: object
+      required:
+        - depotId
+        - name
+        - active
+      description: One depot as the register screen shows it (FR-04, FR-129, FR-197).
+      properties:
+        depotId:
+          $ref: '#/components/schemas/DepotId'
+        name:
+          type: string
+        location:
+          $ref: '#/components/schemas/DepotLocationView'
+        hours:
+          $ref: '#/components/schemas/DepotHoursView'
+        active:
+          type: boolean
+          description: Whether the depot is active; a retired one stays on past plans (FR-193, BR-43).
+    VehicleView:
+      type: object
+      required:
+        - vehicleId
+        - name
+        - plate
+        - capacityKg
+        - capacityLitres
+        - startDepotId
+        - endDepotId
+        - active
+      description: One vehicle as the register screen shows it (FR-05, FR-131, FR-198).
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/VehicleId'
+        name:
+          type: string
+        plate:
+          type: string
+          description: >-
+            The licence plate as the core keeps it, without spaces or hyphens and in upper case, such
+            as `1234567` (ADR-103).
+        capacityKg:
+          type: number
+          description: The load the vehicle carries, in kilograms, to at most 2 decimals (ADR-061).
+        capacityLitres:
+          type: number
+          description: The volume the vehicle carries, in litres, to at most 2 decimals (ADR-061).
+        startDepotId:
+          $ref: '#/components/schemas/DepotId'
+        endDepotId:
+          $ref: '#/components/schemas/DepotId'
+        active:
+          type: boolean
+          description: Whether the vehicle is active, so a new plan may use it (FR-56, FR-193).

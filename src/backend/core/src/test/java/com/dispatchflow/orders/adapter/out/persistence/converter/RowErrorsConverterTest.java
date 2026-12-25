@@ -11,6 +11,7 @@ import com.dispatchflow.orders.domain.OrdersError.BlankAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
 import com.dispatchflow.orders.domain.OrdersError.FieldRefused;
@@ -20,6 +21,7 @@ import com.dispatchflow.orders.domain.OrdersError.NoServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.NonPositiveServiceTime;
 import com.dispatchflow.orders.domain.OrdersError.RowRefused;
 import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
+import com.dispatchflow.orders.domain.OrdersError.ServiceTimeTooLong;
 import com.dispatchflow.orders.domain.OrdersError.WindowNotOnDate;
 import com.dispatchflow.orders.domain.RowErrors;
 import com.dispatchflow.orders.domain.RowNumber;
@@ -78,6 +80,7 @@ class RowErrorsConverterTest {
                         new NewCustomerNeedsNameAndPhone(),
                         new AmbiguousAddress(List.of(customer(2), customer(1))),
                         new DateInPast(DATE),
+                        new DateTooFarAhead(DATE, DeliveryDate.of(LocalDate.of(2027, 6, 15))),
                         new WindowNotOnDate(WINDOW, DATE),
                         new NonexistentLocalTime(LocalDateTime.of(2027, 3, 26, 2, 30)),
                         new NoServiceTime(),
@@ -94,6 +97,7 @@ class RowErrorsConverterTest {
                         new QuantityOutOfRange(Measure.VOLUME),
                         new PriorityOutOfRange(9),
                         new NonPositiveServiceTime(0),
+                        new ServiceTimeTooLong(86_401),
                         new FieldMissing(ImportColumn.ADDRESS),
                         new FieldUnreadable(ImportColumn.DATE),
                         new FieldRefused(ImportColumn.WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE),
@@ -132,6 +136,10 @@ class RowErrorsConverterTest {
                     DateInPast.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateInPast\",\"value\":"
                             + "{\"date\":{\"value\":\"2027-06-16\"}}}]"),
+            entry(
+                    DateTooFarAhead.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$DateTooFarAhead\",\"value\":"
+                            + "{\"date\":{\"value\":\"2027-06-16\"},\"latest\":{\"value\":\"2027-06-15\"}}}]"),
             entry(
                     WindowNotOnDate.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$WindowNotOnDate\",\"value\":"
@@ -194,6 +202,10 @@ class RowErrorsConverterTest {
                     NonPositiveServiceTime.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$NonPositiveServiceTime\",\"value\":"
                             + "{\"seconds\":0}}]"),
+            entry(
+                    ServiceTimeTooLong.class,
+                    "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$ServiceTimeTooLong\",\"value\":"
+                            + "{\"seconds\":86401}}]"),
             entry(
                     FieldMissing.class,
                     "[{\"type\":\"com.dispatchflow.orders.domain.OrdersError$FieldMissing\",\"value\":"
@@ -431,7 +443,8 @@ class RowErrorsConverterTest {
             entry(FieldRefusal.NON_POSITIVE_QUANTITY, "NON_POSITIVE_QUANTITY"),
             entry(FieldRefusal.QUANTITY_OUT_OF_RANGE, "QUANTITY_OUT_OF_RANGE"),
             entry(FieldRefusal.PRIORITY_OUT_OF_RANGE, "PRIORITY_OUT_OF_RANGE"),
-            entry(FieldRefusal.NON_POSITIVE_SERVICE_TIME, "NON_POSITIVE_SERVICE_TIME"));
+            entry(FieldRefusal.NON_POSITIVE_SERVICE_TIME, "NON_POSITIVE_SERVICE_TIME"),
+            entry(FieldRefusal.SERVICE_TIME_TOO_LONG, "SERVICE_TIME_TOO_LONG"));
 
     @Test
     void GivenEveryImportColumn_WhenStoredInAFieldMissing_ThenItsPinnedNameRoundTrips() {

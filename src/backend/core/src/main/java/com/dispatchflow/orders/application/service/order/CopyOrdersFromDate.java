@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Domain gap: no domain method copies an order. Building this adds the method, for example
  * a factory that places an order's details on another date's capacity. Each copy takes its
- * customer's defaults through {@code Customer.activeDefaults()}, which {@link PlaceOrder} needs
- * too and which is not added yet, so a customer that isn't active refuses.
+ * customer's defaults through {@code Customer.activeDefaults()}, as {@link PlaceOrderChange} does,
+ * so a customer that isn't active refuses.
  *
  * <p>To Be Implemented.
  */
@@ -66,8 +66,8 @@ public class CopyOrdersFromDate {
      * @return how many orders were copied, 0 or more
      * @throws RuleViolation with the first refusal for any copy, so nothing is copied: {@code
      *     CustomerAnonymized} or {@code CustomerRetired} for its customer (FR-193), or the first
-     *     refusal of {@code Order.place}, such as {@code DateInPast} (BR-116), {@code
-     *     DuplicateOrderReference} (FR-211) or {@code DateFull} (BR-101)
+     *     refusal of {@code Order.place}, such as {@code DateInPast} (BR-116), {@code DateTooFarAhead}
+     *     (BR-141), {@code DuplicateOrderReference} (FR-211) or {@code DateFull} (BR-101)
      */
     public int copy(Actor actor, DeliveryDate from, DeliveryDate to) {
         throw new UnsupportedOperationException("To Be Implemented.");

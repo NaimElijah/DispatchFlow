@@ -12,11 +12,12 @@ import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
 import com.dispatchflow.audit.domain.AuditOutcome;
 import com.dispatchflow.audit.domain.NamedRecord;
-import com.dispatchflow.orders.application.port.out.GeocodeRequest;
-import com.dispatchflow.orders.application.port.out.GeocodeRequests;
 import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequest;
+import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer.Command;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer.ProposedDefaults;
+import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
@@ -42,7 +43,8 @@ import org.junit.jupiter.api.Test;
  * Registering a customer against in-memory fakes and the real audit log (FR-08, FR-59, ADR-104,
  * ADR-149): the form's values are built in the transaction, the form's defaults are kept as sent, a
  * form without defaults takes the company's, success is recorded, and a refused value leaves a
- * refusal record and no customer. A new customer has no location until geocoding answers (FR-12).
+ * refusal record and no customer. A new customer has no location until geocoding answers, so its
+ * registration writes one geocoding request (FR-12, DL §6.1).
  */
 class RegisterCustomerTest {
 
@@ -70,14 +72,18 @@ class RegisterCustomerTest {
 
     private final Actor dispatcher = TestActors.dispatcher();
     private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
-    private final Company company = () -> FACTS;
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
+    private final InMemoryGeocodeRequests geocodeRequests = new InMemoryGeocodeRequests();
 
     private RegisterCustomer registerCustomer() {
+        return registerCustomerOf(() -> FACTS);
+    }
+
+    private RegisterCustomer registerCustomerOf(Company company) {
         FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
         RegisterCustomerChange change = new RegisterCustomerChange(
-                customers, new NoGeocodeRequests(), company, new SequentialIds(ID_PREFIX), clock, auditLog);
+                customers, geocodeRequests, company, new SequentialIds(ID_PREFIX), clock, auditLog);
         return new RegisterCustomer(change, auditLog, clock);
     }
 
@@ -103,6 +109,38 @@ class RegisterCustomerTest {
         assertThat(customers.get(id).orElseThrow().orderDefaults()).isEqualTo(COMPANY_DEFAULTS);
     }
 
+    /**
+     * The company's default and a customer's are two types with one limit (BR-140), in modules whose
+     * domains may not import each other. A lower limit on the customer's would refuse every customer
+     * registered without defaults.
+     */
+    @Test
+    void GivenACompanyDefaultOfExactlyADay_WhenRegisteredWithoutDefaults_ThenTheCustomerTakesIt() {
+        CompanyFacts facts = new CompanyFacts(
+                FACTS.name(),
+                FACTS.language(),
+                FACTS.defaultWindowOpens(),
+                FACTS.defaultWindowCloses(),
+                Optional.of(Duration.ofDays(1)));
+
+        CustomerId id = registerCustomerOf(() -> facts)
+                .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.empty(), Optional.empty()))
+                .customer();
+
+        assertThat(customers.get(id).orElseThrow().orderDefaults().serviceTime())
+                .contains(ServiceTime.ofSeconds(86_400));
+    }
+
+    @Test
+    void GivenANewCustomer_WhenRegistered_ThenOneGeocodeRequestIsWrittenInItsTransaction() {
+        CustomerId id = registerCustomer()
+                .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.empty(), Optional.empty()))
+                .customer();
+
+        assertThat(geocodeRequests.waiting())
+                .containsExactly(new GeocodeRequest(id, NormalizedAddress.of(Address.of(ADDRESS)), NOW));
+    }
+
     @Test
     void GivenAnInvalidPhone_WhenRegistered_ThenInvalidPhoneNumberAndTheRefusalIsRecordedAndNoCustomer() {
         Command badPhone = new Command(NAME, "not-a-phone", ADDRESS, Optional.empty(), Optional.of(FORM_DEFAULTS));
@@ -113,6 +151,7 @@ class RegisterCustomerTest {
                         refused -> assertThat(refused.error()).isInstanceOf(InvalidPhoneNumber.class));
 
         assertThat(customers.get(FIRST_CUSTOMER)).isEmpty();
+        assertThat(geocodeRequests.waiting()).isEmpty();
         assertRecorded(AuditOutcome.refused(new InvalidPhoneNumber()), List.of());
     }
 
@@ -122,29 +161,5 @@ class RegisterCustomerTest {
         assertThat(record.records()).isEqualTo(named);
         assertThat(record.at()).isEqualTo(NOW);
         assertThat(record.user()).contains(dispatcher.account());
-    }
-
-    /** A geocoding outbox that does nothing: #208 adds the call, and no test here reaches it. */
-    private static final class NoGeocodeRequests implements GeocodeRequests {
-
-        @Override
-        public void request(CustomerId customer, NormalizedAddress address, Instant at) {
-            // #208 writes the request; registering a customer writes none yet.
-        }
-
-        @Override
-        public List<GeocodeRequest> due(Instant now, int max) {
-            throw new UnsupportedOperationException("no test claims geocoding requests here");
-        }
-
-        @Override
-        public void done(GeocodeRequest request) {
-            throw new UnsupportedOperationException("no test finishes geocoding requests here");
-        }
-
-        @Override
-        public int triedOn(LocalDate day) {
-            throw new UnsupportedOperationException("no test counts geocoding tries here");
-        }
     }
 }

@@ -4,6 +4,7 @@ import { useController, type FieldPath, type FieldValues } from 'react-hook-form
 import { useTranslation } from 'react-i18next'
 import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps } from './fieldProps.ts'
+import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** A group around a time field, such as its time window, whose own refusal covers the field. */
 export interface TimeFieldGroup<TValues extends FieldValues> {
@@ -23,19 +24,32 @@ export interface TimeFieldProps<TValues extends FieldValues, TParsed = TValues> 
   readonly group?: TimeFieldGroup<TValues>
 }
 
+/** What stands for a box with nothing in it, in a half-typed time such as `08:--`. */
+const EMPTY_BOX = '--'
+
+/**
+ * What the form holds of a time with only one of its boxes filled, such as `08:--`: no time, so the
+ * schema refuses it. `undefined` when both boxes are filled or both are empty.
+ */
+function halfTyped(hours: string, minutes: string): string | undefined {
+  return (hours === '') === (minutes === '')
+    ? undefined
+    : `${hours || EMPTY_BOX}:${minutes || EMPTY_BOX}`
+}
+
 /**
  * A time of day bound to the form, on a 24-hour clock in both languages (NFR-68): Mantine's time
  * picker, with a box for the hours and one for the minutes. Typing `0830` fills both, and the arrow
- * keys step each. The form holds `HH:mm`, or an empty text until both boxes are filled.
+ * keys step each. The form holds `HH:mm`, an empty text while both boxes are empty, or a text such as
+ * `08:--` while only one is filled, which the schema refuses, so a half-typed time is never lost.
  *
  * The boxes run hours then minutes from left to right in both directions, as a clock is read:
  * Mantine sets the boxes' `dir` to `ltr` itself. Each box is named after the field, and both are
  * tied to the field's error, which Mantine itself ties only to the picker's outer element, and to
  * the refusal of the group it sits in.
  *
- * It sits in a `SchemaForm`, which tells it of the form's resets: a reset to the empty text the
- * field already holds changes no value, so the picker would keep a half-typed time. It throws
- * outside one, as `useSchemaFormState` does.
+ * The `SchemaForm` it sits in also tells it of the form's resets, so each one empties or refills the
+ * boxes even when it changes no value.
  */
 export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   control,
@@ -62,7 +76,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   const [sentEmpty, setSentEmpty] = useState(false)
   // The picker remounts, on the form's value, on each reset that reaches the field; focus that was
   // in it moves to the new hours box, whose id stays the same so a notice can find it again.
-  const { resets } = useSchemaFormState()
+  const { pending, resets } = useSchemaFormState()
   const resetCount = useSyncExternalStore(resets.subscribe, () => resets.countFor(name))
   const hoursId = `${id}-hours`
   const [resetsSeen, setResetsSeen] = useState(resetCount)
@@ -72,13 +86,27 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   }
   const focused = useRef(false)
   const hoursBox = useRef<HTMLInputElement | null>(null)
+  const minutesBox = useRef<HTMLInputElement | null>(null)
   useLayoutEffect(() => {
     if (focused.current) {
       hoursBox.current?.focus()
     }
   }, [resetCount])
   const time: string = value ?? ''
-  const error = fieldState.error?.message
+  const isHalfTyped = time.includes(EMPTY_BOX)
+  // The picker reports only a whole time, so what one box holds is read from the boxes themselves:
+  // as a key is let go, and also before the next key acts and as focus leaves the picker, since in
+  // fast typing the next key or click comes first, and the box then never sees the key let go.
+  const noteHalfTyped = () => {
+    const half = halfTyped(hoursBox.current?.value ?? '', minutesBox.current?.value ?? '')
+    if (half !== undefined && half !== time) {
+      onChange(half)
+    } else if (half === undefined && isHalfTyped && hoursBox.current?.value === '') {
+      setSentEmpty(true)
+      onChange('')
+    }
+  }
+  const error = useFieldErrorText(fieldState.error)
   // Mantine's own ids for the error and the description, from the id given to the picker.
   const groupErrorId = group?.errorId
   const describedBy =
@@ -90,7 +118,15 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
       .filter(Boolean)
       .join(' ') || undefined
   const invalid = error !== undefined || groupErrorId !== undefined
-  const boxProps = { 'aria-describedby': describedBy, 'aria-invalid': invalid }
+  const boxProps = {
+    'aria-describedby': describedBy,
+    'aria-invalid': invalid,
+    // Mantine keeps a read-only picker's boxes from changing but marks neither.
+    'aria-readonly': pending,
+    onKeyUp: noteHalfTyped,
+    // The capture handler, because Mantine's boxes have an `onKeyDown` this would replace.
+    onKeyDownCapture: noteHalfTyped,
+  }
 
   return (
     <TimePicker
@@ -100,22 +136,25 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
       description={description}
       required={required}
       error={error ?? invalid}
-      value={time === '' && sentEmpty ? undefined : time}
+      value={isHalfTyped || (time === '' && sentEmpty) ? undefined : time}
       onChange={(next: string) => {
         setSentEmpty(next === '')
         onChange(next)
       }}
+      readOnly={pending}
       onFocus={() => {
         focused.current = true
       }}
       onBlur={() => {
         focused.current = false
+        noteHalfTyped()
         onBlur()
       }}
       hoursRef={(box: HTMLInputElement | null) => {
         hoursBox.current = box
         ref(box)
       }}
+      minutesRef={minutesBox}
       hoursInputLabel={t('timeOfDay.hours', { label })}
       minutesInputLabel={t('timeOfDay.minutes', { label })}
       hoursInputProps={{ ...boxProps, id: hoursId }}

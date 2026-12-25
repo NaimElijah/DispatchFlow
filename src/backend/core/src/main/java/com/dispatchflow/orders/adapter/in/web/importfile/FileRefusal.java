@@ -6,19 +6,20 @@ import java.util.Objects;
 
 /**
  * Why the reader refused a file. The refusal is the reader's, not the domain's: a file refused here
- * never reaches Customers &amp; Orders, and #213's upload controller turns it into the matching
- * problem response and writes {@code AuditLog.refused} (NFR-23).
+ * never reaches Customers &amp; Orders, and {@code OrderImportController} turns it into the
+ * matching problem response and writes {@code AuditLog.refused} (NFR-23).
  *
- * <p>Each reason's {@link #code} is its public problem code, which #140 records and #213 adds to the
- * contract. The params never hold a cell's text (NFR-19, ADR-043): they name a column by its
- * canonical name, a 1-based header position, a row number or a limit, never a header's own text,
+ * <p>Each reason's {@link #code} is its public problem code, which #140 records and the contract's
+ * {@code previewOrderImport} lists. The params never hold a cell's text (NFR-19, ADR-043): they name a column by its
+ * key, such as {@code WEIGHT_KG}, as a row's error names it, a 1-based header position, a row
+ * number or a limit, never a header's own text,
  * which can be a customer's name in a file saved without its header line. The web app holds the
  * file, so it can show the dispatcher the header at a named position itself.
  *
  * @param reason why the file was refused
- * @param params the detail of the reason; empty for most reasons
+ * @param params the detail of the reason, each a number or a column's key; empty for most reasons
  */
-public record FileRefusal(Reason reason, Map<String, String> params) {
+public record FileRefusal(Reason reason, Map<String, Object> params) {
 
     /** Checks both parts are given and copies the params. */
     public FileRefusal {
@@ -63,7 +64,7 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
      * @param limit the most data rows a file may hold
      */
     static FileRefusal tooManyRows(int limit) {
-        return new FileRefusal(Reason.TOO_MANY_ROWS, Map.of("limit", Integer.toString(limit)));
+        return new FileRefusal(Reason.TOO_MANY_ROWS, Map.of("limit", limit));
     }
 
     /**
@@ -72,7 +73,17 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
      * @param row the spreadsheet row the problem is on, from the reader's own count
      */
     static FileRefusal malformed(long row) {
-        return new FileRefusal(Reason.MALFORMED, Map.of("row", Long.toString(row)));
+        return new FileRefusal(Reason.MALFORMED, Map.of("row", row));
+    }
+
+    /**
+     * A line is longer than the reader reads.
+     *
+     * @param row the line's 1-based number in the file, the header being 1
+     * @param limit the most characters a line may hold
+     */
+    static FileRefusal lineTooLong(long row, int limit) {
+        return new FileRefusal(Reason.LINE_TOO_LONG, Map.of("row", row, "limit", limit));
     }
 
     /**
@@ -81,7 +92,7 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
      * @param column the missing column
      */
     static FileRefusal missingColumn(ImportColumn column) {
-        return new FileRefusal(Reason.MISSING_COLUMN, Map.of("column", column.columnName()));
+        return new FileRefusal(Reason.MISSING_COLUMN, Map.of("column", column.name()));
     }
 
     /**
@@ -90,7 +101,7 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
      * @param column the repeated column
      */
     static FileRefusal repeatedColumn(ImportColumn column) {
-        return new FileRefusal(Reason.REPEATED_COLUMN, Map.of("column", column.columnName()));
+        return new FileRefusal(Reason.REPEATED_COLUMN, Map.of("column", column.name()));
     }
 
     /**
@@ -101,7 +112,7 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
      * @param position the 1-based position of the unknown header in the line
      */
     static FileRefusal unknownColumn(int position) {
-        return new FileRefusal(Reason.UNKNOWN_COLUMN, Map.of("position", Integer.toString(position)));
+        return new FileRefusal(Reason.UNKNOWN_COLUMN, Map.of("position", position));
     }
 
     /**
@@ -125,8 +136,11 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
 
     /** Why a file is refused before any of its rows reaches Customers &amp; Orders. */
     public enum Reason {
-        /** Over the 5 MB limit (NFR-37). */
-        TOO_LARGE("IMPORT_FILE_TOO_LARGE"),
+        /**
+         * Over the 5 MB limit (NFR-37). The multipart cap refuses such a file with 413 {@code
+         * BODY_TOO_LARGE} before the reader runs, so this backstop answers the same code (#140).
+         */
+        TOO_LARGE("BODY_TOO_LARGE"),
         /** A workbook, by its zip signature; Excel is not in the Alpha. */
         WORKBOOK("IMPORT_FILE_IS_A_WORKBOOK"),
         /** A UTF-16 byte order mark or a NUL byte (FR-314). */
@@ -137,6 +151,11 @@ public record FileRefusal(Reason reason, Map<String, String> params) {
         TOO_MANY_ROWS("IMPORT_FILE_TOO_MANY_ROWS"),
         /** A broken quote or a line break inside a cell (FR-416, FR-418). */
         MALFORMED("IMPORT_FILE_MALFORMED"),
+        /**
+         * A line longer than any row the columns' limits allow, refused before the parser builds it
+         * as one record: a single line of millions of cells would run the heap out (#460 review G2).
+         */
+        LINE_TOO_LONG("IMPORT_FILE_LINE_TOO_LONG"),
         /** No header line: the first line is empty or names no column (FR-309). */
         NO_HEADER("IMPORT_FILE_NO_HEADER"),
         /** A header names a column the alias table does not know (FR-309). */

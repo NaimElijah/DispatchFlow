@@ -1,8 +1,8 @@
 import { isLanguage, type Language } from '@dispatchflow/i18n'
 
 /**
- * The language before any setting chooses one (ADR-143). Until FR-124 stores a user's own language
- * on the account and FR-182 starts a new user with the company's, only the Settings page changes it.
+ * The language before any choice is made (ADR-143). Until FR-124 stores a user's own language on the
+ * account and FR-182 starts a new user with the company's, only the top bar's switch changes it.
  */
 export const defaultLanguage: Language = 'en'
 

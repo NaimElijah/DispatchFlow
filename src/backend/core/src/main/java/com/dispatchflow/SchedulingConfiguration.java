@@ -2,6 +2,7 @@ package com.dispatchflow;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.task.ThreadPoolTaskExecutorCustomizer;
+import org.springframework.boot.task.ThreadPoolTaskSchedulerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.TaskDecorator;
@@ -18,7 +19,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>The listeners run on Spring Boot's application executor, capped at {@link #ASYNC_THREADS},
  * with {@link MdcTaskDecorator} copying the caller's MDC, its trace ID included, to each. The proxy
  * is class-based, as Spring Boot's transaction proxy is, so an {@code @Async} bean needs no
- * interface.
+ * interface. The scheduled jobs run on {@link #SCHEDULER_THREADS} threads of Spring Boot's scheduler.
  *
  * <p>The cap holds for the platform threads the core runs on. With {@code
  * spring.threads.virtual.enabled} on, Spring Boot builds an unpooled executor instead, whose
@@ -50,6 +51,18 @@ class SchedulingConfiguration {
             executor.setCorePoolSize(ASYNC_THREADS);
             executor.setMaxPoolSize(ASYNC_THREADS);
         };
+    }
+
+    /**
+     * The scheduler's threads (ADR-213). Spring Boot's default is one, which a geocoding run waiting
+     * on a hanging geocoder would hold for minutes, and with it the event registry's retries and
+     * Modulith's staleness check; a second thread keeps them running.
+     */
+    static final int SCHEDULER_THREADS = 2;
+
+    @Bean
+    ThreadPoolTaskSchedulerCustomizer schedulerThreads() {
+        return scheduler -> scheduler.setPoolSize(SCHEDULER_THREADS);
     }
 
     @Bean

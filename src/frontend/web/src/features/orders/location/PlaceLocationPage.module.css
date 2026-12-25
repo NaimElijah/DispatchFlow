@@ -1,0 +1,87 @@
+/*
+ * The panel on the start side and the map filling the rest, as docs/design/address-fix.png lays them
+ * out. Logical properties only, so the page mirrors in Hebrew with no rule of its own (NFR-27).
+ */
+.page {
+  display: flex;
+  flex: 1;
+  gap: var(--mantine-spacing-md);
+  min-block-size: 0;
+}
+
+.panel {
+  display: flex;
+  flex: 0 0 24rem;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-block-size: 0;
+}
+
+/*
+ * The box with Save and Cancel stays in sight at the bottom of the window while a long list of
+ * cards scrolls the page: the shell's column grows with its page, so the panel can't scroll alone.
+ */
+.placing {
+  position: sticky;
+  inset-block-end: 0;
+  padding-block-end: var(--mantine-spacing-xs);
+  background-color: var(--app-color-page);
+}
+
+/*
+ * The map stays in the window while a long list of cards scrolls the page, so the marker is always in
+ * sight: it is as high as the window less the shell's top bar and the main area's padding, which the
+ * shell sets as variables. The bar's height is the one it has on a desktop screen.
+ */
+.mapArea {
+  --top-bar-block-size: 3.25rem;
+
+  position: sticky;
+  inset-block-start: var(--main-padding-block);
+  flex: 1;
+  align-self: flex-start;
+  block-size: calc(100dvh - var(--top-bar-block-size) - 2 * var(--main-padding-block));
+  min-block-size: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--app-color-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The card a link stretches over. */
+.card {
+  position: relative;
+}
+
+.name {
+  font-weight: 600;
+}
+
+/* The name's link covers its whole card, so a click anywhere on the card opens that customer. */
+.cardLink::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.address {
+  font-weight: 500;
+}
+
+.secondary {
+  color: var(--app-color-text-secondary);
+}
+
+.boxHeading {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+}

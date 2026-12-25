@@ -1,17 +1,22 @@
 import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw/http'
+import { http, HttpResponse } from 'msw/http'
 import { expect, onTestFinished, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
   failed,
   JOB_ID,
+  listed,
   paths,
+  PLAN_DATE,
   PLAN_PATH,
+  plansOnDate,
+  planStatus,
   progressOf,
   queued,
   queuedAs,
+  refusal,
   startPlanningCore,
   succeeded,
 } from '../../../test/planningCore.ts'
@@ -58,7 +63,7 @@ test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRu
   expect(
     within(message).getByText('The service that works out the routes could not be reached.'),
   ).toBeDefined()
-  expect(await screen.findByText('Plan status: draft')).toBeDefined()
+  expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
 
   // The second solve sends the version the plan was read at after the failure, and follows its job.
   const secondJob = '0193a5b0-0000-7000-8000-00000000000b'
@@ -94,7 +99,7 @@ test('GivenAPlanSolvedEarlier_WhenTheScreenOpens_ThenNoOutcomeIsClaimed', async 
   core.progress = succeeded()
   renderApp({ path: PLAN_PATH })
 
-  expect(await screen.findByText('Plan status: ready')).toBeDefined()
+  expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(core.count('GET', paths.progress)).toBe(0)
 })
@@ -105,7 +110,7 @@ test('GivenAFailedSolveOnTheScreen_WhenAnotherDispatcherSolvesThePlan_ThenTheOld
   renderApp({ path: PLAN_PATH })
   await user.click(await screen.findByRole('button', { name: 'Solve' }))
   await screen.findByRole('alert')
-  await screen.findByText('Plan status: draft')
+  await screen.findByText(planStatus('Draft'))
 
   // It was solved while this tab was hidden.
   onTestFinished(() => focusManager.setFocused(undefined))
@@ -114,6 +119,49 @@ test('GivenAFailedSolveOnTheScreen_WhenAnotherDispatcherSolvesThePlan_ThenTheOld
   core.status = { kind: 'READY' }
   act(() => focusManager.setFocused(true))
 
-  expect(await screen.findByText('Plan status: ready')).toBeDefined()
+  expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+})
+
+// A new plan's versions count from 0 again, so one can match the version the last plan failed at.
+test('GivenAFailedSolveOnAPlanCancelledSince_WhenAnotherPlanIsOpened_ThenTheOldReasonIsNotOnIt', async () => {
+  const user = userEvent.setup()
+  const core = coreWhoseSolvesEndAtOnce('SOLVER_FAILED')
+  renderApp({ path: PLAN_PATH })
+  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  const reason = 'The search for routes failed before it finished.'
+  expect(await screen.findByText(reason)).toBeDefined()
+
+  // Another dispatcher cancels the plan, which this screen learns when its next solve is refused.
+  core.status = { kind: 'CANCELLED' }
+  core.version += 1
+  server.use(http.post(paths.solves, () => refusal(412, 'STALE_VERSION')))
+  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  const nextPlanId = '0193a5b0-0000-7000-8000-000000000002'
+  server.use(
+    http.post(paths.plans, () => HttpResponse.json({ planId: nextPlanId }, { status: 201 })),
+    http.get(paths.plans, () =>
+      plansOnDate(PLAN_DATE, [
+        listed({ kind: 'CANCELLED' }),
+        listed({ kind: 'DRAFT' }, nextPlanId),
+      ]),
+    ),
+    http.get(`/api/v1/plans/${nextPlanId}`, () =>
+      HttpResponse.json(
+        {
+          planId: nextPlanId,
+          date: PLAN_DATE,
+          status: { kind: 'DRAFT' },
+          routes: [],
+          dropped: [],
+          excluded: [],
+        },
+        { headers: { ETag: '"2"' } },
+      ),
+    ),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Open a plan' }))
+
+  expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
+  expect(screen.queryByText(reason)).toBeNull()
 })

@@ -9,7 +9,7 @@ versioned, loaded and saved, and how the stored state is tested is in [ADR-126][
 file does not restate them. Where this file and a migration differ, the migration wins.
 
 Every module has tables: `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning`
-and `reporting`, 73 in all. A ninth schema, `events`, holds the one table that belongs to no module,
+and `reporting`, 76 in all. A ninth schema, `events`, holds the one table that belongs to no module,
 Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 ## Conventions
@@ -18,8 +18,10 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 `V1__create_module_schemas.sql` creates the eight schemas of [ADR-041][ADR-041], one per module and
 named after its package. Each module then adds its tables in one migration of its own
-([ADR-127][ADR-127], decision 9), `V14` later adds one more to `orders`, `V15`, `V17` and `V18`
-change `planning`'s solve job, and `V16` seeds `access`'s company profile:
+([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V20`
+adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change
+`planning`'s solve job, `V16` seeds `access`'s company profile, and `V22` lets an audit record name a
+roster:
 
 | Version | File | Module |
 |---|---|---|
@@ -40,8 +42,12 @@ change `planning`'s solve job, and `V16` seeds `access`'s company profile:
 | `V16` | `V16__access_company_profile_row.sql` | `access`: the company's one profile row |
 | `V17` | `V17__solve_job_seed_in_range.sql` | `planning`: a solve job's seed within the optimizer's range |
 | `V18` | `V18__solve_job_stats_without_a_reached_count.sql` | `planning`: a solve job's stats with or without a replay count |
+| `V19` | `V19__orders_geocode_cache.sql` | `orders`: the geocode cache |
+| `V20` | `V20__orders_placed_at.sql` | `orders`: the time an order joined its date |
+| `V21` | `V21__orders_geocode_requests.sql` | `orders`: the geocoding outbox and its count of tries per day |
+| `V22` | `V22__audit_names_day_rosters.sql` | `audit`: a record may name a date's roster |
 
-Every number from `V1` to `V18` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V22` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -64,7 +70,7 @@ PostgreSQL's own, the fixture's and `events` belongs to no module.
 
 ### How a table is mapped
 
-Every table is one of four kinds, and its kind decides its key.
+Every table is one of five kinds, and its kind decides its key.
 
 | Kind | Mapped as | Key |
 |---|---|---|
@@ -72,6 +78,7 @@ Every table is one of four kinds, and its kind decides its key.
 | Child entity | An `@Entity` the root owns through `@OneToMany` and `@OrderColumn`, listed by `position` | Its own `id uuid` |
 | Value rows | An `@ElementCollection` of a value with no ID of its own ([ADR-127][ADR-127], decision 3) | None of its own: a unique over the owner and `position`, or over what the value is |
 | Record | An `@Immutable` entity in the module's persistence adapter, inserted and never updated, with no version ([ADR-127][ADR-127], decision 6) | The record's natural key, or a UUID the adapter draws |
+| Adapter table | An `@Entity` in an adapter's persistence package that no domain type maps, updated in place, with no version ([ADR-204][ADR-204]) | Its natural key, as an `@IdClass` |
 
 ### Keys and versions
 
@@ -82,6 +89,7 @@ Every table is one of four kinds, and its kind decides its key.
   (`company_profile_one_row`, `fleet_register_one_row`, `messaging_settings_one_row`,
   `planning_settings_one_row`).
 - `fleet.day_roster` is found by its date, so it takes a UUID beside a `date` column that is unique.
+  The audit trail names the roster by that UUID ([ADR-220][ADR-220]).
 - A first save stores version 0, and every save moves the version by exactly 1
   ([ADR-126][ADR-126], [ADR-057][ADR-057]).
 - A foreign key runs from a child table to its root's table. `planning` adds composite ones, from a
@@ -138,7 +146,9 @@ Every table is one of four kinds, and its kind decides its key.
 - **Advisory locks** are taken with `pg_advisory_xact_lock(hashtext('<module>:<lock>:' || value))`,
   so each module's locks have their own names and are released at commit
   ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
-  `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:date-capacity:<date>`,
+  `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:confirm-import`, which a
+  confirmation takes before its dates' locks, `orders:date-capacity:<date>`,
+  `orders:geocode-cap:<day>`,
   `planning:plan-date:<date>` and `planning:solve-lane:<lane>`. A solve job is claimed with
   `FOR UPDATE SKIP LOCKED` and no lane lock: the lane's lock guards its count of queued jobs and
   which plans hold one, and a claim only moves a job from queued to started on the same plan, so a
@@ -191,8 +201,9 @@ Every table is one of four kinds, and its kind decides its key.
 - **Columns the database fills.** `fleet.driver.registration_order` and `messaging.opt_out.appended`
   are `GENERATED ALWAYS AS IDENTITY`. The entities do not write them, and a query orders by them.
 - **State no entity maps.** `reporting.baseline.outcome` is a column its default writes and the key
-  `baseline_settles_its_plan` reads, and `messaging.counted_answer` is a table only native SQL
-  writes and reads ([ADR-128][ADR-128], decision 2). Neither holds personal data.
+  `baseline_settles_its_plan` reads, and `messaging.counted_answer` and `orders.geocode_tries` are
+  tables only native SQL writes and reads ([ADR-128][ADR-128], decision 2; ADR-204 decision 8).
+  None holds personal data.
   `PersonalColumnsIT` fails on a column of a module schema that no entity maps and these choices
   don't name, so personal data can't sit out of the marks' sight ([ADR-181][ADR-181]).
   `ddl-auto=validate` and `just core-schema-draft` don't see them or the two dates above, so a
@@ -265,7 +276,7 @@ What the constraints enforce:
   `DispatchFlow`, in Hebrew, with a default window of 08:00–20:00 and no default service time until
   FR-89 is built.
 
-### `audit` (V3, V12)
+### `audit` (V3, V12, V22)
 
 The append-only audit trail ([§4.8](domain_layer/domain_layer_design.md#48-audit),
 [ADR-110][ADR-110]). It holds only IDs, codes, enums, numbers and instants.
@@ -289,7 +300,8 @@ erDiagram
 - `audit_record_app_whole`: `app` and `app_version` are both null or both set, and `app` is `WEB` or
   `PHONE`.
 - `audit_record_refused_has_code`: a `REFUSED` record has an `error_code`, and no other does.
-- `audit_record_named_record_kind_known` lists the 14 kinds a record may name.
+- `audit_record_named_record_kind_known` lists the 15 kinds a record may name
+  (`V22` adds `DAY_ROSTER`, [ADR-220][ADR-220]).
 - `audit_record_at` serves the purge of records older than a year.
 - `app` may only insert and read both tables (`V11`, [ADR-041][ADR-041]), so the core can neither
   change nor delete a record.
@@ -364,6 +376,13 @@ erDiagram
   `depot_hours_whole` has `opens` and `closes` both null or both set.
 - **`driver_retired_at`** is a partial index, where `status = 'RETIRED'`, for the retention job.
 - **Registration order.** `registration_order` orders `DriverRepository.registered()`.
+- **Who writes and reads a roster** (#210). `FillDayRoster`, `ChangeShift`, `AssignVehicle` and
+  `UnassignVehicle` store a date's roster through `DayRosterRepository`, which a first change opens:
+  a roster row appears only once a dispatcher rosters someone on the date, and a fill that rosters
+  nobody stores none. They add entries and rewrite them in place, so `app` needs no `DELETE` on
+  these tables. `JpaFleetViews.roster` reads the version, the entries and the unavailable vehicles by
+  path, without loading the aggregate (ADR-178), and `FleetFactsService` loads the aggregate for a
+  solve. A date with no row reads as an empty roster with no version.
 
 ### `liveops` (V5)
 
@@ -528,7 +547,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7, V14)
+### `orders` (V7, V14, V19, V20, V21)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -538,6 +557,7 @@ names its customer by ID only.
 ```mermaid
 erDiagram
     customer ||--o{ customer_address_flag : "is flagged"
+    customer ||--o{ geocode_request : "waits to be geocoded"
     import_batch ||--o{ import_row : "previews"
     import_batch ||--o{ import_rejected_row : "keeps once confirmed"
     customer {
@@ -550,6 +570,7 @@ erDiagram
         uuid customer "no foreign key"
         date date
         text state
+        timestamptz placed_at
     }
     import_row {
         integer position
@@ -561,16 +582,34 @@ erDiagram
         integer row_number
         text errors "JSON text"
     }
+    geocode_cache {
+        text address_norm PK
+        text provider PK
+        text quality
+    }
+    geocode_request {
+        uuid customer_id PK, FK
+        text address_norm PK
+        timestamptz requested_at PK
+        timestamptz tried_at
+    }
+    geocode_tries {
+        date day PK
+        integer tried
+    }
 ```
 
 | Table | Holds | Key |
 |---|---|---|
 | `customer` | A customer: name, phone, address and its normalized form, note, location kind and point, match quality, default window and service time, state | `id` |
 | `customer_address_flag` | The doubts about a customer's location, each flag once. Value rows | `(customer_id, flag)` |
-| `customer_order` | An order: customer, date, window, weight, volume, service time, priority, recipient and access details, attempt, state. `order` is reserved in PostgreSQL | `id` |
+| `customer_order` | An order: customer, date, window, weight, volume, service time, priority, recipient and access details, attempt, state, the time it joined its date (`placed_at`, BR-71) and its last change. `order` is reserved in PostgreSQL | `id` |
 | `import_batch` | An uploaded file: its hash, encoding (`UTF_8` or `WINDOWS_1255`), preview time, state | `id` |
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
 | `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
+| `geocode_cache` | A geocoder's found answer for one cut address text: the point, our match quality, the provider's own answer type and score, when it was fetched and last used (FR-13, ADR-173 decision 3). An adapter table, which no aggregate maps; a lookup inserts a row and moves its last use, and nothing deletes one until retention is built (NFR-259) | `(address_norm, provider)` |
+| `geocode_request` | The geocoding outbox: a customer's normalized address waiting to be geocoded, when it was requested and last tried (FR-12, FR-64, DL §12). An adapter table, which no aggregate maps; a registration writes a row in its transaction, the geocoding job claims the due ones and deletes each once it is answered or given up on | `(customer_id, address_norm, requested_at)` |
+| `geocode_tries` | How many requests the geocoding job claimed on each Israel day, which NFR-135 caps at 1,000. An adapter table in native SQL, with no personal data (ADR-204 decision 8) | `day` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
   the others have one. `customer_location_point_whole` has latitude and longitude both null or both
@@ -580,7 +619,10 @@ erDiagram
   `normalized_address` are both null or both set. `customer_anonymized_holds_nothing`: an
   `ANONYMIZED` customer has a `MISSING` location and none of its personal columns.
 - **An order's state.** `customer_order_cancelled_at`: a `CANCELLED` order has `cancelled_at`. The
-  window is `starts_at` and `ends_at`, because PostgreSQL reserves `end`.
+  window is `starts_at` and `ends_at`, because PostgreSQL reserves `end`. `placed_at` (V20) is when
+  the order joined its date: placing it, rescheduling it and putting it back to another date set it,
+  and a publication compares it with the solve's request (BR-71). The load check refuses a
+  `cancelled_at` or a `placed_at` after `last_changed_at`.
 - **One reference per date** (FR-211). `customer_order_reference_unique_on_date` is a partial
   unique index on `(date, reference)` over the uncancelled orders that have a reference. Placing,
   moving and putting back an order read the date's orders under its lock first, so the index is
@@ -598,6 +640,21 @@ erDiagram
   holds. A customer ID stops pointing to anyone once the customer is anonymized (NFR-260), so a
   confirmed batch keeps the table while it keeps none of `import_row`'s contents (FR-414, FR-417,
   [ADR-172][ADR-172]).
+- **The geocode cache.** `geocode_cache_quality_known` lists `EXACT`, `PARTIAL` and `AMBIGUOUS`;
+  `geocode_cache_point_in_range` keeps the point in degrees, and `geocode_cache_used_after_fetched`
+  a row's last use at or after its fetch. The key holds the provider, `esri` or `esri-fake`, so an
+  answer the fake gave is never served once Esri is selected. `address_norm`, `lat` and `lon` are
+  personal data, which the data inventory lists; `app` may read, insert and update, and not delete.
+- **The geocoding outbox.** `geocode_request_tried_after_requested` keeps a try at or after its
+  request, and its key names a request by its customer, address and time, which is how the job
+  deletes it; ties between requests made at one instant are broken by the customer. The job claims the oldest due rows with `FOR UPDATE SKIP LOCKED`, so two
+  runs never claim one, and adds them to the Israel day's `geocode_tries` in one upsert;
+  `geocode_tries_not_negative` keeps a count at 0 or more. `address_norm` is personal data, which
+  the data inventory lists; `app` may read, insert, update and delete requests, and read, insert
+  and update counts. A waiting request's `address_norm` must stay in normal form, so a change to the
+  normalizer, such as a new abbreviation, rewrites this column too, as it rewrites the customers'.
+  A row the job can't rebuild is marked tried, left out of the claim and logged at ERROR by its
+  customer, so it never stops the others.
 - **Partial indexes** for the lookups the ports make: an import row's match, which reads only active
   customers (`customer_active_by_address`), a date's uncancelled orders
   (`customer_order_uncancelled_by_date`), the hourly sweep of open previews
@@ -917,3 +974,5 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-198]: ../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
 [ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md
 [ADR-192]: ../ADRs/ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md
+[ADR-204]: ../ADRs/ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md
+[ADR-220]: ../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md

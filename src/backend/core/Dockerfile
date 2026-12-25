@@ -12,7 +12,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 # The build fetches Maven and every dependency through Google's mirror of Maven Central, which the
 # audit already reads (ADR-134): Central answers shared CI runners with HTTP 429 now and then, and
-# CI's infra job builds this image on every push. It failed so on its first run (ADR-151). Only this
+# CI's infra job builds this image on every PR. It failed so on its first run (ADR-151). Only this
 # stage reads the two settings; the image below carries neither. The mirror stands in for every
 # repository, those a dependency's pom names included, so the build reaches no third-party feed, and
 # the wrapper checks Maven's download against its pinned SHA-256 (ADR-152). The ARG names the

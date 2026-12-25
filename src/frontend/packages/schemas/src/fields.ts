@@ -12,6 +12,9 @@ const PHONE_REGION = 'IL'
 /** Weights and volumes carry at most two decimals (DL §3.3). */
 const HUNDREDTHS = 100
 
+/** The longest service time, in minutes: 24 hours (BR-140), the most a service time field takes. */
+export const MINUTES_IN_A_DAY = 1440
+
 /** The tolerance for reading a float's hundredths, below any amount a person can enter. */
 const FLOAT_TOLERANCE = 1e-9
 
@@ -149,14 +152,18 @@ export function wholeNumber(min: number, max: number) {
     .refine((value) => value <= max, refusal('TOO_LARGE', { max }))
 }
 
-/** A duration in whole minutes, more than zero, such as a stop's service time. */
-export const durationMinutes = z
+/**
+ * A stop's service time in whole minutes: more than zero, and at most a day (BR-140). Its own code
+ * says the limit, which the contract's general `TOO_LARGE` can't.
+ */
+export const serviceTimeMinutes = z
   .number()
   .refine(Number.isInteger, { ...refusal('WRONG_FORMAT'), abort: true })
   .refine((value) => value > 0, refusal('TOO_SMALL', { min: 1 }))
+  .refine((value) => value <= MINUTES_IN_A_DAY, refusal('SERVICE_TIME_TOO_LONG'))
 
 /**
- * An optional number made from one of the blocks above, such as `optionalNumber(durationMinutes)`
+ * An optional number made from one of the blocks above, such as `optionalNumber(serviceTimeMinutes)`
  * for a service time the customer's default may stand in for. Empty means none, and leaves the
  * field out of the request body: the number field holds `null` once its box is emptied, and
  * `undefined` before anyone typed in it. A filled-in number passes the block's own checks.

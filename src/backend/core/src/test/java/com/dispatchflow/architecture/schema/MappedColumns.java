@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
@@ -20,6 +21,7 @@ import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.spi.NavigablePath;
 
 /**
  * Every column the JPA mapping reads or writes, read from Hibernate's own mapping model rather than
@@ -45,6 +47,13 @@ final class MappedColumns {
     /** The columns a collection can map with no attribute, named when it maps one. */
     private static final String UNLISTED_COLLECTION_COLUMNS =
             "an identifier, a soft delete, a temporal table's row times or an audit's columns";
+
+    /**
+     * The names Hibernate gives an {@code @IdClass} key: its identifier part, and the virtual attribute
+     * that mirrors the key class.
+     */
+    private static final Set<String> ID_CLASS_PARTS =
+            Set.of(EntityIdentifierMapping.ID_ROLE_NAME, NavigablePath.IDENTIFIER_MAPPER_PROPERTY);
 
     /** Ends the path of the column that ties a collection's row to its owner's. */
     private static final String OWNER_COLUMN_SUFFIX = "[owner]";
@@ -159,7 +168,10 @@ final class MappedColumns {
         Place into(Class<?> declaringType, String attributeName) {
             List<Field> deeper = Stream.concat(fields.stream(), fieldOf(declaringType, attributeName).stream())
                     .toList();
-            return new Place(path + "." + attributeName, deeper, role, insideAPersonalValue);
+            // An @IdClass key's attributes sit under Hibernate's own names for the key, which no field
+            // has, so the path names each by its own attribute, as the inventory does (ADR-204).
+            String deeperPath = ID_CLASS_PARTS.contains(attributeName) ? path : path + "." + attributeName;
+            return new Place(deeperPath, deeper, role, insideAPersonalValue);
         }
 
         Place asCollectionsOwnColumn(Role collectionColumn, String suffix) {

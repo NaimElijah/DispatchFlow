@@ -1,11 +1,10 @@
 import { Stack } from '@mantine/core'
 import { useEffect, useMemo, useRef, type BaseSyntheticEvent, type ReactNode } from 'react'
 import { useFormState, type FieldValues, type UseFormReturn } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
 import type { z } from 'zod'
 import { RequestError, type RequestFailure } from '../../lib/problems.ts'
 import { ProblemMessage } from '../ProblemMessage.tsx'
-import { fieldErrorText } from '../../lib/problemText.ts'
+import { refusalAsText } from '../../lib/problemText.ts'
 import { planProblem, type FieldFor } from './planProblem.ts'
 import type { FormResets } from './formResets.ts'
 import { SchemaFormStateContext } from './schemaFormState.ts'
@@ -44,11 +43,17 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
   readonly onSubmit: (values: TParsed) => Promise<unknown>
   /** The save the form sends: the form shows its pending state and its failure. */
   readonly save: FormSave
-  /** Maps a rule's code to its field, for the refusals the core gives no pointer for. */
+  /**
+   * What the save does: a `write`, the default, changes a record at the version it was read at; a
+   * `create` makes a new one, which nothing stops from being stored twice, so a failure that may
+   * have stored it offers no way to send it again.
+   */
+  readonly operation?: 'write' | 'create'
+  /** Maps a rule's code to its field, for the refusals the core names no field for. */
   readonly fieldFor?: FieldFor<TValues>
   /**
    * Reloads the record the form changes, offered when someone else changed it first or the core
-   * failed. The form drops the failure's message first.
+   * failed on a `write`. The form drops the failure's message first.
    */
   readonly onReload?: () => void
   /** The form's fields and its save button. */
@@ -61,23 +66,30 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> {
  * reading order, a window's own refusal included. The core's go onto the fields they name, and
  * what names no field goes into the error summary at the top, which then takes focus so a keyboard
  * or screen-reader user meets it first. The user's input stays in the form whatever the failure.
- * Try again, offered when the core was busy or out of reach, sends the same values again.
+ * Try again, offered when the core was busy, or out of reach on a `write`, sends the same values
+ * again.
  *
  * A submission while the save is on its way is ignored, so a double press sends one write, even
- * two presses closer together than TanStack Query reports the first as pending. The form asks the
- * browser not to remember what it holds: its values are records the server sent, which must not
- * outlive the session (ADR-076).
+ * two presses closer together than TanStack Query reports the first as pending. Nor can a field be
+ * changed meanwhile: the values were read as Save was pressed, so an edit made after it would show
+ * on screen, miss the save and be lost. The fields are read-only and not disabled, which would drop
+ * a keyboard user's focus to the page, and they open again once the save ends.
+ *
+ * The form asks the browser not to remember what it holds: its values are records the server sent,
+ * which must not outlive the session (ADR-076). It asks for no spell check and no text prediction
+ * either: a browser may send what is typed to its maker's cloud for them, and these values must stay
+ * in Israel (NFR-209).
  */
 export function SchemaForm<TValues extends FieldValues, TParsed>({
   form,
   schema,
   onSubmit,
   save,
+  operation = 'write',
   fieldFor,
   onReload,
   children,
 }: SchemaFormProps<TValues, TParsed>) {
-  const { t } = useTranslation('problems')
   // A bug is no failure the user can act on: it shows nothing here, and fails loudly elsewhere.
   const failure: RequestFailure | undefined =
     save.error instanceof RequestError ? save.error.failure : undefined
@@ -98,12 +110,15 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
     }
     applied.current = failure
     for (const { path, code, params } of plan?.onFields ?? []) {
-      form.setError(path, { type: 'server', message: fieldErrorText(t, code, params) })
+      form.setError(path, { type: 'server', message: refusalAsText(code, params) })
     }
     summary.current?.focus()
-  }, [failure, plan, form, t])
+  }, [failure, plan, form])
 
-  const { submitCount, isSubmitSuccessful } = useFormState({ control: form.control })
+  const { submitCount, isSubmitSuccessful, isSubmitting } = useFormState({ control: form.control })
+  // React Hook Form says so within the press itself. TanStack Query reports the save a moment later,
+  // when a quick key could already have changed a field whose value was sent.
+  const pending = isSubmitting || save.isPending
   useEffect(() => {
     // React Hook Form would focus in the order fields registered, which skips a refusal of a group
     // such as a window; the first refused control in reading order is the one a user meets first.
@@ -113,11 +128,19 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
     formElement.current?.querySelector<HTMLElement>(REFUSED_CONTROL)?.focus()
   }, [submitCount, isSubmitSuccessful])
 
-  // Built on each press rather than while rendering: its callback reads the `sending` flag, which
-  // only an event may touch.
-  const submit = (event?: BaseSyntheticEvent) =>
-    form.handleSubmit(async (values) => {
-      if (sending.current || save.isPending) {
+  // Its handler is built on each press rather than while rendering, since it reads the `sending`
+  // flag, which only an event may touch.
+  const submit = async (event?: BaseSyntheticEvent) => {
+    if (sending.current || save.isPending) {
+      // React Hook Form never hears of this press: it would report the form as done, and open the
+      // fields, as soon as the press was ignored.
+      event?.preventDefault()
+      return
+    }
+    await form.handleSubmit(async (values) => {
+      // Two presses with no pause between them both get here: the second comes while the schema still
+      // checks the first.
+      if (sending.current) {
         return
       }
       sending.current = true
@@ -133,20 +156,23 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
         sending.current = false
       }
     })(event)
+  }
 
   return (
-    <SchemaFormStateContext value={{ pending: save.isPending, resets: form.resets }}>
+    <SchemaFormStateContext value={{ pending, resets: form.resets }}>
       <form
         ref={formElement}
         noValidate
         autoComplete="off"
+        spellCheck={false}
+        writingsuggestions="false"
         onSubmit={(event) => void submit(event)}
       >
         <Stack gap="md">
           {failure !== undefined && (
             <ProblemMessage
               ref={summary}
-              operation="write"
+              operation={operation}
               failure={failure}
               items={plan?.items}
               onField={plan?.onField}
