@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { deliveryDateAfter, isDeliveryDate, tomorrowInIsrael } from './deliveryDate.ts'
+import {
+  deliveryDateAfter,
+  isDeliveryDate,
+  todayInIsrael,
+  tomorrowInIsrael,
+  yearAfter,
+} from './deliveryDate.ts'
 
 describe('tomorrowInIsrael', () => {
   test('GivenMiddayInIsrael_WhenTomorrowIsAsked_ThenItIsTheNextDay', () => {
@@ -82,5 +88,21 @@ describe('isDeliveryDate', () => {
     ]) {
       expect(isDeliveryDate(text), text).toBe(false)
     }
+  })
+})
+
+describe('todayInIsrael', () => {
+  test('GivenJustAfterMidnightInIsraelButNotInUtc_WhenTodayIsAsked_ThenItIsIsraelsDate', () => {
+    // 22:30 UTC on 25 November is 00:30 on 26 November in Israel (UTC+2 in winter).
+    expect(todayInIsrael(new Date('2026-11-25T22:30:00Z'))).toBe('2026-11-26')
+    expect(todayInIsrael(new Date('2026-11-25T10:00:00Z'))).toBe('2026-11-25')
+  })
+})
+
+describe('yearAfter', () => {
+  test('GivenADate_WhenAYearIsAdded_ThenItIsTheSameDayAndALeapDayBecomesTheLastOfFebruary', () => {
+    expect(yearAfter(deliveryDate('2026-11-25'))).toBe('2027-11-25')
+    expect(yearAfter(deliveryDate('2028-02-29'))).toBe('2029-02-28')
+    expect(yearAfter(deliveryDate('2027-02-28'))).toBe('2028-02-28')
   })
 })

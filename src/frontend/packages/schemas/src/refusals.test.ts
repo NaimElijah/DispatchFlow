@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { z } from './zod.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
+import { placeOrderSchema } from './placeOrder.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
 
@@ -134,4 +135,47 @@ test('GivenTheCustomerFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCom
     ['address', 'defaults.serviceTimeMinutes', 'defaults.window', 'name', 'note', 'phone'],
     ['defaults.window'],
   ])
+})
+
+test('GivenTheOrderFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const result = placeOrderSchema.safeParse(
+    {
+      customerId: '',
+      date: '2026-02-30',
+      window: { start: '08:00', end: '' },
+      weight: 1.234,
+      volume: 0,
+      serviceTimeMinutes: 1441,
+      priority: 6,
+      reference: 'x'.repeat(101),
+      note: 'x'.repeat(501),
+      recipientName: 'x'.repeat(101),
+      recipientPhone: '123',
+      floor: 'x'.repeat(101),
+      apartment: 'x'.repeat(101),
+      entranceCode: 'x'.repeat(101),
+    },
+    { error: () => SENTINEL },
+  )
+
+  const issues = result.error?.issues ?? []
+  expect(issues.map((issue) => issue.path.join('.')).sort()).toEqual([
+    'apartment',
+    'customerId',
+    'date',
+    'entranceCode',
+    'floor',
+    'note',
+    'priority',
+    'recipientName',
+    'recipientPhone',
+    'reference',
+    'serviceTimeMinutes',
+    'volume',
+    'weight',
+    'window',
+  ])
+  for (const issue of issues) {
+    expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+  }
 })

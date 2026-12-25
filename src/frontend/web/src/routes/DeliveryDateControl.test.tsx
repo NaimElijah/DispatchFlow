@@ -93,7 +93,7 @@ test('GivenTheLastDateThereIs_WhenTheDayAfterIsPressed_ThenThePlanStaysOpen', as
 })
 
 test('GivenAPageWhoseAddressHoldsNoDate_WhenOpened_ThenTheBarShowsNoDate', async () => {
-  for (const path of ['/orders', '/plans/2026-02-30']) {
+  for (const path of ['/orders/import', '/plans/2026-02-30']) {
     const { unmount } = renderApp({ path })
     await screen.findByRole('heading', { level: 1 })
 

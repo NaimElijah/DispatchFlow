@@ -1,5 +1,5 @@
 import { isLocalDate, israelDateOf } from '@dispatchflow/formatters'
-import { addDays, formatISO, parseISO } from 'date-fns'
+import { addDays, addYears, formatISO, parseISO } from 'date-fns'
 
 declare const deliveryDateBrand: unique symbol
 
@@ -30,11 +30,29 @@ export function deliveryDateAfter(date: DeliveryDate, days: number): string {
 }
 
 /**
+ * An instant's date in Israel: the first date a new order can be placed on (BR-116).
+ */
+export function todayInIsrael(now: Date): DeliveryDate {
+  // Made without isDeliveryDate: Intl gives today as a real date.
+  return israelDateOf(now) as DeliveryDate
+}
+
+/**
+ * The same date one year later, or 28 February after a 29 February, as the core counts it: the
+ * last date an order placed today can be for (BR-141).
+ *
+ * @returns the date as `YYYY-MM-DD`, which past the year 9999 has five digits for its year
+ */
+export function yearAfter(date: DeliveryDate): string {
+  return formatISO(addYears(parseISO(date), 1), { representation: 'date' })
+}
+
+/**
  * The day after an instant's date in Israel: the date a dispatcher plans. At 00:30 on 26 November
  * in Israel, which is 22:30 UTC on the 25th, it is 27 November.
  */
 export function tomorrowInIsrael(now: Date): DeliveryDate {
   // Made without isDeliveryDate: Intl gives today as a real date, and tomorrow is thousands of years
   // from the last one.
-  return deliveryDateAfter(israelDateOf(now) as DeliveryDate, 1) as DeliveryDate
+  return deliveryDateAfter(todayInIsrael(now), 1) as DeliveryDate
 }
