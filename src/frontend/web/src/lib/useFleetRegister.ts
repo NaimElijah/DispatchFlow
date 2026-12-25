@@ -1,7 +1,7 @@
 import type { components } from '@dispatchflow/api-client'
 import { useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type Answer, type ReadOptions } from '../../lib/coreCalls.ts'
-import { coreClient } from '../../lib/coreClient.ts'
+import { answerOf, bodyOf, isBug, type Answer, type ReadOptions } from './coreCalls.ts'
+import { coreClient } from './coreClient.ts'
 
 /** The company's depots and vehicles, retired ones included. */
 export type FleetRegister = components['schemas']['FleetRegister']
