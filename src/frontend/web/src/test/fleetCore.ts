@@ -4,13 +4,15 @@ import { server } from './server.ts'
 
 type Schemas = components['schemas']
 type Depot = Schemas['DepotView']
+type Vehicle = Schemas['VehicleView']
 
 /** The writes the fake core takes, by their `operationId` in the contract. */
-export type DepotWrite = 'addDepot' | 'changeDepot' | 'changeDepotHours'
+export type FleetWrite =
+  'addDepot' | 'changeDepot' | 'changeDepotHours' | 'addVehicle' | 'changeVehicle'
 
 /** A write the fake core received: which one, the version it was sent with, and its body. */
 export interface ReceivedWrite {
-  readonly operation: DepotWrite
+  readonly operation: FleetWrite
   readonly ifMatch: string | null
   readonly ifNoneMatch: string | null
   readonly body: unknown
@@ -19,36 +21,52 @@ export interface ReceivedWrite {
 /** The register the fake core starts with. */
 export interface FleetCoreOptions {
   readonly depots?: readonly Depot[]
+  readonly vehicles?: readonly Vehicle[]
 }
 
 /** A depot's ID, told apart by its last digit. */
 export const depotIdOf = (digit: number) => `0190a5e2-0000-7000-8000-00000000000${digit}`
 
+/** A vehicle's ID, told apart by its last two digits. */
+export const vehicleIdOf = (number: number) =>
+  `0190a5e2-0000-7000-8000-0000000001${String(number).padStart(2, '0')}`
+
 /** The version a register that holds depots starts at. */
 const FIRST_VERSION = 5
 
 /**
- * A fake core over the fleet register's depots, as the contract has them: it keeps the depots and
+ * A fake core over the fleet register, as the contract has it: it keeps the depots, the vehicles and
  * the register's version, answers each write with the next `ETag`, and refuses one that names an
  * older version, or none, as `STALE_VERSION`. A register with no depot was never stored, so it has
  * no version.
  */
-export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) {
-  let depots = [...opening]
+export function startFleetCore({
+  depots: openingDepots = [],
+  vehicles: openingVehicles = [],
+}: FleetCoreOptions = {}) {
+  let depots = [...openingDepots]
+  let vehicles = [...openingVehicles]
   let version = depots.length === 0 ? undefined : FIRST_VERSION
   let reads = 0
   const writes: ReceivedWrite[] = []
-  const answers: { operation: DepotWrite; answer: () => Response }[] = []
+  const answers: { operation: FleetWrite; answer: () => Response }[] = []
 
   const etag = () => `"${version}"`
+  const moveVersion = () => {
+    version = version === undefined ? 0 : version + 1
+  }
   const store = (next: Depot[]) => {
     depots = next
-    version = version === undefined ? 0 : version + 1
+    moveVersion()
+  }
+  const storeVehicles = (next: Vehicle[]) => {
+    vehicles = next
+    moveVersion()
   }
 
   /** Records a write, then answers with what the test queued for it, a 412, or what `apply` gives. */
   async function take(
-    operation: DepotWrite,
+    operation: FleetWrite,
     request: Request,
     apply: (body: never) => Response,
   ): Promise<Response> {
@@ -64,16 +82,17 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
     return isCurrent ? apply(body as never) : problem(412, 'STALE_VERSION')
   }
 
+  const changed204 = () => new HttpResponse(null, { status: 204, headers: { ETag: etag() } })
   const change = (depotId: unknown, changed: (depot: Depot) => Depot) => {
     store(depots.map((depot) => (depot.depotId === depotId ? changed(depot) : depot)))
-    return new HttpResponse(null, { status: 204, headers: { ETag: etag() } })
+    return changed204()
   }
 
   server.use(
     http.get('/api/v1/fleet/register', () => {
       reads += 1
       return HttpResponse.json(
-        { depots, vehicles: [] },
+        { depots, vehicles },
         version === undefined ? {} : { headers: { ETag: etag() } },
       )
     }),
@@ -97,6 +116,34 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
         change(params.depotId, (depot) => ({ ...depot, hours })),
       ),
     ),
+    http.post('/api/v1/fleet/vehicles', ({ request }) =>
+      take('addVehicle', request, (body: Schemas['AddVehicleRequest']) => {
+        const vehicleId = vehicleIdOf(vehicles.length + 1)
+        storeVehicles([
+          ...vehicles,
+          { vehicleId, active: true, ...body, plate: storedPlate(body.plate) },
+        ])
+        return HttpResponse.json(
+          { vehicleId },
+          {
+            status: 201,
+            headers: { Location: `/api/v1/fleet/vehicles/${vehicleId}`, ETag: etag() },
+          },
+        )
+      }),
+    ),
+    http.put('/api/v1/fleet/vehicles/:vehicleId', ({ request, params }) =>
+      take('changeVehicle', request, (body: Schemas['ChangeVehicleRequest']) => {
+        storeVehicles(
+          vehicles.map((vehicle) =>
+            vehicle.vehicleId === params.vehicleId
+              ? { ...vehicle, ...body, plate: storedPlate(body.plate) }
+              : vehicle,
+          ),
+        )
+        return changed204()
+      }),
+    ),
   )
 
   return {
@@ -105,13 +152,19 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
     /** How often the register was read. */
     reads: () => reads,
     /** Answers the next write of this kind so, storing nothing. */
-    answerNext: (operation: DepotWrite, answer: () => Response) => {
+    answerNext: (operation: FleetWrite, answer: () => Response) => {
       answers.push({ operation, answer })
     },
     /** Someone else changes the register: its depots become these, at the next version. */
     changeElsewhere: (changed: (depots: readonly Depot[]) => Depot[]) => store(changed(depots)),
+    /** Someone else changes the register: its vehicles become these, at the next version. */
+    changeVehiclesElsewhere: (changed: (vehicles: readonly Vehicle[]) => Vehicle[]) =>
+      storeVehicles(changed(vehicles)),
   }
 }
+
+/** A plate as the core keeps it (ADR-103). */
+const storedPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase()
 
 /** A problem the core answers with, as `application/problem+json`. */
 export function problem(status: number, code: string, params: Problem['params'] = {}): Response {

@@ -1,0 +1,294 @@
+import { vehicleSchema, type ParsedVehicle, type VehicleFormValues } from '@dispatchflow/schemas'
+import { Group } from '@mantine/core'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { NumberField } from '../../../components/form/fields/NumberField.tsx'
+import { SelectField } from '../../../components/form/fields/SelectField.tsx'
+import { TextField } from '../../../components/form/fields/TextField.tsx'
+import type { FieldFor } from '../../../components/form/planProblem.ts'
+import { SaveButton } from '../../../components/form/SaveButton.tsx'
+import { SchemaForm, type FormSave } from '../../../components/form/SchemaForm.tsx'
+import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
+import type { FleetRegister, VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
+import { CancelButton } from '../CancelButton.tsx'
+import { useRegisterSave } from '../useRegisterSave.ts'
+import {
+  useAddVehicle,
+  useChangeVehicle,
+  type Vehicle,
+  type VehicleDetails,
+} from './vehicleQueries.ts'
+
+/** The decimals a weight or a volume takes (ADR-061). */
+const AMOUNT_DECIMALS = 2
+
+type Depot = FleetRegister['depots'][number]
+
+/** A stored vehicle as the form holds it. */
+function valuesOf(vehicle: Vehicle): VehicleFormValues {
+  const { name, plate, capacityKg, capacityLitres, startDepotId, endDepotId } = vehicle
+  return { name, plate, capacityKg, capacityLitres, startDepotId, endDepotId }
+}
+
+/** Whether the values are the stored vehicle's own, so there is nothing to save. */
+function isUnchanged(vehicle: Vehicle, values: ParsedVehicle): boolean {
+  return (
+    values.name === vehicle.name &&
+    values.plate === vehicle.plate &&
+    values.capacityKg === vehicle.capacityKg &&
+    values.capacityLitres === vehicle.capacityLitres &&
+    values.startDepotId === vehicle.startDepotId &&
+    values.endDepotId === vehicle.endDepotId
+  )
+}
+
+/** The field each measure of a refused capacity belongs to. */
+const FIELD_OF_MEASURE = new Map<unknown, 'capacityKg' | 'capacityLitres'>([
+  ['WEIGHT', 'capacityKg'],
+  ['VOLUME', 'capacityLitres'],
+])
+
+/**
+ * The fields of the refusals the core names no field for. A refused name or plate names its own
+ * (ADR-215), so it needs no entry; one that another vehicle has names none.
+ *
+ * @param sent the vehicle as the refused save sent it: a refused depot is told apart by its ID, and
+ *   the form may have changed since
+ */
+function fieldForSent(sent: VehicleDetails | undefined): FieldFor<VehicleFormValues> {
+  return (code, params) => {
+    switch (code) {
+      case 'DUPLICATE_VEHICLE_NAME':
+        return 'name'
+      case 'DUPLICATE_PLATE':
+        return 'plate'
+      case 'QUANTITY_OUT_OF_RANGE':
+        return FIELD_OF_MEASURE.get(params.measure)
+      case 'UNKNOWN_DEPOT':
+        // The core checks the start depot first, so a depot chosen for both is the start one's.
+        if (params.depot === sent?.startDepotId) {
+          return 'startDepotId'
+        }
+        return params.depot === sent?.endDepotId ? 'endDepotId' : undefined
+      default:
+        return undefined
+    }
+  }
+}
+
+/** What the add form and the change form both take. */
+interface VehicleFormProps {
+  /** The depots a vehicle may start and end at: the active ones, as the register has them now. */
+  readonly depots: readonly Depot[]
+  /**
+   * Reads the register again, and gives it, or nothing when the read failed. The page shows a failed
+   * read itself.
+   */
+  readonly onReread: () => Promise<VersionedFleetRegister | undefined>
+  /** Called when the form is done with: the vehicle is saved, or the dispatcher cancelled. */
+  readonly onClose: () => void
+}
+
+/** What the add form takes beside {@link VehicleFormProps}. */
+export interface AddVehicleFormProps extends VehicleFormProps {
+  /** The register's `ETag` as the form opens. */
+  readonly etag: string | null
+}
+
+/**
+ * The form that adds a vehicle (FR-05, FR-131). It sends the register's version as it was when the
+ * form opened, so a vehicle whose answer was lost is never stored twice: a second save is refused as
+ * stale (BR-76). As every form that creates a record, it doesn't offer to send again after a failure
+ * that may have stored it (ADR-222). Reload takes the register's new version and keeps what was
+ * typed. When the company has one depot in use, the form starts with it as both depots.
+ */
+export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFormProps) {
+  const { t } = useTranslation('fleet')
+  const [version, setVersion] = useState(etag)
+  const onlyDepotId = depots.length === 1 ? depots[0].depotId : ''
+  const form = useSchemaForm(vehicleSchema, {
+    // The capacities are left out: a number field shows no value as an empty box.
+    defaultValues: { name: '', plate: '', startDepotId: onlyDepotId, endDepotId: onlyDepotId },
+  })
+  const save = useAddVehicle()
+  const saveToRegister = useRegisterSave(onClose)
+
+  return (
+    <VehicleFields
+      form={form}
+      depots={depots}
+      save={save}
+      sent={save.variables?.body}
+      operation="create"
+      onSubmit={(vehicle) =>
+        saveToRegister(t('vehicleForm.saved'), () =>
+          save.mutateAsync({ body: vehicle, etag: version }),
+        )
+      }
+      onReload={async () => {
+        const reread = await onReread()
+        if (reread !== undefined) {
+          setVersion(reread.etag)
+        }
+      }}
+      onCancel={onClose}
+    />
+  )
+}
+
+/** What the change form takes beside {@link VehicleFormProps}. */
+export interface ChangeVehicleFormProps extends VehicleFormProps {
+  /** The vehicle as the form opens. */
+  readonly vehicle: Vehicle
+  /** The register's `ETag` the vehicle was read with. */
+  readonly etag: string
+}
+
+/** The vehicle the form's values are compared with, and the version a save of them sends. */
+interface Basis {
+  readonly vehicle: Vehicle
+  readonly etag: string
+}
+
+/**
+ * The form that changes a vehicle (FR-05, FR-131). It sends every detail at the version the form
+ * opened with, so someone else's change in between is refused rather than overwritten (BR-76), and
+ * nothing when nothing changed. A read of the register in the background changes neither. Reload
+ * does: it shows the vehicle as it is now, for the dispatcher to change again, and closes the form
+ * when the vehicle is no longer in use.
+ */
+export function ChangeVehicleForm({
+  depots,
+  vehicle,
+  etag,
+  onReread,
+  onClose,
+}: ChangeVehicleFormProps) {
+  const { t } = useTranslation('fleet')
+  const [basis, setBasis] = useState<Basis>({ vehicle, etag })
+  const form = useSchemaForm(vehicleSchema, { defaultValues: valuesOf(vehicle) })
+  const save = useChangeVehicle()
+  const saveToRegister = useRegisterSave(onClose)
+  const { vehicleId } = vehicle
+
+  return (
+    <VehicleFields
+      form={form}
+      depots={depots}
+      save={save}
+      sent={save.variables?.body.details}
+      operation="write"
+      onSubmit={async (details) => {
+        if (isUnchanged(basis.vehicle, details)) {
+          onClose()
+          return
+        }
+        await saveToRegister(t('vehicleForm.saved'), () =>
+          save.mutateAsync({ body: { vehicleId, details }, etag: basis.etag }),
+        )
+      }}
+      onReload={async () => {
+        const reread = await onReread()
+        if (reread === undefined) {
+          return
+        }
+        const current = reread.register.vehicles.find((each) => each.vehicleId === vehicleId)
+        if (current?.active !== true || reread.etag === null) {
+          onClose()
+          return
+        }
+        setBasis({ vehicle: current, etag: reread.etag })
+        form.reset(valuesOf(current))
+      }}
+      onCancel={onClose}
+    />
+  )
+}
+
+/** The fields of a vehicle, with their save and cancel buttons, whichever of the two forms it is. */
+function VehicleFields({
+  form,
+  depots,
+  save,
+  sent,
+  operation,
+  onSubmit,
+  onReload,
+  onCancel,
+}: {
+  readonly form: SchemaFormApi<typeof vehicleSchema>
+  readonly depots: readonly Depot[]
+  readonly save: FormSave
+  /** The vehicle as the last save sent it, when one was sent. */
+  readonly sent: VehicleDetails | undefined
+  readonly operation: 'create' | 'write'
+  readonly onSubmit: (vehicle: ParsedVehicle) => Promise<void>
+  readonly onReload: () => Promise<void>
+  readonly onCancel: () => void
+}) {
+  const { t } = useTranslation('fleet')
+  const { control, setFocus } = form
+  const fieldFor = useMemo(() => fieldForSent(sent), [sent])
+  const depotOptions = useMemo(
+    () => depots.map(({ depotId, name }) => ({ value: depotId, label: name })),
+    [depots],
+  )
+  useEffect(() => {
+    setFocus('name')
+  }, [setFocus])
+
+  return (
+    <SchemaForm
+      form={form}
+      schema={vehicleSchema}
+      save={save}
+      fieldFor={fieldFor}
+      operation={operation}
+      onSubmit={onSubmit}
+      onReload={() => void onReload()}
+    >
+      <TextField control={control} name="name" label={t('vehicleForm.name')} required />
+      <TextField
+        control={control}
+        name="plate"
+        label={t('vehicleForm.plate')}
+        description={t('vehicleForm.plateHint')}
+        required
+      />
+      <NumberField
+        control={control}
+        name="capacityKg"
+        label={t('vehicleForm.weight')}
+        unit="kg"
+        decimals={AMOUNT_DECIMALS}
+        required
+      />
+      <NumberField
+        control={control}
+        name="capacityLitres"
+        label={t('vehicleForm.volume')}
+        unit="litres"
+        decimals={AMOUNT_DECIMALS}
+        required
+      />
+      <SelectField
+        control={control}
+        name="startDepotId"
+        label={t('vehicleForm.startDepot')}
+        options={depotOptions}
+        required
+      />
+      <SelectField
+        control={control}
+        name="endDepotId"
+        label={t('vehicleForm.endDepot')}
+        options={depotOptions}
+        required
+      />
+      <Group gap="sm">
+        <SaveButton>{t('vehicleForm.save')}</SaveButton>
+        <CancelButton onCancel={onCancel} />
+      </Group>
+    </SchemaForm>
+  )
+}

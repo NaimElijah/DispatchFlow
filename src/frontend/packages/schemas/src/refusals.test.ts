@@ -5,6 +5,7 @@ import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
+import { vehicleSchema } from './vehicle.ts'
 
 const SENTINEL = 'translated by the error map'
 
@@ -161,4 +162,34 @@ test('GivenTheDepotFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesF
     ['hours', 'location.longitude', 'name'],
     ['location.latitude'],
   ])
+})
+
+test('GivenTheVehicleFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const wrong = [
+    {},
+    {
+      name: 'x'.repeat(101),
+      plate: '12345678901',
+      capacityKg: 0,
+      capacityLitres: 1.234,
+      startDepotId: '',
+      endDepotId: '',
+    },
+    { name: '', plate: '', capacityKg: 1_000_000, capacityLitres: null },
+  ]
+
+  for (const values of wrong) {
+    const issues = vehicleSchema.safeParse(values, { error: () => SENTINEL }).error?.issues ?? []
+    expect(issues.map((issue) => issue.path.join('.')).sort()).toEqual([
+      'capacityKg',
+      'capacityLitres',
+      'endDepotId',
+      'name',
+      'plate',
+      'startDepotId',
+    ])
+    for (const issue of issues) {
+      expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+    }
+  }
 })

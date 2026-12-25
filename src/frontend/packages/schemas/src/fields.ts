@@ -124,19 +124,26 @@ function hasAtMostTwoDecimals(value: number): boolean {
   return Math.round(value * HUNDREDTHS) / HUNDREDTHS === value
 }
 
-/** A weight or volume: a positive number with at most two decimals (BR-50). */
-function quantity() {
+/** The most a weight in kilograms can be: six digits before the decimals (ADR-061). */
+const MOST_KG = 999_999.99
+
+/** The most a volume in litres can be: seven digits before the decimals (ADR-061). */
+const MOST_LITRES = 9_999_999.99
+
+/** A weight or volume: a positive number up to `most`, with at most two decimals (BR-50). */
+function quantity(most: number) {
   return z
     .number()
     .refine((value) => value > 0, { ...refusal('NON_POSITIVE_QUANTITY'), abort: true })
+    .refine((value) => value <= most, { ...refusal('QUANTITY_OUT_OF_RANGE'), abort: true })
     .refine(hasAtMostTwoDecimals, refusal('WRONG_FORMAT'))
 }
 
 /** A weight in kilograms. */
-export const weightKg = quantity()
+export const weightKg = quantity(MOST_KG)
 
 /** A volume in litres. */
-export const volumeLitres = quantity()
+export const volumeLitres = quantity(MOST_LITRES)
 
 /**
  * A whole number from `min` to `max`, both included, such as an order's priority, 1 to 5.

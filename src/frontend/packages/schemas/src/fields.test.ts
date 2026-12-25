@@ -164,6 +164,15 @@ describe('numbers', () => {
     ])
   })
 
+  test('GivenAWeightAndAVolumeAtAndPastTheMostTheServerKeeps_WhenChecked_ThenOnlyThosePastItAreRefused', () => {
+    const outOfRange = [{ path: '', code: 'QUANTITY_OUT_OF_RANGE', params: {} }]
+
+    expect(refusalsOf(weightKg, 999_999.99)).toEqual([])
+    expect(refusalsOf(weightKg, 1_000_000)).toEqual(outOfRange)
+    expect(refusalsOf(volumeLitres, 9_999_999.99)).toEqual([])
+    expect(refusalsOf(volumeLitres, 10_000_000)).toEqual(outOfRange)
+  })
+
   test('GivenNoWeight_WhenChecked_ThenItIsRequired', () => {
     expect(refusalsOf(weightKg, undefined)).toEqual([{ path: '', code: 'REQUIRED', params: {} }])
   })
