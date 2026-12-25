@@ -399,7 +399,8 @@ services:
       - /data/beer-sheva.osrm
     # At INFO, OSRM also writes every request, every coordinate in it, to its log unless this
     # variable exists, whatever its value. ERROR already leaves those lines out: this keeps them out
-    # when someone raises the level to look into a failure (NFR-19).
+    # when someone raises the level to look into a failure (NFR-19). The warnings above come back
+    # with the level, so do that with made-up points alone (ADR-224).
     environment:
       DISABLE_ACCESS_LOGGING: "1"
     volumes:

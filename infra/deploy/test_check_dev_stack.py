@@ -683,7 +683,8 @@ def test_given_both_data_images_apart_from_their_pins_when_checked_then_each_is_
 
 
 OSRM_LOGS_MORE = (
-    "osrm may log a failed request's coordinates: its command must hold --verbosity ERROR"
+    "osrm may log a failed request's coordinates: it must set no entrypoint, and its command must "
+    "be a list that starts with osrm-routed and holds --verbosity, ERROR"
 )
 
 
@@ -716,8 +717,23 @@ def test_given_an_osrm_that_logs_more_than_errors_when_its_log_is_checked_then_i
     assert check.osrm_log_problems(osrm_command(*options)) == [OSRM_LOGS_MORE]
 
 
-def test_given_an_osrm_with_its_images_command_when_its_log_is_checked_then_it_is_named() -> None:
-    assert check.osrm_log_problems(services(osrm={"image": OSRM_IMAGE})) == [OSRM_LOGS_MORE]
+@pytest.mark.parametrize(
+    "osrm",
+    [
+        {"image": OSRM_IMAGE},
+        {"command": "osrm-routed --verbosity ERROR /data/beer-sheva.osrm"},
+        {"command": ["bash", "-c", "exec osrm-routed /data/x.osrm", "--verbosity", "ERROR"]},
+        {
+            "entrypoint": ["bash", "-c", "exec osrm-routed /data/x.osrm"],
+            "command": ["osrm-routed", "--verbosity", "ERROR"],
+        },
+    ],
+)
+def test_given_an_osrm_not_run_directly_with_its_level_when_its_log_is_checked_then_it_is_named(
+    osrm: dict[str, Any],
+) -> None:
+    """A shell takes the options after its script as its own arguments, so OSRM never sees them."""
+    assert check.osrm_log_problems(services(osrm=osrm)) == [OSRM_LOGS_MORE]
 
 
 def test_given_a_stack_without_osrm_when_its_log_is_checked_then_none_is_named() -> None:
@@ -1992,6 +2008,8 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
                 "profiles": ["osrm"],
                 "user": "10001",
                 "security_opt": ["no-new-privileges:true"],
+                # Right here and missing as written, so only a rule that reads the latter names it.
+                "command": ["osrm-routed", "--verbosity", "ERROR"],
             },
             "tiles": {
                 "image": "caddy:2.11.10-alpine",

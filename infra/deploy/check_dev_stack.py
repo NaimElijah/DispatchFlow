@@ -311,7 +311,9 @@ CADDY_BROWSE = re.compile(r"\bbrowse\b")
 TILES_BINARY_PATHS = ("*.pmtiles", "*.pbf")
 # Each data service whose image a `just data` step also runs, and the justfile's pin of that image.
 DATA_IMAGE_PINS = (("tiles", "caddy_image"), ("osrm", "osrm_image"))
-# The option that keeps OSRM's log to its errors, as the osrm service's command writes it.
+# OSRM's server, and the option that keeps its log to its errors, as the osrm service's command
+# writes them.
+OSRM_SERVER = "osrm-routed"
 OSRM_LOGS_ONLY_ERRORS = ("--verbosity", "ERROR")
 JUSTFILE_DEV_STACK = re.compile(r'^dev_stack := "(?P<command>[^"]+)"', re.MULTILINE)
 # A build's ignore file, beside its Dockerfile as BuildKit looks for it, and the patterns it needs
@@ -1433,11 +1435,12 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
 
 
 def osrm_log_problems(written: Configuration) -> list[str]:
-    """The osrm service when its command lets OSRM log more than its errors (NFR-19, ADR-224).
+    """The osrm service when OSRM may log more than its errors (NFR-19, ADR-224).
 
     OSRM warns of a request it fails on with the request's whole address, which holds every
-    coordinate of a call by GET. It takes a level it doesn't know as INFO, without a word, so only
-    ERROR itself passes.
+    coordinate of a call by GET. It takes a level it doesn't know as INFO, without a word, so the
+    level must be ERROR as written here. A shell or an entrypoint around OSRM can swallow the
+    option, so the service must run OSRM directly.
 
     Args:
         written: the file as written, since a developer's own .env could set a variable's level.
@@ -1448,11 +1451,16 @@ def osrm_log_problems(written: Configuration) -> list[str]:
     """
     if "osrm" not in written["services"]:
         return []
-    command = written["services"]["osrm"].get("command") or []
-    if OSRM_LOGS_ONLY_ERRORS in itertools.pairwise(command):
+    service = written["services"]["osrm"]
+    command = service.get("command") or []
+    runs_osrm_directly = not service.get("entrypoint") and command[:1] == [OSRM_SERVER]
+    if runs_osrm_directly and OSRM_LOGS_ONLY_ERRORS in itertools.pairwise(command):
         return []
-    option = " ".join(OSRM_LOGS_ONLY_ERRORS)
-    return [f"osrm may log a failed request's coordinates: its command must hold {option}"]
+    return [
+        "osrm may log a failed request's coordinates: it must set no entrypoint, and its command "
+        f"must be a list that starts with {OSRM_SERVER} and holds "
+        f"{', '.join(OSRM_LOGS_ONLY_ERRORS)}"
+    ]
 
 
 def caddyfile_problems(caddyfile_text: str) -> list[str]:

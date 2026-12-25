@@ -852,6 +852,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-224, on 2026-12-25, has OSRM log only errors: its warning for a request it fails on prints the
 > whole address, every customer's coordinates included. `just infra-check` holds the `osrm` service to
-> `--verbosity ERROR`. The core's calls stay `GET`.
+> `--verbosity ERROR`. The core's calls stay `GET` for now, and moving them to `POST` is looked at
+> again before the pilot.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
