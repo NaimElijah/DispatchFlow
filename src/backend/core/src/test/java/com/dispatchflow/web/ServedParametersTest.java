@@ -34,8 +34,7 @@ class ServedParametersTest {
             UUID.class,
                     new Forms(
                             "0194d6f0-0000-7000-8000-00000000dead",
-                            List.of("1-1-1-1-1", " 0194d6f0-0000-7000-8000-00000000dead ")),
-            Integer.class, new Forms("10", List.of("0x10", "#10", "+10", "010", "1 0", "2147483648")));
+                            List.of("1-1-1-1-1", " 0194d6f0-0000-7000-8000-00000000dead ")));
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("typesOtherThanText")

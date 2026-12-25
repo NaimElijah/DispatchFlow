@@ -1,6 +1,6 @@
 # ADR-212: A request's value is read only in the form the contract gives it
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-223
 - **Date:** 2026-12-22
 
 ## Context

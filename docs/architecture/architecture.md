@@ -422,7 +422,9 @@ Below it, `web.security` knows who the caller is
   function or the 404 of a path no operation has. It keeps the client only when `X-App-Version` is
   three numbers, and puts a signed-in caller's `accountId` and `sessionId` in the MDC, which the
   trace filter puts back on the request's error and async dispatches; a changing call to an
-  operation first writes its refused audit record, as a race's is (see below). No operation is open yet, and #171 adds the role check's 403 here.
+  operation first writes its refused audit record, as a race's is (see below). Every method but `GET`,
+  `HEAD`, `OPTIONS` and `TRACE` counts as changing, unless the handler is marked `@ReadsOnly`, as the
+  customer search is (ADR-223). No operation is open yet, and #171 adds the role check's 403 here.
 - `PreconditionHeadersInterceptor`, after `AccessInterceptor` on the client API, refuses a call to
   an operation whose generated signature takes both `If-Match` and `If-None-Match` when it carries
   neither (400 `MISSING_PARAMETER` on `If-Match`) or both (400 `INVALID_VALUE` on `If-None-Match`),
@@ -444,7 +446,7 @@ HTTP service, `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085):
   (`GET /plans/{planId}`) and `requestSolve` (`POST /plans/{planId}/solves`), tagged
   `planning-plans`, `getSolveProgress` (`GET /solve-jobs/{jobId}`), tagged `planning-solve-jobs`, and
   `getRouteShape` (`GET /routes/{routeId}/shape`), tagged `planning-routes`, and Customers & Orders'
-  `registerCustomer` (`POST /customers`), `searchCustomers` (`GET /customers`),
+  `registerCustomer` (`POST /customers`), `searchCustomers` (`POST /customers/search`),
   `listFlaggedCustomers` (`GET /customers/flagged`) and `placeCustomerLocation` (`PUT /customers/{customerId}/location`), tagged `orders-customers`,
   and `placeOrder` (`POST /orders`) and `listOrdersOnDate` (`GET /orders`), tagged `orders-orders`, and Fleet's `getFleetRegister` (`GET /fleet/register`), tagged `fleet-register`, and its `addDepot`,
   `changeDepot` and `changeDepotHours` under `/fleet/depots`, tagged `fleet-depots`, its `addVehicle` and `changeVehicle` under
@@ -592,7 +594,8 @@ flagged addresses, the location page, the customer form and the persistence adap
   `Refusals`: one transaction builds those values — so a blank name, an invalid phone or an
   inverted window is refused with its code and recorded — takes the company's defaults when the
   form sends none, stores the customer, writes its geocoding request and the success record; the controller answers 201
-  with the new `ETag`. `searchCustomers` reads through `CustomerQueries`, whose search asks
+  with the new `ETag`. `searchCustomers` takes what the dispatcher typed in its body, never in the URL
+  ([ADR-223](../ADRs/ADR-223-no-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md)), and reads through `CustomerQueries`, whose search asks
   `JpaOrdersViews` for one more customer than the limit and scans `orders.customer` by name, E.164
   phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
   `RegisterCustomerTest`, `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and

@@ -145,7 +145,8 @@ src/backend/core/
                                    which stands in for an exception on a log line, every type
                                    and stack frame of its chain and no message (ADR-170,
                                    ADR-187), HandlerOrder,
-                                   FilterOrder, the core's own filters' order, and ClientApi, the
+                                   FilterOrder, the core's own filters' order, ReadsOnly, the mark
+                                   of a POST that changes nothing (ADR-223), and ClientApi, the
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
                                    writes into target/generated-sources/openapi and never commits
@@ -225,8 +226,8 @@ src/backend/core/
                                    to the millisecond (ADR-155)
       ServedParameters.java        reads a path's, a query's and a header's values only in the
                                    contract's form (ADR-212)
-      ContractForms.java           the contract's form of a date, an ID and a whole number, which
-                                   those two read through
+      ContractForms.java           the contract's form of a date and an ID, which those two read
+                                   through
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
