@@ -37,7 +37,7 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
   images are the root justfile's caddy_image and osrm_image, which `just data` runs, as is the
-  OSRM image the core's OsrmTravelTimesIT starts (#178);
+  OSRM image the core's OSRM tests start, from TestRoadsOsrm (#178, #221);
 - each default the core's environment gives a setting of the core's application.properties is
   that file's value, since Compose always passes it and the core never reads the file's own, and
   every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
@@ -114,7 +114,7 @@ CORE_POM = REPOSITORY / "src/backend/core/pom.xml"
 OSRM_TEST = (
     REPOSITORY
     / "src/backend/core/src/test/java/com/dispatchflow/planning/adapter/out/osrm"
-    / "OsrmTravelTimesIT.java"
+    / "TestRoadsOsrm.java"
 )
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
@@ -1449,7 +1449,7 @@ def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[st
 
     Args:
         justfile_text: the root justfile, which pins osrm_image.
-        osrm_test_text: OsrmTravelTimesIT.java, which names the test's image.
+        osrm_test_text: TestRoadsOsrm.java, which names the OSRM tests' image.
 
     Returns:
         The problem when the two differ.
@@ -1461,7 +1461,7 @@ def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[st
     found = tested.group("image") if tested else "no OSRM_IMAGE"
     expected = pinned.group("image") if pinned else "no osrm_image"
     return [
-        f"OsrmTravelTimesIT starts {found} but the justfile's osrm_image is {expected}: "
+        f"TestRoadsOsrm starts {found} but the justfile's osrm_image is {expected}: "
         "bump both together"
     ]
 

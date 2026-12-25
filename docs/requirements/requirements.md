@@ -341,7 +341,7 @@ route included.
 
 | ID | Requirement | Priority | Size | Enforced by |
 |---|---|---|---|---|
-| FR-24 | A dispatcher sees all routes of a plan on a map, drawn along the road network, with their stops. | Must |  | `RouteQueriesTest`, `RouteControllerTest` (the line read runs from the start depot through the stops to the end depot), `PlanReadsIT` (the plan read gives each route's stops in order); the map waits for #228 |
+| FR-24 | A dispatcher sees all routes of a plan on a map, drawn along the road network, with their stops. | Must |  | `RouteQueriesTest`, `RouteControllerTest` (the line read runs from the start depot through the stops to the end depot), `OsrmRouteShapesIT` (the line follows the streets, round a one-way street), `PlanReadsIT` (the plan read gives each route's stops in order); the map waits for #228 |
 | FR-25 | A dispatcher sees a timeline of stops per vehicle. | Should |  |  |
 | FR-120 | Admins and Dispatchers can do everything in the phone app that they can do in the web app. ([ADR-035](../ADRs/ADR-035-both-apps-serve-every-role.md): both apps serve every role) | Must |  |  |
 | FR-148 | Each route has one colour and one label, used the same way on the map, the timeline, lists and printouts. | Should |  | The web app's `RouteCards.test.tsx` and `PlanMap.test.tsx` (the cards and the map's legend show one label on one colour); the lines on the map wait for #188 |

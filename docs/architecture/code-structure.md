@@ -432,8 +432,9 @@ src/backend/core/
                                    and FakeEsriStubsTest read (#179)
     osrm/                          test-roads.osm, a road map written by hand, whose one-way
                                    street and street joined to nothing OsrmTravelTimesIT's
-                                   answers are read from; invented roads, so no OpenStreetMap
-                                   data (#178)
+                                   and OsrmRouteShapesIT's answers are read from, served by
+                                   TestRoadsOsrm; invented roads, so no OpenStreetMap data
+                                   (#178, #221)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
