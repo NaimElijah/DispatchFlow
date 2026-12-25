@@ -288,6 +288,21 @@ class CallRetryTest {
                 .containsExactly(new Refusal(OPERATION, TRACE_ID, NOW, WebCodes.TRY_AGAIN_LATER, List.of()));
     }
 
+    /** Reads are not audited, so a read that loses every try leaves no record (NFR-23, ADR-223). */
+    @Test
+    void GivenAReadThatLosesEveryTry_WhenItIsAnswered503_ThenNoRecordIsWritten() {
+        MockHttpServletRequest read = new MockHttpServletRequest("GET", "/api/v1/plans");
+
+        assertThatThrownBy(() -> retry.run(
+                        read,
+                        OPERATION,
+                        failingFirst(1 + CallRetry.MORE_TRIES, attempt -> new PessimisticLockException("lock wait"))))
+                .isInstanceOf(PessimisticLockException.class);
+
+        assertThat(tries).hasValue(1 + CallRetry.MORE_TRIES);
+        assertThat(auditLog.refusals).isEmpty();
+    }
+
     /**
      * An aggregate the table lists neither way is a bug, which the table's completeness test
      * catches for every entity root; a hand-written check's name is free text, so the race keeps its

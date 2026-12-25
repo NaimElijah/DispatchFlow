@@ -76,6 +76,15 @@ class ServedParametersTest {
                         .isEqualTo(MultipartFile.class));
     }
 
+    /** Free text may be someone's name, phone or address, and logs keep URLs (NFR-19, ADR-223). */
+    @Test
+    void GivenTheGeneratedOperations_WhenTheirUrlsAreRead_ThenNoneCarriesFreeText() {
+        assertThat(Stream.of(PathVariable.class, RequestParam.class).flatMap(GeneratedOperations::typesTakenFrom))
+                .as("send free text in the body of a POST marked @ReadsOnly")
+                .isNotEmpty()
+                .doesNotContain(String.class);
+    }
+
     private static Stream<Class<?>> typesOtherThanText() {
         return Stream.of(PathVariable.class, RequestParam.class, RequestHeader.class)
                 .flatMap(GeneratedOperations::typesTakenFrom)

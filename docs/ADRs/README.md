@@ -68,7 +68,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted; amended by ADR-171 and ADR-187 |
 | [ADR-171](ADR-171-tomcats-and-springs-lines-that-quote-a-request-are-held-off-by-tested-levels.md) | Tomcat's and Spring's lines that quote a request are held off by levels of their own, each one tested | Accepted |
 | [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140, ADR-161 and ADR-195; amended by ADR-123, ADR-153, ADR-160 and ADR-221 |
-| [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted; amended by ADR-197 |
+| [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted; amended by ADR-197 and ADR-223 |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
 | [ADR-157](ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md) | An `If-Match` is exactly one strong tag the core sent, and the proxy leaves the API's tags alone | Accepted |
 | [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted; amended by ADR-197, ADR-221 and ADR-223 |
@@ -226,7 +226,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-116](ADR-116-only-an-admin-changes-their-own-email.md) | Only an Admin changes their own email | Accepted |
 | [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143 |
 | [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted; extended by ADR-223 |
-| [ADR-223](ADR-223-no-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No URL holds personal data, so the customer search is a `POST` that only reads | Accepted |
+| [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted |
 | [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 |
 | [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102, ADR-131 and ADR-181 |
 | [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120, ADR-121 and ADR-220; amended by ADR-149 |
@@ -850,10 +850,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > record twice, so the form says it may already be saved. A busy core keeps Try again. It amends
 > ADR-153 and ADR-154.
 >
-> ADR-223, on 2026-12-25, keeps personal data out of every URL, which proxies log and ASVS 5.0 item
-> 14.2.1 forbids: `searchCustomers` becomes `POST /customers/search`, with its text in the body, and a
-> `POST` marked `@ReadsOnly` leaves no audit record when refused. The operation changes in place, since
-> no release has it and nothing calls it. It extends ADR-070 and amends ADR-006, ADR-150, ADR-159 and
-> ADR-212 (NFR-19, NFR-40).
+> ADR-223, on 2026-12-25, keeps personal data out of every URL of the client API, since proxies log
+> URLs and ASVS 5.0 item 14.2.1 forbids it: `searchCustomers` becomes `POST /customers/search`, with
+> its text in the body, and a `POST` marked `@ReadsOnly` leaves no audit record when refused. The
+> operation changes in place, since no release has it and nothing calls it. It extends ADR-070 and
+> amends ADR-006, ADR-094, ADR-150, ADR-159 and ADR-212 (NFR-19, NFR-23, NFR-40).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

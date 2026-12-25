@@ -25,9 +25,9 @@ Every operation follows these; [ADR-140], [ADR-155] and [ADR-157] hold the reaso
   empty `params`, and `params` never carries personal data, secrets or tokens. So the refresh
   token is a plain string, with no pattern, length or format. A path parameter or a body's map key
   carries an ID, never personal data: `Problem.instance` echoes the path, a 400's pointer the key;
-- no URL holds personal data, in its path or its query: logs keep URLs. A read that sends some, such
-  as a search by name, is a `POST` with a body, and its controller method carries `@ReadsOnly`, so
-  its refusals aren't audited ([ADR-223]);
+- no URL holds personal data, in its path or its query, since logs keep URLs: `ServedParametersTest`
+  fails free text in either. A read that sends some, such as a search by name, is a `POST` with a
+  body, and its controller method carries `@ReadsOnly`, so its refusals aren't audited ([ADR-223]);
 - statuses:
   - 400 only for a request that breaks the contract. A failed validation lists its failing fields
     or rows at once, up to 100 (ADR-142); an unreadable body, a value of the wrong type, a missing
@@ -76,7 +76,7 @@ Every operation follows these; [ADR-140], [ADR-155] and [ADR-157] hold the reaso
 [ADR-157]: ../../docs/ADRs/ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md
 [ADR-160]: ../../docs/ADRs/ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md
 [ADR-162]: ../../docs/ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md
-[ADR-223]: ../../docs/ADRs/ADR-223-no-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md
+[ADR-223]: ../../docs/ADRs/ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md
 [BR-111]: ../../docs/requirements/requirements.md#time-and-limits
 [NFR-92]: ../../docs/requirements/requirements.md#nfr-92
 [NFR-145]: ../../docs/requirements/requirements.md#nfr-145
