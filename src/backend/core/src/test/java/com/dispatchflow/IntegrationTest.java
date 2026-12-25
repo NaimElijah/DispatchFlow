@@ -97,7 +97,8 @@ public @interface IntegrationTest {
     /**
      * OSRM's address, a closed loopback port, set where it outranks the environment, so a {@code
      * DISPATCHFLOW_OSRM_BASEURL} exported for {@code just core-run} never sends a test's point to a
-     * running OSRM: a snap there ends as the road network being unavailable.
+     * running OSRM: a snap there ends as the road network being unavailable. The tests' travel times
+     * are made up, and the OSRM adapter's own test starts its own OSRM.
      */
     String NO_OSRM = "dispatchflow.osrm.base-url=http://127.0.0.1:1";
 }

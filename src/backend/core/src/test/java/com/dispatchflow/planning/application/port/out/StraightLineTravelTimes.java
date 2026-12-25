@@ -7,8 +7,8 @@ import java.util.List;
 /**
  * Travel times for the tests and {@code just core-run}, from the straight line between two points at
  * a fixed speed, so a solve there gets a matrix without OSRM (#197's decision of 23 November). It
- * lives in test code only: main code's {@code TravelTimesStandIn} fails every call until #178's OSRM
- * adapter, and this one takes its place wherever {@link TravelTimesTestConfiguration} is imported.
+ * lives in test code only: main code's {@code OsrmTravelTimes} asks the road network, and this
+ * one takes its place wherever {@link TravelTimesTestConfiguration} is imported.
  * Its times are made up, so no test of a route's real duration reads them.
  */
 public final class StraightLineTravelTimes implements TravelTimes {

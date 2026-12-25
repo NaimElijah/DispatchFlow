@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * (ADR-140 decision 10, ADR-187 decision 8). Every call fails as the road network being unreachable,
  * so {@code getRouteShape} answers the 503 its contract declares, never a made-up line. It is asked
  * only for a route with stops, which a plan has once its date has a stored fleet, roster and orders
- * (#210, #211), but under {@code just dev} not before #178.
+ * (#210, #211).
  *
  * <p>It exists only where the stand-in session does, exactly {@code dev} or exactly {@code test}
  * ({@link StandInOnly}), so a deployment that still lacks the real adapter fails at startup.

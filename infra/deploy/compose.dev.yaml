@@ -197,10 +197,13 @@ services:
       # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
       # The core's default reaches it only from src/backend/core, which the image isn't.
       DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}
-      # Where the core asks OSRM how far a geocoded point is from a road (ADR-085), which it can't start
-      # without. The osrm service runs only under the data profile, so the core doesn't wait on it: until
-      # it answers, a geocoding request waits and is tried again (FR-64).
+      # Where the core asks OSRM for a solve's travel times and how far a geocoded point is from a road
+      # (ADR-085), which it can't start without, and how long a travel-times call waits, the default of
+      # application.properties. The osrm service runs only under the data profile, so the core doesn't
+      # wait on it: until it answers, a geocoding request waits and is tried again (FR-64), and a solve
+      # fails as road network unavailable (FR-65).
       DISPATCHFLOW_OSRM_BASEURL: ${DISPATCHFLOW_OSRM_BASEURL:-http://osrm:5000}
+      DISPATCHFLOW_OSRM_TIMEOUT: ${DISPATCHFLOW_OSRM_TIMEOUT:-10s}
       # The geocoder (ADR-173 decision 4, ADR-200): fake, the default, asks the wiremock service below
       # and never Esri. real asks Esri, on a team member's card with no cap, so set it in .env only for
       # a check by hand on a public place, with DISPATCHFLOW_ESRI_API_KEY, the one secret here.

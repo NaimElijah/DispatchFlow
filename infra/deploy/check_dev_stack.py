@@ -36,7 +36,8 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   one, since `just db-reset` runs `down --volumes`, which deletes both; only postgres mounts the
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
-  images are the root justfile's caddy_image and osrm_image, which `just data` runs;
+  images are the root justfile's caddy_image and osrm_image, which `just data` runs, as is the
+  OSRM image the core's OsrmTravelTimesIT starts (#178);
 - each default the core's environment gives a setting of the core's application.properties is
   that file's value, since Compose always passes it and the core never reads the file's own, and
   every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
@@ -110,6 +111,11 @@ OPTIMIZER_DOCKERFILE = REPOSITORY / "src/backend/optimizer/Dockerfile"
 CORE_PROPERTIES = REPOSITORY / "src/backend/core/src/main/resources/application.properties"
 # The core's pom, whose wiremock.version Dependabot bumps, and the stack's fake Esri must follow.
 CORE_POM = REPOSITORY / "src/backend/core/pom.xml"
+OSRM_TEST = (
+    REPOSITORY
+    / "src/backend/core/src/test/java/com/dispatchflow/planning/adapter/out/osrm"
+    / "OsrmTravelTimesIT.java"
+)
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
 # The project the static checks resolve the file under, which starts nothing: a default network
@@ -275,8 +281,13 @@ PROPERTY_LINE = re.compile(r"^(?P<key>[a-z][a-z0-9.-]*)=(?P<value>.*)$", re.MULT
 # A service's environment value that is only a variable with a default, ${KEY:-default}.
 DEFAULTED_VARIABLE = re.compile(r"^\$\{(?P<key>[A-Z0-9_]+):?-(?P<default>[^}]*)\}$")
 # The core's variables that copy a setting of its application.properties, which each must bind: the
-# solve's values, and the optimizer's grace (#198). Not its base URL, which the file leaves out.
-COPIED_SETTINGS_PREFIXES = ("DISPATCHFLOW_SOLVE_", "DISPATCHFLOW_OPTIMIZER_GRACE")
+# solve's values, the optimizer's grace (#198) and OSRM's timeout (#178). Not the two base URLs,
+# which the file leaves out.
+COPIED_SETTINGS_PREFIXES = (
+    "DISPATCHFLOW_SOLVE_",
+    "DISPATCHFLOW_OPTIMIZER_GRACE",
+    "DISPATCHFLOW_OSRM_TIMEOUT",
+)
 
 # Where the tests' PostgreSQL tag, the tests' server command, the web image's Node major and the
 # justfile's Caddy image are written.
@@ -286,6 +297,7 @@ TESTS_POSTGRES_TAG = re.compile(
 # The core's test WireMock, which the stack's fake Esri runs as an image of the same version.
 POM_WIREMOCK_VERSION = re.compile(r"<wiremock\.version>(?P<version>[^<]+)</wiremock\.version>")
 WIREMOCK_IMAGE = "wiremock/wiremock"
+TESTS_OSRM_IMAGE = re.compile(r'OSRM_IMAGE\s*=\s*DockerImageName\.parse\("(?P<image>[^"]+)"\)')
 TESTS_POSTGRES_COMMAND = re.compile(r"POSTGRES_COMMAND\s*=\s*\{(?P<body>[^}]*)\}")
 JAVA_STRING = re.compile(r'"([^"]*)"')
 NODE_BASE_MAJOR = re.compile(r"^FROM node:(?P<major>\d+)", re.MULTILINE)
@@ -417,6 +429,7 @@ class Sources:
     caddyfile_text: str
     core_properties_text: str
     core_pom_text: str
+    osrm_test_text: str
 
 
 def main(arguments: list[str]) -> int:
@@ -529,6 +542,7 @@ def check_static(environment: dict[str, str]) -> None:
         caddyfile_text=read(TILES_CADDYFILE),
         core_properties_text=read(CORE_PROPERTIES),
         core_pom_text=read(CORE_POM),
+        osrm_test_text=read(OSRM_TEST),
     )
     problems = static_problems(
         compose_configuration(environment, interpolate=True),
@@ -602,6 +616,7 @@ def static_problems(
             sources.optimizer_dockerfile_text,
         ),
         *data_image_pin_problems(resolved, sources.justfile_text),
+        *osrm_test_image_problems(sources.justfile_text, sources.osrm_test_text),
         *dev_stack_problems(sources.justfile_text),
         *caddyfile_problems(sources.caddyfile_text),
         *build_context_problems(resolved),
@@ -1424,6 +1439,31 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
                 f"{found}: bump both together"
             )
     return problems
+
+
+def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[str]:
+    """The OSRM image the core's adapter test starts, when it is not the justfile's osrm_image.
+
+    The test prepares and serves its hand-written map with the image that prepared the stack's road
+    network, so a bump of one copy fails until the test follows, digest pins included (ADR-047).
+
+    Args:
+        justfile_text: the root justfile, which pins osrm_image.
+        osrm_test_text: OsrmTravelTimesIT.java, which names the test's image.
+
+    Returns:
+        The problem when the two differ.
+    """
+    pinned = re.search(r'^osrm_image := "(?P<image>[^"]+)"', justfile_text, re.MULTILINE)
+    tested = TESTS_OSRM_IMAGE.search(osrm_test_text)
+    if pinned is not None and tested is not None and tested.group("image") == pinned.group("image"):
+        return []
+    found = tested.group("image") if tested else "no OSRM_IMAGE"
+    expected = pinned.group("image") if pinned else "no osrm_image"
+    return [
+        f"OsrmTravelTimesIT starts {found} but the justfile's osrm_image is {expected}: "
+        "bump both together"
+    ]
 
 
 def caddyfile_problems(caddyfile_text: str) -> list[str]:

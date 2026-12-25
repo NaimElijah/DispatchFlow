@@ -37,9 +37,9 @@ enterprise-scale fleets.
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, its location page drags
 > one's location into place, and its customer form registers a customer. A solve plans the orders placed on a date with the depots and vehicles
-> in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` every
-> solve still ends as *road network unavailable* until #178; `just core-run`, with
-> `just optimizer-run` beside it, solves.
+> in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` a solve
+> takes its travel times from the stack's OSRM; `just core-run`, with `just optimizer-run` beside
+> it, solves on straight-line times.
 > What the system must do is in [requirements.md](docs/requirements/requirements.md); what exists
 > today and what comes next are under [Status and limitations](#status-and-limitations).
 
@@ -202,7 +202,7 @@ is `real` in `.env`; real lookups are charged to a team member's card, so keep t
 | `just dev` | Builds and starts every service, waits until each one is healthy and the migrate step has finished, prints where each listens, then watches for edits |
 | `just dev-down` | Stops the stack and removes its containers; the database stays for the next `just dev`. Stop the watch first |
 | `just db-reset` | Stops the stack and deletes its database, after asking, so the next `just dev` migrates an empty one. A password changed in `.env` needs it |
-| `just seed [YYYY-MM-DD]` | Loads a day to plan into the running core's empty database: a depot, 5 vehicles with their drivers on the date's roster, and 20 customers with an order each. The date is tomorrow in Israel unless given, from today to a year ahead. It stops without writing when the database holds a fleet, a driver or an order on the date, so it loads one date per database. It calls the core at `http://127.0.0.1:8080`, or where `DISPATCHFLOW_CORE_URL` says, which `just web-run` reads too: always a loopback name, since a development core signs in no other call. Run it with the fake geocoder, because with the real one a customer may be looked up, and paid for, before the seed places it. Solving that date under `just dev` waits for #178's travel times. Never seed the demo's database: the seed uses the five Driver accounts the demo's own drivers need, so the demo starts from `just db-reset` |
+| `just seed [YYYY-MM-DD]` | Loads a day to plan into the running core's empty database: a depot, 5 vehicles with their drivers on the date's roster, and 20 customers with an order each. The date is tomorrow in Israel unless given, from today to a year ahead. It stops without writing when the database holds a fleet, a driver or an order on the date, so it loads one date per database. It calls the core at `http://127.0.0.1:8080`, or where `DISPATCHFLOW_CORE_URL` says, which `just web-run` reads too: always a loopback name, since a development core signs in no other call. Run it with the fake geocoder, because with the real one a customer may be looked up, and paid for, before the seed places it.. Never seed the demo's database: the seed uses the five Driver accounts the demo's own drivers need, so the demo starts from `just db-reset` |
 
 `just dev` and `just dev-down` stop with a message while `infra/deploy/.env` is missing, `just dev`
 also while `data/osrm/` holds no road network or one prepared from other pins, and
@@ -390,7 +390,7 @@ Keep the two in separate files, so the core never gets the owner's password: wit
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #178 and #191), the core starts only under the `dev` or
+are built (#193, #221 and #191), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -410,6 +410,8 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
 | `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: the customer's point travels in the URL (NFR-209) | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where OSRM answers with travel times, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
+| `DISPATCHFLOW_OSRM_TIMEOUT` | How long the core waits for OSRM's whole answer, with its unit; a bare number, zero or a negative value is refused | `10s` | No |
 | `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
 | `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
 | `DISPATCHFLOW_ESRI_API_KEY` | Esri's key, a secret: only in a git-ignored `.env` | none | In `real` mode |
@@ -432,8 +434,9 @@ from the same file.
 
 OSRM's address has no default either. `just dev` sets `http://osrm:5000` for its core, and
 `just core-run` reads `http://127.0.0.1:5000`, the port the dev stack's osrm service publishes, from
-the same file. While no OSRM answers there, a found point waits, and the geocoding
-job tries it again 15 minutes later (FR-64).
+the same file, though `just core-run` still solves on made-up straight-line times. While no OSRM
+answers there, a found point waits, and the geocoding job tries it again 15 minutes later (FR-64),
+and a solve under `just dev` fails as *road network unavailable*.
 
 The optimizer reads six optional variables: three about its logs, of which `just optimizer-run` sets
 the first two, and three about its solves. An empty log variable counts as unset. Its grace is its
