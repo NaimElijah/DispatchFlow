@@ -80,6 +80,19 @@ describe('useNotifySaved', () => {
     expect(screen.queryByText('The depot is saved.')).toBeNull()
   })
 
+  test('GivenAPlainNoticeUnderTheMouse_WhenItsTimeRunsOut_ThenItStaysUntilTheMouseLeaves', () => {
+    showNotice({ text: 'The depot is saved.' })
+    const notice = screen.getByRole('alert')
+    fireEvent.mouseEnter(notice)
+
+    waitWellPastAutoClose()
+    expect(screen.getByText('The depot is saved.')).toBeDefined()
+    fireEvent.mouseLeave(notice)
+    waitWellPastAutoClose()
+
+    expect(screen.queryByText('The depot is saved.')).toBeNull()
+  })
+
   test('GivenANoticeWithAnAction_WhenShown_ThenItStaysUntilItsNamedCloseButtonIsPressed', () => {
     showNotice({
       text: 'The customer is saved.',

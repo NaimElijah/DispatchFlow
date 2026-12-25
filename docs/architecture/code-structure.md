@@ -145,7 +145,8 @@ src/backend/core/
                                    which stands in for an exception on a log line, every type
                                    and stack frame of its chain and no message (ADR-170,
                                    ADR-187), HandlerOrder,
-                                   FilterOrder, the core's own filters' order, and ClientApi, the
+                                   FilterOrder, the core's own filters' order, ReadsOnly, the mark
+                                   of a POST that changes nothing (ADR-223), and ClientApi, the
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
                                    writes into target/generated-sources/openapi and never commits
@@ -225,8 +226,8 @@ src/backend/core/
                                    to the millisecond (ADR-155)
       ServedParameters.java        reads a path's, a query's and a header's values only in the
                                    contract's form (ADR-212)
-      ContractForms.java           the contract's form of a date, an ID and a whole number, which
-                                   those two read through
+      ContractForms.java           the contract's form of a date and an ID, which those two read
+                                   through
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
@@ -724,7 +725,8 @@ src/frontend/web/
     main.tsx             reads the language setting, then builds i18next, the query cache and the router
     App.tsx              the last error boundary over AppProviders, then the router
     AppProviders.tsx     the providers the app and the component tests share: i18next, TanStack
-                         Query, Mantine's direction and theme, its notifications, DatesLanguage
+                         Query, Mantine's direction and theme, SavedNotices, DatesLanguage
+    SavedNotices.tsx     where the notices useNotifySaved raises show, away from a save button
     DatesLanguage.tsx    the date pickers' language and Israel's week; the one file that imports Day.js
     AppErrorBoundary.tsx the last error boundary, around the whole app
     router.ts            createAppRouter, over routeTree.ts

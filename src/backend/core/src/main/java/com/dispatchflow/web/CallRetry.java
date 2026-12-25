@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Re-runs a call that lost a race, and writes the one refused audit record of each race it answers
- * (ADR-140 decision 6, ADR-121 decision 4, ADR-136, ADR-142). A save's {@code StaleVersion} on a
+ * for a call that may change something ({@link Caller#mayChange}): a read's leaves none (NFR-23,
+ * ADR-140 decision 6, ADR-121 decision 4, ADR-136, ADR-142, ADR-223). A save's {@code StaleVersion} on a
  * call that sent no precondition header, and a failed lock wait on any call, are run again, up to
  * {@link #MORE_TRIES} more times, each in new transactions, and only while no read-write
  * transaction of the try has committed ({@link CommitWatch}). Every other race answers at once. The
@@ -96,7 +97,7 @@ class CallRetry {
                             .log("Retrying a call that lost a race");
                     continue;
                 }
-                if (race != Race.NONE) {
+                if (race != Race.NONE && Caller.mayChange(request)) {
                     audit(request, operation, race, thrown);
                 }
                 throw thrown;

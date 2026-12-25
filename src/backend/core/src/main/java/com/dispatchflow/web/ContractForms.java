@@ -50,21 +50,4 @@ final class ContractForms {
         }
         return id;
     }
-
-    /**
-     * Reads the contract's {@code type: integer} from a parameter's text.
-     *
-     * @param text the number's digits, after a {@code -} if negative, with no leading zero and never
-     *     {@code -0}
-     * @return the number
-     * @throws IllegalArgumentException when the text is in any other form, or the number doesn't fit
-     */
-    static Integer wholeNumber(String text) {
-        int number = Integer.parseInt(text);
-        // parseInt also reads a plus sign, leading zeros and the digits of other scripts.
-        if (!String.valueOf(number).equals(text)) {
-            throw new IllegalArgumentException("not a whole number as JSON writes it");
-        }
-        return number;
-    }
 }

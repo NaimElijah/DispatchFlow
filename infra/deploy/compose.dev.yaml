@@ -383,15 +383,24 @@ services:
     # A plan's matrix is up to 216 locations (NFR-57, TS §9), past OSRM's default table limit of
     # 100, so the limit is 256 rather than exactly 216: a limit at 216 would refuse every plan the
     # day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
+    #
+    # The log keeps only errors. When a request fails inside OSRM, its warning prints the request's
+    # whole address, every customer's coordinates included (NFR-19), and OSRM warns of nothing else
+    # while it serves. The core logs the failed call itself, with OSRM's status and no point. A
+    # healthy OSRM's log is empty (ADR-224).
     command:
       - osrm-routed
       - --algorithm
       - ch
       - --max-table-size
       - "256"
+      - --verbosity
+      - ERROR
       - /data/beer-sheva.osrm
-    # OSRM writes every request, every coordinate in it, to its log unless this variable exists,
-    # whatever its value (NFR-19).
+    # At INFO, OSRM also writes every request, every coordinate in it, to its log unless this
+    # variable exists, whatever its value. ERROR already leaves those lines out: this keeps them out
+    # when someone raises the level to look into a failure (NFR-19). The warnings above come back
+    # with the level, so do that with made-up points alone (ADR-224).
     environment:
       DISABLE_ACCESS_LOGGING: "1"
     volumes:

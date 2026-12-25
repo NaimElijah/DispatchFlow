@@ -1,11 +1,11 @@
 import { colorsTuple, createTheme, DirectionProvider, MantineProvider } from '@mantine/core'
-import { Notifications } from '@mantine/notifications'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import type { i18n } from 'i18next'
 import type { ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { DatesLanguage } from './DatesLanguage.tsx'
 import { DocumentLanguage } from './DocumentLanguage.tsx'
+import { SavedNotices } from './SavedNotices.tsx'
 
 /**
  * Names the design's main colour `brand` and makes it Mantine's primary one, so a component given no
@@ -50,7 +50,7 @@ export function AppProviders({ i18n, queryClient, children }: AppProvidersProps)
           >
             <DatesLanguage>
               <DocumentLanguage />
-              <Notifications />
+              <SavedNotices />
               {children}
             </DatesLanguage>
           </MantineProvider>
