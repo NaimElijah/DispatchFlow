@@ -4,8 +4,7 @@ import {
   type DepotFormValues,
   type ParsedDepot,
 } from '@dispatchflow/schemas'
-import { Alert, Button, Group, Text } from '@mantine/core'
-import { useQueryClient } from '@tanstack/react-query'
+import { Alert, Group, Text } from '@mantine/core'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -15,15 +14,11 @@ import { TimeWindowField } from '../../../components/form/fields/TimeWindowField
 import type { FieldFor } from '../../../components/form/planProblem.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm, type FormSave } from '../../../components/form/SchemaForm.tsx'
-import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
-import { useNotifySaved } from '../../../components/useNotifySaved.ts'
-import {
-  fleetRegisterQueryKey,
-  type VersionedFleetRegister,
-} from '../../../lib/useFleetRegister.ts'
+import type { VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
+import { CancelButton } from '../CancelButton.tsx'
+import { useRegisterSave } from '../useRegisterSave.ts'
 import { useAddDepot, useChangeDepot, type Depot, type DepotChange } from './depotQueries.ts'
-import classes from './DepotForm.module.css'
 
 /**
  * The decimals a coordinate takes: seven, a centimetre or so, which is what OpenStreetMap gives and
@@ -79,17 +74,20 @@ export interface AddDepotFormProps extends DepotFormProps {
  * takes the register's new version and keeps what was typed, which is nobody else's to change.
  */
 export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
+  const savedText = useSavedText()
   const [version, setVersion] = useState(etag)
   const form = useSchemaForm(depotSchema, { defaultValues: EMPTY })
   const save = useAddDepot()
-  const storing = useStoring(onClose)
+  const saveToRegister = useRegisterSave(onClose)
 
   return (
     <DepotFields
       form={form}
       save={save}
       operation="create"
-      onSubmit={(depot) => storing(depot, () => save.mutateAsync({ body: depot, etag: version }))}
+      onSubmit={(depot) =>
+        saveToRegister(savedText(depot), () => save.mutateAsync({ body: depot, etag: version }))
+      }
       onReload={async () => {
         const reread = await onReread()
         if (reread !== undefined) {
@@ -135,7 +133,8 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
       isPartlySaved: true,
     }))
   })
-  const storing = useStoring(onClose)
+  const savedText = useSavedText()
+  const saveToRegister = useRegisterSave(onClose)
 
   return (
     <DepotFields
@@ -148,7 +147,9 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
           onClose()
           return
         }
-        await storing(values, () => save.mutateAsync({ body: change, etag: basis.etag }))
+        await saveToRegister(savedText(values), () =>
+          save.mutateAsync({ body: change, etag: basis.etag }),
+        )
       }}
       onReload={async () => {
         const reread = await onReread()
@@ -191,31 +192,11 @@ function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
   return isSameHours ? { depotId, details } : { depotId, details, hours }
 }
 
-/**
- * Sends a save, then has the register read again whatever came of it. Once a depot is stored the
- * form stays busy until that read ends, so the next form opens with the new version; then it says
- * the depot is saved, and closes.
- */
-function useStoring(onClose: () => void) {
+/** What the notice of a stored depot says, which warns once more of one with no location. */
+function useSavedText() {
   const { t } = useTranslation('fleet')
-  const queryClient = useQueryClient()
-  const notifySaved = useNotifySaved()
-  const rereadRegister = () => queryClient.invalidateQueries({ queryKey: fleetRegisterQueryKey })
-
-  return async (depot: ParsedDepot, send: () => Promise<unknown>) => {
-    try {
-      await send()
-    } catch (error) {
-      // Not waited for: the form shows the failure at once.
-      void rereadRegister()
-      throw error
-    }
-    await rereadRegister()
-    notifySaved({
-      text: t(depot.location === undefined ? 'depotForm.savedWithoutLocation' : 'depotForm.saved'),
-    })
-    onClose()
-  }
+  return ({ location }: ParsedDepot) =>
+    t(location === undefined ? 'depotForm.savedWithoutLocation' : 'depotForm.saved')
 }
 
 /** The fields of a depot, with their save and cancel buttons, whichever of the two forms it is. */
@@ -245,64 +226,51 @@ function DepotFields({
   }, [setFocus])
 
   return (
-    <div className={classes.form}>
-      <SchemaForm
-        form={form}
-        schema={depotSchema}
-        save={save}
-        fieldFor={fieldFor}
-        operation={operation}
-        onSubmit={onSubmit}
-        onReload={() => void onReload()}
-      >
-        {children}
-        <TextField control={control} name="name" label={t('depotForm.name')} required />
-        <NumberField
-          control={control}
-          name="location.latitude"
-          label={t('depotForm.latitude')}
-          description={t('depotForm.latitudeHint')}
-          decimals={COORDINATE_DECIMALS}
-          max={COORDINATE_LIMITS.latitude}
-          rechecks="location.longitude"
-        />
-        <NumberField
-          control={control}
-          name="location.longitude"
-          label={t('depotForm.longitude')}
-          description={t('depotForm.longitudeHint')}
-          decimals={COORDINATE_DECIMALS}
-          max={COORDINATE_LIMITS.longitude}
-          rechecks="location.latitude"
-        />
-        {(latitude ?? longitude ?? null) === null && (
-          // A depot may be saved so (FR-197): it warns, and refuses nothing.
-          <Alert color="yellow" role="status">
-            {t('depotForm.withoutLocation')}
-          </Alert>
-        )}
-        <TimeWindowField
-          control={control}
-          name="hours"
-          legend={t('depotForm.hours')}
-          description={t('depotForm.hoursHint')}
-        />
-        <Group gap="sm">
-          <SaveButton>{t('depotForm.save')}</SaveButton>
-          <CancelButton onCancel={onCancel} />
-        </Group>
-      </SchemaForm>
-    </div>
-  )
-}
-
-/** Closes the form with nothing sent; it waits while a save is on its way, which it can't stop. */
-function CancelButton({ onCancel }: { readonly onCancel: () => void }) {
-  const { t } = useTranslation('fleet')
-  const { pending } = useSchemaFormState()
-  return (
-    <Button variant="default" disabled={pending} onClick={onCancel}>
-      {t('depotForm.cancel')}
-    </Button>
+    <SchemaForm
+      form={form}
+      schema={depotSchema}
+      save={save}
+      fieldFor={fieldFor}
+      operation={operation}
+      onSubmit={onSubmit}
+      onReload={() => void onReload()}
+    >
+      {children}
+      <TextField control={control} name="name" label={t('depotForm.name')} required />
+      <NumberField
+        control={control}
+        name="location.latitude"
+        label={t('depotForm.latitude')}
+        description={t('depotForm.latitudeHint')}
+        decimals={COORDINATE_DECIMALS}
+        max={COORDINATE_LIMITS.latitude}
+        rechecks="location.longitude"
+      />
+      <NumberField
+        control={control}
+        name="location.longitude"
+        label={t('depotForm.longitude')}
+        description={t('depotForm.longitudeHint')}
+        decimals={COORDINATE_DECIMALS}
+        max={COORDINATE_LIMITS.longitude}
+        rechecks="location.latitude"
+      />
+      {(latitude ?? longitude ?? null) === null && (
+        // A depot may be saved so (FR-197): it warns, and refuses nothing.
+        <Alert color="yellow" role="status">
+          {t('depotForm.withoutLocation')}
+        </Alert>
+      )}
+      <TimeWindowField
+        control={control}
+        name="hours"
+        legend={t('depotForm.hours')}
+        description={t('depotForm.hoursHint')}
+      />
+      <Group gap="sm">
+        <SaveButton>{t('depotForm.save')}</SaveButton>
+        <CancelButton onCancel={onCancel} />
+      </Group>
+    </SchemaForm>
   )
 }
