@@ -41,6 +41,7 @@ OSRM_IMAGE = "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
 JUSTFILE_ON_PINS = (
     f'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\nosrm_image := "{OSRM_IMAGE}"\n'
 )
+OSRM_TEST_ON_PIN = f'OSRM_IMAGE =\n        DockerImageName.parse("{OSRM_IMAGE}");\n'
 SAFE_CADDYFILE = """\
 {
 \tadmin off
@@ -504,6 +505,39 @@ def test_given_a_postgres_tag_the_tests_lack_when_tags_are_checked_then_it_is_na
     assert check.tag_problems(postgres_stack(), tests) == [
         f"the stack runs postgres:18.7 but the tests {found}: bump both together"
     ]
+
+
+def test_given_the_justfiles_osrm_image_when_the_osrm_test_is_checked_then_none_is_named() -> None:
+    assert check.osrm_test_image_problems(JUSTFILE_ON_PINS, OSRM_TEST_ON_PIN) == []
+
+
+@pytest.mark.parametrize(
+    ("justfile", "osrm_test", "problem"),
+    [
+        (
+            JUSTFILE_ON_PINS,
+            OSRM_TEST_ON_PIN.replace("26.11.0", "26.10.0"),
+            "OsrmTravelTimesIT starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian but the "
+            f"justfile's osrm_image is {OSRM_IMAGE}: bump both together",
+        ),
+        (
+            JUSTFILE_ON_PINS,
+            "class OsrmTravelTimesIT {}",
+            "OsrmTravelTimesIT starts no OSRM_IMAGE but the justfile's osrm_image is "
+            f"{OSRM_IMAGE}: bump both together",
+        ),
+        (
+            JUSTFILE_ON_PINS.replace("osrm_image :=", "# osrm_image :="),
+            OSRM_TEST_ON_PIN,
+            f"OsrmTravelTimesIT starts {OSRM_IMAGE} but the justfile's osrm_image is "
+            "no osrm_image: bump both together",
+        ),
+    ],
+)
+def test_given_an_osrm_image_the_justfile_lacks_when_the_osrm_test_is_checked_then_it_is_named(
+    justfile: str, osrm_test: str, problem: str
+) -> None:
+    assert check.osrm_test_image_problems(justfile, osrm_test) == [problem]
 
 
 @pytest.mark.parametrize(
@@ -2000,6 +2034,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
         core_properties_text="dispatchflow.solve.lateness-rate=5\n",
         core_pom_text=POM_ON_WIREMOCK_3_13_3.replace("3.13.3", "3.13.4"),
+        osrm_test_text=OSRM_TEST_ON_PIN,
     )
 
     problems = " | ".join(
