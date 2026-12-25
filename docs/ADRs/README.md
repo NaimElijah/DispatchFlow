@@ -193,6 +193,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-221](ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md) | `just seed` loads a development day through the client API, from the research project | Accepted |
 | [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 |
 | [ADR-169](ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md) | The stack's check closes ADR-167's gaps, and postgres runs as its own user from the start | Accepted |
+| [ADR-224](ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md) | OSRM logs only errors, so no customer's coordinates reach its log | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 and ADR-182 |
 | [ADR-072](ADR-072-images-scanned-by-pinned-trivy-and-secrets-by-gitleaks.md) | A pinned Trivy scans images and Terraform, and Gitleaks scans the full history for secrets | Accepted; extended by ADR-182 |
 | [ADR-074](ADR-074-dependency-licences-checked-against-an-allow-list.md) | Dependency licences are checked in CI against an allow-list, and GPL and AGPL services run unmodified | Accepted; amended by ADR-173 |
@@ -855,5 +856,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > its text in the body, and a `POST` marked `@ReadsOnly` leaves no audit record when refused. The
 > operation changes in place, since no release has it and nothing calls it. It extends ADR-070 and
 > amends ADR-006, ADR-094, ADR-150, ADR-159 and ADR-212 (NFR-19, NFR-23, NFR-40).
+>
+> ADR-224, on 2026-12-25, has OSRM log only errors: its warning for a request it fails on prints the
+> whole address, every customer's coordinates included. `just infra-check` holds the `osrm` service to
+> `--verbosity ERROR`. The core's calls stay `GET` for now, and moving them to `POST` is looked at
+> again before the pilot.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
