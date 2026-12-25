@@ -383,8 +383,9 @@ Under `dev`, the core also stores the seeded accounts in whatever database it co
 ([ADR-133](docs/ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)): never point a
 `dev` core at a database whose accounts you keep.
 Keep the two in separate files, so the core never gets the owner's password: with the image that
-`src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
-`docker run --env-file core.env <image>`. The image holds no service-area boundary, so add
+`src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --ulimit core=1 --env-file migrate.env <image> migrate`, then
+`docker run --ulimit core=1 --env-file core.env <image>`; the limit keeps a crash from saving the
+process's memory on the host ([ADR-226](docs/ADRs/ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md)). The image holds no service-area boundary, so add
 `-v <repo>/infra/osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro` to that run and set
 `DISPATCHFLOW_SERVICEAREA_BOUNDARY=/app/service-area/beer-sheva.geojson` in `core.env`, as
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in

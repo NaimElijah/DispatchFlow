@@ -60,6 +60,8 @@ With ``--live``, the whole stack then starts in a project of its own, with a ran
 on the host, so it never meets a running ``just dev`` or another check. It first removes what an
 interrupted earlier check left stopped:
 
+- a crash of a service's main process would leave nothing of its memory: its own core-file limit is
+  still 1, and one that runs Java writes no crash report (ADR-226);
 - every service turns healthy, neither a service's main process nor what it execs, its health
   check among them, runs as root or in root's group inside its container, by any of its real,
   effective, saved and file-system ids, and the migrate step exits 0;
@@ -149,6 +151,12 @@ ALL_CAPABILITIES = "ALL"
 # The core-file limit, in bytes, under which a crash leaves no dump. Where the kernel hands the dump
 # to a program, as under Docker Desktop on Windows, it ignores every limit but exactly 1 (ADR-226).
 NO_CRASH_DUMP = 1
+# The line of /proc/<pid>/limits that holds a process's own core-file limit, the soft one first.
+CORE_FILE_LIMIT = re.compile(r"^Max core file size\s+(?P<soft>\S+)", re.MULTILINE)
+# The option that keeps the report Java itself writes when it crashes, hs_err_pid<n>.log, off the
+# disk. The limit doesn't reach it, and it quotes the texts the crashed thread held (ADR-226).
+JAVA = "java"
+NO_JAVA_CRASH_REPORT = "-XX:ErrorFile=/dev/null"
 
 # The one profile `just dev` starts, for the services whose files git ignores (ADR-152, #172).
 DEV_PROFILES = frozenset({"data"})
@@ -216,9 +224,9 @@ RUNS_ONCE = "service_completed_successfully"
 LIFECYCLE_HOOKS = ("post_start", "pre_stop")
 WATCH_EXEC = "develop.watch exec"
 
-# The settings that decide a service's user, groups, powers, namespaces and mounts, and what its
-# build and its watch rules read from the laptop, which the file as written must give outright: a
-# developer's own infra/deploy/.env could set a variable in one to root, privileged, the host's or
+# The settings that decide a service's user, groups, powers, limits, namespaces and mounts, and what
+# its build and its watch rules read from the laptop, which the file as written must give outright:
+# a developer's own infra/deploy/.env could set a variable in one to root, privileged, the host's or
 # a folder outside the repository, though CI's throwaway values pass.
 SETTINGS_WITHOUT_VARIABLES = (
     "user",
@@ -905,7 +913,7 @@ def root_group_problems(configuration: Configuration) -> list[str]:
 
 
 def variable_problems(written: Configuration) -> list[str]:
-    """Each setting of a service's user, groups, powers, namespaces or mounts given by a variable.
+    """Each setting of a service's user, group, powers, limits or mounts given through a variable.
 
     It reads the file as written, since a developer's own infra/deploy/.env could set such a
     variable to root, privileged or the host's, though CI's throwaway values pass.
@@ -1669,6 +1677,7 @@ def check_live_stack(environment: dict[str, str]) -> int:
         try:
             stack.start()
             stack.check_no_process_runs_as_root_or_in_its_group()
+            stack.check_a_crash_would_leave_nothing()
             stack.check_migrate_succeeded()
             stack.check_server_settings()
             stack.check_core_connects_as_app()
@@ -1676,8 +1685,8 @@ def check_live_stack(environment: dict[str, str]) -> int:
             stack.check_proxy_keeps_the_browsers_headers()
             stack.check_dev_server_answers_no_other_origin()
             say(
-                "ok: the stack starts healthy, as no root, and migrate, the roles, the settings "
-                "and the proxy check out"
+                "ok: the stack starts healthy, as no root and with no crash dump, and migrate, the "
+                "roles, the settings and the proxy check out"
             )
         finally:
             removed = remove_project(project, environment)
@@ -1759,6 +1768,41 @@ def process_problems(who: str, status_text: str) -> list[str]:
         problems.append(f"{who} runs as root")
     if any(is_root(group) for group in process_groups(status_text)):
         problems.append(f"{who} runs in the root group")
+    return problems
+
+
+def crash_problems(name: str, limits_text: str, command_line: str) -> list[str]:
+    """What a crash of a service's main process would leave of its memory (ADR-226).
+
+    The file's limit is only where the process starts: it may lower its own to 0, at which the
+    kernel hands the dump over again.
+
+    Args:
+        name: the service.
+        limits_text: its main process's /proc/<pid>/limits.
+        command_line: its main process's /proc/<pid>/cmdline, a NUL after each argument.
+
+    Returns:
+        The problems found, none when neither a dump nor Java's own report would be written.
+
+    Raises:
+        CheckFailedError: when the limits name no core-file size.
+    """
+    limit = CORE_FILE_LIMIT.search(limits_text)
+    if limit is None:
+        raise CheckFailedError(f"{name}'s limits name no core file size")
+    problems = []
+    if limit["soft"] != str(NO_CRASH_DUMP):
+        problems.append(
+            f"{name}'s core-file limit is {limit['soft']} and not {NO_CRASH_DUMP}, so a crash may "
+            "leave a dump of its memory"
+        )
+    program, *arguments = command_line.split("\0")
+    if posixpath.basename(program) == JAVA and NO_JAVA_CRASH_REPORT not in arguments:
+        problems.append(
+            f"{name}'s Java writes a crash report, which quotes its memory: start it with "
+            f"{NO_JAVA_CRASH_REPORT}"
+        )
     return problems
 
 
@@ -1845,6 +1889,13 @@ class LiveStack:
         if result.returncode != 0:
             raise CheckFailedError(f"the stack did not start healthy:\n{self.logs()}")
 
+    def running_services(self) -> list[str]:
+        """The services with a running container, which leaves out the finished migrate step."""
+        services = parse_json_lines(
+            self.checked(self.command("ps", "--format", "json"), "docker compose ps")
+        )
+        return [str(service["Service"]) for service in services]
+
     def check_no_process_runs_as_root_or_in_its_group(self) -> None:
         """Each running service's main process, and what it execs, runs outside root and its group.
 
@@ -1855,12 +1906,8 @@ class LiveStack:
         leaves root, so it reads an exec's own ids too (ADR-169). An image whose user has no line
         in its /etc/passwd runs in group 0, which the user alone doesn't show (#311).
         """
-        services = parse_json_lines(
-            self.checked(self.command("ps", "--format", "json"), "docker compose ps")
-        )
         problems: list[str] = []
-        for service in services:
-            name = str(service["Service"])
+        for name in self.running_services():
             status = self.checked(
                 self.command("exec", "-T", name, "cat", "/proc/1/status"),
                 f"reading {name}'s user and groups",
@@ -1871,6 +1918,21 @@ class LiveStack:
                 f"reading what an exec in {name} runs as",
             )
             problems += process_problems(f"a health check or exec in {name}", exec_status)
+        if problems:
+            raise CheckFailedError("; ".join(problems))
+
+    def check_a_crash_would_leave_nothing(self) -> None:
+        """No running service's main process would leave a copy of its memory (ADR-226)."""
+        problems: list[str] = []
+        for name in self.running_services():
+            limits, command_line = (
+                self.checked(
+                    self.command("exec", "-T", name, "cat", f"/proc/1/{file}"),
+                    f"reading {name}'s {file}",
+                )
+                for file in ("limits", "cmdline")
+            )
+            problems += crash_problems(name, limits, command_line)
         if problems:
             raise CheckFailedError("; ".join(problems))
 

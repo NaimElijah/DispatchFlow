@@ -293,18 +293,24 @@ def test_given_a_service_that_may_gain_privileges_when_hardening_is_checked_then
         {},
         {"ulimits": None},
         {"ulimits": {"nofile": 1024}},
-        {"ulimits": {"core": {}}},  # core: 0, as Compose resolves it
+        {"ulimits": {"core": {}}},  # core: 0, as Compose 5.8.1 resolves it
+        {"ulimits": {"core": 0}},
+        {"ulimits": {"core": 2}},
         {"ulimits": {"core": -1}},
         {"ulimits": {"core": {"soft": 1, "hard": -1}}},
     ],
 )
+@pytest.mark.parametrize(
+    "source",
+    [{"image": OSRM_IMAGE, "profiles": ["data"]}, {"build": {"context": "."}}],
+)
 def test_given_a_service_that_may_leave_a_crash_dump_when_hardening_is_checked_then_it_is_named(
-    limits: dict[str, Any],
+    source: dict[str, Any], limits: dict[str, Any]
 ) -> None:
-    """Where the kernel hands a dump to a program, a limit of 0 stops nothing, and a process may
+    """Where the kernel hands a dump to a program, a limit of 1 alone stops it, and a process may
     raise its soft limit up to the hard one."""
     service = {
-        "image": OSRM_IMAGE,
+        **source,
         "cap_drop": ["ALL"],
         "security_opt": ["no-new-privileges:true"],
         **limits,
@@ -2327,6 +2333,69 @@ def test_given_a_container_running_as_its_own_user_when_read_live_then_the_check
     stack = a_live_stack_answering(monkeypatch, AS_POSTGRES, AS_POSTGRES)
 
     stack.check_no_process_runs_as_root_or_in_its_group()
+
+
+def limits_of(soft: str, hard: str = "1") -> str:
+    """The lines of a /proc/<pid>/limits around the core-file limit's."""
+    return (
+        "Limit                     Soft Limit           Hard Limit           Units     \n"
+        "Max stack size            8388608              unlimited            bytes     \n"
+        f"Max core file size        {soft:<20} {hard:<20} bytes     \n"
+        "Max open files            1048576              1048576              files     \n"
+    )
+
+
+@pytest.mark.parametrize("soft", ["0", "unlimited", "1024"])
+def test_given_a_process_whose_limit_is_not_1_when_read_live_then_it_is_named(soft: str) -> None:
+    """A process may lower its own limit to 0, which the file never shows."""
+    assert check.crash_problems("core", limits_of(soft), "python\0-m\0app\0") == [
+        f"core's core-file limit is {soft} and not 1, so a crash may leave a dump of its memory"
+    ]
+
+
+@pytest.mark.parametrize("java", ["java", "/opt/java/openjdk/bin/java"])
+def test_given_a_java_process_that_writes_crash_reports_when_read_live_then_it_is_named(
+    java: str,
+) -> None:
+    command_line = f"{java}\0-Duser.timezone=Asia/Jerusalem\0-jar\0/app/app.jar\0"
+
+    assert check.crash_problems("core", limits_of("1"), command_line) == [
+        "core's Java writes a crash report, which quotes its memory: start it with "
+        "-XX:ErrorFile=/dev/null"
+    ]
+
+
+@pytest.mark.parametrize(
+    "command_line",
+    ["java\0-XX:ErrorFile=/dev/null\0-jar\0/app/app.jar\0", "postgres\0-c\0lc_messages=C\0"],
+)
+def test_given_a_process_that_leaves_nothing_when_read_live_then_none_is_named(
+    command_line: str,
+) -> None:
+    assert check.crash_problems("core", limits_of("1"), command_line) == []
+
+
+def test_given_limits_that_name_no_core_file_size_when_read_live_then_the_check_fails() -> None:
+    with pytest.raises(check.CheckFailedError, match="postgres's limits name no core file size"):
+        check.crash_problems("postgres", "Max open files  1  1  files\n", "postgres\0")
+
+
+def test_given_a_running_service_that_would_leave_a_dump_when_checked_live_then_the_check_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        outputs = {
+            "json": '{"Service": "postgres"}\n',
+            "/proc/1/limits": limits_of("0"),
+            "/proc/1/cmdline": "postgres\0",
+        }
+        return subprocess.CompletedProcess(command, 0, outputs[command[-1]], "")
+
+    monkeypatch.setattr(check, "run", answer)
+    stack = check.LiveStack("dispatchflow-check-x", Path("compose.check.yaml"), {})
+
+    with pytest.raises(check.CheckFailedError, match="^postgres's core-file limit is 0 and not 1"):
+        stack.check_a_crash_would_leave_nothing()
 
 
 @pytest.mark.parametrize(

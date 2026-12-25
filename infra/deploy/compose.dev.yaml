@@ -84,8 +84,9 @@ x-logging: &logging
 #
 # Nor does one that crashes leave a copy of its memory, which holds customers' data and its own
 # passwords: Docker Desktop on Windows saves one in the laptop's temp folder. The limit is 1 byte
-# and not 0, because Linux ignores 0 where it hands the copy to a program, as it does there
-# (ADR-226).
+# and not 0, because Linux ignores 0 where it hands the copy to a program, as it does there. One
+# that runs Java also starts with -XX:ErrorFile=/dev/null, since the limit doesn't stop Java's own
+# report (ADR-226).
 x-hardening: &hardening
   cap_drop:
     - ALL
@@ -313,6 +314,9 @@ services:
     <<: *hardening
     # nobody: the image runs as root otherwise, port 8089 needs no privilege, and it only reads.
     user: "65534:65534"
+    # Java's report of a crash would quote the address it was asked for (ADR-226).
+    environment:
+      JAVA_OPTS: -XX:ErrorFile=/dev/null
     command:
       - --port
       - "8089"

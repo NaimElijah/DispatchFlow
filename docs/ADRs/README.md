@@ -865,6 +865,6 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-226, on 2026-12-25, keeps a crashed service's memory off its host: every service of the dev stack
 > runs with a core-file limit of 1 byte, since Linux ignores 0 where it hands the dump to a program, as
-> under Docker Desktop on Windows. It extends ADR-167 (NFR-19).
+> under Docker Desktop on Windows, and Java writes no crash report. It extends ADR-167 (NFR-19).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
