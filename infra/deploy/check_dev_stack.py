@@ -38,7 +38,7 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
   images are the root justfile's caddy_image and osrm_image, which `just data` runs;
 - the osrm service logs only errors, since OSRM's warning for a request it fails on holds every
-  coordinate of it (NFR-19, ADR-224);
+  coordinate of a call by GET (NFR-19, ADR-224);
 - each default the core's environment gives a setting of the core's application.properties is
   that file's value, since Compose always passes it and the core never reads the file's own, and
   every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
