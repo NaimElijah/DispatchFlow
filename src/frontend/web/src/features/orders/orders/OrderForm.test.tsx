@@ -714,20 +714,28 @@ describe('the new order page', () => {
     expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('26/11/2026')
   })
 
-  test('GivenASearchThatFindsNobody_WhenTheLinkUnderTheBoxIsFollowed_ThenTheCustomerFormOpens', async () => {
+  test('GivenASearchThatFindsNobody_WhenTheLinkUnderTheBoxIsFollowed_ThenTheCustomerFormOpensInANewTab', async () => {
     const user = userEvent.setup()
     server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers: [], more: false })))
-    renderApp({ path: '/orders/new' })
+    const { unmount } = renderApp({ path: '/orders/new' })
+    const name = 'Add a new customer (opens in a new tab)'
     const box = await screen.findByRole('combobox', { name: 'Customer' })
-    expect(screen.queryByRole('link', { name: 'Add a new customer' })).toBeNull()
+    expect(screen.queryByRole('link', { name })).toBeNull()
 
     await user.type(box, 'Noa')
-    const link = await screen.findByRole('link', { name: 'Add a new customer' })
+    const link = await screen.findByRole('link', { name })
     // Outside the list, which closes as the box is left, so the keyboard reaches it next.
     await user.tab()
     expect(document.activeElement).toBe(link)
     await user.keyboard('{Enter}')
 
+    // The order's tab stays as it was, with what its form holds.
+    expect(screen.getByRole('combobox', { name: 'Customer' })).toHaveProperty('value', 'Noa')
+    expect(link.getAttribute('target')).toBe('_blank')
+    // jsdom has one tab, so the new one is the app opened afresh at the link's address.
+    const path = link.getAttribute('href') ?? ''
+    unmount()
+    renderApp({ path })
     expect(await screen.findByRole('heading', { level: 1, name: 'New customer' })).toBeDefined()
   })
 

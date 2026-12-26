@@ -201,7 +201,7 @@ export function OrderForm({ today, addCustomer }: OrderFormProps) {
           max={PRIORITY.max}
           required
         />
-        <Fieldset legend={t('orderForm.details')} variant="unstyled">
+        <Fieldset legend={t('orderForm.details')} variant="unstyled" mx={0}>
           <Stack gap="md">
             <TextField
               control={control}
@@ -211,11 +211,7 @@ export function OrderForm({ today, addCustomer }: OrderFormProps) {
               description={t('orderForm.referenceHint')}
             />
             <TextAreaField control={control} name="note" label={t('orderForm.note')} />
-            <Fieldset
-              legend={t('orderForm.recipient')}
-              variant="unstyled"
-              aria-describedby={recipientHint}
-            >
+            <Fieldset legend={t('orderForm.recipient')} aria-describedby={recipientHint}>
               <Stack gap="xs">
                 <Text id={recipientHint} size="xs" c="dimmed">
                   {t('orderForm.recipientHint')}

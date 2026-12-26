@@ -268,7 +268,7 @@ describe('the customer picker', () => {
     expect(saved).toEqual([])
   })
 
-  test('GivenNoCustomerMatches_WhenSearched_ThenThePickerSaysSo', async () => {
+  test('GivenNoCustomerMatches_WhenSearched_ThenThePickerSaysSoWithTheListClosed', async () => {
     const user = userEvent.setup()
     answeringSearches({ customers: [], more: false })
     renderComponent(<PickerForm saved={[]} />)
@@ -276,6 +276,25 @@ describe('the customer picker', () => {
     await search(user, 'Zzz')
 
     expect(await findShown(NO_MATCH)).toBeDefined()
+    // An open list would cover what stands under the box.
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenNoCustomerMatches_WhenDownAndEnterArePressed_ThenNobodyIsChosenAndNothingIsSent', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [], more: false })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Zzz')
+    await findShown(NO_MATCH)
+
+    // One more key after Enter, so a form it sent would have been refused by now.
+    await user.keyboard('{ArrowDown}{Enter}{ArrowDown}')
+
+    expect(isListOpen()).toBe(false)
+    expect(picker().getAttribute('aria-invalid')).not.toBe('true')
+    expect(picker()).toHaveProperty('value', 'Zzz')
+    expect(saved).toEqual([])
   })
 
   test('GivenTheSearchFails_WhenSearched_ThenThePickerSaysSo', async () => {
@@ -392,6 +411,53 @@ describe('the customer picker', () => {
     expect(await screen.findByRole('button', { name: 'Add one' })).toBeDefined()
     await user.clear(picker())
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add one' })).toBeNull())
+  })
+
+  test('GivenANoMatchOffer_WhenTheNextSearchRunsAndThenFails_ThenNeitherItNorItsWordsShow', async () => {
+    const user = userEvent.setup()
+    const { release, released } = heldBack()
+    server.use(
+      http.post(SEARCH_PATH, async ({ request }) => {
+        if ((await textOf(request)) === 'Z') {
+          return HttpResponse.json({ customers: [], more: false })
+        }
+        await released
+        return problem(500, 'UNEXPECTED_ERROR')
+      }),
+    )
+    renderComponent(<PickerForm saved={[]} noMatch={<button type="button">Add one</button>} />)
+    const expectNoOffer = () => {
+      expect(screen.queryByRole('button', { name: 'Add one' })).toBeNull()
+      expect(screen.queryByText(NO_MATCH)).toBeNull()
+    }
+    await search(user, 'Z')
+    await screen.findByRole('button', { name: 'Add one' })
+
+    await search(user, 'z')
+    await findShown('Searching…')
+    expectNoOffer()
+
+    release()
+    await screen.findByRole('alert')
+    expectNoOffer()
+  })
+
+  test('GivenASearchThatFoundNobody_WhenItIsReadAgainAndFails_ThenOnlyTheFailureShows', async () => {
+    const user = userEvent.setup()
+    let isDown = false
+    answeringSearches(() =>
+      isDown ? problem(500, 'UNEXPECTED_ERROR') : HttpResponse.json({ customers: [], more: false }),
+    )
+    const { queryClient } = renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Zzz')
+    await findShown(NO_MATCH)
+
+    // As when the dispatcher comes back to the tab: what was read is read again.
+    isDown = true
+    await act(() => queryClient.refetchQueries())
+
+    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(screen.queryByText(NO_MATCH)).toBeNull()
   })
 
   test('GivenOnlySpaces_WhenTyped_ThenNothingIsSearched', async () => {

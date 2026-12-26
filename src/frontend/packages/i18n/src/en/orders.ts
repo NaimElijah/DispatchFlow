@@ -70,7 +70,7 @@ export const orders = {
     cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
     found: 'Customers found: {{count}}',
     notChosen: 'No customer is chosen yet. Choose one from the list.',
-    addCustomer: 'Add a new customer',
+    addCustomer: 'Add a new customer (opens in a new tab)',
     retired: 'Retired: gets no new orders',
   },
   flagged: {

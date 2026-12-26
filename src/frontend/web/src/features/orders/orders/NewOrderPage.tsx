@@ -12,7 +12,8 @@ import { OrderForm } from './OrderForm.tsx'
 /**
  * The page where a dispatcher places an order (FR-09), reached from the menu through Orders, which
  * opens it. Today is read once, as the page opens, from the router's clock. When a search finds
- * nobody, the form offers a link to the customer form, to add the customer first.
+ * nobody, the form offers a link to the customer form, to add the customer first: in a new tab, so
+ * what the order's form already holds stays.
  */
 export function NewOrderPage() {
   const { t } = useTranslation('orders')
@@ -34,7 +35,11 @@ export function NewOrderPage() {
           </Text>
           <OrderForm
             today={today}
-            addCustomer={<TextLink to="/customers/new">{t('customerPicker.addCustomer')}</TextLink>}
+            addCustomer={
+              <TextLink to="/customers/new" target="_blank" size="sm">
+                {t('customerPicker.addCustomer')}
+              </TextLink>
+            }
           />
         </Stack>
       </Card>

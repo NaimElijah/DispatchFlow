@@ -129,7 +129,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש לטעון את הדף מחדש כדי לראות את מרכזי ההפצה כפי שהם עכשיו.',
     },
     INVALID_DAILY_WINDOW: {
-      text: 'חלון המשלוח מסתיים לפני שהוא מתחיל.',
+      text: 'חלון הזמן מסתיים לפני שהוא מתחיל.',
       nextStep: 'יש לבחור שעת סיום מאוחרת משעת ההתחלה.',
     },
     BLANK_CONTACT_NAME: {

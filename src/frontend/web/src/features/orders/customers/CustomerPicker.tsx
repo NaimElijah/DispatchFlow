@@ -42,8 +42,8 @@ export interface CustomerPickerProps<
   TParsed = TValues,
 > extends FieldProps<TValues, string, TParsed> {
   /**
-   * What to offer under the box once a search found nobody, such as a link to the customer form.
-   * It sits outside the list, which closes as the box is left, so the keyboard reaches it.
+   * What to offer once a search found nobody, such as a link to the customer form. It stands under
+   * the box, below the words that say so.
    */
   readonly noMatch?: ReactNode
 }
@@ -62,8 +62,9 @@ const REQUIRED = 'REQUIRED'
  * than the list holds, it says so, so the dispatcher types more.
  *
  * Enter chooses the highlighted customer and nobody else, and never sends the form while the box
- * holds a text with no choice. A failed search shows under the box and not in the list, which closes
- * as the box is left: its Try again can be reached with the keyboard too.
+ * holds a text with no choice. A search that failed or found nobody shows under the box, with the
+ * list closed: the list would cover what it offers, and closes as the box is left, so neither the
+ * mouse nor the keyboard could reach it there.
  *
  * Like every field, it is read-only while the form's save is on its way: it neither takes a key nor
  * opens its list.
@@ -93,9 +94,10 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
   const search = useCustomerSearch(debounced === text ? text : '')
   const listed = search.data
   const failure = search.error instanceof RequestError ? search.error.failure : undefined
+  const isNobodyFound = failure === undefined && listed?.customers.length === 0
 
   // No text is also what a choice leaves, since its customer's name stands in the box.
-  const isListHidden = pending || text === '' || failure !== undefined
+  const isListHidden = pending || text === '' || failure !== undefined || isNobodyFound
   const [isOpen, setIsOpen] = useState(false)
   // Hidden is closed to Mantine too, so the box never tells a screen reader of a list nobody sees.
   const combobox = useCombobox({ opened: isOpen && !isListHidden, onOpenedChange: setIsOpen })
@@ -130,11 +132,14 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
   const customers = listed?.customers ?? []
   const cutText =
     listed?.more === true ? t('customerPicker.cut', { count: customers.length }) : undefined
-  const emptyText = (() => {
-    if (listed === undefined) {
-      return t('customerPicker.searching')
+  const searchingText = listed === undefined ? t('customerPicker.searching') : undefined
+  const statusText = (() => {
+    if (isOpen && isNobodyFound) {
+      return t('customerPicker.none')
     }
-    return customers.length === 0 ? t('customerPicker.none') : undefined
+    return dropdownOpened
+      ? (searchingText ?? cutText ?? t('customerPicker.found', { count: customers.length }))
+      : ''
   })()
 
   return (
@@ -181,7 +186,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
         </Combobox.Target>
         <Combobox.Dropdown>
           <Combobox.Options labelledBy={`${id}-label`} className={classes.options}>
-            {emptyText === undefined ? (
+            {searchingText === undefined ? (
               customers.map((customer) => (
                 <Combobox.Option
                   key={customer.customerId}
@@ -193,7 +198,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
                 </Combobox.Option>
               ))
             ) : (
-              <Combobox.Empty>{emptyText}</Combobox.Empty>
+              <Combobox.Empty>{searchingText}</Combobox.Empty>
             )}
           </Combobox.Options>
           {cutText !== undefined && (
@@ -203,13 +208,14 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
           )}
         </Combobox.Dropdown>
       </Combobox>
-      <VisuallyHidden role="status">
-        {dropdownOpened
-          ? (emptyText ?? cutText ?? t('customerPicker.found', { count: customers.length }))
-          : ''}
-      </VisuallyHidden>
-      {noMatch !== undefined && text !== '' && customers.length === 0 && listed !== undefined && (
-        <div>{noMatch}</div>
+      <VisuallyHidden role="status">{statusText}</VisuallyHidden>
+      {isNobodyFound && (
+        <div>
+          <Text size="sm" c="dimmed">
+            {t('customerPicker.none')}
+          </Text>
+          {noMatch}
+        </div>
       )}
       {failure !== undefined && (
         <ProblemMessage
