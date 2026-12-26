@@ -213,6 +213,19 @@ describe('the order form', () => {
     expect(await requests[0].json()).toMatchObject({ weight: 1.23 })
   })
 
+  test('GivenAWeightTypedWithAThousandsComma_WhenSaved_ThenTheWholeWeightIsSent', async () => {
+    const user = userEvent.setup()
+    const requests = answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+
+    await fillInWhatIsRequired(user, '1,200')
+
+    expect(weight()).toHaveProperty('value', '1,200')
+    await save(user)
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).toMatchObject({ weight: 1200 })
+  })
+
   test('GivenTheServerRefusesTheWeight_WhenSaved_ThenTheWeightFieldShowsItsText', async () => {
     const user = userEvent.setup()
     answeringOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'WEIGHT' }))

@@ -136,6 +136,40 @@ function ResettableTimeForm() {
   )
 }
 
+const amountsSchema = z.object({ weight: z.number(), seconds: z.number() })
+
+type Amounts = z.infer<typeof amountsSchema>
+
+/** A form of a number with decimals and a whole one, whose save hands over what the form holds. */
+function AmountsForm({
+  weight,
+  onSave,
+}: {
+  readonly weight?: number
+  readonly onSave: (amounts: Amounts) => void
+}) {
+  const form = useSchemaForm(amountsSchema, { defaultValues: { weight, seconds: 30 } })
+
+  return (
+    <SchemaForm
+      form={form}
+      schema={amountsSchema}
+      save={{ isPending: false, error: null, reset: () => undefined }}
+      onSubmit={async (amounts) => onSave(amounts)}
+    >
+      <NumberField control={form.control} name="weight" label="Weight" decimals={2} />
+      <NumberField control={form.control} name="seconds" label="Time limit" />
+      <SaveButton />
+    </SchemaForm>
+  )
+}
+
+/** The two ways a number gets into a box that has the focus. */
+const WAYS_IN = {
+  typed: (user: ReturnType<typeof userEvent.setup>, text: string) => user.keyboard(text),
+  pasted: (user: ReturnType<typeof userEvent.setup>, text: string) => user.paste(text),
+} as const
+
 describe('fields', () => {
   test('GivenAFieldWithAnError_WhenRendered_ThenTheErrorIsTiedToTheField', async () => {
     const user = userEvent.setup()
@@ -418,6 +452,65 @@ describe('fields', () => {
     expect(weight).toHaveProperty('value', '12.')
     await user.type(weight, '5')
     expect(weight).toHaveProperty('value', '12.5')
+  })
+
+  test.each([
+    { text: '1,200', way: 'typed', shown: '1,200', held: 1200 },
+    { text: '1,200', way: 'pasted', shown: '1,200', held: 1200 },
+    { text: '1,234.5', way: 'typed', shown: '1,234.5', held: 1234.5 },
+    { text: '1,234.5', way: 'pasted', shown: '1,234.5', held: 1234.5 },
+    { text: '1,234,567', way: 'typed', shown: '1,234,567', held: 1234567 },
+    { text: '1,234,567', way: 'pasted', shown: '1,234,567', held: 1234567 },
+    { text: '1200', way: 'typed', shown: '1,200', held: 1200 },
+    // A comma has one meaning here, so it is no decimal point, and the box shows what it took.
+    { text: '12,5', way: 'typed', shown: '125', held: 125 },
+    { text: '12,5', way: 'pasted', shown: '125', held: 125 },
+  ] as const)(
+    'GivenANumber_WhenEnteredInABoxWithDecimals_ThenTheFormHoldsItAndTheBoxGroupsItsThousands ($text, $way)',
+    async ({ text, way, shown, held }) => {
+      const user = userEvent.setup()
+      const onSave = vi.fn()
+      renderComponent(<AmountsForm onSave={onSave} />)
+      const weight = screen.getByRole('textbox', { name: 'Weight' })
+
+      await user.click(weight)
+      await WAYS_IN[way](user, text)
+
+      expect(weight).toHaveProperty('value', shown)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith({ weight: held, seconds: 30 }))
+    },
+  )
+
+  test.each([
+    { text: '1,200', way: 'typed', shown: '1,200', held: 1200 },
+    { text: '1,200', way: 'pasted', shown: '1,200', held: 1200 },
+    { text: '1,234,567', way: 'typed', shown: '1,234,567', held: 1234567 },
+    { text: '1,234,567', way: 'pasted', shown: '1,234,567', held: 1234567 },
+    { text: '12,5', way: 'pasted', shown: '125', held: 125 },
+    // The box takes no decimals, so a pasted number keeps its whole part.
+    { text: '1,234.5', way: 'pasted', shown: '1,234', held: 1234 },
+  ] as const)(
+    'GivenANumber_WhenEnteredInAWholeNumberBox_ThenTheFormHoldsItAndTheBoxGroupsItsThousands ($text, $way)',
+    async ({ text, way, shown, held }) => {
+      const user = userEvent.setup()
+      const onSave = vi.fn()
+      renderComponent(<AmountsForm weight={3} onSave={onSave} />)
+      const seconds = screen.getByRole('textbox', { name: 'Time limit' })
+
+      await user.clear(seconds)
+      await WAYS_IN[way](user, text)
+
+      expect(seconds).toHaveProperty('value', shown)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith({ weight: 3, seconds: held }))
+    },
+  )
+
+  test('GivenAFormThatOpensOnANumberOverAThousand_WhenRendered_ThenTheBoxGroupsIt', () => {
+    renderComponent(<AmountsForm weight={1234.5} onSave={() => undefined} />)
+
+    expect(screen.getByRole('textbox', { name: 'Weight' })).toHaveProperty('value', '1,234.5')
   })
 
   test('GivenANumberWhoseSchemaTakesNoNull_WhenBoundToANumberField_ThenTheFormDoesNotCompile', () => {
