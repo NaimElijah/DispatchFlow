@@ -19,6 +19,8 @@ import java.time.LocalDate;
  *   <li>{@code RunSolveJobDefectIT}: 120
  *   <li>{@code OrderImportControllerIT}: 130 to 169
  *   <li>{@code ConfirmOrderImportIT}: 170 and 171
+ *   <li>{@code ImportedCustomersIT}: 180 to 184
+ *   <li>{@code ExpireImportPreviewsScheduleIT}: 190
  * </ul>
  *
  * <p>The roster of the clock's own day, {@link #today()}, is {@code FleetRosterControllerIT}'s alone.

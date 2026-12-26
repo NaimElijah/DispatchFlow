@@ -337,13 +337,13 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 40 still empty (39 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 38 still empty (37 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web` now holds its controllers, their mappers and its error handler, and its
 `out/random` and `out/sse` one class each,
 Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
 with their `ListenerRetry`, and `out/config` the configured solve values,
 Planning's `out/osrm` holds two stand-ins and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
-`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController`, `FleetVehicleController`, `FleetDriverController` and `FleetRegisterController` and its `out/persistence` the register's and drivers' read adapter `JpaFleetViews`, and Access's
+`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `in/schedule` the import previews' hourly `ExpireImportPreviewsSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController`, `FleetVehicleController`, `FleetDriverController` and `FleetRegisterController` and its `out/persistence` the register's and drivers' read adapter `JpaFleetViews`, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
 named for the outside system or channel it talks to, `persistence` for the module's own database,
@@ -673,7 +673,8 @@ flagged addresses, the location page, the customer form, the depots page, the or
   That read takes the import's own columns, its rows as their stored form and the customers its
   `AMBIGUOUS_ADDRESS` errors name, without loading the batch (ADR-178). `getOrderImport` answers
   the same preview, or a confirmed import's rejected rows, and 404 for one discarded, or past its
-  hour, which `ImportQueries` measures itself until the sweep (#223) stores it as expired.
+  hour, which `ImportQueries` measures itself, since the hourly sweep stores a preview as expired up
+  to an hour after its own hour ends.
   `confirmOrderImport` runs `ConfirmOrderImportChange` through `Refusals`, in one transaction:
   - it takes the confirmations' advisory lock `orders:confirm-import` first, so a second click, or
     a second import at a new address, waits and then reads what the first stored;
@@ -688,7 +689,21 @@ flagged addresses, the location page, the customer form, the depots page, the or
   The controller answers 200 with the new orders, the new customers and each rejected row.
   `discardOrderImport` runs `DiscardOrderImportChange` the same way and answers 204.
   `ConfirmOrderImportTest`, `ConfirmOrderImportIT`, `ImportBatchPersistenceIT`,
-  `OrderImportControllerIT` and `WebOverTomcatIT` test them.
+  `OrderImportControllerIT` and `WebOverTomcatIT` test them, and `ImportedCustomersIT` the customers
+  a confirmation creates: one per new normalized address, made from its first row that imports,
+  flagged `CREATED_BY_IMPORT`, and a row without a name or phone rejected while the rest import
+  (FR-311, ADR-172 decision 8).
+- The import previews' sweep (FR-399, NFR-31, ADR-086). `ExpireImportPreviewsSchedule`, in Orders'
+  `in/schedule`, runs `ExpireImportPreviews` at the top of every hour in `Asia/Jerusalem`, under a
+  fresh trace ID and the server step `expireImportPreviews`. The sweep lists the open previews made
+  over an hour ago (`ImportBatchRepository.previewsOlderThan`, read through the partial index
+  `import_batch_previewed_at`), then expires each in a transaction of its own
+  (`ExpireImportPreviewsChange`): it loads it, stores it as expired, which deletes its rows, and
+  writes its success record. A preview confirmed or discarded since it was listed is skipped. One
+  that can't load is a defect: the sweep goes on with the rest, then fails the run, and the schedule
+  logs an ERROR line naming each such preview's ID. A second run of one hour expires nothing more.
+  `ExpireImportPreviewsTest` and `ExpireImportPreviewsScheduleTest` run it against in-memory fakes,
+  and `ExpireImportPreviewsScheduleIT` through PostgreSQL.
 - A call to `addDepot`, `changeDepot`, `changeDepotHours` or `getFleetRegister`: the same filter,
   session and interceptor run, and `PreconditionHeadersInterceptor` refuses `addDepot` with 400 when
   its `If-Match`/`If-None-Match` pair is wrong. For a depot change, `FleetDepotController` passes the

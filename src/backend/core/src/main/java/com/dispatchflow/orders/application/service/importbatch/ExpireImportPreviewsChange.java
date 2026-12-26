@@ -1,12 +1,16 @@
 package com.dispatchflow.orders.application.service.importbatch;
 
 import com.dispatchflow.audit.application.api.AuditLog;
+import com.dispatchflow.audit.application.api.AuditedRecord;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
+import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.Clock;
+import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,11 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
  * The transactions of {@link ExpireImportPreviews}: one lists the previews older than their hour,
  * and each preview is expired in one of its own, with its audit record, so one refusal doesn't hold
  * back the rest (ADR-129 decision 3).
- *
- * <p>To Be Implemented.
  */
 @Transactional
 public class ExpireImportPreviewsChange {
+
+    private static final String IMPORT_KIND = ImportBatch.class.getSimpleName();
 
     private final ImportBatchRepository imports;
     private final Clock clock;
@@ -40,28 +44,31 @@ public class ExpireImportPreviewsChange {
     /**
      * The previews made more than a preview's hour before now.
      *
-     * <p>To Be Implemented.
-     *
      * @return the previews, each once, oldest first
      */
     @Transactional(readOnly = true)
     public List<ImportBatchId> due() {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return imports.previewsOlderThan(clock.now().minus(ImportBatch.PREVIEW_LIFETIME));
     }
 
     /**
      * Expires one preview through {@code ImportBatch.expire}, deleting its rows, and writes its
-     * audit record.
+     * audit record. The clock is read again, so the record carries the time of this change, not the
+     * listing's (NFR-93).
      *
-     * <p>To Be Implemented.
-     *
-     * @param batch the preview
+     * @param id the preview
      * @param call the job's server step
+     * @throws NotFound when no import has the ID: the sweep lists only stored previews, and none is
+     *     ever deleted, so this is a defect
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
      *     ImportExpired} when the preview was confirmed, discarded or expired since it was listed
      * @throws StaleVersion when the preview changed between its read and its save
      */
-    public void apply(ImportBatchId batch, CallContext call) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public void apply(ImportBatchId id, CallContext call) {
+        ImportBatch batch = imports.get(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
+        Instant now = clock.now();
+        batch.expire(now);
+        imports.save(batch);
+        auditLog.succeeded(call, now, List.of(AuditedRecord.of(batch.id())));
     }
 }
