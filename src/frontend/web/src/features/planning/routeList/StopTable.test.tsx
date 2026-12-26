@@ -16,6 +16,7 @@ import {
 } from '../../../test/planningCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { usePlanSelection } from '../selectionStore.ts'
+import classes from './StopTable.module.css'
 import stylesheet from './StopTable.module.css?inline'
 
 /** The cells of each stop's row, as a user reads them. */
@@ -34,6 +35,13 @@ async function openAndChoose(route: string) {
   renderApp({ path: PLAN_PATH })
   await user.click(await screen.findByRole('button', { name: route }))
   return user
+}
+
+/** Records each element that is scrolled into sight from here on. */
+function watchScrolling() {
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+  onTestFinished(() => scrolled.mockRestore())
+  return scrolled
 }
 
 describe('the stop table', () => {
@@ -178,8 +186,7 @@ describe('the stop table', () => {
   })
 
   test('GivenAStopSelectedElsewhere_WhenTheListRenders_ThenItsRowIsHighlightedAndInSight', async () => {
-    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
-    onTestFinished(() => scrolled.mockRestore())
+    const scrolled = watchScrolling()
     await openAndChoose('Route 2 Truck 2')
     await screen.findByRole('table', { name: 'Stops of route 2' })
     scrolled.mockClear()
@@ -195,6 +202,49 @@ describe('the stop table', () => {
     expect(within(highlighted[0]).getByText('3')).toBeDefined()
     await waitFor(() => expect(scrolled.mock.contexts).toEqual(highlighted))
   })
+
+  // Its row is under the pointer or holds the focus. To move it would put another stop under the
+  // second press of a double click.
+  test('GivenAStop_WhenItIsChosenInTheTable_ThenTheTableDoesNotScroll', async () => {
+    const user = await openAndChoose('Route 1 Truck 1')
+    const customer = await screen.findByText('Dana Peretz')
+    const scrolled = watchScrolling()
+
+    await user.click(customer)
+    expect(usePlanSelection.getState().stopId).toBe(stopOf('a'))
+    await user.click(screen.getByRole('button', { name: 'Stop 2' }))
+    expect(usePlanSelection.getState().stopId).toBe(stopOf('b'))
+    screen.getByRole('button', { name: 'Stop 3' }).focus()
+    await user.keyboard('{Enter}')
+    expect(usePlanSelection.getState().stopId).toBe(stopOf('c'))
+
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    { presses: 1, times: 'OnePress' },
+    // The second press changes nothing, so it must leave nothing behind for the map's next choice.
+    { presses: 2, times: 'TwoPresses' },
+  ])(
+    'GivenAStopChosenInTheTable_WhenTheMapChoosesAnotherAndThenItAgain_ThenBothAreScrolledToAfter$times',
+    async ({ presses }) => {
+      const user = await openAndChoose('Route 1 Truck 1')
+      const number = await screen.findByRole('button', { name: 'Stop 1' })
+      const scrolled = watchScrolling()
+      for (let press = 0; press < presses; press++) {
+        await user.click(number)
+      }
+
+      // As the map does.
+      act(() => usePlanSelection.getState().selectStop(stopOf('c')))
+      act(() => usePlanSelection.getState().selectStop(stopOf('a')))
+
+      expect(scrolled.mock.contexts).toEqual([
+        screen.getByRole('button', { name: 'Stop 3' }).closest('tr'),
+        number.closest('tr'),
+      ])
+    },
+  )
 
   // Placed since the orders were read, so it is on its way, and not yet one nobody knows.
   test('GivenANewVersionWithANewOrderOnTheChosenRoute_WhenItsOrdersAreOnTheirWay_ThenItIsNotCalledUnknown', async () => {
@@ -237,6 +287,14 @@ describe('the stop table', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  test('GivenARouteChosen_WhenItsStopsAreShown_ThenTheBoxThatScrollsIsRightInsideTheTablesOwn', async () => {
+    await openAndChoose('Route 1 Truck 1')
+
+    // The stylesheet names the box that scrolls by this place, to keep room for the heading in it.
+    const box = (await screen.findByRole('table')).parentElement
+    expect([...(box?.parentElement?.classList ?? [])]).toContain(classes.table)
+  })
+
   test('GivenALatinOrderReference_WhenShownInHebrew_ThenItSitsInABdi', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
     await openAndChoose('מסלול 1 Truck 1')
@@ -256,5 +314,18 @@ describe('the layout', () => {
     const tableRules = [...rules.matchAll(/(?:^|\})\s*\.[\w-]*table[\w-]*\s*\{([^}]*)\}/g)]
     expect(tableRules).toHaveLength(1)
     expect(tableRules[0][1]).not.toMatch(/\boverflow(?:-(?:x|y|inline|block))?\s*:/)
+  })
+
+  test('GivenAHeadingThatStays_WhenAControlOrARowIsScrolledTo_ThenItsRoomIsKeptOnceInTheBoxThatScrolls', () => {
+    // The browser keeps the padding free of what it scrolls to, so a control that takes the focus
+    // never stops behind the heading (WCAG 2.2, 2.4.11). A margin on the rows as well would add to it.
+    const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
+    const room =
+      /\.[\w-]*table[\w-]*\s*>\s*div\s*\{[^}]*\bscroll-padding-block(?:-start)?\s*:\s*([\d.]+)rem/.exec(
+        rules,
+      )
+    // One line of the heading alone takes about this much.
+    expect(Number(room?.[1])).toBeGreaterThan(2)
+    expect(rules).not.toMatch(/\bscroll-margin/)
   })
 })
