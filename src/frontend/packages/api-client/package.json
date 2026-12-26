@@ -22,7 +22,7 @@
     "@dispatchflow/tsconfig": "workspace:*",
     "@types/node": "26.6.12",
     "eslint": "10.17.0",
-    "msw": "3.0.11",
+    "msw": "3.0.13",
     "openapi-typescript": "7.13.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",

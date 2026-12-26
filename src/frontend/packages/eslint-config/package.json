@@ -16,8 +16,8 @@
     "eslint-plugin-jsx-a11y-x": "0.2.1",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
-    "globals": "17.15.0",
-    "typescript-eslint": "8.76.0"
+    "globals": "17.15.1",
+    "typescript-eslint": "8.77.0"
   },
   "peerDependencies": {
     "eslint": "^10.0.0",
