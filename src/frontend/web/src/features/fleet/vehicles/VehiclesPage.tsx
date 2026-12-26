@@ -3,7 +3,7 @@ import { formatQuantity } from '@dispatchflow/formatters'
 import { Alert, Button, Stack, Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
 import { useMemo } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
@@ -144,28 +144,16 @@ export function VehiclesPage() {
           {t('vehicles.full', { limit: MOST_ACTIVE_VEHICLES })}
         </Alert>
       )}
-      {open?.kind === 'add' && (
-        <FormCard heading={t('vehicleForm.addTitle')}>
-          {activeDepots.length === 0 ? (
+      {open?.kind === 'add' &&
+        (activeDepots.length === 0 ? (
+          <FormCard heading={t('vehicleForm.addTitle')}>
             <NoDepotYet onClose={close} />
-          ) : (
-            <AddVehicleForm etag={open.etag} {...formProps} />
-          )}
-        </FormCard>
-      )}
+          </FormCard>
+        ) : (
+          <AddVehicleForm etag={open.etag} {...formProps} />
+        ))}
       {open?.kind === 'change' && (
-        <FormCard
-          heading={
-            <Trans
-              t={t}
-              i18nKey="vehicleForm.changeTitle"
-              values={{ name: open.record.name }}
-              components={{ name: <bdi /> }}
-            />
-          }
-        >
-          <ChangeVehicleForm vehicle={open.record} etag={open.etag} {...formProps} />
-        </FormCard>
+        <ChangeVehicleForm vehicle={open.record} etag={open.etag} {...formProps} />
       )}
       <Card>
         <Stack>

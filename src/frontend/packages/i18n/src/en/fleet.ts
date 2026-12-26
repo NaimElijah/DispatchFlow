@@ -79,6 +79,8 @@ export const fleet = {
     endDepot: 'End depot',
     save: 'Save vehicle',
     saved: 'The vehicle is saved.',
+    reloadFailed:
+      'The vehicles could not be read again. What you typed is still here. Press Reload to try again.',
     noDepot:
       'A vehicle starts and ends its routes at a depot, and no depot is in use. Add a depot first.',
     toDepots: 'Go to the depots',

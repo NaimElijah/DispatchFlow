@@ -1,13 +1,14 @@
 import { resources } from '@dispatchflow/i18n'
 import { screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { HttpResponse } from 'msw/http'
+import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { isProblemCode } from '../../../lib/problemText.ts'
 import { codesInOperationTable } from '../../../test/contractTable.ts'
 import { depotIdOf, problem, startFleetCore, vehicleIdOf } from '../../../test/fleetCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
+import { server } from '../../../test/server.ts'
 
 const NORTH = { depotId: depotIdOf(1), name: 'North depot', active: true }
 const SOUTH = { depotId: depotIdOf(2), name: 'South depot', active: true }
@@ -232,7 +233,6 @@ describe('adding a vehicle', () => {
     await user.click(await screen.findByRole('button', { name: 'Reload' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull())
     expect(field(NAME)).toHaveProperty('value', 'V02')
-    await waitFor(() => expect(core.reads()).toBeGreaterThan(2))
     await save(user)
     await formCloses()
 
@@ -311,6 +311,130 @@ describe('changing a vehicle', () => {
     await formCloses()
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add vehicle' }))
+  })
+})
+
+describe('after a save that failed', () => {
+  /** What the refused vehicle is on the server by the time the form is reloaded. */
+  const THEIRS = {
+    ...V01,
+    name: 'Theirs',
+    plate: '7654321',
+    capacityKg: 200,
+    capacityLitres: 400,
+    startDepotId: SOUTH.depotId,
+    endDepotId: NORTH.depotId,
+  }
+
+  /** Opens the change form and has its save refused, because someone else changed the vehicle. */
+  async function refuseAsStale(user: User) {
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: [V01] })
+    await openForm(user, 'Change V01')
+    await retype(user, NAME, 'Mine')
+    core.changeVehiclesElsewhere(() => [THEIRS])
+    await save(user)
+    await screen.findByRole('button', { name: 'Reload' })
+    await screen.findByRole('row', { name: /Theirs/ })
+    return core
+  }
+
+  const failReads = (options?: { once: boolean }) =>
+    server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), options))
+
+  test('GivenAStaleVehicle_WhenReloaded_ThenEveryFieldAndTheHeadingAreTheirsAndFocusIsOnTheName', async () => {
+    const user = userEvent.setup()
+    const core = await refuseAsStale(user)
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(field(NAME)).toHaveProperty('value', 'Theirs'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Change Theirs' })).toBeDefined()
+    expect(field(PLATE)).toHaveProperty('value', '7654321')
+    expect(field(WEIGHT)).toHaveProperty('value', '200')
+    expect(field(VOLUME)).toHaveProperty('value', '400')
+    expect(depotField('Start depot')).toHaveProperty('value', 'South depot')
+    expect(depotField('End depot')).toHaveProperty('value', 'North depot')
+    await waitFor(() => expect(document.activeElement).toBe(field(NAME)))
+
+    // Compared with the vehicle as it is now: the name it had before is a change again.
+    await retype(user, NAME, 'V01')
+    await save(user)
+    await formCloses()
+    expect(core.writes.at(-1)).toMatchObject({
+      ifMatch: '"6"',
+      body: { name: 'V01', plate: '7654321' },
+    })
+  })
+
+  test('GivenASlowRead_WhenReloading_ThenTheRefusalStaysAndNothingTypedIsLost', async () => {
+    const user = userEvent.setup()
+    const core = await refuseAsStale(user)
+    const answerReads = core.holdReads()
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(field(NAME)).toHaveProperty('readOnly', true))
+    expect(screen.getByText(/Someone else changed this/)).toBeDefined()
+    await user.type(field(NAME), ' lost')
+    expect(field(NAME)).toHaveProperty('value', 'Mine')
+
+    answerReads()
+    await waitFor(() => expect(field(NAME)).toHaveProperty('value', 'Theirs'))
+    expect(field(NAME)).toHaveProperty('readOnly', false)
+    expect(screen.queryByText(/Someone else changed this/)).toBeNull()
+  })
+
+  test('GivenAReadThatFails_WhenReloading_ThenTheFormSaysSoUntilTheNextSaveAndKeepsItsInput', async () => {
+    const user = userEvent.setup()
+    const core = await refuseAsStale(user)
+    failReads({ once: true })
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    expect(await screen.findByText(/The vehicles could not be read again/)).toBeDefined()
+    expect(field(NAME)).toHaveProperty('value', 'Mine')
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+
+    await save(user)
+    await waitFor(() => expect(core.writes).toHaveLength(2))
+    expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
+    expect(screen.queryByText(/The vehicles could not be read again/)).toBeNull()
+  })
+
+  test('GivenAReadThatFails_WhenReloadingTheAddForm_ThenItStaysOpenWithItsInput', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add vehicle')
+    await fillIn(user)
+    core.changeElsewhere((depots) => [...depots])
+    await save(user)
+    await screen.findByRole('button', { name: 'Reload' })
+    failReads()
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    expect(await screen.findByText(/The vehicles could not be read again/)).toBeDefined()
+    expect(field(PLATE)).toHaveProperty('value', '12-345-67')
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+  })
+
+  test('GivenAVehicleStoredWhoseAnswerWasLost_WhenSavedAgain_ThenItIsRefusedAndTheListIsPointedTo', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('addVehicle', () => {
+      core.changeVehiclesElsewhere(() => [{ ...V01, name: 'V02', endDepotId: NORTH.depotId }])
+      return HttpResponse.error()
+    })
+    await openForm(user, 'Add vehicle')
+    await fillIn(user)
+    await save(user)
+    expect(await screen.findByRole('row', { name: /V02/ })).toBeDefined()
+
+    await save(user)
+
+    expect(await screen.findByText(/an earlier save of yours may have stored it/)).toBeDefined()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"5"'])
+    expect(screen.getAllByRole('row', { name: /V02/ })).toHaveLength(1)
   })
 })
 

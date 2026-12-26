@@ -1,16 +1,17 @@
 import { vehicleSchema, type ParsedVehicle, type VehicleFormValues } from '@dispatchflow/schemas'
 import { Group } from '@mantine/core'
-import { useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { SelectField } from '../../../components/form/fields/SelectField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import type { FieldFor } from '../../../components/form/planProblem.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
-import { SchemaForm, type FormSave } from '../../../components/form/SchemaForm.tsx'
+import type { FormSave } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import type { FleetRegister, VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
+import { RegisterForm } from '../RegisterForm.tsx'
 import { useRegisterSave } from '../useRegisterSave.ts'
 import {
   useAddVehicle,
@@ -97,10 +98,12 @@ export interface AddVehicleFormProps extends VehicleFormProps {
 
 /**
  * The form that adds a vehicle (FR-05, FR-131). It sends the register's version as it was when the
- * form opened, so a vehicle whose answer was lost is never stored twice: a second save is refused as
- * stale (BR-76). As every form that creates a record, it doesn't offer to send again after a failure
- * that may have stored it (ADR-222). Reload takes the register's new version and keeps what was
- * typed. When the company has one depot in use, the form starts with it as both depots.
+ * form opened, so a second save of a vehicle whose answer was lost is refused as stale (BR-76). As
+ * every form that creates a record, it doesn't offer to send again after a failure that may have
+ * stored it (ADR-222). Reload takes the register's new version and keeps what was typed, so a save
+ * after it stores the vehicle, even one stored already: the refusal asks the dispatcher to look for
+ * it in the list first. When the company has one depot in use, the form starts with it as both
+ * depots.
  */
 export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFormProps) {
   const { t } = useTranslation('fleet')
@@ -115,6 +118,7 @@ export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFo
 
   return (
     <VehicleFields
+      title={t('vehicleForm.addTitle')}
       form={form}
       depots={depots}
       save={save}
@@ -127,9 +131,11 @@ export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFo
       }
       onReload={async () => {
         const reread = await onReread()
-        if (reread !== undefined) {
-          setVersion(reread.etag)
+        if (reread === undefined) {
+          return false
         }
+        setVersion(reread.etag)
+        return true
       }}
       onCancel={onClose}
     />
@@ -173,6 +179,14 @@ export function ChangeVehicleForm({
 
   return (
     <VehicleFields
+      title={
+        <Trans
+          t={t}
+          i18nKey="vehicleForm.changeTitle"
+          values={{ name: basis.vehicle.name }}
+          components={{ name: <bdi /> }}
+        />
+      }
       form={form}
       depots={depots}
       save={save}
@@ -190,23 +204,25 @@ export function ChangeVehicleForm({
       onReload={async () => {
         const reread = await onReread()
         if (reread === undefined) {
-          return
+          return false
         }
         const current = reread.register.vehicles.find((each) => each.vehicleId === vehicleId)
         if (current?.active !== true || reread.etag === null) {
           onClose()
-          return
+          return true
         }
         setBasis({ vehicle: current, etag: reread.etag })
         form.reset(valuesOf(current))
+        return true
       }}
       onCancel={onClose}
     />
   )
 }
 
-/** The fields of a vehicle, with their save and cancel buttons, whichever of the two forms it is. */
+/** The card of either form: its heading, a vehicle's fields, and the save and cancel buttons. */
 function VehicleFields({
+  title,
   form,
   depots,
   save,
@@ -216,6 +232,8 @@ function VehicleFields({
   onReload,
   onCancel,
 }: {
+  /** The card's heading: a change form's names the vehicle as the form holds it. */
+  readonly title: ReactNode
   readonly form: SchemaFormApi<typeof vehicleSchema>
   readonly depots: readonly Depot[]
   readonly save: FormSave
@@ -223,29 +241,30 @@ function VehicleFields({
   readonly sent: VehicleDetails | undefined
   readonly operation: 'create' | 'write'
   readonly onSubmit: (vehicle: ParsedVehicle) => Promise<void>
-  readonly onReload: () => Promise<void>
+  /** Reads the vehicle again, and says whether it could. */
+  readonly onReload: () => Promise<boolean>
   readonly onCancel: () => void
 }) {
   const { t } = useTranslation('fleet')
-  const { control, setFocus } = form
+  const { control } = form
   const fieldFor = useMemo(() => fieldForSent(sent), [sent])
   const depotOptions = useMemo(
     () => depots.map(({ depotId, name }) => ({ value: depotId, label: name })),
     [depots],
   )
-  useEffect(() => {
-    setFocus('name')
-  }, [setFocus])
 
   return (
-    <SchemaForm
+    <RegisterForm
+      heading={title}
+      firstField="name"
+      reloadTexts={{ reading: t('vehicles.loading'), failed: t('vehicleForm.reloadFailed') }}
       form={form}
       schema={vehicleSchema}
       save={save}
       fieldFor={fieldFor}
       operation={operation}
       onSubmit={onSubmit}
-      onReload={() => void onReload()}
+      onReload={onReload}
     >
       <TextField control={control} name="name" label={t('vehicleForm.name')} required />
       <TextField
@@ -289,6 +308,6 @@ function VehicleFields({
         <SaveButton>{t('vehicleForm.save')}</SaveButton>
         <CancelButton onCancel={onCancel} />
       </Group>
-    </SchemaForm>
+    </RegisterForm>
   )
 }

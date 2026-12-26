@@ -42,10 +42,13 @@ export function RegisterForm<TValues extends FieldValues, TParsed>({
   ...others
 }: RegisterFormProps<TValues, TParsed>) {
   const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
+  const [reloads, setReloads] = useState(0)
   const { setFocus } = form
+  // Once it is drawn, and not as the reload ends: React Hook Form finds no field to focus between a
+  // reset and the next render.
   useEffect(() => {
     setFocus(firstField)
-  }, [setFocus, firstField])
+  }, [setFocus, firstField, reloads])
 
   const reload = async () => {
     if (reloading === 'underway') {
@@ -56,7 +59,7 @@ export function RegisterForm<TValues extends FieldValues, TParsed>({
     setReloading(isReread ? 'no' : 'failed')
     if (isReread) {
       save.reset()
-      setFocus(firstField)
+      setReloads((count) => count + 1)
     }
   }
 
