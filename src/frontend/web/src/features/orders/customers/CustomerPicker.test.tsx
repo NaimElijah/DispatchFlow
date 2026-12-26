@@ -161,6 +161,29 @@ async function search(user: User, text: string) {
   await user.type(picker(), text)
 }
 
+/**
+ * Searches for Dana before anyone has added her, and moves on to the link that offers to: where the
+ * focus is while the dispatcher adds her in another tab. `returnWith` reads the search again, as
+ * coming back to the tab does, and gives it this answer.
+ */
+async function leaveFromTheLink(user: User) {
+  let answer = () => HttpResponse.json({ customers: [], more: false }) as Response
+  answeringSearches(() => answer())
+  const saved: string[] = []
+  const { i18n, queryClient } = renderComponent(
+    <PickerForm saved={saved} noMatch={<a href="/customers/new">Add one</a>} />,
+  )
+  await search(user, 'Dana')
+  const link = await screen.findByRole('link', { name: 'Add one' })
+  await user.tab()
+  expect(document.activeElement).toBe(link)
+  const returnWith = async (answerOnReturn: () => Response) => {
+    answer = answerOnReturn
+    await act(() => queryClient.refetchQueries())
+  }
+  return { saved, i18n, link, returnWith }
+}
+
 describe('the customer picker', () => {
   test('GivenTypedText_WhenTheCustomerPickerSearches_ThenTheMatchingCustomersAreListed', async () => {
     const user = userEvent.setup()
@@ -458,6 +481,76 @@ describe('the customer picker', () => {
 
     expect(await screen.findByRole('alert')).toBeDefined()
     expect(screen.queryByText(NO_MATCH)).toBeNull()
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndFindsTheCustomer_ThenTheListOpensWithFocusInTheBox', async () => {
+    const user = userEvent.setup()
+    const { saved, returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => HttpResponse.json({ customers: [DANA], more: false }))
+
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(true)
+    expect(screen.getByText('Dana Levi')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toBe('Customers found: 1')
+    await user.keyboard('{ArrowDown}{Enter}')
+    await save(user)
+    await waitFor(() => expect(saved).toEqual([DANA.customerId]))
+  })
+
+  test('GivenTheListOpenedOnReturn_WhenEnterIsPressedWithNoHighlight_ThenNobodyIsChosen', async () => {
+    const user = userEvent.setup()
+    const { saved, returnWith } = await leaveFromTheLink(user)
+    await returnWith(() => HttpResponse.json({ customers: [DANA], more: false }))
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+
+    expect(highlighted()).toBeUndefined()
+    await user.keyboard('{Enter}')
+
+    expect(picker()).toHaveProperty('value', 'Dana')
+    expect(isListOpen()).toBe(true)
+    await save(user)
+    expect(
+      await screen.findByRole('combobox', {
+        name: 'Customer',
+        description: containing(NOT_CHOSEN),
+      }),
+    ).toBeDefined()
+    expect(saved).toEqual([])
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndFails_ThenTheBoxHasFocusAndClaimsNoList', async () => {
+    const user = userEvent.setup()
+    const { returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => problem(500, 'UNEXPECTED_ERROR'))
+
+    expect(await screen.findByRole('alert')).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndStillFindsNobody_ThenTheLinkKeepsIt', async () => {
+    const user = userEvent.setup()
+    const { link, returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => HttpResponse.json({ customers: [], more: false }))
+    // One more turn of the page, in which a focus moved by the answer would have arrived.
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(link)
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheLanguageChanges_ThenTheLinkKeepsIt', async () => {
+    const user = userEvent.setup()
+    const { i18n, link } = await leaveFromTheLink(user)
+
+    await act(() => i18n.changeLanguage('he'))
+    // One more turn of the page, in which a focus moved by the change would have arrived.
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(link)
   })
 
   test('GivenOnlySpaces_WhenTyped_ThenNothingIsSearched', async () => {
