@@ -1,3 +1,4 @@
+import type { components } from '@dispatchflow/api-client'
 import { choice, z } from '@dispatchflow/schemas'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -13,7 +14,7 @@ import { server } from '../../../test/server.ts'
 import { CustomerPicker } from './CustomerPicker.tsx'
 import type { CustomerSearchResult, CustomerSummary } from './searchCustomers.ts'
 
-const CUSTOMERS_PATH = '/api/v1/customers'
+const SEARCH_PATH = '/api/v1/customers/search'
 
 const DANA: CustomerSummary = {
   customerId: '0190a5e2-0000-7000-8000-000000000001',
@@ -50,15 +51,18 @@ const pickerSchema = z.object({ customerId: choice })
 
 type User = ReturnType<typeof userEvent.setup>
 
+/** The text a search asks for, which travels in its body and never in the URL (ADR-223). */
+async function textOf(request: Request): Promise<string> {
+  const { text } = (await request.json()) as components['schemas']['SearchCustomersRequest']
+  return text
+}
+
 /** Answers each search with this result, and records the search texts and limits asked for. */
-function answeringSearches(
-  result: CustomerSearchResult | (() => Response),
-): { text: string | null; limit: string | null }[] {
-  const searches: { text: string | null; limit: string | null }[] = []
+function answeringSearches(result: CustomerSearchResult | (() => Response)): unknown[] {
+  const searches: unknown[] = []
   server.use(
-    http.get(CUSTOMERS_PATH, ({ request }) => {
-      const query = new URL(request.url).searchParams
-      searches.push({ text: query.get('text'), limit: query.get('limit') })
+    http.post(SEARCH_PATH, async ({ request }) => {
+      searches.push(await request.json())
       return typeof result === 'function' ? result() : HttpResponse.json(result)
     }),
   )
@@ -68,8 +72,8 @@ function answeringSearches(
 /** Lists, for each search, the customers its text names here, and none for any other text. */
 function answeringEachText(customersByText: Readonly<Record<string, readonly CustomerSummary[]>>) {
   server.use(
-    http.get(CUSTOMERS_PATH, ({ request }) => {
-      const text = new URL(request.url).searchParams.get('text') ?? ''
+    http.post(SEARCH_PATH, async ({ request }) => {
+      const text = await textOf(request)
       return HttpResponse.json({ customers: customersByText[text] ?? [], more: false })
     }),
   )
@@ -170,7 +174,7 @@ describe('the customer picker', () => {
     expect(option?.textContent).toContain('Herzl 5, Be’er Sheva')
     expect(screen.getByText('050-001-2345').getAttribute('dir')).toBe('ltr')
     // The words are typed with no pause between keys: one search, for the whole text.
-    expect(searches).toEqual([{ text: 'Dana', limit: '20' }])
+    expect(searches).toEqual([{ text: 'Dana', limit: 20 }])
   })
 
   test('GivenMoreMatchesThanTheLimit_WhenListed_ThenThePickerSaysTheListWasCut', async () => {
@@ -336,7 +340,7 @@ describe('the customer picker', () => {
     await user.click(picker())
     await user.paste('Dana\tLevi')
 
-    await waitFor(() => expect(searches).toEqual([{ text: 'Dana Levi', limit: '20' }]))
+    await waitFor(() => expect(searches).toEqual([{ text: 'Dana Levi', limit: 20 }]))
   })
 
   test('GivenOnlySpaces_WhenTyped_ThenNothingIsSearched', async () => {
@@ -417,8 +421,8 @@ describe('the customer picker', () => {
     const user = userEvent.setup()
     const { release, released } = heldBack()
     server.use(
-      http.get(CUSTOMERS_PATH, async ({ request }) => {
-        const text = new URL(request.url).searchParams.get('text')
+      http.post(SEARCH_PATH, async ({ request }) => {
+        const text = await textOf(request)
         if (text === 'Dan') {
           await released
         }
@@ -440,10 +444,10 @@ describe('the customer picker', () => {
   test('GivenAnEarlierSearchThatAnswersLast_WhenItAnswers_ThenItsCustomersAreNotListed', async () => {
     const user = userEvent.setup()
     const { release, released } = heldBack()
-    const asked: (string | null)[] = []
+    const asked: string[] = []
     server.use(
-      http.get(CUSTOMERS_PATH, async ({ request }) => {
-        const text = new URL(request.url).searchParams.get('text')
+      http.post(SEARCH_PATH, async ({ request }) => {
+        const text = await textOf(request)
         asked.push(text)
         if (text === 'Da') {
           await released
@@ -653,8 +657,8 @@ describe('the customer picker', () => {
     const user = userEvent.setup()
     const { release, released } = heldBack()
     server.use(
-      http.get(CUSTOMERS_PATH, async ({ request }) => {
-        const text = new URL(request.url).searchParams.get('text')
+      http.post(SEARCH_PATH, async ({ request }) => {
+        const text = await textOf(request)
         if (text === 'D') {
           await released
           return HttpResponse.json({ customers: [DANA, DANIEL], more: true })

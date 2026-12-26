@@ -17,7 +17,7 @@ import { OrderForm } from './OrderForm.tsx'
 
 const ORDERS_PATH = '/api/v1/orders'
 
-const CUSTOMERS_PATH = '/api/v1/customers'
+const SEARCH_PATH = '/api/v1/customers/search'
 
 const ORDER_ID = '0190a5e2-0000-7000-8000-0000000000aa'
 
@@ -54,7 +54,7 @@ const containing = (text: string) => (description: string) => description.includ
 
 /** Lists Dana for every search. */
 function answeringSearches() {
-  server.use(http.get(CUSTOMERS_PATH, () => HttpResponse.json({ customers: [DANA], more: false })))
+  server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers: [DANA], more: false })))
 }
 
 /** Records each order the core receives, and answers each with these answers in turn. */

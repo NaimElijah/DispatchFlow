@@ -47,8 +47,8 @@ export function useCustomerSearch(text: string) {
     queryKey: ['customers', 'search', text],
     queryFn: async ({ signal }) =>
       answerOf(
-        await coreClient.GET('/customers', {
-          params: { query: { text, limit: CUSTOMER_SEARCH_LIMIT } },
+        await coreClient.POST('/customers/search', {
+          body: { text, limit: CUSTOMER_SEARCH_LIMIT },
           signal,
         }),
       ),
