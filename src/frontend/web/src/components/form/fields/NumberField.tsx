@@ -17,7 +17,10 @@ export interface NumberFieldProps<TValues extends FieldValues, TParsed = TValues
   readonly name: NumberFieldPath<TValues>
   /** The value's unit, named with the label, such as kilograms for a weight. */
   readonly unit?: Unit
-  /** The decimals the field takes: 2 for a weight or a volume, none for a count or a duration. */
+  /**
+   * The most decimals the box takes: 2 for a weight or a volume. Leave it out for a whole number,
+   * such as a count or a duration: the schema, not the box, refuses one with decimals.
+   */
   readonly decimals?: number
   /** The smallest value the arrow keys step to; the schema, not the box, refuses one below it. */
   readonly min?: number
@@ -63,8 +66,9 @@ function numberOf(typed: Typed): number | null {
 /**
  * A number field bound to the form: a weight in kilograms, a volume in litres, a duration, or a
  * plain whole number. The unit is part of its label, so a screen reader reads it with the field. It
- * takes no negative number and no more decimals than `decimals`, and it groups thousands with commas,
- * `1,200`, unless `commaIsDecimalPoint`.
+ * takes no negative number, and it groups thousands with commas, `1,200`, unless
+ * `commaIsDecimalPoint`. It drops any decimals past `decimals`, but a whole-number box keeps what was
+ * typed, for the schema to refuse.
  *
  * The form holds the number, or nothing while the box is empty. The box keeps what the user typed
  * while it still means the form's number, so `12.` stays on screen on the way to `12.5`. Only a new
@@ -124,8 +128,8 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
       description={description}
       required={required}
       error={useFieldErrorText(fieldState.error)}
-      decimalScale={decimals}
-      allowDecimal={decimals > 0}
+      // A whole-number box that dropped the dot would save `1.5` as 15, or as 1 when pasted.
+      decimalScale={decimals > 0 ? decimals : undefined}
       // Mantine reads a comma as a decimal point too unless told not to, which saves `1,200` as 1.2.
       allowedDecimalSeparators={commaIsDecimalPoint ? [DECIMAL_POINT, COMMA] : [DECIMAL_POINT]}
       thousandSeparator={commaIsDecimalPoint ? undefined : COMMA}

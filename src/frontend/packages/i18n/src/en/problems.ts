@@ -212,6 +212,10 @@ export const problems = {
       text: 'The largest value allowed here is {{limit}} degrees.',
       nextStep: 'Check the value, and enter it in decimal degrees, as in the example.',
     },
+    NOT_A_WHOLE_NUMBER: {
+      text: 'This must be a whole number.',
+      nextStep: 'Enter a number with no decimals.',
+    },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'A service time needs a delivery window.',
       nextStep: "Fill in the window's two times, or leave the service time empty.",
