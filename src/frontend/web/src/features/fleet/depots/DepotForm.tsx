@@ -17,7 +17,13 @@ import {
   fleetRegisterQueryKey,
   type VersionedFleetRegister,
 } from '../../../lib/useFleetRegister.ts'
-import { useAddDepot, useChangeDepot, type Depot, type DepotChange } from './depotQueries.ts'
+import {
+  useAddDepot,
+  useChangeDepot,
+  type Depot,
+  type DepotChange,
+  type DepotDetails,
+} from './depotQueries.ts'
 import classes from './DepotForm.module.css'
 
 /**
@@ -152,7 +158,12 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
       save={save}
       operation="write"
       onSubmit={async (values) => {
-        const change = changeOf(basis.depot, values)
+        // After a save that failed, the depot may no longer be what the form compares with: its answer
+        // may be all that was lost. Values that match it are sent all the same, so the core refuses
+        // them as stale if they no longer do, rather than the form closing as if they were stored.
+        const change =
+          changeOf(basis.depot, values) ??
+          (save.error === null ? undefined : { depotId: depot.depotId, details: detailsOf(values) })
         if (change === undefined) {
           onClose()
           return
@@ -188,6 +199,11 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
   )
 }
 
+/** The name and location the form holds, which one request saves. */
+function detailsOf({ name, location }: ParsedDepot): DepotDetails {
+  return { name, location }
+}
+
 /** What the values change of the depot, or nothing when they are the depot's own. */
 function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
   const { depotId } = depot
@@ -197,7 +213,7 @@ function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
     values.location?.longitude === depot.location?.longitude
   const isSameHours =
     values.hours?.opens === depot.hours?.opens && values.hours?.closes === depot.hours?.closes
-  const details = { name: values.name, location: values.location }
+  const details = detailsOf(values)
   const hours = { hours: values.hours }
   if (isSameDetails) {
     return isSameHours ? undefined : { depotId, hours }

@@ -630,6 +630,29 @@ describe('after a save that failed', () => {
     expect(screen.getAllByRole('row', { name: /South depot/ })).toHaveLength(1)
   })
 
+  test('GivenARenameStoredWhoseAnswerWasLost_WhenTheOldNameIsPutBack_ThenItIsSentAndRefusedAsStale', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('changeDepot', () => {
+      core.changeElsewhere(([north]) => [{ ...north, name: 'Main depot' }])
+      return HttpResponse.error()
+    })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Main depot')
+    await save(user)
+    expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
+
+    await retype(user, 'Depot name', 'North depot')
+    await save(user)
+
+    // Closing with nothing sent would leave the new name stored, and say nothing of it.
+    expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
+    expect(core.writes.map(({ ifMatch, body }) => [ifMatch, body])).toEqual([
+      ['"5"', { name: 'Main depot', location: LOCATION }],
+      ['"5"', { name: 'North depot', location: LOCATION }],
+    ])
+  })
+
   test('GivenANameChangedAfterAPartialSave_WhenItsOwnSaveFails_ThenTheFormNoLongerSaysItIsSaved', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH] })
