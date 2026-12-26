@@ -16,6 +16,7 @@ export const shell = {
     pagesOf: 'Pages of {{area}}',
     plan: 'Plan',
     orders: 'Orders',
+    newOrder: 'New order',
     import: 'Import',
     customers: 'Customers',
     flagged: 'Flagged addresses',

@@ -1,25 +1,10 @@
 import { TextInput } from '@mantine/core'
-import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import { useState } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
-
-/** A number typed without a country code is Israeli. */
-const PHONE_REGION = 'IL'
-
-/**
- * A valid number as people write it: an Israeli one in its national form, `050-123-4567`, another
- * country's in its international form. Anything else stays as typed, for the schema to refuse.
- */
-function writtenForm(typed: string): string {
-  const phone = parsePhoneNumberFromString(typed, PHONE_REGION)
-  if (phone === undefined || !phone.isValid()) {
-    return typed
-  }
-  return phone.country === PHONE_REGION ? phone.formatNational() : phone.formatInternational()
-}
+import { writtenPhone } from './writtenPhone.ts'
 
 /**
  * A phone number bound to the form, written left to right in both languages, so a `+972` keeps its
@@ -48,7 +33,7 @@ export function PhoneField<TValues extends FieldValues, TParsed = TValues>({
   return (
     <TextInput
       {...field}
-      value={editing ? value : writtenForm(value)}
+      value={editing ? value : writtenPhone(value)}
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false)

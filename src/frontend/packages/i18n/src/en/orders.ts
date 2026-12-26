@@ -13,6 +13,10 @@
  * service time stand in for an order's own when the order gives none (FR-125). With no window, the
  * customer takes the company's window. The company has no default service time until FR-184, so a
  * customer saved without one has none, and an order that gives none is refused (BR-124).
+ *
+ * `orderForm` is the form that places an order (#212): priority 1 is the most important, as the
+ * ARD's Appendix A has it (BR-53). `customerPicker` finds the order's customer by name, phone or
+ * address (FR-134). `{{count}}` in `cut` and `found` is how many customers the list shows.
  */
 export const orders = {
   customerForm: {
@@ -30,6 +34,44 @@ export const orders = {
     serviceTimeHint: "Only with a window. If it's empty, each order needs its own service time.",
     save: 'Save customer',
     saved: 'The customer is saved.',
+  },
+  orderForm: {
+    title: 'New order',
+    intro:
+      "Find the customer, choose the delivery date, then enter the weight and volume. If the window or the service time is left empty, the customer's default is used.",
+    date: 'Delivery date',
+    window: 'Delivery window',
+    windowHint: "Leave both times empty to use the customer's default window.",
+    weight: 'Weight',
+    volume: 'Volume',
+    serviceTime: 'Service time',
+    serviceTimeHint: "Leave it empty to use the customer's default service time.",
+    priority: 'Priority',
+    priorityHint: '1 is the most important, 5 the least.',
+    details: 'Delivery details',
+    reference: 'Order reference',
+    referenceHint: "Such as the shop's order number. No two orders of a date share one.",
+    note: 'Note for the driver',
+    recipient: 'Recipient',
+    recipientName: "Recipient's name",
+    recipientPhone: "Recipient's phone",
+    recipientHint: 'Only when someone other than the customer receives the order.',
+    floor: 'Floor',
+    apartment: 'Apartment',
+    entranceCode: 'Entrance code',
+    save: 'Save order',
+    saved: 'The order is saved. The customer and date stay for the next order.',
+  },
+  customerPicker: {
+    label: 'Customer',
+    hint: 'Type a name, phone or address, then choose the customer from the list.',
+    searching: 'Searching…',
+    none: 'No customer matches. Check the spelling, or add the customer first.',
+    cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
+    found: 'Customers found: {{count}}',
+    notChosen: 'No customer is chosen yet. Choose one from the list.',
+    addCustomer: 'Add a new customer (opens in a new tab)',
+    retired: 'Retired: gets no new orders',
   },
   flagged: {
     title: 'Flagged addresses',

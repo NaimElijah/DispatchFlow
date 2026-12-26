@@ -129,7 +129,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש לטעון את הדף מחדש כדי לראות את מרכזי ההפצה כפי שהם עכשיו.',
     },
     INVALID_DAILY_WINDOW: {
-      text: 'חלון המשלוח מסתיים לפני שהוא מתחיל.',
+      text: 'חלון הזמן מסתיים לפני שהוא מתחיל.',
       nextStep: 'יש לבחור שעת סיום מאוחרת משעת ההתחלה.',
     },
     BLANK_CONTACT_NAME: {
@@ -161,8 +161,8 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש להזין 1,440 דקות (24 שעות) לכל היותר.',
     },
     DUPLICATE_ORDER_REFERENCE: {
-      text: 'להזמנה אחרת ביום {{date}} כבר יש את המספר המזהה הזה.',
-      nextStep: 'יש לבדוק את המספר המזהה, או להשאיר אותו ריק.',
+      text: 'מספר ההזמנה הזה כבר שייך להזמנה אחרת ביום {{date}}.',
+      nextStep: 'יש לבדוק את מספר ההזמנה, או להשאיר את השדה ריק.',
     },
     DATE_FULL: {
       text: 'ביום {{date}} כבר יש את מספר ההזמנות המרבי ליום: {{limit}}.',
@@ -201,7 +201,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש לבדוק את הערך ולהזין אותו במעלות עשרוניות, כמו בדוגמה.',
     },
     SERVICE_TIME_NEEDS_WINDOW: {
-      text: 'זמן שירות דורש חלון משלוח.',
+      text: 'זמן שירות דורש חלון זמן.',
       nextStep: 'יש למלא את שתי השעות של החלון, או להשאיר את זמן השירות ריק.',
     },
   },

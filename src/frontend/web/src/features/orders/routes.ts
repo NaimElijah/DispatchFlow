@@ -4,13 +4,13 @@ import { NewCustomerPage } from './customers/NewCustomerPage.tsx'
 import { FlaggedAddressesPage } from './flagged/FlaggedAddressesPage.tsx'
 import { ImportPage } from './import/ImportPage.tsx'
 import { PlaceLocationPage } from './location/PlaceLocationPage.tsx'
-import { OrdersPage } from './OrdersPage.tsx'
+import { NewOrderPage } from './orders/NewOrderPage.tsx'
 
-/** `/orders`: the Orders area's page. */
-export const ordersRoute = createRoute({
+/** `/orders/new`: the form that places an order (FR-09), which the Orders area opens. */
+export const newOrderRoute = createRoute({
   getParentRoute: () => shellRoute,
-  path: 'orders',
-  component: OrdersPage,
+  path: 'orders/new',
+  component: NewOrderPage,
 })
 
 /** `/orders/import`: an orders file's upload and preview. */
@@ -55,7 +55,7 @@ export const placeLocationRoute = createRoute({
 
 /** The Orders area's routes, which `src/routeTree.ts` gathers. */
 export const ordersRoutes = [
-  ordersRoute,
+  newOrderRoute,
   orderImportRoute,
   flaggedAddressesRoute,
   newCustomerRoute,

@@ -12,6 +12,7 @@ export const shell: Strings<typeof english> = {
     pagesOf: 'הדפים של {{area}}',
     plan: 'תכנון',
     orders: 'הזמנות',
+    newOrder: 'הזמנה חדשה',
     import: 'ייבוא',
     customers: 'לקוחות',
     flagged: 'כתובות מסומנות',

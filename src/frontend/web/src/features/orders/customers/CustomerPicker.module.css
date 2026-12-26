@@ -1,0 +1,33 @@
+/*
+ * The list scrolls by itself, so the note under it stays in view and the arrow keys never scroll the
+ * box away. The height cuts a customer in half, which shows that more follow.
+ */
+.options {
+  max-height: 17.5rem;
+  overflow-y: auto;
+}
+
+/*
+ * A retired customer is grey and not faded, as Mantine draws an option that can't be chosen: its
+ * reason must be read.
+ */
+.option[data-combobox-disabled] {
+  color: var(--mantine-color-dimmed);
+  opacity: 1;
+}
+
+/* A customer's name over its phone and address, so a long address wraps under its own customer. */
+.customer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.details {
+  color: var(--mantine-color-dimmed);
+}
+
+/* On the highlight's dark background, the details take its white. */
+.option[data-combobox-selected] .details {
+  color: inherit;
+}
