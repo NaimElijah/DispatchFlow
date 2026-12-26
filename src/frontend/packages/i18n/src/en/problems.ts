@@ -227,6 +227,11 @@ export const problems = {
       text: 'Something went wrong on the server, and this may already be saved.',
       nextStep: 'Saving again may store it twice.',
     },
+    stale: {
+      text: 'The list changed after this form was opened, so nothing was saved this time.',
+      nextStep:
+        'Check the list below: an earlier save of yours may have stored it. If it is there, press Cancel. If not, reload, then save again.',
+    },
   },
   reference: 'Reference: <id>{{traceId}}</id>',
 } as const

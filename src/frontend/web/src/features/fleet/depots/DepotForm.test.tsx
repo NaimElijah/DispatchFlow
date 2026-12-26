@@ -1,13 +1,14 @@
 import { resources } from '@dispatchflow/i18n'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { HttpResponse } from 'msw/http'
+import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { isProblemCode } from '../../../lib/problemText.ts'
 import { codesInOperationTable } from '../../../test/contractTable.ts'
 import { depotIdOf, problem, startFleetCore } from '../../../test/fleetCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
+import { server } from '../../../test/server.ts'
 
 const LOCATION = { latitude: 31.2586832, longitude: 34.7976453 }
 
@@ -471,6 +472,218 @@ describe('what a save changes', () => {
     expect(core.writes.map((write) => write.body)).toEqual([
       { hours: { opens: '07:30', closes: '20:00' } },
     ])
+  })
+})
+
+describe('after a save that failed', () => {
+  /** What the refused depot is on the server by the time the form is reloaded. */
+  const THEIRS = {
+    ...NORTH,
+    name: 'Theirs',
+    location: { latitude: 32.1, longitude: 34.9 },
+    hours: { opens: '05:00', closes: '22:00' },
+  }
+
+  /** Opens the change form and has its save refused, because someone else changed the depot. */
+  async function refuseAsStale(user: User) {
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Mine')
+    core.changeElsewhere(() => [THEIRS])
+    await save(user)
+    await screen.findByRole('button', { name: 'Reload' })
+    await screen.findByRole('row', { name: /Theirs/ })
+    return core
+  }
+
+  test('GivenAStaleDepot_WhenReloaded_ThenEveryFieldIsTheirsAndFocusIsOnTheName', async () => {
+    const user = userEvent.setup()
+    const core = await refuseAsStale(user)
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(field('Depot name')).toHaveProperty('value', 'Theirs'))
+    expect(field('Latitude')).toHaveProperty('value', '32.1')
+    expect(field('Longitude')).toHaveProperty('value', '34.9')
+    expect(hoursBox('From, hours')).toHaveProperty('value', '05')
+    await waitFor(() => expect(document.activeElement).toBe(field('Depot name')))
+
+    // Compared with the depot as it is now: the name it had before is a change again.
+    await retype(user, 'Depot name', 'North depot')
+    await save(user)
+    await formCloses()
+    expect(core.writes.at(-1)).toMatchObject({
+      ifMatch: '"6"',
+      body: { name: 'North depot', location: THEIRS.location },
+    })
+  })
+
+  test('GivenASlowRead_WhenReloading_ThenTheRefusalStaysAndNothingTypedIsLost', async () => {
+    const user = userEvent.setup()
+    const core = await refuseAsStale(user)
+    const answerReads = core.holdReads()
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(field('Depot name')).toHaveProperty('readOnly', true))
+    expect(screen.getByText(/Someone else changed this/)).toBeDefined()
+    await user.type(field('Depot name'), ' lost')
+    expect(field('Depot name')).toHaveProperty('value', 'Mine')
+
+    answerReads()
+    await waitFor(() => expect(field('Depot name')).toHaveProperty('value', 'Theirs'))
+    expect(field('Depot name')).toHaveProperty('readOnly', false)
+    expect(screen.queryByText(/Someone else changed this/)).toBeNull()
+  })
+
+  test('GivenAReadThatFails_WhenReloading_ThenTheFormKeepsItsInputAndOffersReloadAgain', async () => {
+    const user = userEvent.setup()
+    await refuseAsStale(user)
+    server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR')))
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    expect(await screen.findByText(/The depots could not be read again/)).toBeDefined()
+    expect(field('Depot name')).toHaveProperty('readOnly', false)
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+    expect(field('Depot name')).toHaveProperty('value', 'Mine')
+  })
+
+  test('GivenAReloadThatFailed_WhenALaterSaveIsRefused_ThenTheFormNoLongerSaysTheReadFailed', async () => {
+    const user = userEvent.setup()
+    const core = await refuseAsStale(user)
+    server.use(
+      http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+    expect(await screen.findByText(/The depots could not be read again/)).toBeDefined()
+
+    await save(user)
+
+    await waitFor(() => expect(core.writes).toHaveLength(2))
+    expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
+    expect(screen.queryByText(/The depots could not be read again/)).toBeNull()
+  })
+
+  test('GivenADepotStoredWhoseAnswerWasLost_WhenSavedAgain_ThenItIsRefusedAndTheListIsPointedTo', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('addDepot', () => {
+      core.changeElsewhere((depots) => [
+        ...depots,
+        { depotId: depotIdOf(2), name: 'South depot', active: true },
+      ])
+      return HttpResponse.error()
+    })
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'South depot')
+    await save(user)
+    expect(await screen.findByText(/this may already be saved/)).toBeDefined()
+    expect(await screen.findByRole('row', { name: /South depot/ })).toBeDefined()
+
+    await save(user)
+
+    expect(await screen.findByText(/an earlier save of yours may have stored it/)).toBeDefined()
+    expect(screen.queryByText(/Someone else changed this/)).toBeNull()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"5"'])
+    expect(screen.getAllByRole('row', { name: /South depot/ })).toHaveLength(1)
+  })
+
+  test('GivenANameChangedAfterAPartialSave_WhenItsOwnSaveFails_ThenTheFormNoLongerSaysItIsSaved', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('changeDepotHours', () => HttpResponse.error())
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Second name')
+    await user.type(hoursBox('To, hours'), '2130')
+    await save(user)
+    expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
+
+    core.answerNext('changeDepot', () => HttpResponse.error())
+    await retype(user, 'Depot name', 'Third name')
+    await save(user)
+
+    await waitFor(() => expect(core.writes).toHaveLength(3))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
+    expect(screen.queryByText(/The name and location are saved/)).toBeNull()
+  })
+
+  test('GivenAPartialSave_WhenTheHoursAreSentAgain_ThenTheFormSaysTheyAreNotSavedOnlyOnceThatFails', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('changeDepotHours', () => HttpResponse.error())
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Second name')
+    await user.type(hoursBox('To, hours'), '2130')
+    await save(user)
+    expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
+    let answerRetry: (answer: Response) => void = () => undefined
+    core.answerNext(
+      'changeDepotHours',
+      () =>
+        new Promise((resolve) => {
+          answerRetry = resolve
+        }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(core.writes).toHaveLength(3))
+    expect(screen.queryByText(/The name and location are saved/)).toBeNull()
+    answerRetry(HttpResponse.error())
+    expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
+  })
+
+  test('GivenAPartialSaveReloaded_WhenTheHoursFailAlone_ThenTheFormSaysNothingOfTheName', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('changeDepotHours', () => problem(412, 'STALE_VERSION'))
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Second name')
+    await user.type(hoursBox('To, hours'), '2130')
+    await save(user)
+    expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull())
+    expect(screen.queryByText(/The name and location are saved/)).toBeNull()
+
+    core.answerNext('changeDepotHours', () => HttpResponse.error())
+    await user.type(hoursBox('To, hours'), '2130')
+    await save(user)
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
+    expect(screen.queryByText(/The name and location are saved/)).toBeNull()
+  })
+})
+
+describe('while a save is on its way', () => {
+  test('GivenADepotStored_WhenTheListIsStillBeingRead_ThenTheFormStaysAndCannotBeCancelled', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, 'Depot name', 'Main depot')
+    const answerReads = core.holdReads()
+
+    await save(user)
+    await waitFor(() => expect(core.reads()).toBe(2))
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
+    answerReads()
+    await formCloses()
+  })
+
+  test('GivenADepotStored_WhenTheListCannotBeRead_ThenTheFormStillCloses', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'South depot')
+    server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR')))
+
+    await save(user)
+    await formCloses()
+
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined()
   })
 })
 

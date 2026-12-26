@@ -37,8 +37,9 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
   let depots = [...opening]
   let version = depots.length === 0 ? undefined : FIRST_VERSION
   let reads = 0
+  let readsMayAnswer = Promise.resolve()
   const writes: ReceivedWrite[] = []
-  const answers: { operation: DepotWrite; answer: () => Response }[] = []
+  const answers: { operation: DepotWrite; answer: () => Response | Promise<Response> }[] = []
 
   const etag = () => `"${version}"`
   const store = (next: Depot[]) => {
@@ -70,8 +71,9 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
   }
 
   server.use(
-    http.get('/api/v1/fleet/register', () => {
+    http.get('/api/v1/fleet/register', async () => {
       reads += 1
+      await readsMayAnswer
       return HttpResponse.json(
         { depots, vehicles: [] },
         version === undefined ? {} : { headers: { ETag: etag() } },
@@ -104,8 +106,16 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
     writes: writes as readonly ReceivedWrite[],
     /** How often the register was read. */
     reads: () => reads,
+    /** Keeps every read from now on waiting, until the function it gives is called. */
+    holdReads: () => {
+      let answer: () => void = () => undefined
+      readsMayAnswer = new Promise((resolve) => {
+        answer = resolve
+      })
+      return answer
+    },
     /** Answers the next write of this kind so, storing nothing. */
-    answerNext: (operation: DepotWrite, answer: () => Response) => {
+    answerNext: (operation: DepotWrite, answer: () => Response | Promise<Response>) => {
       answers.push({ operation, answer })
     },
     /** Someone else changes the register: its depots become these, at the next version. */

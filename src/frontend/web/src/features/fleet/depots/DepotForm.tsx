@@ -79,10 +79,11 @@ export interface AddDepotFormProps extends DepotFormProps {
 
 /**
  * The form that adds a depot (FR-04, FR-129). It sends the register's version as it was when the
- * form opened, so a depot whose answer was lost is never stored twice: a second save is refused as
- * stale (BR-76). As every form that creates a record, it doesn't offer to send again after a failure
- * that may have stored it (ADR-222); the list beside it, read again, shows whether it was. Reload
- * takes the register's new version and keeps what was typed, which is nobody else's to change.
+ * form opened, so a second save of a depot whose answer was lost is refused as stale (BR-76). As
+ * every form that creates a record, it doesn't offer to send again after a failure that may have
+ * stored it (ADR-222). Reload takes the register's new version and keeps what was typed, so a save
+ * after it stores the depot, even one stored already: the refusal asks the dispatcher to look for it
+ * in the list first.
  */
 export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
   const [version, setVersion] = useState(etag)
@@ -98,9 +99,11 @@ export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
       onSubmit={(depot) => storing(depot, () => save.mutateAsync({ body: depot, etag: version }))}
       onReload={async () => {
         const reread = await onReread()
-        if (reread !== undefined) {
-          setVersion(reread.etag)
+        if (reread === undefined) {
+          return false
         }
+        setVersion(reread.etag)
+        return true
       }}
       onCancel={onClose}
     />
@@ -119,7 +122,7 @@ export interface ChangeDepotFormProps extends DepotFormProps {
 interface Basis {
   readonly depot: Depot
   readonly etag: string
-  /** Whether a save stored the name and location, and then failed to store the hours. */
+  /** Whether the last save stored the name and location, and then failed to store the hours. */
   readonly isPartlySaved: boolean
 }
 
@@ -154,20 +157,25 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
           onClose()
           return
         }
+        if (change.details !== undefined) {
+          // These are not stored yet, whatever an earlier save stored.
+          setBasis((current) => ({ ...current, isPartlySaved: false }))
+        }
         await storing(values, () => save.mutateAsync({ body: change, etag: basis.etag }))
       }}
       onReload={async () => {
         const reread = await onReread()
         if (reread === undefined) {
-          return
+          return false
         }
         const current = reread.register.depots.find(({ depotId }) => depotId === depot.depotId)
         if (current?.active !== true || reread.etag === null) {
           onClose()
-          return
+          return true
         }
         setBasis({ depot: current, etag: reread.etag, isPartlySaved: false })
         form.reset(valuesOf(current))
+        return true
       }}
       onCancel={onClose}
     >
@@ -238,28 +246,59 @@ function DepotFields({
   readonly save: FormSave
   readonly operation: 'create' | 'write'
   readonly onSubmit: (depot: ParsedDepot) => Promise<void>
-  readonly onReload: () => Promise<void>
+  /** Reads the depot again, and says whether it could. */
+  readonly onReload: () => Promise<boolean>
   readonly onCancel: () => void
   /** What the form says above its fields. */
   readonly children?: ReactNode
 }) {
   const { t } = useTranslation('fleet')
   const { control, setFocus } = form
+  const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
   useEffect(() => {
     setFocus('name')
   }, [setFocus])
+
+  // The refusal stays, and the fields are locked, until the register is read: an edit made meanwhile
+  // would be lost, and a read that failed would leave the form with nothing to say.
+  const reload = async () => {
+    if (reloading === 'underway') {
+      return
+    }
+    setReloading('underway')
+    const isReread = await onReload()
+    setReloading(isReread ? 'no' : 'failed')
+    if (isReread) {
+      save.reset()
+      // The button that was pressed goes with the refusal.
+      setFocus('name')
+    }
+  }
 
   return (
     <div className={classes.form}>
       <SchemaForm
         form={form}
         schema={depotSchema}
-        save={save}
+        save={{
+          isPending: save.isPending || reloading === 'underway',
+          error: save.error,
+          reset: () => undefined,
+        }}
         fieldFor={fieldFor}
         operation={operation}
-        onSubmit={onSubmit}
-        onReload={() => void onReload()}
+        onSubmit={(depot) => {
+          // A failure of this save is its own, not the last reload's.
+          setReloading('no')
+          return onSubmit(depot)
+        }}
+        onReload={() => void reload()}
       >
+        {reloading !== 'no' && save.error !== null && (
+          <Text size="sm" role="status">
+            {t(reloading === 'failed' ? 'depotForm.reloadFailed' : 'depots.loading')}
+          </Text>
+        )}
         {children}
         <TextField control={control} name="name" label={t('depotForm.name')} required />
         <LocationFields form={form} />
