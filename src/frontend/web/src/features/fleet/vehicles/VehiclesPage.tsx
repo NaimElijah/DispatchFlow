@@ -26,36 +26,51 @@ const MOST_ACTIVE_VEHICLES = 15
 /** The register's depots, before it is read. */
 const NO_DEPOTS: FleetRegister['depots'] = []
 
-const columnHelper = createDataTableColumns<Vehicle>()
+/** A vehicle of the list, with what the register it was read with says of it. */
+interface VehicleRow {
+  readonly vehicle: Vehicle
+  readonly startDepot: string | undefined
+  readonly endDepot: string | undefined
+  /** Never `null` here: a register that holds a vehicle was stored, so it has a version. */
+  readonly etag: string | null
+}
+
+const columnHelper = createDataTableColumns<VehicleRow>()
 
 function columnsFor(
   t: TFunction<'fleet'>,
   language: Language,
-  depotNames: ReadonlyMap<string, string>,
   changeButtonId: (vehicleId: string) => string,
   /** Opens a vehicle's form, or nothing while a form is open. */
-  onChange: ((vehicle: Vehicle) => void) | undefined,
+  onChange: ((row: VehicleRow) => void) | undefined,
 ) {
   return columnHelper.columns([
-    columnHelper.accessor('name', { header: t('vehicles.columns.name') }),
-    columnHelper.accessor('plate', { header: t('vehicles.columns.plate') }),
-    columnHelper.accessor('capacityKg', {
+    columnHelper.accessor(({ vehicle }) => vehicle.name, {
+      id: 'name',
+      header: t('vehicles.columns.name'),
+    }),
+    columnHelper.accessor(({ vehicle }) => vehicle.plate, {
+      id: 'plate',
+      header: t('vehicles.columns.plate'),
+    }),
+    columnHelper.accessor(({ vehicle }) => vehicle.capacityKg, {
+      id: 'capacityKg',
       header: t('vehicles.columns.weight'),
       cell: ({ getValue }) => <bdi>{formatQuantity(getValue(), 'kg', language)}</bdi>,
     }),
-    columnHelper.accessor('capacityLitres', {
+    columnHelper.accessor(({ vehicle }) => vehicle.capacityLitres, {
+      id: 'capacityLitres',
       header: t('vehicles.columns.volume'),
       cell: ({ getValue }) => <bdi>{formatQuantity(getValue(), 'litres', language)}</bdi>,
     }),
-    columnHelper.accessor(({ startDepotId }) => depotNames.get(startDepotId), {
-      id: 'startDepot',
+    columnHelper.accessor('startDepot', {
       header: t('vehicles.columns.startDepot'),
     }),
-    columnHelper.accessor(({ endDepotId }) => depotNames.get(endDepotId), {
-      id: 'endDepot',
+    columnHelper.accessor('endDepot', {
       header: t('vehicles.columns.endDepot'),
     }),
-    columnHelper.accessor('active', {
+    columnHelper.accessor(({ vehicle }) => vehicle.active, {
+      id: 'active',
       header: t('list.status'),
       cell: ({ getValue }) =>
         getValue() ? (
@@ -67,15 +82,15 @@ function columnsFor(
     columnHelper.display({
       id: 'actions',
       header: t('list.actions'),
-      cell: ({ row: { original: vehicle } }) =>
-        vehicle.active && (
+      cell: ({ row: { original: row } }) =>
+        row.vehicle.active && (
           <Button
-            id={changeButtonId(vehicle.vehicleId)}
+            id={changeButtonId(row.vehicle.vehicleId)}
             variant="default"
             size="xs"
-            aria-label={t('list.changeNamed', { name: vehicle.name })}
+            aria-label={t('list.changeNamed', { name: row.vehicle.name })}
             disabled={onChange === undefined}
-            onClick={() => onChange?.(vehicle)}
+            onClick={() => onChange?.(row)}
           >
             {t('list.change')}
           </Button>
@@ -104,16 +119,25 @@ export function VehiclesPage() {
   const activeCount = read.data?.register.vehicles.filter(({ active }) => active).length ?? 0
   const isFull = activeCount >= MOST_ACTIVE_VEHICLES
   const isFormOpen = open !== undefined
+  // The version and the depots' names come with the row, not through the columns: new columns make
+  // every button anew, and a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
+    const onChange = ({ vehicle, etag: readWith }: VehicleRow) => {
+      if (readWith !== null) {
+        setOpen({ kind: 'change', id: vehicle.vehicleId, record: vehicle, etag: readWith })
+      }
+    }
+    return columnsFor(t, language, changeButtonId, isFormOpen ? undefined : onChange)
+  }, [t, language, changeButtonId, setOpen, isFormOpen])
+  const rows = useMemo(() => {
     const depotNames = new Map(depots.map(({ depotId, name }) => [depotId, name]))
-    // A register that holds a vehicle was stored, so it has a version.
-    const onChange =
-      isFormOpen || typeof etag !== 'string'
-        ? undefined
-        : (vehicle: Vehicle) =>
-            setOpen({ kind: 'change', id: vehicle.vehicleId, record: vehicle, etag })
-    return columnsFor(t, language, depotNames, changeButtonId, onChange)
-  }, [t, language, depots, changeButtonId, setOpen, etag, isFormOpen])
+    return read.data?.register.vehicles.map((vehicle) => ({
+      vehicle,
+      startDepot: depotNames.get(vehicle.startDepotId),
+      endDepot: depotNames.get(vehicle.endDepotId),
+      etag: read.data.etag,
+    }))
+  }, [read.data, depots])
 
   const formProps = {
     depots: activeDepots,
@@ -165,7 +189,7 @@ export function VehiclesPage() {
             />
           )}
           {read.isPending && <Text>{t('vehicles.loading')}</Text>}
-          {read.data !== undefined && (
+          {rows !== undefined && (
             <>
               <Text size="sm">
                 {t('vehicles.active', { active: activeCount, limit: MOST_ACTIVE_VEHICLES })}
@@ -173,8 +197,8 @@ export function VehiclesPage() {
               <DataTable
                 caption={t('vehicles.caption')}
                 columns={columns}
-                rows={read.data.register.vehicles}
-                getRowId={(vehicle) => vehicle.vehicleId}
+                rows={rows}
+                getRowId={({ vehicle }) => vehicle.vehicleId}
                 emptyText={t('vehicles.empty')}
               />
             </>

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -72,6 +72,23 @@ describe('the vehicles page', () => {
     expect((await cellsOf('V02')).slice(-2)).toEqual(['Retired', ''])
     expect(screen.getByText('Active vehicles: 1 of 15')).toBeDefined()
     expect(screen.queryByText(FULL)).toBeNull()
+  })
+
+  test('GivenFocusOnAVehiclesButton_WhenAReadInTheBackgroundFindsChanges_ThenFocusStays', async () => {
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    renderApp({ path: '/fleet/vehicles' })
+    const change = await screen.findByRole('button', { name: 'Change V01' })
+    change.focus()
+    core.changeElsewhere(([north, south]) => [{ ...north, name: 'Main depot' }, south])
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(3)])
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    })
+
+    expect(await screen.findByRole('row', { name: /V03/ })).toBeDefined()
+    expect(await cellsOf('V01')).toContain('Main depot')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change V01' }))
   })
 
   test('GivenNoVehicle_WhenTheListLoads_ThenItSaysSo', async () => {
