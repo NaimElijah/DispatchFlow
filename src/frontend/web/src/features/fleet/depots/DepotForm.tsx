@@ -1,9 +1,10 @@
 import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchflow/schemas'
 import { Alert, Button, Group, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useWatch } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
+import { Card } from '../../../components/Card.tsx'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
@@ -92,6 +93,7 @@ export interface AddDepotFormProps extends DepotFormProps {
  * in the list first.
  */
 export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
+  const { t } = useTranslation('fleet')
   const [version, setVersion] = useState(etag)
   const form = useSchemaForm(depotSchema, { defaultValues: EMPTY })
   const save = useAddDepot()
@@ -99,6 +101,7 @@ export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
 
   return (
     <DepotFields
+      title={t('depotForm.addTitle')}
       form={form}
       save={save}
       operation="create"
@@ -154,6 +157,14 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
 
   return (
     <DepotFields
+      title={
+        <Trans
+          t={t}
+          i18nKey="depotForm.changeTitle"
+          values={{ name: basis.depot.name }}
+          components={{ name: <bdi /> }}
+        />
+      }
       form={form}
       save={save}
       operation="write"
@@ -248,8 +259,9 @@ function useStoring(onClose: () => void) {
   }
 }
 
-/** The fields of a depot, with their save and cancel buttons, whichever of the two forms it is. */
+/** The card of either form: its heading, a depot's fields, and the save and cancel buttons. */
 function DepotFields({
+  title,
   form,
   save,
   operation,
@@ -258,6 +270,8 @@ function DepotFields({
   onCancel,
   children,
 }: {
+  /** The card's heading: a change form's names the depot as the form holds it. */
+  readonly title: ReactNode
   readonly form: SchemaFormApi<typeof depotSchema>
   readonly save: FormSave
   readonly operation: 'create' | 'write'
@@ -270,6 +284,7 @@ function DepotFields({
 }) {
   const { t } = useTranslation('fleet')
   const { control, setFocus } = form
+  const titleId = useId()
   const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
   useEffect(() => {
     setFocus('name')
@@ -292,44 +307,51 @@ function DepotFields({
   }
 
   return (
-    <div className={classes.form}>
-      <SchemaForm
-        form={form}
-        schema={depotSchema}
-        save={{
-          isPending: save.isPending || reloading === 'underway',
-          error: save.error,
-          reset: () => undefined,
-        }}
-        fieldFor={fieldFor}
-        operation={operation}
-        onSubmit={(depot) => {
-          // A failure of this save is its own, not the last reload's.
-          setReloading('no')
-          return onSubmit(depot)
-        }}
-        onReload={() => void reload()}
-      >
-        {reloading !== 'no' && save.error !== null && (
-          <Text size="sm" role="status">
-            {t(reloading === 'failed' ? 'depotForm.reloadFailed' : 'depots.loading')}
-          </Text>
-        )}
-        {children}
-        <TextField control={control} name="name" label={t('depotForm.name')} required />
-        <LocationFields form={form} />
-        <TimeWindowField
-          control={control}
-          name="hours"
-          legend={t('depotForm.hours')}
-          description={t('depotForm.hoursHint')}
-        />
-        <Group gap="sm">
-          <SaveButton>{t('depotForm.save')}</SaveButton>
-          <CancelButton onCancel={onCancel} />
-        </Group>
-      </SchemaForm>
-    </div>
+    <Card aria-labelledby={titleId}>
+      <Stack gap="md">
+        <h2 id={titleId} className={classes.heading}>
+          {title}
+        </h2>
+        <div className={classes.form}>
+          <SchemaForm
+            form={form}
+            schema={depotSchema}
+            save={{
+              isPending: save.isPending || reloading === 'underway',
+              error: save.error,
+              reset: () => undefined,
+            }}
+            fieldFor={fieldFor}
+            operation={operation}
+            onSubmit={(depot) => {
+              // A failure of this save is its own, not the last reload's.
+              setReloading('no')
+              return onSubmit(depot)
+            }}
+            onReload={() => void reload()}
+          >
+            {reloading !== 'no' && save.error !== null && (
+              <Text size="sm" role="status">
+                {t(reloading === 'failed' ? 'depotForm.reloadFailed' : 'depots.loading')}
+              </Text>
+            )}
+            {children}
+            <TextField control={control} name="name" label={t('depotForm.name')} required />
+            <LocationFields form={form} />
+            <TimeWindowField
+              control={control}
+              name="hours"
+              legend={t('depotForm.hours')}
+              description={t('depotForm.hoursHint')}
+            />
+            <Group gap="sm">
+              <SaveButton>{t('depotForm.save')}</SaveButton>
+              <CancelButton onCancel={onCancel} />
+            </Group>
+          </SchemaForm>
+        </div>
+      </Stack>
+    </Card>
   )
 }
 

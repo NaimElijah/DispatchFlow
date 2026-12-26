@@ -1,7 +1,7 @@
 import { Button, Stack, Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { formatTimeRange } from '@dispatchflow/formatters'
 import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
@@ -14,7 +14,6 @@ import { RequestError } from '../../../lib/problems.ts'
 import { useVersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { AddDepotForm, ChangeDepotForm } from './DepotForm.tsx'
 import type { Depot } from './depotQueries.ts'
-import classes from './DepotForm.module.css'
 
 /** The form that is open, with the register's version as it opened. */
 type OpenForm =
@@ -168,28 +167,9 @@ export function DepotsPage() {
           {t('depots.add')}
         </Button>
       </PageHeader>
-      {open !== undefined && (
-        <Card aria-labelledby={`${id}-form`}>
-          <Stack gap="md">
-            <h2 id={`${id}-form`} className={classes.heading}>
-              {open.kind === 'add' ? (
-                t('depotForm.addTitle')
-              ) : (
-                <Trans
-                  t={t}
-                  i18nKey="depotForm.changeTitle"
-                  values={{ name: open.depot.name }}
-                  components={{ name: <bdi /> }}
-                />
-              )}
-            </h2>
-            {open.kind === 'add' ? (
-              <AddDepotForm etag={open.etag} {...formProps} />
-            ) : (
-              <ChangeDepotForm depot={open.depot} etag={open.etag} {...formProps} />
-            )}
-          </Stack>
-        </Card>
+      {open?.kind === 'add' && <AddDepotForm etag={open.etag} {...formProps} />}
+      {open?.kind === 'change' && (
+        <ChangeDepotForm depot={open.depot} etag={open.etag} {...formProps} />
       )}
       <Card>
         <Stack>

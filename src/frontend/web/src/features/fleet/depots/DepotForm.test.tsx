@@ -544,6 +544,7 @@ describe('after a save that failed', () => {
     await user.click(screen.getByRole('button', { name: 'Reload' }))
 
     await waitFor(() => expect(field('Depot name')).toHaveProperty('value', 'Theirs'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Change Theirs' })).toBeDefined()
     expect(field('Latitude')).toHaveProperty('value', '32.1')
     expect(field('Longitude')).toHaveProperty('value', '34.9')
     expect(hoursBox('From, hours')).toHaveProperty('value', '05')
