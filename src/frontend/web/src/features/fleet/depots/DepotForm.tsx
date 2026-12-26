@@ -1,12 +1,7 @@
-import {
-  COORDINATE_LIMITS,
-  depotSchema,
-  type DepotFormValues,
-  type ParsedDepot,
-} from '@dispatchflow/schemas'
-import { Alert, Button, Group, Text } from '@mantine/core'
+import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchflow/schemas'
+import { Alert, Button, Group, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
@@ -30,6 +25,17 @@ import classes from './DepotForm.module.css'
  * so what a dispatcher pastes.
  */
 const COORDINATE_DECIMALS = 7
+
+/**
+ * A latitude and a longitude as a map site copies them, such as `31.2586832, 34.7976453` or
+ * `31.2586832° N, 34.7976453° E`. Each has a decimal point, so `31,25`, one number with a decimal
+ * comma, is not read as a pair.
+ */
+const COPIED_LOCATION =
+  /^\s*\(?(\d{1,2}\.\d+)°?\s*N?(?:\s*[,;]\s*|\s+)(\d{1,3}\.\d+)°?\s*E?\)?\s*$/i
+
+/** The invisible direction marks that text copied from a right-to-left page may carry. */
+const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
 
 /** The form for a new depot. */
 const EMPTY: DepotFormValues = {
@@ -239,7 +245,6 @@ function DepotFields({
 }) {
   const { t } = useTranslation('fleet')
   const { control, setFocus } = form
-  const { latitude, longitude } = useWatch({ control, name: 'location' })
   useEffect(() => {
     setFocus('name')
   }, [setFocus])
@@ -257,30 +262,7 @@ function DepotFields({
       >
         {children}
         <TextField control={control} name="name" label={t('depotForm.name')} required />
-        <NumberField
-          control={control}
-          name="location.latitude"
-          label={t('depotForm.latitude')}
-          description={t('depotForm.latitudeHint')}
-          decimals={COORDINATE_DECIMALS}
-          max={COORDINATE_LIMITS.latitude}
-          rechecks="location.longitude"
-        />
-        <NumberField
-          control={control}
-          name="location.longitude"
-          label={t('depotForm.longitude')}
-          description={t('depotForm.longitudeHint')}
-          decimals={COORDINATE_DECIMALS}
-          max={COORDINATE_LIMITS.longitude}
-          rechecks="location.latitude"
-        />
-        {(latitude ?? longitude ?? null) === null && (
-          // A depot may be saved so (FR-197): it warns, and refuses nothing.
-          <Alert color="yellow" role="status">
-            {t('depotForm.withoutLocation')}
-          </Alert>
-        )}
+        <LocationFields form={form} />
         <TimeWindowField
           control={control}
           name="hours"
@@ -293,6 +275,63 @@ function DepotFields({
         </Group>
       </SchemaForm>
     </div>
+  )
+}
+
+/**
+ * The two coordinates of a depot's location. A location copied from a map site, pasted into either
+ * box, fills both.
+ */
+function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSchema> }) {
+  const { t } = useTranslation('fleet')
+  const { control, setValue, formState } = form
+  const { pending } = useSchemaFormState()
+  const { latitude, longitude } = useWatch({ control, name: 'location' })
+
+  const pasteLocation = (event: ClipboardEvent) => {
+    const text = event.clipboardData.getData('text').replace(DIRECTION_MARKS, '')
+    const copied = COPIED_LOCATION.exec(text)
+    if (copied === null || pending) {
+      return
+    }
+    // Before the box's own paste, which would run the two numbers together as one.
+    event.preventDefault()
+    event.stopPropagation()
+    const [copiedLatitude, copiedLongitude] = copied
+      .slice(1)
+      .map((degrees) => Number(Number(degrees).toFixed(COORDINATE_DECIMALS)))
+    const shouldValidate = formState.isSubmitted
+    setValue('location.latitude', copiedLatitude, { shouldValidate })
+    setValue('location.longitude', copiedLongitude, { shouldValidate })
+  }
+
+  return (
+    <Stack gap="md" onPasteCapture={pasteLocation}>
+      <NumberField
+        control={control}
+        name="location.latitude"
+        label={t('depotForm.latitude')}
+        description={t('depotForm.latitudeHint')}
+        decimals={COORDINATE_DECIMALS}
+        arrowKeysStep={false}
+        rechecks="location.longitude"
+      />
+      <NumberField
+        control={control}
+        name="location.longitude"
+        label={t('depotForm.longitude')}
+        description={t('depotForm.longitudeHint')}
+        decimals={COORDINATE_DECIMALS}
+        arrowKeysStep={false}
+        rechecks="location.latitude"
+      />
+      {(latitude ?? longitude ?? null) === null && (
+        // A depot may be saved so (FR-197): it warns, and refuses nothing.
+        <Alert color="yellow" role="status">
+          {t('depotForm.withoutLocation')}
+        </Alert>
+      )}
+    </Stack>
   )
 }
 

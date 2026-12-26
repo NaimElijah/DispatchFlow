@@ -6,7 +6,7 @@ import { refusal } from './refusals.ts'
 const NAME_LENGTH = 100
 
 /** The ends of the WGS 84 ranges, in degrees either side of zero: the contract's `DepotLocation`. */
-export const COORDINATE_LIMITS = { latitude: 90, longitude: 180 } as const
+const COORDINATE_LIMITS = { latitude: 90, longitude: 180 } as const
 
 /** Degrees from `-limit` to `limit`, both included. */
 function degrees(limit: number) {

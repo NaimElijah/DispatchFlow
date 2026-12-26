@@ -383,6 +383,97 @@ describe('changing a depot', () => {
   })
 })
 
+describe('typing a location', () => {
+  test('GivenACoordinate_WhenAnArrowKeyIsPressed_ThenTheDepotStaysWhereItIs', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+
+    await user.click(field('Latitude'))
+    await user.keyboard('{ArrowUp}')
+    await user.clear(field('Longitude'))
+    await user.keyboard('{ArrowDown}')
+
+    expect(field('Latitude')).toHaveProperty('value', '31.2586832')
+    expect(field('Longitude')).toHaveProperty('value', '')
+  })
+
+  test.for([
+    ['31.2586832, 34.7976453', 'Latitude'],
+    ['31.2586832 34.7976453', 'Longitude'],
+    ['(31.25868321234567, 34.79764531234567)', 'Latitude'],
+    ['\u200e31.2586832° N, 34.7976453° E', 'Latitude'],
+  ])(
+    'GivenALocationCopiedFromAMap_WhenPastedIntoOneBox_ThenBothAreFilled: %s into %s',
+    async ([copied, box]) => {
+      const user = userEvent.setup()
+      const core = startFleetCore()
+      await openForm(user, 'Add depot')
+      await user.type(field('Depot name'), 'North depot')
+
+      await user.click(field(box))
+      await user.paste(copied)
+      expect(field('Latitude')).toHaveProperty('value', '31.2586832')
+      expect(field('Longitude')).toHaveProperty('value', '34.7976453')
+
+      await save(user)
+      await formCloses()
+      expect(core.writes[0].body).toEqual({ name: 'North depot', location: LOCATION })
+    },
+  )
+
+  test('GivenOneNumber_WhenPasted_ThenOnlyItsBoxIsFilled', async () => {
+    const user = userEvent.setup()
+    startFleetCore()
+    await openForm(user, 'Add depot')
+
+    await user.click(field('Latitude'))
+    await user.paste('31,2586832')
+
+    expect(field('Latitude')).toHaveProperty('value', '31.2586832')
+    expect(field('Longitude')).toHaveProperty('value', '')
+  })
+})
+
+describe('what a save changes', () => {
+  test.for([
+    [
+      'Latitude',
+      '31.3',
+      { name: 'North depot', location: { latitude: 31.3, longitude: 34.7976453 } },
+    ],
+    [
+      'Longitude',
+      '34.9',
+      { name: 'North depot', location: { latitude: 31.2586832, longitude: 34.9 } },
+    ],
+  ] as const)('Given%sAlone_WhenChanged_ThenTheLocationIsSent', async ([box, value, body]) => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await retype(user, box, value)
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map((write) => write.body)).toEqual([body])
+  })
+
+  test('GivenTheOpeningTimeAlone_WhenChanged_ThenTheHoursAreSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Change North depot')
+    await user.type(hoursBox('From, hours'), '0730')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map((write) => write.body)).toEqual([
+      { hours: { opens: '07:30', closes: '20:00' } },
+    ])
+  })
+})
+
 describe('a refused depot', () => {
   test('GivenTheServerRefusesWithACode_WhenSaving_ThenItsHebrewTextShows', async () => {
     const user = userEvent.setup()
