@@ -147,8 +147,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-143](ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md) | The web app's shell declares routes per area, opens in English, and renders no `<style>` element | Accepted; extended by ADR-153; amended by ADR-144 and ADR-216 |
 | [ADR-144](ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md) | The web app's features stay apart, its lower folders never import upward, and sign-in stands beside the shell | Accepted; extended by ADR-153 and ADR-161 |
 | [ADR-153](ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md) | The web app builds every form, refusal and row list from one set of shared pieces, and its schemas name codes, never messages | Accepted; extended by ADR-162; amended by ADR-154, ADR-161, ADR-215, ADR-216 and ADR-222 |
-| [ADR-154](ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md) | The audit of the web app's shared pieces amends how a call fails, how a saved notice closes and how a time range reads | Accepted; amended by ADR-161 and ADR-222 |
+| [ADR-154](ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md) | The audit of the web app's shared pieces amends how a call fails, how a saved notice closes and how a time range reads | Accepted; amended by ADR-161, ADR-222 and ADR-227 |
 | [ADR-222](ADR-222-a-form-that-creates-a-record-never-offers-to-send-it-again-after-a-failure-that-may-have-stored-it.md) | A form that creates a record never offers to send it again after a failure that may have stored it | Accepted |
+| [ADR-227](ADR-227-a-form-saves-at-the-version-its-values-were-read-with.md) | A form saves at the version its values were read with, not the newest one the app knows | Accepted |
 | [ADR-216](ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md) | The web app takes the exam mockups' design, through one theme, a top bar and shared pieces | Accepted |
 | [ADR-090](ADR-090-scope-cuts-for-the-first-release.md) | The first release cuts ten capabilities, and each has its own trigger to reopen | Accepted |
 | [ADR-091](ADR-091-study-design-for-the-solver-comparison.md) | The solver comparison follows eleven fixed design choices, and a mutation run checks the validator first | Accepted |
@@ -191,9 +192,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156, ADR-167 and ADR-182 |
 | [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted; extended by ADR-167 |
 | [ADR-221](ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md) | `just seed` loads a development day through the client API, from the research project | Accepted |
-| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 |
+| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 and ADR-226 |
 | [ADR-169](ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md) | The stack's check closes ADR-167's gaps, and postgres runs as its own user from the start | Accepted |
-| [ADR-224](ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md) | OSRM logs only errors, so no customer's coordinates reach its log | Accepted |
+| [ADR-224](ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md) | OSRM logs only errors, so no customer's coordinates reach its log | Accepted; extended by ADR-226; amended by ADR-225 |
+| [ADR-226](ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md) | A service that crashes leaves no copy of its memory on its host | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 and ADR-182 |
 | [ADR-072](ADR-072-images-scanned-by-pinned-trivy-and-secrets-by-gitleaks.md) | A pinned Trivy scans images and Terraform, and Gitleaks scans the full history for secrets | Accepted; extended by ADR-182 |
 | [ADR-074](ADR-074-dependency-licences-checked-against-an-allow-list.md) | Dependency licences are checked in CI against an allow-list, and GPL and AGPL services run unmodified | Accepted; amended by ADR-173 |
@@ -227,7 +229,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-116](ADR-116-only-an-admin-changes-their-own-email.md) | Only an Admin changes their own email | Accepted |
 | [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143 |
 | [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted; extended by ADR-223 |
-| [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted |
+| [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted; extended by ADR-225 |
+| [ADR-225](ADR-225-the-core-asks-osrm-by-post-so-no-address-holds-a-customers-coordinates.md) | The core asks OSRM by `POST`, so no address holds a customer's coordinates | Accepted |
 | [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 |
 | [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102, ADR-131 and ADR-181 |
 | [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120, ADR-121 and ADR-220; amended by ADR-149 |
@@ -861,5 +864,20 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > whole address, every customer's coordinates included. `just infra-check` holds the `osrm` service to
 > `--verbosity ERROR`. The core's calls stay `GET` for now, and moving them to `POST` is looked at
 > again before the pilot.
+>
+> ADR-225, on 2026-12-25, moves them: the core asks OSRM by `POST`, with the points in the body, so no
+> trace, proxy or error message that records an address records a customer. `OsrmRoadSnap` does so now,
+> and Planning's calls follow in #221. It extends ADR-223 and amends ADR-224, whose log settings stay
+> (NFR-19).
+>
+> ADR-226, on 2026-12-25, keeps a crashed service's memory off its host: every service of the dev stack
+> runs with a core-file limit of 1 byte, since Linux ignores 0 where it hands the dump to a program, as
+> under Docker Desktop on Windows, and Java writes no crash report. It extends ADR-167 and
+> ADR-224 (NFR-19).
+>
+> ADR-227, on 2026-12-25, has a form save at the version its values were read with. Sending the newest
+> version the screen knows, as ADR-154 had it, lets a read in the background give a form a new version
+> beside its old values, and its save would then overwrite someone else's change. It amends ADR-154
+> (BR-76).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

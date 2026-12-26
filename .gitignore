@@ -73,6 +73,10 @@ logs/*
 .DS_Store
 Thumbs.db
 
+# The reports a crashed JVM writes where it ran, which quote what it held in memory (ADR-226)
+hs_err_pid*.log
+replay_pid*.log
+
 # Build output and tool caches
 target/
 .venv/
