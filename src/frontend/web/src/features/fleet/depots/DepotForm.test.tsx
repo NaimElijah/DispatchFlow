@@ -131,7 +131,7 @@ describe('adding a depot', () => {
     expect(
       await screen.findByRole('group', {
         name: 'Opening hours',
-        description: containing('Choose an end time later than the start time.'),
+        description: containing('The closing time is not later than the opening time.'),
       }),
     ).toBeDefined()
     expect(core.writes).toEqual([])
@@ -164,12 +164,53 @@ describe('adding a depot', () => {
 
     await save(user)
 
-    const refused = { name: 'Longitude', description: containing('This is required.') }
+    const refused = {
+      name: 'Longitude',
+      description: containing('Fill in both coordinates, or leave both empty.'),
+    }
     expect(document.activeElement).toBe(await screen.findByRole('textbox', refused))
     expect(core.writes).toEqual([])
 
     await user.clear(field('Latitude'))
     await waitFor(() => expect(screen.queryByRole('textbox', refused)).toBeNull())
+  })
+
+  test('GivenALongitudeAlone_WhenItIsClearedAfterARefusal_ThenTheLatitudeIsNoLongerAskedFor', async () => {
+    const user = userEvent.setup()
+    startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    await user.type(field('Longitude'), '34.8')
+    await save(user)
+    const refused = {
+      name: 'Latitude',
+      description: containing('Fill in both coordinates, or leave both empty.'),
+    }
+    expect(await screen.findByRole('textbox', refused)).toBeDefined()
+
+    await user.clear(field('Longitude'))
+
+    await waitFor(() => expect(screen.queryByRole('textbox', refused)).toBeNull())
+  })
+
+  test('GivenCoordinatesPastTheirRanges_WhenSaving_ThenEachSaysItsOwnLimit', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    await user.type(field('Latitude'), '91')
+    await user.type(field('Longitude'), '181')
+
+    await save(user)
+
+    for (const [name, limit] of [
+      ['Latitude', 90],
+      ['Longitude', 180],
+    ] as const) {
+      const description = containing(`The largest value allowed here is ${limit} degrees.`)
+      expect(await screen.findByRole('textbox', { name, description })).toBeDefined()
+    }
+    expect(core.writes).toEqual([])
   })
 
   test('GivenNoAnswerFromTheCore_WhenSaving_ThenTheFormOffersNoSecondSendAndKeepsTheInput', async () => {

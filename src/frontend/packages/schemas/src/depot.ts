@@ -1,5 +1,5 @@
 import { z } from './zod.ts'
-import { optionalNumber, optionalTimeWindow, requiredText } from './fields.ts'
+import { optionalNumber, optionalWindow, requiredText } from './fields.ts'
 import { refusal } from './refusals.ts'
 
 /** The longest name a depot can have: the shared kernel's limit for a name (ADR-106). */
@@ -8,12 +8,12 @@ const NAME_LENGTH = 100
 /** The ends of the WGS 84 ranges, in degrees either side of zero: the contract's `DepotLocation`. */
 const COORDINATE_LIMITS = { latitude: 90, longitude: 180 } as const
 
-/** Degrees from `-limit` to `limit`, both included. */
+/** Degrees from `-limit` to `limit`, both included. A value above it is refused with the limit. */
 function degrees(limit: number) {
   return z
     .number()
     .refine((value) => value >= -limit, { ...refusal('TOO_SMALL', { min: -limit }), abort: true })
-    .refine((value) => value <= limit, refusal('TOO_LARGE', { max: limit }))
+    .refine((value) => value <= limit, refusal('COORDINATE_TOO_LARGE', { limit }))
 }
 
 /**
@@ -27,11 +27,11 @@ const depotLocation = z
     longitude: optionalNumber(degrees(COORDINATE_LIMITS.longitude)),
   })
   .refine(({ latitude, longitude }) => latitude !== undefined || longitude === undefined, {
-    ...refusal('REQUIRED'),
+    ...refusal('INCOMPLETE_LOCATION'),
     path: ['latitude'],
   })
   .refine(({ latitude, longitude }) => longitude !== undefined || latitude === undefined, {
-    ...refusal('REQUIRED'),
+    ...refusal('INCOMPLETE_LOCATION'),
     path: ['longitude'],
   })
   .transform(({ latitude, longitude }) =>
@@ -39,7 +39,7 @@ const depotLocation = z
   )
 
 /** Opening hours, held as a time window's two ends and sent as the request names them (FR-129). */
-const depotHours = optionalTimeWindow.transform((window) =>
+const depotHours = optionalWindow('INVALID_DEPOT_HOURS').transform((window) =>
   window === undefined ? undefined : { opens: window.start, closes: window.end },
 )
 

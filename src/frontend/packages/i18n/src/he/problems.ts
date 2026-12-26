@@ -117,7 +117,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש למקם את המיקום מחדש.',
     },
     BLANK_DEPOT_NAME: {
-      text: 'יש להזין שם למרכז ההפצה.',
+      text: 'חסר שם למרכז ההפצה.',
       nextStep: 'יש להזין את השם ולשמור שוב.',
     },
     INVALID_DEPOT_HOURS: {
@@ -191,6 +191,14 @@ export const problems: Strings<typeof english> = {
     INCOMPLETE_TIME_WINDOW: {
       text: 'בחלון מולאה רק אחת משתי השעות.',
       nextStep: 'יש למלא את שתי השעות, או להשאיר את שתיהן ריקות.',
+    },
+    INCOMPLETE_LOCATION: {
+      text: 'מולאה רק אחת משתי הקואורדינטות.',
+      nextStep: 'יש למלא את שתי הקואורדינטות, או להשאיר את שתיהן ריקות.',
+    },
+    COORDINATE_TOO_LARGE: {
+      text: 'הערך הגדול ביותר שמותר כאן הוא {{limit}} מעלות.',
+      nextStep: 'יש לבדוק את הערך ולהזין אותו במעלות עשרוניות, כמו בדוגמה.',
     },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'זמן שירות דורש חלון משלוח.',
