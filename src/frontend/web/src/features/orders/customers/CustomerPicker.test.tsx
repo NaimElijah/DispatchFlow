@@ -530,6 +530,18 @@ describe('the customer picker', () => {
     expect(isListOpen()).toBe(false)
   })
 
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndStillFindsNobody_ThenTheLinkKeepsIt', async () => {
+    const user = userEvent.setup()
+    const { link, returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => HttpResponse.json({ customers: [], more: false }))
+    // One more turn of the page, in which a focus moved by the answer would have arrived.
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(link)
+    expect(isListOpen()).toBe(false)
+  })
+
   test('GivenTheLinkHasFocus_WhenTheLanguageChanges_ThenTheLinkKeepsIt', async () => {
     const user = userEvent.setup()
     const { i18n, link } = await leaveFromTheLink(user)
