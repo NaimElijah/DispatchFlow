@@ -6,7 +6,7 @@ import {
   weightKg,
   wholeNumber,
 } from '@dispatchflow/schemas'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -594,6 +594,22 @@ describe('fields', () => {
     expect(phone.closest('[dir="ltr"]')).not.toBeNull()
     await user.click(phone)
     expect(phone).toHaveProperty('value', '+972501234567')
+  })
+
+  test('GivenAPhoneSelectedWhole_WhenItTakesFocus_ThenItIsStillSelectedAsItWasTyped', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole<HTMLInputElement>('textbox', { name: strings.phone })
+    await user.type(phone, '+972501234567')
+    await user.tab()
+
+    // As Chrome does for Tab, which selects the text before the field hears of the focus.
+    phone.select()
+    act(() => phone.focus())
+
+    // What is typed next takes the old number's place.
+    expect(phone.value).toBe('+972501234567')
+    expect([phone.selectionStart, phone.selectionEnd]).toEqual([0, phone.value.length])
   })
 
   test('GivenTheTextFields_WhenRendered_ThenEachAsksForNoAutofillItselfAndSoDoesTheForm', () => {
