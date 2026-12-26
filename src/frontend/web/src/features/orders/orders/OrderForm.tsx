@@ -4,8 +4,8 @@ import {
   PRIORITY,
   type PlaceOrderFormValues,
 } from '@dispatchflow/schemas'
-import { Fieldset, Stack } from '@mantine/core'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fieldset, Stack, Text } from '@mantine/core'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { DefaultValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { DateField } from '../../../components/form/fields/DateField.tsx'
@@ -59,6 +59,11 @@ const CUSTOMER_CODES: ReadonlySet<string> = new Set(['CUSTOMER_RETIRED', 'CUSTOM
 export interface OrderFormProps {
   /** Today's date in Israel: the first date the calendar offers (BR-116). */
   readonly today: DeliveryDate
+  /**
+   * A link to the customer form, which the picker offers once a search found nobody: the page that
+   * holds the form gives it, since only a page sits in the router.
+   */
+  readonly addCustomer?: ReactNode
 }
 
 /**
@@ -75,15 +80,16 @@ export interface OrderFormProps {
  * twice, since a new order has no version to guard it. For the same reason, a failure that may have
  * stored the order says so, and offers no way to send it again (ADR-222).
  */
-export function OrderForm({ today }: OrderFormProps) {
+export function OrderForm({ today, addCustomer }: OrderFormProps) {
   const { t } = useTranslation('orders')
   const notifySaved = useNotifySaved()
   const [defaultValues] = useState(() => emptyOrder('', deliveryDateAfter(today, 1)))
   const form = useSchemaForm(placeOrderSchema, { defaultValues })
   const save = usePlaceOrder()
-  const { control, getValues } = form
+  const { control } = form
   const [saves, setSaves] = useState(0)
   const customerField = useRef<HTMLDivElement>(null)
+  const recipientHint = useId()
   useEffect(() => {
     // After the reset has rendered: a reset drops the fields' refs until they register again.
     if (saves > 0) {
@@ -94,33 +100,29 @@ export function OrderForm({ today }: OrderFormProps) {
   }, [saves, form])
 
   // The core names a field only for a refused text or phone (ADR-215); these belong on one too.
-  // A skipped hour of the customer's own default window, which the form doesn't show, stays in the
-  // summary: there is no window on screen to change.
-  const fieldFor = useCallback<FieldFor<PlaceOrderFormValues>>(
-    (code, params) => {
-      if (DATE_CODES.has(code)) {
-        return 'date'
-      }
-      if (CUSTOMER_CODES.has(code)) {
-        return 'customerId'
-      }
-      switch (code) {
-        case 'INVALID_TIME_WINDOW':
-          return 'window'
-        case 'NONEXISTENT_LOCAL_TIME':
-          return getValues('window.start') === '' ? undefined : 'window'
-        case 'QUANTITY_OUT_OF_RANGE':
-          return params.measure === 'VOLUME' ? 'volume' : 'weight'
-        case 'NO_SERVICE_TIME':
-          return 'serviceTimeMinutes'
-        case 'DUPLICATE_ORDER_REFERENCE':
-          return 'reference'
-        default:
-          return undefined
-      }
-    },
-    [getValues],
-  )
+  // A skipped hour goes on the window even when it is the customer's default window's: entering a
+  // window of the order's own is how the dispatcher puts it right.
+  const fieldFor = useCallback<FieldFor<PlaceOrderFormValues>>((code, params) => {
+    if (DATE_CODES.has(code)) {
+      return 'date'
+    }
+    if (CUSTOMER_CODES.has(code)) {
+      return 'customerId'
+    }
+    switch (code) {
+      case 'INVALID_TIME_WINDOW':
+      case 'NONEXISTENT_LOCAL_TIME':
+        return 'window'
+      case 'QUANTITY_OUT_OF_RANGE':
+        return params.measure === 'VOLUME' ? 'volume' : 'weight'
+      case 'NO_SERVICE_TIME':
+        return 'serviceTimeMinutes'
+      case 'DUPLICATE_ORDER_REFERENCE':
+        return 'reference'
+      default:
+        return undefined
+    }
+  }, [])
 
   return (
     <div className={classes.form}>
@@ -145,6 +147,7 @@ export function OrderForm({ today }: OrderFormProps) {
             name="customerId"
             label={t('customerPicker.label')}
             description={t('customerPicker.hint')}
+            noMatch={addCustomer}
             required
           />
         </div>
@@ -208,19 +211,29 @@ export function OrderForm({ today }: OrderFormProps) {
               description={t('orderForm.referenceHint')}
             />
             <TextAreaField control={control} name="note" label={t('orderForm.note')} />
-            <div className={classes.row}>
-              <TextField
-                control={control}
-                name="recipientName"
-                label={t('orderForm.recipientName')}
-                description={t('orderForm.recipientHint')}
-              />
-              <PhoneField
-                control={control}
-                name="recipientPhone"
-                label={t('orderForm.recipientPhone')}
-              />
-            </div>
+            <Fieldset
+              legend={t('orderForm.recipient')}
+              variant="unstyled"
+              aria-describedby={recipientHint}
+            >
+              <Stack gap="xs">
+                <Text id={recipientHint} size="xs" c="dimmed">
+                  {t('orderForm.recipientHint')}
+                </Text>
+                <div className={classes.row}>
+                  <TextField
+                    control={control}
+                    name="recipientName"
+                    label={t('orderForm.recipientName')}
+                  />
+                  <PhoneField
+                    control={control}
+                    name="recipientPhone"
+                    label={t('orderForm.recipientPhone')}
+                  />
+                </div>
+              </Stack>
+            </Fieldset>
             <div className={classes.row}>
               <TextField control={control} name="floor" dir="auto" label={t('orderForm.floor')} />
               <TextField

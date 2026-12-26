@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { PageHeader } from '../../../components/PageHeader.tsx'
+import { TextLink } from '../../../components/TextLink.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { todayInIsrael } from '../../../lib/deliveryDate.ts'
 import { OrderForm } from './OrderForm.tsx'
 
 /**
  * The page where a dispatcher places an order (FR-09), reached from the menu through Orders, which
- * opens it. Today is read once, as the page opens, from the router's clock.
+ * opens it. Today is read once, as the page opens, from the router's clock. When a search finds
+ * nobody, the form offers a link to the customer form, to add the customer first.
  */
 export function NewOrderPage() {
   const { t } = useTranslation('orders')
@@ -30,7 +32,10 @@ export function NewOrderPage() {
           <Text size="sm" c="dimmed">
             {t('orderForm.intro')}
           </Text>
-          <OrderForm today={today} />
+          <OrderForm
+            today={today}
+            addCustomer={<TextLink to="/customers/new">{t('customerPicker.addCustomer')}</TextLink>}
+          />
         </Stack>
       </Card>
     </Stack>

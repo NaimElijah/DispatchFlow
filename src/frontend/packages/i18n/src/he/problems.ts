@@ -201,7 +201,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש לבדוק את הערך ולהזין אותו במעלות עשרוניות, כמו בדוגמה.',
     },
     SERVICE_TIME_NEEDS_WINDOW: {
-      text: 'זמן שירות דורש חלון משלוח.',
+      text: 'זמן שירות דורש חלון זמן.',
       nextStep: 'יש למלא את שתי השעות של החלון, או להשאיר את זמן השירות ריק.',
     },
   },

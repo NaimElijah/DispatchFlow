@@ -199,7 +199,7 @@ describe('the order form', () => {
     expect(requests).toHaveLength(0)
   })
 
-  test('GivenAWeightWithThreeDecimals_WhenSaved_ThenTheWeightFieldRefusesIt', async () => {
+  test('GivenAWeightWithThreeDecimals_WhenSaved_ThenTwoDecimalsAreKeptAndSent', async () => {
     const user = userEvent.setup()
     const requests = answeringOrders(placed)
     renderComponent(<OrderForm today={TODAY} />)
@@ -378,7 +378,7 @@ describe('the order form', () => {
     ).toBeDefined()
   })
 
-  test('GivenTheCustomersDefaultWindowFallsInASkippedHour_WhenSaved_ThenTheSummaryShowsIt', async () => {
+  test('GivenTheCustomersDefaultWindowFallsInASkippedHour_WhenSaved_ThenTheWindowShowsIt', async () => {
     const user = userEvent.setup()
     answeringOrders(problem(422, 'NONEXISTENT_LOCAL_TIME', { localTime: '2027-03-26T02:30:00' }))
     renderComponent(<OrderForm today={TODAY} />)
@@ -386,12 +386,13 @@ describe('the order form', () => {
 
     await save(user)
 
-    // No window is on screen to change: the order took the customer's.
-    const summary = await screen.findByRole('alert')
-    expect(summary.textContent).toContain('This time does not exist on that day')
+    // The order took the customer's window: a window of its own is how the dispatcher puts it right.
     expect(
-      screen.getByRole('group', { name: 'Delivery window' }).getAttribute('aria-describedby') ?? '',
-    ).not.toContain('error')
+      await screen.findByRole('group', {
+        name: 'Delivery window',
+        description: containing('This time does not exist on that day'),
+      }),
+    ).toBeDefined()
   })
 
   test('GivenTheOrdersOwnWindowFallsInASkippedHour_WhenSaved_ThenTheWindowShowsIt', async () => {
@@ -445,6 +446,39 @@ describe('the order form', () => {
       volume: 5,
       priority: 3,
     })
+  })
+
+  test('GivenTwoOrdersSaved_WhenTheThirdStarts_ThenFocusIsOnTheWeightAgain', async () => {
+    const user = userEvent.setup()
+    answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await waitFor(() => expect(document.activeElement).toBe(weight()))
+    await user.type(weight(), '3')
+    await user.type(volume(), '5')
+    // Focus leaves the weight before the second save, so only a second move brings it back.
+    await user.click(screen.getByRole('textbox', { name: 'Order reference' }))
+
+    await save(user)
+
+    await waitFor(() => expect(weight()).toHaveProperty('value', ''))
+    await waitFor(() => expect(document.activeElement).toBe(weight()))
+  })
+
+  test('GivenTheRecipientsFields_WhenRendered_ThenOneHintDescribesBothAndNeitherHasItsOwn', () => {
+    renderComponent(<OrderForm today={TODAY} />)
+
+    expect(
+      screen.getByRole('group', {
+        name: 'Recipient',
+        description: 'Only when someone other than the customer receives the order.',
+      }),
+    ).toBeDefined()
+    // Neither box has a hint above it, so the two stand at the same height.
+    for (const name of ["Recipient's name", "Recipient's phone"]) {
+      expect(screen.getByRole('textbox', { name }).getAttribute('aria-describedby')).toBeNull()
+    }
   })
 
   test('GivenAnOrderWithEveryFieldOnAnotherDate_WhenSaved_ThenTheNextSendsOnlyItsCustomerAndDate', async () => {
@@ -678,6 +712,23 @@ describe('the new order page', () => {
     expect(document.title).toBe('New order · DispatchFlow')
     // Tomorrow by the router's clock, which `renderApp` fixes at 25 November in Israel.
     expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('26/11/2026')
+  })
+
+  test('GivenASearchThatFindsNobody_WhenTheLinkUnderTheBoxIsFollowed_ThenTheCustomerFormOpens', async () => {
+    const user = userEvent.setup()
+    server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers: [], more: false })))
+    renderApp({ path: '/orders/new' })
+    const box = await screen.findByRole('combobox', { name: 'Customer' })
+    expect(screen.queryByRole('link', { name: 'Add a new customer' })).toBeNull()
+
+    await user.type(box, 'Noa')
+    const link = await screen.findByRole('link', { name: 'Add a new customer' })
+    // Outside the list, which closes as the box is left, so the keyboard reaches it next.
+    await user.tab()
+    expect(document.activeElement).toBe(link)
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'New customer' })).toBeDefined()
   })
 
   test.each([

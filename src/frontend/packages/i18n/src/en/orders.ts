@@ -52,6 +52,7 @@ export const orders = {
     reference: 'Order reference',
     referenceHint: "Such as the shop's order number. No two orders of a date share one.",
     note: 'Note for the driver',
+    recipient: 'Recipient',
     recipientName: "Recipient's name",
     recipientPhone: "Recipient's phone",
     recipientHint: 'Only when someone other than the customer receives the order.',
@@ -69,6 +70,7 @@ export const orders = {
     cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
     found: 'Customers found: {{count}}',
     notChosen: 'No customer is chosen yet. Choose one from the list.',
+    addCustomer: 'Add a new customer',
     retired: 'Retired: gets no new orders',
   },
   flagged: {

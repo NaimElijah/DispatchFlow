@@ -3,7 +3,7 @@ import { choice, z } from '@dispatchflow/schemas'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm } from '../../../components/form/SchemaForm.tsx'
@@ -110,9 +110,11 @@ function problem(status: number, code: string): Response {
 function PickerForm({
   saved,
   release,
+  noMatch,
 }: {
   readonly saved: string[]
   readonly release?: Promise<void>
+  readonly noMatch?: ReactNode
 }) {
   const form = useSchemaForm(pickerSchema, { defaultValues: { customerId: '' } })
   const [save] = useState(() => ({ isPending: false, error: null, reset: () => undefined }))
@@ -131,6 +133,7 @@ function PickerForm({
         name="customerId"
         label="Customer"
         description="Type a name"
+        noMatch={noMatch}
         required
       />
       <SaveButton>Save</SaveButton>
@@ -341,6 +344,54 @@ describe('the customer picker', () => {
     await user.paste('Dana\tLevi')
 
     await waitFor(() => expect(searches).toEqual([{ text: 'Dana Levi', limit: 20 }]))
+  })
+
+  test('GivenTwoTabsAndMoreThanTheLongestText_WhenPasted_ThenTheSearchSendsWhatTheContractTakes', async () => {
+    const user = userEvent.setup()
+    const searches = answeringSearches({ customers: [], more: false })
+    renderComponent(<PickerForm saved={[]} />)
+    await user.click(picker())
+
+    await user.paste(`Dana\t\tLevi${'x'.repeat(250)}`)
+
+    // Each tab reads as a space, and the text stops at the address's length: no search answers 400.
+    const sent = `Dana  Levi${'x'.repeat(190)}`
+    expect(sent).toHaveLength(200)
+    await waitFor(() => expect(searches).toEqual([{ text: sent, limit: 20 }]))
+  })
+
+  test('GivenATextInTheBox_WhenTabReachesIt_ThenTheListStaysClosedUntilAClick', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA], more: false })
+    renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Dan')
+    await screen.findByText('Dana Levi')
+    await user.tab()
+    expect(isListOpen()).toBe(false)
+
+    // Back to the box from the Save button, as a keyboard user moving through the form would.
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(picker())
+    expect(isListOpen()).toBe(false)
+
+    await user.click(picker())
+    expect(isListOpen()).toBe(true)
+  })
+
+  test('GivenANoMatchOffer_WhenASearchFindsNobody_ThenItShowsUnderTheBoxAndNotBefore', async () => {
+    const user = userEvent.setup()
+    answeringEachText({ Dan: [DANA] })
+    renderComponent(<PickerForm saved={[]} noMatch={<button type="button">Add one</button>} />)
+
+    await search(user, 'Dan')
+    await findShown('Dana Levi')
+    expect(screen.queryByRole('button', { name: 'Add one' })).toBeNull()
+
+    await search(user, 'z')
+
+    expect(await screen.findByRole('button', { name: 'Add one' })).toBeDefined()
+    await user.clear(picker())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add one' })).toBeNull())
   })
 
   test('GivenOnlySpaces_WhenTyped_ThenNothingIsSearched', async () => {

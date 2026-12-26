@@ -1,6 +1,6 @@
 import { Combobox, Stack, Text, TextInput, useCombobox, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { useId, useLayoutEffect, useState } from 'react'
+import { useId, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { FieldProps } from '../../../components/form/fields/fieldProps.ts'
@@ -36,6 +36,18 @@ function CustomerOption({ customer }: { readonly customer: CustomerSummary }) {
   )
 }
 
+/** What the picker takes beyond every field's props. */
+export interface CustomerPickerProps<
+  TValues extends FieldValues,
+  TParsed = TValues,
+> extends FieldProps<TValues, string, TParsed> {
+  /**
+   * What to offer under the box once a search found nobody, such as a link to the customer form.
+   * It sits outside the list, which closes as the box is left, so the keyboard reaches it.
+   */
+  readonly noMatch?: ReactNode
+}
+
 /** The code of the refusal that a required field left empty gets. */
 const REQUIRED = 'REQUIRED'
 
@@ -62,7 +74,8 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
   label,
   description,
   required,
-}: FieldProps<TValues, string, TParsed>) {
+  noMatch,
+}: CustomerPickerProps<TValues, TParsed>) {
   const { t } = useTranslation('orders')
   const id = useId()
   const { field, fieldState } = useController({ control, name })
@@ -195,6 +208,9 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
           ? (emptyText ?? cutText ?? t('customerPicker.found', { count: customers.length }))
           : ''}
       </VisuallyHidden>
+      {noMatch !== undefined && text !== '' && customers.length === 0 && listed !== undefined && (
+        <div>{noMatch}</div>
+      )}
       {failure !== undefined && (
         <ProblemMessage
           operation="read"
