@@ -2,8 +2,7 @@ package com.dispatchflow.orders.adapter.in.schedule;
 
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviews;
-import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviews.PreviewsNotExpired;
-import com.dispatchflow.shared.ImportBatchId;
+import com.dispatchflow.orders.application.service.importbatch.PreviewsNotExpired;
 import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.TraceIds;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
@@ -22,7 +21,8 @@ import org.springframework.stereotype.Component;
  * <p>The schedule runs wherever {@code SchedulingConfiguration} turns scheduling on: in {@code dev}
  * and {@code just core-run}, never under {@code test}, where a test calls {@link #expireDue} itself.
  * A run that fails is logged with no value (NFR-19): one ERROR line for each preview the sweep
- * couldn't expire, naming its ID, so whoever is called can find it. The next run tries those
+ * couldn't expire, naming its ID and its own cause's type, so whoever is called can find it. The
+ * next run tries those
  * previews again.
  *
  * <p>A second run of one hour, such as ADR-066's second delivery, expires nothing more, and a
@@ -32,13 +32,13 @@ import org.springframework.stereotype.Component;
 @Component
 public final class ExpireImportPreviewsSchedule {
 
-    /** Every hour, on the hour (ADR-066). */
+    /** Every hour, on the hour (ADR-086). */
     static final String HOURLY = "0 0 * * * *";
 
     /** The zone of every schedule (ADR-088); an annotation takes a constant, not {@code IsraelDateTime.ZONE}. */
     static final String ZONE = "Asia/Jerusalem";
 
-    /** The step the job's audit records and log lines name. */
+    /** The step the job's audit records name; its log lines carry only the run's trace ID. */
     static final String STEP = "expireImportPreviews";
 
     private static final Logger log = LoggerFactory.getLogger(ExpireImportPreviewsSchedule.class);
@@ -68,10 +68,11 @@ public final class ExpireImportPreviewsSchedule {
             logExpired(expireImportPreviews.expireDue(CallContext.serverStep(STEP, traceId)));
         } catch (PreviewsNotExpired partly) {
             logExpired(partly.expired());
-            for (ImportBatchId batch : partly.failed()) {
+            for (PreviewsNotExpired.Failure failure : partly.failures()) {
                 log.atError()
-                        .addKeyValue("importId", batch.value().toString())
-                        .setCause(ValueFreeException.of(partly))
+                        .addKeyValue("importId", failure.batch().value().toString())
+                        .addKeyValue("exception", failure.cause().getClass().getSimpleName())
+                        .setCause(ValueFreeException.of(failure.cause()))
                         .log("An import preview could not be expired");
             }
         } catch (RuntimeException failed) {

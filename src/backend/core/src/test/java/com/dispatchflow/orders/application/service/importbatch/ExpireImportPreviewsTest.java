@@ -20,7 +20,7 @@ import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
 import com.dispatchflow.orders.application.port.out.InMemoryImportBatchRepository;
 import com.dispatchflow.orders.application.port.out.InMemoryOrderRepository;
 import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
-import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviews.PreviewsNotExpired;
+import com.dispatchflow.orders.application.service.importbatch.PreviewsNotExpired.Failure;
 import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.ContactName;
@@ -30,22 +30,28 @@ import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.orders.domain.ImportLine;
 import com.dispatchflow.orders.domain.ImportRow;
 import com.dispatchflow.orders.domain.OrderDetails;
+import com.dispatchflow.orders.domain.OrdersError.ImportNotYetExpired;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.RowNumber;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.Priority;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.Volume;
 import com.dispatchflow.shared.Weight;
 import com.dispatchflow.shared.application.SequentialIds;
 import com.dispatchflow.shared.application.SettableClock;
+import com.dispatchflow.shared.application.StaleVersion;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -97,6 +103,18 @@ class ExpireImportPreviewsTest {
         assertThat(expired).isZero();
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Previewed.class);
         assertThat(batch.rows()).hasSize(1);
+        assertThat(stored.saves()).isZero();
+    }
+
+    @Test
+    void GivenAPreviewExactlyAnHourOld_WhenTheSweepRuns_ThenItWaitsForTheNextRun() {
+        ImportBatch batch = previewed("הנביאים 10, ירושלים");
+        clock.advanceBy(ImportBatch.PREVIEW_LIFETIME);
+
+        int expired = sweep.expireDue(CALL);
+
+        assertThat(expired).isZero();
+        assertThat(batch.state()).isInstanceOf(ImportBatch.State.Previewed.class);
         assertThat(stored.saves()).isZero();
     }
 
@@ -157,19 +175,58 @@ class ExpireImportPreviewsTest {
     }
 
     @Test
-    void GivenAPreviewThatFailsItsLoadCheck_WhenTheSweepRuns_ThenTheRestExpireAndTheRunFailsNamingIt() {
+    void
+            GivenPreviewsThatFailForDifferentReasons_WhenTheSweepRuns_ThenTheRestExpireAndTheRunFailsNamingEachWithItsCause() {
         ImportBatch damaged = previewed("הנביאים 10, ירושלים");
+        ImportBatch broken = previewed("הנביאים 12, ירושלים");
         ImportBatch left = previewed("יפו 20, ירושלים");
-        imports.failingToLoad(damaged.id());
+        StoredStateInvalid unreadable = new StoredStateInvalid(ImportBatch.class, "a stored value is refused");
+        AssertionError bug = new AssertionError("a command left a state that breaks a rule");
+        imports.failingToLoad(damaged.id(), unreadable);
+        imports.failingToLoad(broken.id(), bug);
         clock.advanceBy(Duration.ofMinutes(61));
 
         assertThatThrownBy(() -> sweep.expireDue(CALL)).isInstanceOfSatisfying(PreviewsNotExpired.class, failed -> {
             assertThat(failed.expired()).isEqualTo(1);
-            assertThat(failed.failed()).containsExactly(damaged.id());
-            assertThat(failed.getCause()).isInstanceOf(StoredStateInvalid.class);
+            assertThat(failed.failures())
+                    .containsExactly(new Failure(damaged.id(), unreadable), new Failure(broken.id(), bug));
         });
         assertThat(left.state()).isInstanceOf(ImportBatch.State.Expired.class);
         assertThat(damaged.state()).isInstanceOf(ImportBatch.State.Previewed.class);
+    }
+
+    @Test
+    void GivenAPreviewChangedBetweenItsLoadAndItsSave_WhenTheSweepRuns_ThenItIsSkippedAndTheRestExpire() {
+        ImportBatch changed = previewed("הנביאים 10, ירושלים");
+        ImportBatch left = previewed("יפו 20, ירושלים");
+        imports.changedBeforeItsSave(changed.id());
+        clock.advanceBy(Duration.ofMinutes(61));
+
+        int expired = sweep.expireDue(CALL);
+
+        assertThat(expired).isEqualTo(1);
+        assertThat(left.state()).isInstanceOf(ImportBatch.State.Expired.class);
+    }
+
+    @Test
+    void GivenAPreviewListedBeforeItsHourPassed_WhenTheSweepRuns_ThenTheRestExpireAndTheRunFailsNamingIt() {
+        ImportBatch due = previewed("יפו 20, ירושלים");
+        clock.advanceBy(Duration.ofMinutes(61));
+        ImportBatch young = previewed("הנביאים 10, ירושלים");
+        imports.alsoListing(young.id());
+
+        assertThatThrownBy(() -> sweep.expireDue(CALL)).isInstanceOfSatisfying(PreviewsNotExpired.class, failed -> {
+            assertThat(failed.expired()).isEqualTo(1);
+            assertThat(failed.failures()).singleElement().satisfies(failure -> {
+                assertThat(failure.batch()).isEqualTo(young.id());
+                assertThat(failure.cause())
+                        .isInstanceOfSatisfying(
+                                RuleViolation.class,
+                                refused -> assertThat(refused.error()).isInstanceOf(ImportNotYetExpired.class));
+            });
+        });
+        assertThat(due.state()).isInstanceOf(ImportBatch.State.Expired.class);
+        assertThat(young.state()).isInstanceOf(ImportBatch.State.Previewed.class);
     }
 
     /** Previews one clean row at a new address for tomorrow, at the clock's time. */
@@ -206,30 +263,42 @@ class ExpireImportPreviewsTest {
 
     /**
      * The imports, which can run a step just after the sweep lists them, as a confirmation that
-     * commits then would, and can fail one import's load, as a stored error naming a moved record
-     * would (ADR-127 decision 7).
+     * commits then would, can list one its cutoff leaves out, as a wrong listing would, can fail an
+     * import's load, as a stored error naming a moved record would
+     * (ADR-127 decision 7), and can refuse one's save as stale, as a change since its load would.
      */
     private static final class ListedThen implements ImportBatchRepository {
 
         private final ImportBatchRepository imports;
         private Runnable afterListing = () -> {};
-        private Optional<ImportBatchId> unloadable = Optional.empty();
+        private final List<ImportBatchId> listedToo = new ArrayList<>();
+        private final Map<ImportBatchId, Throwable> unloadable = new HashMap<>();
+        private Optional<ImportBatchId> changed = Optional.empty();
 
         ListedThen(ImportBatchRepository imports) {
             this.imports = imports;
+        }
+
+        void alsoListing(ImportBatchId id) {
+            listedToo.add(id);
         }
 
         void afterListing(Runnable step) {
             afterListing = step;
         }
 
-        void failingToLoad(ImportBatchId id) {
-            unloadable = Optional.of(id);
+        void failingToLoad(ImportBatchId id, Throwable failure) {
+            unloadable.put(id, failure);
+        }
+
+        void changedBeforeItsSave(ImportBatchId id) {
+            changed = Optional.of(id);
         }
 
         @Override
         public List<ImportBatchId> previewsOlderThan(Instant cutoff) {
-            List<ImportBatchId> listed = imports.previewsOlderThan(cutoff);
+            List<ImportBatchId> listed = new ArrayList<>(imports.previewsOlderThan(cutoff));
+            listed.addAll(listedToo);
             afterListing.run();
             afterListing = () -> {};
             return listed;
@@ -237,11 +306,13 @@ class ExpireImportPreviewsTest {
 
         @Override
         public Optional<ImportBatch> get(ImportBatchId id) {
-            if (unloadable.equals(Optional.of(id))) {
-                throw new StoredStateInvalid(
-                        ImportBatch.class, "a stored error names a type that is not a DomainError record");
+            switch (unloadable.get(id)) {
+                case RuntimeException failure -> throw failure;
+                case Error failure -> throw failure;
+                case null, default -> {
+                    return imports.get(id);
+                }
             }
-            return imports.get(id);
         }
 
         @Override
@@ -256,6 +327,9 @@ class ExpireImportPreviewsTest {
 
         @Override
         public void save(ImportBatch batch) {
+            if (changed.equals(Optional.of(batch.id()))) {
+                throw new StaleVersion("ImportBatch", batch.id().value());
+            }
             imports.save(batch);
         }
     }

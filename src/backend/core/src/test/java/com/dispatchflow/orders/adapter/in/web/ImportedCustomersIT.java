@@ -7,6 +7,7 @@ import com.dispatchflow.DaysAhead;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
+import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
@@ -54,8 +55,10 @@ class ImportedCustomersIT {
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("d/M/yyyy");
     private static final String HEADER = "customer_name,address,phone,date,window_start,window_end,"
             + "weight_kg,volume_l,service_min,priority,leave_at_door,reference";
-    private static final String PHONE = "052-345-6780";
-    private static final String OTHER_PHONE = "054-765-4321";
+    /** Phones from the range kept for made-up numbers (NFR-207), so no test names a real one. */
+    private static final String PHONE = "050-0012340";
+
+    private static final String OTHER_PHONE = "050-0012345";
     private static final String APPS_ACCEPT =
             MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
@@ -85,7 +88,7 @@ class ImportedCustomersIT {
         assertThat(customer.flags()).containsExactly(AddressFlag.CREATED_BY_IMPORT);
         assertThat(customer.name()).contains(ContactName.of(nameOf(0, 1)));
         assertThat(customer.phone()).contains(PhoneNumber.parse(PHONE));
-        assertThat(customer.normalizedAddress()).isPresent();
+        assertThat(customer.address()).contains(Address.of(addressOf(0)));
         assertThat(list(search(nameOf(0, 1)), "$.customers[*].customerId")).containsExactly(created.getFirst());
     }
 
@@ -117,7 +120,8 @@ class ImportedCustomersIT {
         assertThat(customer.name()).contains(ContactName.of(nameOf(2, 1)));
         assertThat(recipientsOn(dateOf(2)))
                 .containsExactlyInAnyOrder(
-                        "-", nameOf(2, 2) + " " + PhoneNumber.parse(OTHER_PHONE).e164());
+                        "- -",
+                        nameOf(2, 2) + " " + PhoneNumber.parse(OTHER_PHONE).e164());
     }
 
     @Test
@@ -137,21 +141,23 @@ class ImportedCustomersIT {
         Customer customer = stored(created.getFirst());
         assertThat(customer.name()).contains(ContactName.of(nameOf(3, 2)));
         assertThat(customer.phone()).contains(PhoneNumber.parse(OTHER_PHONE));
-        assertThat(recipientsOn(dateOf(3))).containsExactly("-");
+        assertThat(recipientsOn(dateOf(3))).containsExactly("- -");
     }
 
     @Test
     void
-            GivenARowWithAnUnknownAddressAndNoPhone_WhenConfirmed_ThenThatRowIsRejectedWithNewCustomerNeedsNameAndPhoneAndTheOtherRowsImport() {
+            GivenRowsWithAnUnknownAddressAndNoPhoneOrNoName_WhenConfirmed_ThenEachIsRejectedWithNewCustomerNeedsNameAndPhoneAndTheOtherRowImports() {
         String id = previewed(
                 row(nameOf(4, 1), addressOf(4) + " בית 1", "", dateOf(4)),
-                row(nameOf(4, 2), addressOf(4) + " בית 2", PHONE, dateOf(4)));
+                row(nameOf(4, 2), addressOf(4) + " בית 2", PHONE, dateOf(4)),
+                row("", addressOf(4) + " בית 3", PHONE, dateOf(4)));
 
         MvcTestResult confirmed = confirm(id);
 
         assertThat(confirmed).hasStatus(HttpStatus.OK);
-        assertThat(list(confirmed, "$.rejected[*].row")).containsExactly(2);
-        assertThat(text(confirmed, "$.rejected[0].errors[0].code")).isEqualTo("NEW_CUSTOMER_NEEDS_NAME_AND_PHONE");
+        assertThat(list(confirmed, "$.rejected[*].row")).containsExactly(2, 4);
+        assertThat(list(confirmed, "$.rejected[*].errors[*].code"))
+                .containsExactly("NEW_CUSTOMER_NEEDS_NAME_AND_PHONE", "NEW_CUSTOMER_NEEDS_NAME_AND_PHONE");
         assertThat(list(confirmed, "$.orders")).hasSize(1);
         List<String> created = list(confirmed, "$.newCustomers");
         assertThat(created).hasSize(1);
@@ -226,10 +232,13 @@ class ImportedCustomersIT {
                 .list();
     }
 
-    /** Each order's recipient on a date, as its name and phone, or {@code -} for an order with none. */
+    /**
+     * Each order's recipient on a date, as its name and phone, each {@code -} when missing, so a
+     * recipient with only one of them shows.
+     */
     private List<String> recipientsOn(LocalDate date) {
         return owner.sql("""
-                        SELECT coalesce(recipient_name || ' ' || recipient_phone, '-')
+                        SELECT coalesce(recipient_name, '-') || ' ' || coalesce(recipient_phone, '-')
                         FROM orders.customer_order WHERE date = ?
                         """).param(date).query(String.class).list();
     }

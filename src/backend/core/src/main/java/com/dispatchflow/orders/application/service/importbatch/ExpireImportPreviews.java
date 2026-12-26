@@ -1,13 +1,16 @@
 package com.dispatchflow.orders.application.service.importbatch;
 
 import com.dispatchflow.audit.application.api.CallContext;
+import com.dispatchflow.orders.application.service.importbatch.PreviewsNotExpired.Failure;
+import com.dispatchflow.orders.domain.OrdersError.ImportAlreadyConfirmed;
+import com.dispatchflow.orders.domain.OrdersError.ImportDiscarded;
+import com.dispatchflow.orders.domain.OrdersError.ImportExpired;
+import com.dispatchflow.shared.DomainError;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The hourly sweep that expires import previews whose hour has passed, deleting their rows (FR-399,
@@ -19,10 +22,15 @@ import org.jspecify.annotations.Nullable;
  * method called on its own object would skip Spring's proxy, so the one-preview step is the other
  * class's.
  *
- * <p>A preview that fails in a way the sweep doesn't expect, such as one that can't load because
- * its stored error names a moved or renamed record (ADR-127 decision 7), is a defect: the sweep
- * goes on with the rest, then fails the run with {@link PreviewsNotExpired}, naming each such
- * preview for its schedule to log. The application layer can't log itself.
+ * <p>A preview whose save finds it changed, or whose row another transaction holds past the lock
+ * timeout (ADR-136), is skipped too: if it is still open, the next run lists it again.
+ *
+ * <p>Any other failure is a defect: a refusal that doesn't say the preview ended, such as {@code
+ * ImportNotYetExpired} for a preview listed too soon, a preview that can't load because its stored
+ * error names a moved or renamed record (ADR-127 decision 7), or an {@link AssertionError} from a
+ * broken rule. The sweep goes on with the rest, then fails the run with {@link PreviewsNotExpired},
+ * naming each such preview with its own cause for its schedule to log. The application layer can't
+ * log itself.
  *
  * <p>A second run, such as ADR-066's second delivery of one hour's trigger, finds nothing more to
  * expire: an expired preview is no longer listed.
@@ -50,69 +58,31 @@ public final class ExpireImportPreviews {
      */
     public int expireDue(CallContext call) {
         int expired = 0;
-        List<ImportBatchId> failed = new ArrayList<>();
-        @Nullable RuntimeException firstFailure = null;
+        List<Failure> failures = new ArrayList<>();
         for (ImportBatchId batch : change.due()) {
             try {
                 change.apply(batch, call);
                 expired++;
-            } catch (RuleViolation | StaleVersion endedSinceListed) {
-                // Confirmed, discarded or expired since it was listed: nothing is left to expire.
-            } catch (RuntimeException defect) {
-                failed.add(batch);
-                if (firstFailure == null) {
-                    firstFailure = defect;
-                } else {
-                    firstFailure.addSuppressed(defect);
+            } catch (RuleViolation refused) {
+                if (!hasEndedSinceListed(refused.error())) {
+                    failures.add(new Failure(batch, refused));
                 }
+            } catch (StaleVersion changedOrHeld) {
+                // Another change ended it, or holds its row: if it is still open, the next run lists it again.
+            } catch (RuntimeException | AssertionError defect) {
+                failures.add(new Failure(batch, defect));
             }
         }
-        if (firstFailure != null) {
-            throw new PreviewsNotExpired(expired, failed, firstFailure);
+        if (!failures.isEmpty()) {
+            throw new PreviewsNotExpired(expired, failures);
         }
         return expired;
     }
 
-    /**
-     * A sweep that expired what it could, and failed on the previews it names. Its message names
-     * only how many, never a row, so it may be logged (NFR-19).
-     */
-    public static final class PreviewsNotExpired extends RuntimeException {
-
-        private static final long serialVersionUID = 1L;
-
-        private final int expired;
-        private final transient List<ImportBatchId> failed;
-
-        /**
-         * Creates the failure.
-         *
-         * @param expired how many previews the run did expire
-         * @param failed the previews it couldn't, in the order it tried them, at least one
-         * @param cause the first preview's failure, with each later one suppressed in it
-         */
-        PreviewsNotExpired(int expired, List<ImportBatchId> failed, RuntimeException cause) {
-            super(failed.size() + " import previews could not be expired", Objects.requireNonNull(cause, "cause"));
-            this.expired = expired;
-            this.failed = List.copyOf(failed);
-        }
-
-        /**
-         * How many previews the run did expire.
-         *
-         * @return the count
-         */
-        public int expired() {
-            return expired;
-        }
-
-        /**
-         * The previews the run couldn't expire.
-         *
-         * @return their IDs, in the order the run tried them
-         */
-        public List<ImportBatchId> failed() {
-            return failed;
-        }
+    /** Whether a refusal says the preview ended, so nothing is left to expire. Any other is a defect. */
+    private static boolean hasEndedSinceListed(DomainError refusal) {
+        return refusal instanceof ImportAlreadyConfirmed
+                || refusal instanceof ImportDiscarded
+                || refusal instanceof ImportExpired;
     }
 }

@@ -42,7 +42,9 @@ public class ExpireImportPreviewsChange {
     }
 
     /**
-     * The previews made more than a preview's hour before now.
+     * The previews made more than a preview's hour before now. One made exactly an hour ago waits
+     * for the next run, as FR-399 allows: {@code expire} would take it, but its rows still go within
+     * two hours of its preview.
      *
      * @return the previews, each once, oldest first
      */
@@ -61,8 +63,10 @@ public class ExpireImportPreviewsChange {
      * @throws NotFound when no import has the ID: the sweep lists only stored previews, and none is
      *     ever deleted, so this is a defect
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
-     *     ImportExpired} when the preview was confirmed, discarded or expired since it was listed
-     * @throws StaleVersion when the preview changed between its read and its save
+     *     ImportExpired} when the preview was confirmed, discarded or expired since it was listed, or
+     *     with {@code ImportNotYetExpired} when its hour has not passed, which is a defect
+     * @throws StaleVersion when the preview changed between its read and its save, or another
+     *     transaction held its row past the lock timeout
      */
     public void apply(ImportBatchId id, CallContext call) {
         ImportBatch batch = imports.get(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));

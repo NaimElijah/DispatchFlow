@@ -93,6 +93,33 @@ class ExpireImportPreviewsScheduleIT {
     }
 
     @Test
+    void GivenAStoredPreviewThatCannotLoad_WhenTheSweepRuns_ThenTheRestLoseTheirRowsAndItKeepsItsOwn() {
+        UUID damaged = UUID.fromString(uploaded());
+        clock.advanceBy(Duration.ofSeconds(1));
+        UUID left = UUID.fromString(uploaded());
+        // A stored error naming a record that moved (ADR-127 decision 7). The older preview is swept first.
+        owner.sql("UPDATE orders.import_row SET errors = ? WHERE import_batch_id = ?")
+                .params("[{\"type\":\"com.dispatchflow.orders.domain.MovedError\",\"value\":{}}]", damaged)
+                .update();
+        try {
+            clock.advanceBy(ImportBatch.PREVIEW_LIFETIME.plus(Duration.ofMinutes(1)));
+
+            schedule.expireDue();
+
+            assertThat(rowsOf(left)).isZero();
+            assertThat(rowsOf(damaged)).isEqualTo(1);
+        } finally {
+            // No other class's sweep or read may meet the damaged row.
+            owner.sql("DELETE FROM orders.import_row WHERE import_batch_id = ?")
+                    .param(damaged)
+                    .update();
+            owner.sql("DELETE FROM orders.import_batch WHERE id = ?")
+                    .param(damaged)
+                    .update();
+        }
+    }
+
+    @Test
     void GivenTheTestProfile_WhenTheContextStarts_ThenTheSweepIsWiredAndNothingSchedulesIt() {
         assertThat(context.getBeansOfType(ExpireImportPreviewsSchedule.class)).hasSize(1);
         assertThat(context.containsBean(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME))
