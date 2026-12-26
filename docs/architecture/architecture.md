@@ -16,13 +16,14 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its OR-Tools solver routes a daily problem within capacity and time and drops what doesn't fit, and
 > its `Solve` use case judges what a solver returns, run by `POST /v1/solve`.
 > The web app's shell is built: its routes, top bar, theme and languages, with its shared
-> form, refusal, table and design pieces and its client of the core, generated from the contract. Four screens
+> form, refusal, table and design pieces and its client of the core, generated from the contract. Five screens
 > call the API: the planning screen, which opens a date's plan, requests its solve, follows it and
 > shows what it gave: the plan's figures, its routes with their stops and what it leaves out, around
 > the map; the list of flagged addresses, which shows its answer in the table
 > and a failed read in the refusal message; and the location page, where a dispatcher drags a flagged
-> customer's location into place and saves it at the version it was dropped on; and the customer
-> form, which registers a customer and shows each refusal on its field. The
+> customer's location into place and saves it at the version it was dropped on; the customer
+> form, which registers a customer and shows each refusal on its field; and the depots page, which
+> lists the fleet register's depots and adds or changes one at the register's version. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
@@ -489,7 +490,8 @@ The web app builds its `coreClient` from it, sending through `fetchFromCore`, an
 calls eight operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`,
 `getSolveProgress`, `listOrdersOnDate`, `getFleetRegister` and `listDrivers`. Its flagged-addresses
 page calls `listFlaggedCustomers`, its location page `listFlaggedCustomers` and
-`placeCustomerLocation`, and its customer form `registerCustomer`.
+`placeCustomerLocation`, its customer form `registerCustomer`, and its depots page
+`getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`.
 The phone app makes no request. The `core`
 health probe at `/actuator/health` is in neither contract. `research`'s `just seed` calls twelve
 operations of the client API to load a day into a development core
@@ -509,13 +511,13 @@ The planning screen's map loads them: the tiles by range requests, then the font
 ## Data flow
 
 Four kinds of request cross a component today. The web app's planning screen, its list of flagged
-addresses, its location page and its customer form call the core and, under `just dev`, ask the `tiles` service for its
+addresses, its location page, its customer form and its depots page call the core and, under `just dev`, ask the `tiles` service for its
 tiles, fonts and sprite, both through the web app's dev server, as `just infra-check`'s probes do. The
 core's geocoding job asks OSRM's `nearest` how far a found point lies from a road. The core calls the
 optimizer to solve a date that has a stored fleet, roster and orders, in the tests and under `just
 core-run`; under `just dev` a solve still stops before it, at the road network (#178). And `just seed`
 stores such a date in a development core, straight to its port. Three probes, the thirty-one operations `core` serves, the planning screen, the list of
-flagged addresses, the location page, the customer form and the persistence adapters are tested, each inside its own component:
+flagged addresses, the location page, the customer form, the depots page and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
   `src/backend/core/src/test/java/com/dispatchflow/DispatchFlowApplicationIT.java` asserts that
@@ -693,7 +695,8 @@ flagged addresses, the location page, the customer form and the persistence adap
   asks `JpaFleetViews` for the depots and vehicles by path without loading the aggregate (ADR-178),
   and answers 304 when the caller's `If-None-Match` matches. `AddDepotTest`, `ChangeDepotTest`,
   `ChangeDepotHoursTest`, `FleetViewsPersistenceIT`, `FleetDepotControllerIT` and
-  `FleetRegisterControllerIT` test them.
+  `FleetRegisterControllerIT` test them, and `DepotForm.test.tsx` and `DepotsPage.test.tsx` the web
+  app's form and page.
 - A call to `addVehicle` or `changeVehicle` runs as a depot's does, `addVehicle` with the same pair of
   headers. `FleetVehicleController` passes the name, plate, capacities and depot IDs as a
   `ProposedVehicle`, which `AddVehicle` or `ChangeVehicle` turns into the domain's `VehicleDetails`
