@@ -9,9 +9,9 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.InitBinder;
 
 /**
- * Reads the dates, IDs and whole numbers of a path, a query and a header only in the contract's form,
- * and answers 400 {@code WRONG_TYPE} to any other, an empty value included (ADR-212). Spring's own readers also
- * take {@code 2035-05-07Z} as a date, {@code 1-1-1-1-1} as an ID and {@code 0x10} as 16.
+ * Reads the dates and IDs of a path, a query and a header only in the contract's form, and answers
+ * 400 {@code WRONG_TYPE} to any other, an empty value included (ADR-212). Spring's own readers also
+ * take {@code 2035-05-07Z} as a date and {@code 1-1-1-1-1} as an ID.
  *
  * <p>{@link ServedJson} does the same for a body.
  */
@@ -29,7 +29,6 @@ class ServedParameters {
     void readInTheContractsForm(WebDataBinder binder) {
         binder.registerCustomEditor(LocalDate.class, new ContractFormEditor(ContractForms::date));
         binder.registerCustomEditor(UUID.class, new ContractFormEditor(ContractForms::id));
-        binder.registerCustomEditor(Integer.class, new ContractFormEditor(ContractForms::wholeNumber));
     }
 
     private static final class ContractFormEditor extends PropertyEditorSupport {

@@ -432,30 +432,40 @@ class CustomerControllerIT {
         assertThat(readList(result, "$.errors[*].code")).isNotEmpty().isSubsetOf("TOO_SMALL", "TOO_LARGE");
     }
 
-    /** Spring's own reader takes {@code 0x10} as 16, {@code 010} as 10 and an empty text as no limit. */
-    @ParameterizedTest
-    @ValueSource(strings = {"0x10", "#10", "+10", "010", "1 0", " 10 ", "١٠", "10.0", "2147483648", ""})
-    void GivenALimitInAnotherForm_WhenSearched_Then400NamingTheLimit(String limit) {
-        MvcTestResult result = mvc.get()
-                .uri("/api/v1/customers?text={text}&limit={limit}", "QXLIMIT", limit)
+    /** Proxies log URLs, so what the dispatcher typed never goes in one (ADR-223). */
+    @Test
+    void GivenTheTextInTheUrl_WhenSearched_ThenNoOperationServesIt() {
+        MvcTestResult onTheCustomers = mvc.get()
+                .uri("/api/v1/customers?text={text}&limit={limit}", "QXINTHEURL", 50)
+                .exchange();
+        MvcTestResult onTheSearch = mvc.post()
+                .uri("/api/v1/customers/search?text={text}&limit={limit}", "QXINTHEURL", 50)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
                 .exchange();
 
-        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
-        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(onTheCustomers).hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(onTheSearch).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(readList(onTheSearch, "$.errors[*].pointer")).containsExactlyInAnyOrder("/text", "/limit");
+        assertThat(Set.copyOf(readList(onTheSearch, "$.errors[*].code"))).containsExactly("REQUIRED");
     }
 
-    /** Spring's own reader takes the first of them. */
+    /** The search is a {@code POST} that only reads, and reads are not audited (NFR-23, ADR-223). */
     @Test
-    void GivenTheLimitTwice_WhenSearched_Then400NamingTheLimit() {
-        MvcTestResult result = mvc.get()
-                .uri("/api/v1/customers?text={text}&limit=10&limit=20", "QXLIMIT")
-                .exchange();
+    void GivenASearchTheContractRefuses_WhenSearched_ThenNoAuditRecordIsWritten() {
+        MvcTestResult result = searchCustomers("QXUNAUDITED", 51);
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(recordedOutcomes(traceIdOf(result))).isEmpty();
+    }
+
+    @Test
+    void GivenAPropertyTheContractLacks_WhenSearched_Then400AtTheProperty() {
+        MvcTestResult result = postSearch("{\"text\":\"QXEXTRA\",\"limit\":10,\"retired\":false}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("UNKNOWN_PROPERTY");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/retired");
     }
 
     @Test
@@ -464,7 +474,7 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_SMALL");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/limit");
     }
 
     @Test
@@ -473,7 +483,7 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/limit");
     }
 
     @Test
@@ -494,12 +504,13 @@ class CustomerControllerIT {
 
     @Test
     void GivenANulInTheText_WhenSearched_Then400() {
-        MvcTestResult result = searchCustomers("QX\u0000NUL", 50);
+        // Escaped as JSON writes it, since a raw NUL would make the whole body unreadable.
+        MvcTestResult result = postSearch("{\"text\":\"QX\\u0000NUL\",\"limit\":50}");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/text");
     }
 
     @Test
@@ -614,7 +625,16 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/text");
+    }
+
+    @Test
+    void GivenATextOf201Characters_WhenSearched_Then400AtTheText() {
+        MvcTestResult result = searchCustomers("א".repeat(201), 50);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_SIZE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/text");
     }
 
     @Test
@@ -655,9 +675,15 @@ class CustomerControllerIT {
     }
 
     private MvcTestResult searchCustomers(String text, int limit) {
-        return mvc.get()
-                .uri("/api/v1/customers?text={text}&limit={limit}", text, limit)
+        return postSearch("{\"text\":\"" + text + "\",\"limit\":" + limit + "}");
+    }
+
+    private MvcTestResult postSearch(String body) {
+        return mvc.post()
+                .uri("/api/v1/customers/search")
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
                 .exchange();
     }
 

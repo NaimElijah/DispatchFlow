@@ -7,6 +7,7 @@
  *
  * @module @dispatchflow/schemas
  */
+export { depotSchema, type DepotFormValues, type ParsedDepot } from './depot.ts'
 export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,

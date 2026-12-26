@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@dispatchflow/i18n": "workspace:*",
-    "@maplibre/maplibre-gl-style-spec": "27.4.0",
+    "@maplibre/maplibre-gl-style-spec": "27.7.0",
     "@protomaps/basemaps": "5.7.2"
   },
   "devDependencies": {

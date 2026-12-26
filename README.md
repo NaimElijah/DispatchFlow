@@ -36,7 +36,8 @@ enterprise-scale fleets.
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, its location page drags
-> one's location into place, its customer form registers a customer, and its order form finds a customer and places an order. A solve plans the orders placed on a date with the depots and vehicles
+> one's location into place, its customer form registers a customer, its depots page lists the
+> depots and adds or changes one, and its order form finds a customer and places an order. A solve plans the orders placed on a date with the depots and vehicles
 > in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` every
 > solve still ends as *road network unavailable* until #178; `just core-run`, with
 > `just optimizer-run` beside it, solves.
@@ -298,13 +299,13 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen,
-its list of flagged addresses, its location page, its customer form and its order form
+its list of flagged addresses, its location page, its customer form, its depots page and its order form
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-one operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
 at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
-flagged customer's location into place, the customer form and the order form, all five through
+flagged customer's location into place, the customer form, the depots page that lists the depots and adds or changes one, and the order form, all six through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
@@ -335,12 +336,12 @@ progress to the web app over server-sent events, which the web app polls for unt
 
 | Layer | Technology | Version | Why |
 |---|---|---|---|
-| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.4, version from the Spring Boot parent, 2.1.3; 9.0.45, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
+| Core backend | Java, Spring Boot, Spring Data JPA, Spring Modulith; libphonenumber, JTS, JSpecify; uuid-creator | 25, 4.1.4, version from the Spring Boot parent, 2.1.3; 9.0.46, 1.20.0, version from the Spring Boot parent; 6.1.1 | The team's strongest stack; mature ecosystem for the adapters. Spring Modulith checks the modules' boundaries and keeps each event with the change that published it until its listener completes. libphonenumber parses phone numbers and JTS checks the service area, both in the pure domain; JSpecify marks null-safe packages; uuid-creator makes the UUIDv7 IDs, which the JDK can't |
 | Database | PostgreSQL 18.7; Flyway (version from the Spring Boot parent) | 18.7 | Relational data with real constraints; versioned SQL migrations |
 | Optimizer | Python, FastAPI, NumPy, OR-Tools | 3.14, 0.162, 2.5.4, 9.15 | OR-Tools' richest bindings; algorithm work iterates apart from the backend; NumPy holds the validator's arrays |
-| Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.93, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
+| Web app | React, TypeScript, Vite; TanStack Router, Query and Table, Mantine, i18next; React Hook Form, Zod, libphonenumber-js; openapi-fetch | 19.3, 6.0, 8.4; 1.171, 5.108, 9.3, 9.9, 27.2; 7.94, 4.6, 1.13; 0.17 | Web app for every role; its driver screens also work in a phone's browser. Typed routes, an in-memory server cache, right to left through one provider, one strings package for both apps, and forms whose schemas both apps share |
 | Phone app | React Native, Expo | 0.88, SDK 58 | One codebase for iOS and Android, for every role |
-| Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps), datamodel-code-generator (optimizer) | 3.1, 2.72; 7.28, 7.13, 0.112 | Each side is built against the contract, not against the other side |
+| Contracts | OpenAPI, Redocly CLI; openapi-generator (core), openapi-typescript (apps), datamodel-code-generator (optimizer) | 3.1, 2.72; 7.28, 7.13, 0.115 | Each side is built against the contract, not against the other side |
 | Tests | JUnit + Testcontainers, ArchUnit, Spring Modulith's test support, WireMock, pytest + Hypothesis, vrplib, import-linter, Vitest, MSW, user-event, Jest | ArchUnit 1.5.1, WireMock 3.13.3, Hypothesis 6.170, vrplib 2.2.0, import-linter 2.16, MSW 3.0, user-event 14.6 | Real PostgreSQL in tests, never an in-memory stand-in; WireMock stubs the optimizer on loopback; ArchUnit, import-linter and ruff keep each domain pure, and Spring Modulith's `verify()` keeps the core's modules apart; vrplib reads the Solomon instances the validator is checked against |
 | Tooling | mise, just, uv, pnpm (web app), npm (phone app), lefthook, commitlint, Gitleaks, OSV-Scanner | 2026.12, 1.59, 0.12, 12.23, 11, 2.3, 21.3, 8.30, 2.7 | One file of tool versions for every laptop and CI; one command set locally and in CI; each commit checked before it is made; one audit across every ecosystem |
 
@@ -384,8 +385,9 @@ Under `dev`, the core also stores the seeded accounts in whatever database it co
 ([ADR-133](docs/ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)): never point a
 `dev` core at a database whose accounts you keep.
 Keep the two in separate files, so the core never gets the owner's password: with the image that
-`src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --env-file migrate.env <image> migrate`, then
-`docker run --env-file core.env <image>`. The image holds no service-area boundary, so add
+`src/backend/core/Dockerfile` builds (its context is the repository's root), `docker run --ulimit core=1 --env-file migrate.env <image> migrate`, then
+`docker run --ulimit core=1 --env-file core.env <image>`; the limit keeps a crash from saving the
+process's memory on the host ([ADR-226](docs/ADRs/ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md)). The image holds no service-area boundary, so add
 `-v <repo>/infra/osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro` to that run and set
 `DISPATCHFLOW_SERVICEAREA_BOUNDARY=/app/service-area/beer-sheva.geojson` in `core.env`, as
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
@@ -409,7 +411,7 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
-| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: the customer's point travels in the URL (NFR-209) | none | Yes |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: each call carries a customer's point (NFR-209) | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
 | `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
 | `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
@@ -519,7 +521,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
 | Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |
 | Commit messages | A Conventional Commit, first line under 72 characters: each commit in the `commit-msg` hook, each pull request's title with the ` (#N)` GitHub adds in CI (`pr-title.yml`) | `just commit-message-check <file>` |
-| Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped, puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
+| Development stack | The checker's own rules; then the Compose file publishes only on `127.0.0.1`, gives each service only its own secrets, hardens every service, every capability dropped and no copy of its memory left by a crash ([ADR-226](docs/ADRs/ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md)), puts any profiled one under `data`, as `user: "<uid>:<gid>"` with both numbers non-zero, any added group a non-zero number too, and no capabilities, runs each hook, and each step another service waits on, as a numeric non-root `"<uid>:<gid>"`, runs no hook privileged, sets no key of the file, a service, a build or a volume that no rule reads (ADR-167), such as `jobs:` or `pre_start`, uses only the default network under the project's name, with no `network_mode`, names a logging driver that keeps its lines on the laptop, names `include` or `extends` on no line but a comment, reads nothing from outside the repository and binds nothing writable, sets no user, group, power, limit, image, log driver or mount through a variable, and creates no volume but the database's; the tiles service runs the justfile's Caddy image, and its Caddyfile sends `nosniff` and a sandboxing policy on every answer, gives `.pmtiles` and `.pbf` a binary type, and lists no folder; the osrm service logs only errors, since a warning of OSRM's holds the coordinates of a failed `GET` ([ADR-224](docs/ADRs/ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md)); the whole stack starts healthy with no main process or health check as root or in root's group, by any of its ids; `migrate`, the roles, #250's server settings, the JVM zone and the web app's proxy check out | `just infra-check` |
 
 Test names follow Given/When/Then. CI runs every row above on every push to `dev` and `main`, and
 every row but the secret scan on every pull request into them; the secret scan runs on every push

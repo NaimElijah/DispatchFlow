@@ -11,11 +11,13 @@
  * @module @dispatchflow/i18n
  */
 import { common as englishCommon } from './en/common.ts'
+import { fleet as englishFleet } from './en/fleet.ts'
 import { orders as englishOrders } from './en/orders.ts'
 import { planning as englishPlanning } from './en/planning.ts'
 import { problems as englishProblems } from './en/problems.ts'
 import { shell as englishShell } from './en/shell.ts'
 import { common as hebrewCommon } from './he/common.ts'
+import { fleet as hebrewFleet } from './he/fleet.ts'
 import { orders as hebrewOrders } from './he/orders.ts'
 import { planning as hebrewPlanning } from './he/planning.ts'
 import { problems as hebrewProblems } from './he/problems.ts'
@@ -63,6 +65,7 @@ export const resources = {
     problems: englishProblems,
     planning: englishPlanning,
     orders: englishOrders,
+    fleet: englishFleet,
   },
   he: {
     shell: hebrewShell,
@@ -70,6 +73,7 @@ export const resources = {
     problems: hebrewProblems,
     planning: hebrewPlanning,
     orders: hebrewOrders,
+    fleet: hebrewFleet,
   },
 } as const satisfies Record<Language, object>
 

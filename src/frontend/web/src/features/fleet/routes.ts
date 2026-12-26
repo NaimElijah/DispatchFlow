@@ -1,13 +1,13 @@
 import { createRoute } from '@tanstack/react-router'
 import { shellRoute } from '../../routes/shellRoute.ts'
-import { FleetPage } from './FleetPage.tsx'
+import { DepotsPage } from './depots/DepotsPage.tsx'
 
-/** `/fleet`: the Fleet area's page. */
-export const fleetRoute = createRoute({
+/** `/fleet/depots`: the company's depots, and the form that adds and changes one (FR-04). */
+export const depotsRoute = createRoute({
   getParentRoute: () => shellRoute,
-  path: 'fleet',
-  component: FleetPage,
+  path: 'fleet/depots',
+  component: DepotsPage,
 })
 
 /** The Fleet area's routes, which `src/routeTree.ts` gathers. */
-export const fleetRoutes = [fleetRoute] as const
+export const fleetRoutes = [depotsRoute] as const
