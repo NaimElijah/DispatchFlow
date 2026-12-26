@@ -2,7 +2,7 @@ import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchfl
 import { Alert, Button, Group, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { useWatch } from 'react-hook-form'
+import { useFormState, useWatch } from 'react-hook-form'
 import { Trans, useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
@@ -361,9 +361,11 @@ function DepotFields({
  */
 function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSchema> }) {
   const { t } = useTranslation('fleet')
-  const { control, setValue, formState } = form
+  const { control, setValue } = form
   const { pending } = useSchemaFormState()
   const { latitude, longitude } = useWatch({ control, name: 'location' })
+  // Read while rendering: React Hook Form keeps up to date only what a render has read.
+  const { isSubmitted } = useFormState({ control })
 
   const pasteLocation = (event: ClipboardEvent) => {
     const text = event.clipboardData.getData('text').replace(DIRECTION_MARKS, '')
@@ -377,7 +379,7 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
     const [copiedLatitude, copiedLongitude] = copied
       .slice(1)
       .map((degrees) => Number(Number(degrees).toFixed(COORDINATE_DECIMALS)))
-    const shouldValidate = formState.isSubmitted
+    const shouldValidate = isSubmitted
     setValue('location.latitude', copiedLatitude, { shouldValidate })
     setValue('location.longitude', copiedLongitude, { shouldValidate })
   }

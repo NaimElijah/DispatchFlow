@@ -475,6 +475,28 @@ describe('typing a location', () => {
     expect(field('Latitude')).toHaveProperty('value', '31.2586832')
     expect(field('Longitude')).toHaveProperty('value', '')
   })
+
+  test('GivenOneCoordinateWasRefused_WhenALocationIsPasted_ThenNoBoxStaysRefused', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+    await user.type(field('Latitude'), '31.2')
+    await save(user)
+    const refused = {
+      name: 'Longitude',
+      description: containing('Fill in both coordinates, or leave both empty.'),
+    }
+    expect(await screen.findByRole('textbox', refused)).toBeDefined()
+
+    await user.click(field('Latitude'))
+    await user.paste('31.2586832, 34.7976453')
+
+    await waitFor(() => expect(screen.queryByRole('textbox', refused)).toBeNull())
+    await save(user)
+    await formCloses()
+    expect(core.writes[0].body).toEqual({ name: 'North depot', location: LOCATION })
+  })
 })
 
 describe('what a save changes', () => {
