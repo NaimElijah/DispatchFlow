@@ -96,9 +96,11 @@ const endsAfterStart = ({ start, end }: WindowEnds) => secondsOf(end) > secondsO
  * A required time window: both ends, and the end after the start (BR-35). The order check's refusal
  * sits on the window itself, so the field shows it once for the pair.
  */
-export const timeWindow = z
-  .object({ start: timeOfDay, end: timeOfDay })
-  .refine(endsAfterStart, refusal('INVALID_TIME_WINDOW'))
+export const timeWindow = z.object({ start: timeOfDay, end: timeOfDay }).refine(
+  // An end that is no time has its own refusal, and no order to check.
+  (ends) => !isLocalTime(ends.start) || !isLocalTime(ends.end) || endsAfterStart(ends),
+  refusal('INVALID_TIME_WINDOW'),
+)
 
 /**
  * An optional time window: both ends or neither, where neither is two empty texts and means none,

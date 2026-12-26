@@ -110,6 +110,12 @@ describe('dates and times', () => {
     expect(refusalsOf(timeWindow, { start: '09:30:00', end: '09:31' })).toEqual([])
   })
 
+  test('GivenAWindowWithAHalfTypedEnd_WhenChecked_ThenOnlyThatEndIsRefused', () => {
+    expect(refusalsOf(timeWindow, { start: '08:00', end: '12:--' })).toEqual([
+      { path: 'end', code: 'WRONG_FORMAT', params: {} },
+    ])
+  })
+
   test('GivenAWindowWithoutItsStart_WhenChecked_ThenTheStartIsRequired', () => {
     expect(refusalsOf(timeWindow, { start: '', end: '08:00' })).toEqual([
       { path: 'start', code: 'REQUIRED', params: {} },
