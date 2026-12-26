@@ -7,6 +7,7 @@ the rules against the real file and the running stack.
 
 from __future__ import annotations
 
+import shutil
 import signal
 import subprocess
 import sys
@@ -2335,10 +2336,14 @@ def test_given_a_container_running_as_its_own_user_when_read_live_then_the_check
     stack.check_no_process_runs_as_root_or_in_its_group()
 
 
-def limits_of(soft: str, hard: str = "1") -> str:
-    """The lines of a /proc/<pid>/limits around the core-file limit's."""
+def limits_of(soft: str, hard: str = "1", process: str = "postgres") -> str:
+    """A process's name, then its /proc/<pid>/limits up to the line after the core-file limit's."""
     return (
+        f"{process}\n"
         "Limit                     Soft Limit           Hard Limit           Units     \n"
+        "Max cpu time              unlimited            unlimited            seconds   \n"
+        "Max file size             unlimited            unlimited            bytes     \n"
+        "Max data size             unlimited            unlimited            bytes     \n"
         "Max stack size            8388608              unlimited            bytes     \n"
         f"Max core file size        {soft:<20} {hard:<20} bytes     \n"
         "Max open files            1048576              1048576              files     \n"
@@ -2353,6 +2358,74 @@ def test_given_a_process_whose_limit_is_not_1_when_read_live_then_it_is_named(so
     assert check.crash_problems("optimizer", under_docker_init, "/sbin/docker-init\0\n") == [
         f"a process of optimizer has a core-file limit of {soft} and not 1, so a crash may leave a "
         "dump of its memory"
+    ]
+
+
+@pytest.mark.parametrize("starting", ["runc:[1:CHILD]", "runc:[2:INIT]"])
+def test_given_a_process_docker_is_still_starting_when_read_live_then_it_is_not_named(
+    starting: str,
+) -> None:
+    """Docker's own step shows in the container before it takes the service's limits, each time a
+    health check or an exec starts, so the check failed now and then on a stack that was right."""
+    limits = limits_of("1") + limits_of("unlimited", "unlimited", starting) + limits_of("1")
+
+    assert check.crash_problems("postgres", limits, "postgres\0\n") == []
+
+
+@pytest.mark.parametrize("process", ["runc-exporter", "my-runc:[1]"])
+def test_given_a_process_only_named_like_dockers_when_read_live_then_it_is_named(
+    process: str,
+) -> None:
+    limits = limits_of("1") + limits_of("0", process=process)
+
+    assert check.crash_problems("postgres", limits, "postgres\0\n") == [
+        "a process of postgres has a core-file limit of 0 and not 1, so a crash may leave a dump "
+        "of its memory"
+    ]
+
+
+def test_given_a_process_that_ended_while_read_when_read_live_then_the_next_is_named() -> None:
+    ended = "runc:[2:INIT]\n"
+
+    assert check.crash_problems("postgres", ended + limits_of("0"), "postgres\0\n") == [
+        "a process of postgres has a core-file limit of 0 and not 1, so a crash may leave a dump "
+        "of its memory"
+    ]
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="the line runs in a service's own shell")
+@pytest.mark.parametrize(
+    ("processes", "limits_named"),
+    [
+        ({"1": ("postgres", "1"), "20": ("runc:[2:INIT]", "unlimited")}, []),
+        ({"1": ("postgres", "0"), "20": ("runc:[2:INIT]", "unlimited")}, ["0"]),
+        ({"1": ("postgres", "1"), "20": ("runc:[2:INIT]", "0"), "30": ("postgres", "2")}, ["2"]),
+        ({"1": ("postgres", "1"), "20": ("pg_isready", None)}, []),
+    ],
+    ids=["docker's step", "the main process", "one after docker's step", "the last one ended"],
+)
+def test_given_a_containers_processes_when_their_limits_are_read_then_each_has_its_own_name(
+    tmp_path: Path, processes: dict[str, tuple[str, str | None]], limits_named: list[str]
+) -> None:
+    """Runs the shell line itself, since a name read after its limits, or not at all, would bring
+    the failure back, or hide a real one."""
+    for pid, (name, soft) in processes.items():
+        folder = tmp_path / pid
+        folder.mkdir()
+        (folder / "comm").write_text(f"{name}\n", encoding="utf-8", newline="\n")
+        if soft is not None:
+            limits = limits_of(soft).removeprefix("postgres\n")
+            (folder / "limits").write_text(limits, encoding="utf-8", newline="\n")
+    line = check.READ_EVERY_LIMIT.replace("/proc", ".")
+
+    read = subprocess.run(
+        ["sh", "-c", line], cwd=tmp_path, capture_output=True, encoding="utf-8", check=True
+    )
+
+    assert check.crash_problems("postgres", read.stdout, "postgres\0\n") == [
+        f"a process of postgres has a core-file limit of {soft} and not 1, so a crash may leave a "
+        "dump of its memory"
+        for soft in limits_named
     ]
 
 
