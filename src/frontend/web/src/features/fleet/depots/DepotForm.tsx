@@ -1,6 +1,6 @@
 import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchflow/schemas'
 import { Alert, Group, Stack, Text } from '@mantine/core'
-import { useEffect, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useFormState, useWatch } from 'react-hook-form'
 import { Trans, useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
@@ -8,12 +8,12 @@ import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
 import type { FieldFor } from '../../../components/form/planProblem.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
-import { SchemaForm, type FormSave } from '../../../components/form/SchemaForm.tsx'
+import type { FormSave } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import type { VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
-import { FormCard } from '../FormCard.tsx'
+import { RegisterForm } from '../RegisterForm.tsx'
 import { useRegisterSave } from '../useRegisterSave.ts'
 import {
   useAddDepot,
@@ -266,67 +266,35 @@ function DepotFields({
   readonly children?: ReactNode
 }) {
   const { t } = useTranslation('fleet')
-  const { control, setFocus } = form
-  const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
-  useEffect(() => {
-    setFocus('name')
-  }, [setFocus])
-
-  // The refusal stays, and the fields are locked, until the register is read: an edit made meanwhile
-  // would be lost, and a read that failed would leave the form with nothing to say.
-  const reload = async () => {
-    if (reloading === 'underway') {
-      return
-    }
-    setReloading('underway')
-    const isReread = await onReload()
-    setReloading(isReread ? 'no' : 'failed')
-    if (isReread) {
-      save.reset()
-      // The button that was pressed goes with the refusal.
-      setFocus('name')
-    }
-  }
+  const { control } = form
 
   return (
-    <FormCard heading={title}>
-      <SchemaForm
-        form={form}
-        schema={depotSchema}
-        save={{
-          isPending: save.isPending || reloading === 'underway',
-          error: save.error,
-          reset: () => undefined,
-        }}
-        fieldFor={fieldFor}
-        operation={operation}
-        onSubmit={(depot) => {
-          // A failure of this save is its own, not the last reload's.
-          setReloading('no')
-          return onSubmit(depot)
-        }}
-        onReload={() => void reload()}
-      >
-        {reloading !== 'no' && save.error !== null && (
-          <Text size="sm" role="status">
-            {t(reloading === 'failed' ? 'depotForm.reloadFailed' : 'depots.loading')}
-          </Text>
-        )}
-        {children}
-        <TextField control={control} name="name" label={t('depotForm.name')} required />
-        <LocationFields form={form} />
-        <TimeWindowField
-          control={control}
-          name="hours"
-          legend={t('depotForm.hours')}
-          description={t('depotForm.hoursHint')}
-        />
-        <Group gap="sm">
-          <SaveButton>{t('depotForm.save')}</SaveButton>
-          <CancelButton onCancel={onCancel} />
-        </Group>
-      </SchemaForm>
-    </FormCard>
+    <RegisterForm
+      heading={title}
+      firstField="name"
+      reloadTexts={{ reading: t('depots.loading'), failed: t('depotForm.reloadFailed') }}
+      form={form}
+      schema={depotSchema}
+      save={save}
+      fieldFor={fieldFor}
+      operation={operation}
+      onSubmit={onSubmit}
+      onReload={onReload}
+    >
+      {children}
+      <TextField control={control} name="name" label={t('depotForm.name')} required />
+      <LocationFields form={form} />
+      <TimeWindowField
+        control={control}
+        name="hours"
+        legend={t('depotForm.hours')}
+        description={t('depotForm.hoursHint')}
+      />
+      <Group gap="sm">
+        <SaveButton>{t('depotForm.save')}</SaveButton>
+        <CancelButton onCancel={onCancel} />
+      </Group>
+    </RegisterForm>
   )
 }
 
