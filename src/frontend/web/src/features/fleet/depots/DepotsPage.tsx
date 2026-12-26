@@ -1,7 +1,7 @@
 import { Button, Stack, Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
 import { useMemo } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { formatTimeRange } from '@dispatchflow/formatters'
 import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
@@ -12,22 +12,32 @@ import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useVersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
-import { FormCard } from '../FormCard.tsx'
 import { useOpenForm } from '../useOpenForm.ts'
 import { AddDepotForm, ChangeDepotForm } from './DepotForm.tsx'
 import type { Depot } from './depotQueries.ts'
 
-const columnHelper = createDataTableColumns<Depot>()
+/** A depot of the list, with the register's version it was read with. */
+interface DepotRow {
+  readonly depot: Depot
+  /** Never `null` here: a register that holds a depot was stored, so it has a version. */
+  readonly etag: string | null
+}
+
+const columnHelper = createDataTableColumns<DepotRow>()
 
 function columnsFor(
   t: TFunction<'fleet'>,
   changeButtonId: (depotId: string) => string,
   /** Opens a depot's form, or nothing while a form is open. */
-  onChange: ((depot: Depot) => void) | undefined,
+  onChange: ((row: DepotRow) => void) | undefined,
 ) {
   return columnHelper.columns([
-    columnHelper.accessor('name', { header: t('depots.columns.name') }),
-    columnHelper.accessor('location', {
+    columnHelper.accessor(({ depot }) => depot.name, {
+      id: 'name',
+      header: t('depots.columns.name'),
+    }),
+    columnHelper.accessor(({ depot }) => depot.location, {
+      id: 'location',
       header: t('depots.columns.location'),
       cell: ({ getValue }) => {
         const location = getValue()
@@ -38,7 +48,8 @@ function columnsFor(
         )
       },
     }),
-    columnHelper.accessor('hours', {
+    columnHelper.accessor(({ depot }) => depot.hours, {
+      id: 'hours',
       header: t('depots.columns.hours'),
       cell: ({ getValue }) => {
         const hours = getValue()
@@ -49,7 +60,8 @@ function columnsFor(
         )
       },
     }),
-    columnHelper.accessor('active', {
+    columnHelper.accessor(({ depot }) => depot.active, {
+      id: 'active',
       header: t('list.status'),
       cell: ({ getValue }) =>
         getValue() ? (
@@ -61,15 +73,15 @@ function columnsFor(
     columnHelper.display({
       id: 'actions',
       header: t('list.actions'),
-      cell: ({ row: { original: depot } }) =>
-        depot.active && (
+      cell: ({ row: { original: row } }) =>
+        row.depot.active && (
           <Button
-            id={changeButtonId(depot.depotId)}
+            id={changeButtonId(row.depot.depotId)}
             variant="default"
             size="xs"
-            aria-label={t('list.changeNamed', { name: depot.name })}
+            aria-label={t('list.changeNamed', { name: row.depot.name })}
             disabled={onChange === undefined}
-            onClick={() => onChange?.(depot)}
+            onClick={() => onChange?.(row)}
           >
             {t('list.change')}
           </Button>
@@ -94,14 +106,20 @@ export function DepotsPage() {
 
   const etag = read.data?.etag
   const isFormOpen = open !== undefined
+  // The version comes with the row, not through the columns: new columns make every button anew, and
+  // a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
-    // A register that holds a depot was stored, so it has a version.
-    const onChange =
-      isFormOpen || typeof etag !== 'string'
-        ? undefined
-        : (depot: Depot) => setOpen({ kind: 'change', id: depot.depotId, record: depot, etag })
-    return columnsFor(t, changeButtonId, onChange)
-  }, [t, changeButtonId, setOpen, etag, isFormOpen])
+    const onChange = ({ depot, etag: readWith }: DepotRow) => {
+      if (readWith !== null) {
+        setOpen({ kind: 'change', id: depot.depotId, record: depot, etag: readWith })
+      }
+    }
+    return columnsFor(t, changeButtonId, isFormOpen ? undefined : onChange)
+  }, [t, changeButtonId, setOpen, isFormOpen])
+  const rows = useMemo(
+    () => read.data?.register.depots.map((depot) => ({ depot, etag: read.data.etag })),
+    [read.data],
+  )
 
   const formProps = {
     onReread: async () => {
@@ -126,24 +144,9 @@ export function DepotsPage() {
           {t('depots.add')}
         </Button>
       </PageHeader>
-      {open?.kind === 'add' && (
-        <FormCard heading={t('depotForm.addTitle')}>
-          <AddDepotForm etag={open.etag} {...formProps} />
-        </FormCard>
-      )}
+      {open?.kind === 'add' && <AddDepotForm etag={open.etag} {...formProps} />}
       {open?.kind === 'change' && (
-        <FormCard
-          heading={
-            <Trans
-              t={t}
-              i18nKey="depotForm.changeTitle"
-              values={{ name: open.record.name }}
-              components={{ name: <bdi /> }}
-            />
-          }
-        >
-          <ChangeDepotForm depot={open.record} etag={open.etag} {...formProps} />
-        </FormCard>
+        <ChangeDepotForm depot={open.record} etag={open.etag} {...formProps} />
       )}
       <Card>
         <Stack>
@@ -155,12 +158,12 @@ export function DepotsPage() {
             />
           )}
           {read.isPending && <Text>{t('depots.loading')}</Text>}
-          {read.data !== undefined && (
+          {rows !== undefined && (
             <DataTable
               caption={t('depots.caption')}
               columns={columns}
-              rows={read.data.register.depots}
-              getRowId={(depot) => depot.depotId}
+              rows={rows}
+              getRowId={({ depot }) => depot.depotId}
               emptyText={t('depots.empty')}
             />
           )}

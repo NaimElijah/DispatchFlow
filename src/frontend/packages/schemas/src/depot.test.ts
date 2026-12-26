@@ -38,12 +38,12 @@ describe('the depot form schema', () => {
     })
   })
 
-  test('GivenOneCoordinateWithoutTheOther_WhenParsed_ThenTheEmptyOneIsRequired', () => {
+  test('GivenOneCoordinateWithoutTheOther_WhenParsed_ThenTheEmptyOneIsRefused', () => {
     expect(refusals({ ...NAME_ONLY, location: { latitude: 31.25, longitude: null } })).toEqual([
-      'location.longitude: REQUIRED',
+      'location.longitude: INCOMPLETE_LOCATION',
     ])
     expect(refusals({ ...NAME_ONLY, location: { latitude: null, longitude: 34.79 } })).toEqual([
-      'location.latitude: REQUIRED',
+      'location.latitude: INCOMPLETE_LOCATION',
     ])
   })
 
@@ -52,7 +52,11 @@ describe('the depot form schema', () => {
       [90, 180, []],
       [-90, -180, []],
       [0, 0, []],
-      [90.1, 180.1, ['location.latitude: TOO_LARGE', 'location.longitude: TOO_LARGE']],
+      [
+        90.1,
+        180.1,
+        ['location.latitude: COORDINATE_TOO_LARGE', 'location.longitude: COORDINATE_TOO_LARGE'],
+      ],
       [-90.1, -180.1, ['location.latitude: TOO_SMALL', 'location.longitude: TOO_SMALL']],
     ] as const) {
       expect(
@@ -65,8 +69,8 @@ describe('the depot form schema', () => {
   test('GivenHoursThatAreIncompleteOrDoNotCloseAfterTheyOpen_WhenParsed_ThenTheHoursAreRefused', () => {
     for (const [start, end, code] of [
       ['06:00', '', 'INCOMPLETE_TIME_WINDOW'],
-      ['20:00', '06:00', 'INVALID_TIME_WINDOW'],
-      ['06:00', '06:00', 'INVALID_TIME_WINDOW'],
+      ['20:00', '06:00', 'INVALID_DEPOT_HOURS'],
+      ['06:00', '06:00', 'INVALID_DEPOT_HOURS'],
     ]) {
       expect(refusals({ ...NAME_ONLY, hours: { start, end } })).toEqual([`hours: ${code}`])
     }

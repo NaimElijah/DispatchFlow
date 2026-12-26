@@ -117,7 +117,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש למקם את המיקום מחדש.',
     },
     BLANK_DEPOT_NAME: {
-      text: 'יש להזין שם למרכז ההפצה.',
+      text: 'חסר שם למרכז ההפצה.',
       nextStep: 'יש להזין את השם ולשמור שוב.',
     },
     INVALID_DEPOT_HOURS: {
@@ -220,6 +220,14 @@ export const problems: Strings<typeof english> = {
       text: 'בחלון מולאה רק אחת משתי השעות.',
       nextStep: 'יש למלא את שתי השעות, או להשאיר את שתיהן ריקות.',
     },
+    INCOMPLETE_LOCATION: {
+      text: 'מולאה רק אחת משתי הקואורדינטות.',
+      nextStep: 'יש למלא את שתי הקואורדינטות, או להשאיר את שתיהן ריקות.',
+    },
+    COORDINATE_TOO_LARGE: {
+      text: 'הערך הגדול ביותר שמותר כאן הוא {{limit}} מעלות.',
+      nextStep: 'יש לבדוק את הערך ולהזין אותו במעלות עשרוניות, כמו בדוגמה.',
+    },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'זמן שירות דורש חלון משלוח.',
       nextStep: 'יש למלא את שתי השעות של החלון, או להשאיר את זמן השירות ריק.',
@@ -242,6 +250,11 @@ export const problems: Strings<typeof english> = {
     unexpected: {
       text: 'משהו השתבש בשרת, וייתכן שהפרטים כבר נשמרו.',
       nextStep: 'שמירה נוספת עלולה לשמור אותם פעמיים.',
+    },
+    stale: {
+      text: 'הרשימה השתנתה אחרי שהטופס נפתח, ולכן הפרטים לא נשמרו הפעם.',
+      nextStep:
+        'יש לבדוק ברשימה שלמטה: ייתכן שהפרטים כבר נשמרו בשמירה קודמת שלך. אם הם מופיעים בה, יש ללחוץ על "ביטול". אם לא, יש לטעון מחדש ולשמור שוב.',
     },
   },
   reference: 'אסמכתה: <id>{{traceId}}</id>',

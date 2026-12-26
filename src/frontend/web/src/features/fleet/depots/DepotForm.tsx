@@ -1,30 +1,44 @@
-import {
-  COORDINATE_LIMITS,
-  depotSchema,
-  type DepotFormValues,
-  type ParsedDepot,
-} from '@dispatchflow/schemas'
-import { Alert, Group, Text } from '@mantine/core'
-import { useEffect, useState, type ReactNode } from 'react'
-import { useWatch } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
+import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchflow/schemas'
+import { Alert, Group, Stack, Text } from '@mantine/core'
+import { useEffect, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useFormState, useWatch } from 'react-hook-form'
+import { Trans, useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
 import type { FieldFor } from '../../../components/form/planProblem.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm, type FormSave } from '../../../components/form/SchemaForm.tsx'
+import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import type { VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
+import { FormCard } from '../FormCard.tsx'
 import { useRegisterSave } from '../useRegisterSave.ts'
-import { useAddDepot, useChangeDepot, type Depot, type DepotChange } from './depotQueries.ts'
+import {
+  useAddDepot,
+  useChangeDepot,
+  type Depot,
+  type DepotChange,
+  type DepotDetails,
+} from './depotQueries.ts'
 
 /**
  * The decimals a coordinate takes: seven, a centimetre or so, which is what OpenStreetMap gives and
  * so what a dispatcher pastes.
  */
 const COORDINATE_DECIMALS = 7
+
+/**
+ * A latitude and a longitude as a map site copies them, such as `31.2586832, 34.7976453` or
+ * `31.2586832° N, 34.7976453° E`. Each has a decimal point, so `31,25`, one number with a decimal
+ * comma, is not read as a pair.
+ */
+const COPIED_LOCATION =
+  /^\s*\(?(\d{1,2}\.\d+)°?\s*N?(?:\s*[,;]\s*|\s+)(\d{1,3}\.\d+)°?\s*E?\)?\s*$/i
+
+/** The invisible direction marks that text copied from a right-to-left page may carry. */
+const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
 
 /** The form for a new depot. */
 const EMPTY: DepotFormValues = {
@@ -68,20 +82,23 @@ export interface AddDepotFormProps extends DepotFormProps {
 
 /**
  * The form that adds a depot (FR-04, FR-129). It sends the register's version as it was when the
- * form opened, so a depot whose answer was lost is never stored twice: a second save is refused as
- * stale (BR-76). As every form that creates a record, it doesn't offer to send again after a failure
- * that may have stored it (ADR-222); the list beside it, read again, shows whether it was. Reload
- * takes the register's new version and keeps what was typed, which is nobody else's to change.
+ * form opened, so a second save of a depot whose answer was lost is refused as stale (BR-76). As
+ * every form that creates a record, it doesn't offer to send again after a failure that may have
+ * stored it (ADR-222). Reload takes the register's new version and keeps what was typed, so a save
+ * after it stores the depot, even one stored already: the refusal asks the dispatcher to look for it
+ * in the list first.
  */
 export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
-  const savedText = useSavedText()
+  const { t } = useTranslation('fleet')
   const [version, setVersion] = useState(etag)
   const form = useSchemaForm(depotSchema, { defaultValues: EMPTY })
   const save = useAddDepot()
+  const savedText = useSavedText()
   const saveToRegister = useRegisterSave(onClose)
 
   return (
     <DepotFields
+      title={t('depotForm.addTitle')}
       form={form}
       save={save}
       operation="create"
@@ -90,9 +107,11 @@ export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
       }
       onReload={async () => {
         const reread = await onReread()
-        if (reread !== undefined) {
-          setVersion(reread.etag)
+        if (reread === undefined) {
+          return false
         }
+        setVersion(reread.etag)
+        return true
       }}
       onCancel={onClose}
     />
@@ -111,7 +130,7 @@ export interface ChangeDepotFormProps extends DepotFormProps {
 interface Basis {
   readonly depot: Depot
   readonly etag: string
-  /** Whether a save stored the name and location, and then failed to store the hours. */
+  /** Whether the last save stored the name and location, and then failed on the hours. */
   readonly isPartlySaved: boolean
 }
 
@@ -138,14 +157,32 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
 
   return (
     <DepotFields
+      title={
+        <Trans
+          t={t}
+          i18nKey="depotForm.changeTitle"
+          values={{ name: basis.depot.name }}
+          components={{ name: <bdi /> }}
+        />
+      }
       form={form}
       save={save}
       operation="write"
       onSubmit={async (values) => {
-        const change = changeOf(basis.depot, values)
+        // After a save that failed, the depot may no longer be what the form compares with: its answer
+        // may be all that was lost. Values that match it are sent all the same, so the core refuses
+        // them as stale if they no longer do, rather than the form closing as if they were stored.
+        const change =
+          changeOf(basis.depot, values) ??
+          (save.error === null ? undefined : { depotId: depot.depotId, details: detailsOf(values) })
         if (change === undefined) {
           onClose()
           return
+        }
+        if (change.details !== undefined) {
+          // This save sends the name and location again, so what an earlier one stored of them no
+          // longer says what is stored now.
+          setBasis((current) => ({ ...current, isPartlySaved: false }))
         }
         await saveToRegister(savedText(values), () =>
           save.mutateAsync({ body: change, etag: basis.etag }),
@@ -154,15 +191,16 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
       onReload={async () => {
         const reread = await onReread()
         if (reread === undefined) {
-          return
+          return false
         }
         const current = reread.register.depots.find(({ depotId }) => depotId === depot.depotId)
         if (current?.active !== true || reread.etag === null) {
           onClose()
-          return
+          return true
         }
         setBasis({ depot: current, etag: reread.etag, isPartlySaved: false })
         form.reset(valuesOf(current))
+        return true
       }}
       onCancel={onClose}
     >
@@ -175,6 +213,11 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
   )
 }
 
+/** The name and location the form holds, which one request saves. */
+function detailsOf({ name, location }: ParsedDepot): DepotDetails {
+  return { name, location }
+}
+
 /** What the values change of the depot, or nothing when they are the depot's own. */
 function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
   const { depotId } = depot
@@ -184,7 +227,7 @@ function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
     values.location?.longitude === depot.location?.longitude
   const isSameHours =
     values.hours?.opens === depot.hours?.opens && values.hours?.closes === depot.hours?.closes
-  const details = { name: values.name, location: values.location }
+  const details = detailsOf(values)
   const hours = { hours: values.hours }
   if (isSameDetails) {
     return isSameHours ? undefined : { depotId, hours }
@@ -199,8 +242,9 @@ function useSavedText() {
     t(location === undefined ? 'depotForm.savedWithoutLocation' : 'depotForm.saved')
 }
 
-/** The fields of a depot, with their save and cancel buttons, whichever of the two forms it is. */
+/** The card of either form: its heading, a depot's fields, and the save and cancel buttons. */
 function DepotFields({
+  title,
   form,
   save,
   operation,
@@ -209,41 +253,121 @@ function DepotFields({
   onCancel,
   children,
 }: {
+  /** The card's heading: a change form's names the depot as the form holds it. */
+  readonly title: ReactNode
   readonly form: SchemaFormApi<typeof depotSchema>
   readonly save: FormSave
   readonly operation: 'create' | 'write'
   readonly onSubmit: (depot: ParsedDepot) => Promise<void>
-  readonly onReload: () => Promise<void>
+  /** Reads the depot again, and says whether it could. */
+  readonly onReload: () => Promise<boolean>
   readonly onCancel: () => void
   /** What the form says above its fields. */
   readonly children?: ReactNode
 }) {
   const { t } = useTranslation('fleet')
   const { control, setFocus } = form
-  const { latitude, longitude } = useWatch({ control, name: 'location' })
+  const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
   useEffect(() => {
     setFocus('name')
   }, [setFocus])
 
+  // The refusal stays, and the fields are locked, until the register is read: an edit made meanwhile
+  // would be lost, and a read that failed would leave the form with nothing to say.
+  const reload = async () => {
+    if (reloading === 'underway') {
+      return
+    }
+    setReloading('underway')
+    const isReread = await onReload()
+    setReloading(isReread ? 'no' : 'failed')
+    if (isReread) {
+      save.reset()
+      // The button that was pressed goes with the refusal.
+      setFocus('name')
+    }
+  }
+
   return (
-    <SchemaForm
-      form={form}
-      schema={depotSchema}
-      save={save}
-      fieldFor={fieldFor}
-      operation={operation}
-      onSubmit={onSubmit}
-      onReload={() => void onReload()}
-    >
-      {children}
-      <TextField control={control} name="name" label={t('depotForm.name')} required />
+    <FormCard heading={title}>
+      <SchemaForm
+        form={form}
+        schema={depotSchema}
+        save={{
+          isPending: save.isPending || reloading === 'underway',
+          error: save.error,
+          reset: () => undefined,
+        }}
+        fieldFor={fieldFor}
+        operation={operation}
+        onSubmit={(depot) => {
+          // A failure of this save is its own, not the last reload's.
+          setReloading('no')
+          return onSubmit(depot)
+        }}
+        onReload={() => void reload()}
+      >
+        {reloading !== 'no' && save.error !== null && (
+          <Text size="sm" role="status">
+            {t(reloading === 'failed' ? 'depotForm.reloadFailed' : 'depots.loading')}
+          </Text>
+        )}
+        {children}
+        <TextField control={control} name="name" label={t('depotForm.name')} required />
+        <LocationFields form={form} />
+        <TimeWindowField
+          control={control}
+          name="hours"
+          legend={t('depotForm.hours')}
+          description={t('depotForm.hoursHint')}
+        />
+        <Group gap="sm">
+          <SaveButton>{t('depotForm.save')}</SaveButton>
+          <CancelButton onCancel={onCancel} />
+        </Group>
+      </SchemaForm>
+    </FormCard>
+  )
+}
+
+/**
+ * The two coordinates of a depot's location. A location copied from a map site, pasted into either
+ * box, fills both.
+ */
+function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSchema> }) {
+  const { t } = useTranslation('fleet')
+  const { control, setValue } = form
+  const { pending } = useSchemaFormState()
+  const { latitude, longitude } = useWatch({ control, name: 'location' })
+  // Read while rendering: React Hook Form keeps up to date only what a render has read.
+  const { isSubmitted } = useFormState({ control })
+
+  const pasteLocation = (event: ClipboardEvent) => {
+    const text = event.clipboardData.getData('text').replace(DIRECTION_MARKS, '')
+    const copied = COPIED_LOCATION.exec(text)
+    if (copied === null || pending) {
+      return
+    }
+    // Before the box's own paste, which would run the two numbers together as one.
+    event.preventDefault()
+    event.stopPropagation()
+    const [copiedLatitude, copiedLongitude] = copied
+      .slice(1)
+      .map((degrees) => Number(Number(degrees).toFixed(COORDINATE_DECIMALS)))
+    const shouldValidate = isSubmitted
+    setValue('location.latitude', copiedLatitude, { shouldValidate })
+    setValue('location.longitude', copiedLongitude, { shouldValidate })
+  }
+
+  return (
+    <Stack gap="md" onPasteCapture={pasteLocation}>
       <NumberField
         control={control}
         name="location.latitude"
         label={t('depotForm.latitude')}
         description={t('depotForm.latitudeHint')}
         decimals={COORDINATE_DECIMALS}
-        max={COORDINATE_LIMITS.latitude}
+        arrowKeysStep={false}
         rechecks="location.longitude"
       />
       <NumberField
@@ -252,7 +376,7 @@ function DepotFields({
         label={t('depotForm.longitude')}
         description={t('depotForm.longitudeHint')}
         decimals={COORDINATE_DECIMALS}
-        max={COORDINATE_LIMITS.longitude}
+        arrowKeysStep={false}
         rechecks="location.latitude"
       />
       {(latitude ?? longitude ?? null) === null && (
@@ -261,16 +385,6 @@ function DepotFields({
           {t('depotForm.withoutLocation')}
         </Alert>
       )}
-      <TimeWindowField
-        control={control}
-        name="hours"
-        legend={t('depotForm.hours')}
-        description={t('depotForm.hoursHint')}
-      />
-      <Group gap="sm">
-        <SaveButton>{t('depotForm.save')}</SaveButton>
-        <CancelButton onCancel={onCancel} />
-      </Group>
-    </SchemaForm>
+    </Stack>
   )
 }

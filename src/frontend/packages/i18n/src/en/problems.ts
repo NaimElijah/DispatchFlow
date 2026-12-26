@@ -233,6 +233,14 @@ export const problems = {
       text: 'The window has only one of its two times.',
       nextStep: 'Fill in both times, or leave both empty.',
     },
+    INCOMPLETE_LOCATION: {
+      text: 'Only one of the two coordinates is filled in.',
+      nextStep: 'Fill in both coordinates, or leave both empty.',
+    },
+    COORDINATE_TOO_LARGE: {
+      text: 'The largest value allowed here is {{limit}} degrees.',
+      nextStep: 'Check the value, and enter it in decimal degrees, as in the example.',
+    },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'A service time needs a delivery window.',
       nextStep: "Fill in the window's two times, or leave the service time empty.",
@@ -255,6 +263,11 @@ export const problems = {
     unexpected: {
       text: 'Something went wrong on the server, and this may already be saved.',
       nextStep: 'Saving again may store it twice.',
+    },
+    stale: {
+      text: 'The list changed after this form was opened, so nothing was saved this time.',
+      nextStep:
+        'Check the list below: an earlier save of yours may have stored it. If it is there, press Cancel. If not, reload, then save again.',
     },
   },
   reference: 'Reference: <id>{{traceId}}</id>',
