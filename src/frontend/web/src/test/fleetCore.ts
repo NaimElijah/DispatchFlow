@@ -29,9 +29,10 @@ const FIRST_VERSION = 5
 
 /**
  * A fake core over the fleet register's depots, as the contract has them: it keeps the depots and
- * the register's version, answers each write with the next `ETag`, and refuses one that names an
- * older version, or none, as `STALE_VERSION`. A register with no depot was never stored, so it has
- * no version.
+ * the register's version, and answers each write with the next `ETag`. It refuses a write without
+ * the one version header it takes with a 400, one that names an older version as `STALE_VERSION`,
+ * and a change of a depot that is unknown or retired as `UNKNOWN_DEPOT`. A register with no depot
+ * was never stored, so it has no version.
  */
 export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) {
   let depots = [...opening]
@@ -47,7 +48,10 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
     version = version === undefined ? 0 : version + 1
   }
 
-  /** Records a write, then answers with what the test queued for it, a 412, or what `apply` gives. */
+  /**
+   * Records a write, then answers with a 400 for its version headers, what the test queued for it, a
+   * 412, or what `apply` gives.
+   */
   async function take(
     operation: DepotWrite,
     request: Request,
@@ -57,6 +61,10 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
     const ifMatch = request.headers.get('If-Match')
     const ifNoneMatch = request.headers.get('If-None-Match')
     writes.push({ operation, ifMatch, ifNoneMatch, body })
+    const broken = brokenVersionHeader(operation, ifMatch, ifNoneMatch)
+    if (broken !== undefined) {
+      return problem(400, 'INVALID_REQUEST', {}, [broken])
+    }
     const queued = answers.findIndex((each) => each.operation === operation)
     if (queued >= 0) {
       return answers.splice(queued, 1)[0].answer()
@@ -66,6 +74,9 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
   }
 
   const change = (depotId: unknown, changed: (depot: Depot) => Depot) => {
+    if (!depots.some((depot) => depot.depotId === depotId && depot.active)) {
+      return problem(422, 'UNKNOWN_DEPOT', { depot: depotId })
+    }
     store(depots.map((depot) => (depot.depotId === depotId ? changed(depot) : depot)))
     return new HttpResponse(null, { status: 204, headers: { ETag: etag() } })
   }
@@ -123,8 +134,31 @@ export function startFleetCore({ depots: opening = [] }: FleetCoreOptions = {}) 
   }
 }
 
-/** A problem the core answers with, as `application/problem+json`. */
-export function problem(status: number, code: string, params: Problem['params'] = {}): Response {
+/**
+ * What a write's version headers break of the contract, if anything (ADR-157): an add sends
+ * `If-Match` or `If-None-Match`, never both and never neither, and a change sends `If-Match`.
+ */
+function brokenVersionHeader(
+  operation: DepotWrite,
+  ifMatch: string | null,
+  ifNoneMatch: string | null,
+): Schemas['ProblemItem'] | undefined {
+  const creates = operation === 'addDepot' && ifNoneMatch !== null
+  if (creates && ifMatch !== null) {
+    return { code: 'INVALID_VALUE', parameter: { name: 'If-None-Match', in: 'header' } }
+  }
+  return creates || ifMatch !== null
+    ? undefined
+    : { code: 'MISSING_PARAMETER', parameter: { name: 'If-Match', in: 'header' } }
+}
+
+/** A problem the core answers with, as `application/problem+json`; a 400 names its `errors`. */
+export function problem(
+  status: number,
+  code: string,
+  params: Problem['params'] = {},
+  errors?: Problem['errors'],
+): Response {
   const body: Problem = {
     type: 'about:blank',
     title: code,
@@ -132,6 +166,7 @@ export function problem(status: number, code: string, params: Problem['params'] 
     code,
     params,
     traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+    errors,
   }
   return HttpResponse.json(body, {
     status,
