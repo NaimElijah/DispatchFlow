@@ -751,9 +751,11 @@ src/frontend/web/
                          useOrdersOnDate.ts), orders/
                          the flagged-addresses list and its query in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
-                         the location page in location/, with its marker and its save, and
+                         the location page in location/, with its marker and its save,
                          the customer form and its page in customers/, with its save
-                         (registerCustomer.ts)
+                         (registerCustomer.ts) and the customer picker with its search
+                         (searchCustomers.ts), and the order form and its page in orders/,
+                         with its save (placeOrder.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
                          NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and

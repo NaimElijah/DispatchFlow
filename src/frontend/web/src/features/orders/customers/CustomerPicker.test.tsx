@@ -1,12 +1,13 @@
 import { choice, z } from '@dispatchflow/schemas'
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { useState } from 'react'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaForm } from '../../../components/form/useSchemaForm.ts'
+import { renderApp } from '../../../test/renderApp.tsx'
 import { renderComponent } from '../../../test/renderComponent.tsx'
 import { server } from '../../../test/server.ts'
 import { CustomerPicker } from './CustomerPicker.tsx'
@@ -30,6 +31,21 @@ const DAVID: CustomerSummary = {
   retired: true,
 }
 
+const DANIEL: CustomerSummary = {
+  customerId: '0190a5e2-0000-7000-8000-000000000003',
+  name: 'Daniel Mor',
+  phone: '+972500012347',
+  address: 'Allenby 7, Haifa',
+  retired: false,
+}
+
+const NOT_CHOSEN = 'No customer is chosen yet. Choose one from the list.'
+
+const NO_MATCH = 'No customer matches. Check the spelling, or add the customer first.'
+
+/** More than the picker waits after the last key before it searches. */
+const LONGER_THAN_THE_PICKER_WAITS_MS = 1000
+
 const pickerSchema = z.object({ customerId: choice })
 
 type User = ReturnType<typeof userEvent.setup>
@@ -47,6 +63,40 @@ function answeringSearches(
     }),
   )
   return searches
+}
+
+/** Lists, for each search, the customers its text names here, and none for any other text. */
+function answeringEachText(customersByText: Readonly<Record<string, readonly CustomerSummary[]>>) {
+  server.use(
+    http.get(CUSTOMERS_PATH, ({ request }) => {
+      const text = new URL(request.url).searchParams.get('text') ?? ''
+      return HttpResponse.json({ customers: customersByText[text] ?? [], more: false })
+    }),
+  )
+}
+
+/** A promise a test settles when it wants to, such as an answer it holds back. */
+function heldBack() {
+  let release = () => undefined as void
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { release, released }
+}
+
+/** A failure the core answers with, as `application/problem+json`. */
+function problem(status: number, code: string): Response {
+  return HttpResponse.json(
+    {
+      type: 'about:blank',
+      title: code,
+      status,
+      code,
+      params: {},
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+    },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
 }
 
 /**
@@ -87,7 +137,18 @@ function PickerForm({
 /** Matches an accessible description that holds this text: a refusal and its hint make one. */
 const containing = (text: string) => (description: string) => description.includes(text)
 
-const picker = () => screen.getByRole('textbox', { name: 'Customer' })
+const picker = () => screen.getByRole('combobox', { name: 'Customer' })
+
+const isListOpen = () => picker().getAttribute('aria-expanded') === 'true'
+
+/** What the box tells a screen reader is highlighted, or nothing. */
+const highlighted = () =>
+  document.getElementById(picker().getAttribute('aria-activedescendant') ?? '')?.textContent
+
+/** Finds what the list shows, and not the status that says the same to a screen reader. */
+const findShown = (text: string) => screen.findByText(text, { ignore: '[role="status"]' })
+
+const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save' }))
 
 async function search(user: User, text: string) {
   await user.type(picker(), text)
@@ -120,7 +181,7 @@ describe('the customer picker', () => {
     await search(user, 'D')
 
     expect(
-      await screen.findByText('Only the first 2 matches are shown. Type more to narrow the list.'),
+      await findShown('Only the first 2 matches are shown. Type more to narrow the list.'),
     ).toBeDefined()
   })
 
@@ -149,7 +210,7 @@ describe('the customer picker', () => {
     expect(picker()).toHaveProperty('value', 'Dana Levi')
     // The chosen customer's phone and address describe the box, in place of the hint.
     expect(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: 'Customer',
         description: '050-001-2345 · Herzl 5, Be’er Sheva',
       }),
@@ -168,9 +229,9 @@ describe('the customer picker', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(
-      await screen.findByRole('textbox', {
+      await screen.findByRole('combobox', {
         name: 'Customer',
-        description: containing('This is required. Fill it in.'),
+        description: containing(NOT_CHOSEN),
       }),
     ).toBeDefined()
     expect(document.activeElement).toBe(picker())
@@ -192,9 +253,9 @@ describe('the customer picker', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(
-      await screen.findByRole('textbox', {
+      await screen.findByRole('combobox', {
         name: 'Customer',
-        description: containing('This is required. Fill it in.'),
+        description: containing(NOT_CHOSEN),
       }),
     ).toBeDefined()
     expect(saved).toEqual([])
@@ -207,34 +268,63 @@ describe('the customer picker', () => {
 
     await search(user, 'Zzz')
 
-    expect(
-      await screen.findByText(
-        'No customer matches. Check the spelling, or add the customer first.',
-      ),
-    ).toBeDefined()
+    expect(await findShown(NO_MATCH)).toBeDefined()
   })
 
   test('GivenTheSearchFails_WhenSearched_ThenThePickerSaysSo', async () => {
     const user = userEvent.setup()
-    answeringSearches(() =>
-      HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'TRY_AGAIN_LATER',
-          status: 503,
-          code: 'TRY_AGAIN_LATER',
-          params: {},
-          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
-        },
-        { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
-      ),
-    )
+    answeringSearches(() => problem(503, 'TRY_AGAIN_LATER'))
     renderComponent(<PickerForm saved={[]} />)
 
     await search(user, 'Dana')
 
+    const failure = await screen.findByRole('alert')
+    expect(failure.textContent).toContain('The server is busy and could not finish this just now.')
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenAFailedSearch_WhenTryAgainIsPressed_ThenTheMatchesAreListedAndTheBoxHasFocus', async () => {
+    const user = userEvent.setup()
+    let isDown = true
+    answeringSearches(() =>
+      isDown
+        ? problem(500, 'UNEXPECTED_ERROR')
+        : HttpResponse.json({ customers: [DANA], more: false }),
+    )
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Dana')
+    const failure = await screen.findByRole('alert')
+    // A read stores nothing, so the message doesn't say that anything may be saved.
+    expect(failure.textContent).toContain('Something went wrong.')
+    expect(failure.textContent).not.toContain('saved')
+    isDown = false
+
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }))
+
+    await screen.findByText('Dana Levi')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(true)
+    await user.keyboard('{ArrowDown}{Enter}')
+    await save(user)
+    await waitFor(() => expect(saved).toEqual([DANA.customerId]))
+  })
+
+  test('GivenASuccessWithNoBody_WhenSearched_ThenItIsABugForTheErrorPageAndNotAFailedSearch', async () => {
+    // The thrown read reaches the router's error page, which React reports on the console.
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    onTestFinished(() => errors.mockRestore())
+    const user = userEvent.setup()
+    answeringSearches(
+      () => new HttpResponse(null, { status: 200, headers: { 'Content-Length': '0' } }),
+    )
+    renderApp({ path: '/orders/new' })
+
+    await user.type(await screen.findByRole('combobox', { name: 'Customer' }), 'Dana')
+
     expect(
-      await screen.findByText('The search failed. Change the text to try again.'),
+      await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
     ).toBeDefined()
   })
 
@@ -250,26 +340,25 @@ describe('the customer picker', () => {
   })
 
   test('GivenOnlySpaces_WhenTyped_ThenNothingIsSearched', async () => {
-    const user = userEvent.setup()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => void vi.useRealTimers())
     const searches = answeringSearches({ customers: [DANA], more: false })
     renderComponent(<PickerForm saved={[]} />)
 
-    await search(user, '   ')
+    // user-event would wait on the faked clock.
+    fireEvent.change(picker(), { target: { value: '   ' } })
+    await act(() => vi.advanceTimersByTimeAsync(LONGER_THAN_THE_PICKER_WAITS_MS))
 
-    // Longer than the picker waits before it searches.
-    await new Promise((resolve) => setTimeout(resolve, 400))
     expect(searches).toEqual([])
+    expect(isListOpen()).toBe(false)
   })
 
   test('GivenASaveOnItsWay_WhenTyping_ThenThePickerIsReadOnlyAndKeepsTheChoice', async () => {
     const user = userEvent.setup()
     answeringSearches({ customers: [DANA], more: false })
     const saved: string[] = []
-    let open = () => undefined as void
-    const release = new Promise<void>((resolve) => {
-      open = resolve
-    })
-    renderComponent(<PickerForm saved={saved} release={release} />)
+    const { release, released } = heldBack()
+    renderComponent(<PickerForm saved={saved} release={released} />)
     await search(user, 'Dan')
     await user.click(await screen.findByText('Dana Levi'))
 
@@ -278,8 +367,333 @@ describe('the customer picker', () => {
     await user.type(picker(), 'x')
 
     expect(picker()).toHaveProperty('value', 'Dana Levi')
-    open()
+    release()
     await waitFor(() => expect(saved).toEqual([DANA.customerId]))
     expect(picker()).toHaveProperty('readOnly', false)
+  })
+
+  test('GivenAListThatShrinksWhileTheArrowsArePressed_WhenEnterIsPressed_ThenOnlyAHighlightedCustomerIsChosen', async () => {
+    const user = userEvent.setup()
+    answeringEachText({ Da: [DAVID, DANA, DANIEL], Dan: [DANA, DANIEL] })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Da')
+    await screen.findByText('David Cohen')
+
+    // Typed on, then the arrows, before the list for the new text has come.
+    await user.keyboard('n{ArrowDown}')
+    await waitFor(() => expect(screen.queryByText('David Cohen')).toBeNull())
+    await screen.findByText('Dana Levi')
+    await user.keyboard('{Enter}')
+    expect(picker()).toHaveProperty('value', 'Dan')
+
+    await user.keyboard('{ArrowDown}')
+    expect(highlighted()).toContain('Dana Levi')
+    await user.keyboard('{Enter}')
+    await save(user)
+
+    await waitFor(() => expect(saved).toEqual([DANA.customerId]))
+  })
+
+  test('GivenAHighlightedCustomer_WhenTheSameSearchIsReadAgainAndListsFewer_ThenEnterChoosesNoOther', async () => {
+    const user = userEvent.setup()
+    let customers = [DANA, DANIEL, { ...DAVID, retired: false }]
+    answeringSearches(() => HttpResponse.json({ customers, more: false }))
+    const { queryClient } = renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Da')
+    await screen.findByText('Dana Levi')
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(highlighted()).toContain('Daniel Mor')
+
+    customers = customers.slice(1)
+    await act(() => queryClient.refetchQueries())
+    await waitFor(() => expect(screen.queryByText('Dana Levi')).toBeNull())
+    await user.keyboard('{Enter}')
+
+    expect(picker()).toHaveProperty('value', 'Da')
+  })
+
+  test('GivenAnAnswerStillOnItsWay_WhenTheTextHasChanged_ThenTheOldAnswerIsNotShownUnderIt', async () => {
+    const user = userEvent.setup()
+    const { release, released } = heldBack()
+    server.use(
+      http.get(CUSTOMERS_PATH, async ({ request }) => {
+        const text = new URL(request.url).searchParams.get('text')
+        if (text === 'Dan') {
+          await released
+        }
+        return HttpResponse.json({ customers: text === 'Dan' ? [DANA] : [], more: false })
+      }),
+    )
+    renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Da')
+    await findShown(NO_MATCH)
+
+    await user.keyboard('n')
+
+    expect(screen.queryByText(NO_MATCH, { ignore: '[role="status"]' })).toBeNull()
+    expect(await findShown('Searching…')).toBeDefined()
+    release()
+    expect(await screen.findByText('Dana Levi')).toBeDefined()
+  })
+
+  test('GivenAnEarlierSearchThatAnswersLast_WhenItAnswers_ThenItsCustomersAreNotListed', async () => {
+    const user = userEvent.setup()
+    const { release, released } = heldBack()
+    const asked: (string | null)[] = []
+    server.use(
+      http.get(CUSTOMERS_PATH, async ({ request }) => {
+        const text = new URL(request.url).searchParams.get('text')
+        asked.push(text)
+        if (text === 'Da') {
+          await released
+        }
+        return HttpResponse.json({ customers: text === 'Da' ? [DAVID] : [DANA], more: false })
+      }),
+    )
+    renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Da')
+    await waitFor(() => expect(asked).toEqual(['Da']))
+    await search(user, 'n')
+    await screen.findByText('Dana Levi')
+
+    await act(async () => {
+      release()
+      await released
+    })
+
+    expect(screen.getByText('Dana Levi')).toBeDefined()
+    expect(screen.queryByText('David Cohen')).toBeNull()
+  })
+
+  test('GivenACustomerChosen_WhenDownAndEnterArePressed_ThenTheChoiceStays', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANIEL, DANA], more: false })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Dan')
+    await user.click(await screen.findByText('Dana Levi'))
+
+    await user.keyboard('{ArrowDown}')
+    expect(highlighted()).toBeUndefined()
+    await user.keyboard('{Enter}')
+
+    // With a customer chosen, Enter in the box saves the form, as in every other field.
+    await waitFor(() => expect(saved).toEqual([DANA.customerId]))
+    expect(picker()).toHaveProperty('value', 'Dana Levi')
+  })
+
+  test('GivenAnEmptiedBox_WhenDownAndEnterArePressed_ThenNobodyIsChosen', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA], more: false })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Dan')
+    await screen.findByText('Dana Levi')
+
+    await user.clear(picker())
+    expect(isListOpen()).toBe(false)
+    await user.keyboard('{ArrowDown}{Enter}')
+
+    expect(
+      await screen.findByRole('combobox', {
+        name: 'Customer',
+        description: containing('This is required. Fill it in.'),
+      }),
+    ).toHaveProperty('value', '')
+    expect(saved).toEqual([])
+  })
+
+  test('GivenASaveOnItsWay_WhenDownAndEnterArePressed_ThenTheChoiceStaysAndIsSavedOnce', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANIEL, DANA], more: false })
+    const saved: string[] = []
+    const { release, released } = heldBack()
+    renderComponent(<PickerForm saved={saved} release={released} />)
+    await search(user, 'Dan')
+    await user.click(await screen.findByText('Dana Levi'))
+    await save(user)
+    await waitFor(() => expect(picker()).toHaveProperty('readOnly', true))
+
+    await user.click(picker())
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(isListOpen()).toBe(false)
+    release()
+
+    await waitFor(() => expect(picker()).toHaveProperty('readOnly', false))
+    expect(saved).toEqual([DANA.customerId])
+    expect(picker()).toHaveProperty('value', 'Dana Levi')
+  })
+
+  test('GivenARetiredCustomerFirst_WhenDownIsPressed_ThenTheNextCustomerIsHighlightedAndChosen', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DAVID, DANA], more: false })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Da')
+    await screen.findByText('Dana Levi')
+
+    await user.keyboard('{ArrowDown}')
+    expect(highlighted()).toContain('Dana Levi')
+    await user.keyboard('{Enter}')
+    await save(user)
+
+    await waitFor(() => expect(saved).toEqual([DANA.customerId]))
+  })
+
+  test('GivenResults_WhenACustomerIsChosenOrTheBoxIsLeft_ThenTheOpenListCloses', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA], more: false })
+    renderComponent(<PickerForm saved={[]} />)
+    expect(isListOpen()).toBe(false)
+    await search(user, 'Dan')
+    const option = await screen.findByText('Dana Levi')
+    expect(isListOpen()).toBe(true)
+
+    await user.click(option)
+    expect(isListOpen()).toBe(false)
+
+    await user.type(picker(), '{Backspace}')
+    await screen.findByText('Dana Levi')
+    expect(isListOpen()).toBe(true)
+    await user.tab()
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenAListClosedWithEscape_WhenDownIsPressed_ThenItOpensOnItsFirstCustomer', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA, DANIEL], more: false })
+    renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Dan')
+    await screen.findByText('Dana Levi')
+    await user.keyboard('{ArrowDown}{ArrowDown}{Escape}')
+    expect(isListOpen()).toBe(false)
+
+    await user.keyboard('{ArrowDown}')
+    expect(isListOpen()).toBe(true)
+    expect(highlighted()).toContain('Dana Levi')
+    await user.keyboard('{Enter}')
+
+    expect(picker()).toHaveProperty('value', 'Dana Levi')
+  })
+
+  test('GivenAHighlightInAListClosedWithEscape_WhenAClickOpensItAgain_ThenEnterChoosesNobody', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA, DANIEL], more: false })
+    renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Dan')
+    await screen.findByText('Dana Levi')
+    await user.keyboard('{ArrowDown}{Escape}')
+
+    await user.click(picker())
+    expect(isListOpen()).toBe(true)
+    // The box names nobody as highlighted any more, so Enter has nobody to choose.
+    expect(highlighted()).toBeUndefined()
+    await user.keyboard('{Enter}')
+
+    expect(picker()).toHaveProperty('value', 'Dan')
+  })
+
+  test('GivenACustomerChosen_WhenAnotherIsSearchedForAndChosen_ThenItTakesItsPlace', async () => {
+    const user = userEvent.setup()
+    answeringEachText({ Dana: [DANA], Daniel: [DANIEL] })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Dana')
+    await user.click(await screen.findByText('Dana Levi'))
+
+    await user.clear(picker())
+    await search(user, 'Daniel')
+    const second = await screen.findByText('Daniel Mor')
+    expect(screen.queryByText('Dana Levi')).toBeNull()
+    await user.click(second)
+    await save(user)
+
+    await waitFor(() => expect(saved).toEqual([DANIEL.customerId]))
+    expect(picker()).toHaveProperty('value', 'Daniel Mor')
+  })
+
+  test('GivenATextAndNoHighlight_WhenEnterIsPressed_ThenTheFormIsNeitherSentNorRefused', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA], more: false })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+
+    await search(user, 'Dan{Enter}')
+    await screen.findByText('Dana Levi')
+    await user.keyboard('{Enter}')
+    // One more key, so a form sent by the last one would have been refused by now.
+    await user.keyboard('{ArrowDown}')
+
+    expect(picker().getAttribute('aria-invalid')).not.toBe('true')
+    expect(picker()).toHaveProperty('value', 'Dan')
+    expect(saved).toEqual([])
+  })
+
+  test('GivenATextAndNoChoice_WhenSaved_ThenTheBoxAsksForAChoiceAndNotForText', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA], more: false })
+    const saved: string[] = []
+    renderComponent(<PickerForm saved={saved} />)
+    await search(user, 'Dan')
+    await screen.findByText('Dana Levi')
+
+    await save(user)
+
+    const box = await screen.findByRole('combobox', {
+      name: 'Customer',
+      description: containing(NOT_CHOSEN),
+    })
+    expect(document.activeElement).toBe(box)
+    expect(screen.queryByText('This is required. Fill it in.')).toBeNull()
+    expect(saved).toEqual([])
+  })
+
+  test('GivenASearch_WhenItsStateChanges_ThenOneStatusTellsAScreenReaderOfEach', async () => {
+    const user = userEvent.setup()
+    const { release, released } = heldBack()
+    server.use(
+      http.get(CUSTOMERS_PATH, async ({ request }) => {
+        const text = new URL(request.url).searchParams.get('text')
+        if (text === 'D') {
+          await released
+          return HttpResponse.json({ customers: [DANA, DANIEL], more: true })
+        }
+        return HttpResponse.json({ customers: text === 'Dan' ? [DANA] : [], more: false })
+      }),
+    )
+    renderComponent(<PickerForm saved={[]} />)
+    // There from the start: a region added with its text already in it is often not announced.
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+
+    await search(user, 'D')
+    expect(status.textContent).toBe('Searching…')
+    release()
+    await waitFor(() =>
+      expect(status.textContent).toBe(
+        'Only the first 2 matches are shown. Type more to narrow the list.',
+      ),
+    )
+    await search(user, 'an')
+    await waitFor(() => expect(status.textContent).toBe('Customers found: 1'))
+    await search(user, 'x')
+    await waitFor(() => expect(status.textContent).toBe(NO_MATCH))
+    await user.tab()
+    expect(status.textContent).toBe('')
+    expect(screen.getByRole('status')).toBe(status)
+    expect(screen.getByRole('listbox', { name: 'Customer', hidden: true })).toBeDefined()
+  })
+
+  test('GivenResults_WhenThePickerIsGone_ThenTheCacheForgetsTheCustomers', async () => {
+    const user = userEvent.setup()
+    answeringSearches({ customers: [DANA], more: false })
+    const { queryClient, unmount } = renderComponent(<PickerForm saved={[]} />)
+    await search(user, 'Dan')
+    await screen.findByText('Dana Levi')
+
+    unmount()
+
+    await waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]))
   })
 })

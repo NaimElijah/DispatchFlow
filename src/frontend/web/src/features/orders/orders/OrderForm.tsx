@@ -5,7 +5,7 @@ import {
   type PlaceOrderFormValues,
 } from '@dispatchflow/schemas'
 import { Fieldset, Stack } from '@mantine/core'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DefaultValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { DateField } from '../../../components/form/fields/DateField.tsx'
@@ -70,10 +70,10 @@ export interface OrderFormProps {
  * step (ADR-043, NFR-69).
  *
  * The date starts at tomorrow, the day a dispatcher plans. Once an order is saved, the customer and
- * the date stay and the rest starts empty again, with focus on the weight, ready for the customer's
- * next order: a second press of Save would otherwise place the same order twice, since a new order
- * has no version to guard it. For the same reason, a failure that may have stored the order says so,
- * and offers no way to send it again (ADR-222).
+ * the date stay and the rest starts empty again, with the customer in view and focus on the weight,
+ * ready for the customer's next order: a second press of Save would otherwise place the same order
+ * twice, since a new order has no version to guard it. For the same reason, a failure that may have
+ * stored the order says so, and offers no way to send it again (ADR-222).
  */
 export function OrderForm({ today }: OrderFormProps) {
   const { t } = useTranslation('orders')
@@ -83,9 +83,12 @@ export function OrderForm({ today }: OrderFormProps) {
   const save = usePlaceOrder()
   const { control, getValues } = form
   const [saves, setSaves] = useState(0)
+  const customerField = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // After the reset has rendered: a reset drops the fields' refs until they register again.
     if (saves > 0) {
+      // Before the focus, which scrolls again where the window is too low to hold both.
+      customerField.current?.scrollIntoView({ block: 'nearest' })
       form.setFocus('weight')
     }
   }, [saves, form])
@@ -136,13 +139,15 @@ export function OrderForm({ today }: OrderFormProps) {
           notifySaved({ text: t('orderForm.saved') })
         }}
       >
-        <CustomerPicker
-          control={control}
-          name="customerId"
-          label={t('customerPicker.label')}
-          description={t('customerPicker.hint')}
-          required
-        />
+        <div ref={customerField}>
+          <CustomerPicker
+            control={control}
+            name="customerId"
+            label={t('customerPicker.label')}
+            description={t('customerPicker.hint')}
+            required
+          />
+        </div>
         <DateField
           control={control}
           name="date"
@@ -198,6 +203,7 @@ export function OrderForm({ today }: OrderFormProps) {
             <TextField
               control={control}
               name="reference"
+              dir="auto"
               label={t('orderForm.reference')}
               description={t('orderForm.referenceHint')}
             />
@@ -216,11 +222,17 @@ export function OrderForm({ today }: OrderFormProps) {
               />
             </div>
             <div className={classes.row}>
-              <TextField control={control} name="floor" label={t('orderForm.floor')} />
-              <TextField control={control} name="apartment" label={t('orderForm.apartment')} />
+              <TextField control={control} name="floor" dir="auto" label={t('orderForm.floor')} />
+              <TextField
+                control={control}
+                name="apartment"
+                dir="auto"
+                label={t('orderForm.apartment')}
+              />
               <TextField
                 control={control}
                 name="entranceCode"
+                dir="auto"
                 label={t('orderForm.entranceCode')}
               />
             </div>

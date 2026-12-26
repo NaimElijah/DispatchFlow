@@ -5,7 +5,7 @@ declare const deliveryDateBrand: unique symbol
 
 /**
  * A delivery date as URLs and the API carry it, `YYYY-MM-DD`, known to be a real calendar date.
- * Only {@link isDeliveryDate} and {@link tomorrowInIsrael} make one.
+ * Only {@link isDeliveryDate}, {@link todayInIsrael} and {@link tomorrowInIsrael} make one.
  */
 export type DeliveryDate = string & { readonly [deliveryDateBrand]: true }
 

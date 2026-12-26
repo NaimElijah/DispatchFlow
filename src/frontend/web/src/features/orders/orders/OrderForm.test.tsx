@@ -1,9 +1,10 @@
 import type { Problem } from '@dispatchflow/api-client'
 import { resources } from '@dispatchflow/i18n'
+import { onlineManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { isDeliveryDate } from '../../../lib/deliveryDate.ts'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { isProblemCode } from '../../../lib/problemText.ts'
@@ -40,6 +41,8 @@ const TODAY = (() => {
 const TOMORROW = '2026-11-26'
 
 const REQUIRED = 'This is required. Fill it in.'
+
+const SAVED = 'The order is saved. The customer and date stay for the next order.'
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -93,13 +96,31 @@ function problem(status: number, code: string, params: Problem['params'] = {}): 
     })
 }
 
+const customer = () => screen.getByRole('combobox', { name: 'Customer' })
 const weight = () => screen.getByRole('textbox', { name: /^Weight/ })
 const volume = () => screen.getByRole('textbox', { name: /^Volume/ })
 
 /** Finds Dana by her name and chooses her. */
 async function chooseDana(user: User) {
-  await user.type(screen.getByRole('textbox', { name: 'Customer' }), 'Dana')
+  await user.type(customer(), 'Dana')
   await user.click(await screen.findByText('Dana Levi'))
+}
+
+/** Fills in every field but the customer, the date, the weight and the volume. */
+async function fillInWhatIsOptional(user: User) {
+  await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), '0800')
+  await user.type(screen.getByRole('spinbutton', { name: 'To, hours' }), '1230')
+  await user.type(screen.getByRole('textbox', { name: /^Service time/ }), '15')
+  const priority = screen.getByRole('textbox', { name: 'Priority' })
+  await user.clear(priority)
+  await user.type(priority, '1')
+  await user.type(screen.getByRole('textbox', { name: 'Order reference' }), 'SO-1042')
+  await user.type(screen.getByRole('textbox', { name: 'Note for the driver' }), 'Gate 2')
+  await user.type(screen.getByRole('textbox', { name: "Recipient's name" }), 'Noa Cohen')
+  await user.type(screen.getByRole('textbox', { name: "Recipient's phone" }), '0500012346')
+  await user.type(screen.getByRole('textbox', { name: 'Floor' }), '3')
+  await user.type(screen.getByRole('textbox', { name: 'Apartment' }), '12')
+  await user.type(screen.getByRole('textbox', { name: 'Entrance code' }), '1234')
 }
 
 /** Chooses the customer and fills in the weight and volume, which is all the form requires. */
@@ -137,19 +158,7 @@ describe('the order form', () => {
     const requests = answeringOrders(placed)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
-    await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), '0800')
-    await user.type(screen.getByRole('spinbutton', { name: 'To, hours' }), '1230')
-    await user.type(screen.getByRole('textbox', { name: /^Service time/ }), '15')
-    const priority = screen.getByRole('textbox', { name: 'Priority' })
-    await user.clear(priority)
-    await user.type(priority, '1')
-    await user.type(screen.getByRole('textbox', { name: 'Order reference' }), 'SO-1042')
-    await user.type(screen.getByRole('textbox', { name: 'Note for the driver' }), 'Gate 2')
-    await user.type(screen.getByRole('textbox', { name: "Recipient's name" }), 'Noa Cohen')
-    await user.type(screen.getByRole('textbox', { name: "Recipient's phone" }), '0500012346')
-    await user.type(screen.getByRole('textbox', { name: 'Floor' }), '3')
-    await user.type(screen.getByRole('textbox', { name: 'Apartment' }), '12')
-    await user.type(screen.getByRole('textbox', { name: 'Entrance code' }), '1234')
+    await fillInWhatIsOptional(user)
 
     await save(user)
 
@@ -264,6 +273,11 @@ describe('the order form', () => {
       params: { date: '2027-11-26', latest: '2027-11-25' },
       text: 'The latest date you can choose is 25/11/2027.',
     },
+    {
+      code: 'DATE_OUT_OF_RANGE',
+      params: { date: '2027-11-26' },
+      text: 'This date is too far in the past or the future.',
+    },
   ])('GivenTheServerAnswers($code)_WhenSaved_ThenTheDateFieldShowsItsText', async (refused) => {
     const user = userEvent.setup()
     answeringOrders(problem(422, refused.code, refused.params))
@@ -294,12 +308,6 @@ describe('the order form', () => {
       text: 'This order has no service time, and its customer has no default one.',
     },
     {
-      code: 'CUSTOMER_RETIRED',
-      params: { customer: DANA.customerId },
-      label: 'Customer',
-      text: 'This customer has been retired',
-    },
-    {
       code: 'TEXT_HAS_FORBIDDEN_CHARACTERS',
       params: { field: 'entranceCode', kind: 'NAME' },
       label: 'Entrance code',
@@ -326,6 +334,49 @@ describe('the order form', () => {
       ).toBeDefined()
     },
   )
+
+  test.each([
+    { code: 'CUSTOMER_RETIRED', text: 'This customer has been retired' },
+    {
+      code: 'CUSTOMER_ANONYMIZED',
+      text: "This customer's personal details were removed at the end of their retention",
+    },
+  ])(
+    'GivenTheServerAnswers($code)_WhenSaved_ThenTheCustomerFieldShowsTheText',
+    async ({ code, text }) => {
+      const user = userEvent.setup()
+      answeringOrders(problem(422, code, { customer: DANA.customerId }))
+      renderComponent(<OrderForm today={TODAY} />)
+      await fillInWhatIsRequired(user)
+
+      await save(user)
+
+      expect(
+        await screen.findByRole('combobox', { name: 'Customer', description: containing(text) }),
+      ).toBeDefined()
+    },
+  )
+
+  test('GivenTheServerAnswersInvalidTimeWindow_WhenSaved_ThenTheWindowShowsIt', async () => {
+    const user = userEvent.setup()
+    answeringOrders(
+      problem(422, 'INVALID_TIME_WINDOW', {
+        start: '2026-11-26T08:00:00',
+        end: '2026-11-26T08:00:00',
+      }),
+    )
+    renderComponent(<OrderForm today={TODAY} />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Delivery window',
+        description: containing('The window ends before it starts.'),
+      }),
+    ).toBeDefined()
+  })
 
   test('GivenTheCustomersDefaultWindowFallsInASkippedHour_WhenSaved_ThenTheSummaryShowsIt', async () => {
     const user = userEvent.setup()
@@ -370,11 +421,9 @@ describe('the order form', () => {
 
     await save(user)
 
-    expect(
-      await screen.findByText('The order is saved. The customer and date stay for the next order.'),
-    ).toBeDefined()
+    expect(await screen.findByText(SAVED)).toBeDefined()
     await waitFor(() => expect(document.activeElement).toBe(weight()))
-    expect(screen.getByRole('textbox', { name: 'Customer' })).toHaveProperty('value', 'Dana Levi')
+    expect(customer()).toHaveProperty('value', 'Dana Levi')
     expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('26/11/2026')
     expect(weight()).toHaveProperty('value', '')
     expect(volume()).toHaveProperty('value', '')
@@ -398,6 +447,65 @@ describe('the order form', () => {
     })
   })
 
+  test('GivenAnOrderWithEveryFieldOnAnotherDate_WhenSaved_ThenTheNextSendsOnlyItsCustomerAndDate', async () => {
+    const user = userEvent.setup()
+    const requests = answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+    await user.click(screen.getByRole('button', { name: 'Delivery date' }))
+    await user.click(await screen.findByLabelText('30 November 2026'))
+    await fillInWhatIsRequired(user)
+    await fillInWhatIsOptional(user)
+    await save(user)
+    await screen.findByText(SAVED)
+    expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('30/11/2026')
+
+    await user.type(weight(), '3')
+    await user.type(volume(), '5')
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(2))
+    expect(await requests[0].json()).toMatchObject({ date: '2026-11-30', reference: 'SO-1042' })
+    expect(await requests[1].json()).toEqual({
+      customerId: DANA.customerId,
+      date: '2026-11-30',
+      weight: 3,
+      volume: 5,
+      priority: 3,
+    })
+  })
+
+  test('GivenASavedOrder_WhenTheNextStarts_ThenTheKeptCustomerIsBroughtIntoView', async () => {
+    const user = userEvent.setup()
+    answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+    await fillInWhatIsRequired(user)
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => scrolled.mockRestore())
+
+    await save(user)
+
+    await waitFor(() => expect(document.activeElement).toBe(weight()))
+    expect(scrolled.mock.contexts).toHaveLength(1)
+    const [inView] = scrolled.mock.contexts as Element[]
+    expect(inView.contains(customer())).toBe(true)
+    expect(inView.contains(weight())).toBe(false)
+  })
+
+  test('GivenAmountsWithDecimals_WhenSaved_ThenEachKeepsThemAndSitsUnderItsUnit', async () => {
+    const user = userEvent.setup()
+    const requests = answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+    await chooseDana(user)
+
+    await user.type(screen.getByRole('textbox', { name: 'Weight (kg)' }), '0.75')
+    await user.type(screen.getByRole('textbox', { name: 'Volume (L)' }), '40.25')
+    expect(screen.getByRole('textbox', { name: 'Service time (min)' })).toBeDefined()
+    await save(user)
+
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).toMatchObject({ weight: 0.75, volume: 40.25 })
+  })
+
   test('GivenNoCustomerAndNoAmounts_WhenSaved_ThenEachSaysItIsRequiredAndTheCustomerHasFocus', async () => {
     const user = userEvent.setup()
     const requests = answeringOrders(placed)
@@ -405,11 +513,11 @@ describe('the order form', () => {
 
     await save(user)
 
-    const customer = await screen.findByRole('textbox', {
+    const box = await screen.findByRole('combobox', {
       name: 'Customer',
       description: containing(REQUIRED),
     })
-    expect(document.activeElement).toBe(customer)
+    expect(document.activeElement).toBe(box)
     for (const name of [/^Weight/, /^Volume/]) {
       expect(screen.getByRole('textbox', { name, description: containing(REQUIRED) })).toBeDefined()
     }
@@ -432,6 +540,22 @@ describe('the order form', () => {
     expect(weight()).toHaveProperty('value', '12.5')
   })
 
+  test('GivenTheBrowserOffline_WhenSaved_ThenTheFormSaysNoAnswerCame', async () => {
+    const user = userEvent.setup()
+    answeringOrders(() => HttpResponse.error())
+    renderComponent(<OrderForm today={TODAY} />)
+    await fillInWhatIsRequired(user)
+    onlineManager.setOnline(false)
+    onTestFinished(() => onlineManager.setOnline(true))
+
+    await save(user)
+
+    // Sent all the same, and not held back in silence until the connection returns.
+    const summary = await screen.findByRole('alert')
+    expect(summary.textContent).toContain('this may already be saved')
+    expect(weight()).toHaveProperty('value', '12.5')
+  })
+
   test('GivenTheServerIsBusy_WhenSaved_ThenTryAgainSendsTheOrderOnce', async () => {
     const user = userEvent.setup()
     const requests = answeringOrders(problem(503, 'TRY_AGAIN_LATER'), placed)
@@ -442,9 +566,7 @@ describe('the order form', () => {
     const summary = await screen.findByRole('alert')
     await user.click(within(summary).getByRole('button', { name: 'Try again' }))
 
-    expect(
-      await screen.findByText('The order is saved. The customer and date stay for the next order.'),
-    ).toBeDefined()
+    expect(await screen.findByText(SAVED)).toBeDefined()
     expect(requests).toHaveLength(2)
   })
 
@@ -463,13 +585,41 @@ describe('the order form', () => {
     expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('30/11/2026')
   })
 
+  test('GivenTheLastDateAnOrderCanBeFor_WhenTheCalendarShowsIt_ThenTheDayAfterIsNotOffered', async () => {
+    const user = userEvent.setup()
+    renderComponent(<OrderForm today={TODAY} />)
+    await user.click(screen.getByRole('button', { name: 'Delivery date' }))
+    const nextMonth = await screen.findByLabelText('Next month')
+
+    for (let month = 0; month < 12; month += 1) {
+      await user.click(nextMonth)
+    }
+
+    const last = await screen.findByLabelText('25 November 2027')
+    expect(last.hasAttribute('data-disabled')).toBe(false)
+    expect(screen.getByLabelText('26 November 2027').hasAttribute('data-disabled')).toBe(true)
+    await user.click(last)
+    expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('25/11/2027')
+  })
+
+  test('GivenACodeThatMayStartWithASign_WhenTyped_ThenItsBoxTakesTheTextsOwnDirection', () => {
+    renderComponent(<OrderForm today={TODAY} />, { language: 'he' })
+
+    // jsdom lays out no text, so this checks what tells the browser to (NFR-136).
+    for (const name of ['מספר ההזמנה', 'קומה', 'דירה', 'קוד כניסה']) {
+      expect(screen.getByRole('textbox', { name }).getAttribute('dir'), name).toBe('auto')
+    }
+  })
+
   test('GivenHebrew_WhenTheFormRenders_ThenItIsRightToLeftWithEveryLabelTranslated', () => {
     renderComponent(<OrderForm today={TODAY} />, { language: 'he' })
 
     expect(document.documentElement.dir).toBe('rtl')
-    expect(screen.getByRole('textbox', { name: 'לקוח' })).toBeDefined()
+    expect(screen.getByRole('combobox', { name: 'לקוח' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'תאריך חלוקה' })).toBeDefined()
-    expect(screen.getByRole('group', { name: 'חלון משלוח' })).toBeDefined()
+    expect(screen.getByRole('group', { name: 'חלון זמן' })).toBeDefined()
+    expect(screen.getByRole('textbox', { name: 'שם הנמען' })).toBeDefined()
+    expect(screen.getByRole('textbox', { name: 'טלפון הנמען' })).toBeDefined()
     expect(
       screen.getByRole('textbox', {
         name: 'עדיפות',

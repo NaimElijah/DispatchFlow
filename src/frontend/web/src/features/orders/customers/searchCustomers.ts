@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf } from '../../../lib/coreCalls.ts'
+import { useQuery } from '@tanstack/react-query'
+import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 /** One customer a search found: its ID, name, E.164 phone, address as typed, and whether retired. */
@@ -25,23 +25,24 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
 /**
  * The text as the contract takes it: a control character, such as a pasted tab, reads as a space,
  * and what runs past the address's length is cut off, so a search never answers 400 for its text.
+ * Empty when there is nothing to search for.
  */
-function searchTextOf(typed: string): string {
+export function searchTextOf(typed: string): string {
   return typed.replace(CONTROL_CHARACTERS, ' ').trim().slice(0, SEARCH_TEXT_LENGTH)
 }
 
 /**
  * Finds the customers whose name, phone or address holds the text, retired ones included, through
- * `searchCustomers` (FR-134). Nothing is asked for a blank text. While a new text is asked for, the
- * last answer stays on screen, so the list doesn't flicker as the user types.
+ * `searchCustomers` (FR-134). Nothing is asked for an empty text. Each text has only its own answer:
+ * an earlier one never stands in for it, or it would say "no customer matches" of a name still being
+ * searched for.
  *
  * The answer is personal data: it stays in TanStack Query's memory only while the picker shows it
  * (NFR-230), and is never logged.
  *
- * @param typed what the dispatcher typed, already debounced
+ * @param text what to search for, as {@link searchTextOf} gives it
  */
-export function useCustomerSearch(typed: string) {
-  const text = searchTextOf(typed)
+export function useCustomerSearch(text: string) {
   return useQuery({
     queryKey: ['customers', 'search', text],
     queryFn: async ({ signal }) =>
@@ -53,7 +54,7 @@ export function useCustomerSearch(typed: string) {
       ),
     select: (answer): CustomerSearchResult => bodyOf(answer),
     enabled: text !== '',
-    placeholderData: keepPreviousData,
     gcTime: 0,
+    throwOnError: isBug,
   })
 }

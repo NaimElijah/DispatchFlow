@@ -104,5 +104,7 @@ describe('yearAfter', () => {
     expect(yearAfter(deliveryDate('2026-11-25'))).toBe('2027-11-25')
     expect(yearAfter(deliveryDate('2028-02-29'))).toBe('2029-02-28')
     expect(yearAfter(deliveryDate('2027-02-28'))).toBe('2028-02-28')
+    // 366 days on, over 29 February 2028: a year is no fixed number of days.
+    expect(yearAfter(deliveryDate('2027-03-01'))).toBe('2028-03-01')
   })
 })

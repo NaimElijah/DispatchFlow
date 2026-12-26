@@ -16,7 +16,7 @@
  *
  * `orderForm` is the form that places an order (#212): priority 1 is the most important, as the
  * ARD's Appendix A has it (BR-53). `customerPicker` finds the order's customer by name, phone or
- * address (FR-134). `{{count}}` in `cut` is how many customers the list shows.
+ * address (FR-134). `{{count}}` in `cut` and `found` is how many customers the list shows.
  */
 export const orders = {
   customerForm: {
@@ -38,7 +38,7 @@ export const orders = {
   orderForm: {
     title: 'New order',
     intro:
-      "Find the customer, choose the delivery date, then enter the load. A window or service time left empty takes the customer's default.",
+      "Find the customer, choose the delivery date, then enter the weight and volume. If the window or the service time is left empty, the customer's default is used.",
     date: 'Delivery date',
     window: 'Delivery window',
     windowHint: "Leave both times empty to use the customer's default window.",
@@ -67,7 +67,8 @@ export const orders = {
     searching: 'Searching…',
     none: 'No customer matches. Check the spelling, or add the customer first.',
     cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
-    failed: 'The search failed. Change the text to try again.',
+    found: 'Customers found: {{count}}',
+    notChosen: 'No customer is chosen yet. Choose one from the list.',
     retired: 'Retired: gets no new orders',
   },
   flagged: {
