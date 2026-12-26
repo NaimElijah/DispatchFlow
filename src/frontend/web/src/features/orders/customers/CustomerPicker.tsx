@@ -1,6 +1,6 @@
 import { Combobox, Stack, Text, TextInput, useCombobox, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { useId, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { FieldProps } from '../../../components/form/fields/fieldProps.ts'
@@ -36,6 +36,37 @@ function CustomerOption({ customer }: { readonly customer: CustomerSummary }) {
   )
 }
 
+/** The words that a search found nobody, and what the picker offers then. */
+function NobodyFound({
+  offer,
+  onFocusLost,
+}: {
+  readonly offer: ReactNode
+  /** Called as this goes away with the focus in it, which the browser would leave on nothing. */
+  readonly onFocusLost: () => void
+}) {
+  const { t } = useTranslation('orders')
+  const part = useRef<HTMLDivElement>(null)
+  const loseFocus = useEffectEvent(onFocusLost)
+  useLayoutEffect(() => {
+    const shown = part.current
+    return () => {
+      // React cleans up before it removes the element, so the focus is still where the user left it.
+      if (shown?.contains(document.activeElement)) {
+        loseFocus()
+      }
+    }
+  }, [])
+  return (
+    <div ref={part}>
+      <Text size="sm" c="dimmed">
+        {t('customerPicker.none')}
+      </Text>
+      {offer}
+    </div>
+  )
+}
+
 /** What the picker takes beyond every field's props. */
 export interface CustomerPickerProps<
   TValues extends FieldValues,
@@ -65,6 +96,11 @@ const REQUIRED = 'REQUIRED'
  * holds a text with no choice. A search that failed or found nobody shows under the box, with the
  * list closed: the list would cover what it offers, and closes as the box is left, so neither the
  * mouse nor the keyboard could reach it there.
+ *
+ * A search is read again as the dispatcher comes back to the tab, such as from adding the customer in
+ * another one. When it no longer finds nobody and `noMatch` goes away with the focus in it, the focus
+ * returns to the box, and the list opens if customers were found, with nobody highlighted (NFR-46).
+ * Focus anywhere else stays there, with the list closed.
  *
  * Like every field, it is read-only while the form's save is on its way: it neither takes a key nor
  * opens its list.
@@ -127,6 +163,11 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
     setTyped(customer.name)
     onChange(customer.customerId)
     setIsOpen(false)
+  }
+
+  const returnToBox = () => {
+    setIsOpen(true)
+    combobox.focusTarget()
   }
 
   const customers = listed?.customers ?? []
@@ -209,14 +250,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
         </Combobox.Dropdown>
       </Combobox>
       <VisuallyHidden role="status">{statusText}</VisuallyHidden>
-      {isNobodyFound && (
-        <div>
-          <Text size="sm" c="dimmed">
-            {t('customerPicker.none')}
-          </Text>
-          {noMatch}
-        </div>
-      )}
+      {isNobodyFound && <NobodyFound offer={noMatch} onFocusLost={returnToBox} />}
       {failure !== undefined && (
         <ProblemMessage
           operation="read"
@@ -224,8 +258,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
           onRetry={() => {
             void search.refetch()
             // The message and its button go as the search starts again, so focus returns to the box.
-            setIsOpen(true)
-            combobox.focusTarget()
+            returnToBox()
           }}
         />
       )}
