@@ -1,14 +1,23 @@
 import type { components, Problem } from '@dispatchflow/api-client'
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import { http, HttpResponse } from 'msw/http'
 import { server } from './server.ts'
 
 type Schemas = components['schemas']
 type Depot = Schemas['DepotView']
 type Vehicle = Schemas['VehicleView']
+type Driver = Schemas['DriverView']
+type Account = Schemas['UnlinkedDriverAccount']
 
 /** The writes the fake core takes, by their `operationId` in the contract. */
 export type FleetWrite =
-  'addDepot' | 'changeDepot' | 'changeDepotHours' | 'addVehicle' | 'changeVehicle'
+  | 'addDepot'
+  | 'changeDepot'
+  | 'changeDepotHours'
+  | 'addVehicle'
+  | 'changeVehicle'
+  | 'registerDriver'
+  | 'changeDriverDetails'
 
 /** A write the fake core received: which one, the version it was sent with, and its body. */
 export interface ReceivedWrite {
@@ -18,10 +27,13 @@ export interface ReceivedWrite {
   readonly body: unknown
 }
 
-/** The register the fake core starts with. */
+/** The register, the drivers and the free accounts the fake core starts with. */
 export interface FleetCoreOptions {
   readonly depots?: readonly Depot[]
   readonly vehicles?: readonly Vehicle[]
+  readonly drivers?: readonly Driver[]
+  /** The driver accounts with no driver record. */
+  readonly accounts?: readonly Account[]
 }
 
 /** A depot's ID, told apart by its last digit. */
@@ -30,6 +42,9 @@ export const depotIdOf = (digit: number) => `0190a5e2-0000-7000-8000-00000000000
 /** A vehicle's ID, told apart by its last two digits. */
 export const vehicleIdOf = (number: number) =>
   `0190a5e2-0000-7000-8000-0000000001${String(number).padStart(2, '0')}`
+
+/** An account's ID, told apart by its last digit. */
+export const accountIdOf = (digit: number) => `0190a5e2-0000-7000-8000-00000000020${digit}`
 
 /** The version a register that holds depots starts at. */
 const FIRST_VERSION = 5
@@ -46,15 +61,25 @@ const MOST_ACTIVE_VEHICLES = 15
  * sixteenth active one, and leaves the rules on a vehicle's own values, such as a plate too long, for
  * a test to queue. It compares names as they are written, where the core also takes lookalikes for
  * one name. A register with no depot was never stored, so it has no version.
+ *
+ * Beside the register it keeps the drivers, each at a version of their own, and the driver accounts
+ * with no driver record. Registering a driver takes no version, and refuses an account that has a
+ * driver with `DRIVER_ALREADY_REGISTERED` and any other it doesn't list as free with
+ * `NOT_AN_ACTIVE_DRIVER`. As the core does, it never checks a default vehicle.
  */
 export function startFleetCore({
   depots: openingDepots = [],
   vehicles: openingVehicles = [],
+  drivers: openingDrivers = [],
+  accounts: openingAccounts = [],
 }: FleetCoreOptions = {}) {
   let depots = [...openingDepots]
   let vehicles = [...openingVehicles]
+  let drivers = [...openingDrivers]
+  let accounts = [...openingAccounts]
   let version = depots.length === 0 ? undefined : FIRST_VERSION
   let reads = 0
+  let driverReads = 0
   let readsMayAnswer = Promise.resolve()
   const writes: ReceivedWrite[] = []
   const answers: { operation: FleetWrite; answer: () => Response | Promise<Response> }[] = []
@@ -75,11 +100,17 @@ export function startFleetCore({
   /**
    * Records a write, then answers with a 400 for its version headers, what the test queued for it, a
    * 412, or what `apply` gives.
+   *
+   * @param isCurrent whether the version sent is the record's own: the register's when left out
    */
   async function take(
     operation: FleetWrite,
     request: Request,
     apply: (body: never) => Response,
+    isCurrent = () =>
+      version === undefined
+        ? request.headers.get('If-None-Match') === '*'
+        : request.headers.get('If-Match') === etag(),
   ): Promise<Response> {
     const body: unknown = await request.json()
     const ifMatch = request.headers.get('If-Match')
@@ -93,8 +124,7 @@ export function startFleetCore({
     if (queued >= 0) {
       return answers.splice(queued, 1)[0].answer()
     }
-    const isCurrent = version === undefined ? ifNoneMatch === '*' : ifMatch === etag()
-    return isCurrent ? apply(body as never) : problem(412, 'STALE_VERSION')
+    return isCurrent() ? apply(body as never) : problem(412, 'STALE_VERSION')
   }
 
   const changed204 = () => new HttpResponse(null, { status: 204, headers: { ETag: etag() } })
@@ -135,7 +165,77 @@ export function startFleetCore({
     return vehicle.active ? undefined : problem(422, 'VEHICLE_NOT_ACTIVE', { vehicle: vehicleId })
   }
 
+  const driverOf = (accountId: unknown) => drivers.find((each) => each.accountId === accountId)
+  /** A driver's record with these details, at the version after `etag`, or at the first one. */
+  const storedDriver = (
+    accountId: string,
+    { name, phone, defaultShift, defaultVehicleId }: Schemas['ChangeDriverDetailsRequest'],
+    previous?: string,
+  ): Driver => ({
+    accountId,
+    name,
+    phone: storedPhone(phone),
+    defaultShift,
+    defaultVehicleId,
+    active: true,
+    etag: previous === undefined ? '"0"' : nextTag(previous),
+  })
+
   server.use(
+    http.get('/api/v1/fleet/drivers', async () => {
+      driverReads += 1
+      await readsMayAnswer
+      return HttpResponse.json({ drivers })
+    }),
+    http.get('/api/v1/fleet/unlinked-driver-accounts', async () => {
+      await readsMayAnswer
+      return HttpResponse.json({ accounts })
+    }),
+    http.post('/api/v1/fleet/drivers', ({ request }) =>
+      take(
+        'registerDriver',
+        request,
+        ({ accountId, ...details }: Schemas['RegisterDriverRequest']) => {
+          if (driverOf(accountId) !== undefined) {
+            return problem(422, 'DRIVER_ALREADY_REGISTERED', { driver: accountId })
+          }
+          if (!accounts.some((each) => each.accountId === accountId)) {
+            return problem(422, 'NOT_AN_ACTIVE_DRIVER', { driver: accountId })
+          }
+          const driver = storedDriver(accountId, details)
+          drivers = [...drivers, driver]
+          accounts = accounts.filter((each) => each.accountId !== accountId)
+          return HttpResponse.json(
+            { accountId },
+            {
+              status: 201,
+              headers: { Location: `/api/v1/fleet/drivers/${accountId}`, ETag: driver.etag },
+            },
+          )
+        },
+        () => true,
+      ),
+    ),
+    http.put('/api/v1/fleet/drivers/:accountId', ({ request, params }) => {
+      const driver = driverOf(params.accountId)
+      return take(
+        'changeDriverDetails',
+        request,
+        (body: Schemas['ChangeDriverDetailsRequest']) => {
+          if (driver === undefined) {
+            return problem(404, 'NOT_FOUND', { kind: 'Driver', id: params.accountId })
+          }
+          if (!driver.active) {
+            return problem(422, 'NOT_AN_ACTIVE_DRIVER', { driver: driver.accountId })
+          }
+          const changed = storedDriver(driver.accountId, body, driver.etag)
+          drivers = drivers.map((each) => (each === driver ? changed : each))
+          return new HttpResponse(null, { status: 204, headers: { ETag: changed.etag } })
+        },
+        // An unknown driver has no version to compare, and answers 404.
+        () => driver === undefined || request.headers.get('If-Match') === driver.etag,
+      )
+    }),
     http.get('/api/v1/fleet/register', async () => {
       reads += 1
       await readsMayAnswer
@@ -213,6 +313,8 @@ export function startFleetCore({
     writes: writes as readonly ReceivedWrite[],
     /** How often the register was read. */
     reads: () => reads,
+    /** How often the drivers were read. */
+    driverReads: () => driverReads,
     /** Keeps every read from now on waiting, until the function it gives is called. */
     holdReads: () => {
       let answer: () => void = () => undefined
@@ -230,21 +332,39 @@ export function startFleetCore({
     /** Someone else changes the register: its vehicles become these, at the next version. */
     changeVehiclesElsewhere: (changed: (vehicles: readonly Vehicle[]) => Vehicle[]) =>
       storeVehicles(changed(vehicles)),
+    /** Someone else changes the drivers: they become these, at the versions the test gives them. */
+    changeDriversElsewhere: (changed: (drivers: readonly Driver[]) => Driver[]) => {
+      drivers = changed(drivers)
+    },
+    /** The driver accounts with no driver record become these. */
+    changeAccountsElsewhere: (changed: readonly Account[]) => {
+      accounts = [...changed]
+    },
   }
 }
+
+/** A phone as the core keeps it, in international form (FR-377). */
+const storedPhone = (typed: string) => parsePhoneNumberFromString(typed, 'IL')?.number ?? typed
+
+/** The version after this one, both as an `ETag`. */
+const nextTag = (tag: string) => `"${Number(tag.replaceAll('"', '')) + 1}"`
 
 /** A plate as the core keeps it (ADR-103). */
 const storedPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase()
 
 /**
  * What a write's version headers break of the contract, if anything (ADR-157): an add sends
- * `If-Match` or `If-None-Match`, never both and never neither, and a change sends `If-Match`.
+ * `If-Match` or `If-None-Match`, never both and never neither, and a change sends `If-Match`. A
+ * driver's registration takes neither.
  */
 function brokenVersionHeader(
   operation: FleetWrite,
   ifMatch: string | null,
   ifNoneMatch: string | null,
 ): Schemas['ProblemItem'] | undefined {
+  if (operation === 'registerDriver') {
+    return undefined
+  }
   const isAdd = operation === 'addDepot' || operation === 'addVehicle'
   const creates = isAdd && ifNoneMatch !== null
   if (creates && ifMatch !== null) {

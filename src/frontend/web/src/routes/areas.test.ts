@@ -14,6 +14,7 @@ test('GivenAnAddress_WhenItsPlaceInTheMenuIsFound_ThenItIsItsAreaAndTheClosestPa
     ['/customers/42/location', 'customers', undefined],
     ['/fleet/depots', 'fleet', '/fleet/depots'],
     ['/fleet/vehicles', 'fleet', '/fleet/vehicles'],
+    ['/fleet/drivers', 'fleet', '/fleet/drivers'],
     ['/', undefined, undefined],
     ['/ordersome', undefined, undefined],
   ]) {

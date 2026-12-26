@@ -6,6 +6,9 @@ import { coreClient } from './coreClient.ts'
 /** The company's driver records, retired and anonymized ones included. */
 export type Drivers = components['schemas']['Drivers']
 
+/** The drivers' place in the query cache, for a save to have them read again. */
+export const driversQueryKey = ['fleet', 'drivers'] as const
+
 /**
  * Reads the company's drivers, for the names of those that a plan or a roster gives by account ID
  * alone (FR-56). It lists retired ones too, so an earlier plan's drivers keep their names; an
@@ -21,7 +24,7 @@ export type Drivers = components['schemas']['Drivers']
  */
 export function useDrivers({ enabled = true }: ReadOptions = {}) {
   return useQuery({
-    queryKey: ['fleet', 'drivers'],
+    queryKey: driversQueryKey,
     queryFn: async ({ signal }): Promise<Answer<Drivers>> =>
       answerOf(await coreClient.GET('/fleet/drivers', { signal })),
     select: bodyOf,

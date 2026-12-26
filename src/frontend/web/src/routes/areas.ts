@@ -56,6 +56,7 @@ export const areas: readonly Area[] = [
     pages: [
       { to: '/fleet/depots', label: 'depots' },
       { to: '/fleet/vehicles', label: 'vehicles' },
+      { to: '/fleet/drivers', label: 'drivers' },
     ],
   },
 ]

@@ -15,8 +15,8 @@ import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useVersionedFleetRegister, type FleetRegister } from '../../../lib/useFleetRegister.ts'
 import { FormCard } from '../FormCard.tsx'
+import { NothingToChoose } from '../NothingToChoose.tsx'
 import { useOpenForm } from '../useOpenForm.ts'
-import { NoDepotYet } from './NoDepotYet.tsx'
 import { AddVehicleForm, ChangeVehicleForm } from './VehicleForm.tsx'
 import type { Vehicle } from './vehicleQueries.ts'
 
@@ -171,7 +171,11 @@ export function VehiclesPage() {
       {open?.kind === 'add' &&
         (activeDepots.length === 0 ? (
           <FormCard heading={t('vehicleForm.addTitle')}>
-            <NoDepotYet onClose={close} />
+            <NothingToChoose
+              text={t('vehicleForm.noDepot')}
+              link={{ to: '/fleet/depots', label: t('vehicleForm.toDepots') }}
+              onClose={close}
+            />
           </FormCard>
         ) : (
           <AddVehicleForm etag={etag ?? open.etag} {...formProps} />

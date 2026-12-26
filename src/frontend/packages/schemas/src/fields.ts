@@ -93,14 +93,22 @@ function secondsOf(time: string): number {
 const endsAfterStart = ({ start, end }: WindowEnds) => secondsOf(end) > secondsOf(start)
 
 /**
- * A required time window: both ends, and the end after the start (BR-35). The order check's refusal
- * sits on the window itself, so the field shows it once for the pair.
+ * A required time window: both ends, and the end after the start. The order check's refusal sits on
+ * the window itself, so the field shows it once for the pair.
+ *
+ * @param endsTooEarly the refusal of a window that doesn't end after it starts: the server's own code
+ *   for this kind of window, so its text says what the two times are
  */
-export const timeWindow = z.object({ start: timeOfDay, end: timeOfDay }).refine(
-  // An end that is no time has its own refusal, and no order to check.
-  (ends) => !isLocalTime(ends.start) || !isLocalTime(ends.end) || endsAfterStart(ends),
-  refusal('INVALID_TIME_WINDOW'),
-)
+export function requiredWindow(endsTooEarly: SchemaCode) {
+  return z.object({ start: timeOfDay, end: timeOfDay }).refine(
+    // An end that is no time has its own refusal, and no order to check.
+    (ends) => !isLocalTime(ends.start) || !isLocalTime(ends.end) || endsAfterStart(ends),
+    refusal(endsTooEarly),
+  )
+}
+
+/** A required delivery window (BR-35): see {@link requiredWindow}. */
+export const timeWindow = requiredWindow('INVALID_TIME_WINDOW')
 
 /**
  * An optional time window: both ends or neither, where neither is two empty texts and means none,
