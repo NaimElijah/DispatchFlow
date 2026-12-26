@@ -1,7 +1,13 @@
-/* Scrolls on its own under the map. Its buttons take the keyboard, and scroll with it. */
+/*
+ * Hands its limited height to the box DataTable scrolls in, which then scrolls both ways under the
+ * map. A second scrolling box here would leave the heading stuck to the one that doesn't move down.
+ * The table's buttons take the keyboard, and scroll with it.
+ */
 .table {
   position: relative;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
 }
 
 /* The bar above the map names the route, so the table's own name is for a screen reader alone. */

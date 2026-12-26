@@ -1,3 +1,13 @@
+/*
+ * No `tabindex`: a browser gives the keyboard a box that scrolls and holds nothing to focus. Without
+ * the padding, Chromium leaves a control where it is on focus as long as any of it shows, with the
+ * rest of it and its outline cut off; half on each side brings the control to the middle.
+ */
+.scrollBox {
+  overflow-x: auto;
+  scroll-padding-inline: 50%;
+}
+
 .caption {
   margin-block: 0 0.5rem;
   color: var(--app-color-text-secondary);
