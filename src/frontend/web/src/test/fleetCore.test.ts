@@ -1,24 +1,44 @@
 import { expect, test } from 'vitest'
-import { depotIdOf, startFleetCore } from './fleetCore.ts'
+import { depotIdOf, startFleetCore, vehicleIdOf } from './fleetCore.ts'
 import { sendJson } from './sendJson.ts'
 
 const DEPOTS = '/api/v1/fleet/depots'
+const VEHICLES = '/api/v1/fleet/vehicles'
 const CURRENT = { 'If-Match': '"5"' }
 const FIRST = { 'If-None-Match': '*' }
 
-/** Starts a register at version 5 with an active depot, 1, and a retired one, 2. */
+/** A vehicle's details, between these two depots. */
+const detailsOf = (start: number, end: number, name = 'V01') => ({
+  name,
+  plate: '1234567',
+  capacityKg: 180,
+  capacityLitres: 390,
+  startDepotId: depotIdOf(start),
+  endDepotId: depotIdOf(end),
+})
+
+/** Starts a register at version 5 with an active depot and vehicle, 1, and a retired one of each, 2. */
 function startRegister() {
   return startFleetCore({
     depots: [
       { depotId: depotIdOf(1), name: 'North depot', active: true },
       { depotId: depotIdOf(2), name: 'Old depot', active: false },
     ],
+    vehicles: [
+      { vehicleId: vehicleIdOf(1), active: true, ...detailsOf(1, 1) },
+      { vehicleId: vehicleIdOf(2), active: false, ...detailsOf(1, 1, 'V02') },
+    ],
   })
 }
 
 /** Sends a write, and gives the refusal's status and body. */
-async function refusalOf(method: string, path: string, headers: Record<string, string>) {
-  const { response, error } = await sendJson(method, path, { name: 'Main depot' }, headers)
+async function refusalOf(
+  method: string,
+  path: string,
+  headers: Record<string, string>,
+  body: object = { name: 'Main depot' },
+) {
+  const { response, error } = await sendJson(method, path, body, headers)
   return { status: response.status, error }
 }
 
@@ -26,6 +46,8 @@ async function refusalOf(method: string, path: string, headers: Record<string, s
 test.for([
   ['AnAddWithBothHeaders', 'POST', DEPOTS, { ...CURRENT, ...FIRST }, 'INVALID_VALUE'],
   ['AnAddWithNeitherHeader', 'POST', DEPOTS, {}, 'MISSING_PARAMETER'],
+  ['AVehicleWithBothHeaders', 'POST', VEHICLES, { ...CURRENT, ...FIRST }, 'INVALID_VALUE'],
+  ['AVehicleWithNeitherHeader', 'POST', VEHICLES, {}, 'MISSING_PARAMETER'],
   ['AChangeWithNoIfMatch', 'PUT', `${DEPOTS}/${depotIdOf(1)}`, FIRST, 'MISSING_PARAMETER'],
 ] as const)(
   'Given%s_WhenSent_ThenTheFakeCoreAnswers400',
@@ -60,5 +82,68 @@ test('GivenAnOlderVersion_WhenARetiredDepotIsChanged_ThenTheVersionIsRefusedFirs
   expect(await refusalOf('PUT', `${DEPOTS}/${depotIdOf(2)}`, { 'If-Match': '"4"' })).toMatchObject({
     status: 412,
     error: { code: 'STALE_VERSION' },
+  })
+})
+
+test.for([
+  ['ARetiredStartDepot', 'POST', '', detailsOf(2, 1), 'UNKNOWN_DEPOT', { depot: depotIdOf(2) }],
+  [
+    'AnUnknownEndDepot',
+    'PUT',
+    `/${vehicleIdOf(1)}`,
+    detailsOf(1, 9),
+    'UNKNOWN_DEPOT',
+    { depot: depotIdOf(9) },
+  ],
+  [
+    'ARetiredVehicle',
+    'PUT',
+    `/${vehicleIdOf(2)}`,
+    detailsOf(1, 1),
+    'VEHICLE_NOT_ACTIVE',
+    { vehicle: vehicleIdOf(2) },
+  ],
+  [
+    'AnUnknownVehicle',
+    'PUT',
+    `/${vehicleIdOf(9)}`,
+    detailsOf(1, 1),
+    'UNKNOWN_VEHICLE',
+    { vehicle: vehicleIdOf(9) },
+  ],
+] as const)(
+  'Given%s_WhenAVehicleIsSavedAtTheCurrentVersion_ThenTheFakeCoreAnswers422',
+  async ([, method, path, details, code, params]) => {
+    startRegister()
+
+    expect(await refusalOf(method, VEHICLES + path, CURRENT, details)).toMatchObject({
+      status: 422,
+      error: { code, params },
+    })
+  },
+)
+
+test('GivenNoRegisterYet_WhenAVehicleIsAdded_ThenItsDepotIsUnknown', async () => {
+  startFleetCore()
+
+  expect(await refusalOf('POST', VEHICLES, FIRST, detailsOf(1, 1))).toMatchObject({
+    status: 422,
+    error: { code: 'UNKNOWN_DEPOT' },
+  })
+})
+
+test('GivenFifteenActiveVehicles_WhenOneMoreIsAdded_ThenTheFleetIsFull', async () => {
+  startFleetCore({
+    depots: [{ depotId: depotIdOf(1), name: 'North depot', active: true }],
+    vehicles: Array.from({ length: 15 }, (_, index) => ({
+      vehicleId: vehicleIdOf(index + 1),
+      active: true,
+      ...detailsOf(1, 1, `V${index}`),
+    })),
+  })
+
+  expect(await refusalOf('POST', VEHICLES, CURRENT, detailsOf(1, 1))).toMatchObject({
+    status: 422,
+    error: { code: 'FLEET_FULL', params: { limit: 15 } },
   })
 })

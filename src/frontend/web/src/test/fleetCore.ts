@@ -34,11 +34,16 @@ export const vehicleIdOf = (number: number) =>
 /** The version a register that holds depots starts at. */
 const FIRST_VERSION = 5
 
+/** The most vehicles the core lets be active at once (BR-36). */
+const MOST_ACTIVE_VEHICLES = 15
+
 /**
  * A fake core over the fleet register, as the contract has it: it keeps the depots, the vehicles and
  * the register's version, and answers each write with the next `ETag`. It refuses a write without
  * the one version header it takes with a 400, one that names an older version as `STALE_VERSION`,
- * and a change of a depot that is unknown or retired as `UNKNOWN_DEPOT`. A register with no depot
+ * and a change of a depot that is unknown or retired as `UNKNOWN_DEPOT`. It refuses a vehicle that
+ * is unknown or retired, one whose depot is, and a sixteenth active one, and leaves the rules on a
+ * vehicle's own values, such as a plate already used, for a test to queue. A register with no depot
  * was never stored, so it has no version.
  */
 export function startFleetCore({
@@ -100,6 +105,22 @@ export function startFleetCore({
     return changed204()
   }
 
+  /** The refusal of a vehicle whose start or end depot is not in use: the start one is checked first. */
+  const refusedDepot = ({ startDepotId, endDepotId }: Schemas['AddVehicleRequest']) => {
+    const unknown = [startDepotId, endDepotId].find(
+      (id) => !depots.some(({ depotId, active }) => depotId === id && active),
+    )
+    return unknown === undefined ? undefined : problem(422, 'UNKNOWN_DEPOT', { depot: unknown })
+  }
+  /** The refusal of a change of a vehicle the register does not have, or has retired. */
+  const refusedVehicle = (vehicleId: unknown) => {
+    const vehicle = vehicles.find((each) => each.vehicleId === vehicleId)
+    if (vehicle === undefined) {
+      return problem(422, 'UNKNOWN_VEHICLE', { vehicle: vehicleId })
+    }
+    return vehicle.active ? undefined : problem(422, 'VEHICLE_NOT_ACTIVE', { vehicle: vehicleId })
+  }
+
   server.use(
     http.get('/api/v1/fleet/register', async () => {
       reads += 1
@@ -131,6 +152,13 @@ export function startFleetCore({
     ),
     http.post('/api/v1/fleet/vehicles', ({ request }) =>
       take('addVehicle', request, (body: Schemas['AddVehicleRequest']) => {
+        if (vehicles.filter(({ active }) => active).length >= MOST_ACTIVE_VEHICLES) {
+          return problem(422, 'FLEET_FULL', { limit: MOST_ACTIVE_VEHICLES })
+        }
+        const refused = refusedDepot(body)
+        if (refused !== undefined) {
+          return refused
+        }
         const vehicleId = vehicleIdOf(vehicles.length + 1)
         storeVehicles([
           ...vehicles,
@@ -147,6 +175,10 @@ export function startFleetCore({
     ),
     http.put('/api/v1/fleet/vehicles/:vehicleId', ({ request, params }) =>
       take('changeVehicle', request, (body: Schemas['ChangeVehicleRequest']) => {
+        const refused = refusedVehicle(params.vehicleId) ?? refusedDepot(body)
+        if (refused !== undefined) {
+          return refused
+        }
         storeVehicles(
           vehicles.map((vehicle) =>
             vehicle.vehicleId === params.vehicleId
@@ -196,7 +228,8 @@ function brokenVersionHeader(
   ifMatch: string | null,
   ifNoneMatch: string | null,
 ): Schemas['ProblemItem'] | undefined {
-  const creates = operation === 'addDepot' && ifNoneMatch !== null
+  const isAdd = operation === 'addDepot' || operation === 'addVehicle'
+  const creates = isAdd && ifNoneMatch !== null
   if (creates && ifMatch !== null) {
     return { code: 'INVALID_VALUE', parameter: { name: 'If-None-Match', in: 'header' } }
   }
