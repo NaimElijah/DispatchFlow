@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -111,6 +111,7 @@ describe('the depots page', () => {
         await screen.findByRole('textbox', { name: 'Depot name' }),
       )
       // One form at a time, so nothing typed is lost to another depot's.
+      expect(screen.getByRole('button', { name: 'Add depot' })).toHaveProperty('disabled', true)
       expect(screen.getByRole('button', { name: 'Change North depot' })).toHaveProperty(
         'disabled',
         true,
@@ -122,6 +123,24 @@ describe('the depots page', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name }))
     }
     expect(core.writes).toEqual([])
+  })
+
+  test('GivenFocusOnADepotsButton_WhenAReadInTheBackgroundFindsANewVersion_ThenFocusStays', async () => {
+    const core = startFleetCore({ depots: [NORTH] })
+    renderApp({ path: '/fleet/depots' })
+    const change = await screen.findByRole('button', { name: 'Change North depot' })
+    change.focus()
+    core.changeElsewhere((depots) => [
+      ...depots,
+      { depotId: depotIdOf(2), name: 'South depot', active: true },
+    ])
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    })
+
+    expect(await screen.findByRole('row', { name: /South depot/ })).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change North depot' }))
   })
 
   test('GivenOnlyTheKeyboard_WhenADepotIsAdded_ThenItIsListedAndFocusIsBackOnTheButton', async () => {

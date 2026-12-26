@@ -21,17 +21,28 @@ type OpenForm =
   | { readonly kind: 'add'; readonly etag: string | null }
   | { readonly kind: 'change'; readonly depot: Depot; readonly etag: string }
 
-const columnHelper = createDataTableColumns<Depot>()
+/** A depot of the list, with the register's version it was read with. */
+interface DepotRow {
+  readonly depot: Depot
+  /** Never `null` here: a register that holds a depot was stored, so it has a version. */
+  readonly etag: string | null
+}
+
+const columnHelper = createDataTableColumns<DepotRow>()
 
 function columnsFor(
   t: TFunction<'fleet'>,
   changeButtonId: (depotId: string) => string,
   /** Opens a depot's form, or nothing while a form is open. */
-  onChange: ((depot: Depot) => void) | undefined,
+  onChange: ((row: DepotRow) => void) | undefined,
 ) {
   return columnHelper.columns([
-    columnHelper.accessor('name', { header: t('depots.columns.name') }),
-    columnHelper.accessor('location', {
+    columnHelper.accessor(({ depot }) => depot.name, {
+      id: 'name',
+      header: t('depots.columns.name'),
+    }),
+    columnHelper.accessor(({ depot }) => depot.location, {
+      id: 'location',
       header: t('depots.columns.location'),
       cell: ({ getValue }) => {
         const location = getValue()
@@ -42,7 +53,8 @@ function columnsFor(
         )
       },
     }),
-    columnHelper.accessor('hours', {
+    columnHelper.accessor(({ depot }) => depot.hours, {
+      id: 'hours',
       header: t('depots.columns.hours'),
       cell: ({ getValue }) => {
         const hours = getValue()
@@ -53,7 +65,8 @@ function columnsFor(
         )
       },
     }),
-    columnHelper.accessor('active', {
+    columnHelper.accessor(({ depot }) => depot.active, {
+      id: 'active',
       header: t('depots.columns.status'),
       cell: ({ getValue }) =>
         getValue() ? (
@@ -65,15 +78,15 @@ function columnsFor(
     columnHelper.display({
       id: 'actions',
       header: t('depots.columns.actions'),
-      cell: ({ row: { original: depot } }) =>
-        depot.active && (
+      cell: ({ row: { original: row } }) =>
+        row.depot.active && (
           <Button
-            id={changeButtonId(depot.depotId)}
+            id={changeButtonId(row.depot.depotId)}
             variant="default"
             size="xs"
-            aria-label={t('depots.changeNamed', { name: depot.name })}
+            aria-label={t('depots.changeNamed', { name: row.depot.name })}
             disabled={onChange === undefined}
-            onClick={() => onChange?.(depot)}
+            onClick={() => onChange?.(row)}
           >
             {t('depots.change')}
           </Button>
@@ -116,15 +129,21 @@ export function DepotsPage() {
 
   const etag = read.data?.etag
   const isFormOpen = open !== undefined
+  // The version comes with the row, not through the columns: new columns make every button anew, and
+  // a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
     const changeButtonId = (depotId: string) => `${id}-${depotId}`
-    // A register that holds a depot was stored, so it has a version.
-    const onChange =
-      isFormOpen || typeof etag !== 'string'
-        ? undefined
-        : (depot: Depot) => setOpen({ kind: 'change', depot, etag })
-    return columnsFor(t, changeButtonId, onChange)
-  }, [t, id, etag, isFormOpen])
+    const onChange = ({ depot, etag: readWith }: DepotRow) => {
+      if (readWith !== null) {
+        setOpen({ kind: 'change', depot, etag: readWith })
+      }
+    }
+    return columnsFor(t, changeButtonId, isFormOpen ? undefined : onChange)
+  }, [t, id, isFormOpen])
+  const rows = useMemo(
+    () => read.data?.register.depots.map((depot) => ({ depot, etag: read.data.etag })),
+    [read.data],
+  )
 
   const formProps = {
     onReread: async () => {
@@ -182,12 +201,12 @@ export function DepotsPage() {
             />
           )}
           {read.isPending && <Text>{t('depots.loading')}</Text>}
-          {read.data !== undefined && (
+          {rows !== undefined && (
             <DataTable
               caption={t('depots.caption')}
               columns={columns}
-              rows={read.data.register.depots}
-              getRowId={(depot) => depot.depotId}
+              rows={rows}
+              getRowId={({ depot }) => depot.depotId}
               emptyText={t('depots.empty')}
             />
           )}
