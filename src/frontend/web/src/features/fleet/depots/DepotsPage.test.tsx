@@ -40,6 +40,18 @@ describe('the depots page', () => {
     expect(document.title).toBe('Depots · DispatchFlow')
   })
 
+  test('GivenAListOnItsWay_WhenThePageOpens_ThenItSaysSoUntilTheListIsThere', async () => {
+    const core = startFleetCore({ depots: [NORTH] })
+    const answerReads = core.holdReads()
+    renderApp({ path: '/fleet/depots' })
+
+    expect(await screen.findByText('Loading the depots…')).toBeDefined()
+    answerReads()
+
+    expect(await screen.findByRole('row', { name: /North depot/ })).toBeDefined()
+    expect(screen.queryByText('Loading the depots…')).toBeNull()
+  })
+
   test('GivenDepots_WhenTheListLoads_ThenEachShowsItsLocationHoursAndStatusInWords', async () => {
     startFleetCore({
       depots: [
