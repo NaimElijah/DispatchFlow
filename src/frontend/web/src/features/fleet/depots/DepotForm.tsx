@@ -394,6 +394,7 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
         description={t('depotForm.latitudeHint')}
         decimals={COORDINATE_DECIMALS}
         arrowKeysStep={false}
+        commaIsDecimalPoint
         rechecks="location.longitude"
       />
       <NumberField
@@ -403,6 +404,7 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
         description={t('depotForm.longitudeHint')}
         decimals={COORDINATE_DECIMALS}
         arrowKeysStep={false}
+        commaIsDecimalPoint
         rechecks="location.latitude"
       />
       {(latitude ?? longitude ?? null) === null && (
