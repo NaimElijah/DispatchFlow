@@ -436,6 +436,29 @@ describe('after a save that failed', () => {
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"5"'])
     expect(screen.getAllByRole('row', { name: /V02/ })).toHaveLength(1)
   })
+
+  test('GivenARenameStoredWhoseAnswerWasLost_WhenTheOldNameIsPutBack_ThenItIsSentAndRefusedAsStale', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: [V01] })
+    core.answerNext('changeVehicle', () => {
+      core.changeVehiclesElsewhere(([vehicle]) => [{ ...vehicle, name: 'V09' }])
+      return HttpResponse.error()
+    })
+    await openForm(user, 'Change V01')
+    await retype(user, NAME, 'V09')
+    await save(user)
+    expect(await screen.findByRole('row', { name: /V09/ })).toBeDefined()
+
+    await retype(user, NAME, 'V01')
+    await save(user)
+
+    // Closing with nothing sent would leave the new name stored, and say nothing of it.
+    expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
+    expect(core.writes.map(({ ifMatch, body }) => [ifMatch, body])).toEqual([
+      ['"5"', { ...DETAILS, name: 'V09' }],
+      ['"5"', DETAILS],
+    ])
+  })
 })
 
 describe('a refused vehicle', () => {

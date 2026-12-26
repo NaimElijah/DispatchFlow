@@ -159,7 +159,7 @@ interface Basis {
 /**
  * The form that changes a vehicle (FR-05, FR-131). It sends every detail at the version the form
  * opened with, so someone else's change in between is refused rather than overwritten (BR-76), and
- * nothing when nothing changed. A read of the register in the background changes neither. Reload
+ * nothing when nothing changed and no save failed. A read of the register in the background changes neither. Reload
  * does: it shows the vehicle as it is now, for the dispatcher to change again, and closes the form
  * when the vehicle is no longer in use.
  */
@@ -193,7 +193,10 @@ export function ChangeVehicleForm({
       sent={save.variables?.body.details}
       operation="write"
       onSubmit={async (details) => {
-        if (isUnchanged(basis.vehicle, details)) {
+        // After a save that failed, the vehicle may no longer be what the form compares with: its
+        // answer may be all that was lost. Values that match it are sent all the same, so the core
+        // refuses them as stale if they no longer do.
+        if (save.error === null && isUnchanged(basis.vehicle, details)) {
           onClose()
           return
         }
