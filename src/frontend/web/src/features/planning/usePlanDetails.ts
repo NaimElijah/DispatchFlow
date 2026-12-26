@@ -3,8 +3,8 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { DeliveryDate } from '../../lib/deliveryDate.ts'
 import { useDrivers } from '../../lib/useDrivers.ts'
+import { useFleetRegister } from '../../lib/useFleetRegister.ts'
 import type { PlanWorkspace } from './planQueries.ts'
-import { useFleetRegister } from './useFleetRegister.ts'
 import { useOrdersOnDate, type DateOrder } from './useOrdersOnDate.ts'
 
 /** A vehicle as the fleet register has it. */

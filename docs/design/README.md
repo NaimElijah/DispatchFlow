@@ -20,7 +20,7 @@ Their names and figures are sample data.
    one of your own.
 3. If the screen needs a menu entry, add its page to `src/routes/areas.ts` and its name to the
    `navigation` strings of both languages. The row under the top bar shows an area's pages once it has
-   two. The first screen built in *Orders* or *Fleet* takes the place of that area's "not built yet"
+   two. The first screen built in *Orders* takes the place of that area's "not built yet"
    page, and deletes it.
 4. Take every colour from the theme. Position with logical properties (`inline-start`, never `left`),
    so Hebrew mirrors by itself.

@@ -17,6 +17,7 @@ export const shell: Strings<typeof english> = {
     flagged: 'כתובות מסומנות',
     newCustomer: 'לקוח חדש',
     fleet: 'צי רכב',
+    depots: 'מרכזי הפצה',
   },
   deliveryDate: {
     shown: 'תאריך חלוקה: {{date}}',

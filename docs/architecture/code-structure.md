@@ -749,8 +749,9 @@ src/frontend/web/
                          route cards and the stop table in routeList/, the dropped orders and
                          excluded vehicles in dropped/, the map and what is on it in map/, the one
                          selection they share (selectionStore.ts), and the calls behind them
-                         (planQueries.ts, usePlanDetails.ts, useFleetRegister.ts,
-                         useOrdersOnDate.ts), orders/
+                         (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
+                         the depots page in depots/, with the form that adds and changes a
+                         depot and its saves (depotQueries.ts), orders/
                          the flagged-addresses list and its query in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
                          the location page in location/, with its marker and its save, and
@@ -770,10 +771,12 @@ src/frontend/web/
                          answer reader of every call (coreCalls.ts), the one client of the core
                          (coreClient.ts), the one query cache
                          (queryClient.ts), the versioned save (versionedSave.ts) and the
-                         read of the company's drivers (useDrivers.ts)
+                         reads of the fleet register (useFleetRegister.ts) and of the
+                         company's drivers (useDrivers.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
+                         fleetCore.ts, one over the fleet register's depots,
                          contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
                          MapLibre components and hook as every test sees them, with drawnMaps.ts,

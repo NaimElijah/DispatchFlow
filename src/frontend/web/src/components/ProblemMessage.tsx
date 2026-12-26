@@ -50,7 +50,11 @@ function shownFor(
   switch (failure.kind) {
     case 'stale':
       return {
-        words: problemText(t, 'STALE_VERSION'),
+        // What changed may be this very record: a create whose answer was lost, and was stored.
+        words:
+          operation === 'create'
+            ? { text: t('create.stale.text'), nextStep: t('create.stale.nextStep') }
+            : problemText(t, 'STALE_VERSION'),
         problem: failure.problem,
         action: 'reload',
       }

@@ -7,8 +7,8 @@ import { renderApp } from './test/renderApp.tsx'
 const MARKER = 'internal-detail-51d0'
 
 // A page throws, and so does the error page that would show it: the last boundary must catch both.
-vi.mock('./features/fleet/FleetPage.tsx', () => ({
-  FleetPage: () => {
+vi.mock('./features/fleet/depots/DepotsPage.tsx', () => ({
+  DepotsPage: () => {
     throw new Error(`${MARKER} in the page`)
   },
 }))
@@ -31,7 +31,7 @@ function silenceTheErrorReport(): void {
 test('GivenTheErrorPageItselfThrows_WhenRendered_ThenTheLastBoundaryShowsATranslatedMessageAndNoError', async () => {
   silenceTheErrorReport()
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
@@ -47,7 +47,7 @@ test('GivenHebrewAndTheErrorPageThrows_WhenRendered_ThenTheLastBoundaryShowsTheH
   silenceTheErrorReport()
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   expect(await screen.findByRole('heading', { level: 1, name: 'משהו השתבש' })).toBeDefined()
   // Set on the message itself, for when the first render fails before <html> gets them.

@@ -9,15 +9,15 @@ async function chooseLanguage(name: 'English' | 'עברית'): Promise<void> {
 }
 
 test('GivenTheTopBar_WhenHebrewIsChosen_ThenTheAppTurnsRightToLeftAndKeepsTheChoice', async () => {
-  const first = renderApp({ path: '/fleet' })
-  expect(await screen.findByRole('heading', { level: 1, name: 'Fleet' })).toBeDefined()
+  const first = renderApp({ path: '/fleet/depots' })
+  expect(await screen.findByRole('heading', { level: 1, name: 'Depots' })).toBeDefined()
 
   await chooseLanguage('עברית')
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'צי רכב' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'מרכזי הפצה' })).toBeDefined()
   expect(document.documentElement.lang).toBe('he')
   expect(document.documentElement.dir).toBe('rtl')
-  expect(document.title).toBe('צי רכב · DispatchFlow')
+  expect(document.title).toBe('מרכזי הפצה · DispatchFlow')
 
   first.unmount()
   renderApp({ path: '/orders' })
@@ -27,10 +27,10 @@ test('GivenTheTopBar_WhenHebrewIsChosen_ThenTheAppTurnsRightToLeftAndKeepsTheCho
 })
 
 test('GivenALanguageChosen_WhenStorageIsRead_ThenTheLanguageIsTheOnlyThingKept', async () => {
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   await chooseLanguage('עברית')
-  await screen.findByRole('heading', { level: 1, name: 'צי רכב' })
+  await screen.findByRole('heading', { level: 1, name: 'מרכזי הפצה' })
 
   // ADR-076 and ADR-143: nothing else the app does reaches browser storage.
   expect(Object.keys(localStorage)).toEqual([LANGUAGE_STORAGE_KEY])
@@ -39,12 +39,12 @@ test('GivenALanguageChosen_WhenStorageIsRead_ThenTheLanguageIsTheOnlyThingKept',
 
 test('GivenHebrew_WhenEnglishIsChosen_ThenTheAppIsLeftToRightAndInEnglish', async () => {
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-  renderApp({ path: '/fleet' })
-  await screen.findByRole('heading', { level: 1, name: 'צי רכב' })
+  renderApp({ path: '/fleet/depots' })
+  await screen.findByRole('heading', { level: 1, name: 'מרכזי הפצה' })
 
   await chooseLanguage('English')
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Fleet' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Depots' })).toBeDefined()
   expect(document.documentElement.lang).toBe('en')
   expect(document.documentElement.dir).toBe('ltr')
 })
@@ -55,7 +55,7 @@ test('GivenEitherLanguage_WhenTheSwitchIsRead_ThenEachLanguageIsNamedInItselfAnd
     ['he', 'שפת הממשק', 'עברית'],
   ]) {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
-    const { unmount } = renderApp({ path: '/fleet' })
+    const { unmount } = renderApp({ path: '/fleet/depots' })
     const languageSwitch = within(await screen.findByRole('group', { name: group }))
     const shown = languageSwitch.getAllByRole('button').map(({ textContent }) => textContent)
 

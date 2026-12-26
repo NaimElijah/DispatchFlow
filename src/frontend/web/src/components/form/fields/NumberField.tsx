@@ -24,6 +24,11 @@ export interface NumberFieldProps<TValues extends FieldValues, TParsed = TValues
   /** The largest value the arrow keys step to; the schema, not the box, refuses one above it. */
   readonly max?: number
   /**
+   * Whether an arrow key steps the value by one, as it does by default. A coordinate turns it off: a
+   * stray key would move the place by a whole degree, some 100 km, and nothing on screen would say so.
+   */
+  readonly arrowKeysStep?: boolean
+  /**
    * Another field whose refusal this one can put right, such as the window a service time needs:
    * once the form was first sent, a change here checks it again.
    */
@@ -68,6 +73,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
   decimals = 0,
   min,
   max,
+  arrowKeysStep = true,
   rechecks,
 }: NumberFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
@@ -111,6 +117,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
       allowNegative={false}
       min={min}
       max={max}
+      withKeyboardEvents={arrowKeysStep}
       clampBehavior="none"
       hideControls
     />
