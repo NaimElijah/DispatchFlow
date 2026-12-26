@@ -131,7 +131,7 @@ export interface ChangeDepotFormProps extends DepotFormProps {
 interface Basis {
   readonly depot: Depot
   readonly etag: string
-  /** Whether the last save stored the name and location, and then failed to store the hours. */
+  /** Whether the last save stored the name and location, and then failed on the hours. */
   readonly isPartlySaved: boolean
 }
 
@@ -180,7 +180,8 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
           return
         }
         if (change.details !== undefined) {
-          // These are not stored yet, whatever an earlier save stored.
+          // This save sends the name and location again, so what an earlier one stored of them no
+          // longer says what is stored now.
           setBasis((current) => ({ ...current, isPartlySaved: false }))
         }
         await storing(values, () => save.mutateAsync({ body: change, etag: basis.etag }))
@@ -414,7 +415,10 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
   )
 }
 
-/** Closes the form with nothing sent; it waits while a save is on its way, which it can't stop. */
+/**
+ * Closes the form with nothing sent. It waits while a save is on its way, which it can't stop, and
+ * while Reload reads the depot again.
+ */
 function CancelButton({ onCancel }: { readonly onCancel: () => void }) {
   const { t } = useTranslation('fleet')
   const { pending } = useSchemaFormState()

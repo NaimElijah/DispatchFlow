@@ -352,7 +352,7 @@ describe('changing a depot', () => {
     await save(user)
 
     expect(
-      await screen.findByText('The name and location are saved. The opening hours are not.'),
+      await screen.findByText('The name and location are saved. The opening hours may not be.'),
     ).toBeDefined()
     expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
 
@@ -611,6 +611,27 @@ describe('after a save that failed', () => {
     expect(field('Depot name')).toHaveProperty('readOnly', false)
     expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
     expect(field('Depot name')).toHaveProperty('value', 'Mine')
+  })
+
+  test('GivenAReadThatFails_WhenReloadingTheAddForm_ThenItStaysOpenWithItsInput', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'South depot')
+    core.changeElsewhere((depots) => [...depots])
+    await save(user)
+    await screen.findByRole('button', { name: 'Reload' })
+    server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR')))
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    expect(
+      await screen.findByText(
+        'The depots could not be read again. What you typed is still here. Press Reload to try again.',
+      ),
+    ).toBeDefined()
+    expect(field('Depot name')).toHaveProperty('value', 'South depot')
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
   })
 
   test('GivenAReloadThatFailed_WhenALaterSaveIsRefused_ThenTheFormNoLongerSaysTheReadFailed', async () => {

@@ -43,8 +43,8 @@ export const fleet = {
     saved: 'The depot is saved.',
     savedWithoutLocation:
       'The depot is saved. It starts and ends no route until it has a location.',
-    partlySaved: 'The name and location are saved. The opening hours are not.',
+    partlySaved: 'The name and location are saved. The opening hours may not be.',
     reloadFailed:
-      'The depots could not be read again. What you typed is still here. Check the internet connection, then press Reload again.',
+      'The depots could not be read again. What you typed is still here. Press Reload to try again.',
   },
 } as const
