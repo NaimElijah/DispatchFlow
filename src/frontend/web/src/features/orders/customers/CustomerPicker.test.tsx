@@ -58,7 +58,9 @@ async function textOf(request: Request): Promise<string> {
 }
 
 /** Answers each search with this result, and records the search texts and limits asked for. */
-function answeringSearches(result: CustomerSearchResult | (() => Response)): unknown[] {
+function answeringSearches(
+  result: CustomerSearchResult | (() => Response | Promise<Response>),
+): unknown[] {
   const searches: unknown[] = []
   server.use(
     http.post(SEARCH_PATH, async ({ request }) => {
@@ -159,6 +161,60 @@ const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save
 
 async function search(user: User, text: string) {
   await user.type(picker(), text)
+}
+
+/**
+ * Searches for Dana before anyone has added her, and moves on to the link that offers to: where the
+ * focus is while the dispatcher adds her in another tab. `returnWith` reads the search again, as
+ * coming back to the tab does, and gives it this answer.
+ */
+async function leaveFromTheLink(user: User) {
+  let answer = () => HttpResponse.json({ customers: [], more: false }) as Response
+  answeringSearches(() => answer())
+  const saved: string[] = []
+  const { i18n, queryClient } = renderComponent(
+    <PickerForm saved={saved} noMatch={<a href="/customers/new">Add one</a>} />,
+  )
+  await search(user, 'Dana')
+  const link = await screen.findByRole('link', { name: 'Add one' })
+  await user.tab()
+  expect(document.activeElement).toBe(link)
+  const returnWith = async (answerOnReturn: () => Response) => {
+    answer = answerOnReturn
+    await act(() => queryClient.refetchQueries())
+  }
+  return { saved, i18n, link, returnWith }
+}
+
+/**
+ * Searches for Dana while the core is down, and moves on to *Try again*: where the focus is while the
+ * dispatcher looks at another tab. `readAgainWith` reads the search again, as coming back to the tab
+ * does, and gives it this answer; `answerNextWith` only sets the next answer. With `foundNobodyFirst`,
+ * the search had an answer before it failed.
+ */
+async function leaveFromTryAgain(user: User, { foundNobodyFirst = false } = {}) {
+  const failing = () => problem(500, 'UNEXPECTED_ERROR')
+  let answer: () => Response | Promise<Response> = foundNobodyFirst
+    ? () => HttpResponse.json({ customers: [], more: false })
+    : failing
+  answeringSearches(() => answer())
+  const { queryClient } = renderComponent(<PickerForm saved={[]} />)
+  const answerNextWith = (nextAnswer: typeof answer) => {
+    answer = nextAnswer
+  }
+  const readAgainWith = async (nextAnswer: typeof answer) => {
+    answerNextWith(nextAnswer)
+    await act(() => queryClient.refetchQueries())
+  }
+  await search(user, 'Dana')
+  if (foundNobodyFirst) {
+    await findShown(NO_MATCH)
+    await readAgainWith(failing)
+  }
+  const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+  await user.tab()
+  expect(document.activeElement).toBe(tryAgain)
+  return { tryAgain, readAgainWith, answerNextWith }
 }
 
 describe('the customer picker', () => {
@@ -458,6 +514,174 @@ describe('the customer picker', () => {
 
     expect(await screen.findByRole('alert')).toBeDefined()
     expect(screen.queryByText(NO_MATCH)).toBeNull()
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndFindsTheCustomer_ThenTheListOpensWithFocusInTheBox', async () => {
+    const user = userEvent.setup()
+    const { saved, returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => HttpResponse.json({ customers: [DANA], more: false }))
+
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(true)
+    expect(screen.getByText('Dana Levi')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toBe('Customers found: 1')
+    await user.keyboard('{ArrowDown}{Enter}')
+    await save(user)
+    await waitFor(() => expect(saved).toEqual([DANA.customerId]))
+  })
+
+  test('GivenTheListOpenedOnReturn_WhenEnterIsPressedWithNoHighlight_ThenNobodyIsChosen', async () => {
+    const user = userEvent.setup()
+    const { saved, returnWith } = await leaveFromTheLink(user)
+    await returnWith(() => HttpResponse.json({ customers: [DANA], more: false }))
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+
+    expect(highlighted()).toBeUndefined()
+    await user.keyboard('{Enter}')
+
+    expect(picker()).toHaveProperty('value', 'Dana')
+    expect(isListOpen()).toBe(true)
+    await save(user)
+    expect(
+      await screen.findByRole('combobox', {
+        name: 'Customer',
+        description: containing(NOT_CHOSEN),
+      }),
+    ).toBeDefined()
+    expect(saved).toEqual([])
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndFails_ThenTheBoxHasFocusAndClaimsNoList', async () => {
+    const user = userEvent.setup()
+    const { returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => problem(500, 'UNEXPECTED_ERROR'))
+
+    expect(await screen.findByRole('alert')).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheSearchIsReadAgainAndStillFindsNobody_ThenTheLinkKeepsIt', async () => {
+    const user = userEvent.setup()
+    const { link, returnWith } = await leaveFromTheLink(user)
+
+    await returnWith(() => HttpResponse.json({ customers: [], more: false }))
+    // One more turn of the page, in which a focus moved by the answer would have arrived.
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(link)
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenTheLinkHasFocus_WhenTheLanguageChanges_ThenTheLinkKeepsIt', async () => {
+    const user = userEvent.setup()
+    const { i18n, link } = await leaveFromTheLink(user)
+
+    await act(() => i18n.changeLanguage('he'))
+    // One more turn of the page, in which a focus moved by the change would have arrived.
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(link)
+  })
+
+  test('GivenTryAgainHasFocus_WhenTheSearchIsReadAgainAndWorks_ThenTheListOpensWithFocusInTheBox', async () => {
+    const user = userEvent.setup()
+    const { readAgainWith } = await leaveFromTryAgain(user)
+
+    await readAgainWith(() => HttpResponse.json({ customers: [DANA], more: false }))
+
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(isListOpen()).toBe(true)
+    expect(screen.getByText('Dana Levi')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toBe('Customers found: 1')
+    expect(highlighted()).toBeUndefined()
+    expect(picker()).toHaveProperty('value', 'Dana')
+  })
+
+  test('GivenFocusElsewhereInTheForm_WhenAFailedSearchIsReadAgainAndWorks_ThenFocusStaysAndTheListIsClosed', async () => {
+    const user = userEvent.setup()
+    const { readAgainWith } = await leaveFromTryAgain(user)
+    await user.tab()
+    const saveButton = screen.getByRole('button', { name: 'Save' })
+    expect(document.activeElement).toBe(saveButton)
+
+    await readAgainWith(() => HttpResponse.json({ customers: [DANA], more: false }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    // One more turn of the page, in which a focus moved by the answer would have arrived.
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(saveButton)
+    expect(isListOpen()).toBe(false)
+  })
+
+  // With no earlier answer, the message goes as the search starts again, and a new one comes.
+  test('GivenTryAgainHasFocus_WhenTheSearchIsReadAgainAndFails_ThenTheBoxHasFocusAndClaimsNoList', async () => {
+    const user = userEvent.setup()
+    const { readAgainWith } = await leaveFromTryAgain(user)
+
+    await readAgainWith(() => problem(503, 'TRY_AGAIN_LATER'))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('The server is busy')
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenTryAgainHasFocus_WhenTheSearchIsReadAgainAndFindsNobody_ThenTheBoxHasFocusAndClaimsNoList', async () => {
+    const user = userEvent.setup()
+    const { readAgainWith } = await leaveFromTryAgain(user)
+
+    await readAgainWith(() => HttpResponse.json({ customers: [], more: false }))
+
+    await findShown(NO_MATCH)
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(isListOpen()).toBe(false)
+  })
+
+  // With an earlier answer, the message stays until the next one, so nothing goes with the focus in it.
+  test('GivenAFailureAfterAnEarlierAnswer_WhenTryAgainIsPressed_ThenTheBoxHasFocusBeforeTheAnswer', async () => {
+    const user = userEvent.setup()
+    const { answerNextWith } = await leaveFromTryAgain(user, { foundNobodyFirst: true })
+    const { release, released } = heldBack()
+    answerNextWith(async () => {
+      await released
+      return HttpResponse.json({ customers: [DANA], more: false })
+    })
+
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(screen.getByRole('alert')).toBeDefined()
+    release()
+    expect(await screen.findByText('Dana Levi')).toBeDefined()
+    expect(isListOpen()).toBe(true)
+  })
+
+  // With an earlier answer, one failure takes the other's place, and the button stays.
+  test('GivenTryAgainHasFocus_WhenAnotherFailureTakesTheMessagesPlace_ThenTryAgainKeepsIt', async () => {
+    const user = userEvent.setup()
+    const { tryAgain, readAgainWith } = await leaveFromTryAgain(user, { foundNobodyFirst: true })
+
+    await readAgainWith(() => problem(503, 'TRY_AGAIN_LATER'))
+    await screen.findByText('The server is busy and could not finish this just now.')
+    await user.keyboard('{Shift}')
+
+    expect(document.activeElement).toBe(tryAgain)
+    expect(isListOpen()).toBe(false)
+  })
+
+  test('GivenTryAgainHasFocus_WhenARefusalWithNoTryAgainTakesTheMessagesPlace_ThenTheBoxHasFocus', async () => {
+    const user = userEvent.setup()
+    const { readAgainWith } = await leaveFromTryAgain(user, { foundNobodyFirst: true })
+
+    await readAgainWith(() => problem(403, 'ACCESS_DENIED'))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
+    expect(screen.getByRole('alert')).toBeDefined()
+    expect(isListOpen()).toBe(false)
   })
 
   test('GivenOnlySpaces_WhenTyped_ThenNothingIsSearched', async () => {

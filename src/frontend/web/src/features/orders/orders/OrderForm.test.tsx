@@ -1,7 +1,7 @@
 import type { Problem } from '@dispatchflow/api-client'
 import { resources } from '@dispatchflow/i18n'
-import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { focusManager, onlineManager } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -211,6 +211,19 @@ describe('the order form', () => {
     await save(user)
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).toMatchObject({ weight: 1.23 })
+  })
+
+  test('GivenAWeightTypedWithAThousandsComma_WhenSaved_ThenTheWholeWeightIsSent', async () => {
+    const user = userEvent.setup()
+    const requests = answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+
+    await fillInWhatIsRequired(user, '1,200')
+
+    expect(weight()).toHaveProperty('value', '1,200')
+    await save(user)
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await requests[0].json()).toMatchObject({ weight: 1200 })
   })
 
   test('GivenTheServerRefusesTheWeight_WhenSaved_ThenTheWeightFieldShowsItsText', async () => {
@@ -737,6 +750,32 @@ describe('the new order page', () => {
     unmount()
     renderApp({ path })
     expect(await screen.findByRole('heading', { level: 1, name: 'New customer' })).toBeDefined()
+  })
+
+  test('GivenFocusElsewhereInTheForm_WhenTheSearchIsReadAgainAndFindsTheCustomer_ThenFocusStaysAndTheListIsClosed', async () => {
+    const user = userEvent.setup()
+    let customers: CustomerSummary[] = []
+    server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers, more: false })))
+    renderApp({ path: '/orders/new' })
+    const link = { name: 'Add a new customer (opens in a new tab)' }
+    await user.type(await screen.findByRole('combobox', { name: 'Customer' }), 'Dana')
+    await user.click(await screen.findByRole('link', link))
+    await user.click(weight())
+
+    // The dispatcher adds Dana in the other tab and comes back, so the search is read again.
+    customers = [DANA]
+    onTestFinished(() => focusManager.setFocused(undefined))
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    await waitFor(() => expect(screen.queryByRole('link', link)).toBeNull())
+    // Typed on, by when a focus moved as the link went would have arrived.
+    await user.keyboard('12')
+
+    expect(document.activeElement).toBe(weight())
+    expect(weight()).toHaveProperty('value', '12')
+    expect(customer().getAttribute('aria-expanded')).toBe('false')
   })
 
   test.each([

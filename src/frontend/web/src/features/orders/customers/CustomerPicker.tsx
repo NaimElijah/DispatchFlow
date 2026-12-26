@@ -1,6 +1,6 @@
 import { Combobox, Stack, Text, TextInput, useCombobox, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { useId, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { FieldProps } from '../../../components/form/fields/fieldProps.ts'
@@ -36,6 +36,29 @@ function CustomerOption({ customer }: { readonly customer: CustomerSummary }) {
   )
 }
 
+/** What stands under the box in the list's place: that a search found nobody, or why it failed. */
+function UnderTheBox({
+  children,
+  onFocusLost,
+}: {
+  readonly children: ReactNode
+  /** Called as this goes away with the focus in it, which the browser would leave on nothing. */
+  readonly onFocusLost: () => void
+}) {
+  const part = useRef<HTMLDivElement>(null)
+  const loseFocus = useEffectEvent(onFocusLost)
+  useLayoutEffect(() => {
+    const shown = part.current
+    return () => {
+      // React cleans up before it removes the element, so the focus is still where the user left it.
+      if (shown?.contains(document.activeElement)) {
+        loseFocus()
+      }
+    }
+  }, [])
+  return <div ref={part}>{children}</div>
+}
+
 /** What the picker takes beyond every field's props. */
 export interface CustomerPickerProps<
   TValues extends FieldValues,
@@ -65,6 +88,13 @@ const REQUIRED = 'REQUIRED'
  * holds a text with no choice. A search that failed or found nobody shows under the box, with the
  * list closed: the list would cover what it offers, and closes as the box is left, so neither the
  * mouse nor the keyboard could reach it there.
+ *
+ * A search is read again as the dispatcher comes back to the tab, such as from adding the customer in
+ * another one. When `noMatch` or a failure's *Try again* goes away then with the focus in it, the focus
+ * returns to the box, and the list opens on the customers found, with nobody highlighted (NFR-46). A
+ * failed search that had no earlier answer goes as it is read again, so its list opens at once, says
+ * that it is searching, and closes if it finds nobody or fails. Focus anywhere else stays there, with
+ * the list closed.
  *
  * Like every field, it is read-only while the form's save is on its way: it neither takes a key nor
  * opens its list.
@@ -127,6 +157,11 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
     setTyped(customer.name)
     onChange(customer.customerId)
     setIsOpen(false)
+  }
+
+  const returnToBox = () => {
+    setIsOpen(true)
+    combobox.focusTarget()
   }
 
   const customers = listed?.customers ?? []
@@ -210,24 +245,29 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
       </Combobox>
       <VisuallyHidden role="status">{statusText}</VisuallyHidden>
       {isNobodyFound && (
-        <div>
+        <UnderTheBox onFocusLost={returnToBox}>
           <Text size="sm" c="dimmed">
             {t('customerPicker.none')}
           </Text>
           {noMatch}
-        </div>
+        </UnderTheBox>
       )}
       {failure !== undefined && (
-        <ProblemMessage
-          operation="read"
-          failure={failure}
-          onRetry={() => {
-            void search.refetch()
-            // The message and its button go as the search starts again, so focus returns to the box.
-            setIsOpen(true)
-            combobox.focusTarget()
-          }}
-        />
+        // A refusal has no Try again, so it takes a new part, or the button would go unnoticed.
+        <UnderTheBox
+          key={failure.kind === 'refused' ? 'refused' : 'retryable'}
+          onFocusLost={returnToBox}
+        >
+          <ProblemMessage
+            operation="read"
+            failure={failure}
+            onRetry={() => {
+              void search.refetch()
+              // The message can stay until the answer, so focus returns to the box at once.
+              returnToBox()
+            }}
+          />
+        </UnderTheBox>
       )}
     </Stack>
   )
