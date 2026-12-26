@@ -1,7 +1,7 @@
 import { isLocalDate, isLocalTime } from '@dispatchflow/formatters'
 import { isValidPhoneNumber } from 'libphonenumber-js/min'
 import { z } from './zod.ts'
-import { refusal } from './refusals.ts'
+import { refusal, type SchemaCode } from './refusals.ts'
 
 // A check that would refuse again what an earlier one refused, such as a format check after an
 // empty value, sits behind an `abort`, so a field shows one refusal at a time.
@@ -103,21 +103,27 @@ export const timeWindow = z
 /**
  * An optional time window: both ends or neither, where neither is two empty texts and means none,
  * such as an order's "the customer's default", and leaves the window out of the request body.
+ *
+ * @param endsTooEarly the refusal of a window that doesn't end after it starts: the server's own code
+ *   for this kind of window, so its text says what the two times are
  */
-export const optionalTimeWindow = z
-  .object({ start: z.string(), end: z.string() })
-  .refine(({ start, end }) => isFilled(start) === isFilled(end), {
-    ...refusal('INCOMPLETE_TIME_WINDOW'),
-    abort: true,
-  })
-  .refine(({ start, end }) => !isFilled(start) || (isLocalTime(start) && isLocalTime(end)), {
-    ...refusal('WRONG_FORMAT'),
-    abort: true,
-  })
-  .refine((window) => !isFilled(window.start) || endsAfterStart(window), {
-    ...refusal('INVALID_TIME_WINDOW'),
-  })
-  .transform((window) => (isFilled(window.start) ? window : undefined))
+export function optionalWindow(endsTooEarly: SchemaCode) {
+  return z
+    .object({ start: z.string(), end: z.string() })
+    .refine(({ start, end }) => isFilled(start) === isFilled(end), {
+      ...refusal('INCOMPLETE_TIME_WINDOW'),
+      abort: true,
+    })
+    .refine(({ start, end }) => !isFilled(start) || (isLocalTime(start) && isLocalTime(end)), {
+      ...refusal('WRONG_FORMAT'),
+      abort: true,
+    })
+    .refine((window) => !isFilled(window.start) || endsAfterStart(window), refusal(endsTooEarly))
+    .transform((window) => (isFilled(window.start) ? window : undefined))
+}
+
+/** An optional delivery window (BR-35): see {@link optionalWindow}. */
+export const optionalTimeWindow = optionalWindow('INVALID_TIME_WINDOW')
 
 function hasAtMostTwoDecimals(value: number): boolean {
   const hundredths = value * HUNDREDTHS

@@ -36,7 +36,8 @@ enterprise-scale fleets.
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers, its location page drags
-> one's location into place, and its customer form registers a customer. A solve plans the orders placed on a date with the depots and vehicles
+> one's location into place, its customer form registers a customer, and its depots page lists the
+> depots and adds or changes one. A solve plans the orders placed on a date with the depots and vehicles
 > in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` every
 > solve still ends as *road network unavailable* until #178; `just core-run`, with
 > `just optimizer-run` beside it, solves.
@@ -297,13 +298,13 @@ dependencies point one way: the domain imports no framework, I/O or transport ty
 adapters depend on the domain.
 
 The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen,
-its list of flagged addresses, its location page and its customer form
+its list of flagged addresses, its location page, its customer form and its depots page
 call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-one operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
 at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
-flagged customer's location into place, and the customer form, all four through
+flagged customer's location into place, the customer form, and the depots page that lists the depots and adds or changes one, all five through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.

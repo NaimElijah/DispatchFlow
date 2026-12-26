@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { z } from './zod.ts'
+import { depotSchema } from './depot.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
@@ -133,5 +134,31 @@ test('GivenTheCustomerFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCom
   expect(paths).toEqual([
     ['address', 'defaults.serviceTimeMinutes', 'defaults.window', 'name', 'note', 'phone'],
     ['defaults.window'],
+  ])
+})
+
+test('GivenTheDepotFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const wrong = [
+    { name: '', location: { latitude: 91, longitude: -181 }, hours: { start: '08:00', end: '' } },
+    {
+      name: 'x'.repeat(101),
+      location: { latitude: 31.25, longitude: null },
+      hours: { start: '12:00', end: '08:00' },
+    },
+    { name: 'D', location: { latitude: null, longitude: 34.79 }, hours: { start: '', end: '' } },
+  ]
+
+  const paths = wrong.map((values) => {
+    const issues = depotSchema.safeParse(values, { error: () => SENTINEL }).error?.issues ?? []
+    for (const issue of issues) {
+      expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+    }
+    return issues.map((issue) => issue.path.join('.')).sort()
+  })
+
+  expect(paths).toEqual([
+    ['hours', 'location.latitude', 'location.longitude', 'name'],
+    ['hours', 'location.longitude', 'name'],
+    ['location.latitude'],
   ])
 })

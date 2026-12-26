@@ -18,9 +18,9 @@ function markedItems(items: HTMLElement): (string | null)[] {
 }
 
 test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAndInEnglish', async () => {
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Fleet' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Depots' })).toBeDefined()
   expect(await navigation()).toBeDefined()
   expect(document.documentElement.lang).toBe('en')
   expect(document.documentElement.dir).toBe('ltr')
@@ -29,17 +29,17 @@ test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAnd
 test('GivenHebrewKeptFromAnEarlierVisit_WhenTheShellRenders_ThenTheDocumentIsRightToLeftAndInHebrew', async () => {
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'צי רכב' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'מרכזי הפצה' })).toBeDefined()
   expect(await navigation('ראשי')).toBeDefined()
   expect(document.documentElement.lang).toBe('he')
   expect(document.documentElement.dir).toBe('rtl')
 })
 
 test('GivenTheShell_WhenItsLogoIsFollowed_ThenThePlanningScreenOpens', async () => {
-  renderApp({ path: '/fleet' })
-  await screen.findByRole('heading', { level: 1, name: 'Fleet' })
+  renderApp({ path: '/fleet/depots' })
+  await screen.findByRole('heading', { level: 1, name: 'Depots' })
 
   fireEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: 'DispatchFlow' }))
 
@@ -84,7 +84,7 @@ test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCur
   for (const [link, heading] of [
     ['Orders', 'Orders'],
     ['Customers', 'Flagged addresses'],
-    ['Fleet', 'Fleet'],
+    ['Fleet', 'Depots'],
     ['Plan', 'Plan for 26/11/2026'],
   ]) {
     fireEvent.click(within(items).getByRole('link', { name: link }))
@@ -149,8 +149,8 @@ test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {
 })
 
 test('GivenAnAreaWithOnePage_WhenOpened_ThenThereIsNoRowOfPages', async () => {
-  renderApp({ path: '/fleet' })
-  await screen.findByRole('heading', { level: 1, name: 'Fleet' })
+  renderApp({ path: '/fleet/depots' })
+  await screen.findByRole('heading', { level: 1, name: 'Depots' })
 
   expect(screen.getAllByRole('navigation')).toEqual([await navigation()])
 })
