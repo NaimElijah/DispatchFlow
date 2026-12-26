@@ -159,9 +159,9 @@ interface Basis {
 /**
  * The form that changes a vehicle (FR-05, FR-131). It sends every detail at the version the form
  * opened with, so someone else's change in between is refused rather than overwritten (BR-76), and
- * nothing when nothing changed and no save failed. A read of the register in the background changes neither. Reload
- * does: it shows the vehicle as it is now, for the dispatcher to change again, and closes the form
- * when the vehicle is no longer in use.
+ * nothing when nothing changed and no save failed. A read of the register in the background changes
+ * neither. Reload does: it shows the vehicle as it is now, for the dispatcher to change again, and
+ * closes the form when the vehicle is no longer in use.
  */
 export function ChangeVehicleForm({
   depots,

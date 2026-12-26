@@ -755,7 +755,8 @@ src/frontend/web/
                          (depotQueries.ts, vehicleQueries.ts), over what the two share: which
                          form is open and where focus goes when it closes (useOpenForm.ts),
                          the save that reads the register again (useRegisterSave.ts), the
-                         form's card and its cancel button, orders/
+                         form in its card, with its reload (RegisterForm.tsx, FormCard.tsx),
+                         and its cancel button, orders/
                          the flagged-addresses list and its query in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
                          the location page in location/, with its marker and its save, and
