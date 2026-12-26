@@ -16,6 +16,7 @@ import {
 } from '../../../test/planningCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { usePlanSelection } from '../selectionStore.ts'
+import stylesheet from './StopTable.module.css?inline'
 
 /** The cells of each stop's row, as a user reads them. */
 async function rowsOf(table: string): Promise<string[][]> {
@@ -244,5 +245,16 @@ describe('the stop table', () => {
       expect((await screen.findByText(text)).tagName, text).toBe('BDI')
     }
     expect(screen.getByRole('table', { name: 'התחנות של מסלול 1' })).toBeDefined()
+  })
+})
+
+describe('the layout', () => {
+  test('GivenTheStopTable_WhenLaidOut_ThenOnlyTheSharedBoxScrolls', () => {
+    // jsdom lays nothing out, so the stylesheet itself says it: a second box that scrolls, around
+    // DataTable's own, would stop the heading from sticking.
+    const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
+    const tableRules = [...rules.matchAll(/(?:^|\})\s*\.[\w-]*table[\w-]*\s*\{([^}]*)\}/g)]
+    expect(tableRules).toHaveLength(1)
+    expect(tableRules[0][1]).not.toMatch(/\boverflow(?:-(?:x|y|inline|block))?\s*:/)
   })
 })
