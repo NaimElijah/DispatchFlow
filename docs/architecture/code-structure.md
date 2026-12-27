@@ -762,8 +762,10 @@ src/frontend/web/
                          (searchCustomers.ts), the order form and its page in orders/,
                          with its save (placeOrder.ts), and the import screen in import/,
                          with its upload step, its preview table, the row errors' words
-                         (rowErrorText.ts) and the upload and its cached preview
-                         (orderImport.ts)
+                         (rowErrorText.ts), the confirm and discard buttons
+                         (ConfirmStep.tsx), the preview's countdown (useMinutesLeft.ts),
+                         and the upload, its cached preview, the confirmation and the
+                         discard (orderImport.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
                          NumberTiles, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
