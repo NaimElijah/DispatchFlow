@@ -54,6 +54,28 @@ describe('the vehicles page', () => {
     expect(document.title).toBe('Vehicles · DispatchFlow')
   })
 
+  test('GivenAListOnItsWay_WhenThePageOpens_ThenItSaysSoUntilTheListIsThere', async () => {
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    const answerReads = core.holdReads()
+    renderApp({ path: '/fleet/vehicles' })
+
+    expect(await screen.findByText('Loading the vehicles…')).toBeDefined()
+    answerReads()
+
+    expect(await screen.findByRole('row', { name: /V01/ })).toBeDefined()
+    expect(screen.queryByText('Loading the vehicles…')).toBeNull()
+  })
+
+  test('GivenARetiredVehicleOfARetiredDepot_WhenTheListLoads_ThenTheDepotIsStillNamed', async () => {
+    startFleetCore({
+      depots: [NORTH, { ...SOUTH, active: false }],
+      vehicles: [vehicle(1, false)],
+    })
+    renderApp({ path: '/fleet/vehicles' })
+
+    expect(await cellsOf('V01')).toContain('South depot')
+  })
+
   test('GivenVehicles_WhenTheListLoads_ThenEachShowsItsDetailsAndTheActiveOnesAreCounted', async () => {
     startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
     renderApp({ path: '/fleet/vehicles' })
@@ -72,6 +94,43 @@ describe('the vehicles page', () => {
     expect((await cellsOf('V02')).slice(-2)).toEqual(['Retired', ''])
     expect(screen.getByText('Active vehicles: 1 of 15')).toBeDefined()
     expect(screen.queryByText(FULL)).toBeNull()
+  })
+
+  test('GivenAnOpenForm_WhenItIsCancelled_ThenNothingIsSentAndFocusIsBackOnItsButton', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    renderApp({ path: '/fleet/vehicles' })
+
+    for (const name of ['Change V01', 'Add vehicle']) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name })).toHaveProperty('disabled', false),
+      )
+      await user.click(screen.getByRole('button', { name }))
+      await user.type(await screen.findByRole('textbox', { name: 'Vehicle name' }), 'X')
+      // One form at a time, so nothing typed is lost to another vehicle's.
+      expect(screen.getByRole('button', { name: 'Add vehicle' })).toHaveProperty('disabled', true)
+      expect(screen.getByRole('button', { name: 'Change V01' })).toHaveProperty('disabled', true)
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByRole('textbox', { name: 'Vehicle name' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name }))
+    }
+    expect(core.writes).toEqual([])
+  })
+
+  test('GivenNoDepotInUse_WhenTheMessageIsCancelled_ThenItClosesAndFocusIsBackOnAdd', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [{ ...NORTH, active: false }] })
+    renderApp({ path: '/fleet/vehicles' })
+    await screen.findByText('No vehicle has been added yet.')
+    await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+    expect(await screen.findByText(/Add a depot first\./)).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByText(/Add a depot first\./)).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add vehicle' }))
   })
 
   test('GivenFocusOnAVehiclesButton_WhenAReadInTheBackgroundFindsChanges_ThenFocusStays', async () => {

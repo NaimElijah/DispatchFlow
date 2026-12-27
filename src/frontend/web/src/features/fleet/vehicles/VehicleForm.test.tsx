@@ -192,6 +192,56 @@ describe('adding a vehicle', () => {
     expect(core.writes).toEqual([])
   })
 
+  test.each([
+    ['Weight', { weight: '1000000' }, WEIGHT],
+    ['Volume', { volume: '10000000' }, VOLUME],
+  ])(
+    'GivenA%sPastTheMostTheServerKeeps_WhenSaving_ThenTheFormRefusesBeforeSending',
+    async (_, amount, name) => {
+      const user = userEvent.setup()
+      const core = startFleetCore({ depots: [NORTH] })
+      await openForm(user, 'Add vehicle')
+      await fillIn(user, amount)
+
+      await save(user)
+
+      expect(
+        await screen.findByRole('textbox', {
+          name,
+          description: containing('This amount is too large'),
+        }),
+      ).toBeDefined()
+      expect(document.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(1)
+      expect(core.writes).toEqual([])
+    },
+  )
+
+  test('GivenTheMostTheServerKeeps_WhenSaving_ThenBothAmountsAreSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add vehicle')
+    await fillIn(user, { weight: '999999.99', volume: '9999999.99' })
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes[0].body).toMatchObject({
+      capacityKg: 999_999.99,
+      capacityLitres: 9_999_999.99,
+    })
+  })
+
+  test('GivenAThirdDecimal_WhenTyped_ThenNeitherAmountTakesIt', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add vehicle')
+
+    await fillIn(user, { weight: '180.255', volume: '390.125' })
+
+    expect(field(WEIGHT)).toHaveProperty('value', '180.25')
+    expect(field(VOLUME)).toHaveProperty('value', '390.12')
+  })
+
   test('GivenAnEmptyForm_WhenSaving_ThenEveryFieldIsAskedForAndFocusIsOnTheFirst', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH, SOUTH] })
@@ -262,6 +312,16 @@ describe('changing a vehicle', () => {
     ])
     expect(await screen.findByRole('cell', { name: '250 kg' })).toBeDefined()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change V01' }))
+  })
+
+  test('GivenANameWithMarkupInIt_WhenTheFormOpens_ThenTheHeadingShowsItAsTyped', async () => {
+    const user = userEvent.setup()
+    const name = '<strong>V01</strong>'
+    startFleetCore({ depots: [NORTH, SOUTH], vehicles: [{ ...V01, name }] })
+
+    await openForm(user, `Change ${name}`)
+
+    expect(screen.getByRole('heading', { level: 2, name: `Change ${name}` })).toBeDefined()
   })
 
   test('GivenNothingChanged_WhenSaving_ThenTheFormClosesAndNothingIsSent', async () => {
@@ -375,6 +435,8 @@ describe('after a save that failed', () => {
 
     await waitFor(() => expect(field(NAME)).toHaveProperty('readOnly', true))
     expect(screen.getByText(/Someone else changed this/)).toBeDefined()
+    expect(screen.getByText('Loading the vehicles…')).toBeDefined()
+    expect(screen.queryByText(/The vehicles could not be read again/)).toBeNull()
     await user.type(field(NAME), ' lost')
     expect(field(NAME)).toHaveProperty('value', 'Mine')
 
@@ -505,6 +567,23 @@ describe('a refused vehicle', () => {
     },
   )
 
+  test('GivenOneDepotAsBothThatIsNoLongerInUse_WhenAdding_ThenTheStartDepotAloneShowsWhy', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH] })
+    core.answerNext('addVehicle', () => problem(422, 'UNKNOWN_DEPOT', { depot: NORTH.depotId }))
+    await openForm(user, 'Add vehicle')
+    await fillIn(user)
+
+    await save(user)
+
+    // The core checks the start depot first.
+    const { text } = resources.en.problems.codes.UNKNOWN_DEPOT
+    expect(
+      await screen.findByRole('combobox', { name: 'Start depot', description: containing(text) }),
+    ).toBeDefined()
+    expect(document.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(1)
+  })
+
   test('GivenAFullFleetTheListDidNotShow_WhenSaving_ThenTheTextNamesTheLimit', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH] })
@@ -597,6 +676,33 @@ describe('a register read again while a form is open', () => {
 
     expect(await screen.findByText('The vehicle is saved.')).toBeDefined()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"6"'])
+  })
+})
+
+describe('one detail changed alone', () => {
+  test.for<[string, (user: User) => Promise<void>, Partial<typeof DETAILS>]>([
+    ['Plate', (user) => retype(user, PLATE, '7654321'), { plate: '7654321' }],
+    ['Volume', (user) => retype(user, VOLUME, '400'), { capacityLitres: 400 }],
+    [
+      'StartDepot',
+      (user) => choose(user, 'Start depot', '{Control>}a{/Control}South'),
+      { startDepotId: SOUTH.depotId },
+    ],
+    [
+      'EndDepot',
+      (user) => choose(user, 'End depot', '{Control>}a{/Control}North'),
+      { endDepotId: NORTH.depotId },
+    ],
+  ])('Given%sAlone_WhenChanged_ThenEveryDetailIsSent', async ([, change, changed]) => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: [V01] })
+    await openForm(user, 'Change V01')
+
+    await change(user)
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ body }) => body)).toEqual([{ ...DETAILS, ...changed }])
   })
 })
 
