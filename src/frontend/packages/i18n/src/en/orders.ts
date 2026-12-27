@@ -20,7 +20,8 @@
  *
  * `importScreen` is the screen where an orders file is uploaded and checked (#224). A rejected row is
  * left out of the import, never imported, and the count of rows that should import is the preview's,
- * no promise: confirming checks every row again (FR-204, ADR-172). `importColumns` names each column
+ * no promise: confirming checks every row again (FR-204, ADR-172), so `result` words the confirmation's
+ * own answer (#231). `discard` deletes a preview's rows at once (FR-399). `importColumns` names each column
  * of the file by its key, which a refusal sends and the screen never shows alone (ADR-043). `importErrors`
  * words a row's errors, with what to fix in the file (NFR-144): `codes` by the row error's code, and
  * `refusals` by the `refusal` a `FIELD_REFUSED` carries, after its column's name. `_one`, `_two` and
@@ -170,6 +171,64 @@ export const orders = {
       shouldImport: 'Should import',
       rejected: 'Rejected',
       expires: 'This preview is kept until {{time}}. After that, upload the file again.',
+      minutesLeft_one: 'One minute left to confirm it.',
+      minutesLeft_two: 'Two minutes left to confirm it.',
+      minutesLeft_other: '{{count}} minutes left to confirm it.',
+      imported: 'Imported',
+      leftOut: 'Left out',
+      newCustomers: 'New customers',
+    },
+    confirm: {
+      button: 'Confirm import',
+      shouldImport_one: 'Confirming imports the one row that should import.',
+      shouldImport_two: 'Confirming imports the two rows that should import.',
+      shouldImport_other: 'Confirming imports the {{count}} rows that should import.',
+      leavesOut_one: 'It leaves out the rejected row.',
+      leavesOut_two: 'It leaves out the two rejected rows.',
+      leavesOut_other: 'It leaves out the {{count}} rejected rows.',
+      noneToImport:
+        'Every row is rejected, so there is nothing to confirm. Fix the file, then upload it again.',
+      nothingNow:
+        'No row is valid now, so there is nothing to confirm. Upload the fixed file, or discard this preview.',
+    },
+    discard: {
+      button: 'Discard',
+      question: 'Discard this preview?',
+      explanation: 'Its rows are deleted at once, and nothing is imported.',
+      yes: 'Discard the preview',
+      no: 'Keep it',
+      done: 'The preview is discarded, and its rows are deleted.',
+      doneNextStep: 'To start a new import, upload a file.',
+    },
+    result: {
+      imported_one: 'One order is imported',
+      imported_two: 'Two orders are imported',
+      imported_other: '{{count}} orders are imported',
+      newCustomers_one: 'One new customer is created.',
+      newCustomers_two: 'Two new customers are created.',
+      newCustomers_other: '{{count}} new customers are created.',
+      newCustomersLocation:
+        'A new customer has no location until geocoding finds one or a dispatcher places it, and until then its orders cannot be planned. Check them in Flagged addresses.',
+      leftOut_one: 'One row is left out',
+      leftOut_two: 'Two rows are left out',
+      leftOut_other: '{{count}} rows are left out',
+      leftOutNextStep:
+        'Confirming checked every row again. Fix the rows left out, then upload a file of those rows only.',
+    },
+    nothingToImport: {
+      heading: 'Nothing was imported',
+      text: 'Customers, order references or dates may have changed since the check, so no row is valid now. The preview is kept: fix the rows and upload the file again, or discard the preview.',
+    },
+    ended: {
+      stale: {
+        text: 'This preview ended after this page read it: it was confirmed or discarded in another tab, or its hour passed.',
+        nextStep:
+          'If it was confirmed in another tab, its orders are in already. Otherwise, upload the file again.',
+      },
+      gone: {
+        text: 'This preview no longer exists: it was discarded, or its hour passed.',
+        nextStep: 'Upload the file again to check it anew.',
+      },
     },
     table: {
       caption: "The file's rows",
@@ -189,6 +248,8 @@ export const orders = {
       },
       rejected: 'Rejected',
       valid: 'Should import',
+      imported: 'Imported',
+      leftOut: 'Left out',
       atFault: 'This cell has an error',
     },
   },

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Answer } from '../../../lib/coreCalls.ts'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
@@ -16,7 +16,7 @@ import {
   SECOND_IMPORT_ID,
   startImportCore,
 } from '../../../test/importCore.ts'
-import { renderApp } from '../../../test/renderApp.tsx'
+import { renderApp, TEST_NOW } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
 import { ORDER_IMPORTS_KEY, orderImportKey, type OrderImport } from './orderImport.ts'
 
@@ -55,6 +55,16 @@ function listedRows(summary: HTMLElement): string[] {
     ({ textContent }) => textContent,
   )
 }
+
+// The preview's hour is counted on the browser's clock, so it starts at the app's own now, and runs
+// on at the real one's pace, so the requests and Testing Library's waiting still work.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+  vi.setSystemTime(TEST_NOW)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('the import screen', () => {
   test('GivenThePage_WhenOpened_ThenItHasItsHeadingPathAndTheUploadIsItsCurrentStep', async () => {

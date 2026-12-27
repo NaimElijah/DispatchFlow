@@ -88,7 +88,7 @@ function Cell({
   )
 }
 
-function columnsFor(t: TFunction<'orders'>, language: Language) {
+function columnsFor(t: TFunction<'orders'>, language: Language, confirmed: boolean) {
   const text = (cell: CellId, value: (fields: OrderImportFields) => string | undefined) =>
     columnHelper.display({
       id: cell,
@@ -125,9 +125,13 @@ function columnsFor(t: TFunction<'orders'>, language: Language) {
       cell: ({ row: { original: row } }) => (
         <span className={classes.oneLine}>
           {row.errors.length > 0 ? (
-            <StatusBadge tone="refused">{t('importScreen.table.rejected')}</StatusBadge>
+            <StatusBadge tone="refused">
+              {t(confirmed ? 'importScreen.table.leftOut' : 'importScreen.table.rejected')}
+            </StatusBadge>
           ) : (
-            <StatusBadge tone="good">{t('importScreen.table.valid')}</StatusBadge>
+            <StatusBadge tone="good">
+              {t(confirmed ? 'importScreen.table.imported' : 'importScreen.table.valid')}
+            </StatusBadge>
           )}
         </span>
       ),
@@ -145,6 +149,11 @@ function columnsFor(t: TFunction<'orders'>, language: Language) {
 export interface PreviewTableProps {
   /** Every row of the preview, in row order. */
   readonly rows: readonly OrderImportRow[]
+  /**
+   * Whether the rows' errors are a confirmation's, so a row with none was imported and the others
+   * were left out, rather than should import or rejected by the preview's check.
+   */
+  readonly confirmed?: boolean
 }
 
 /**
@@ -156,14 +165,14 @@ export interface PreviewTableProps {
  * don't line up with the header has none, so only its number and its reasons show.
  *
  * A filter shows the rejected rows only, on to begin with when any row is rejected. Give the table
- * a `key` of the import's ID, so a new upload starts it again.
+ * a `key` of the import's ID and its stage, so a new upload or a confirmation starts it again.
  */
-export function PreviewTable({ rows }: PreviewTableProps) {
+export function PreviewTable({ rows, confirmed = false }: PreviewTableProps) {
   const { t } = useTranslation('orders')
   const language = useLanguage()
   const anyRejected = rows.some((row) => row.errors.length > 0)
   const [rejectedOnly, setRejectedOnly] = useState(anyRejected)
-  const columns = useMemo(() => columnsFor(t, language), [t, language])
+  const columns = useMemo(() => columnsFor(t, language, confirmed), [t, language, confirmed])
   const shown = useMemo(
     () => (rejectedOnly ? rows.filter((row) => row.errors.length > 0) : rows),
     [rows, rejectedOnly],

@@ -64,6 +64,10 @@
   font-size: var(--mantine-font-size-lg);
 }
 
+.summaryHeading[data-tone='good'] {
+  color: var(--app-color-good);
+}
+
 .summaryHeading[data-tone='refused'] {
   color: var(--app-color-refused);
 }
@@ -103,7 +107,8 @@
   color: var(--app-color-refused);
 }
 
-.expires {
+.expires,
+.hint {
   color: var(--app-color-text-secondary);
 }
 

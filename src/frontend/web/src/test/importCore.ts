@@ -8,6 +8,8 @@ import { server } from './server.ts'
 type Schemas = components['schemas']
 type Preview = Schemas['OrderImportPreview']
 type Row = Schemas['OrderImportRow']
+type Outcome = Schemas['OrderImportOutcome']
+type Rejected = Schemas['RejectedImportRow']
 
 /** The ID the fake core gives a preview unless a test gives another. */
 export const IMPORT_ID = '0190a5e2-0000-7000-8000-0000000000a1'
@@ -142,6 +144,96 @@ export function startImportCore({
   )
   return { uploads }
 }
+
+/** An ID of the given kind's number, such as the third new order's. */
+const idOf = (kind: number, index: number) =>
+  `0190a5e2-0000-7000-8${kind}00-${String(index + 1).padStart(12, '0')}`
+
+/**
+ * What `confirmOrderImport` answers: as many new orders and new customers as given, by made-up IDs,
+ * and the rows it left out.
+ */
+export function outcomeOf({
+  orders,
+  newCustomers = 0,
+  rejected = [],
+}: {
+  readonly orders: number
+  readonly newCustomers?: number
+  readonly rejected?: readonly Rejected[]
+}): Outcome {
+  return {
+    orders: Array.from({ length: orders }, (_, index) => idOf(1, index)),
+    newCustomers: Array.from({ length: newCustomers }, (_, index) => idOf(2, index)),
+    rejected: [...rejected],
+  }
+}
+
+/** A row the confirmation left out, by its number, for a date that has passed. */
+export const leftOutForPastDate = (row: number): Rejected => ({
+  row,
+  errors: [{ code: 'DATE_IN_PAST', params: { date: '2026-11-19' } }],
+})
+
+/** A confirmation or a discard as the fake core received it. */
+export interface ReceivedDecision {
+  readonly call: 'confirm' | 'discard'
+  readonly importId: string
+  readonly ifMatch: string | null
+  readonly body: unknown
+}
+
+/**
+ * A fake core over `confirmOrderImport` and `discardOrderImport`, as the contract has them: it
+ * records each call, and answers a confirmation with `confirm`, the demo's 59 orders by default, and
+ * a discard with `discard`, a 204 by default.
+ */
+export function startDecisionCore({
+  confirm = () => HttpResponse.json(outcomeOf({ orders: 59, rejected: [leftOutForPastDate(17)] })),
+  discard = () => new HttpResponse(null, { status: 204 }),
+}: {
+  readonly confirm?: () => Response
+  readonly discard?: () => Response
+} = {}) {
+  const decisions: ReceivedDecision[] = []
+  server.use(
+    http.post('/api/v1/order-imports/:importId/confirm', async ({ request, params }) => {
+      decisions.push({
+        call: 'confirm',
+        importId: String(params.importId),
+        ifMatch: request.headers.get('If-Match'),
+        body: await request.json(),
+      })
+      return confirm()
+    }),
+    http.post('/api/v1/order-imports/:importId/discard', ({ request, params }) => {
+      decisions.push({
+        call: 'discard',
+        importId: String(params.importId),
+        ifMatch: request.headers.get('If-Match'),
+        body: undefined,
+      })
+      return discard()
+    }),
+  )
+  return { decisions }
+}
+
+/**
+ * `confirmOrderImport`'s refusal when no row is valid now (FR-413): a `ROW_REFUSED` for each
+ * error of each row, with its `row` and `reason`.
+ */
+export const nothingToImport =
+  (...rejected: readonly Rejected[]) =>
+  () =>
+    problem(
+      422,
+      'NOTHING_TO_IMPORT',
+      { rejectedRows: rejected.length },
+      rejected.flatMap(({ row, errors }) =>
+        errors.map((reason) => ({ code: 'ROW_REFUSED', params: { row, reason } })),
+      ),
+    )
 
 /** A refusal of the whole file, as `previewOrderImport` answers one. */
 export const refusedFile =

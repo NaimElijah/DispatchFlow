@@ -1,7 +1,9 @@
-import type { components } from '@dispatchflow/api-client'
-import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
+import type { components, Problem } from '@dispatchflow/api-client'
+import { useIsMutating, useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
 import { answerOf, bodyOf, isBug, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
+import type { RequestFailure } from '../../../lib/problems.ts'
+import { preconditionHeaders } from '../../../lib/versionedSave.ts'
 
 type Schemas = components['schemas']
 
@@ -19,6 +21,18 @@ export type OrderImportRowError = Schemas['OrderImportRowError']
 
 /** An import as `getOrderImport` reads it: a preview, or a confirmed import. */
 export type OrderImport = Schemas['OrderImport']
+
+/** What a confirmation imported, by ID, and the rows it left out, by number with their reasons. */
+export type OrderImportOutcome = Schemas['OrderImportOutcome']
+
+/** A row an import left out, by its number with every reason, and never its contents (FR-414). */
+export type RejectedImportRow = Schemas['RejectedImportRow']
+
+/** The code `confirmOrderImport` refuses with when no row is valid now (FR-413). */
+export const NOTHING_TO_IMPORT = 'NOTHING_TO_IMPORT'
+
+/** The code of each item of a {@link NOTHING_TO_IMPORT}: one error of one row. */
+const ROW_REFUSED = 'ROW_REFUSED'
 
 /**
  * The largest file the core reads, 5 MiB, as Spring's `max-file-size=5MB` counts it (NFR-37). A
@@ -111,4 +125,165 @@ export function useOrderImport(importId: string | undefined) {
     staleTime: Infinity,
     throwOnError: isBug,
   })
+}
+
+/** What confirming and discarding share, so that neither is sent while the other is on its way. */
+const DECISION_KEY = ['orderImportDecision'] as const
+
+/**
+ * Whether a confirmation or a discard is on its way: the screen then offers neither, since the
+ * second would meet the version the first moved and answer `STALE_VERSION`.
+ */
+export const useDecisionPending = () => useIsMutating({ mutationKey: DECISION_KEY }) > 0
+
+/** Which preview a confirmation or a discard acts on, at the version the screen read it. */
+export interface PreviewAtVersion {
+  readonly importId: string
+  /** The preview's `ETag`, as the upload or `getOrderImport` answered it, sent as `If-Match`. */
+  readonly etag: string
+}
+
+/**
+ * Confirms a preview (FR-204, FR-399, ADR-172): `mutate({ importId, etag })` sends
+ * `confirmOrderImport` with `If-Match` (BR-76), and resolves with what it imported and the rows it
+ * left out, which may differ from the preview's, since every row is checked again. The Alpha reads
+ * UTF-8 only, so it never accepts a Windows-1255 file (FR-313 is later work). A refusal rejects with
+ * a `RequestError`, for the screen; an answer with no body is a bug, for the error page.
+ *
+ * Nothing is sent twice on its own: an import confirmed twice would be refused, and the user decides.
+ */
+export function useConfirmOrderImport() {
+  return useMutation<OrderImportOutcome, Error, PreviewAtVersion>({
+    mutationKey: DECISION_KEY,
+    mutationFn: async ({ importId, etag }) =>
+      bodyOf(
+        answerOf(
+          await coreClient.POST('/order-imports/{importId}/confirm', {
+            params: { path: { importId }, header: preconditionHeaders(etag) },
+            body: { encodingConfirmed: false },
+          }),
+        ),
+      ),
+    throwOnError: isBug,
+    retry: false,
+    networkMode: 'always',
+  })
+}
+
+/**
+ * Discards a preview, whose rows the core deletes at once (FR-399, NFR-31): `mutate({ importId,
+ * etag })` sends `discardOrderImport` with `If-Match` (BR-76), and resolves once it answers 204. The
+ * caller drops the preview from the cache. A refusal rejects with a `RequestError`, for the screen.
+ */
+export function useDiscardOrderImport() {
+  return useMutation<void, Error, PreviewAtVersion>({
+    mutationKey: DECISION_KEY,
+    mutationFn: async ({ importId, etag }) => {
+      answerOf(
+        await coreClient.POST('/order-imports/{importId}/discard', {
+          params: { path: { importId }, header: preconditionHeaders(etag) },
+        }),
+      )
+    },
+    throwOnError: isBug,
+    retry: false,
+    networkMode: 'always',
+  })
+}
+
+/** Whether a value is a row error as a `ROW_REFUSED` carries it: a code and its `params`. */
+function isReason(value: unknown): value is RejectedImportRow['errors'][number] {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const { code, params } = value as Record<string, unknown>
+  return typeof code === 'string' && typeof params === 'object' && params !== null
+}
+
+/**
+ * The rows a {@link NOTHING_TO_IMPORT} refusal rejects, each by its number with every reason, in
+ * row order: the refusal lists a `ROW_REFUSED` per error of every row, with its `row` and its
+ * `reason`. An item of another shape is left out; the refusal's `rejectedRows` still counts it.
+ *
+ * @param problem the refusal, as `confirmOrderImport` answered it
+ */
+export function rejectedRowsOf(problem: Problem): RejectedImportRow[] {
+  const byRow = new Map<number, RejectedImportRow['errors'][number][]>()
+  for (const item of problem.errors ?? []) {
+    const row = item.params?.row
+    const reason = item.params?.reason
+    if (item.code !== ROW_REFUSED || typeof row !== 'number' || !isReason(reason)) {
+      continue
+    }
+    byRow.set(row, [...(byRow.get(row) ?? []), reason])
+  }
+  return [...byRow]
+    .sort(([first], [second]) => first - second)
+    .map(([row, errors]) => ({ row, errors }))
+}
+
+/**
+ * A preview's rows with the reasons a confirmation, or its refusal, gave them: a row it left out
+ * takes its reasons, and every other row none, whatever the preview's check said, since confirming
+ * checks every row again (ADR-172 decision 2). The rows keep their fields and cells from the preview,
+ * which the answer never repeats (NFR-31). A reason keeps the customers an `AMBIGUOUS_ADDRESS` of the
+ * preview's listed for the same row, which the answer names by ID alone. A row the preview lacks
+ * shows by its number and reasons only.
+ *
+ * @param previewRows the preview's rows, in row order
+ * @param rejected the rows the answer left out, in row order
+ */
+export function rowsWithReasons(
+  previewRows: readonly OrderImportRow[],
+  rejected: readonly RejectedImportRow[],
+): OrderImportRow[] {
+  const reasons = new Map(rejected.map(({ row, errors }) => [row, errors]))
+  const rows = previewRows.map((row): OrderImportRow => {
+    const errors = reasons.get(row.row) ?? []
+    return {
+      ...row,
+      errors: errors.map(({ code, params }) => ({
+        code,
+        params,
+        matches: row.errors.find((error) => error.code === code)?.matches ?? [],
+      })),
+    }
+  })
+  const known = new Set(previewRows.map(({ row }) => row))
+  const unknown = rejected
+    .filter(({ row }) => !known.has(row))
+    .map(({ row, errors }): OrderImportRow => ({
+      row,
+      cellTexts: {},
+      errors: errors.map(({ code, params }) => ({ code, params, matches: [] })),
+    }))
+  return [...rows, ...unknown].sort((first, second) => first.row - second.row)
+}
+
+/**
+ * Why a preview can no longer be confirmed or discarded, as the screen words it (FR-399):
+ * confirmed or discarded already, expired, gone (`NOT_FOUND`, as one read after its sweep answers),
+ * or `stale`, ended since this page read it, by another tab or the sweep, which the version tells
+ * before any rule (ADR-057).
+ */
+export type PreviewEnd = 'alreadyConfirmed' | 'discarded' | 'expired' | 'gone' | 'stale'
+
+const ENDS: Readonly<Record<string, PreviewEnd>> = {
+  IMPORT_ALREADY_CONFIRMED: 'alreadyConfirmed',
+  IMPORT_DISCARDED: 'discarded',
+  IMPORT_EXPIRED: 'expired',
+  NOT_FOUND: 'gone',
+}
+
+/**
+ * Whether a failed call says the preview has ended, and how; any other failure is the call's own,
+ * for the screen to show as it shows any.
+ *
+ * @param failure how a confirmation, a discard or a read failed
+ */
+export function previewEndOf(failure: RequestFailure): PreviewEnd | undefined {
+  if (failure.kind === 'stale') {
+    return 'stale'
+  }
+  return failure.kind === 'refused' ? ENDS[failure.problem.code] : undefined
 }

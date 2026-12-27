@@ -1,6 +1,6 @@
 import { Alert, Button, FileInput, Group, Loader, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { useLanguage } from '../../../components/useLanguage.ts'
@@ -25,6 +25,8 @@ export interface UploadStepProps {
    * rows on screen are still the earlier file's.
    */
   readonly replacing?: boolean
+  /** What sits beside the upload button, such as the preview's *Discard*. */
+  readonly beside?: ReactNode
 }
 
 /**
@@ -44,7 +46,7 @@ export interface UploadStepProps {
  * failed upload is offered again: it can only store another preview, which imports nothing and
  * expires within the hour, so it is told as a read's failure is.
  */
-export function UploadStep({ onUploaded, replacing = false }: UploadStepProps) {
+export function UploadStep({ onUploaded, replacing = false, beside }: UploadStepProps) {
   const { t } = useTranslation('orders')
   const language = useLanguage()
   const queryClient = useQueryClient()
@@ -147,6 +149,7 @@ export function UploadStep({ onUploaded, replacing = false }: UploadStepProps) {
         >
           {replacing ? t('importScreen.upload.another') : t('importScreen.upload.send')}
         </Button>
+        {beside}
         {upload.isPending && (
           <Group gap="xs" role="status">
             <Loader size="xs" />

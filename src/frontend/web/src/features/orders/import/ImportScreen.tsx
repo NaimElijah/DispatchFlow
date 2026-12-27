@@ -1,23 +1,32 @@
 import { formatInstantDateTime } from '@dispatchflow/formatters'
-import { Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Alert, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type Ref } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
+import { problemText } from '../../../lib/problemText.ts'
+import { ConfirmImport, DiscardImport } from './ConfirmStep.tsx'
 import classes from './ImportScreen.module.css'
 import {
   ORDER_IMPORTS_KEY,
   orderImportKey,
+  previewEndOf,
+  rowsWithReasons,
   useOrderImport,
+  type OrderImportOutcome,
   type OrderImportPreview,
+  type OrderImportRow,
+  type PreviewEnd,
+  type RejectedImportRow,
 } from './orderImport.ts'
 import { PreviewTable } from './PreviewTable.tsx'
 import { RowErrors } from './RowErrors.tsx'
 import { UploadStep } from './UploadStep.tsx'
+import { useMinutesLeft } from './useMinutesLeft.ts'
 
 /**
  * How many rejected rows the card lists with their reasons before it points at the table, which
@@ -26,15 +35,16 @@ import { UploadStep } from './UploadStep.tsx'
  */
 const LISTED_IN_SUMMARY = 5
 
-/** The import's three steps, in order; confirming is #231's. */
+/** The import's three steps, in order. */
 const STEPS = ['upload', 'check', 'confirm'] as const
 
-type Step = (typeof STEPS)[number]
+/** The step in progress, or `finished` once the import is confirmed and every step is done. */
+type Step = (typeof STEPS)[number] | 'finished'
 
 /** The steps as the picture shows them: the ones done ticked, the current one in the accent. */
 function ImportSteps({ current }: { readonly current: Step }) {
   const { t } = useTranslation('orders')
-  const currentIndex = STEPS.indexOf(current)
+  const currentIndex = current === 'finished' ? STEPS.length : STEPS.indexOf(current)
   return (
     <ol className={classes.steps} aria-label={t('importScreen.steps.label')}>
       {STEPS.map((step, index) => {
@@ -58,6 +68,29 @@ function ImportSteps({ current }: { readonly current: Step }) {
         )
       })}
     </ol>
+  )
+}
+
+/**
+ * The first rejected rows, each by its number with its reasons and what to fix (FR-204, FR-312,
+ * NFR-144), then how many more the table lists.
+ */
+function RejectedRowsList({ rows }: { readonly rows: readonly OrderImportRow[] }) {
+  const { t } = useTranslation('orders')
+  const rejected = rows.filter((row) => row.errors.length > 0)
+  const unlisted = rejected.length - LISTED_IN_SUMMARY
+  return (
+    <>
+      <ul className={classes.rejectedRows}>
+        {rejected.slice(0, LISTED_IN_SUMMARY).map((row) => (
+          <li key={row.row}>
+            <strong>{t('importScreen.summary.row', { row: row.row })}</strong>
+            <RowErrors errors={row.errors} withNextStep />
+          </li>
+        ))}
+      </ul>
+      {unlisted > 0 && <Text size="sm">{t('importScreen.summary.more', { count: unlisted })}</Text>}
+    </>
   )
 }
 
@@ -90,8 +123,6 @@ function PreviewSummary({
       </Card>
     )
   }
-  const rejected = preview.rows.filter((row) => row.errors.length > 0)
-  const unlisted = rejected.length - LISTED_IN_SUMMARY
   return (
     <Card tone="refused" aria-labelledby={headingId}>
       <h2
@@ -108,38 +139,193 @@ function PreviewSummary({
           ? t('importScreen.summary.noneToImport')
           : `${t('importScreen.summary.leftOut')} ${shouldImportText}`}
       </Text>
-      <ul className={classes.rejectedRows}>
-        {rejected.slice(0, LISTED_IN_SUMMARY).map((row) => (
-          <li key={row.row}>
-            <strong>{t('importScreen.summary.row', { row: row.row })}</strong>
-            <RowErrors errors={row.errors} withNextStep />
-          </li>
-        ))}
-      </ul>
-      {unlisted > 0 && <Text size="sm">{t('importScreen.summary.more', { count: unlisted })}</Text>}
+      <RejectedRowsList rows={preview.rows} />
     </Card>
   )
 }
 
-/** The file's name and figures, and when its preview expires, beside the rows. */
-function FileFigures({
-  fileName,
-  preview,
+/**
+ * What the confirmation did, from its own answer, never the preview's, since it checked every row
+ * again (ADR-172 decision 2): how many orders it imported and new customers it created, in the good
+ * tint, with why a new customer's orders wait for its location (FR-311, BR-14); then, in the refused
+ * tint, the rows it left out with their reasons (FR-204, FR-414). Its heading takes the focus.
+ */
+function ConfirmedResult({
+  outcome,
+  rows,
+  headingRef,
 }: {
-  readonly fileName: string
-  readonly preview: OrderImportPreview
+  readonly outcome: OrderImportOutcome
+  readonly rows: readonly OrderImportRow[]
+  readonly headingRef: Ref<HTMLHeadingElement>
+}) {
+  const { t } = useTranslation('orders')
+  const importedId = useId()
+  const leftOutId = useId()
+  const newCustomers = outcome.newCustomers.length
+  return (
+    <>
+      <Card tone="good" aria-labelledby={importedId}>
+        <h2
+          id={importedId}
+          ref={headingRef}
+          tabIndex={-1}
+          className={classes.summaryHeading}
+          data-tone="good"
+        >
+          {t('importScreen.result.imported', { count: outcome.orders.length })}
+        </h2>
+        {newCustomers > 0 && (
+          <Text size="sm">
+            {`${t('importScreen.result.newCustomers', { count: newCustomers })} ${t('importScreen.result.newCustomersLocation')}`}
+          </Text>
+        )}
+      </Card>
+      {outcome.rejected.length > 0 && (
+        <Card tone="refused" aria-labelledby={leftOutId}>
+          <h2 id={leftOutId} className={classes.summaryHeading} data-tone="refused">
+            {t('importScreen.result.leftOut', { count: outcome.rejected.length })}
+          </h2>
+          <Text size="sm">{t('importScreen.result.leftOutNextStep')}</Text>
+          <RejectedRowsList rows={rows} />
+        </Card>
+      )}
+    </>
+  )
+}
+
+/**
+ * A confirmation that found no row valid now, so imported nothing (FR-413): customers, references
+ * or dates may have changed since the preview. The preview stays, to be discarded or replaced, and
+ * each row is listed with the confirmation's reasons. Its heading takes the focus.
+ */
+function NothingImported({
+  rows,
+  headingRef,
+}: {
+  readonly rows: readonly OrderImportRow[]
+  readonly headingRef: Ref<HTMLHeadingElement>
 }) {
   const { t } = useTranslation('orders')
   const headingId = useId()
-  const figures = [
-    { label: t('importScreen.file.rows'), value: preview.rows.length, tone: 'plain' },
-    {
-      label: t('importScreen.file.shouldImport'),
-      value: preview.rows.length - preview.rejectedRows,
-      tone: 'good',
-    },
-    { label: t('importScreen.file.rejected'), value: preview.rejectedRows, tone: 'refused' },
-  ] as const
+  return (
+    <Card tone="refused" aria-labelledby={headingId}>
+      <h2
+        id={headingId}
+        ref={headingRef}
+        tabIndex={-1}
+        className={classes.summaryHeading}
+        data-tone="refused"
+      >
+        {t('importScreen.nothingToImport.heading')}
+      </h2>
+      <Text size="sm">{t('importScreen.nothingToImport.text')}</Text>
+      <RejectedRowsList rows={rows} />
+    </Card>
+  )
+}
+
+/** The code each ending has its words under in `problems`; the others are the screen's own. */
+const END_CODES = {
+  alreadyConfirmed: 'IMPORT_ALREADY_CONFIRMED',
+  discarded: 'IMPORT_DISCARDED',
+  expired: 'IMPORT_EXPIRED',
+} as const
+
+/**
+ * Why the preview is gone, and what to do next (FR-399, NFR-144): discarded here, in the good
+ * colour, or ended otherwise, which the upload step under it offers to start again. It takes the
+ * focus, so a screen reader hears it (NFR-46).
+ */
+function EndedMessage({ end }: { readonly end: Ended }) {
+  const { t } = useTranslation('orders')
+  const { t: tProblems } = useTranslation('problems')
+  const message = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    message.current?.focus()
+  }, [end])
+
+  const { text, nextStep } =
+    end === 'discardedHere'
+      ? { text: t('importScreen.discard.done'), nextStep: t('importScreen.discard.doneNextStep') }
+      : end === 'stale' || end === 'gone'
+        ? {
+            text: t(`importScreen.ended.${end}.text`),
+            nextStep: t(`importScreen.ended.${end}.nextStep`),
+          }
+        : problemText(tProblems, END_CODES[end])
+  return (
+    <Alert
+      ref={message}
+      tabIndex={-1}
+      color={end === 'discardedHere' ? 'green' : 'red'}
+      title={text}
+    >
+      <Text size="sm">{nextStep}</Text>
+    </Alert>
+  )
+}
+
+/** The minutes left to confirm a preview, which ends it once none is left (FR-399). */
+function TimeLeft({
+  expiresAt,
+  onExpired,
+}: {
+  readonly expiresAt: string
+  readonly onExpired: () => void
+}) {
+  const { t } = useTranslation('orders')
+  const minutesLeft = useMinutesLeft(expiresAt, onExpired)
+  return (
+    <Text size="sm" className={classes.expires}>
+      {t('importScreen.file.minutesLeft', { count: minutesLeft })}
+    </Text>
+  )
+}
+
+/**
+ * The file's name and figures beside the rows: the preview's counts, when it expires and the
+ * minutes left, or, once confirmed, the confirmation's own counts (ADR-172 decision 2).
+ */
+function FileFigures({
+  fileName,
+  preview,
+  outcome,
+  onExpired,
+}: {
+  readonly fileName: string
+  readonly preview: OrderImportPreview
+  readonly outcome: OrderImportOutcome | undefined
+  readonly onExpired: () => void
+}) {
+  const { t } = useTranslation('orders')
+  const headingId = useId()
+  const figures =
+    outcome === undefined
+      ? ([
+          { label: t('importScreen.file.rows'), value: preview.rows.length, tone: 'plain' },
+          {
+            label: t('importScreen.file.shouldImport'),
+            value: preview.rows.length - preview.rejectedRows,
+            tone: 'good',
+          },
+          { label: t('importScreen.file.rejected'), value: preview.rejectedRows, tone: 'refused' },
+        ] as const)
+      : ([
+          { label: t('importScreen.file.rows'), value: preview.rows.length, tone: 'plain' },
+          { label: t('importScreen.file.imported'), value: outcome.orders.length, tone: 'good' },
+          {
+            label: t('importScreen.file.leftOut'),
+            value: outcome.rejected.length,
+            tone: 'refused',
+          },
+          {
+            label: t('importScreen.file.newCustomers'),
+            value: outcome.newCustomers.length,
+            tone: 'plain',
+          },
+        ] as const)
   return (
     <Card aria-labelledby={headingId}>
       <h2 id={headingId} className={classes.fileName}>
@@ -154,11 +340,16 @@ function FileFigures({
           </div>
         ))}
       </dl>
-      <Text size="sm" className={classes.expires}>
-        {t('importScreen.file.expires', {
-          time: formatInstantDateTime(new Date(preview.expiresAt)),
-        })}
-      </Text>
+      {outcome === undefined && (
+        <>
+          <Text size="sm" className={classes.expires}>
+            {t('importScreen.file.expires', {
+              time: formatInstantDateTime(new Date(preview.expiresAt)),
+            })}
+          </Text>
+          <TimeLeft key={preview.importId} expiresAt={preview.expiresAt} onExpired={onExpired} />
+        </>
+      )}
     </Card>
   )
 }
@@ -169,13 +360,29 @@ interface Uploaded {
   readonly fileName: string
 }
 
+/** What a confirmation answered for the preview on screen. */
+type Decision =
+  | { readonly kind: 'confirmed'; readonly importId: string; readonly outcome: OrderImportOutcome }
+  | {
+      readonly kind: 'nothingToImport'
+      readonly importId: string
+      readonly rejected: readonly RejectedImportRow[]
+    }
+
+/** Why no preview shows any more: discarded on this screen, or ended otherwise. */
+type Ended = PreviewEnd | 'discardedHere'
+
 /**
- * The import screen's first half (FR-10, FR-203, FR-204, ADR-086, ADR-172), as
- * `docs/design/import.png` draws it: a dispatcher uploads an orders file, then sees how many rows
- * should import and how many are rejected, each rejected row with its reasons, and every row in a
- * table. A file the core can't read shows why. The preview and its `ETag` stay in the query cache,
- * in memory only (NFR-269), for confirming or discarding it, which #231 adds under the file's
- * figures; leaving the screen drops them. The page's title and path hold no file name, which may name a customer (ADR-076).
+ * The import screen (FR-10, FR-203, FR-204, FR-399, ADR-086, ADR-172), as `docs/design/import.png`
+ * draws it: a dispatcher uploads an orders file, sees how many rows should import and how many are
+ * rejected, each rejected row with its reasons, and every row in a table, then confirms the preview,
+ * which imports every row valid now, or discards it. A file the core can't read shows why.
+ *
+ * The preview and its `ETag` stay in the query cache, in memory only (NFR-269), for confirming or
+ * discarding it; leaving the screen drops them. A confirmation's answer replaces the preview's
+ * counts and reasons, since it checked every row again; one that found no row valid keeps the
+ * preview (FR-413). A preview that ends, by its hour, a discard, or another tab, returns the upload
+ * step with why. The page's title and path hold no file name, which may name a customer (ADR-076).
  */
 export function ImportScreen() {
   const { t } = useTranslation('orders')
@@ -183,17 +390,37 @@ export function ImportScreen() {
   const title = t('importScreen.title')
   usePageTitle(title)
   const [uploaded, setUploaded] = useState<Uploaded>()
+  const [decision, setDecision] = useState<Decision>()
+  const [ended, setEnded] = useState<Ended>()
   const read = useOrderImport(uploaded?.importId)
   const preview = read.data?.data?.kind === 'PREVIEWED' ? read.data.data : undefined
+  const etag = read.data?.etag ?? undefined
   const queryClient = useQueryClient()
-  const summaryHeading = useRef<HTMLHeadingElement>(null)
-  const shownImportId = preview?.importId
+  const resultHeading = useRef<HTMLHeadingElement>(null)
+  // A read refused as NOT_FOUND is a preview its sweep deleted, said as an ending.
+  const readEnd = read.error instanceof RequestError ? previewEndOf(read.error.failure) : undefined
+  const end = ended ?? readEnd
+  const shown = end === undefined ? preview : undefined
+  const decided =
+    shown !== undefined && decision?.importId === shown.importId ? decision : undefined
+  const confirmed = decided?.kind === 'confirmed' ? decided.outcome : undefined
+  const rows = useMemo(
+    () =>
+      shown === undefined || decided === undefined
+        ? shown?.rows
+        : rowsWithReasons(
+            shown.rows,
+            decided.kind === 'confirmed' ? decided.outcome.rejected : decided.rejected,
+          ),
+    [shown, decided],
+  )
+  const shownStage = shown === undefined ? undefined : `${shown.importId}:${decided?.kind ?? ''}`
 
   useEffect(() => {
-    if (shownImportId !== undefined) {
-      summaryHeading.current?.focus()
+    if (shownStage !== undefined) {
+      resultHeading.current?.focus()
     }
-  }, [shownImportId])
+  }, [shownStage])
 
   // The rows are personal data: none stays in memory once the screen is left (NFR-269).
   useEffect(() => () => queryClient.removeQueries({ queryKey: ORDER_IMPORTS_KEY }), [queryClient])
@@ -203,42 +430,100 @@ export function ImportScreen() {
       queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
     }
     setUploaded({ importId, fileName })
+    setDecision(undefined)
+    setEnded(undefined)
   }
+
+  /** The preview can be neither confirmed nor discarded any more: it leaves the cache. */
+  const onEnded = (why: Ended) => {
+    if (uploaded !== undefined) {
+      queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
+    }
+    setUploaded(undefined)
+    setDecision(undefined)
+    setEnded(why)
+  }
+
+  const step = confirmed !== undefined ? 'finished' : shown === undefined ? 'upload' : 'check'
+  const inProgress = uploaded !== undefined && end === undefined
 
   return (
     <Stack>
       <PageHeader title={title} path={[tShell('navigation.orders'), tShell('navigation.import')]} />
-      <ImportSteps current={preview === undefined ? 'upload' : 'check'} />
+      <ImportSteps current={step} />
       <div className={classes.layout}>
         <div className={classes.main}>
-          {uploaded === undefined && (
+          {end !== undefined && <EndedMessage end={end} />}
+          {!inProgress && (
             <Card>
               <UploadStep onUploaded={onUploaded} />
             </Card>
           )}
-          {read.error instanceof RequestError && (
+          {inProgress && read.error instanceof RequestError && (
             <ProblemMessage
               operation="read"
               failure={read.error.failure}
               onRetry={() => void read.refetch()}
             />
           )}
-          {preview !== undefined && (
+          {shown !== undefined && rows !== undefined && (
             <>
-              <PreviewSummary preview={preview} headingRef={summaryHeading} />
+              {decided === undefined && (
+                <PreviewSummary preview={shown} headingRef={resultHeading} />
+              )}
+              {decided?.kind === 'confirmed' && (
+                <ConfirmedResult outcome={decided.outcome} rows={rows} headingRef={resultHeading} />
+              )}
+              {decided?.kind === 'nothingToImport' && (
+                <NothingImported rows={rows} headingRef={resultHeading} />
+              )}
               <Card>
-                <PreviewTable key={preview.importId} rows={preview.rows} />
+                <PreviewTable key={shownStage} rows={rows} confirmed={confirmed !== undefined} />
               </Card>
             </>
           )}
         </div>
-        {uploaded !== undefined && (
+        {inProgress && (
           <div className={classes.side}>
-            {preview !== undefined && (
-              <FileFigures fileName={uploaded.fileName} preview={preview} />
+            {shown !== undefined && (
+              <FileFigures
+                fileName={uploaded.fileName}
+                preview={shown}
+                outcome={confirmed}
+                onExpired={() => onEnded('expired')}
+              />
+            )}
+            {shown !== undefined && etag !== undefined && confirmed === undefined && (
+              <ConfirmImport
+                preview={shown}
+                etag={etag}
+                nothingToImport={decided?.kind === 'nothingToImport'}
+                onConfirmed={(outcome) =>
+                  setDecision({ kind: 'confirmed', importId: shown.importId, outcome })
+                }
+                onNothingToImport={(rejected) =>
+                  setDecision({ kind: 'nothingToImport', importId: shown.importId, rejected })
+                }
+                onEnded={onEnded}
+              />
             )}
             <Card>
-              <UploadStep onUploaded={onUploaded} replacing />
+              <UploadStep
+                onUploaded={onUploaded}
+                replacing
+                beside={
+                  shown !== undefined &&
+                  etag !== undefined &&
+                  confirmed === undefined && (
+                    <DiscardImport
+                      importId={shown.importId}
+                      etag={etag}
+                      onDiscarded={() => onEnded('discardedHere')}
+                      onEnded={onEnded}
+                    />
+                  )
+                }
+              />
             </Card>
           </div>
         )}
