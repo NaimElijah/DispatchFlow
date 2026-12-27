@@ -134,7 +134,7 @@ export const problems = {
     },
     UNKNOWN_DEPOT: {
       text: 'This depot is no longer in use.',
-      nextStep: 'Choose a depot that is in use. The list is up to date now.',
+      nextStep: 'Choose a depot that is in use.',
     },
     // Fleet: adding a vehicle and changing one.
     BLANK_VEHICLE_NAME: {

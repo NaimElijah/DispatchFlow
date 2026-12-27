@@ -126,7 +126,7 @@ export const problems: Strings<typeof english> = {
     },
     UNKNOWN_DEPOT: {
       text: 'מרכז ההפצה הזה כבר לא בשימוש.',
-      nextStep: 'יש לבחור מרכז הפצה שבשימוש. הרשימה כבר מעודכנת.',
+      nextStep: 'יש לבחור מרכז הפצה שבשימוש.',
     },
     BLANK_VEHICLE_NAME: {
       text: 'חסר שם לרכב.',
