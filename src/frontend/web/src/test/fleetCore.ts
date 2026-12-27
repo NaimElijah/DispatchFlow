@@ -42,9 +42,10 @@ const MOST_ACTIVE_VEHICLES = 15
  * the register's version, and answers each write with the next `ETag`. It refuses a write without
  * the one version header it takes with a 400, one that names an older version as `STALE_VERSION`,
  * and a change of a depot that is unknown or retired as `UNKNOWN_DEPOT`. It refuses a vehicle that
- * is unknown or retired, one whose depot is, and a sixteenth active one, and leaves the rules on a
- * vehicle's own values, such as a plate already used, for a test to queue. A register with no depot
- * was never stored, so it has no version.
+ * is unknown or retired, one whose depot is, one with the name or plate of another active one, and a
+ * sixteenth active one, and leaves the rules on a vehicle's own values, such as a plate too long, for
+ * a test to queue. It compares names as they are written, where the core also takes lookalikes for
+ * one name. A register with no depot was never stored, so it has no version.
  */
 export function startFleetCore({
   depots: openingDepots = [],
@@ -112,6 +113,19 @@ export function startFleetCore({
     )
     return unknown === undefined ? undefined : problem(422, 'UNKNOWN_DEPOT', { depot: unknown })
   }
+  /**
+   * The refusal of a vehicle with the name or the plate of another active one (BR-48): the name is
+   * checked first. `self` is the vehicle changed, which may keep its own.
+   */
+  const refusedDuplicate = ({ name, plate }: Schemas['AddVehicleRequest'], self?: unknown) => {
+    const others = vehicles.filter(({ active, vehicleId }) => active && vehicleId !== self)
+    const named = others.find((other) => other.name === name)
+    if (named !== undefined) {
+      return problem(422, 'DUPLICATE_VEHICLE_NAME', { usedBy: named.vehicleId })
+    }
+    const plated = others.find((other) => other.plate === storedPlate(plate))
+    return plated && problem(422, 'DUPLICATE_PLATE', { usedBy: plated.vehicleId })
+  }
   /** The refusal of a change of a vehicle the register does not have, or has retired. */
   const refusedVehicle = (vehicleId: unknown) => {
     const vehicle = vehicles.find((each) => each.vehicleId === vehicleId)
@@ -155,7 +169,7 @@ export function startFleetCore({
         if (vehicles.filter(({ active }) => active).length >= MOST_ACTIVE_VEHICLES) {
           return problem(422, 'FLEET_FULL', { limit: MOST_ACTIVE_VEHICLES })
         }
-        const refused = refusedDepot(body)
+        const refused = refusedDepot(body) ?? refusedDuplicate(body)
         if (refused !== undefined) {
           return refused
         }
@@ -175,7 +189,10 @@ export function startFleetCore({
     ),
     http.put('/api/v1/fleet/vehicles/:vehicleId', ({ request, params }) =>
       take('changeVehicle', request, (body: Schemas['ChangeVehicleRequest']) => {
-        const refused = refusedVehicle(params.vehicleId) ?? refusedDepot(body)
+        const refused =
+          refusedVehicle(params.vehicleId) ??
+          refusedDepot(body) ??
+          refusedDuplicate(body, params.vehicleId)
         if (refused !== undefined) {
           return refused
         }

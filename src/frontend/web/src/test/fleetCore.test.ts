@@ -123,6 +123,36 @@ test.for([
   },
 )
 
+test.for([
+  ['TheNameOfAnActiveVehicle', { plate: '7654321' }, 'DUPLICATE_VEHICLE_NAME'],
+  ['ThePlateOfAnActiveVehicleWithHyphens', { name: 'V03', plate: '12-345-67' }, 'DUPLICATE_PLATE'],
+] as const)(
+  'Given%s_WhenAnotherVehicleIsAdded_ThenTheFakeCoreAnswers422',
+  async ([, changed, code]) => {
+    startRegister()
+    const details = { ...detailsOf(1, 1), ...changed }
+
+    expect(await refusalOf('POST', VEHICLES, CURRENT, details)).toMatchObject({
+      status: 422,
+      error: { code, params: { usedBy: vehicleIdOf(1) } },
+    })
+  },
+)
+
+test.for([
+  ['ItsOwnNameAndPlate', 'PUT', `/${vehicleIdOf(1)}`, detailsOf(1, 1), 204],
+  ['ARetiredVehiclesName', 'POST', '', { ...detailsOf(1, 1, 'V02'), plate: '7654321' }, 201],
+] as const)(
+  'Given%s_WhenAVehicleIsSaved_ThenTheFakeCoreStoresIt',
+  async ([, method, path, details, status]) => {
+    startRegister()
+
+    const { response } = await sendJson(method, VEHICLES + path, details, CURRENT)
+
+    expect(response.status).toBe(status)
+  },
+)
+
 test('GivenNoRegisterYet_WhenAVehicleIsAdded_ThenItsDepotIsUnknown', async () => {
   startFleetCore()
 

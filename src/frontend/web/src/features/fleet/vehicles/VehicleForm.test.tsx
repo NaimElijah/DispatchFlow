@@ -480,7 +480,7 @@ describe('after a save that failed', () => {
     expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
   })
 
-  test('GivenAVehicleStoredWhoseAnswerWasLost_WhenSavedAgain_ThenItIsRefusedAndTheListIsPointedTo', async () => {
+  test('GivenAVehicleStoredWhoseAnswerWasLost_WhenSavedAgainAndAfterAReload_ThenItIsNeverStoredTwice', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH] })
     core.answerNext('addVehicle', () => {
@@ -496,6 +496,18 @@ describe('after a save that failed', () => {
 
     expect(await screen.findByText(/an earlier save of yours may have stored it/)).toBeDefined()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"5"'])
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull())
+    await save(user)
+
+    expect(
+      await screen.findByRole('textbox', {
+        name: NAME,
+        description: containing('Another active vehicle already has this name'),
+      }),
+    ).toBeDefined()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"5"', '"6"'])
     expect(screen.getAllByRole('row', { name: /V02/ })).toHaveLength(1)
   })
 
@@ -524,10 +536,9 @@ describe('after a save that failed', () => {
 })
 
 describe('a refused vehicle', () => {
-  test('GivenTheServerAnswersDuplicatePlate_WhenSaving_ThenThePlateFieldShowsWhy', async () => {
+  test('GivenThePlateOfAnotherVehicle_WhenSaving_ThenThePlateFieldShowsWhy', async () => {
     const user = userEvent.setup()
-    const core = startFleetCore({ depots: [NORTH], vehicles: [V01] })
-    core.answerNext('addVehicle', () => problem(422, 'DUPLICATE_PLATE', { usedBy: V01.vehicleId }))
+    startFleetCore({ depots: [NORTH], vehicles: [V01] })
     await openForm(user, 'Add vehicle')
     await fillIn(user)
 

@@ -100,9 +100,9 @@ export interface AddVehicleFormProps extends VehicleFormProps {
  * The form that adds a vehicle (FR-05, FR-131). It sends the register's version as it was when the
  * form opened, so a second save of a vehicle whose answer was lost is refused as stale (BR-76). As
  * every form that creates a record, it doesn't offer to send again after a failure that may have
- * stored it (ADR-222). Reload takes the register's new version and keeps what was typed, so a save
- * after it stores the vehicle, even one stored already: the refusal asks the dispatcher to look for
- * it in the list first. When the company has one depot in use, the form starts with it as both
+ * stored it (ADR-222). Reload takes the register's new version and keeps what was typed. A save after
+ * it can't store the vehicle twice: one stored already is refused for its name, which no two active
+ * vehicles share (BR-48). When the company has one depot in use, the form starts with it as both
  * depots.
  */
 export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFormProps) {
