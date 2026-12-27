@@ -249,7 +249,7 @@ describe('the order form', () => {
     const user = userEvent.setup()
     answeringOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'WEIGHT' }))
     renderComponent(<OrderForm today={TODAY} />)
-    await fillInWhatIsRequired(user, '9999999')
+    await fillInWhatIsRequired(user)
 
     await save(user)
 
