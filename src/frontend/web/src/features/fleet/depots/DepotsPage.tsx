@@ -1,6 +1,6 @@
 import { Button, Stack, Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatTimeRange } from '@dispatchflow/formatters'
 import { Card } from '../../../components/Card.tsx'
@@ -12,13 +12,9 @@ import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useVersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
+import { useOpenForm } from '../useOpenForm.ts'
 import { AddDepotForm, ChangeDepotForm } from './DepotForm.tsx'
 import type { Depot } from './depotQueries.ts'
-
-/** The form that is open, with the register's version as it opened. */
-type OpenForm =
-  | { readonly kind: 'add'; readonly etag: string | null }
-  | { readonly kind: 'change'; readonly depot: Depot; readonly etag: string }
 
 /** A depot of the list, with the register's version it was read with. */
 interface DepotRow {
@@ -66,28 +62,28 @@ function columnsFor(
     }),
     columnHelper.accessor(({ depot }) => depot.active, {
       id: 'active',
-      header: t('depots.columns.status'),
+      header: t('list.status'),
       cell: ({ getValue }) =>
         getValue() ? (
-          <StatusBadge tone="good">{t('depots.active')}</StatusBadge>
+          <StatusBadge tone="good">{t('list.active')}</StatusBadge>
         ) : (
-          <StatusBadge>{t('depots.retired')}</StatusBadge>
+          <StatusBadge>{t('list.retired')}</StatusBadge>
         ),
     }),
     columnHelper.display({
       id: 'actions',
-      header: t('depots.columns.actions'),
+      header: t('list.actions'),
       cell: ({ row: { original: row } }) =>
         row.depot.active && (
           <Button
             id={changeButtonId(row.depot.depotId)}
             variant="default"
             size="xs"
-            aria-label={t('depots.changeNamed', { name: row.depot.name })}
+            aria-label={t('list.changeNamed', { name: row.depot.name })}
             disabled={onChange === undefined}
             onClick={() => onChange?.(row)}
           >
-            {t('depots.change')}
+            {t('list.change')}
           </Button>
         ),
     }),
@@ -96,12 +92,9 @@ function columnsFor(
 
 /**
  * The company's depots, where routes start and end (FR-04): the list, with the form that adds one or
- * changes one in a card above it. It is the menu's *Fleet* page. A depot with no location says so,
- * because a solve leaves its vehicles out (FR-197); a retired one stays on the list, and can't be
- * changed (FR-193).
- *
- * One form is open at a time, so nothing typed is lost to a press on another depot. When it closes,
- * focus goes back to the button that opened it.
+ * changes one in a card above it. It is the page the menu's *Fleet* opens. A depot with no location
+ * says so, because a solve leaves its vehicles out (FR-197); a retired one stays on the list, and
+ * can't be changed (FR-193).
  */
 export function DepotsPage() {
   const { t } = useTranslation('fleet')
@@ -109,36 +102,20 @@ export function DepotsPage() {
   const title = t('depots.title')
   usePageTitle(title)
   const read = useVersionedFleetRegister()
-  const [open, setOpen] = useState<OpenForm>()
-  const id = useId()
-  const addButtonId = `${id}-add`
-
-  useEffect(() => {
-    if (open === undefined) {
-      return
-    }
-    const openerId = open.kind === 'add' ? addButtonId : `${id}-${open.depot.depotId}`
-    // Runs once the form has closed, when its buttons can be pressed again.
-    return () => {
-      // A reload may have found the depot retired, and its button gone.
-      const opener = document.getElementById(openerId) ?? document.getElementById(addButtonId)
-      opener?.focus()
-    }
-  }, [open, id, addButtonId])
+  const { open, setOpen, close, addButtonId, changeButtonId } = useOpenForm<Depot>()
 
   const etag = read.data?.etag
   const isFormOpen = open !== undefined
   // The version comes with the row, not through the columns: new columns make every button anew, and
   // a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
-    const changeButtonId = (depotId: string) => `${id}-${depotId}`
     const onChange = ({ depot, etag: readWith }: DepotRow) => {
       if (readWith !== null) {
-        setOpen({ kind: 'change', depot, etag: readWith })
+        setOpen({ kind: 'change', id: depot.depotId, record: depot, etag: readWith })
       }
     }
     return columnsFor(t, changeButtonId, isFormOpen ? undefined : onChange)
-  }, [t, id, isFormOpen])
+  }, [t, changeButtonId, setOpen, isFormOpen])
   const rows = useMemo(
     () => read.data?.register.depots.map((depot) => ({ depot, etag: read.data.etag })),
     [read.data],
@@ -149,7 +126,7 @@ export function DepotsPage() {
       const { data, isSuccess } = await read.refetch()
       return isSuccess ? data : undefined
     },
-    onClose: () => setOpen(undefined),
+    onClose: close,
   }
 
   return (
@@ -169,7 +146,7 @@ export function DepotsPage() {
       </PageHeader>
       {open?.kind === 'add' && <AddDepotForm etag={open.etag} {...formProps} />}
       {open?.kind === 'change' && (
-        <ChangeDepotForm depot={open.depot} etag={open.etag} {...formProps} />
+        <ChangeDepotForm depot={open.record} etag={open.etag} {...formProps} />
       )}
       <Card>
         <Stack>

@@ -19,6 +19,7 @@ export const shell: Strings<typeof english> = {
     newCustomer: 'לקוח חדש',
     fleet: 'צי רכב',
     depots: 'מרכזי הפצה',
+    vehicles: 'רכבים',
   },
   deliveryDate: {
     shown: 'תאריך חלוקה: {{date}}',
