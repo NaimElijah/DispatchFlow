@@ -119,9 +119,10 @@ database, for tomorrow or the date you give it: a depot, 5 vehicles with their d
 roster, and 20 customers in Be'er Sheva with an order each
 ([ADR-221](docs/ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 
-Or store a day of your own. The fleet has no screens yet, so use the API: a depot, a vehicle that
-starts and ends there, a driver for one of the seeded Driver accounts with that vehicle by default,
-and the date's roster, filled from the drivers' defaults:
+Or store a day of your own. The web app adds depots and vehicles, under *Fleet*, but it has no screen
+yet for drivers or the date's roster, and it doesn't show the IDs the next commands need, so use the
+API: a depot, a vehicle that starts and ends there, a driver for one of the seeded Driver accounts
+with that vehicle by default, and the date's roster, filled from the drivers' defaults:
 
 ```bash
 # A depot: the answer's depotId is its ID, and its ETag, "0", the fleet register's version.

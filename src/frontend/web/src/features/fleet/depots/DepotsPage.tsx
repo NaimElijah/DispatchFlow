@@ -92,9 +92,9 @@ function columnsFor(
 
 /**
  * The company's depots, where routes start and end (FR-04): the list, with the form that adds one or
- * changes one in a card above it. It is the menu's *Fleet* page. A depot with no location says so,
- * because a solve leaves its vehicles out (FR-197); a retired one stays on the list, and can't be
- * changed (FR-193).
+ * changes one in a card above it. It is the page the menu's *Fleet* opens. A depot with no location
+ * says so, because a solve leaves its vehicles out (FR-197); a retired one stays on the list, and
+ * can't be changed (FR-193).
  */
 export function DepotsPage() {
   const { t } = useTranslation('fleet')
