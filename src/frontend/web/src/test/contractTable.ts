@@ -9,7 +9,7 @@ import contract from '../../../../../contracts/client-api/v1/openapi.yaml?raw'
 export function codesInContractTable(schema: string): string[] {
   const described =
     new RegExp(`^ {4}${schema}:\\r?\\n(?:(?: {5,}.*)?\\r?\\n)+`, 'm').exec(contract)?.[0] ?? ''
-  return [...described.matchAll(/^\s+\| `([A-Z_]+)` \|/gm)].map((row) => row[1])
+  return [...described.matchAll(/^\s+\| `([A-Z][A-Z0-9_]*)` \|/gm)].map((row) => row[1])
 }
 
 /**
@@ -28,5 +28,5 @@ export function codesInOperationTable(operationId: string, status: string): stri
   const operation = contract.slice(start, next < 0 ? undefined : next)
   const answer =
     new RegExp(`^( +)'${status}':\\r?\\n(?:\\1 .*\\r?\\n|\\r?\\n)+`, 'm').exec(operation)?.[0] ?? ''
-  return [...answer.matchAll(/^\s+\| `([A-Z_]+)` \|/gm)].map((row) => row[1])
+  return [...answer.matchAll(/^\s+\| `([A-Z][A-Z0-9_]*)` \|/gm)].map((row) => row[1])
 }
