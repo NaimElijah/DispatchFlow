@@ -2,7 +2,7 @@ import { createRoute } from '@tanstack/react-router'
 import { shellRoute } from '../../routes/shellRoute.ts'
 import { NewCustomerPage } from './customers/NewCustomerPage.tsx'
 import { FlaggedAddressesPage } from './flagged/FlaggedAddressesPage.tsx'
-import { ImportPage } from './import/ImportPage.tsx'
+import { ImportScreen } from './import/ImportScreen.tsx'
 import { PlaceLocationPage } from './location/PlaceLocationPage.tsx'
 import { NewOrderPage } from './orders/NewOrderPage.tsx'
 
@@ -13,11 +13,11 @@ export const newOrderRoute = createRoute({
   component: NewOrderPage,
 })
 
-/** `/orders/import`: an orders file's upload and preview. */
+/** `/orders/import`: an orders file's upload and preview (FR-10, FR-203). */
 export const orderImportRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'orders/import',
-  component: ImportPage,
+  component: ImportScreen,
 })
 
 /** `/customers/flagged`: the customers whose address is flagged, to check before a solve. */

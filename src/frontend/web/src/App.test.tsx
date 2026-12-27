@@ -117,7 +117,7 @@ test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOn
 
   fireEvent.click(within(row).getByRole('link', { name: 'Import' }))
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Import orders' })).toBeDefined()
   expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('Import')
   expect(screen.getByText('Orders › Import')).toBeDefined()
   // The area is where the user is, though its own link opens another page.
@@ -195,7 +195,7 @@ test('GivenAnImpossiblePlanDate_WhenThePlanItemIsFollowed_ThenTomorrowsPlanOpens
 
 test('GivenAPage_WhenOpened_ThenTheBrowserTabNamesIt', async () => {
   renderApp({ path: '/orders/import' })
-  await screen.findByRole('heading', { level: 1, name: 'Import' })
+  await screen.findByRole('heading', { level: 1, name: 'Import orders' })
 
-  expect(document.title).toBe('Import · DispatchFlow')
+  expect(document.title).toBe('Import orders · DispatchFlow')
 })

@@ -759,10 +759,13 @@ src/frontend/web/
                          the location page in location/, with its marker and its save,
                          the customer form and its page in customers/, with its save
                          (registerCustomer.ts) and the customer picker with its search
-                         (searchCustomers.ts), and the order form and its page in orders/,
-                         with its save (placeOrder.ts)
+                         (searchCustomers.ts), the order form and its page in orders/,
+                         with its save (placeOrder.ts), and the import screen in import/,
+                         with its upload step, its preview table, the row errors' words
+                         (rowErrorText.ts) and the upload and its cached preview
+                         (orderImport.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
-                         NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
+                         NumberTiles, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
                          map/, BaseMap, the map every screen draws on, loadMapLibre, which
@@ -834,7 +837,7 @@ must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockup
 contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares thirty-one operations: `core` generates its
+`api-client` generates its types before lint and test, through openapi-typescript's Node API in `generate.ts`, which types a `format: binary` part as a `Blob` so an upload takes a `File` ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) decision 8). `contracts/client-api/v1` declares thirty-one operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

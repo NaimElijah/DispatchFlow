@@ -1,0 +1,24 @@
+/*
+ * The cell an error names, tinted as docs/design/import.png marks it. The tint alone says nothing:
+ * the cell's hidden text and the row's reasons say it in words (NFR-46).
+ */
+.fault {
+  display: inline-block;
+  min-inline-size: 2rem;
+  min-block-size: 1.25rem;
+  padding-inline: 0.25rem;
+  color: var(--app-color-refused);
+  font-weight: 600;
+  background-color: var(--app-color-refused-badge);
+  border-radius: var(--mantine-radius-xs);
+}
+
+.shown {
+  margin: 0;
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.oneLine {
+  white-space: nowrap;
+}

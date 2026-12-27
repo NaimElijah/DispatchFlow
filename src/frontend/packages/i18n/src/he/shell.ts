@@ -26,7 +26,6 @@ export const shell: Strings<typeof english> = {
     next: 'ליום הבא',
   },
   language: 'שפת הממשק',
-  notBuilt: 'המסך הזה עדיין לא נבנה.',
   notFound: {
     title: 'הדף לא נמצא',
     body: 'אין דף בכתובת הזאת.',
