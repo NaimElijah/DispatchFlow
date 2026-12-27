@@ -174,7 +174,7 @@ export function VehiclesPage() {
             <NoDepotYet onClose={close} />
           </FormCard>
         ) : (
-          <AddVehicleForm etag={open.etag} {...formProps} />
+          <AddVehicleForm etag={etag ?? open.etag} {...formProps} />
         ))}
       {open?.kind === 'change' && (
         <ChangeVehicleForm vehicle={open.record} etag={open.etag} {...formProps} />

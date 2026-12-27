@@ -1,5 +1,5 @@
 import { resources } from '@dispatchflow/i18n'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -543,6 +543,60 @@ describe('a refused vehicle', () => {
         expect(Object.keys(resources.he.problems.codes), code).toContain(code)
       }
     }
+  })
+})
+
+/** TanStack Query reads the register again when the browser's tab is shown. */
+const showTheTabAgain = () =>
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+  })
+
+describe('a register read again while a form is open', () => {
+  test('GivenTheRegisterReadAgainWhileAFormIsOpen_WhenSaving_ThenTheVersionTheFormOpenedWithIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: [V01] })
+    await openForm(user, 'Change V01')
+    await retype(user, WEIGHT, '200')
+    core.changeVehiclesElsewhere(([v01]) => [{ ...v01, name: 'Theirs' }])
+    showTheTabAgain()
+    expect(await screen.findByRole('row', { name: /Theirs/ })).toBeDefined()
+
+    await save(user)
+
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeDefined()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"'])
+  })
+
+  test('GivenTheRegisterReadAgainWhileTheAddFormIsOpen_WhenSaving_ThenTheVersionTheFormOpenedWithIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH], vehicles: [V01] })
+    await openForm(user, 'Add vehicle')
+    await fillIn(user, { plate: '7654321' })
+    core.changeVehiclesElsewhere(([v01]) => [{ ...v01, name: 'Theirs' }])
+    showTheTabAgain()
+    expect(await screen.findByRole('row', { name: /Theirs/ })).toBeDefined()
+
+    await save(user)
+
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeDefined()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"'])
+  })
+
+  test('GivenNoDepotAndOneAddedElsewhere_WhenTheFormOpensAndIsSaved_ThenTheVehicleIsAdded', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [OLD] })
+    await openForm(user, 'Add vehicle')
+    expect(screen.queryByRole('button', { name: 'Save vehicle' })).toBeNull()
+    core.changeElsewhere((depots) => [...depots, NORTH])
+    showTheTabAgain()
+    expect(await screen.findByRole('button', { name: 'Save vehicle' })).toBeDefined()
+    await fillIn(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The vehicle is saved.')).toBeDefined()
+    expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"6"'])
   })
 })
 
