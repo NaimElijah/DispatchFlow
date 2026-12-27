@@ -21,12 +21,13 @@ import org.jspecify.annotations.Nullable;
  * The columns one {@link PreviewRow} is stored in, a row of its {@link ImportBatch}'s row table
  * (ADR-127 decision 3). A preview row has no ID of its own, and its {@link ImportRow} is sealed and
  * full of optional parts, so it is stored as this embeddable: a kind, the row's number and errors,
- * the refused fields of an unreadable row, and the nullable columns of a parsed row's line. {@link
- * #row()} builds the public record every caller sees. Only {@code ImportBatch} makes one, and
- * Orders' read adapter selects it in JPQL to read a preview without loading its batch (ADR-178
- * decision 2).
+ * the refused fields of an unreadable row and its cells' text, and the nullable columns of a parsed
+ * row's line. {@link #row()} builds the public record every caller sees. Only {@code ImportBatch}
+ * makes one, and Orders' read adapter selects it in JPQL to read a preview without loading its batch
+ * (ADR-178 decision 2).
  *
- * <p>Both error lists are {@link RowErrors}, each one JSON column (ADR-127 decision 7).
+ * <p>Both error lists are {@link RowErrors}, each one JSON column (ADR-127 decision 7). The {@link
+ * CellTexts} are one JSON column too (ADR-228).
  */
 @Embeddable
 public class StoredPreviewRow implements PersonalData {
@@ -45,6 +46,11 @@ public class StoredPreviewRow implements PersonalData {
     private RowErrors errors;
 
     private @Nullable RowErrors fieldErrors;
+
+    /** Null for a parsed row, and for an unreadable one with no text to show. */
+    @Column(name = "cell_texts")
+    @PersonalColumn
+    private @Nullable CellTexts cellTexts;
 
     @PersonalColumn
     private @Nullable Address address;
@@ -110,6 +116,7 @@ public class StoredPreviewRow implements PersonalData {
             case ImportRow.Unreadable unreadable -> {
                 this.kind = RowKind.UNREADABLE;
                 this.fieldErrors = new RowErrors(unreadable.fieldErrors());
+                this.cellTexts = unreadable.cellTexts().equals(CellTexts.NONE) ? null : unreadable.cellTexts();
             }
             case ImportRow.Parsed parsed -> {
                 this.kind = RowKind.PARSED;
@@ -155,7 +162,8 @@ public class StoredPreviewRow implements PersonalData {
                 new ImportRow.Unreadable(
                         number,
                         Objects.requireNonNull(fieldErrors, "an unreadable row has its refused fields")
-                                .errors());
+                                .errors(),
+                        Objects.requireNonNullElse(cellTexts, CellTexts.NONE));
             case PARSED -> new ImportRow.Parsed(number, line());
         };
         return new PreviewRow(row, errors.errors());
