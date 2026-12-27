@@ -8,7 +8,7 @@ import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { useLanguage } from '../../../components/useLanguage.ts'
-import type { OrderImportRow } from './orderImport.ts'
+import type { OrderImportFields, OrderImportRow } from './orderImport.ts'
 import classes from './PreviewTable.module.css'
 import { RowErrors } from './RowErrors.tsx'
 import { columnOf, type ImportColumn } from './rowErrorText.ts'
@@ -29,6 +29,29 @@ type CellId = keyof typeof CELL_COLUMNS
 
 /** The cells whose short values stay on one line, as the picture's do; a name or an address wraps. */
 const ONE_LINE: ReadonlySet<CellId> = new Set(['date', 'window', 'weight', 'volume'])
+
+/**
+ * Keeps a window's two ends on one line, as a formatted window keeps them: a line may break after a
+ * dash, and a Hebrew line broken there would put the dash on the wrong side of the first end.
+ */
+const WORD_JOINER = '\u2060'
+
+/**
+ * What a row the reader couldn't read whole holds in a cell: its cells' text as the file has it,
+ * unchecked and never formatted (FR-420, ADR-228). The window's two ends join as one, the missing
+ * end left empty, so a lone time still says which end it is. A blank cell has no text.
+ */
+function cellText(row: OrderImportRow, cell: CellId): string | undefined {
+  // The contract types every key as present; a blank cell has none.
+  const texts: Readonly<Partial<Record<string, string>>> = row.cellTexts
+  const [first, second]: readonly (string | undefined)[] = CELL_COLUMNS[cell].map(
+    (column) => texts[column],
+  )
+  if (CELL_COLUMNS[cell].length === 1 || (first === undefined && second === undefined)) {
+    return first
+  }
+  return `${first ?? ''}–${WORD_JOINER}${second ?? ''}`
+}
 
 /** Whether one of a row's errors names a column the cell shows. */
 function isAtFault(row: OrderImportRow, cell: CellId): boolean {
@@ -66,16 +89,19 @@ function Cell({
 }
 
 function columnsFor(t: TFunction<'orders'>, language: Language) {
-  const text = (cell: CellId, value: (row: OrderImportRow) => string | undefined) =>
+  const text = (cell: CellId, value: (fields: OrderImportFields) => string | undefined) =>
     columnHelper.display({
       id: cell,
       header: t(`importScreen.table.columns.${cell}`),
       cell: ({ row: { original: row } }) => {
-        const shown = value(row)
+        const { fields } = row
+        // A value the core read keeps to one line; a cell's own text may be long, so it wraps.
+        const shown = fields === undefined ? cellText(row, cell) : value(fields)
+        const oneLine = fields !== undefined && ONE_LINE.has(cell)
         return (
           <Cell row={row} cell={cell} t={t}>
             {shown !== undefined && (
-              <bdi className={ONE_LINE.has(cell) ? classes.oneLine : undefined}>{shown}</bdi>
+              <bdi className={oneLine ? classes.oneLine : undefined}>{shown}</bdi>
             )}
           </Cell>
         )
@@ -86,16 +112,13 @@ function columnsFor(t: TFunction<'orders'>, language: Language) {
       id: 'row',
       header: t('importScreen.table.columns.row'),
     }),
-    text('name', ({ fields }) => fields?.customerName),
-    text('address', ({ fields }) => fields?.address),
-    text('date', ({ fields }) => fields && formatLocalDate(fields.date)),
-    text(
-      'window',
-      ({ fields }) => fields?.window && formatTimeRange(fields.window.start, fields.window.end),
-    ),
+    text('name', (fields) => fields.customerName),
+    text('address', (fields) => fields.address),
+    text('date', (fields) => formatLocalDate(fields.date)),
+    text('window', ({ window }) => window && formatTimeRange(window.start, window.end)),
     // The headings give the units, as the route's stop table does.
-    text('weight', ({ fields }) => fields && formatNumber(fields.weight, language)),
-    text('volume', ({ fields }) => fields && formatNumber(fields.volume, language)),
+    text('weight', (fields) => formatNumber(fields.weight, language)),
+    text('volume', (fields) => formatNumber(fields.volume, language)),
     columnHelper.display({
       id: 'status',
       header: t('importScreen.table.columns.status'),
@@ -128,8 +151,9 @@ export interface PreviewTableProps {
  * A preview's rows (FR-203, FR-412): each by its spreadsheet row, the first order being row 2, with
  * its customer, address, date, window, weight and volume, whether it should import or is rejected,
  * in words, and why, with what to fix: the card above lists only the first rejected rows. A rejected row is tinted and the cell an error names is marked; neither is
- * said by colour alone (NFR-46). A row the reader couldn't read whole has no fields, so only its
- * number and its reasons show.
+ * said by colour alone (NFR-46). A row the reader couldn't read whole has no fields: its cells show
+ * their text as the file has it, unchecked, in `<bdi>` (FR-420, NFR-136), and a row whose cells
+ * don't line up with the header has none, so only its number and its reasons show.
  *
  * A filter shows the rejected rows only, on to begin with when any row is rejected. Give the table
  * a `key` of the import's ID, so a new upload starts it again.

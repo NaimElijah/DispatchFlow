@@ -89,14 +89,66 @@ describe('the preview table', () => {
     expect(within(row).getByRole('list').textContent).toBe(
       'Window start: The window must end after it starts. Correct the start or the end, then upload the file again.',
     )
-    // The core sends no fields for a row with a refused field: only the window's cell says more.
+    // The core sends the row's cells as the file has them, so whose order it is shows (FR-420).
     const cells = within(row).getAllByRole('cell')
     expect(cells.map(({ textContent }) => textContent).slice(0, 7)).toEqual([
       '17',
+      'Liat Levi',
+      "Ha-Shalom 81, Be'er Sheva",
+      '26/11/2026',
+      // The two ends stay on one line.
+      '10:00–\u206009:00This cell has an error',
+      '25',
+      '40',
+    ])
+    // Each text is unchecked, so it keeps its own reading order (NFR-136).
+    for (const cell of cells.slice(1, 7)) {
+      expect(cell.querySelector('bdi')).not.toBeNull()
+    }
+  })
+
+  test('GivenARowsCellTexts_WhenShown_ThenEachIsShownAsTheFileHasItAndNeverFormatted', () => {
+    const row: OrderImportRow = {
+      row: 5,
+      cellTexts: {
+        DATE: '2027-01-05',
+        WINDOW_START: '08:00:00',
+        WEIGHT_KG: '12 kg',
+        VOLUME_L: '1,200',
+      },
+      errors: [{ code: 'FIELD_UNREADABLE', params: { column: 'DATE' }, matches: [] }],
+    }
+    renderComponent(<PreviewTable rows={[row]} />)
+
+    const cells = within(rowNumbered(5)).getAllByRole('cell')
+    // A blank cell has no text; a window with one end says which end it is.
+    expect(cells.map(({ textContent }) => textContent).slice(0, 7)).toEqual([
+      '5',
+      '',
+      '',
+      '2027-01-05This cell has an error',
+      '08:00:00–\u2060',
+      '12 kg',
+      '1,200',
+    ])
+  })
+
+  test('GivenARowWhoseCellsDontLineUpWithTheHeader_WhenShown_ThenOnlyItsNumberAndReasonShow', () => {
+    // Its cells may stand under other columns, so the core sends none of their text.
+    const row: OrderImportRow = {
+      row: 6,
+      cellTexts: {},
+      errors: [{ code: 'ROW_WIDTH_MISMATCH', params: { cells: 11, expected: 12 }, matches: [] }],
+    }
+    renderComponent(<PreviewTable rows={[row]} />)
+
+    const cells = within(rowNumbered(6)).getAllByRole('cell')
+    expect(cells.map(({ textContent }) => textContent).slice(0, 7)).toEqual([
+      '6',
       '',
       '',
       '',
-      'This cell has an error',
+      '',
       '',
       '',
     ])
@@ -199,6 +251,7 @@ describe('the preview table', () => {
   test('GivenARowTheReaderCouldNotReadWhole_WhenShown_ThenItsNumberAndEachReasonWithWhatToFixShow', () => {
     const unreadable: OrderImportRow = {
       row: 9,
+      cellTexts: { WEIGHT_KG: '12 kg' },
       errors: [
         { code: 'FIELD_MISSING', params: { column: 'ADDRESS' }, matches: [] },
         { code: 'FIELD_UNREADABLE', params: { column: 'WEIGHT_KG' }, matches: [] },
@@ -215,8 +268,9 @@ describe('the preview table', () => {
       'Address is empty. Fill in the cell, then upload the file again.',
       'Weight (kg) cannot be read as its kind of value. Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
     ])
-    // Both cells it names are marked, though they hold nothing.
+    // Both cells it names are marked: the blank address, and the weight with its text as written.
     expect(within(row).getAllByText('This cell has an error')).toHaveLength(2)
+    expect(within(row).getAllByRole('cell')[5].textContent).toBe('12 kgThis cell has an error')
   })
 
   test('GivenHebrew_WhenTheTableRenders_ThenItsHeadingsAndReasonsAreHebrewAndEachValueKeepsItsOrder', () => {

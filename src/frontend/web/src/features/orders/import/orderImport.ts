@@ -11,6 +11,9 @@ export type OrderImportPreview = Schemas['OrderImportPreview']
 /** One row of a preview. */
 export type OrderImportRow = Schemas['OrderImportRow']
 
+/** A row's fields, as the core read them, on a row it could read whole. */
+export type OrderImportFields = Schemas['OrderImportFields']
+
 /** One error of a row, with its code, its `params` and, on an `AMBIGUOUS_ADDRESS`, its matches. */
 export type OrderImportRowError = Schemas['OrderImportRowError']
 

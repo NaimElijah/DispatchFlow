@@ -33,6 +33,7 @@ export function cleanRow(row: number, fields: Partial<Schemas['OrderImportFields
       leaveAtDoor: false,
       ...fields,
     },
+    cellTexts: {},
     errors: [],
   }
 }
@@ -57,7 +58,8 @@ export function previewOf(rows: readonly Row[], importId = IMPORT_ID): Preview {
 /**
  * The demo's file (ARD §5.2): 60 rows, rows 2 to 61, whose row 17 has a window that ends before it
  * starts, so 59 should import. Row 17 is as the running core sends it: a field it refuses leaves the
- * row without `fields`, and it names the window by its start.
+ * row without `fields` but with its cells' text as the file has it (FR-420), and it names the
+ * window by its start.
  */
 export function demoPreview(importId = IMPORT_ID): Preview {
   return previewOf(
@@ -68,6 +70,18 @@ export function demoPreview(importId = IMPORT_ID): Preview {
       }
       return {
         row,
+        cellTexts: {
+          CUSTOMER_NAME: 'Liat Levi',
+          ADDRESS: "Ha-Shalom 81, Be'er Sheva",
+          PHONE: '050-123-4567',
+          DATE: '26/11/2026',
+          WINDOW_START: '10:00',
+          WINDOW_END: '09:00',
+          WEIGHT_KG: '25',
+          VOLUME_L: '40',
+          PRIORITY: '3',
+          LEAVE_AT_DOOR: 'no',
+        },
         errors: [
           {
             code: 'FIELD_REFUSED',
