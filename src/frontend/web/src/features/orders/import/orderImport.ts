@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, type Answer } from '../../../lib/coreCalls.ts'
+import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
+import { answerOf, bodyOf, isBug, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 type Schemas = components['schemas']
@@ -26,23 +26,28 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024
 /** The code the core refuses a file over {@link MAX_FILE_BYTES} with, before reading it. */
 export const BODY_TOO_LARGE = 'BODY_TOO_LARGE'
 
+/** Every import the screen keeps, for removing them all once it is left (NFR-269). */
+export const ORDER_IMPORTS_KEY = ['orderImport'] as const
+
 /** Where the query cache keeps an import, with its `ETag`, for confirming or discarding it (#231). */
-export const orderImportKey = (importId: string) => ['orderImport', importId] as const
+export const orderImportKey = (importId: string) => [...ORDER_IMPORTS_KEY, importId] as const
 
 /**
- * Uploads an orders file and previews it (FR-10, FR-203): `mutateAsync(file)` sends it to
- * `previewOrderImport` as `multipart/form-data`, in a `file` part, and keeps the answer, with its
- * `ETag`, in the query cache under {@link orderImportKey} (NFR-269), which {@link useOrderImport}
- * reads. A refusal rejects with a `RequestError`, which the upload step shows.
+ * Uploads an orders file and previews it (FR-10, FR-203): `mutate(file)` sends it to
+ * `previewOrderImport` as `multipart/form-data`, in a `file` part, and resolves with the answer and
+ * its `ETag`. The caller keeps it with {@link keepOrderImport} from the call's own `onSuccess`,
+ * which TanStack Query skips once the step is gone, so an answer that arrives after the screen was
+ * left, or after a sign-out cleared the cache, is never written back (NFR-269). A refusal rejects
+ * with a `RequestError`, which the step shows; an answer with no body, or one that can't be read, is
+ * a bug and goes to the error page.
  *
  * Nothing is sent twice on its own: each upload stores a new preview. The rows are personal data,
  * kept in memory only and never logged (NFR-19, NFR-230).
  */
 export function useUploadOrderFile() {
-  const queryClient = useQueryClient()
   return useMutation<Answer<OrderImportPreview>, Error, File>({
-    mutationFn: async (file) =>
-      answerOf(
+    mutationFn: async (file) => {
+      const answer = answerOf(
         await coreClient.POST('/order-imports', {
           body: { file },
           // openapi-fetch drops `Content-Type` for a `FormData`, so the browser sets the boundary.
@@ -52,23 +57,41 @@ export function useUploadOrderFile() {
             return form
           },
         }),
-      ),
-    onSuccess: (answer) => {
-      if (answer.data !== undefined) {
-        queryClient.setQueryData<Answer<OrderImport>>(orderImportKey(answer.data.importId), answer)
-      }
+      )
+      // The contract always gives a preview: one missing is a bug, not a refused file.
+      bodyOf(answer)
+      return answer
     },
+    throwOnError: isBug,
     retry: false,
+    // An upload offline fails at once and says so, rather than wait for a connection unseen.
     networkMode: 'always',
-    // The file and its rows are personal data: the cache entry above is the one copy kept.
+    // The file and its rows are personal data: the entry keepOrderImport writes is the one copy.
     gcTime: 0,
   })
 }
 
 /**
+ * Keeps an uploaded preview, with its `ETag`, where {@link useOrderImport} reads it.
+ *
+ * @param queryClient the app's query cache
+ * @param answer the upload's answer
+ * @returns the import's ID
+ */
+export function keepOrderImport(
+  queryClient: QueryClient,
+  answer: Answer<OrderImportPreview>,
+): string {
+  const { importId } = bodyOf(answer)
+  queryClient.setQueryData<Answer<OrderImport>>(orderImportKey(importId), answer)
+  return importId
+}
+
+/**
  * The import an upload stored, with its `ETag`, from the query cache, where the upload put it. It
  * reads `getOrderImport` only once the cache has dropped it: the preview never changes by itself
- * but at its expiry, so nothing reads it again in the background.
+ * but at its expiry, so nothing reads it again in the background. A refusal is the screen's to
+ * show; any other error is a bug, for the error page.
  *
  * @param importId the import's ID, or `undefined` before any upload, which reads nothing
  */
@@ -83,5 +106,6 @@ export function useOrderImport(importId: string | undefined) {
       ),
     enabled: importId !== undefined,
     staleTime: Infinity,
+    throwOnError: isBug,
   })
 }

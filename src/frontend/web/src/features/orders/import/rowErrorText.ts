@@ -1,11 +1,6 @@
-import {
-  formatLocalDate,
-  formatLocalTime,
-  isLocalDate,
-  isLocalTime,
-} from '@dispatchflow/formatters'
 import { resources } from '@dispatchflow/i18n'
 import type { TFunction } from 'i18next'
+import { shownParams } from '../../../lib/problemText.ts'
 import type { OrderImportRowError } from './orderImport.ts'
 
 type OrdersStrings = (typeof resources)['en']['orders']
@@ -18,6 +13,25 @@ type RowErrorCode = keyof OrdersStrings['importErrors']['codes']
 
 /** A `FIELD_REFUSED`'s `refusal`, with its own text in `importErrors.refusals`. */
 type FieldRefusal = keyof OrdersStrings['importErrors']['refusals']
+
+/** How a value is written, for a cell the reader could not read as its kind of value. */
+type ValueFormat = keyof OrdersStrings['importErrors']['unreadable']
+
+/**
+ * The format each column's value takes, as the core's reader reads it (TS §6, *Imports*): a cell
+ * that looks right to the person reading it, such as `2027-01-05` or `12 kg`, is still refused, so
+ * the next step says the format. A text column is never unreadable.
+ */
+const FORMAT_OF: Partial<Record<ImportColumn, ValueFormat>> = {
+  DATE: 'date',
+  WINDOW_START: 'time',
+  WINDOW_END: 'time',
+  WEIGHT_KG: 'number',
+  VOLUME_L: 'number',
+  SERVICE_MIN: 'number',
+  PRIORITY: 'priority',
+  LEAVE_AT_DOOR: 'yesNo',
+}
 
 const COLUMNS: ReadonlySet<string> = new Set(Object.keys(resources.en.orders.importColumns))
 const CODES: ReadonlySet<string> = new Set(Object.keys(resources.en.orders.importErrors.codes))
@@ -40,28 +54,10 @@ export interface RowErrorText {
   readonly nextStep: string
 }
 
-/** A value as the error's text shows it: Israel's dates and times as every screen writes them. */
-function shownValue(value: unknown): string | number | undefined {
-  if (typeof value === 'number') {
-    return value
-  }
-  if (typeof value !== 'string') {
-    // A list of IDs, such as an `AMBIGUOUS_ADDRESS`'s customers, has no place in a sentence: its
-    // matches are listed under it instead.
-    return undefined
-  }
-  if (isLocalDate(value)) {
-    return formatLocalDate(value)
-  }
-  if (isLocalTime(value)) {
-    return formatLocalTime(value)
-  }
-  return value
-}
-
 /**
  * A row error's text and next step, in the interface language. A column shows by its label, never
- * by its key (NFR-19); a `FIELD_REFUSED` says its column, then its refusal. An error whose code,
+ * by its key alone (ADR-043); a `FIELD_REFUSED` says its column, then its refusal, and a
+ * `FIELD_UNREADABLE` the format its column's values take. An error whose code,
  * column or refusal this release doesn't know gets a general text, and never shows the code
  * (ADR-043): the contract's lists may grow (ADR-155).
  *
@@ -79,13 +75,7 @@ export function rowErrorText(
   if (!isRowErrorCode(code)) {
     return unknown
   }
-  const replace: Record<string, string | number> = {}
-  for (const [name, value] of Object.entries(params)) {
-    const shown = shownValue(value)
-    if (shown !== undefined) {
-      replace[name] = shown
-    }
-  }
+  const replace = shownParams(params)
   if ('column' in params) {
     if (!isImportColumn(params.column)) {
       return unknown
@@ -98,6 +88,13 @@ export function rowErrorText(
     }
     replace.refusal = t(`importErrors.refusals.${params.refusal}.text`)
     replace.nextStep = t(`importErrors.refusals.${params.refusal}.nextStep`)
+  }
+  const format = isImportColumn(params.column) ? FORMAT_OF[params.column] : undefined
+  if (code === 'FIELD_UNREADABLE' && format !== undefined) {
+    return {
+      text: t('importErrors.codes.FIELD_UNREADABLE.text', { replace }),
+      nextStep: t(`importErrors.unreadable.${format}`),
+    }
   }
   // The values go under `replace`, never as the options themselves: a param named like one of
   // i18next's options, such as `lng`, would otherwise change the lookup.

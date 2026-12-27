@@ -1,6 +1,7 @@
 import { formatInstantDateTime } from '@dispatchflow/formatters'
 import { Stack, Text, VisuallyHidden } from '@mantine/core'
-import { useId, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { PageHeader } from '../../../components/PageHeader.tsx'
@@ -8,10 +9,22 @@ import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import classes from './ImportScreen.module.css'
-import { useOrderImport, type OrderImportPreview } from './orderImport.ts'
+import {
+  ORDER_IMPORTS_KEY,
+  orderImportKey,
+  useOrderImport,
+  type OrderImportPreview,
+} from './orderImport.ts'
 import { PreviewTable } from './PreviewTable.tsx'
 import { RowErrors } from './RowErrors.tsx'
 import { UploadStep } from './UploadStep.tsx'
+
+/**
+ * How many rejected rows the card lists with their reasons before it points at the table, which
+ * lists them all with theirs: a file of last week's orders rejects every row, and would push the
+ * table four screens down.
+ */
+const LISTED_IN_SUMMARY = 5
 
 /** The import's three steps, in order; confirming is #231's. */
 const STEPS = ['upload', 'check', 'confirm'] as const
@@ -49,11 +62,19 @@ function ImportSteps({ current }: { readonly current: Step }) {
 }
 
 /**
- * How many rows the preview's check rejected and how many should import, and each rejected row by
- * its number with its reasons and what to fix (FR-204, FR-312, NFR-144). The count is the preview's
- * and no promise: confirming checks every row again (ADR-172 decision 2).
+ * How many rows the preview's check rejected and how many should import, and the first rejected
+ * rows by their number with their reasons and what to fix (FR-204, FR-312, NFR-144); the table
+ * lists every one. The count is the preview's and no promise: confirming checks every row again
+ * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413), so it says
+ * to fix the file instead. Its heading takes the focus when a new preview arrives (NFR-46).
  */
-function PreviewSummary({ preview }: { readonly preview: OrderImportPreview }) {
+function PreviewSummary({
+  preview,
+  headingRef,
+}: {
+  readonly preview: OrderImportPreview
+  readonly headingRef: Ref<HTMLHeadingElement>
+}) {
   const { t } = useTranslation('orders')
   const headingId = useId()
   const shouldImport = preview.rows.length - preview.rejectedRows
@@ -62,7 +83,7 @@ function PreviewSummary({ preview }: { readonly preview: OrderImportPreview }) {
   if (preview.rejectedRows === 0) {
     return (
       <Card tone="good" aria-labelledby={headingId}>
-        <h2 id={headingId} className={classes.summaryHeading}>
+        <h2 id={headingId} ref={headingRef} tabIndex={-1} className={classes.summaryHeading}>
           {t('importScreen.summary.clean')}
         </h2>
         <Text size="sm">{shouldImportText}</Text>
@@ -70,22 +91,32 @@ function PreviewSummary({ preview }: { readonly preview: OrderImportPreview }) {
     )
   }
   const rejected = preview.rows.filter((row) => row.errors.length > 0)
+  const unlisted = rejected.length - LISTED_IN_SUMMARY
   return (
     <Card tone="refused" aria-labelledby={headingId}>
-      <h2 id={headingId} className={classes.summaryHeading} data-tone="refused">
+      <h2
+        id={headingId}
+        ref={headingRef}
+        tabIndex={-1}
+        className={classes.summaryHeading}
+        data-tone="refused"
+      >
         {t('importScreen.summary.rejected', { count: preview.rejectedRows })}
       </h2>
       <Text size="sm">
-        {t('importScreen.summary.leftOut')} {shouldImportText}
+        {shouldImport === 0
+          ? t('importScreen.summary.noneToImport')
+          : `${t('importScreen.summary.leftOut')} ${shouldImportText}`}
       </Text>
       <ul className={classes.rejectedRows}>
-        {rejected.map((row) => (
+        {rejected.slice(0, LISTED_IN_SUMMARY).map((row) => (
           <li key={row.row}>
             <strong>{t('importScreen.summary.row', { row: row.row })}</strong>
             <RowErrors errors={row.errors} withNextStep />
           </li>
         ))}
       </ul>
+      {unlisted > 0 && <Text size="sm">{t('importScreen.summary.more', { count: unlisted })}</Text>}
     </Card>
   )
 }
@@ -118,7 +149,8 @@ function FileFigures({
         {figures.map(({ label, value, tone }) => (
           <div key={label} className={classes.figure}>
             <dt>{label}</dt>
-            <dd data-tone={tone}>{value}</dd>
+            {/* A zero is neither good nor bad news: no rejected row is not a refusal. */}
+            <dd data-tone={value === 0 ? 'plain' : tone}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -143,7 +175,7 @@ interface Uploaded {
  * should import and how many are rejected, each rejected row with its reasons, and every row in a
  * table. A file the core can't read shows why. The preview and its `ETag` stay in the query cache,
  * in memory only (NFR-269), for confirming or discarding it, which #231 adds under the file's
- * figures. The page's title and path hold no file name, which may name a customer (ADR-076).
+ * figures; leaving the screen drops them. The page's title and path hold no file name, which may name a customer (ADR-076).
  */
 export function ImportScreen() {
   const { t } = useTranslation('orders')
@@ -153,7 +185,25 @@ export function ImportScreen() {
   const [uploaded, setUploaded] = useState<Uploaded>()
   const read = useOrderImport(uploaded?.importId)
   const preview = read.data?.data?.kind === 'PREVIEWED' ? read.data.data : undefined
-  const onUploaded = (importId: string, fileName: string) => setUploaded({ importId, fileName })
+  const queryClient = useQueryClient()
+  const summaryHeading = useRef<HTMLHeadingElement>(null)
+  const shownImportId = preview?.importId
+
+  useEffect(() => {
+    if (shownImportId !== undefined) {
+      summaryHeading.current?.focus()
+    }
+  }, [shownImportId])
+
+  // The rows are personal data: none stays in memory once the screen is left (NFR-269).
+  useEffect(() => () => queryClient.removeQueries({ queryKey: ORDER_IMPORTS_KEY }), [queryClient])
+
+  const onUploaded = (importId: string, fileName: string) => {
+    if (uploaded !== undefined && uploaded.importId !== importId) {
+      queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
+    }
+    setUploaded({ importId, fileName })
+  }
 
   return (
     <Stack>
@@ -175,7 +225,7 @@ export function ImportScreen() {
           )}
           {preview !== undefined && (
             <>
-              <PreviewSummary preview={preview} />
+              <PreviewSummary preview={preview} headingRef={summaryHeading} />
               <Card>
                 <PreviewTable key={preview.importId} rows={preview.rows} />
               </Card>
@@ -188,7 +238,7 @@ export function ImportScreen() {
               <FileFigures fileName={uploaded.fileName} preview={preview} />
             )}
             <Card>
-              <UploadStep onUploaded={onUploaded} sendLabel={t('importScreen.upload.another')} />
+              <UploadStep onUploaded={onUploaded} replacing />
             </Card>
           </div>
         )}

@@ -194,7 +194,8 @@ export const problems: Strings<typeof english> = {
     },
     IMPORT_FILE_UNKNOWN_COLUMN: {
       text: 'לעמודה {{position}} בכותרת יש שם שהייבוא לא מכיר.',
-      nextStep: 'יש לתקן את שם העמודה או להסיר אותה, ולהעלות את הקובץ שוב.',
+      nextStep:
+        'יש לשנות את שם העמודה לשם שהייבוא מכיר, או להסיר אותה, ולהעלות את הקובץ שוב. כל קובץ צריך את העמודות: {{columns}}',
     },
     IMPORT_FILE_REPEATED_COLUMN: {
       text: 'העמודה {{column}} מופיעה בכותרת פעמיים.',
@@ -202,7 +203,7 @@ export const problems: Strings<typeof english> = {
     },
     IMPORT_FILE_MISSING_COLUMN: {
       text: 'בכותרת אין את העמודה {{column}}, שכל קובץ צריך.',
-      nextStep: 'יש להוסיף את העמודה עם הערכים שלה, ולהעלות את הקובץ שוב.',
+      nextStep: 'יש להוסיף עמודה עם הכותרת {{header}} ועם הערכים שלה, ולהעלות את הקובץ שוב.',
     },
     IMPORT_FILE_MALFORMED: {
       text: 'בשורה {{row}} יש מירכאה שלא נסגרה או שלא הוכפלה, או ירידת שורה בתוך תא.',
@@ -214,7 +215,8 @@ export const problems: Strings<typeof english> = {
     },
     IMPORT_FILE_TOO_MANY_ROWS: {
       text: 'בקובץ הזה יש יותר מ-{{limit}} שורות של הזמנות.',
-      nextStep: 'יש לפצל אותו לקבצים של {{limit}} שורות לכל היותר, ולהעלות כל אחד מהם.',
+      nextStep:
+        'יש לפצל אותו לקבצים של {{limit}} שורות לכל היותר, כל אחד עם שורת הכותרת, ולהעלות כל אחד מהם.',
     },
     DATE_IN_PAST: {
       text: 'התאריך {{date}} כבר עבר.',

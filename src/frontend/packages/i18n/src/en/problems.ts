@@ -183,7 +183,8 @@ export const problems = {
       nextStep: 'Check the year. The latest date you can choose is {{latest}}.',
     },
     // Customers & Orders: uploading an orders file, which the reader refuses whole. `column` is
-    // the column's name as the import screen shows it, never its key.
+    // the column's name as the import screen shows it, never its key alone; `header` is the header
+    // a file must write, the core's own, and `columns` every header a file needs (ADR-043).
     IMPORT_FILE_IS_A_WORKBOOK: {
       text: 'This file is an Excel workbook, which the import cannot read.',
       nextStep: 'In Excel, save it as "CSV UTF-8", then upload that file.',
@@ -207,7 +208,8 @@ export const problems = {
     },
     IMPORT_FILE_UNKNOWN_COLUMN: {
       text: 'Column {{position}} of the header has a name the import does not know.',
-      nextStep: "Correct that column's name or remove the column, then upload the file again.",
+      nextStep:
+        'Rename that column to one the import knows, or remove it, then upload the file again. Every file needs: {{columns}}.',
     },
     IMPORT_FILE_REPEATED_COLUMN: {
       text: 'The header names the column {{column}} twice.',
@@ -215,7 +217,7 @@ export const problems = {
     },
     IMPORT_FILE_MISSING_COLUMN: {
       text: 'The header has no {{column}} column, which every file needs.',
-      nextStep: 'Add the column with its values, then upload the file again.',
+      nextStep: 'Add a column headed {{header}}, with its values, then upload the file again.',
     },
     IMPORT_FILE_MALFORMED: {
       text: 'Row {{row}} has a quote mark left open or not doubled, or a line break inside a cell.',
@@ -228,7 +230,8 @@ export const problems = {
     },
     IMPORT_FILE_TOO_MANY_ROWS: {
       text: 'This file holds more than {{limit}} order rows.',
-      nextStep: 'Split it into files of at most {{limit}} rows, and upload each one.',
+      nextStep:
+        'Split it into files of at most {{limit}} rows, each with the header row, and upload each one.',
     },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {

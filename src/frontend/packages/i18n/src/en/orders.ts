@@ -21,7 +21,7 @@
  * `importScreen` is the screen where an orders file is uploaded and checked (#224). A rejected row is
  * left out of the import, never imported, and the count of rows that should import is the preview's,
  * no promise: confirming checks every row again (FR-204, ADR-172). `importColumns` names each column
- * of the file by its key, which a refusal sends and the screen never shows (NFR-19). `importErrors`
+ * of the file by its key, which a refusal sends and the screen never shows alone (ADR-043). `importErrors`
  * words a row's errors, with what to fix in the file (NFR-144): `codes` by the row error's code, and
  * `refusals` by the `refusal` a `FIELD_REFUSED` carries, after its column's name. `_one`, `_two` and
  * `_other` are i18next's plural forms: Hebrew has one for two, so both files do.
@@ -135,13 +135,19 @@ export const orders = {
     upload: {
       label: 'Orders file',
       hint: 'A CSV file saved as UTF-8, of at most 5 MB and 1,000 order rows.',
+      placeholder: 'Choose a CSV file',
       send: 'Upload and check',
       sending: 'Uploading the file and checking every row…',
       another: 'Upload another file',
+      stillShown: 'The rows shown are still those of the file uploaded before.',
+      changed: {
+        text: 'This file changed after it was chosen.',
+        nextStep: 'Choose it again, then upload it.',
+      },
     },
     tooLarge: {
       text: 'This file is larger than 5 MB, so it was not imported.',
-      nextStep: 'Split it into smaller files, and upload each one.',
+      nextStep: 'Split it into smaller files, each with the header row, and upload each one.',
     },
     summary: {
       rejected_one: 'One row is rejected',
@@ -151,7 +157,11 @@ export const orders = {
       shouldImport_one: 'One row should import. Confirming checks every row again.',
       shouldImport_two: 'Two rows should import. Confirming checks every row again.',
       shouldImport_other: '{{count}} rows should import. Confirming checks every row again.',
+      noneToImport: 'No row can be imported. Fix the file, then upload it again.',
       clean: 'Every row passed the check',
+      more_one: 'And one more rejected row, in the table below.',
+      more_two: 'And two more rejected rows, in the table below.',
+      more_other: 'And {{count}} more rejected rows, in the table below.',
       row: 'Row {{row}}',
     },
     file: {
@@ -232,7 +242,7 @@ export const orders = {
       AMBIGUOUS_ADDRESS: {
         text: 'Several customers have this address:',
         nextStep:
-          "Correct the row's address to tell the customers apart, or add the order by form, then upload the file again.",
+          'Add this order in New order, where you choose the customer. The import leaves this row out.',
       },
       DATE_IN_PAST: {
         text: 'The date {{date}} has already passed.',
@@ -283,8 +293,8 @@ export const orders = {
         nextStep: 'Correct the date, then upload the file again.',
       },
       INVALID_TIME_WINDOW: {
-        text: 'The window ends before it starts.',
-        nextStep: "Make the window's end later than its start, then upload the file again.",
+        text: 'The window must end after it starts.',
+        nextStep: 'Correct the start or the end, then upload the file again.',
       },
       NONEXISTENT_LOCAL_TIME: {
         text: 'This time does not exist on that day: the clock skips that hour.',
@@ -310,6 +320,14 @@ export const orders = {
         text: 'The service time is longer than a day.',
         nextStep: 'Write 1,440 minutes (24 hours) or fewer, then upload the file again.',
       },
+    },
+    unreadable: {
+      date: 'Write it as day/month/year, such as 05/01/2027, then upload the file again.',
+      time: 'Write hours and minutes only, such as 08:00, then upload the file again.',
+      number:
+        'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
+      priority: 'Write a whole number from 1 to 5, then upload the file again.',
+      yesNo: 'Write yes or no, then upload the file again.',
     },
     unknown: {
       text: 'This row has an error the app cannot describe.',

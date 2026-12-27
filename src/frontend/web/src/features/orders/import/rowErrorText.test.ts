@@ -88,6 +88,75 @@ describe('a row error in words', () => {
   })
 
   test.each([
+    [
+      'ROW_WIDTH_MISMATCH',
+      { cells: 11, expected: 12 },
+      'The row has 11 cells, and the header 12.',
+      'Look for a missing or an extra comma in the row, then upload the file again.',
+    ],
+    [
+      'DATE_TOO_FAR_AHEAD',
+      { date: '2028-01-05', latest: '2027-11-25' },
+      'The date 05/01/2028 is more than a year away.',
+      'Check the year: the latest date is 25/11/2027. Then upload the file again.',
+    ],
+    [
+      // The core names the skipped hour as a local date and time; the text already says the day.
+      'NONEXISTENT_LOCAL_TIME',
+      { localTime: '2027-03-26T02:30:00' },
+      'The default window starts or ends at 02:30, in the hour the clock skips that day.',
+      'Give the row its own window, outside the skipped hour, then upload the file again.',
+    ],
+    [
+      // A mistyped year reaches the screen as the core read it.
+      'DATE_IN_PAST',
+      { date: '0027-01-05' },
+      'The date 05/01/0027 has already passed.',
+      'Change it to today or a later date, then upload the file again.',
+    ],
+  ])(
+    'GivenA%sWithTheContractsParams_WhenWorded_ThenTheWholeSentenceReads',
+    (code, params, text, nextStep) => {
+      expect(rowErrorText(en(), { code, params })).toEqual({ text, nextStep })
+    },
+  )
+
+  test.each([
+    ['DATE', 'Write it as day/month/year, such as 05/01/2027, then upload the file again.'],
+    ['WINDOW_START', 'Write hours and minutes only, such as 08:00, then upload the file again.'],
+    ['WINDOW_END', 'Write hours and minutes only, such as 08:00, then upload the file again.'],
+    [
+      'WEIGHT_KG',
+      'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
+    ],
+    [
+      'VOLUME_L',
+      'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
+    ],
+    [
+      'SERVICE_MIN',
+      'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
+    ],
+    ['PRIORITY', 'Write a whole number from 1 to 5, then upload the file again.'],
+    ['LEAVE_AT_DOOR', 'Write yes or no, then upload the file again.'],
+  ])(
+    'GivenAnUnreadable%sCell_WhenWorded_ThenTheNextStepSaysTheFormatItsValueTakes',
+    (column, nextStep) => {
+      expect(rowErrorText(en(), { code: 'FIELD_UNREADABLE', params: { column } }).nextStep).toBe(
+        nextStep,
+      )
+    },
+  )
+
+  test('GivenAnUnreadableCellInHebrew_WhenWorded_ThenTheFormatIsSaidInHebrew', () => {
+    const he = createI18n('he').getFixedT('he', 'orders')
+
+    expect(
+      rowErrorText(he, { code: 'FIELD_UNREADABLE', params: { column: 'DATE' } }).nextStep,
+    ).toBe('יש לכתוב יום/חודש/שנה, למשל 05/01/2027, ולהעלות את הקובץ שוב.')
+  })
+
+  test.each([
     ['an unknown code', { code: 'A_CODE_OF_A_LATER_RELEASE', params: {} }],
     ['a code named like an object member', { code: 'toString', params: {} }],
     ['an unknown column', { code: 'FIELD_MISSING', params: { column: 'SHOE_SIZE' } }],

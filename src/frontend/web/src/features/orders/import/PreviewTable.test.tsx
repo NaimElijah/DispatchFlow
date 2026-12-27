@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
-import { cleanRow, demoPreview } from '../../../test/importCore.ts'
+import { cleanRow, demoPreview, rejectedRow } from '../../../test/importCore.ts'
 import { renderComponent } from '../../../test/renderComponent.tsx'
 import type { OrderImportRow } from './orderImport.ts'
 import { PreviewTable } from './PreviewTable.tsx'
@@ -9,7 +9,10 @@ import { PreviewTable } from './PreviewTable.tsx'
 const FIRST_ID = '0190a5e2-0000-7000-8000-000000000001'
 const SECOND_ID = '0190a5e2-0000-7000-8000-000000000002'
 
-/** Row 3, which two customers' address matches. */
+/**
+ * Row 3, whose address two customers have. The core matches on the address alone, so both are
+ * listed at the same one, and only their names tell them apart.
+ */
 const AMBIGUOUS: OrderImportRow = {
   ...cleanRow(3, { customerName: undefined, address: "Herzl 5, Be'er Sheva" }),
   errors: [
@@ -18,21 +21,21 @@ const AMBIGUOUS: OrderImportRow = {
       params: { customers: [FIRST_ID, SECOND_ID] },
       matches: [
         { customerId: FIRST_ID, name: 'Dana Levi', address: "Herzl 5, Be'er Sheva" },
-        { customerId: SECOND_ID, name: 'Yossi Cohen', address: "Herzl 5 Apt. 2, Be'er Sheva" },
+        { customerId: SECOND_ID, name: 'Yossi Cohen', address: "Herzl 5, Be'er Sheva" },
       ],
     },
   ],
 }
 
-/** The table's body rows, without its heading. */
-function bodyRows(): HTMLElement[] {
-  const table = screen.getByRole('table', { name: "The file's rows" })
+/** The table's body rows, without its heading, by the table's caption in the language on screen. */
+function bodyRows(caption = "The file's rows"): HTMLElement[] {
+  const table = screen.getByRole('table', { name: caption })
   return within(table).getAllByRole('row').slice(1)
 }
 
 /** A row of the table by its spreadsheet row number. */
-function rowNumbered(row: number): HTMLElement {
-  const found = bodyRows().find(
+function rowNumbered(row: number, caption?: string): HTMLElement {
+  const found = bodyRows(caption).find(
     (each) => within(each).queryAllByRole('cell')[0]?.textContent === String(row),
   )
   if (found === undefined) {
@@ -50,10 +53,14 @@ describe('the preview table', () => {
     const matches = within(matchList).getAllByRole('listitem')
     expect(matches.map(({ textContent }) => textContent)).toEqual([
       "Dana Levi, Herzl 5, Be'er Sheva",
-      "Yossi Cohen, Herzl 5 Apt. 2, Be'er Sheva",
+      "Yossi Cohen, Herzl 5, Be'er Sheva",
     ])
     // Each name and address keeps its own reading order (NFR-136).
     expect(matches[0].querySelectorAll('bdi')).toHaveLength(2)
+    // No edit to the address can choose between them, so the advice is the form, where one is chosen.
+    expect(reasons.textContent).toContain(
+      'Add this order in New order, where you choose the customer. The import leaves this row out.',
+    )
   })
 
   test('GivenACleanPreview_WhenShown_ThenNoRowIsMarkedRejected', () => {
@@ -73,27 +80,103 @@ describe('the preview table', () => {
     }
   })
 
-  test('GivenARejectedRow_WhenShown_ThenItIsSaidRejectedInWordsAndTheCellAtFaultIsMarked', () => {
+  test('GivenTheDemosRejectedRow_WhenShown_ThenItIsSaidRejectedInWordsWithItsReasonAndTheWindowIsMarked', () => {
     renderComponent(<PreviewTable rows={demoPreview().rows} />)
 
     const row = rowNumbered(17)
     expect(row.getAttribute('data-mark')).toBe('refused')
     expect(within(row).getByText('Rejected')).toBeDefined()
     expect(within(row).getByRole('list').textContent).toBe(
-      'Window end: The window ends before it starts.',
+      'Window start: The window must end after it starts. Correct the start or the end, then upload the file again.',
     )
+    // The core sends no fields for a row with a refused field: only the window's cell says more.
     const cells = within(row).getAllByRole('cell')
-    // Row, customer, address, date, window, kg, litres, status, reasons.
     expect(cells.map(({ textContent }) => textContent).slice(0, 7)).toEqual([
       '17',
-      'Liat Levi',
-      "Ha-Shalom 81, Be'er Sheva",
-      '26/11/2026',
-      '08:00–10:00This cell has an error',
-      '10 kg',
-      '20 L',
+      '',
+      '',
+      '',
+      'This cell has an error',
+      '',
+      '',
     ])
-    expect(within(cells[1]).queryByText('This cell has an error')).toBeNull()
+  })
+
+  test('GivenARowRejectedOnceItsFieldsWereRead_WhenShown_ThenItsValuesShowAndOnlyTheCellAtFaultIsMarked', () => {
+    const full = rejectedRow(9, {
+      code: 'DATE_FULL',
+      params: { column: 'DATE', date: '2026-11-26', limit: 200 },
+      matches: [],
+    })
+    renderComponent(<PreviewTable rows={[cleanRow(2), full]} />)
+
+    const cells = within(rowNumbered(9)).getAllByRole('cell')
+    // Row, customer, address, date, window, kg, litres: the headings give the units.
+    expect(cells.map(({ textContent }) => textContent).slice(0, 7)).toEqual([
+      '9',
+      'Customer 9',
+      "Herzl 9, Be'er Sheva",
+      '26/11/2026This cell has an error',
+      '08:00–10:00',
+      '10',
+      '20',
+    ])
+  })
+
+  test.each([
+    ['CUSTOMER_NAME', 1],
+    ['ADDRESS', 2],
+    ['DATE', 3],
+    ['WINDOW_START', 4],
+    ['WINDOW_END', 4],
+    ['WEIGHT_KG', 5],
+    ['VOLUME_L', 6],
+  ])('GivenAnErrorNaming%s_WhenShown_ThenTheCellOfThatColumnAloneIsMarked', (column, marked) => {
+    renderComponent(
+      <PreviewTable
+        rows={[rejectedRow(4, { code: 'FIELD_MISSING', params: { column }, matches: [] })]}
+      />,
+    )
+
+    const cells = within(rowNumbered(4)).getAllByRole('cell').slice(0, 7)
+    expect(
+      cells.flatMap((cell, index) =>
+        within(cell).queryByText('This cell has an error') === null ? [] : [index],
+      ),
+    ).toEqual([marked])
+  })
+
+  test('GivenTheTable_WhenRead_ThenItsHeadingsNameEachColumnAndItsUnit', () => {
+    renderComponent(<PreviewTable rows={[cleanRow(2)]} />)
+
+    expect(screen.getAllByRole('columnheader').map(({ textContent }) => textContent)).toEqual([
+      'Row',
+      'Customer',
+      'Address',
+      'Date',
+      'Window',
+      'kg',
+      'Litres',
+      'Status',
+      'Reasons',
+    ])
+  })
+
+  test('GivenACleanRowWithNoWindow_WhenShown_ThenItsWindowCellIsEmpty', () => {
+    // A row with no window takes its customer's default when confirmed (FR-205).
+    renderComponent(<PreviewTable rows={[cleanRow(2, { window: undefined })]} />)
+
+    expect(within(rowNumbered(2)).getAllByRole('cell')[4].textContent).toBe('')
+  })
+
+  test('GivenACleanPreview_WhenTheRejectedOnlyFilterIsTurnedOn_ThenTheEmptyTableSaysSo', async () => {
+    const user = userEvent.setup()
+    renderComponent(<PreviewTable rows={[cleanRow(2), cleanRow(3)]} />)
+
+    await user.click(screen.getByRole('checkbox', { name: 'Show the rejected rows only' }))
+
+    expect(screen.getByText('No row is rejected.')).toBeDefined()
+    expect(screen.getByText('Showing 0 of 2 rows')).toBeDefined()
   })
 
   test('GivenTheRejectedOnlyFilter_WhenTurnedOff_ThenEveryRowIsListed', async () => {
@@ -113,7 +196,7 @@ describe('the preview table', () => {
     expect(within(bodyRows()[0]).getAllByRole('cell')[0].textContent).toBe('2')
   })
 
-  test('GivenARowTheReaderCouldNotReadWhole_WhenShown_ThenItsNumberAndEachReasonShow', () => {
+  test('GivenARowTheReaderCouldNotReadWhole_WhenShown_ThenItsNumberAndEachReasonWithWhatToFixShow', () => {
     const unreadable: OrderImportRow = {
       row: 9,
       errors: [
@@ -128,17 +211,45 @@ describe('the preview table', () => {
       within(within(row).getByRole('list'))
         .getAllByRole('listitem')
         .map(({ textContent }) => textContent),
-    ).toEqual(['Address is empty.', 'Weight (kg) cannot be read as its kind of value.'])
+    ).toEqual([
+      'Address is empty. Fill in the cell, then upload the file again.',
+      'Weight (kg) cannot be read as its kind of value. Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
+    ])
     // Both cells it names are marked, though they hold nothing.
     expect(within(row).getAllByText('This cell has an error')).toHaveLength(2)
   })
 
-  test('GivenHebrew_WhenTheTableRenders_ThenItsHeadingsAndReasonsAreHebrew', () => {
-    renderComponent(<PreviewTable rows={demoPreview().rows} />, { language: 'he' })
+  test('GivenHebrew_WhenTheTableRenders_ThenItsHeadingsAndReasonsAreHebrewAndEachValueKeepsItsOrder', () => {
+    const full = rejectedRow(9, {
+      code: 'DATE_FULL',
+      params: { column: 'DATE', date: '2026-11-26', limit: 200 },
+      matches: [],
+    })
+    const rows = demoPreview().rows.map((row) => (row.row === 9 ? full : row))
+    renderComponent(<PreviewTable rows={rows} />, { language: 'he' })
 
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('table', { name: 'שורות הקובץ' })).toBeDefined()
-    expect(screen.getByRole('columnheader', { name: 'סיבות' })).toBeDefined()
-    expect(screen.getByText('סוף חלון הזמן: חלון הזמן נגמר לפני שהוא מתחיל.')).toBeDefined()
+    expect(screen.getAllByRole('columnheader').map(({ textContent }) => textContent)).toEqual([
+      'שורה',
+      'לקוח',
+      'כתובת',
+      'תאריך',
+      'חלון זמן',
+      'ק"ג',
+      'ליטרים',
+      'מצב',
+      'סיבות',
+    ])
+    expect(
+      screen.getByText(
+        'תחילת חלון הזמן: חלון הזמן חייב להסתיים אחרי שהוא מתחיל. יש לתקן את שעת ההתחלה או את שעת הסיום, ולהעלות את הקובץ שוב.',
+      ),
+    ).toBeDefined()
+    // A Latin name, a date, a window and a number sit in Hebrew text in their own order (NFR-136).
+    const cells = within(rowNumbered(9, 'שורות הקובץ')).getAllByRole('cell')
+    for (const index of [1, 2, 3, 4, 5, 6]) {
+      expect(cells[index].querySelector('bdi'), `cell ${index}`).not.toBeNull()
+    }
   })
 })

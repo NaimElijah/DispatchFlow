@@ -1,4 +1,5 @@
 import type { components } from '@dispatchflow/api-client'
+import type { UserEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { onTestFinished, vi } from 'vitest'
 import { problem } from './fleetCore.ts'
@@ -8,8 +9,11 @@ type Schemas = components['schemas']
 type Preview = Schemas['OrderImportPreview']
 type Row = Schemas['OrderImportRow']
 
-/** The ID the fake core gives every preview. */
+/** The ID the fake core gives a preview unless a test gives another. */
 export const IMPORT_ID = '0190a5e2-0000-7000-8000-0000000000a1'
+
+/** Another preview's ID, for a second upload, which the core stores as a new import. */
+export const SECOND_IMPORT_ID = '0190a5e2-0000-7000-8000-0000000000a2'
 
 /** The `ETag` the fake core answers a preview with. */
 export const IMPORT_ETAG = '"0"'
@@ -33,11 +37,16 @@ export function cleanRow(row: number, fields: Partial<Schemas['OrderImportFields
   }
 }
 
+/** A row the check rejected for the given errors, with the fields the core could read. */
+export function rejectedRow(row: number, ...errors: Row['errors']): Row {
+  return { ...cleanRow(row), errors }
+}
+
 /** A preview of the given rows, its `rejectedRows` counted from them. */
-export function previewOf(rows: readonly Row[]): Preview {
+export function previewOf(rows: readonly Row[], importId = IMPORT_ID): Preview {
   return {
     kind: 'PREVIEWED',
-    importId: IMPORT_ID,
+    importId,
     encoding: 'UTF_8',
     expiresAt: '2026-11-25T11:00:00Z',
     rejectedRows: rows.filter((row) => row.errors.length > 0).length,
@@ -47,26 +56,28 @@ export function previewOf(rows: readonly Row[]): Preview {
 
 /**
  * The demo's file (ARD §5.2): 60 rows, rows 2 to 61, whose row 17 has a window that ends before it
- * starts, so 59 should import.
+ * starts, so 59 should import. Row 17 is as the running core sends it: a field it refuses leaves the
+ * row without `fields`, and it names the window by its start.
  */
-export function demoPreview(): Preview {
+export function demoPreview(importId = IMPORT_ID): Preview {
   return previewOf(
-    Array.from({ length: 60 }, (_, index) => {
+    Array.from({ length: 60 }, (_, index): Row => {
       const row = index + 2
       if (row !== 17) {
         return cleanRow(row)
       }
       return {
-        ...cleanRow(row, { customerName: 'Liat Levi', address: "Ha-Shalom 81, Be'er Sheva" }),
+        row,
         errors: [
           {
             code: 'FIELD_REFUSED',
-            params: { column: 'WINDOW_END', refusal: 'INVALID_TIME_WINDOW' },
+            params: { column: 'WINDOW_START', refusal: 'INVALID_TIME_WINDOW' },
             matches: [],
           },
         ],
       }
     }),
+    importId,
   )
 }
 
@@ -80,13 +91,16 @@ export interface ReceivedUpload {
 /**
  * A fake core over `previewOrderImport`, as the contract has it: it records each upload, and
  * answers with the preview it was given, its `ETag` and its `Location`, or with `answer` when a test
- * gives one, such as a refusal.
+ * gives one, such as a refusal. Given `previews`, it answers each upload with the next of them, and
+ * the last one after that.
  */
 export function startImportCore({
   preview = demoPreview(),
+  previews = [preview],
   answer,
 }: {
   readonly preview?: Preview
+  readonly previews?: readonly Preview[]
   readonly answer?: () => Response
 } = {}) {
   const uploads: ReceivedUpload[] = []
@@ -102,6 +116,7 @@ export function startImportCore({
       if (answer !== undefined) {
         return answer()
       }
+      const preview = previews[Math.min(uploads.length, previews.length) - 1]
       return HttpResponse.json(preview, {
         status: 201,
         headers: {
@@ -148,4 +163,22 @@ export async function csvFile(text = 'address,date\n', name = 'orders.csv'): Pro
     vi.unstubAllGlobals()
   })
   return new buffer.File([text], name, { type: 'text/csv' })
+}
+
+/**
+ * Chooses a file in the screen's file box, as a dispatcher does through its dialog. The box's label
+ * names its button, which opens the dialog, so the input behind it is found by its type: the first
+ * on the screen, or the one at `index`.
+ *
+ * @param user the test's user
+ * @param file the file to choose
+ * @param index which box, in the order they appear, when the screen has two
+ */
+export async function chooseFile(user: UserEvent, file: File, index = 0): Promise<void> {
+  const inputs = document.querySelectorAll<HTMLInputElement>('input[type="file"]')
+  const input = inputs.item(index) as HTMLInputElement | null
+  if (input === null) {
+    throw new Error(`No file box ${index} is on the screen`)
+  }
+  await user.upload(input, file)
 }

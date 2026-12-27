@@ -1,4 +1,4 @@
-import { formatLocalDate, formatQuantity, formatTimeRange } from '@dispatchflow/formatters'
+import { formatLocalDate, formatNumber, formatTimeRange } from '@dispatchflow/formatters'
 import type { Language } from '@dispatchflow/i18n'
 import { Checkbox, Stack, VisuallyHidden } from '@mantine/core'
 import type { TFunction } from 'i18next'
@@ -93,8 +93,9 @@ function columnsFor(t: TFunction<'orders'>, language: Language) {
       'window',
       ({ fields }) => fields?.window && formatTimeRange(fields.window.start, fields.window.end),
     ),
-    text('weight', ({ fields }) => fields && formatQuantity(fields.weight, 'kg', language)),
-    text('volume', ({ fields }) => fields && formatQuantity(fields.volume, 'litres', language)),
+    // The headings give the units, as the route's stop table does.
+    text('weight', ({ fields }) => fields && formatNumber(fields.weight, language)),
+    text('volume', ({ fields }) => fields && formatNumber(fields.volume, language)),
     columnHelper.display({
       id: 'status',
       header: t('importScreen.table.columns.status'),
@@ -112,7 +113,7 @@ function columnsFor(t: TFunction<'orders'>, language: Language) {
       id: 'reasons',
       header: t('importScreen.table.columns.reasons'),
       cell: ({ row: { original: row } }) =>
-        row.errors.length > 0 && <RowErrors errors={row.errors} />,
+        row.errors.length > 0 && <RowErrors errors={row.errors} withNextStep />,
     }),
   ])
 }
@@ -126,7 +127,7 @@ export interface PreviewTableProps {
 /**
  * A preview's rows (FR-203, FR-412): each by its spreadsheet row, the first order being row 2, with
  * its customer, address, date, window, weight and volume, whether it should import or is rejected,
- * in words, and why. A rejected row is tinted and the cell an error names is marked; neither is
+ * in words, and why, with what to fix: the card above lists only the first rejected rows. A rejected row is tinted and the cell an error names is marked; neither is
  * said by colour alone (NFR-46). A row the reader couldn't read whole has no fields, so only its
  * number and its reasons show.
  *
@@ -145,7 +146,7 @@ export function PreviewTable({ rows }: PreviewTableProps) {
   )
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" className={classes.table}>
       <Checkbox
         label={t('importScreen.table.rejectedOnly')}
         checked={rejectedOnly}

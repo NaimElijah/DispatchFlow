@@ -22,3 +22,15 @@
 .oneLine {
   white-space: nowrap;
 }
+
+/* Weight and volume, the sixth and seventh columns, whose digits line up at their end as the
+   picture's do. */
+.table :is(th, td):is(:nth-child(6), :nth-child(7)) {
+  text-align: end;
+}
+
+/* The address, the third column, which the reasons and their next steps would squeeze onto three
+   lines; a street and its city fit on one at this width. */
+.table :is(th, td):nth-child(3) {
+  min-inline-size: 11rem;
+}
