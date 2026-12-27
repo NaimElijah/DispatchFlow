@@ -30,7 +30,6 @@ export const shell = {
     next: 'Next day',
   },
   language: 'Interface language',
-  notBuilt: 'This screen is not built yet.',
   notFound: {
     title: 'Page not found',
     body: 'No page has this address.',

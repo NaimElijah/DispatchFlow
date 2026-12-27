@@ -22,7 +22,7 @@ test('GivenTheTopBar_WhenHebrewIsChosen_ThenTheAppTurnsRightToLeftAndKeepsTheCho
   first.unmount()
   renderApp({ path: '/orders/import' })
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'ייבוא' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'ייבוא הזמנות' })).toBeDefined()
   expect(document.documentElement.dir).toBe('rtl')
 })
 

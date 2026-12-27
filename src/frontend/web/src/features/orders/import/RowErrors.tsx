@@ -1,0 +1,43 @@
+import { List } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
+import type { OrderImportRowError } from './orderImport.ts'
+import { rowErrorText } from './rowErrorText.ts'
+
+/** How much of each reason shows. */
+export interface RowErrorsProps {
+  readonly errors: readonly OrderImportRowError[]
+  /** Whether each reason shows what to fix too, as the rejected rows' card does; the table doesn't. */
+  readonly withNextStep?: boolean
+}
+
+/**
+ * A row's errors in words, each in its own item, in the order the core found them (FR-203). An
+ * `AMBIGUOUS_ADDRESS` lists each customer the row matched, by name and address in `<bdi>`, because
+ * FR-312 asks that the row list them, and a count is not a list (NFR-136).
+ */
+export function RowErrors({ errors, withNextStep = false }: RowErrorsProps) {
+  const { t } = useTranslation('orders')
+  return (
+    <List size="sm" spacing={2}>
+      {errors.map((error, index) => {
+        const { text, nextStep } = rowErrorText(t, error)
+        return (
+          // A row's errors have no identity of their own; their order is the core's and never changes.
+          <List.Item key={index}>
+            {text}
+            {error.matches.length > 0 && (
+              <List size="sm" withPadding>
+                {error.matches.map((match) => (
+                  <List.Item key={match.customerId}>
+                    <bdi>{match.name}</bdi>, <bdi>{match.address}</bdi>
+                  </List.Item>
+                ))}
+              </List>
+            )}
+            {withNextStep && ` ${nextStep}`}
+          </List.Item>
+        )
+      })}
+    </List>
+  )
+}

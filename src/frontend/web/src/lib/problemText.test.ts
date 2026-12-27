@@ -34,6 +34,12 @@ describe('problemText', () => {
     ).toEqual({ date: '26/11/2026', time: '08:30', at: '01/04/2026 01:30', limit: 3, name: 'NAME' })
   })
 
+  // The core names an hour the clock skips as a local date and time, with no offset (ADR-201).
+  test('GivenASkippedHourAsALocalDateAndTime_WhenFilledIn_ThenOnlyItsTimeIsShown', () => {
+    expect(replaceOf({ localTime: '2027-03-26T02:30:00' })).toEqual({ localTime: '02:30' })
+    expect(replaceOf({ localTime: '2027-03-26T02:30' })).toEqual({ localTime: '02:30' })
+  })
+
   test('GivenAnInstantParamNoCalendarHas_WhenFilledIn_ThenItIsShownAsSentRatherThanFailing', () => {
     expect(replaceOf({ at: '2026-13-01T10:00Z' })).toEqual({ at: '2026-13-01T10:00Z' })
   })
