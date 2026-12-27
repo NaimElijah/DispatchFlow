@@ -1,4 +1,9 @@
-import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchflow/schemas'
+import {
+  depotSchema,
+  DIRECTION_MARKS,
+  type DepotFormValues,
+  type ParsedDepot,
+} from '@dispatchflow/schemas'
 import { Alert, Group, Stack, Text } from '@mantine/core'
 import { useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useFormState, useWatch } from 'react-hook-form'
@@ -36,9 +41,6 @@ const COORDINATE_DECIMALS = 7
  */
 const COPIED_LOCATION =
   /^\s*\(?(\d{1,2}\.\d+)°?\s*N?(?:\s*[,;]\s*|\s+)(\d{1,3}\.\d+)°?\s*E?\)?\s*$/i
-
-/** The invisible direction marks that text copied from a right-to-left page may carry. */
-const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
 
 /** The form for a new depot. */
 const EMPTY: DepotFormValues = {

@@ -11,6 +11,7 @@ export { depotSchema, type DepotFormValues, type ParsedDepot } from './depot.ts'
 export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,
+  DIRECTION_MARKS,
   localDate,
   MINUTES_IN_A_DAY,
   optionalNumber,

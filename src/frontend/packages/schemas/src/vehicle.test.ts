@@ -32,6 +32,13 @@ describe('the vehicle form schema', () => {
     }
   })
 
+  test('GivenAPlateCopiedWithInvisibleDirectionMarks_WhenParsed_ThenTheBodyLeavesThemOut', () => {
+    for (const plate of ['\u200f12-345-67\u200f', '\u202b 12-345-67\u202c', '12-\u200e345-67']) {
+      expect(vehicleSchema.parse({ ...VEHICLE, plate }).plate, escape(plate)).toBe('12-345-67')
+    }
+    expect(refusals({ ...VEHICLE, plate: '\u200f' })).toEqual(['plate: REQUIRED'])
+  })
+
   test('GivenPlatesTheServerRefuses_WhenParsed_ThenEachIsRefused', () => {
     for (const plate of [
       '12345678901',

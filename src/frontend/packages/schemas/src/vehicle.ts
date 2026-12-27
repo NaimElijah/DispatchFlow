@@ -1,5 +1,5 @@
 import { z } from './zod.ts'
-import { choice, requiredText, volumeLitres, weightKg } from './fields.ts'
+import { choice, DIRECTION_MARKS, requiredText, volumeLitres, weightKg } from './fields.ts'
 import { refusal } from './refusals.ts'
 
 /** The longest name a vehicle can have: the shared kernel's limit for a name (ADR-106). */
@@ -12,10 +12,13 @@ const PLATE = /^[A-Za-z0-9]{1,10}$/
 
 /**
  * A licence plate as typed, trimmed: 1 to 10 Latin letters or digits, spaces and hyphens aside
- * (ADR-103). It keeps them, for the field to show the plate as typed; the server drops them.
+ * (ADR-103). It keeps them, for the field to show the plate as typed; the server drops them. It
+ * leaves out the invisible direction marks a plate copied from a Hebrew document may carry, which
+ * the server refuses and nobody could see to correct.
  */
 const plate = z
   .string()
+  .overwrite((text) => text.replaceAll(DIRECTION_MARKS, ''))
   .trim()
   .refine((text) => text !== '', { ...refusal('REQUIRED'), abort: true })
   .refine((text) => PLATE.test(text.replaceAll(SEPARATORS, '')), refusal('INVALID_PLATE'))
