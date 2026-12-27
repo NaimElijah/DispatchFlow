@@ -273,6 +273,7 @@ function VehicleFields({
       <TextField
         control={control}
         name="plate"
+        dir="ltr"
         label={t('vehicleForm.plate')}
         description={t('vehicleForm.plateHint')}
         required

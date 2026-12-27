@@ -545,3 +545,11 @@ describe('a refused vehicle', () => {
     }
   })
 })
+
+test('GivenTheVehicleForm_WhenItOpens_ThenItsPlateReadsLeftToRightInEveryLanguage', async () => {
+  const user = userEvent.setup()
+  startFleetCore({ depots: [NORTH] })
+  await openForm(user, 'Add vehicle')
+
+  expect(field(PLATE).getAttribute('dir')).toBe('ltr')
+})
