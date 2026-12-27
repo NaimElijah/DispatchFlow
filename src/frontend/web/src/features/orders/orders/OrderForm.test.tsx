@@ -226,6 +226,25 @@ describe('the order form', () => {
     expect(await requests[0].json()).toMatchObject({ weight: 1200 })
   })
 
+  test('GivenAServiceTimeTypedAsOneAndAHalfMinutes_WhenSaved_ThenNothingIsSentAndTheFieldAsksForAWholeNumber', async () => {
+    const user = userEvent.setup()
+    const requests = answeringOrders(placed)
+    renderComponent(<OrderForm today={TODAY} />)
+    await fillInWhatIsRequired(user)
+    const serviceTime = screen.getByRole('textbox', { name: /^Service time/ })
+    await user.type(serviceTime, '1.5')
+
+    expect(serviceTime).toHaveProperty('value', '1.5')
+    await save(user)
+    expect(
+      await screen.findByRole('textbox', {
+        name: /^Service time/,
+        description: containing('This must be a whole number.'),
+      }),
+    ).toBeDefined()
+    expect(requests).toHaveLength(0)
+  })
+
   test('GivenTheServerRefusesTheWeight_WhenSaved_ThenTheWeightFieldShowsItsText', async () => {
     const user = userEvent.setup()
     answeringOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'WEIGHT' }))

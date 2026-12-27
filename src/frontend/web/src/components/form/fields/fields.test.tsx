@@ -4,6 +4,7 @@ import {
   serviceTimeMinutes,
   timeOfDay,
   weightKg,
+  wholeNumber,
 } from '@dispatchflow/schemas'
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -22,6 +23,12 @@ import { TimeField } from './TimeField.tsx'
 import { TimeWindowField } from './TimeWindowField.tsx'
 
 const REQUIRED = 'This is required. Fill it in.'
+
+const NOT_WHOLE = {
+  en: 'This must be a whole number. Enter a number with no decimals.',
+  he: 'נדרש מספר שלם. יש להזין מספר בלי ספרות אחרי הנקודה.',
+} as const
+
 const strings = EXAMPLE_STRINGS.en
 
 const timesSchema = z.object({
@@ -136,7 +143,7 @@ function ResettableTimeForm() {
   )
 }
 
-const amountsSchema = z.object({ weight: z.number(), seconds: z.number() })
+const amountsSchema = z.object({ weight: z.number(), seconds: wholeNumber(1, 2_000_000) })
 
 type Amounts = z.infer<typeof amountsSchema>
 
@@ -488,8 +495,8 @@ describe('fields', () => {
     { text: '1,234,567', way: 'typed', shown: '1,234,567', held: 1234567 },
     { text: '1,234,567', way: 'pasted', shown: '1,234,567', held: 1234567 },
     { text: '12,5', way: 'pasted', shown: '125', held: 125 },
-    // The box takes no decimals, so a pasted number keeps its whole part.
-    { text: '1,234.5', way: 'pasted', shown: '1,234', held: 1234 },
+    { text: '15.0', way: 'typed', shown: '15.0', held: 15 },
+    { text: '15.0', way: 'pasted', shown: '15.0', held: 15 },
   ] as const)(
     'GivenANumber_WhenEnteredInAWholeNumberBox_ThenTheFormHoldsItAndTheBoxGroupsItsThousands ($text, $way)',
     async ({ text, way, shown, held }) => {
@@ -504,6 +511,35 @@ describe('fields', () => {
       expect(seconds).toHaveProperty('value', shown)
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(onSave).toHaveBeenCalledWith({ weight: 3, seconds: held }))
+    },
+  )
+
+  test.each([
+    { text: '1.5', way: 'typed', language: 'en' },
+    { text: '1.5', way: 'pasted', language: 'en' },
+    { text: '1,234.5', way: 'typed', language: 'en' },
+    { text: '1,234.5', way: 'pasted', language: 'en' },
+    { text: '1.5', way: 'typed', language: 'he' },
+  ] as const)(
+    'GivenANumberWithDecimals_WhenEnteredInAWholeNumberBoxAndSaved_ThenTheBoxKeepsItAndSaysWhyItIsRefused ($text, $way, $language)',
+    async ({ text, way, language }) => {
+      const user = userEvent.setup()
+      const onSave = vi.fn()
+      renderComponent(<AmountsForm weight={3} onSave={onSave} />, { language })
+      const seconds = screen.getByRole('textbox', { name: 'Time limit' })
+
+      await user.clear(seconds)
+      await WAYS_IN[way](user, text)
+
+      expect(seconds).toHaveProperty('value', text)
+      await user.keyboard('{Enter}')
+      expect(
+        await screen.findByRole('textbox', {
+          name: 'Time limit',
+          description: NOT_WHOLE[language],
+        }),
+      ).toBeDefined()
+      expect(onSave).not.toHaveBeenCalled()
     },
   )
 

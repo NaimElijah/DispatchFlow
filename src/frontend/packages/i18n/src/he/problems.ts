@@ -200,6 +200,10 @@ export const problems: Strings<typeof english> = {
       text: 'הערך הגדול ביותר שמותר כאן הוא {{limit}} מעלות.',
       nextStep: 'יש לבדוק את הערך ולהזין אותו במעלות עשרוניות, כמו בדוגמה.',
     },
+    NOT_A_WHOLE_NUMBER: {
+      text: 'נדרש מספר שלם.',
+      nextStep: 'יש להזין מספר בלי ספרות אחרי הנקודה.',
+    },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'זמן שירות דורש חלון זמן.',
       nextStep: 'יש למלא את שתי השעות של החלון, או להשאיר את זמן השירות ריק.',
