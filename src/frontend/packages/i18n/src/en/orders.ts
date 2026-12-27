@@ -220,11 +220,6 @@ export const orders = {
       text: 'Customers, order references or dates may have changed since the check, so no row is valid now. The preview is kept: fix the rows and upload the file again, or discard the preview.',
     },
     ended: {
-      stale: {
-        text: 'This preview ended after this page read it: it was confirmed or discarded in another tab, or its hour passed.',
-        nextStep:
-          'If it was confirmed in another tab, its orders are in already. Otherwise, upload the file again.',
-      },
       gone: {
         text: 'This preview no longer exists: it was discarded, or its hour passed.',
         nextStep: 'Upload the file again to check it anew.',

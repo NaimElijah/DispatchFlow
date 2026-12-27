@@ -237,7 +237,8 @@ export const problems = {
     // one item of a `NOTHING_TO_IMPORT`: the import screen words its `reason` as a row's error.
     IMPORT_ALREADY_CONFIRMED: {
       text: 'This file is imported already: its preview was confirmed.',
-      nextStep: 'There is nothing more to do with it. To import another file, upload it.',
+      nextStep:
+        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload a file of those rows only.',
     },
     IMPORT_DISCARDED: {
       text: 'This preview was discarded, so nothing was imported from it.',

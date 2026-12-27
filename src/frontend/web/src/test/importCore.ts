@@ -219,6 +219,22 @@ export function startDecisionCore({
   return { decisions }
 }
 
+/** `getOrderImport` answers with `read`, such as an import another tab confirmed, or a 404. */
+export function startImportRead(read: () => Response) {
+  server.use(http.get('/api/v1/order-imports/:importId', read))
+}
+
+/** A confirmed import, as `getOrderImport` reads it, with no row's contents (FR-414, NFR-31). */
+export const confirmedImport = (): Schemas['ConfirmedOrderImport'] => ({
+  kind: 'CONFIRMED',
+  importId: IMPORT_ID,
+  confirmedAt: '2026-11-25T10:00:30Z',
+  rejected: [],
+})
+
+/** `getOrderImport`'s refusal of a discarded or an expired preview. */
+export const noSuchImport = () => problem(404, 'NOT_FOUND', { kind: 'ImportBatch' })
+
 /**
  * `confirmOrderImport`'s refusal when no row is valid now (FR-413): a `ROW_REFUSED` for each
  * error of each row, with its `row` and `reason`.

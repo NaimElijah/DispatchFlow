@@ -16,6 +16,7 @@ import {
   orderImportKey,
   previewEndOf,
   rowsWithReasons,
+  useImportCallPending,
   useOrderImport,
   type OrderImportOutcome,
   type OrderImportPreview,
@@ -34,6 +35,9 @@ import { useMinutesLeft } from './useMinutesLeft.ts'
  * table four screens down.
  */
 const LISTED_IN_SUMMARY = 5
+
+/** How long the core keeps a preview: one hour (FR-399). */
+const PREVIEW_LIFETIME_MS = 60 * 60_000
 
 /** The import's three steps, in order. */
 const STEPS = ['upload', 'check', 'confirm'] as const
@@ -249,10 +253,10 @@ function EndedMessage({ end }: { readonly end: Ended }) {
   const { text, nextStep } =
     end === 'discardedHere'
       ? { text: t('importScreen.discard.done'), nextStep: t('importScreen.discard.doneNextStep') }
-      : end === 'stale' || end === 'gone'
+      : end === 'gone'
         ? {
-            text: t(`importScreen.ended.${end}.text`),
-            nextStep: t(`importScreen.ended.${end}.nextStep`),
+            text: t('importScreen.ended.gone.text'),
+            nextStep: t('importScreen.ended.gone.nextStep'),
           }
         : problemText(tProblems, END_CODES[end])
   return (
@@ -268,15 +272,12 @@ function EndedMessage({ end }: { readonly end: Ended }) {
 }
 
 /** The minutes left to confirm a preview, which ends it once none is left (FR-399). */
-function TimeLeft({
-  expiresAt,
-  onExpired,
-}: {
-  readonly expiresAt: string
-  readonly onExpired: () => void
-}) {
+function TimeLeft({ onExpired }: { readonly onExpired: () => void }) {
   const { t } = useTranslation('orders')
-  const minutesLeft = useMinutesLeft(expiresAt, onExpired)
+  // It first shows as the preview arrives, so the hour starts here. `expiresAt` is on the core's
+  // clock, and a computer an hour ahead of it would end every preview as it arrives.
+  const [endsAtMs] = useState(() => Date.now() + PREVIEW_LIFETIME_MS)
+  const minutesLeft = useMinutesLeft(endsAtMs, onExpired)
   return (
     <Text size="sm" className={classes.expires}>
       {t('importScreen.file.minutesLeft', { count: minutesLeft })}
@@ -291,26 +292,30 @@ function TimeLeft({
 function FileFigures({
   fileName,
   preview,
+  rows,
   outcome,
   onExpired,
 }: {
   readonly fileName: string
   readonly preview: OrderImportPreview
+  /** The rows as they show: with the preview's reasons, or a refused confirmation's. */
+  readonly rows: readonly OrderImportRow[]
   readonly outcome: OrderImportOutcome | undefined
   readonly onExpired: () => void
 }) {
   const { t } = useTranslation('orders')
   const headingId = useId()
+  const rejectedRows = rows.filter((row) => row.errors.length > 0).length
   const figures =
     outcome === undefined
       ? ([
           { label: t('importScreen.file.rows'), value: preview.rows.length, tone: 'plain' },
           {
             label: t('importScreen.file.shouldImport'),
-            value: preview.rows.length - preview.rejectedRows,
+            value: rows.length - rejectedRows,
             tone: 'good',
           },
-          { label: t('importScreen.file.rejected'), value: preview.rejectedRows, tone: 'refused' },
+          { label: t('importScreen.file.rejected'), value: rejectedRows, tone: 'refused' },
         ] as const)
       : ([
           { label: t('importScreen.file.rows'), value: preview.rows.length, tone: 'plain' },
@@ -347,7 +352,7 @@ function FileFigures({
               time: formatInstantDateTime(new Date(preview.expiresAt)),
             })}
           </Text>
-          <TimeLeft key={preview.importId} expiresAt={preview.expiresAt} onExpired={onExpired} />
+          <TimeLeft key={preview.importId} onExpired={onExpired} />
         </>
       )}
     </Card>
@@ -370,7 +375,7 @@ type Decision =
     }
 
 /** Why no preview shows any more: discarded on this screen, or ended otherwise. */
-type Ended = PreviewEnd | 'discardedHere'
+type Ended = Exclude<PreviewEnd, 'stale'> | 'discardedHere'
 
 /**
  * The import screen (FR-10, FR-203, FR-204, FR-399, ADR-086, ADR-172), as `docs/design/import.png`
@@ -397,9 +402,10 @@ export function ImportScreen() {
   const etag = read.data?.etag ?? undefined
   const queryClient = useQueryClient()
   const resultHeading = useRef<HTMLHeadingElement>(null)
+  const callPending = useImportCallPending()
   // A read refused as NOT_FOUND is a preview its sweep deleted, said as an ending.
   const readEnd = read.error instanceof RequestError ? previewEndOf(read.error.failure) : undefined
-  const end = ended ?? readEnd
+  const end = ended ?? (readEnd === 'stale' ? undefined : readEnd)
   const shown = end === undefined ? preview : undefined
   const decided =
     shown !== undefined && decision?.importId === shown.importId ? decision : undefined
@@ -444,6 +450,29 @@ export function ImportScreen() {
     setEnded(why)
   }
 
+  /**
+   * Asks the core what became of the preview. After a moved version, or an answer that was lost, only
+   * the core knows whether the import was confirmed, and importing its file again could add every
+   * order without a reference twice (ADR-172).
+   */
+  const readAgain = async () => {
+    const { data, error } = await read.refetch()
+    const why = error instanceof RequestError ? previewEndOf(error.failure) : undefined
+    if (error === null && data?.data?.kind === 'CONFIRMED') {
+      onEnded('alreadyConfirmed')
+    } else if (why !== undefined && why !== 'stale') {
+      onEnded(why)
+    }
+  }
+
+  const onCallEnded = (why: PreviewEnd) => {
+    if (why === 'stale') {
+      void readAgain()
+    } else {
+      onEnded(why)
+    }
+  }
+
   const step = confirmed !== undefined ? 'finished' : shown === undefined ? 'upload' : 'check'
   const inProgress = uploaded !== undefined && end === undefined
 
@@ -463,7 +492,7 @@ export function ImportScreen() {
             <ProblemMessage
               operation="read"
               failure={read.error.failure}
-              onRetry={() => void read.refetch()}
+              onRetry={() => void readAgain()}
             />
           )}
           {shown !== undefined && rows !== undefined && (
@@ -485,16 +514,23 @@ export function ImportScreen() {
         </div>
         {inProgress && (
           <div className={classes.side}>
-            {shown !== undefined && (
+            {shown !== undefined && rows !== undefined && (
               <FileFigures
                 fileName={uploaded.fileName}
                 preview={shown}
+                rows={rows}
                 outcome={confirmed}
-                onExpired={() => onEnded('expired')}
+                onExpired={() => {
+                  // A call on its way may have been in time: its own answer says so.
+                  if (!callPending) {
+                    onEnded('expired')
+                  }
+                }}
               />
             )}
             {shown !== undefined && etag !== undefined && confirmed === undefined && (
               <ConfirmImport
+                key={shown.importId}
                 preview={shown}
                 etag={etag}
                 nothingToImport={decided?.kind === 'nothingToImport'}
@@ -504,7 +540,7 @@ export function ImportScreen() {
                 onNothingToImport={(rejected) =>
                   setDecision({ kind: 'nothingToImport', importId: shown.importId, rejected })
                 }
-                onEnded={onEnded}
+                onEnded={onCallEnded}
               />
             )}
             <Card>
@@ -516,10 +552,11 @@ export function ImportScreen() {
                   etag !== undefined &&
                   confirmed === undefined && (
                     <DiscardImport
+                      key={shown.importId}
                       importId={shown.importId}
                       etag={etag}
                       onDiscarded={() => onEnded('discardedHere')}
-                      onEnded={onEnded}
+                      onEnded={onCallEnded}
                     />
                   )
                 }

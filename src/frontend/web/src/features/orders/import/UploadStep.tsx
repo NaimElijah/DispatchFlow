@@ -8,8 +8,11 @@ import { RequestError } from '../../../lib/problems.ts'
 import { shownFileRefusal } from './fileRefusal.ts'
 import {
   BODY_TOO_LARGE,
+  FileChangedError,
   keepOrderImport,
   MAX_FILE_BYTES,
+  useImportCallPending,
+  useImportCallSent,
   useUploadOrderFile,
 } from './orderImport.ts'
 
@@ -36,8 +39,8 @@ export interface UploadStepProps {
  * file is on its way the step says so and the button waits, since checking 200 rows may take up to
  * 10 seconds (NFR-60).
  *
- * After every answer the box is emptied, so choosing the same file again, once fixed, is a change:
- * a browser fires none for the path already chosen. A file that changed on disk after it was chosen
+ * After every choice the box is emptied, so choosing the same file again, once fixed, is a change:
+ * a browser fires none for the path already in it. A file that changed on disk after it was chosen
  * is read before it is sent, since the browser refuses to send it and `fetch` would call that a lost
  * connection; the step asks for it to be chosen again.
  *
@@ -51,8 +54,11 @@ export function UploadStep({ onUploaded, replacing = false, beside }: UploadStep
   const language = useLanguage()
   const queryClient = useQueryClient()
   const [file, setFile] = useState<File | null>(null)
-  const [changed, setChanged] = useState(false)
+  const emptyBox = useRef<() => void>(null)
   const upload = useUploadOrderFile()
+  const callPending = useImportCallPending()
+  const callSent = useImportCallSent()
+  const changed = upload.error instanceof FileChangedError
   const answerShown = useRef<HTMLDivElement>(null)
   const tooLarge = file !== null && file.size > MAX_FILE_BYTES
   const failure = upload.error instanceof RequestError ? upload.error.failure : undefined
@@ -65,33 +71,26 @@ export function UploadStep({ onUploaded, replacing = false, beside }: UploadStep
   }, [failure, changed])
 
   const send = () => {
-    if (file === null || tooLarge) {
+    if (file === null || tooLarge || callSent()) {
       return
     }
     const { name } = file
-    void file
-      .slice(0, 1)
-      .arrayBuffer()
-      .then(
-        () =>
-          upload.mutate(file, {
-            onSuccess: (answer) => {
-              setFile(null)
-              onUploaded(keepOrderImport(queryClient, answer), name)
-            },
-            onError: (error) => {
-              // A refused file must be fixed before it is sent again; a lost connection keeps it,
-              // for Try again.
-              if (error instanceof RequestError && error.failure.kind === 'refused') {
-                setFile(null)
-              }
-            },
-          }),
-        () => {
+    upload.mutate(file, {
+      onSuccess: (answer) => {
+        setFile(null)
+        onUploaded(keepOrderImport(queryClient, answer), name)
+      },
+      onError: (error) => {
+        // A refused file must be fixed, and a changed one chosen again, before it is sent; a lost
+        // connection keeps it, for Try again.
+        if (
+          error instanceof FileChangedError ||
+          (error instanceof RequestError && error.failure.kind === 'refused')
+        ) {
           setFile(null)
-          setChanged(true)
-        },
-      )
+        }
+      },
+    })
   }
 
   return (
@@ -101,14 +100,20 @@ export function UploadStep({ onUploaded, replacing = false, beside }: UploadStep
         description={t('importScreen.upload.hint')}
         placeholder={t('importScreen.upload.placeholder')}
         accept={ACCEPTED}
-        disabled={upload.isPending}
+        disabled={callPending}
         value={file}
+        resetRef={emptyBox}
         onChange={(chosen) => {
           setFile(chosen)
-          setChanged(false)
           upload.reset()
+          // The state holds the file, so the box can be empty: a browser tells of no change when the
+          // path already in it is chosen again.
+          emptyBox.current?.()
         }}
       />
+      {replacing && (tooLarge || failure !== undefined || changed) && (
+        <Text size="sm">{t('importScreen.upload.stillShown')}</Text>
+      )}
       {(tooLarge || refusedAsTooLarge) && (
         <Alert
           ref={refusedAsTooLarge ? answerShown : undefined}
@@ -137,14 +142,11 @@ export function UploadStep({ onUploaded, replacing = false, beside }: UploadStep
           onRetry={send}
         />
       )}
-      {replacing && (failure !== undefined || changed) && (
-        <Text size="sm">{t('importScreen.upload.stillShown')}</Text>
-      )}
       <Group>
         <Button
           variant={replacing ? 'default' : 'filled'}
           onClick={send}
-          disabled={file === null || tooLarge}
+          disabled={file === null || tooLarge || (callPending && !upload.isPending)}
           loading={upload.isPending}
         >
           {replacing ? t('importScreen.upload.another') : t('importScreen.upload.send')}

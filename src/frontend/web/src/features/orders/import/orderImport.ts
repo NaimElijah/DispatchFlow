@@ -1,5 +1,11 @@
 import type { components, Problem } from '@dispatchflow/api-client'
-import { useIsMutating, useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { answerOf, bodyOf, isBug, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import type { RequestFailure } from '../../../lib/problems.ts'
@@ -49,6 +55,12 @@ export const ORDER_IMPORTS_KEY = ['orderImport'] as const
 /** Where the query cache keeps an import, with its `ETag`, for confirming or discarding it (#231). */
 export const orderImportKey = (importId: string) => [...ORDER_IMPORTS_KEY, importId] as const
 
+/** What the upload, the confirmation and the discard share, so that only one is on its way. */
+const IMPORT_CALL_KEY = ['orderImportCall'] as const
+
+/** A file that changed on disk after it was chosen, which the browser then refuses to read or send. */
+export class FileChangedError extends Error {}
+
 /**
  * Uploads an orders file and previews it (FR-10, FR-203): `mutate(file)` sends it to
  * `previewOrderImport` as `multipart/form-data`, in a `file` part, and resolves with the answer and
@@ -63,7 +75,15 @@ export const orderImportKey = (importId: string) => [...ORDER_IMPORTS_KEY, impor
  */
 export function useUploadOrderFile() {
   return useMutation<Answer<OrderImportPreview>, Error, File>({
+    mutationKey: IMPORT_CALL_KEY,
     mutationFn: async (file) => {
+      // Read before it is sent: `fetch` would call a changed file a lost connection.
+      await file
+        .slice(0, 1)
+        .arrayBuffer()
+        .catch((cause: unknown) => {
+          throw new FileChangedError('The file changed after it was chosen', { cause })
+        })
       const answer = answerOf(
         await coreClient.POST('/order-imports', {
           body: { file },
@@ -79,7 +99,7 @@ export function useUploadOrderFile() {
       bodyOf(answer)
       return answer
     },
-    throwOnError: isBug,
+    throwOnError: (error) => !(error instanceof FileChangedError) && isBug(error),
     retry: false,
     // An upload offline fails at once and says so, rather than wait for a connection unseen.
     networkMode: 'always',
@@ -127,14 +147,21 @@ export function useOrderImport(importId: string | undefined) {
   })
 }
 
-/** What confirming and discarding share, so that neither is sent while the other is on its way. */
-const DECISION_KEY = ['orderImportDecision'] as const
+/**
+ * Whether an upload, a confirmation or a discard is on its way: the screen then offers none of them,
+ * since the answer of one would replace what the other's is about to show.
+ */
+export const useImportCallPending = () => useIsMutating({ mutationKey: IMPORT_CALL_KEY }) > 0
 
 /**
- * Whether a confirmation or a discard is on its way: the screen then offers neither, since the
- * second would meet the version the first moved and answer `STALE_VERSION`.
+ * Tells, as a button is pressed, whether an import's call is on its way already. A press that comes
+ * before the screen is drawn again still finds the button enabled, and would send a second one, whose
+ * answer would replace the first's.
  */
-export const useDecisionPending = () => useIsMutating({ mutationKey: DECISION_KEY }) > 0
+export function useImportCallSent(): () => boolean {
+  const queryClient = useQueryClient()
+  return () => queryClient.isMutating({ mutationKey: IMPORT_CALL_KEY }) > 0
+}
 
 /** Which preview a confirmation or a discard acts on, at the version the screen read it. */
 export interface PreviewAtVersion {
@@ -154,7 +181,7 @@ export interface PreviewAtVersion {
  */
 export function useConfirmOrderImport() {
   return useMutation<OrderImportOutcome, Error, PreviewAtVersion>({
-    mutationKey: DECISION_KEY,
+    mutationKey: IMPORT_CALL_KEY,
     mutationFn: async ({ importId, etag }) =>
       bodyOf(
         answerOf(
@@ -177,7 +204,7 @@ export function useConfirmOrderImport() {
  */
 export function useDiscardOrderImport() {
   return useMutation<void, Error, PreviewAtVersion>({
-    mutationKey: DECISION_KEY,
+    mutationKey: IMPORT_CALL_KEY,
     mutationFn: async ({ importId, etag }) => {
       answerOf(
         await coreClient.POST('/order-imports/{importId}/discard', {

@@ -9,8 +9,9 @@ import {
   previewEndOf,
   rejectedRowsOf,
   useConfirmOrderImport,
-  useDecisionPending,
   useDiscardOrderImport,
+  useImportCallPending,
+  useImportCallSent,
   type OrderImportOutcome,
   type OrderImportPreview,
   type PreviewEnd,
@@ -53,9 +54,11 @@ export interface ConfirmImportProps {
  * *Confirm import*, the side column's main action (FR-204, ADR-086, ADR-172), with how many rows it
  * should import and how many it leaves out, by the preview's check. It is disabled, with why, only
  * when every row is rejected, or a confirmation found none valid: the core still checks (ADR-172
- * decision 1). It sends the preview's version as `If-Match` (BR-76), and never while a discard is on
- * its way. A failure that leaves the preview as it was shows here and offers Try again, which is
- * safe: a confirmation that did arrive moved the version, so a second one is refused.
+ * decision 1). It sends the preview's version as `If-Match` (BR-76), and never while a discard
+ * or an upload is on its way. A failure that neither ends the preview nor lists rows shows here, told
+ * as a read's failure is, so it offers Try again whatever failed. That is safe: a confirmation that
+ * was stored moved the version, so a second one is refused, and the screen then reads the import
+ * again to say what became of it.
  */
 export function ConfirmImport({
   preview,
@@ -67,12 +70,23 @@ export function ConfirmImport({
 }: ConfirmImportProps) {
   const { t } = useTranslation('orders')
   const confirm = useConfirmOrderImport()
-  const deciding = useDecisionPending()
+  const callPending = useImportCallPending()
   const hintId = useId()
   const failure = shownFailure(confirm.error)
   const shouldImport = preview.rows.length - preview.rejectedRows
+  const failureShown = useRef<HTMLDivElement>(null)
+  const callSent = useImportCallSent()
 
-  const send = () =>
+  useEffect(() => {
+    if (failure !== undefined) {
+      failureShown.current?.focus()
+    }
+  }, [failure])
+
+  const send = () => {
+    if (callSent()) {
+      return
+    }
     confirm.mutate(
       { importId: preview.importId, etag },
       {
@@ -93,6 +107,7 @@ export function ConfirmImport({
         },
       },
     )
+  }
 
   const hint =
     shouldImport === 0
@@ -113,7 +128,7 @@ export function ConfirmImport({
         fullWidth
         size="md"
         onClick={send}
-        disabled={shouldImport === 0 || nothingToImport || (deciding && !confirm.isPending)}
+        disabled={shouldImport === 0 || nothingToImport || (callPending && !confirm.isPending)}
         loading={confirm.isPending}
         aria-describedby={hintId}
       >
@@ -123,7 +138,7 @@ export function ConfirmImport({
         {hint}
       </Text>
       {failure !== undefined && (
-        <ProblemMessage operation="write" failure={failure} onRetry={send} />
+        <ProblemMessage ref={failureShown} operation="read" failure={failure} onRetry={send} />
       )}
     </Stack>
   )
@@ -150,11 +165,13 @@ export interface DiscardImportProps {
 export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardImportProps) {
   const { t } = useTranslation('orders')
   const discard = useDiscardOrderImport()
-  const deciding = useDecisionPending()
+  const callPending = useImportCallPending()
   const [asking, setAsking] = useState(false)
   const question = useRef<HTMLDivElement>(null)
   const discardButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
+  const failureShown = useRef<HTMLDivElement>(null)
+  const callSent = useImportCallSent()
   const failure = shownFailure(discard.error)
 
   useEffect(() => {
@@ -166,7 +183,16 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
     }
   }, [asking])
 
-  const send = () =>
+  useEffect(() => {
+    if (failure !== undefined) {
+      failureShown.current?.focus()
+    }
+  }, [failure])
+
+  const send = () => {
+    if (callSent()) {
+      return
+    }
     discard.mutate(
       { importId, etag },
       {
@@ -179,6 +205,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
         },
       },
     )
+  }
 
   if (!asking) {
     return (
@@ -186,7 +213,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
         ref={discardButton}
         variant="default"
         onClick={() => setAsking(true)}
-        disabled={deciding}
+        disabled={callPending}
       >
         {t('importScreen.discard.button')}
       </Button>
@@ -207,7 +234,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
             color="red"
             onClick={send}
             loading={discard.isPending}
-            disabled={deciding && !discard.isPending}
+            disabled={callPending && !discard.isPending}
           >
             {t('importScreen.discard.yes')}
           </Button>
@@ -224,7 +251,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
           </Button>
         </Group>
         {failure !== undefined && (
-          <ProblemMessage operation="write" failure={failure} onRetry={send} />
+          <ProblemMessage ref={failureShown} operation="read" failure={failure} onRetry={send} />
         )}
       </Stack>
     </Alert>

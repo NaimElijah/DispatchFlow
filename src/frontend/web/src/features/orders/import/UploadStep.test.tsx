@@ -269,6 +269,15 @@ describe('the upload step', () => {
     expect(onUploaded).not.toHaveBeenCalled()
   })
 
+  test('GivenAFileTooLarge_WhenChosen_ThenTheBoxIsEmptySoTheSameNameCanBeChosenAgain', async () => {
+    const { user } = renderStep()
+
+    await chooseFile(user, await csvFile('x'.repeat(5 * 1024 * 1024 + 1)))
+
+    expect(screen.getByRole('alert')).toBeDefined()
+    expect(document.querySelector<HTMLInputElement>('input[type="file"]')?.value).toBe('')
+  })
+
   test('GivenAPreviewOnScreen_WhenTheNextFileIsRefused_ThenItSaysTheRowsShownAreTheEarlierFiles', async () => {
     startImportCore({ answer: refusedFile('IMPORT_FILE_NOT_UTF8') })
     const { user } = renderStep({ replacing: true })
