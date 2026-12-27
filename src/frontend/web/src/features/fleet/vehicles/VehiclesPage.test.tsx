@@ -177,7 +177,7 @@ describe('the vehicles page', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'שינוי V01' })).toBeDefined()
     expect(screen.getByRole('textbox', { name: 'קיבולת משקל (ק״ג)' })).toHaveProperty(
       'value',
-      '1234.5',
+      '1,234.5',
     )
     expect(screen.getByText('רכבים פעילים: 1 מתוך 15')).toBeDefined()
   })
