@@ -211,6 +211,57 @@ export const problems = {
       text: 'The date {{date}} is more than a year away.',
       nextStep: 'Check the year. The latest date you can choose is {{latest}}.',
     },
+    // Customers & Orders: uploading an orders file, which the reader refuses whole. `column` is
+    // the column's name as the import screen shows it, never its key alone; `header` is the header
+    // a file must write, the core's own, and `columns` every header a file needs (ADR-043).
+    IMPORT_FILE_IS_A_WORKBOOK: {
+      text: 'This file is an Excel workbook, which the import cannot read.',
+      nextStep: 'In Excel, save it as "CSV UTF-8", then upload that file.',
+    },
+    IMPORT_FILE_HAS_FORBIDDEN_BYTES: {
+      text: 'This file is saved as UTF-16, or holds an empty character, so it cannot be read.',
+      nextStep: 'Save it again as "CSV UTF-8", then upload it.',
+    },
+    IMPORT_FILE_NOT_UTF8: {
+      text: 'This file is not saved as UTF-8, so its Hebrew cannot be read.',
+      nextStep: 'Save it again as "CSV UTF-8", then upload it.',
+    },
+    IMPORT_FILE_EMPTY: {
+      text: 'This file holds no order rows.',
+      nextStep:
+        'Check that this is the right file, put the orders under its header, then upload it.',
+    },
+    IMPORT_FILE_NO_HEADER: {
+      text: 'The first line of this file names no column.',
+      nextStep: 'Put the column names on the first line, then upload the file again.',
+    },
+    IMPORT_FILE_UNKNOWN_COLUMN: {
+      text: 'Column {{position}} of the header has a name the import does not know.',
+      nextStep:
+        'Rename that column to one the import knows, or remove it, then upload the file again. Every file needs: {{columns}}.',
+    },
+    IMPORT_FILE_REPEATED_COLUMN: {
+      text: 'The header names the column {{column}} twice.',
+      nextStep: 'Keep one of the two columns, then upload the file again.',
+    },
+    IMPORT_FILE_MISSING_COLUMN: {
+      text: 'The header has no {{column}} column, which every file needs.',
+      nextStep: 'Add a column headed {{header}}, with its values, then upload the file again.',
+    },
+    IMPORT_FILE_MALFORMED: {
+      text: 'Row {{row}} has a quote mark left open or not doubled, or a line break inside a cell.',
+      nextStep:
+        "Check that row's quote marks and line breaks, fix them, then upload the file again.",
+    },
+    IMPORT_FILE_LINE_TOO_LONG: {
+      text: 'Line {{row}} of the file is longer than {{limit}} characters.',
+      nextStep: 'Shorten that line, then upload the file again.',
+    },
+    IMPORT_FILE_TOO_MANY_ROWS: {
+      text: 'This file holds more than {{limit}} order rows.',
+      nextStep:
+        'Split it into files of at most {{limit}} rows, each with the header row, and upload each one.',
+    },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {
       text: 'The date {{date}} has already passed.',
@@ -240,6 +291,10 @@ export const problems = {
     COORDINATE_TOO_LARGE: {
       text: 'The largest value allowed here is {{limit}} degrees.',
       nextStep: 'Check the value, and enter it in decimal degrees, as in the example.',
+    },
+    NOT_A_WHOLE_NUMBER: {
+      text: 'This must be a whole number.',
+      nextStep: 'Enter a number with no decimals.',
     },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'A service time needs a delivery window.',

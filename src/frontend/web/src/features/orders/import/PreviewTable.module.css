@@ -1,0 +1,36 @@
+/*
+ * The cell an error names, tinted as docs/design/import.png marks it. The tint alone says nothing:
+ * the cell's hidden text and the row's reasons say it in words (NFR-46).
+ */
+.fault {
+  display: inline-block;
+  min-inline-size: 2rem;
+  min-block-size: 1.25rem;
+  padding-inline: 0.25rem;
+  color: var(--app-color-refused);
+  font-weight: 600;
+  background-color: var(--app-color-refused-badge);
+  border-radius: var(--mantine-radius-xs);
+}
+
+.shown {
+  margin: 0;
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.oneLine {
+  white-space: nowrap;
+}
+
+/* Weight and volume, the sixth and seventh columns, whose digits line up at their end as the
+   picture's do. */
+.table :is(th, td):is(:nth-child(6), :nth-child(7)) {
+  text-align: end;
+}
+
+/* The address, the third column, which the reasons and their next steps would squeeze onto three
+   lines; a street and its city fit on one at this width. */
+.table :is(th, td):nth-child(3) {
+  min-inline-size: 11rem;
+}

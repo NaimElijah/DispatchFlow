@@ -160,7 +160,7 @@ export const volumeLitres = quantity(MOST_LITRES)
 export function wholeNumber(min: number, max: number) {
   return z
     .number()
-    .refine(Number.isInteger, { ...refusal('WRONG_FORMAT'), abort: true })
+    .refine(Number.isInteger, { ...refusal('NOT_A_WHOLE_NUMBER'), abort: true })
     .refine((value) => value >= min, { ...refusal('TOO_SMALL', { min }), abort: true })
     .refine((value) => value <= max, refusal('TOO_LARGE', { max }))
 }
@@ -171,7 +171,7 @@ export function wholeNumber(min: number, max: number) {
  */
 export const serviceTimeMinutes = z
   .number()
-  .refine(Number.isInteger, { ...refusal('WRONG_FORMAT'), abort: true })
+  .refine(Number.isInteger, { ...refusal('NOT_A_WHOLE_NUMBER'), abort: true })
   .refine((value) => value > 0, refusal('TOO_SMALL', { min: 1 }))
   .refine((value) => value <= MINUTES_IN_A_DAY, refusal('SERVICE_TIME_TOO_LONG'))
 

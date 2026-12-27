@@ -525,9 +525,10 @@ FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
 - **3f.** The file has an empty row. DispatchFlow skips it without listing it, and the rows below
   keep their numbers. (FR-415, FR-412)
 - **4a.** A row is rejected. DispatchFlow lists every rejected row with its reason, by its row
-  number in the file with the header as row 1. The Dispatcher can still confirm: the other rows
-  import, and the rejected rows can be fixed in a file of their own and imported later. The same
-  holds for an Excel file. (FR-203, FR-412, FR-204, FR-213)
+  number in the file with the header as row 1, and shows the cells of one it couldn't read whole as
+  the file has them. The Dispatcher can still confirm: the other rows import, and the rejected rows
+  can be fixed in a file of their own and imported later. The same holds for an Excel file. (FR-203,
+  FR-412, FR-420, FR-204, FR-213)
 - **4b.** A row matches several customers. DispatchFlow rejects it and lists them. (FR-312)
 - **4c.** An order's reference already exists on the same delivery date. DispatchFlow refuses it and
   reports the reason. When two rows of the file share a reference, the first imports and the later
@@ -567,9 +568,9 @@ sequenceDiagram
 
 ### Rows exercised
 
-FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-204, FR-413, FR-414,
-FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398, FR-311,
-FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377
+FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-420, FR-204, FR-413,
+FR-414, FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398,
+FR-311, FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377
 
 ## UC-06: Plan the day
 

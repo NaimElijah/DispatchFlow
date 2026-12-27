@@ -247,8 +247,8 @@ describe("a form's fields during a save", () => {
         await user.keyboard(key)
         expect(shownBy(control()), key).toBe(sent)
       }
-      // A time, and a number Mantine rewrites and enters by itself, its comma as a decimal point.
-      for (const pasted of ['10:45', '1,5']) {
+      // A time, and a number Mantine rewrites and enters by itself, without its two dots.
+      for (const pasted of ['10:45', '1.234.567']) {
         await user.paste(pasted)
         expect(shownBy(control()), pasted).toBe(sent)
       }

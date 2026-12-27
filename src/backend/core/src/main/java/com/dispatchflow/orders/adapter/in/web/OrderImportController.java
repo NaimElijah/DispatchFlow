@@ -16,6 +16,7 @@ import com.dispatchflow.orders.application.service.importbatch.ImportQueries;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Apartment;
+import com.dispatchflow.orders.domain.CellTexts;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.EntranceCode;
@@ -56,6 +57,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -218,16 +220,22 @@ class OrderImportController implements OrdersImportsApi {
 
     private static OrderImportRowDto rowOf(PreviewRow previewed, Map<CustomerId, CustomerSummary> matches) {
         ImportRow row = previewed.row();
-        OrderImportFieldsDto fields = switch (row) {
-            case ImportRow.Parsed parsed -> fieldsOf(parsed.line());
-            case ImportRow.Unreadable unreadable -> null;
+        int number = row.number().value();
+        List<OrderImportRowErrorDto> errors = previewed.errors().stream()
+                .map(error -> errorOf(error, matches))
+                .toList();
+        return switch (row) {
+            case ImportRow.Parsed parsed -> new OrderImportRowDto(number, fieldsOf(parsed.line()), Map.of(), errors);
+            case ImportRow.Unreadable unreadable ->
+                new OrderImportRowDto(number, null, cellTextsOf(unreadable.cellTexts()), errors);
         };
-        return new OrderImportRowDto(
-                row.number().value(),
-                fields,
-                previewed.errors().stream()
-                        .map(error -> errorOf(error, matches))
-                        .toList());
+    }
+
+    /** Each cell's text by its column's key, as a row's error names it. */
+    private static Map<String, String> cellTextsOf(CellTexts cellTexts) {
+        Map<String, String> byKey = new LinkedHashMap<>();
+        cellTexts.byColumn().forEach((column, text) -> byKey.put(column.name(), text));
+        return byKey;
     }
 
     private static OrderImportRowErrorDto errorOf(DomainError error, Map<CustomerId, CustomerSummary> matches) {

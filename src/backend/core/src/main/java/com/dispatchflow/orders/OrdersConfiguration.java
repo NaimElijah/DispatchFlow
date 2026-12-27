@@ -12,6 +12,8 @@ import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImpor
 import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImportChange;
 import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImport;
 import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImportChange;
+import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviews;
+import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviewsChange;
 import com.dispatchflow.orders.application.service.importbatch.ImportQueries;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrderQueries;
@@ -52,6 +54,8 @@ import org.springframework.context.annotation.Import;
     CustomerQueries.class,
     DiscardOrderImport.class,
     DiscardOrderImportChange.class,
+    ExpireImportPreviews.class,
+    ExpireImportPreviewsChange.class,
     GeocodeCustomers.class,
     GeocodeCustomersChange.class,
     ImportQueries.class,

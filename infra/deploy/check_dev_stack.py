@@ -151,14 +151,26 @@ ALL_CAPABILITIES = "ALL"
 # The core-file limit, in bytes, under which a crash leaves no dump. Where the kernel hands the dump
 # to a program, as under Docker Desktop on Windows, it ignores every limit but exactly 1 (ADR-226).
 NO_CRASH_DUMP = 1
-# What a service's shell runs to print each of its processes' limits, and each one's command line, a
-# NUL after every argument and a line for every process. One that ends meanwhile prints nothing.
-READ_EVERY_LIMIT = "cat /proc/[0-9]*/limits 2>/dev/null; true"
+# What a service's shell runs to print each of its processes' name and limits, and each one's
+# command line, a NUL after every argument and a line for every process. One that ends meanwhile
+# prints nothing, or its name alone. The name is read first: a process that Docker starts takes its
+# limits before its own name, so one that already has its own name has its own limits too.
+READ_EVERY_LIMIT = (
+    'for process in /proc/[0-9]*; do cat "$process/comm" "$process/limits" 2>/dev/null; done; true'
+)
 READ_EVERY_COMMAND_LINE = (
     'for process in /proc/[0-9]*; do cat "$process/cmdline" 2>/dev/null; echo; done'
 )
-# The line of /proc/<pid>/limits that holds a process's own core-file limit, the soft one first.
-CORE_FILE_LIMIT = re.compile(r"^Max core file size\s+(?P<soft>\S+)", re.MULTILINE)
+# A process's name, then the line of its /proc/<pid>/limits that holds its own core-file limit, the
+# soft one first.
+CORE_FILE_LIMIT = re.compile(
+    r"^(?P<process>.*)\nLimit .*\n(?:Max .*\n)*?Max core file size\s+(?P<soft>\S+)", re.MULTILINE
+)
+# How the names of Docker's own steps begin, runc:[1:CHILD] and runc:[2:INIT], which start a health
+# check or an exec. Each shows in the container for a moment before it takes the service's limits.
+# By then it can hold the service's environment, but its crash leaves no dump: runc marks itself as
+# not dumpable until it has those limits (nsexec.c and process_linux.go in runc 1.5.3).
+DOCKER_STEP_PREFIX = "runc:["
 # The option that keeps the report Java itself writes when it crashes, hs_err_pid<n>.log, off the
 # disk. The limit doesn't reach it, and it quotes the texts the crashed thread held (ADR-226).
 JAVA = "java"
@@ -1782,7 +1794,7 @@ def crash_problems(name: str, limits_text: str, command_lines: str) -> list[str]
 
     The file's limit is only where a process starts: it may lower its own to 0, at which the kernel
     hands the dump over again. Every process counts, since a service with `init: true` runs its
-    program under Docker's own.
+    program under Docker's own, but for the steps in which Docker is still starting one.
 
     Args:
         name: the service.
@@ -1795,7 +1807,11 @@ def crash_problems(name: str, limits_text: str, command_lines: str) -> list[str]
     Raises:
         CheckFailedError: when the limits name no core-file size.
     """
-    limits = {match["soft"] for match in CORE_FILE_LIMIT.finditer(limits_text)}
+    limits = {
+        match["soft"]
+        for match in CORE_FILE_LIMIT.finditer(limits_text)
+        if not match["process"].startswith(DOCKER_STEP_PREFIX)
+    }
     if not limits:
         raise CheckFailedError(f"{name}'s limits name no core file size")
     problems = [

@@ -25,8 +25,7 @@ export interface Area {
   /**
    * The pages the menu shows, the first being the one the area's item opens. With more than one,
    * they are listed in a row under the bar. A screen that must be reachable from the menu adds its
-   * page here, and its name to the `navigation` strings of both languages. The first one built in an
-   * area whose page is still a `NotBuiltPage` takes that page's place, and deletes it with its route.
+   * page here, and its name to the `navigation` strings of both languages.
    */
   readonly pages: readonly [AreaPage, ...AreaPage[]]
 }
@@ -39,7 +38,7 @@ export const areas: readonly Area[] = [
     path: '/orders',
     label: 'orders',
     pages: [
-      { to: '/orders', label: 'orders' },
+      { to: '/orders/new', label: 'newOrder' },
       { to: '/orders/import', label: 'import' },
     ],
   },

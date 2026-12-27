@@ -16,15 +16,16 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its OR-Tools solver routes a daily problem within capacity and time and drops what doesn't fit, and
 > its `Solve` use case judges what a solver returns, run by `POST /v1/solve`.
 > The web app's shell is built: its routes, top bar, theme and languages, with its shared
-> form, refusal, table and design pieces and its client of the core, generated from the contract. Six screens
+> form, refusal, table and design pieces and its client of the core, generated from the contract. Eight screens
 > call the API: the planning screen, which opens a date's plan, requests its solve, follows it and
 > shows what it gave: the plan's figures, its routes with their stops and what it leaves out, around
 > the map; the list of flagged addresses, which shows its answer in the table
-> and a failed read in the refusal message; and the location page, where a dispatcher drags a flagged
+> and a failed read in the refusal message; the location page, where a dispatcher drags a flagged
 > customer's location into place and saves it at the version it was dropped on; the customer
-> form, which registers a customer and shows each refusal on its field; and the depots page and
+> form, which registers a customer and shows each refusal on its field; the depots page and
 > the vehicles page, which list the fleet register's depots and vehicles and add or change one at the
-> register's version. The
+> register's version; the order form, which finds a customer and places an order for it; and the
+> import screen, which uploads an orders file and shows its preview. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
@@ -42,14 +43,15 @@ How DispatchFlow is built, as it is today. What it must do is in
 > uncancelled orders are built,
 > `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file's rows
 > and keeps it as an hour-long preview, `ConfirmOrderImport` and `DiscardOrderImport`, each with
-> its `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
+> its `Change`, `ExpireImportPreviews`, the hourly sweep of previews past their hour, with its
+> `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
 > built, and Fleet's `AddDepot`, `ChangeDepot`,
 > `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves thirty-one operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `placeCustomerLocation`, `listOrdersOnDate`,
-> `getFleetRegister`, `listDrivers`, `registerCustomer`, `getRouteShape`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
-> `changeDepotHours`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
-> twenty of which no screen calls yet, and calls the optimization API's `solve`,
+> `getFleetRegister`, `listDrivers`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
+> `changeDepotHours`, `addVehicle`, `changeVehicle`, `previewOrderImport`, `getOrderImport`, `getRouteShape`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `confirmOrderImport` and `discardOrderImport`, the last
+> eleven of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
@@ -88,7 +90,7 @@ today.
 |---|---|---|
 | `core` (`src/backend/core`) | Spring Boot 4.1.4, Java 25 | Run as `migrate`, applies the Flyway migrations as `dispatchflow_owner` and exits; run as `schema-draft`, writes the DDL Hibernate would generate and exits. Otherwise starts, connects to PostgreSQL as `app`, which owns no table, answers `GET /actuator/health`, serves the client API's thirty-one operations under `/api/v1`, reads the service area's boundary from the GeoJSON file `DISPATCHFLOW_SERVICEAREA_BOUNDARY` names at startup and refuses to start without a valid area in degrees (`BoundaryFileServiceAreas`), starts only when the active profiles are exactly `dev` or exactly `test` until the adapters its stand-ins hold the place of are built: #193's event stream, #178's and #221's OSRM and #191's stored matrices (under any other profile it refuses to start, [ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10), runs each queued daily solve job on its lane's worker, a virtual thread, once it has started, unless `dispatchflow.solve-worker.enabled` is off (`SolveLaneWorkers`, [ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), answers every error that reaches Spring MVC's exception handlers or Tomcat's error dispatch as the client API's `Problem` with a `code` and the request's trace ID, re-runs a call that lost a race, stores an account for each entry of `seeded-accounts.properties` whose ID isn't stored yet once it has started, under exactly `dev` or exactly `test` (`SeedAccountsAtStartup`, [ADR-133](../ADRs/ADR-133-a-startup-step-is-a-job-and-access-declares-one.md)), refuses to start on a database session that could pass its grants or on a server whose messages could be translated, `lc_messages` other than `C` or `POSIX` (`DatabaseSessionGuard`), refuses to start with a geocoder mode it can't run: `real` under the `test` profile, without `DISPATCHFLOW_ESRI_API_KEY` or without an https base URL, and `fake`, the default, under anything but exactly one of `dev`, `test`, `e2e` or `schema-draft`, or without the fake's address (`GeocoderProperties`, [ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) decision 4), and logs the mode it chose, stores every module's aggregates through its persistence adapters, and keeps each event it publishes in Spring Modulith's registry until its listener completes, resubmitting a failed one at most 5 times ([ADR-166](../ADRs/ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md)) |
 | `optimizer` (`src/backend/optimizer`) | FastAPI, Python 3.14, NumPy, OR-Tools 9.15 | Answers `GET /health/liveness` with `{"status":"UP"}`, `GET /health/readiness` once its solver worker has loaded, and `POST /v1/solve` with a daily solve's outcome, run in that worker's own process; answers every error as the contract's `Problem` with a `code` and the request's trace ID. Holds the domain for daily solves and re-optimizations (the validator, the objective and the drop reasons), an application layer declared but for `Solve` and the solver registry, and the OR-Tools solver, which routes a daily problem within capacity and time and drops what doesn't fit. Logs each request in one JSON line carrying its trace ID |
-| `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.23 through react-map-gl 8.1, pmtiles 4.5 and Zustand 5.1 | Renders its shell: a top bar with the logo, the areas *Plan*, *Orders*, *Customers* and *Fleet*, the delivery date on a page whose address holds one, and a switch between English and Hebrew, right to left; a row of the open area's pages when it has several; and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), orders, import, the flagged addresses (`/customers/flagged`), a new customer (`/customers/new`), placing a customer's location (`/customers/$customerId/location`), the depots (`/fleet/depots`) and the vehicles (`/fleet/vehicles`), with not-found and error pages. It takes its look from the pictures in `docs/design/`, through one theme and shared pieces ([ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)). The planning screen shows its date's plan: it opens one, requests its solve with a limit of 5 to 60 seconds, and follows the solve to its end, with the reason when it fails. Once the plan holds a result, a panel at the start side has what the validator says of it, its figures, a card for each route with its driver's name, each dropped order with its reason and fact, and each vehicle the solve left out with its cause (FR-18, FR-144, FR-148, FR-197, FR-232). The map fills the main area, with the plan's depots, its dropped orders and a legend on it (FR-149), and the chosen route's stops stand in a table under it. The map draws no route or stop until #228. The map is of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)); every page but planning, the flagged addresses, the customer form, placing a location, the depots and the vehicles says it is not built yet. The customer form sends a name, phone, address, notes for drivers and an optional default window with its service time through `registerCustomer`, shows each refusal on the field it names or in a summary, and starts empty again once a customer is saved. The flagged-addresses page lists `listFlaggedCustomers`' answer, opening without the customers flagged only for an import, with a filter by flag and a *Place location* link on each customer, and words a failed read with a way to try again. The location page lists the same customers as cards beside a map, with the chosen one's location as a marker to drag: *Save location* sends the dropped point through `placeCustomerLocation` with the list's `etag` as `If-Match`, and a stale version reads the list again and keeps the dropped point for a second save. The depots page lists the register's depots, and its form adds one or changes one's name, location and opening hours, each save at the register's `ETag` as the form opened; a change of both the location or name and the hours is two writes, the second at the version the first answered. The vehicles page lists the register's vehicles with how many of the 15 allowed are active, and its form adds one or changes one's name, plate, capacities and depots in one write at that same version; at 15 it offers no more, and with no depot in use it says to add one first ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read, a write or a create, a table over TanStack Table, and save notifications, which stay until closed when they offer an action, and show at the bottom of the end side, or at the top of a narrow window ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md), [ADR-222](../ADRs/ADR-222-a-form-that-creates-a-record-never-offers-to-send-it-again-after-a-failure-that-may-have-stored-it.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
+| `web` (`src/frontend/web`) | React 19, Vite 8, TanStack Router and Query, Mantine 9, i18next, MapLibre GL JS 6.23 through react-map-gl 8.1, pmtiles 4.5 and Zustand 5.1 | Renders its shell: a top bar with the logo, the areas *Plan*, *Orders*, *Customers* and *Fleet*, the delivery date on a page whose address holds one, and a switch between English and Hebrew, right to left; a row of the open area's pages when it has several; and pages for planning (`/plans/$date`, where `/` leads to tomorrow's), a new order (`/orders/new`, which *Orders* opens), an orders file's import (`/orders/import`), the flagged addresses (`/customers/flagged`), a new customer (`/customers/new`), placing a customer's location (`/customers/$customerId/location`), the depots (`/fleet/depots`) and the vehicles (`/fleet/vehicles`), with not-found and error pages. It takes its look from the pictures in `docs/design/`, through one theme and shared pieces ([ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md)). The planning screen shows its date's plan: it opens one, requests its solve with a limit of 5 to 60 seconds, and follows the solve to its end, with the reason when it fails. Once the plan holds a result, a panel at the start side has what the validator says of it, its figures, a card for each route with its driver's name, each dropped order with its reason and fact, and each vehicle the solve left out with its cause (FR-18, FR-144, FR-148, FR-197, FR-232). The map fills the main area, with the plan's depots, its dropped orders and a legend on it (FR-149), and the chosen route's stops stand in a table under it. The map draws no route or stop until #228. The map is of Be'er Sheva, drawn by `BaseMap` from the Protomaps tiles, fonts and sprite under `/map/` on its own origin, labelled in the screen's language, with zoom buttons and the OpenStreetMap and "Powered by Esri" credits ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md), [ADR-189](../ADRs/ADR-189-maplibre-draws-hebrew-itself-and-the-web-map-loads-no-right-to-left-plugin.md)). The customer form sends a name, phone, address, notes for drivers and an optional default window with its service time through `registerCustomer`, shows each refusal on the field it names or in a summary, and starts empty again once a customer is saved. The order form finds its customer through `searchCustomers` as the dispatcher types, showing each one's name, phone and address, a retired one as retired and never to choose, and saying when the list was cut; it offers delivery dates from today to a year ahead, with tomorrow chosen to begin with, and sends the window, weight, volume, service time, priority, by default 3, and the optional delivery details through `placeOrder`, a window or service time left empty taking the customer's. A refusal shows on the field it belongs to, and one that belongs to none, such as a full date, in the summary; once an order is saved, the customer and date stay for the next one. The import screen uploads a CSV file through `previewOrderImport` as `multipart/form-data`, refusing one over 5 MB before sending it, and words a refused file's reason, naming a column by its label; it then shows how many rows should import and how many are rejected, each rejected row by its spreadsheet number with its reasons and what to fix, the rows in a table that marks the cell an error names and opens on the rejected rows alone, and until when the preview is kept. The preview stays in the query cache with its `ETag` for confirming it, which #231 adds. The flagged-addresses page lists `listFlaggedCustomers`' answer, opening without the customers flagged only for an import, with a filter by flag and a *Place location* link on each customer, and words a failed read with a way to try again. The location page lists the same customers as cards beside a map, with the chosen one's location as a marker to drag: *Save location* sends the dropped point through `placeCustomerLocation` with the list's `etag` as `If-Match`, and a stale version reads the list again and keeps the dropped point for a second save. The depots page lists the register's depots, and its form adds one or changes one's name, location and opening hours, each save at the register's `ETag` as the form opened; a change of both the location or name and the hours is two writes, the second at the version the first answered. The vehicles page lists the register's vehicles with how many of the 15 allowed are active, and its form adds one or changes one's name, plate, capacities and depots in one write at that same version; at 15 it offers no more, and with no depot in use it says to add one first ([ADR-143](../ADRs/ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md)). Its shared pieces are form fields over React Hook Form and the shared Zod schemas, one fetch and answer reader for every call, a versioned save that sends the read `ETag`, a message that words the core's refusals for a read, a write or a create, a table over TanStack Table, and save notifications, which stay until closed when they offer an action, and show at the bottom of the end side, or at the top of a narrow window ([ADR-153](../ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md), [ADR-154](../ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md), [ADR-222](../ADRs/ADR-222-a-form-that-creates-a-record-never-offers-to-send-it-again-after-a-failure-that-may-have-stored-it.md)). Its one client of the core, `coreClient`, is built from `@dispatchflow/api-client`, typed by the contract ([ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)) |
 | `mobile` (`src/frontend/mobile`) | React Native, Expo SDK 58 | Renders a heading |
 | `osrm` (the development stack's service, in `infra/deploy/compose.dev.yaml`) | OSRM 26.11.0, car profile, contraction hierarchies | Answers `table`, `route` and `nearest` on Be'er Sheva's roads on 127.0.0.1:5000, or the host port `DISPATCHFLOW_OSRM_HOST_PORT` sets, with only errors in its log ([ADR-224](../ADRs/ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md)), from what `just data` prepares in `data/osrm/`, with tables of up to 256 locations; Orders' `OsrmRoadSnap` calls `nearest`, and Planning's `out/osrm` still holds stand-ins |
 | `research` (`src/research`) | Python, uv; never deployed | Installs `optimizer` and PyVRP in one environment. Its code imports neither yet: `tests/test_environment.py` checks that both can be found, and that PyVRP solves a small problem. `generator/` makes a seeded synthetic day, with Faker's `he_IL` names, from the house addresses pyosmium reads in the country's OSM extract, each with the town whose boundary holds it (FR-45). It writes the orders alone as Table A.1's CSV; the depot, the vehicles and the drivers are Python values; `python -m dispatchflow_research.generator` runs it. `generator/demo_day.py` is the Alpha demo's day (#179): `src/research/demo/` commits its orders as Table A.1's CSV, its fleet as the values the forms take, and where each address stands, and `python -m dispatchflow_research.generator.demo_day` re-dates it for the demo's date and writes the fake Esri's stubs for its addresses into `infra/deploy/wiremock/mappings/demo-day/`. `seed/` is `just seed`: `load_day.py` loads the day in `day.json` into a development core's empty database through the client API ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)), with the date rules in `order_dates.py` that the demo day's command shares. `benchmark/` and `simulation/` are declared, empty packages, and `results/` holds only `.gitkeep`. Its benchmark instances will live in the git-ignored `data/` |
@@ -216,7 +218,7 @@ built ahead of their milestones, with the `events` packages of the six modules t
 `RequestSolve`, `RunSolveJob`, `SolveRequestAssembler`'s daily request, `ApplySolveResult` and
 `RecordSolveFailure`, Access's
 `AccountsService`, `SeedAccounts` and `CompanyService`, and Customers & Orders' `PreviewOrderImport`,
-`ConfirmOrderImport` and `DiscardOrderImport`, with their `Change`s, and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, whose `Change`s build the depot's name and hours and change the register, `AddVehicle` and `ChangeVehicle`, which build a vehicle's details from a `ProposedVehicle`, each with a `Change` that changes the register, and `RegisterDriver` and `ChangeDriverDetails`, which build a driver's contact and default shift from a `ProposedDriver`, each with a `Change` that stores the driver.
+`ConfirmOrderImport`, `DiscardOrderImport` and `ExpireImportPreviews`, with their `Change`s, and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, whose `Change`s build the depot's name and hours and change the register, `AddVehicle` and `ChangeVehicle`, which build a vehicle's details from a `ProposedVehicle`, each with a `Change` that changes the register, and `RegisterDriver` and `ChangeDriverDetails`, which build a driver's contact and default shift from a `ProposedDriver`, each with a `Change` that stores the driver.
 
 Each core module also has an `application` package, and the kernel has `shared/application`. They
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
@@ -233,7 +235,8 @@ calls, and `CompanyService`, which answers the company profile the migration cre
 & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
 `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file and keeps
 it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Change`s and
-`ImportQueries`, which `OrderImportController` serves, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
+`ImportQueries`, which `OrderImportController` serves, `ExpireImportPreviews` with its `Change`, which
+`ExpireImportPreviewsSchedule` runs every hour, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 customers and list the flagged ones, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
 `ofDate` lists a date's orders, which `OrderController` serves, and `OrdersForDateService`, whose
 `uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `register` and `drivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `unlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `roster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
@@ -264,7 +267,8 @@ Each module's root package holds only its `package-info` and a package-private
 `SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
 `SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
 `PlaceCustomerLocationChange`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`,
-`ConfirmOrderImportChange`, `DiscardOrderImport`, `DiscardOrderImportChange`, `ImportQueries`,
+`ConfirmOrderImportChange`, `DiscardOrderImport`, `DiscardOrderImportChange`, `ExpireImportPreviews`,
+`ExpireImportPreviewsChange`, `ImportQueries`,
 `RegisterCustomer`, `RegisterCustomerChange`, `PlaceOrder`, `PlaceOrderChange`, `GeocodeCustomers`,
 `GeocodeCustomersChange`, `CustomerQueries` and `OrderQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`, the vehicle use cases `AddVehicle`, `AddVehicleChange`, `ChangeVehicle` and `ChangeVehicleChange`, and the driver use cases `RegisterDriver`, `RegisterDriverChange`, `ChangeDriverDetails` and `ChangeDriverDetailsChange`, and the roster's `RosterQueries`, `FillDayRoster`, `FillDayRosterChange`, `ChangeShift`, `ChangeShiftChange`, `AssignVehicle`, `AssignVehicleChange`, `UnassignVehicle` and `UnassignVehicleChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
@@ -287,7 +291,7 @@ call the plan, solve-job and planning-settings repositories and `StoredMatrices`
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
 repository, `PlaceCustomerLocationChange` the customer repository, `PreviewOrderImport` the
 import-batch, customer and order repositories, `ConfirmOrderImportChange` those three and the
-geocoding outbox, `DiscardOrderImportChange` the import-batch repository, `RegisterCustomerChange` the customer
+geocoding outbox, `DiscardOrderImportChange` and `ExpireImportPreviewsChange` the import-batch repository, `RegisterCustomerChange` the customer
 repository and the geocoding outbox, `GeocodeCustomersChange` the customer repository and the
 geocoding outbox, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
 `PlanningViews`, and `CustomerQueries`' search and flagged customers, `OrderQueries`' `ofDate`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
@@ -337,13 +341,13 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 40 still empty (39 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 39 still empty (38 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web` now holds its controllers, their mappers and its error handler, and its
 `out/random` and `out/sse` one class each,
 Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
 with their `ListenerRetry`, and `out/config` the configured solve values,
 Planning's `out/osrm` holds two stand-ins and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
-`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController`, `FleetVehicleController`, `FleetDriverController` and `FleetRegisterController` and its `out/persistence` the register's and drivers' read adapter `JpaFleetViews`, and Access's
+`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `in/schedule` the import previews' hourly `ExpireImportPreviewsSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController`, `FleetVehicleController`, `FleetDriverController` and `FleetRegisterController` and its `out/persistence` the register's and drivers' read adapter `JpaFleetViews`, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
 named for the outside system or channel it talks to, `persistence` for the module's own database,
@@ -494,8 +498,10 @@ calls eight operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`
 `getSolveProgress`, `listOrdersOnDate`, `getFleetRegister` and `listDrivers`. Its flagged-addresses
 page calls `listFlaggedCustomers`, its location page `listFlaggedCustomers` and
 `placeCustomerLocation`, its customer form `registerCustomer`, its depots page
-`getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, and its vehicles page
-`getFleetRegister`, `addVehicle` and `changeVehicle`.
+`getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, its vehicles page
+`getFleetRegister`, `addVehicle` and `changeVehicle`, its order form
+`searchCustomers` and `placeOrder`, and its import screen `previewOrderImport` and
+`getOrderImport`.
 The phone app makes no request. The `core`
 health probe at `/actuator/health` is in neither contract. `research`'s `just seed` calls twelve
 operations of the client API to load a day into a development core
@@ -515,13 +521,13 @@ The planning screen's map loads them: the tiles by range requests, then the font
 ## Data flow
 
 Four kinds of request cross a component today. The web app's planning screen, its list of flagged
-addresses, its location page, its customer form, its depots page and its vehicles page call the core and, under `just dev`, ask the `tiles` service for its
+addresses, its location page, its customer form, its depots page, its vehicles page, its order form and its import screen call the core and, under `just dev`, ask the `tiles` service for its
 tiles, fonts and sprite, both through the web app's dev server, as `just infra-check`'s probes do. The
 core's geocoding job asks OSRM's `nearest` how far a found point lies from a road. The core calls the
 optimizer to solve a date that has a stored fleet, roster and orders, in the tests and under `just
 core-run`; under `just dev` a solve still stops before it, at the road network (#178). And `just seed`
 stores such a date in a development core, straight to its port. Three probes, the thirty-one operations `core` serves, the planning screen, the list of
-flagged addresses, the location page, the customer form, the depots page, the vehicles page and the persistence adapters are tested, each inside its own component:
+flagged addresses, the location page, the customer form, the depots page, the vehicles page, the order form, the import screen and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
   `src/backend/core/src/test/java/com/dispatchflow/DispatchFlowApplicationIT.java` asserts that
@@ -606,8 +612,8 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   `JpaOrdersViews` for one more customer than the limit and scans `orders.customer` by name, E.164
   phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
   `RegisterCustomerTest`, `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and
-  `CustomerControllerIT` test them, and `CustomerForm.test.tsx` the web app's form against MSW's
-  answers.
+  `CustomerControllerIT` test them, and `CustomerForm.test.tsx` the web app's form and
+  `CustomerPicker.test.tsx` its customer search against MSW's answers.
 - A call to `placeOrder`: the same filter, session and interceptor run, and Spring MVC checks the
   body against the generated `OrdersOrdersApi`, so a priority outside 1 to 5 or a service time
   outside 1 to 1,440 minutes answers 400. `OrderController` parses the window's two `HH:mm` times
@@ -622,7 +628,8 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   its date in `placed_at` (BR-71), the success record written, and the lock released when the
   transaction commits, so a second placing on the date waits for it and counts the first. The
   controller answers 201 with the order's `Location` and `ETag`; a refusal answers 404 or 422, its
-  record naming the customer. `PlaceOrderTest`, `OrderPersistenceIT` and `OrderControllerIT` test it.
+  record naming the customer. `PlaceOrderTest`, `OrderPersistenceIT` and `OrderControllerIT` test it,
+  and `OrderForm.test.tsx` the web app's form against MSW's answers.
 - A call to `listOrdersOnDate`, and a solve's read of a date's orders: the same filter, session and
   interceptor run, then `OrderController` passes the query's date to `OrderQueries.ofDate`, which
   builds the `DeliveryDate`, so a year outside 1 to 9999 answers 422 `DATE_OUT_OF_RANGE`. In one
@@ -668,11 +675,13 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   `ImportRowParser` to `PreviewOrderImport`, which checks every row against the customers at its
   address and each date's capacity, under the dates' locks taken in ascending order, and stores
   the preview with its rows; the controller answers 201 with `Location`, `ETag` and every row's
-  fields and errors, read back through `ImportQueries.preview` and `JpaOrdersViews.importPreview`.
+  fields, or its cells' text when they couldn't all be read (ADR-228), and errors, read back
+  through `ImportQueries.preview` and `JpaOrdersViews.importPreview`.
   That read takes the import's own columns, its rows as their stored form and the customers its
   `AMBIGUOUS_ADDRESS` errors name, without loading the batch (ADR-178). `getOrderImport` answers
   the same preview, or a confirmed import's rejected rows, and 404 for one discarded, or past its
-  hour, which `ImportQueries` measures itself until the sweep (#223) stores it as expired.
+  hour, which `ImportQueries` measures itself, since the hourly sweep stores a preview as expired up
+  to an hour after its own hour ends.
   `confirmOrderImport` runs `ConfirmOrderImportChange` through `Refusals`, in one transaction:
   - it takes the confirmations' advisory lock `orders:confirm-import` first, so a second click, or
     a second import at a new address, waits and then reads what the first stored;
@@ -687,7 +696,25 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   The controller answers 200 with the new orders, the new customers and each rejected row.
   `discardOrderImport` runs `DiscardOrderImportChange` the same way and answers 204.
   `ConfirmOrderImportTest`, `ConfirmOrderImportIT`, `ImportBatchPersistenceIT`,
-  `OrderImportControllerIT` and `WebOverTomcatIT` test them.
+  `OrderImportControllerIT` and `WebOverTomcatIT` test them, and `ImportedCustomersIT` the customers
+  a confirmation creates: one per new normalized address, made from its first row that imports,
+  flagged `CREATED_BY_IMPORT`, and a row without a name or phone rejected while the rest import
+  (FR-311, ADR-172 decision 8).
+- The import previews' sweep (FR-399, NFR-31, ADR-086). `ExpireImportPreviewsSchedule`, in Orders'
+  `in/schedule`, runs `ExpireImportPreviews` at the top of every hour in `Asia/Jerusalem`, under a
+  fresh trace ID and the server step `expireImportPreviews`. The sweep lists the open previews made
+  over an hour ago (`ImportBatchRepository.previewsOlderThan`, read through the partial index
+  `import_batch_previewed_at`), then expires each in a transaction of its own
+  (`ExpireImportPreviewsChange`): it loads it, stores it as expired, which deletes its rows, and
+  writes its success record. A preview confirmed, discarded or expired since it was listed is
+  skipped, and so is one changed before its save or whose row another transaction holds past the
+  lock timeout: if still open, the next run lists it. Any other failure, such as a preview that
+  can't load or a refusal that doesn't say it ended, is a defect: the sweep goes on with the rest,
+  then fails the run with `PreviewsNotExpired`, and the schedule logs one ERROR line for each such
+  preview, naming its ID and its own cause's type, with no value. A second run of one hour expires
+  nothing more.
+  `ExpireImportPreviewsTest` and `ExpireImportPreviewsScheduleTest` run it against in-memory fakes,
+  and `ExpireImportPreviewsScheduleIT` through PostgreSQL.
 - A call to `addDepot`, `changeDepot`, `changeDepotHours` or `getFleetRegister`: the same filter,
   session and interceptor run, and `PreconditionHeadersInterceptor` refuses `addDepot` with 400 when
   its `If-Match`/`If-None-Match` pair is wrong. For a depot change, `FleetDepotController` passes the

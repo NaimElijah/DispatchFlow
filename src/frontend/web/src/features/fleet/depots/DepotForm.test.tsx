@@ -476,6 +476,27 @@ describe('typing a location', () => {
     expect(field('Longitude')).toHaveProperty('value', '')
   })
 
+  test('GivenCoordinatesWithADecimalComma_WhenTypedAndPasted_ThenTheirDecimalsAreSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore()
+    await openForm(user, 'Add depot')
+    await user.type(field('Depot name'), 'North depot')
+
+    await user.type(field('Latitude'), '31,2586832')
+    await user.click(field('Longitude'))
+    // Three decimals, which a box that groups thousands would take for 34,797.
+    await user.paste('34,797')
+
+    expect(field('Latitude')).toHaveProperty('value', '31.2586832')
+    expect(field('Longitude')).toHaveProperty('value', '34.797')
+    await save(user)
+    await formCloses()
+    expect(core.writes[0].body).toEqual({
+      name: 'North depot',
+      location: { latitude: 31.2586832, longitude: 34.797 },
+    })
+  })
+
   test('GivenOneCoordinateWasRefused_WhenALocationIsPasted_ThenNoBoxStaysRefused', async () => {
     const user = userEvent.setup()
     const core = startFleetCore()
