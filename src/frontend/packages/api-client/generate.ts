@@ -18,15 +18,12 @@ const CONTRACT = new URL('../../../../contracts/client-api/v1/openapi.yaml', imp
 const OUTPUT = new URL('src/generated/client-api.ts', import.meta.url)
 
 const BLOB = ts.factory.createTypeReferenceNode(ts.factory.createIdentifier('Blob'))
-const NULL = ts.factory.createLiteralTypeNode(ts.factory.createNull())
 
 const ast = await openapiTS(CONTRACT, {
   immutable: true,
   transform(schemaObject) {
-    if (schemaObject.format !== 'binary') {
-      return undefined
-    }
-    return schemaObject.nullable === true ? ts.factory.createUnionTypeNode([BLOB, NULL]) : BLOB
+    // The contract is OpenAPI 3.1, where a file that may be absent is optional, never `nullable`.
+    return schemaObject.format === 'binary' ? BLOB : undefined
   },
 })
 
