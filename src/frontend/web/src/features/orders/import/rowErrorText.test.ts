@@ -75,7 +75,7 @@ describe('a row error in words', () => {
       }),
     ).toEqual({
       text: 'Priority: The priority is not from 1 to 5.',
-      nextStep: 'Write a priority from 1, the most important, to 5, then upload the file again.',
+      nextStep: 'Write a priority from 1, the most important, to 5.',
     })
   })
 
@@ -92,27 +92,27 @@ describe('a row error in words', () => {
       'ROW_WIDTH_MISMATCH',
       { cells: 11, expected: 12 },
       'The row has 11 cells, and the header 12.',
-      'Look for a missing or an extra comma in the row, then upload the file again.',
+      'Look for a missing or an extra comma in the row.',
     ],
     [
       'DATE_TOO_FAR_AHEAD',
       { date: '2028-01-05', latest: '2027-11-25' },
       'The date 05/01/2028 is more than a year away.',
-      'Check the year: the latest date is 25/11/2027. Then upload the file again.',
+      'Check the year: the latest date is 25/11/2027.',
     ],
     [
       // The core names the skipped hour as a local date and time; the text already says the day.
       'NONEXISTENT_LOCAL_TIME',
       { localTime: '2027-03-26T02:30:00' },
       'The default window starts or ends at 02:30, in the hour the clock skips that day.',
-      'Give the row its own window, outside the skipped hour, then upload the file again.',
+      'Give the row its own window, outside the skipped hour.',
     ],
     [
       // A mistyped year reaches the screen as the core read it.
       'DATE_IN_PAST',
       { date: '0027-01-05' },
       'The date 05/01/0027 has already passed.',
-      'Change it to today or a later date, then upload the file again.',
+      'Change it to today or a later date.',
     ],
   ])(
     'GivenA%sWithTheContractsParams_WhenWorded_ThenTheWholeSentenceReads',
@@ -122,23 +122,14 @@ describe('a row error in words', () => {
   )
 
   test.each([
-    ['DATE', 'Write it as day/month/year, such as 05/01/2027, then upload the file again.'],
-    ['WINDOW_START', 'Write hours and minutes only, such as 08:00, then upload the file again.'],
-    ['WINDOW_END', 'Write hours and minutes only, such as 08:00, then upload the file again.'],
-    [
-      'WEIGHT_KG',
-      'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
-    ],
-    [
-      'VOLUME_L',
-      'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
-    ],
-    [
-      'SERVICE_MIN',
-      'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
-    ],
-    ['PRIORITY', 'Write a whole number from 1 to 5, then upload the file again.'],
-    ['LEAVE_AT_DOOR', 'Write yes or no, then upload the file again.'],
+    ['DATE', 'Write it as day/month/year, such as 05/01/2027.'],
+    ['WINDOW_START', 'Write hours and minutes only, such as 08:00.'],
+    ['WINDOW_END', 'Write hours and minutes only, such as 08:00.'],
+    ['WEIGHT_KG', 'Write a number only, with no unit and no comma, such as 12.5.'],
+    ['VOLUME_L', 'Write a number only, with no unit and no comma, such as 12.5.'],
+    ['SERVICE_MIN', 'Write a number only, with no unit and no comma, such as 12.5.'],
+    ['PRIORITY', 'Write a whole number from 1 to 5.'],
+    ['LEAVE_AT_DOOR', 'Write yes or no.'],
   ])(
     'GivenAnUnreadable%sCell_WhenWorded_ThenTheNextStepSaysTheFormatItsValueTakes',
     (column, nextStep) => {
@@ -153,7 +144,7 @@ describe('a row error in words', () => {
 
     expect(
       rowErrorText(he, { code: 'FIELD_UNREADABLE', params: { column: 'DATE' } }).nextStep,
-    ).toBe('יש לכתוב יום/חודש/שנה, למשל 05/01/2027, ולהעלות את הקובץ שוב.')
+    ).toBe('יש לכתוב יום/חודש/שנה, למשל 05/01/2027.')
   })
 
   test.each([
@@ -168,6 +159,6 @@ describe('a row error in words', () => {
     const { text, nextStep } = rowErrorText(en(), error)
 
     expect(text).toBe('This row has an error the app cannot describe.')
-    expect(nextStep).toMatch(/upload the file again/)
+    expect(nextStep).toBe('Check the row. If it keeps happening, tell your administrator.')
   })
 })

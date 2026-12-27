@@ -89,11 +89,15 @@ function RejectedRowsList({ rows }: { readonly rows: readonly OrderImportRow[] }
         {rejected.slice(0, LISTED_IN_SUMMARY).map((row) => (
           <li key={row.row}>
             <strong>{t('importScreen.summary.row', { row: row.row })}</strong>
-            <RowErrors errors={row.errors} withNextStep />
+            <RowErrors errors={row.errors} />
           </li>
         ))}
       </ul>
-      {unlisted > 0 && <Text size="sm">{t('importScreen.summary.more', { count: unlisted })}</Text>}
+      {unlisted > 0 && (
+        <Text size="sm" className={classes.more}>
+          {t('importScreen.summary.more', { count: unlisted })}
+        </Text>
+      )}
     </>
   )
 }
@@ -120,7 +124,13 @@ function PreviewSummary({
   if (preview.rejectedRows === 0) {
     return (
       <Card tone="good" aria-labelledby={headingId}>
-        <h2 id={headingId} ref={headingRef} tabIndex={-1} className={classes.summaryHeading}>
+        <h2
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className={classes.summaryHeading}
+          data-tone="good"
+        >
           {t('importScreen.summary.clean')}
         </h2>
         <Text size="sm">{shouldImportText}</Text>
@@ -181,7 +191,8 @@ function ConfirmedResult({
         </h2>
         {newCustomers > 0 && (
           <Text size="sm">
-            {`${t('importScreen.result.newCustomers', { count: newCustomers })} ${t('importScreen.result.newCustomersLocation')}`}
+            {t('importScreen.result.newCustomers', { count: newCustomers })}{' '}
+            {t('importScreen.result.newCustomersLocation')}
           </Text>
         )}
       </Card>
@@ -383,7 +394,7 @@ type Ended = Exclude<PreviewEnd, 'stale'> | 'discardedHere'
  * rejected, each rejected row with its reasons, and every row in a table, then confirms the preview,
  * which imports every row valid now, or discards it. A file the core can't read shows why.
  *
- * The preview and its `ETag` stay in the query cache, in memory only (NFR-269), for confirming or
+ * The preview and its `ETag` stay in the query cache, in memory only (NFR-230), for confirming or
  * discarding it; leaving the screen drops them. A confirmation's answer replaces the preview's
  * counts and reasons, since it checked every row again; one that found no row valid keeps the
  * preview (FR-413). A preview that ends, by its hour, a discard, or another tab, returns the upload
@@ -428,7 +439,7 @@ export function ImportScreen() {
     }
   }, [shownStage])
 
-  // The rows are personal data: none stays in memory once the screen is left (NFR-269).
+  // The rows are personal data: none stays in memory once the screen is left (NFR-230).
   useEffect(() => () => queryClient.removeQueries({ queryKey: ORDER_IMPORTS_KEY }), [queryClient])
 
   const onUploaded = (importId: string, fileName: string) => {
@@ -506,9 +517,6 @@ export function ImportScreen() {
               {decided?.kind === 'nothingToImport' && (
                 <NothingImported rows={rows} headingRef={resultHeading} />
               )}
-              <Card>
-                <PreviewTable key={shownStage} rows={rows} confirmed={confirmed !== undefined} />
-              </Card>
             </>
           )}
         </div>
@@ -533,7 +541,8 @@ export function ImportScreen() {
                 key={shown.importId}
                 preview={shown}
                 etag={etag}
-                nothingToImport={decided?.kind === 'nothingToImport'}
+                fileName={uploaded.fileName}
+                hasNothingToImport={decided?.kind === 'nothingToImport'}
                 onConfirmed={(outcome) =>
                   setDecision({ kind: 'confirmed', importId: shown.importId, outcome })
                 }
@@ -561,6 +570,15 @@ export function ImportScreen() {
                   )
                 }
               />
+            </Card>
+          </div>
+        )}
+        {shown !== undefined && rows !== undefined && (
+          // After the side column, so that below the wide layout Confirm import comes before the
+          // rows, which may be a thousand; the grid puts the table back under the summary.
+          <div className={classes.rows}>
+            <Card>
+              <PreviewTable key={shownStage} rows={rows} isConfirmed={confirmed !== undefined} />
             </Card>
           </div>
         )}

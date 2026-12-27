@@ -291,6 +291,40 @@ describe('the upload step', () => {
     ).toBeDefined()
   })
 
+  test('GivenAChangedFileBesideAPreview_WhenAnotherFileIsChosen_ThenNeitherLineStays', async () => {
+    // No handler answers an upload here, so a request would fail the test.
+    const { user } = renderStep({ replacing: true })
+    await chooseFile(user, await changedOnDisk())
+    await user.click(screen.getByRole('button', { name: 'Upload another file' }))
+    await screen.findByText('This file changed after it was chosen.')
+    expect(
+      screen.getByText('The rows shown are still those of the file uploaded before.'),
+    ).toBeDefined()
+
+    await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
+
+    expect(screen.queryByText('This file changed after it was chosen.')).toBeNull()
+    expect(
+      screen.queryByText('The rows shown are still those of the file uploaded before.'),
+    ).toBeNull()
+  })
+
+  test('GivenAnUploadedFile_WhenTheStepIsReplaced_ThenNoCopyOfTheFileStaysInTheCache', async () => {
+    // The file and its rows are personal data: the preview the screen keeps is the one copy.
+    startImportCore()
+    const user = userEvent.setup()
+    const onUploaded = vi.fn()
+    const { queryClient, unmount } = renderComponent(<UploadStep onUploaded={onUploaded} />)
+    await chooseFile(user, await csvFile())
+    await user.click(sendButton())
+    await vi.waitFor(() => expect(onUploaded).toHaveBeenCalled())
+
+    // The screen replaces the step once a preview arrives.
+    unmount()
+
+    await vi.waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
+  })
+
   test('GivenAnUploadOnItsWay_WhenWaitedFor_ThenItSaysSoAndTheButtonAndTheBoxWait', async () => {
     let answer: () => void = () => undefined
     const answered = new Promise<void>((resolve) => {

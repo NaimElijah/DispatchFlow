@@ -37,8 +37,11 @@ const MINUTE_MS = 60_000
 const pastRow = (row: number) =>
   rejectedRow(row, { code: 'DATE_IN_PAST', params: { date: '2026-11-19' }, matches: [] })
 
+const WINDOW_REASON =
+  'Window start: The window must end after it starts. Correct the start or the end.'
+
 const PAST_DATE_REASON =
-  'The date 19/11/2026 has already passed. Change it to today or a later date, then upload the file again.'
+  'The date 19/11/2026 has already passed. Change it to today or a later date.'
 
 // The preview's hour is counted on the browser's clock, from the app's own now; it runs on at the
 // real one's pace, so the requests and Testing Library's waiting still work.
@@ -142,8 +145,25 @@ describe('confirming a preview', () => {
     expect(confirm.getAttribute('aria-describedby')).not.toBeNull()
     const hint = document.getElementById(confirm.getAttribute('aria-describedby') ?? '')
     expect(hint?.textContent).toBe(
-      'Confirming imports the 59 rows that should import. It leaves out the rejected row.',
+      'Confirming imports 59 rows of orders_29-12.csv. It leaves out the rejected row.',
     )
+    // The file's name may mix scripts, so it keeps its own reading order (NFR-136).
+    expect(hint?.querySelector('bdi')?.textContent).toBe('orders_29-12.csv')
+  })
+
+  test('GivenAPreviewOfManyRows_WhenShown_ThenConfirmComesBeforeTheRowsInThePage', async () => {
+    // Below the wide layout the page is one column, in this order: Confirm import must not sit
+    // under a thousand rows.
+    startImportCore()
+
+    await uploadOnTheScreen()
+
+    const confirm = await confirmButton()
+    const table = screen.getByRole('table', { name: "The file's rows" })
+    expect(confirm.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The summary still comes first.
+    const summary = screen.getByRole('region', { name: 'One row is rejected' })
+    expect(summary.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   test('GivenAPreviewWhoseEveryRowIsRejected_WhenShown_ThenConfirmIsDisabledWithItsReason', async () => {
@@ -181,6 +201,10 @@ describe('confirming a preview', () => {
     expect(card.textContent).toContain('2 new customers are created.')
     // A new customer's orders wait for its location (FR-311, BR-14).
     expect(card.textContent).toContain('until then its orders cannot be planned.')
+    // The flagged list opens without the customers an import created, so the text says how to see them.
+    expect(card.textContent).toContain(
+      'To see them, open Flagged addresses and choose "Created by an import".',
+    )
     expect(screen.queryByRole('region', { name: /left out/ })).toBeNull()
     expect(figures()).toEqual(['Rows: 3', 'Imported: 3', 'Left out: 0', 'New customers: 2'])
     // Every step is done, and the import can be neither confirmed nor discarded again.
@@ -204,12 +228,48 @@ describe('confirming a preview', () => {
     ).toBeDefined()
     const leftOut = screen.getByRole('region', { name: 'One row is left out' })
     expect(listedRows(leftOut)).toEqual(['Row 17'])
-    expect(within(leftOut).getByText(PAST_DATE_REASON, { exact: false })).toBeDefined()
-    // The table gives the answer's reason, not the preview's, and says the row was left out.
+    expect(within(leftOut).getByText(WINDOW_REASON, { exact: false })).toBeDefined()
     const table = screen.getByRole('table', { name: "The file's rows" })
-    expect(within(table).getByText(PAST_DATE_REASON)).toBeDefined()
+    expect(within(table).getByText(WINDOW_REASON)).toBeDefined()
     expect(within(table).getByText('Left out')).toBeDefined()
-    expect(within(table).queryByText(/The window must end after it starts/)).toBeNull()
+  })
+
+  test('GivenARowTheCoreCouldRead_WhenTheConfirmationLeavesItOutForAnotherReason_ThenTheAnswersReasonShows', async () => {
+    // Row 3's reference was taken at the check; by the confirmation, its date had filled too.
+    startImportCore({
+      preview: previewOf([
+        cleanRow(2),
+        rejectedRow(3, {
+          code: 'DUPLICATE_ORDER_REFERENCE',
+          params: { date: '2026-11-26' },
+          matches: [],
+        }),
+      ]),
+    })
+    startDecisionCore({
+      confirm: () =>
+        HttpResponse.json(
+          outcomeOf({
+            orders: 1,
+            rejected: [
+              {
+                row: 3,
+                errors: [{ code: 'DATE_FULL', params: { date: '2026-11-26', limit: 200 } }],
+              },
+            ],
+          }),
+        ),
+    })
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    const leftOut = await screen.findByRole('region', { name: 'One row is left out' })
+    expect(within(leftOut).getByText(/already holds the most orders a day can take/)).toBeDefined()
+    const table = screen.getByRole('table', { name: "The file's rows" })
+    expect(within(table).getByText(/already holds the most orders a day can take/)).toBeDefined()
+    expect(within(table).queryByText(/has this reference/)).toBeNull()
+    expect(within(leftOut).queryByText(/has this reference/)).toBeNull()
   })
 
   test('GivenTheAnswerLeavesOutARowThePreviewShowedAsFine_WhenConfirmed_ThenTheAnswersListAndCountsAreShown', async () => {
@@ -246,7 +306,7 @@ describe('confirming a preview', () => {
     expect(screen.getByText('Showing 1 of 3 rows')).toBeDefined()
     await userEvent
       .setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
-      .click(screen.getByRole('checkbox', { name: 'Show the rejected rows only' }))
+      .click(screen.getByRole('checkbox', { name: 'Show only the rows left out' }))
     expect(within(table).getAllByText('Imported')).toHaveLength(2)
   })
 
@@ -459,7 +519,7 @@ describe('discarding a preview', () => {
     await user.click(within(question).getByRole('button', { name: 'Discard the preview' }))
 
     const done = await screen.findByRole('alert', {
-      name: 'The preview is discarded, and its rows are deleted.',
+      name: 'The preview is discarded, and nothing was imported from it.',
     })
     await vi.waitFor(() => expect(document.activeElement).toBe(done))
     expect(core.decisions).toEqual([
@@ -484,9 +544,15 @@ describe('discarding a preview', () => {
     expect(screen.getByRole('table', { name: "The file's rows" })).toBeDefined()
   })
 
-  test('GivenAPreviewTheSweepDeleted_WhenDiscarded_ThenTheScreenSaysItIsGone', async () => {
+  test('GivenAPreviewTheSweepExpired_WhenDiscarded_ThenTheCoreIsAskedAndTheScreenSaysItIsGone', async () => {
+    // The sweep keeps the import and moves its version, so the discard meets 412; the read says why.
     startImportCore()
-    startDecisionCore({ discard: () => problem(404, 'NOT_FOUND', { kind: 'ImportBatch' }) })
+    startDecisionCore({ discard: () => problem(412, 'STALE_VERSION') })
+    let reads = 0
+    startImportRead(() => {
+      reads += 1
+      return noSuchImport()
+    })
     const { user } = await uploadOnTheScreen()
 
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
@@ -497,6 +563,7 @@ describe('discarding a preview', () => {
         name: 'This preview no longer exists: it was discarded, or its hour passed.',
       }),
     ).toBeDefined()
+    expect(reads).toBe(1)
     expect(screen.getByRole('button', { name: 'Upload and check' })).toBeDefined()
   })
 })
@@ -512,9 +579,12 @@ describe('while a decision is on its way', () => {
     await vi.waitFor(() => expect(core.received()).toBe(1))
     expect(isDisabled('Confirm import')).toBe(true)
     expect(isDisabled('Discard')).toBe(true)
+    // While it runs, a screen reader hears what is happening (NFR-46).
+    expect(screen.getByRole('status').textContent).toBe('Checking every row again and importing…')
     core.answer()
     await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
     expect(core.received()).toBe(1)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   test('GivenTheDiscardQuestionOpen_WhenAConfirmationIsOnItsWay_ThenTheDiscardCannotBeSent', async () => {
@@ -811,7 +881,7 @@ describe("the answer's reasons", () => {
     await uploadOnTheScreen()
 
     expect(confirmHint(await confirmButton())).toBe(
-      'Confirming imports the 3 rows that should import.',
+      'Confirming imports 3 rows of orders_29-12.csv.',
     )
   })
 })
@@ -879,7 +949,7 @@ describe("the preview's hour", () => {
 
     await uploadOnTheScreen()
 
-    expect(await screen.findByText('60 minutes left to confirm it.')).toBeDefined()
+    expect(await screen.findByText('60 minutes left.')).toBeDefined()
   })
 
   /** Fakes the timers too, so the hour can pass. */
@@ -896,7 +966,7 @@ describe("the preview's hour", () => {
     await confirmButton()
     vi.setSystemTime(TEST_NOW.getTime() + 58 * MINUTE_MS)
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
-    expect(await screen.findByText('One minute left to confirm it.')).toBeDefined()
+    expect(await screen.findByText('One minute left.')).toBeDefined()
 
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
 
@@ -933,10 +1003,10 @@ describe("the preview's hour", () => {
     // The first redraw comes a minute from now, with a minute and a half and a moment left.
     vi.setSystemTime(TEST_NOW.getTime() + 57.5 * MINUTE_MS)
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
-    expect(screen.getByText('2 minutes left to confirm it.')).toBeDefined()
+    expect(screen.getByText('2 minutes left.')).toBeDefined()
 
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS / 2 + 1_000))
-    expect(screen.getByText('One minute left to confirm it.')).toBeDefined()
+    expect(screen.getByText('One minute left.')).toBeDefined()
 
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
     expect(await screen.findByRole('alert', { name: /This preview has expired/ })).toBeDefined()
@@ -950,13 +1020,13 @@ describe("the preview's hour", () => {
       ],
     })
     const { user } = await uploadOnTheScreen()
-    await screen.findByText('60 minutes left to confirm it.')
+    await screen.findByText('60 minutes left.')
     vi.setSystemTime(new Date('2026-11-25T10:30:00Z'))
 
     await uploadNext(user, 'Upload another file')
 
     await screen.findByRole('region', { name: 'Every row passed the check' })
-    expect(screen.getByText('60 minutes left to confirm it.')).toBeDefined()
+    expect(screen.getByText('60 minutes left.')).toBeDefined()
   })
 
   test('GivenAComputerClockAnHourAhead_WhenAPreviewArrives_ThenItHasItsHour', async () => {
@@ -965,7 +1035,7 @@ describe("the preview's hour", () => {
 
     await uploadOnTheScreen()
 
-    expect(await screen.findByText('60 minutes left to confirm it.')).toBeDefined()
+    expect(await screen.findByText('60 minutes left.')).toBeDefined()
     expect(await confirmButton()).toBeDefined()
   })
 })

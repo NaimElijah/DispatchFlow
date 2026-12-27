@@ -23,6 +23,17 @@
   white-space: nowrap;
 }
 
+/*
+ * A short cell's own text as the file has it, such as 2027-01-05, which would break at its dashes:
+ * its width is its text's, up to 9rem, past which only it wraps.
+ */
+.shortText {
+  display: inline-block;
+  inline-size: max-content;
+  max-inline-size: 9rem;
+  overflow-wrap: break-word;
+}
+
 /* Weight and volume, the sixth and seventh columns, whose digits line up at their end as the
    picture's do. */
 .table :is(th, td):is(:nth-child(6), :nth-child(7)) {

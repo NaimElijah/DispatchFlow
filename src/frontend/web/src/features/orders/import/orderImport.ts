@@ -49,7 +49,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024
 /** The code the core refuses a file over {@link MAX_FILE_BYTES} with, before reading it. */
 export const BODY_TOO_LARGE = 'BODY_TOO_LARGE'
 
-/** Every import the screen keeps, for removing them all once it is left (NFR-269). */
+/** Every import the screen keeps, for removing them all once it is left (NFR-230). */
 export const ORDER_IMPORTS_KEY = ['orderImport'] as const
 
 /** Where the query cache keeps an import, with its `ETag`, for confirming or discarding it (#231). */
@@ -66,7 +66,8 @@ export class FileChangedError extends Error {}
  * `previewOrderImport` as `multipart/form-data`, in a `file` part, and resolves with the answer and
  * its `ETag`. The caller keeps it with {@link keepOrderImport} from the call's own `onSuccess`,
  * which TanStack Query skips once the step is gone, so an answer that arrives after the screen was
- * left, or after a sign-out cleared the cache, is never written back (NFR-269). A refusal rejects
+ * left is never written back (NFR-230). A sign-out that clears the cache must leave the screen too,
+ * or an answer still on its way would write its rows back (NFR-269). A refusal rejects
  * with a `RequestError`, which the step shows; an answer with no body, or one that can't be read, is
  * a bug and goes to the error page.
  *

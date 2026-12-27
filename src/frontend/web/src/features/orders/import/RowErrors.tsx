@@ -3,19 +3,18 @@ import { useTranslation } from 'react-i18next'
 import type { OrderImportRowError } from './orderImport.ts'
 import { rowErrorText } from './rowErrorText.ts'
 
-/** How much of each reason shows. */
+/** The row errors to word. */
 export interface RowErrorsProps {
   readonly errors: readonly OrderImportRowError[]
-  /** Whether each reason shows what to fix too, as the rejected rows' card does; the table doesn't. */
-  readonly withNextStep?: boolean
 }
 
 /**
- * A row's errors in words, each in its own item, in the order the core found them (FR-203). An
+ * A row's errors in words, each in its own item with what to fix (NFR-144), in the order the core
+ * found them (FR-203). An
  * `AMBIGUOUS_ADDRESS` lists each customer the row matched, by name and address in `<bdi>`, because
  * FR-312 asks that the row list them, and a count is not a list (NFR-136).
  */
-export function RowErrors({ errors, withNextStep = false }: RowErrorsProps) {
+export function RowErrors({ errors }: RowErrorsProps) {
   const { t } = useTranslation('orders')
   return (
     <List size="sm" spacing={2}>
@@ -34,7 +33,7 @@ export function RowErrors({ errors, withNextStep = false }: RowErrorsProps) {
                 ))}
               </List>
             )}
-            {withNextStep && ` ${nextStep}`}
+            {` ${nextStep}`}
           </List.Item>
         )
       })}

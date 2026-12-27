@@ -23,7 +23,8 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{
 
 /**
  * A local date and time with no offset, Israel's, as a refusal names an hour the clock skips, such
- * as `2027-03-26T02:30:00` for NONEXISTENT_LOCAL_TIME (ADR-201): its time is group 1.
+ * as `2027-03-26T02:30:00` for NONEXISTENT_LOCAL_TIME, as the contract writes its `localTime`: its
+ * time is group 1.
  */
 const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?$/
 

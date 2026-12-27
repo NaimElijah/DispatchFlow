@@ -1,6 +1,6 @@
-import { Alert, Button, Group, Stack, Text } from '@mantine/core'
+import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
 import classes from './ImportScreen.module.css'
@@ -37,11 +37,14 @@ export interface ConfirmImportProps {
   readonly preview: OrderImportPreview
   /** The preview's `ETag`, as the upload or the read answered it. */
   readonly etag: string
+  /** The uploaded file's name, which the hint names, so the file confirmed is never in doubt. */
+  readonly fileName: string
   /**
-   * Whether a confirmation already answered that no row is valid now (FR-413): another would only
-   * answer the same until the file is fixed, so the button waits for a new upload.
+   * Whether a confirmation already answered that no row is valid now (FR-413). The button then
+   * waits for a new upload or a discard, as #231 asks, though a later confirmation could find a row
+   * valid again, such as once a colleague moves an order off a full date.
    */
-  readonly nothingToImport: boolean
+  readonly hasNothingToImport: boolean
   /** Called with the confirmation's answer, the counts and rows that count (ADR-172). */
   readonly onConfirmed: (outcome: OrderImportOutcome) => void
   /** Called when no row is valid now, with each row by its number and reasons; the preview stays. */
@@ -51,8 +54,9 @@ export interface ConfirmImportProps {
 }
 
 /**
- * *Confirm import*, the side column's main action (FR-204, ADR-086, ADR-172), with how many rows it
- * should import and how many it leaves out, by the preview's check. It is disabled, with why, only
+ * *Confirm import*, the side column's main action (FR-204, ADR-086, ADR-172), with how many rows of
+ * which file it should import and how many it leaves out, by the preview's check. While it is on
+ * its way, a status line says so (NFR-46). It is disabled, with why, only
  * when every row is rejected, or a confirmation found none valid: the core still checks (ADR-172
  * decision 1). It sends the preview's version as `If-Match` (BR-76), and never while a discard
  * or an upload is on its way. A failure that neither ends the preview nor lists rows shows here, told
@@ -63,7 +67,8 @@ export interface ConfirmImportProps {
 export function ConfirmImport({
   preview,
   etag,
-  nothingToImport,
+  fileName,
+  hasNothingToImport,
   onConfirmed,
   onNothingToImport,
   onEnded,
@@ -110,17 +115,23 @@ export function ConfirmImport({
   }
 
   const hint =
-    shouldImport === 0
-      ? t('importScreen.confirm.noneToImport')
-      : nothingToImport
-        ? t('importScreen.confirm.nothingNow')
-        : [
-            t('importScreen.confirm.shouldImport', { count: shouldImport }),
-            preview.rejectedRows > 0 &&
-              t('importScreen.confirm.leavesOut', { count: preview.rejectedRows }),
-          ]
-            .filter(Boolean)
-            .join(' ')
+    shouldImport === 0 ? (
+      t('importScreen.confirm.noneToImport')
+    ) : hasNothingToImport ? (
+      t('importScreen.confirm.nothingNow')
+    ) : (
+      <>
+        <Trans
+          t={t}
+          i18nKey="importScreen.confirm.shouldImport"
+          count={shouldImport}
+          values={{ fileName }}
+          components={{ file: <bdi /> }}
+        />
+        {preview.rejectedRows > 0 &&
+          ` ${t('importScreen.confirm.leavesOut', { count: preview.rejectedRows })}`}
+      </>
+    )
 
   return (
     <Stack gap="xs">
@@ -128,7 +139,7 @@ export function ConfirmImport({
         fullWidth
         size="md"
         onClick={send}
-        disabled={shouldImport === 0 || nothingToImport || (callPending && !confirm.isPending)}
+        disabled={shouldImport === 0 || hasNothingToImport || (callPending && !confirm.isPending)}
         loading={confirm.isPending}
         aria-describedby={hintId}
       >
@@ -137,6 +148,12 @@ export function ConfirmImport({
       <Text id={hintId} size="sm" className={classes.hint}>
         {hint}
       </Text>
+      {confirm.isPending && (
+        <Group gap="xs" role="status">
+          <Loader size="xs" />
+          <Text size="sm">{t('importScreen.confirm.confirming')}</Text>
+        </Group>
+      )}
       {failure !== undefined && (
         <ProblemMessage ref={failureShown} operation="read" failure={failure} onRetry={send} />
       )}
@@ -156,8 +173,8 @@ export interface DiscardImportProps {
 }
 
 /**
- * *Discard*, beside the upload button (FR-399, NFR-31): it asks first, in place rather than in a
- * modal, whose scroll lock would write a `<style>` element (ADR-143), then sends
+ * *Discard*, beside the upload button (FR-399, NFR-31): it asks first, in place, beside what it
+ * would delete, so the question needs no modal over the screen; then it sends
  * `discardOrderImport` with the preview's version (BR-76). The question takes the focus, and
  * *Keep it* hands it back to *Discard* (NFR-46). A failure that leaves the preview as it was shows
  * under the question, with Try again.
@@ -166,7 +183,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
   const { t } = useTranslation('orders')
   const discard = useDiscardOrderImport()
   const callPending = useImportCallPending()
-  const [asking, setAsking] = useState(false)
+  const [isAsking, setIsAsking] = useState(false)
   const question = useRef<HTMLDivElement>(null)
   const discardButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
@@ -175,13 +192,13 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
   const failure = shownFailure(discard.error)
 
   useEffect(() => {
-    if (asking) {
+    if (isAsking) {
       question.current?.focus()
     } else if (returnFocus.current) {
       returnFocus.current = false
       discardButton.current?.focus()
     }
-  }, [asking])
+  }, [isAsking])
 
   useEffect(() => {
     if (failure !== undefined) {
@@ -207,12 +224,12 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
     )
   }
 
-  if (!asking) {
+  if (!isAsking) {
     return (
       <Button
         ref={discardButton}
         variant="default"
-        onClick={() => setAsking(true)}
+        onClick={() => setIsAsking(true)}
         disabled={callPending}
       >
         {t('importScreen.discard.button')}
@@ -244,7 +261,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
             onClick={() => {
               returnFocus.current = true
               discard.reset()
-              setAsking(false)
+              setIsAsking(false)
             }}
           >
             {t('importScreen.discard.no')}

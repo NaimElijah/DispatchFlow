@@ -169,6 +169,17 @@ export function outcomeOf({
   }
 }
 
+/**
+ * The demo's row 17 as the confirmation leaves it out: the core repeats an unreadable row's own
+ * error, its window refused, since it cannot check such a row again.
+ */
+export const leftOutForItsWindow = (row: number): Rejected => ({
+  row,
+  errors: [
+    { code: 'FIELD_REFUSED', params: { column: 'WINDOW_START', refusal: 'INVALID_TIME_WINDOW' } },
+  ],
+})
+
 /** A row the confirmation left out, by its number, for a date that has passed. */
 export const leftOutForPastDate = (row: number): Rejected => ({
   row,
@@ -189,7 +200,7 @@ export interface ReceivedDecision {
  * a discard with `discard`, a 204 by default.
  */
 export function startDecisionCore({
-  confirm = () => HttpResponse.json(outcomeOf({ orders: 59, rejected: [leftOutForPastDate(17)] })),
+  confirm = () => HttpResponse.json(outcomeOf({ orders: 59, rejected: [leftOutForItsWindow(17)] })),
   discard = () => new HttpResponse(null, { status: 204 }),
 }: {
   readonly confirm?: () => Response

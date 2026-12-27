@@ -18,12 +18,16 @@
  * ARD's Appendix A has it (BR-53). `customerPicker` finds the order's customer by name, phone or
  * address (FR-134). `{{count}}` in `cut` and `found` is how many customers the list shows.
  *
- * `importScreen` is the screen where an orders file is uploaded and checked (#224). A rejected row is
- * left out of the import, never imported, and the count of rows that should import is the preview's,
- * no promise: confirming checks every row again (FR-204, ADR-172), so `result` words the confirmation's
- * own answer (#231). `discard` deletes a preview's rows at once (FR-399). `importColumns` names each column
- * of the file by its key, which a refusal sends and the screen never shows alone (ADR-043). `importErrors`
- * words a row's errors, with what to fix in the file (NFR-144): `codes` by the row error's code, and
+ * `importScreen` is the screen where an orders file is uploaded, checked, then confirmed or discarded
+ * (#224, #231). A rejected row is left out of the import, never imported, and the count of rows that
+ * should import is the preview's, no promise: confirming checks every row again (FR-204, ADR-172), so
+ * `result` words the confirmation's own answer. `discard` deletes a preview's rows at once (FR-399).
+ * In `confirm.shouldImport`, `<file>` marks the file's name, which the screen isolates in its own
+ * `<bdi>` (NFR-136). `importColumns` names each column of the file by its key, which a refusal sends
+ * and the screen never shows alone (ADR-043). `importErrors` words a row's errors, with what to
+ * correct in the row and never what to upload, which the screen says once for all of them, since a
+ * file uploaded again after a confirmation can add its orders twice (NFR-144): `codes` by the row
+ * error's code, and
  * `refusals` by the `refusal` a `FIELD_REFUSED` carries, after its column's name. `_one`, `_two` and
  * `_other` are i18next's plural forms: Hebrew has one for two, so both files do.
  */
@@ -154,7 +158,8 @@ export const orders = {
       rejected_one: 'One row is rejected',
       rejected_two: 'Two rows are rejected',
       rejected_other: '{{count}} rows are rejected',
-      leftOut: 'A rejected row is left out of the import.',
+      leftOut:
+        'If you confirm now, a rejected row is left out. To import it too, fix it and upload the whole file again instead of confirming.',
       shouldImport_one: 'One row should import. Confirming checks every row again.',
       shouldImport_two: 'Two rows should import. Confirming checks every row again.',
       shouldImport_other: '{{count}} rows should import. Confirming checks every row again.',
@@ -171,18 +176,19 @@ export const orders = {
       shouldImport: 'Should import',
       rejected: 'Rejected',
       expires: 'This preview is kept until {{time}}. After that, upload the file again.',
-      minutesLeft_one: 'One minute left to confirm it.',
-      minutesLeft_two: 'Two minutes left to confirm it.',
-      minutesLeft_other: '{{count}} minutes left to confirm it.',
+      minutesLeft_one: 'One minute left.',
+      minutesLeft_two: 'Two minutes left.',
+      minutesLeft_other: '{{count}} minutes left.',
       imported: 'Imported',
       leftOut: 'Left out',
       newCustomers: 'New customers',
     },
     confirm: {
       button: 'Confirm import',
-      shouldImport_one: 'Confirming imports the one row that should import.',
-      shouldImport_two: 'Confirming imports the two rows that should import.',
-      shouldImport_other: 'Confirming imports the {{count}} rows that should import.',
+      shouldImport_one: 'Confirming imports one row of <file>{{fileName}}</file>.',
+      shouldImport_two: 'Confirming imports two rows of <file>{{fileName}}</file>.',
+      shouldImport_other: 'Confirming imports {{count}} rows of <file>{{fileName}}</file>.',
+      confirming: 'Checking every row again and importing…',
       leavesOut_one: 'It leaves out the rejected row.',
       leavesOut_two: 'It leaves out the two rejected rows.',
       leavesOut_other: 'It leaves out the {{count}} rejected rows.',
@@ -197,7 +203,7 @@ export const orders = {
       explanation: 'Its rows are deleted at once, and nothing is imported.',
       yes: 'Discard the preview',
       no: 'Keep it',
-      done: 'The preview is discarded, and its rows are deleted.',
+      done: 'The preview is discarded, and nothing was imported from it.',
       doneNextStep: 'To start a new import, upload a file.',
     },
     result: {
@@ -208,12 +214,12 @@ export const orders = {
       newCustomers_two: 'Two new customers are created.',
       newCustomers_other: '{{count}} new customers are created.',
       newCustomersLocation:
-        'A new customer has no location until geocoding finds one or a dispatcher places it, and until then its orders cannot be planned. Check them in Flagged addresses.',
+        'A new customer has no location until geocoding finds one or a dispatcher places it, and until then its orders cannot be planned. To see them, open Flagged addresses and choose "Created by an import".',
       leftOut_one: 'One row is left out',
       leftOut_two: 'Two rows are left out',
       leftOut_other: '{{count}} rows are left out',
       leftOutNextStep:
-        'Confirming checked every row again. Fix the rows left out, then upload a file of those rows only.',
+        'Fix the rows left out, then upload a file of those rows only. The other rows are in already, and uploading them again can add them twice.',
     },
     nothingToImport: {
       heading: 'Nothing was imported',
@@ -228,6 +234,7 @@ export const orders = {
     table: {
       caption: "The file's rows",
       rejectedOnly: 'Show the rejected rows only',
+      leftOutOnly: 'Show only the rows left out',
       noneRejected: 'No row is rejected.',
       shown: 'Showing {{shown}} of {{total}} rows',
       columns: {
@@ -272,11 +279,11 @@ export const orders = {
     codes: {
       FIELD_MISSING: {
         text: '{{column}} is empty.',
-        nextStep: 'Fill in the cell, then upload the file again.',
+        nextStep: 'Fill in the cell.',
       },
       FIELD_UNREADABLE: {
         text: '{{column}} cannot be read as its kind of value.',
-        nextStep: "Correct the cell's value, then upload the file again.",
+        nextStep: "Correct the cell's value.",
       },
       FIELD_REFUSED: {
         text: '{{column}}: {{refusal}}',
@@ -284,16 +291,15 @@ export const orders = {
       },
       ROW_WIDTH_MISMATCH: {
         text: 'The row has {{cells}} cells, and the header {{expected}}.',
-        nextStep: 'Look for a missing or an extra comma in the row, then upload the file again.',
+        nextStep: 'Look for a missing or an extra comma in the row.',
       },
       NEW_CUSTOMER_NEEDS_NAME_AND_PHONE: {
         text: 'No customer has this address, and a new customer needs both a name and a phone.',
-        nextStep:
-          "Fill in the customer's name and phone, or correct the address, then upload the file again.",
+        nextStep: "Fill in the customer's name and phone, or correct the address.",
       },
       NO_SERVICE_TIME: {
         text: 'The row has no service time, and neither its customer nor the company has a default one.',
-        nextStep: 'Fill in the service time in minutes, then upload the file again.',
+        nextStep: 'Fill in the service time in minutes.',
       },
       AMBIGUOUS_ADDRESS: {
         text: 'Several customers have this address:',
@@ -302,93 +308,90 @@ export const orders = {
       },
       DATE_IN_PAST: {
         text: 'The date {{date}} has already passed.',
-        nextStep: 'Change it to today or a later date, then upload the file again.',
+        nextStep: 'Change it to today or a later date.',
       },
       DATE_TOO_FAR_AHEAD: {
         text: 'The date {{date}} is more than a year away.',
-        nextStep: 'Check the year: the latest date is {{latest}}. Then upload the file again.',
+        nextStep: 'Check the year: the latest date is {{latest}}.',
       },
       DUPLICATE_ORDER_REFERENCE: {
         text: 'Another order on {{date}}, or an earlier row of this file, has this reference.',
-        nextStep: 'Change the reference or leave it empty, then upload the file again.',
+        nextStep:
+          'If this is the same order, it is in already: delete the row. If not, change the reference or leave it empty.',
       },
       DATE_FULL: {
         text: 'The date {{date}} already holds the most orders a day can take, {{limit}}, counting the rows above this one.',
-        nextStep: 'Move the row to another date, then upload the file again.',
+        nextStep: 'Move the row to another date.',
       },
       NONEXISTENT_LOCAL_TIME: {
         text: 'The default window starts or ends at {{localTime}}, in the hour the clock skips that day.',
-        nextStep:
-          'Give the row its own window, outside the skipped hour, then upload the file again.',
+        nextStep: 'Give the row its own window, outside the skipped hour.',
       },
     },
     refusals: {
       BLANK_ADDRESS: {
         text: 'The address is blank.',
-        nextStep: 'Fill in the address, then upload the file again.',
+        nextStep: 'Fill in the address.',
       },
       BLANK_CONTACT_NAME: {
         text: 'The name is blank.',
-        nextStep: 'Fill in the name, then upload the file again.',
+        nextStep: 'Fill in the name.',
       },
       INVALID_PHONE_NUMBER: {
         text: 'This is not a valid phone number.',
-        nextStep:
-          'Write the full number with its area code, such as 050-001-2345, then upload the file again.',
+        nextStep: 'Write the full number with its area code, such as 050-001-2345.',
       },
       TEXT_TOO_LONG: {
         text: 'The text is too long.',
-        nextStep: 'Shorten it, then upload the file again.',
+        nextStep: 'Shorten it.',
       },
       TEXT_HAS_FORBIDDEN_CHARACTERS: {
         text: 'The text has characters that cannot be stored.',
-        nextStep: 'Remove any unusual characters, then upload the file again.',
+        nextStep: 'Remove any unusual characters.',
       },
       DATE_OUT_OF_RANGE: {
         text: 'The date is too far in the past or the future.',
-        nextStep: 'Correct the date, then upload the file again.',
+        nextStep: 'Correct the date.',
       },
       INVALID_TIME_WINDOW: {
         text: 'The window must end after it starts.',
-        nextStep: 'Correct the start or the end, then upload the file again.',
+        nextStep: 'Correct the start or the end.',
       },
       NONEXISTENT_LOCAL_TIME: {
         text: 'This time does not exist on that day: the clock skips that hour.',
-        nextStep: 'Choose a time outside the skipped hour, then upload the file again.',
+        nextStep: 'Choose a time outside the skipped hour.',
       },
       NON_POSITIVE_QUANTITY: {
         text: 'The amount must be more than zero.',
-        nextStep: 'Write an amount greater than zero, then upload the file again.',
+        nextStep: 'Write an amount greater than zero.',
       },
       QUANTITY_OUT_OF_RANGE: {
         text: 'The amount is too large, or has more than two decimals.',
-        nextStep: 'Write a smaller amount, with at most two decimals, then upload the file again.',
+        nextStep: 'Write a smaller amount, with at most two decimals.',
       },
       PRIORITY_OUT_OF_RANGE: {
         text: 'The priority is not from 1 to 5.',
-        nextStep: 'Write a priority from 1, the most important, to 5, then upload the file again.',
+        nextStep: 'Write a priority from 1, the most important, to 5.',
       },
       NON_POSITIVE_SERVICE_TIME: {
         text: 'The service time must be more than zero.',
-        nextStep: 'Write a service time of at least one minute, then upload the file again.',
+        nextStep: 'Write a service time of at least one minute.',
       },
       SERVICE_TIME_TOO_LONG: {
         text: 'The service time is longer than a day.',
-        nextStep: 'Write 1,440 minutes (24 hours) or fewer, then upload the file again.',
+        nextStep: 'Write 1,440 minutes (24 hours) or fewer.',
       },
     },
     unreadable: {
-      date: 'Write it as day/month/year, such as 05/01/2027, then upload the file again.',
-      time: 'Write hours and minutes only, such as 08:00, then upload the file again.',
-      number:
-        'Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
-      priority: 'Write a whole number from 1 to 5, then upload the file again.',
-      yesNo: 'Write yes or no, then upload the file again.',
+      date: 'Write it as day/month/year, such as 05/01/2027.',
+      time: 'Write hours and minutes only, such as 08:00.',
+      number: 'Write a number only, with no unit and no comma, such as 12.5.',
+      priority: 'Write a whole number from 1 to 5.',
+      yesNo: 'Write yes or no.',
     },
     unknown: {
       text: 'This row has an error the app cannot describe.',
-      nextStep:
-        'Check the row, then upload the file again. If it keeps happening, tell your administrator.',
+      nextStep: 'Check the row. If it keeps happening, tell your administrator.',
     },
   },
   addressFlags: {

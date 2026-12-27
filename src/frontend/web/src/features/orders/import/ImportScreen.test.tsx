@@ -92,11 +92,13 @@ describe('the import screen', () => {
     const summary = await screen.findByRole('region', { name: 'One row is rejected' })
     expect(within(summary).getByText(/59 rows should import\./)).toBeDefined()
     expect(
-      within(summary).getByText('A rejected row is left out of the import.', { exact: false }),
+      within(summary).getByText('If you confirm now, a rejected row is left out.', {
+        exact: false,
+      }),
     ).toBeDefined()
     const rejected = within(summary).getAllByRole('listitem')[0]
     expect(rejected.textContent).toBe(
-      'Row 17Window start: The window must end after it starts. Correct the start or the end, then upload the file again.',
+      'Row 17Window start: The window must end after it starts. Correct the start or the end.',
     )
     const fileName = screen.getByRole('heading', { level: 2, name: 'orders_29-12.csv' })
     // A file's name may mix scripts, so it keeps its own reading order (NFR-136).
@@ -222,9 +224,62 @@ describe('the import screen', () => {
     const table = screen.getByRole('table', { name: "The file's rows" })
     expect(
       within(table).getAllByText(
-        'The date 19/11/2026 has already passed. Change it to today or a later date, then upload the file again.',
+        'The date 19/11/2026 has already passed. Change it to today or a later date.',
       ),
     ).toHaveLength(8)
+  })
+
+  test('GivenACleanFileThenASecond_WhenEachArrives_ThenEachHeadingTakesTheFocusInTheGoodTone', async () => {
+    startImportCore({
+      previews: [previewOf([cleanRow(2)]), previewOf([cleanRow(2), cleanRow(3)], SECOND_IMPORT_ID)],
+    })
+    const { user } = await uploadOnTheScreen()
+    const first = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Every row passed the check',
+    })
+    await vi.waitFor(() => expect(document.activeElement).toBe(first))
+    expect(first.getAttribute('data-tone')).toBe('good')
+
+    await chooseFile(user, await csvFile('a,b\n', 'second.csv'))
+    await user.click(screen.getByRole('button', { name: 'Upload another file' }))
+
+    await screen.findByText(/2 rows should import\./)
+    const second = screen.getByRole('heading', { level: 2, name: 'Every row passed the check' })
+    await vi.waitFor(() => expect(document.activeElement).toBe(second))
+  })
+
+  test('GivenEightRejectedRowsAmongCleanOnes_WhenShown_ThenTheMoreLineCountsOnlyTheRejected', async () => {
+    startImportCore({
+      preview: previewOf([
+        cleanRow(2),
+        ...Array.from({ length: 4 }, (_, index) => pastRow(index + 3)),
+        cleanRow(7),
+        cleanRow(8),
+        ...Array.from({ length: 4 }, (_, index) => pastRow(index + 9)),
+      ]),
+    })
+
+    await uploadOnTheScreen()
+
+    const summary = await screen.findByRole('region', { name: '8 rows are rejected' })
+    expect(listedRows(summary)).toEqual(['Row 3', 'Row 4', 'Row 5', 'Row 6', 'Row 9'])
+    expect(within(summary).getByText('And 3 more rejected rows, in the table below.')).toBeDefined()
+  })
+
+  test('GivenExactlyFiveRejectedRows_WhenShown_ThenEachIsListedAndNoMoreLineShows', async () => {
+    startImportCore({
+      preview: previewOf([
+        cleanRow(2),
+        ...Array.from({ length: 5 }, (_, index) => pastRow(index + 3)),
+      ]),
+    })
+
+    await uploadOnTheScreen()
+
+    const summary = await screen.findByRole('region', { name: '5 rows are rejected' })
+    expect(listedRows(summary)).toHaveLength(5)
+    expect(within(summary).queryByText(/more rejected/)).toBeNull()
   })
 
   test('GivenAPreview_WhenTheScreenIsLeft_ThenNoImportStaysInMemory', async () => {
@@ -305,7 +360,7 @@ describe('the import screen', () => {
     // The card and the table each give the reason, with what to fix.
     expect(
       screen.getAllByText(
-        'תחילת חלון הזמן: חלון הזמן חייב להסתיים אחרי שהוא מתחיל. יש לתקן את שעת ההתחלה או את שעת הסיום, ולהעלות את הקובץ שוב.',
+        'תחילת חלון הזמן: חלון הזמן חייב להסתיים אחרי שהוא מתחיל. יש לתקן את שעת ההתחלה או את שעת הסיום.',
       ),
     ).toHaveLength(2)
     expect(document.title).toBe('ייבוא הזמנות · DispatchFlow')
