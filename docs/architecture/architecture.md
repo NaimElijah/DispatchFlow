@@ -42,7 +42,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > uncancelled orders are built,
 > `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file's rows
 > and keeps it as an hour-long preview, `ConfirmOrderImport` and `DiscardOrderImport`, each with
-> its `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
+> its `Change`, `ExpireImportPreviews`, the hourly sweep of previews past their hour, with its
+> `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
 > built, and Fleet's `AddDepot`, `ChangeDepot`,
 > `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves thirty-one operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
@@ -216,7 +217,7 @@ built ahead of their milestones, with the `events` packages of the six modules t
 `RequestSolve`, `RunSolveJob`, `SolveRequestAssembler`'s daily request, `ApplySolveResult` and
 `RecordSolveFailure`, Access's
 `AccountsService`, `SeedAccounts` and `CompanyService`, and Customers & Orders' `PreviewOrderImport`,
-`ConfirmOrderImport` and `DiscardOrderImport`, with their `Change`s, and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, whose `Change`s build the depot's name and hours and change the register, `AddVehicle` and `ChangeVehicle`, which build a vehicle's details from a `ProposedVehicle`, each with a `Change` that changes the register, and `RegisterDriver` and `ChangeDriverDetails`, which build a driver's contact and default shift from a `ProposedDriver`, each with a `Change` that stores the driver.
+`ConfirmOrderImport`, `DiscardOrderImport` and `ExpireImportPreviews`, with their `Change`s, and the web adapter's `ImportRowParser`, which turns an upload's cells into the domain's values, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, whose `Change`s build the depot's name and hours and change the register, `AddVehicle` and `ChangeVehicle`, which build a vehicle's details from a `ProposedVehicle`, each with a `Change` that changes the register, and `RegisterDriver` and `ChangeDriverDetails`, which build a driver's contact and default shift from a `ProposedDriver`, each with a `Change` that stores the driver.
 
 Each core module also has an `application` package, and the kernel has `shared/application`. They
 are declared ahead of their milestones: every use case, query, port and module API has its signature,
@@ -233,7 +234,8 @@ calls, and `CompanyService`, which answers the company profile the migration cre
 & Orders' `PlaceCustomerLocation` with its `Change`, which `CustomerController` serves,
 `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file and keeps
 it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Change`s and
-`ImportQueries`, which `OrderImportController` serves, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
+`ImportQueries`, which `OrderImportController` serves, `ExpireImportPreviews` with its `Change`, which
+`ExpireImportPreviewsSchedule` runs every hour, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 customers and list the flagged ones, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
 `ofDate` lists a date's orders, which `OrderController` serves, and `OrdersForDateService`, whose
 `uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `register` and `drivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `unlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `roster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
@@ -264,7 +266,8 @@ Each module's root package holds only its `package-info` and a package-private
 `SolveRequestAssemblerChange`, `AccessConfiguration`'s names `AccountsService`, `SeedAccounts`,
 `SeedAccountsChange` and `CompanyService`, and `OrdersConfiguration`'s names `PlaceCustomerLocation`,
 `PlaceCustomerLocationChange`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`,
-`ConfirmOrderImportChange`, `DiscardOrderImport`, `DiscardOrderImportChange`, `ImportQueries`,
+`ConfirmOrderImportChange`, `DiscardOrderImport`, `DiscardOrderImportChange`, `ExpireImportPreviews`,
+`ExpireImportPreviewsChange`, `ImportQueries`,
 `RegisterCustomer`, `RegisterCustomerChange`, `PlaceOrder`, `PlaceOrderChange`, `GeocodeCustomers`,
 `GeocodeCustomersChange`, `CustomerQueries` and `OrderQueries`, and `FleetConfiguration`'s names `FleetQueries` and the depot use cases `AddDepot`, `AddDepotChange`, `ChangeDepot`, `ChangeDepotChange`, `ChangeDepotHours` and `ChangeDepotHoursChange`, the vehicle use cases `AddVehicle`, `AddVehicleChange`, `ChangeVehicle` and `ChangeVehicleChange`, and the driver use cases `RegisterDriver`, `RegisterDriverChange`, `ChangeDriverDetails` and `ChangeDriverDetailsChange`, and the roster's `RosterQueries`, `FillDayRoster`, `FillDayRosterChange`, `ChangeShift`, `ChangeShiftChange`, `AssignVehicle`, `AssignVehicleChange`, `UnassignVehicle` and `UnassignVehicleChange`. A use case and its `Change` join it in the
 pull request that builds its body, so no bean wires a throwing one ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md),
@@ -287,7 +290,7 @@ call the plan, solve-job and planning-settings repositories and `StoredMatrices`
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
 repository, `PlaceCustomerLocationChange` the customer repository, `PreviewOrderImport` the
 import-batch, customer and order repositories, `ConfirmOrderImportChange` those three and the
-geocoding outbox, `DiscardOrderImportChange` the import-batch repository, `RegisterCustomerChange` the customer
+geocoding outbox, `DiscardOrderImportChange` and `ExpireImportPreviewsChange` the import-batch repository, `RegisterCustomerChange` the customer
 repository and the geocoding outbox, `GeocodeCustomersChange` the customer repository and the
 geocoding outbox, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
 `PlanningViews`, and `CustomerQueries`' search and flagged customers, `OrderQueries`' `ofDate`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
@@ -337,13 +340,13 @@ Package-private factories bind Planning's `plan`, so it stays one package past 3
 Which modules are split, and into what, is in [bounded-contexts.md](bounded-contexts.md).
 
 Every module's `adapter/` also holds packages declared ahead, empty, as [ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)
-declared the application layer: 40 still empty (39 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
+declared the application layer: 39 still empty (38 in the modules, 1 beside the kernel), each with a `package-info.java` that says what goes in it and
 carries `@NullMarked`, and no class; Planning's `in/web` now holds its controllers, their mappers and its error handler, and its
 `out/random` and `out/sse` one class each,
 Planning's `in/job` holds the solve lanes' worker, `in/listen` the two listeners of a solve job's end
 with their `ListenerRetry`, and `out/config` the configured solve values,
 Planning's `out/osrm` holds two stand-ins and `out/optimizer` the optimizer client's adapter, Orders' `in/web` holds
-`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController`, `FleetVehicleController`, `FleetDriverController` and `FleetRegisterController` and its `out/persistence` the register's and drivers' read adapter `JpaFleetViews`, and Access's
+`CustomerController`, `OrderController`, `OrderImportController` and its error handler, its `in/job` the geocoding outbox's `GeocodeCustomersSchedule`, its `in/schedule` the import previews' hourly `ExpireImportPreviewsSchedule`, its `out/osrm` `OsrmRoadSnap` and its `out/roaddata` the service area's boundary reader, Fleet's `in/web` holds `FleetDepotController`, `FleetVehicleController`, `FleetDriverController` and `FleetRegisterController` and its `out/persistence` the register's and drivers' read adapter `JpaFleetViews`, and Access's
 `in/job` holds the seed's startup trigger. An inbound adapter is `adapter/in/<kind>`, of six kinds:
 `web`, `listen`, `schedule`, `job`, `callback` and `cli`. An outbound one is `adapter/out/<name>`,
 named for the outside system or channel it talks to, `persistence` for the module's own database,
@@ -673,7 +676,8 @@ flagged addresses, the location page, the customer form, the depots page, the or
   That read takes the import's own columns, its rows as their stored form and the customers its
   `AMBIGUOUS_ADDRESS` errors name, without loading the batch (ADR-178). `getOrderImport` answers
   the same preview, or a confirmed import's rejected rows, and 404 for one discarded, or past its
-  hour, which `ImportQueries` measures itself until the sweep (#223) stores it as expired.
+  hour, which `ImportQueries` measures itself, since the hourly sweep stores a preview as expired up
+  to an hour after its own hour ends.
   `confirmOrderImport` runs `ConfirmOrderImportChange` through `Refusals`, in one transaction:
   - it takes the confirmations' advisory lock `orders:confirm-import` first, so a second click, or
     a second import at a new address, waits and then reads what the first stored;
@@ -688,7 +692,25 @@ flagged addresses, the location page, the customer form, the depots page, the or
   The controller answers 200 with the new orders, the new customers and each rejected row.
   `discardOrderImport` runs `DiscardOrderImportChange` the same way and answers 204.
   `ConfirmOrderImportTest`, `ConfirmOrderImportIT`, `ImportBatchPersistenceIT`,
-  `OrderImportControllerIT` and `WebOverTomcatIT` test them.
+  `OrderImportControllerIT` and `WebOverTomcatIT` test them, and `ImportedCustomersIT` the customers
+  a confirmation creates: one per new normalized address, made from its first row that imports,
+  flagged `CREATED_BY_IMPORT`, and a row without a name or phone rejected while the rest import
+  (FR-311, ADR-172 decision 8).
+- The import previews' sweep (FR-399, NFR-31, ADR-086). `ExpireImportPreviewsSchedule`, in Orders'
+  `in/schedule`, runs `ExpireImportPreviews` at the top of every hour in `Asia/Jerusalem`, under a
+  fresh trace ID and the server step `expireImportPreviews`. The sweep lists the open previews made
+  over an hour ago (`ImportBatchRepository.previewsOlderThan`, read through the partial index
+  `import_batch_previewed_at`), then expires each in a transaction of its own
+  (`ExpireImportPreviewsChange`): it loads it, stores it as expired, which deletes its rows, and
+  writes its success record. A preview confirmed, discarded or expired since it was listed is
+  skipped, and so is one changed before its save or whose row another transaction holds past the
+  lock timeout: if still open, the next run lists it. Any other failure, such as a preview that
+  can't load or a refusal that doesn't say it ended, is a defect: the sweep goes on with the rest,
+  then fails the run with `PreviewsNotExpired`, and the schedule logs one ERROR line for each such
+  preview, naming its ID and its own cause's type, with no value. A second run of one hour expires
+  nothing more.
+  `ExpireImportPreviewsTest` and `ExpireImportPreviewsScheduleTest` run it against in-memory fakes,
+  and `ExpireImportPreviewsScheduleIT` through PostgreSQL.
 - A call to `addDepot`, `changeDepot`, `changeDepotHours` or `getFleetRegister`: the same filter,
   session and interceptor run, and `PreconditionHeadersInterceptor` refuses `addDepot` with 400 when
   its `If-Match`/`If-None-Match` pair is wrong. For a depot change, `FleetDepotController` passes the
