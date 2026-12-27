@@ -30,7 +30,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129, ADR-130 and ADR-204; amended by ADR-166 and ADR-177 |
 | [ADR-177](ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md) | `planning.domain.plan` stays one package past 30 files, because the language binds its three aggregates | Accepted |
 | [ADR-097](ADR-097-the-shared-kernel-holds-the-domains-building-blocks.md) | The shared kernel also holds the building blocks every module's domain uses | Accepted; extended by ADR-106, ADR-111, ADR-128, ADR-181 and ADR-215; amended by ADR-126 |
-| [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111; amended by ADR-215 |
+| [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111; amended by ADR-215 and ADR-228 |
 | [ADR-111](ADR-111-attempt-is-a-shared-kernel-value-and-names-and-addresses-drop-invisible-fillers.md) | Attempt is a shared-kernel value, and names and addresses drop invisible fillers | Accepted |
 | [ADR-215](ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md) | The use case names the field whose text or phone was refused | Accepted |
 | [ADR-119](ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md) | The application layer is declared ahead of its milestones, as signatures whose bodies throw | Accepted; extended by ADR-130; amended by ADR-121, ADR-129, ADR-132, ADR-187 and ADR-203 |
@@ -39,7 +39,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-174](ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md) | The types once named standing are named for what they answer | Accepted |
 | [ADR-041](ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md) | Each module owns a PostgreSQL schema, read and written through jOOQ by a role that owns no table | Accepted; extended by ADR-166; amended by ADR-126, ADR-127 and ADR-145 |
 | [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127, ADR-128, ADR-181 and ADR-190 |
-| [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162, ADR-180 and ADR-204; extended and amended by ADR-178; amended by ADR-172 |
+| [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162, ADR-180 and ADR-204; extended and amended by ADR-178; amended by ADR-172 and ADR-228 |
 | [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted; extended by ADR-181 |
 | [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted; extended by ADR-181 and ADR-183 |
 | [ADR-181](ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md) | Each personal column is marked, and the data inventory lists it | Accepted; extended by ADR-183 |
@@ -136,7 +136,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
-| [ADR-172](ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md) | An order import writes its valid rows and keeps its rejected rows' numbers and reasons | Accepted |
+| [ADR-172](ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md) | An order import writes its valid rows and keeps its rejected rows' numbers and reasons | Accepted; extended by ADR-228 |
+| [ADR-228](ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md) | An unreadable import row keeps its cells' text to show, and for nothing else | Accepted |
 | [ADR-087](ADR-087-driver-reports-sync-through-an-idempotent-outbox.md) | Driver reports wait in an outbox on the phone and reach the server with a user-scoped idempotency key | Accepted; extended by ADR-121 and ADR-140 |
 | [ADR-107](ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md) | Live Operations alerts once per key, corrects a put-back by event, and treats a reschedule as a cancellation | Accepted; extended by ADR-121; amended by ADR-114 |
 | [ADR-114](ADR-114-live-operations-reaches-planning-from-its-own-listener-and-names-every-fact-it-judges.md) | Live Operations reaches Planning from its own listener, and names every fact it judges | Accepted; extended by ADR-121; amended by ADR-218 |
@@ -879,5 +880,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > version the screen knows, as ADR-154 had it, lets a read in the background give a form a new version
 > beside its old values, and its save would then overwrite someone else's change. It amends ADR-154
 > (BR-76).
+>
+> ADR-228, on 2026-12-27, has a preview's row with a bad cell keep the text of its cells as the file has
+> them, the bad one included, so the import screen shows whose row it is and what is wrong. The text is
+> only shown, and goes with the preview. It amends ADR-106 and ADR-127 and extends ADR-172 (FR-420).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

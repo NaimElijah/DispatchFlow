@@ -1,6 +1,7 @@
 package com.dispatchflow.orders.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.DaysAhead;
@@ -68,6 +69,7 @@ class OrderImportControllerIT {
     private static final long KEY_PREFIX = 0x0190a5e2_6f69_6d70L;
     private static final int FIRST_DAY_AHEAD = 130;
     private static final String ADDRESS_TAG = "ייבוא";
+    private static final String BAD_WEIGHT = "12 kilos";
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
 
     /** Over {@link Customer#RETENTION} before the clock's start, so a customer created then may be anonymized. */
@@ -128,10 +130,42 @@ class OrderImportControllerIT {
         assertThat(recordedOutcomesNaming(UUID.fromString(id))).containsExactly("SUCCEEDED");
     }
 
+    /** The demo's file (ARD §5.2): the screen names the rejected row's customer and shows its two times. */
+    @Test
+    void GivenARowWhoseWindowEndsBeforeItStarts_WhenUploadedAndReadAgain_ThenItGivesItsCellsTextsWithTheWrongOne() {
+        String date = dateOf(0).format(FILE_DATE);
+        String reversed = "Buyer 02," + addressOf(0, 2) + ",050-0012340," + date + ",10:00,09:00,1.5,2,15,3,no,";
+        MvcTestResult uploaded = upload(file(goodRow(0, 1, dateOf(0)), reversed, reversed + "R2,shifted"));
+
+        MvcTestResult readAgain =
+                mvc.get().uri(IMPORTS + "/" + text(uploaded, "$.importId")).exchange();
+
+        for (MvcTestResult answer : List.of(uploaded, readAgain)) {
+            List<Map<String, String>> texts = list(answer, "$.rows[*].cellTexts");
+            assertThat(texts).hasSize(3);
+            assertThat(texts.get(1))
+                    .containsOnly(
+                            entry("CUSTOMER_NAME", "Buyer 02"),
+                            entry("ADDRESS", addressOf(0, 2)),
+                            entry("PHONE", "050-0012340"),
+                            entry("DATE", date),
+                            entry("WINDOW_START", "10:00"),
+                            entry("WINDOW_END", "09:00"),
+                            entry("WEIGHT_KG", "1.5"),
+                            entry("VOLUME_L", "2"),
+                            entry("SERVICE_MIN", "15"),
+                            entry("PRIORITY", "3"),
+                            entry("LEAVE_AT_DOOR", "no"));
+            assertThat(texts.get(0)).as("a row read whole has its fields").isEmpty();
+            assertThat(texts.get(2)).as("its cells may have shifted").isEmpty();
+            assertThat(list(answer, "$.rows[?(@.fields)].row")).containsExactly(2);
+        }
+    }
+
     @Test
     void GivenAFileWithOneBadRow_WhenConfirmed_Then200TheGoodRowsAreImportedAndTheBadRowIsListed() {
         MvcTestResult uploaded =
-                upload(file(goodRow(1, 1, dateOf(1)), badRow(1, 2, dateOf(1)), goodRow(1, 3, dateOf(1))));
+                upload(file(goodRow(1, 1, dateOf(1)), rowWithABadWeight(1, 2, dateOf(1)), goodRow(1, 3, dateOf(1))));
         String id = text(uploaded, "$.importId");
 
         MvcTestResult confirmed = confirm(id, "\"0\"");
@@ -140,7 +174,11 @@ class OrderImportControllerIT {
         assertThat(list(confirmed, "$.orders")).hasSize(2);
         assertThat(list(confirmed, "$.newCustomers")).hasSize(2);
         assertThat(list(confirmed, "$.rejected[*].row")).containsExactly(3);
-        assertThat(text(confirmed, "$.rejected[0].errors[0].code")).isEqualTo("FIELD_MISSING");
+        assertThat(text(confirmed, "$.rejected[0].errors[0].code")).isEqualTo("FIELD_UNREADABLE");
+        assertThat(body(confirmed))
+                .doesNotContain(ADDRESS_TAG)
+                .doesNotContain("Buyer")
+                .doesNotContain(BAD_WEIGHT);
         assertThat(ordersOn(dateOf(1))).isEqualTo(2);
         assertThat(recordedOutcomesNaming(UUID.fromString(id))).containsExactlyInAnyOrder("SUCCEEDED", "SUCCEEDED");
         assertThat(geocodeRequestsFor(list(confirmed, "$.newCustomers"))).isEqualTo(2);
@@ -175,6 +213,7 @@ class OrderImportControllerIT {
         assertThat(list(confirmed, "$.errors[*].code")).containsExactly("ROW_REFUSED", "ROW_REFUSED");
         assertThat(list(confirmed, "$.errors[*].params.row")).containsExactly(2, 3);
         assertThat(text(confirmed, "$.errors[0].params.reason.code")).isEqualTo("FIELD_MISSING");
+        assertThat(body(confirmed)).doesNotContain(ADDRESS_TAG).doesNotContain("Buyer");
         assertThat(ordersOn(dateOf(3))).isZero();
         assertThat(recordedOutcomesNaming(UUID.fromString(id)))
                 .containsExactlyInAnyOrder("SUCCEEDED", "REFUSED NOTHING_TO_IMPORT");
@@ -550,6 +589,11 @@ class OrderImportControllerIT {
     private static String badRow(int test, int row, LocalDate date) {
         return "Buyer " + test + row + "," + addressOf(test, row) + ",052-345-6780," + date.format(FILE_DATE)
                 + ",08:00,12:00,,2,15,3,no,";
+    }
+
+    /** A row whose weight isn't a number, which the parser refuses with {@code FIELD_UNREADABLE}. */
+    private static String rowWithABadWeight(int test, int row, LocalDate date) {
+        return goodRow(test, row, date).replace(",1.5,", "," + BAD_WEIGHT + ",");
     }
 
     private static String addressOf(int test, int row) {
