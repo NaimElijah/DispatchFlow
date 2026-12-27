@@ -212,6 +212,37 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /customers/geocoding-backlog:
+    get:
+      operationId: getGeocodingBacklog
+      summary: Read how many geocoding lookups still wait
+      description: >-
+        How many geocoding lookups wait, and whether today's limit holds them back, which a
+        dispatcher sees beside the flagged addresses (FR-64, NFR-135): an address whose lookup still
+        waits may yet be flagged, so the flagged list is complete only once none waits. The answer
+        holds counts only, no personal data.
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The backlog, possibly with no lookup waiting.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodingBacklog'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /customers/{customerId}/location:
     put:
       operationId: placeCustomerLocation
@@ -2629,6 +2660,22 @@ components:
         retired:
           type: boolean
           description: True for a retired customer, shown but never chosen for a new order (BR-43).
+    GeocodingBacklog:
+      type: object
+      required:
+        - waiting
+        - capReached
+      properties:
+        waiting:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many geocoding lookups wait, one being tried again included (FR-64).
+        capReached:
+          type: boolean
+          description: >-
+            Whether today's 1,000 lookups are used up, so the ones waiting wait for tomorrow
+            (NFR-135). Today is Israel's day.
     FlaggedCustomers:
       type: object
       required:

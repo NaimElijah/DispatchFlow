@@ -5,6 +5,9 @@
  * The flag labels say each reason in words, never by colour alone (NFR-46), in DL §17's terms: an
  * address flag is a doubt about a customer's location.
  *
+ * In `flagged`, `backlog` counts the *lookups* that still wait: each finds one customer's address on
+ * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135).
+ *
  * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
  * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
  * `<name>` marks the customer's name, which the screen isolates in its own `<bdi>` (NFR-136).
@@ -100,6 +103,19 @@ export const orders = {
     showEvery: 'Show every flagged customer',
     empty: 'No customer has a flagged address.',
     noneMatch: 'No flagged customer matches this filter.',
+    backlog: {
+      none: 'No lookups waiting',
+      waiting_one: '1 lookup waiting',
+      waiting_two: 'Two lookups waiting',
+      waiting_other: '{{count}} lookups waiting',
+      untilTomorrow_one:
+        "1 lookup waiting. Today's limit of lookups is reached, so it waits until tomorrow.",
+      untilTomorrow_two:
+        "Two lookups waiting. Today's limit of lookups is reached, so they wait until tomorrow.",
+      untilTomorrow_other:
+        "{{count}} lookups waiting. Today's limit of lookups is reached, so they wait until tomorrow.",
+      unread: 'The number of lookups waiting could not be read.',
+    },
   },
   placeLocation: {
     title: 'Addresses to check',

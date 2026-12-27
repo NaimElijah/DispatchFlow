@@ -1,6 +1,8 @@
 package com.dispatchflow.orders.adapter.out.persistence;
 
+import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.domain.Customer;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -8,7 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** The Spring Data interface behind {@link JpaOrdersViews}'s customer reads. */
+/**
+ * The Spring Data interface behind {@link JpaOrdersViews}'s customer reads, the geocoding backlog
+ * included.
+ */
 interface CustomerSummaries extends Repository<Customer, UUID> {
 
     /**
@@ -70,6 +75,23 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
             order by c.name, c.id
             """)
     List<FlaggedCustomerRow> flaggedRows();
+
+    /**
+     * How many geocoding requests wait, and whether a day's tries reached the cap, read in one
+     * statement, without a lock (NFR-135). A day with no try has no row, so its cap is not reached.
+     *
+     * @param day the Israel day whose tries count
+     * @param cap the most tries of one day
+     * @return the backlog, always one row
+     */
+    @Query(value = """
+                    SELECT CAST(count(*) AS integer) AS waiting,
+                           EXISTS (SELECT 1
+                                   FROM orders.geocode_tries t
+                                   WHERE t.day = :day AND t.tried >= :cap) AS "capReached"
+                    FROM orders.geocode_request
+                    """, nativeQuery = true)
+    GeocodingBacklog geocodingBacklog(@Param("day") LocalDate day, @Param("cap") int cap);
 
     /**
      * The customers of some IDs that are not anonymized, which an import preview lists by name and

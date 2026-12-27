@@ -13,6 +13,7 @@ import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.orders.domain.Location;
@@ -51,10 +52,11 @@ import org.springframework.stereotype.Component;
  * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
  * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
  * rebuilds it with on load. So far it finds customers for the search (FR-134), reads the flagged
- * customers (FR-63, #219), reads a date's orders with their customers' locations and flags, for
- * a solve and for the order list (FR-15, FR-76, FR-320, BR-22, #211), and reads an import's preview
- * and a confirmed import's rejected rows (FR-203, FR-312, FR-414, #213); the rest is still to build,
- * so every other read throws {@code To Be Implemented.} as its signature does.
+ * customers (FR-63, #219) and the geocoding backlog (NFR-135, #396), reads a date's orders with
+ * their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
+ * BR-22, #211), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
+ * FR-414, #213); the rest is still to build, so every other read throws {@code To Be Implemented.}
+ * as its signature does.
  */
 @Component
 class JpaOrdersViews implements OrdersViews {
@@ -251,13 +253,14 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     /**
-     * To Be Implemented.
+     * {@inheritDoc}
      *
-     * @throws UnsupportedOperationException always, until #396 builds it over the geocoding outbox
+     * <p>It reads the day's count without the lock {@code GeocodeRequests.triedOn} takes, so a screen
+     * that asks again and again never holds up the geocoding job's claim.
      */
     @Override
     public GeocodingBacklog geocodingBacklog(LocalDate today) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return customers.geocodingBacklog(today, GeocodeRequests.DAILY_LOOKUPS);
     }
 
     /**

@@ -12,7 +12,8 @@ import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { FlagFilterControl } from './FlagFilterControl.tsx'
 import { isShownBy, OPENING_FILTER, type FlagFilter } from './flagFilter.ts'
-import { useFlaggedCustomers, type FlaggedCustomer } from './flaggedQueries.ts'
+import { useFlaggedCustomers, useGeocodingBacklog, type FlaggedCustomer } from './flaggedQueries.ts'
+import { GeocodingBacklogLine } from './GeocodingBacklogLine.tsx'
 
 const columnHelper = createDataTableColumns<FlaggedCustomer>()
 
@@ -51,13 +52,16 @@ function columnsFor(t: TFunction<'orders'>) {
  * each with its reasons in words, for the dispatcher to check before a solve. A flag never blocks
  * the solve (FR-216). The list opens without the customers flagged only for an import, so after an
  * import it shows the doubtful addresses alone; one click shows every flagged customer, and the
- * filter narrows the list to one flag. Each customer's *Place location* opens the screen where the
- * dispatcher drags its location into place (#220).
+ * filter narrows the list to one flag. Above it, a line says how many geocoding lookups still wait,
+ * each of which may yet flag an address (FR-64, NFR-135). Each customer's *Place location* opens
+ * the screen where the dispatcher drags its location into place (#220).
  */
 export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')
   usePageTitle(t('flagged.title'))
-  const flagged = useFlaggedCustomers()
+  const backlog = useGeocodingBacklog()
+  // The list waits for the count's first try alone: a count that can't be read never hides it.
+  const flagged = useFlaggedCustomers({ enabled: backlog.isFetched || backlog.failureCount > 0 })
   const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
   const columns = useMemo(() => columnsFor(t), [t])
 
@@ -87,6 +91,7 @@ export function FlaggedAddressesPage() {
   const shown = flagged.data.filter((customer) => isShownBy(customer, filter))
   return (
     <PageFrame title={t('flagged.title')}>
+      <GeocodingBacklogLine backlog={backlog} />
       <FlagFilterControl value={filter} onChange={setFilter} />
       <DataTable
         caption={t('flagged.caption')}
