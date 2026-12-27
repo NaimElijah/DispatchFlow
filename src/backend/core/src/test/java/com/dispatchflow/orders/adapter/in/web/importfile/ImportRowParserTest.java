@@ -70,6 +70,49 @@ class ImportRowParserTest {
                                 .containsExactly(new FieldRefused(WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE)));
     }
 
+    /** The demo's rejected row: each time reads, but the window ends before it starts (ARD §5.2). */
+    @Test
+    void GivenAWindowThatEndsBeforeItStarts_WhenParsed_ThenEveryCellsTextIsKeptTheTwoTimesIncluded() {
+        Map<ImportColumn, String> cells = valid();
+        cells.put(WINDOW_START, "10:00");
+        cells.put(WINDOW_END, "09:00");
+
+        ImportRow parsed = parser.parse(new RawRow(RowNumber.of(2), cells, 12, 12));
+
+        assertThat(textsOf(parsed)).isEqualTo(cells);
+    }
+
+    @Test
+    void GivenACellThatCanNotBeRead_WhenParsed_ThenItsTextIsKeptAsWritten() {
+        ImportRow parsed = parser.parse(rowWith(WEIGHT_KG, " 12 kg "));
+
+        assertThat(textsOf(parsed)).containsEntry(WEIGHT_KG, "12 kg").containsKey(ADDRESS);
+    }
+
+    /** Text no stored value could be: past its cap, or with a character that turns the text around it. */
+    @ParameterizedTest
+    @MethodSource("textsNoValueHolds")
+    void GivenACellPastItsCapOrWithAForbiddenCharacter_WhenParsed_ThenItsWholeTextIsKept(
+            ImportColumn column, String text) {
+        ImportRow parsed = parser.parse(rowWith(column, text));
+
+        assertThat(textsOf(parsed)).containsEntry(column, text);
+    }
+
+    static Stream<Arguments> textsNoValueHolds() {
+        return Stream.of(
+                Arguments.of(ADDRESS, "הרצל 5 ".repeat(100) + "באר שבע"),
+                Arguments.of(ADDRESS, "הרצל \u202E5, באר שבע"),
+                Arguments.of(CUSTOMER_NAME, "דנה\u0007לוי"));
+    }
+
+    @Test
+    void GivenABlankCellInAnUnreadableRow_WhenParsed_ThenItHasNoText() {
+        ImportRow parsed = parser.parse(rowWith(ADDRESS, "   "));
+
+        assertThat(textsOf(parsed)).doesNotContainKey(ADDRESS).containsKey(CUSTOMER_NAME);
+    }
+
     @Test
     void GivenABlankPriority_WhenParsed_ThenItIsThree() {
         ImportRow parsed = parser.parse(rowWith(PRIORITY, ""));
@@ -391,6 +434,9 @@ class ImportRowParserTest {
                 .isInstanceOfSatisfying(
                         ImportRow.Unreadable.class,
                         row -> assertThat(row.fieldErrors()).containsExactly(new RowWidthMismatch(3, 12)));
+        assertThat(textsOf(parser.parse(shortRow)))
+                .as("its cells may have shifted from their columns")
+                .isEmpty();
     }
 
     @Test
@@ -402,6 +448,7 @@ class ImportRowParserTest {
                 .isInstanceOfSatisfying(
                         ImportRow.Unreadable.class,
                         row -> assertThat(row.fieldErrors()).containsExactly(new RowWidthMismatch(13, 12)));
+        assertThat(textsOf(parser.parse(wideRow))).isEmpty();
     }
 
     private static Arguments refusal(ImportColumn column, String value, FieldRefused expected) {
@@ -414,6 +461,12 @@ class ImportRowParserTest {
         cells.put(WINDOW_END, end);
         cells.put(DATE, date);
         return Arguments.of(new RawRow(RowNumber.of(2), cells, 12, 12), expected);
+    }
+
+    /** The texts an unreadable row keeps to show, by column. */
+    private static Map<ImportColumn, String> textsOf(ImportRow row) {
+        assertThat(row).isInstanceOf(ImportRow.Unreadable.class);
+        return ((ImportRow.Unreadable) row).cellTexts().byColumn();
     }
 
     private static RawRow rowWith(ImportColumn column, String value) {

@@ -2982,16 +2982,29 @@ components:
     OrderImportRow:
       type: object
       description: >-
-        One row of the file: its number, its fields when every one could be read, and its errors.
-        A row with no error imports, if it is still valid at confirmation.
+        One row of the file: its number, its fields when every one could be read or its cells' text
+        when not, and its errors. A row with no error imports, if it is still valid at confirmation.
       required:
         - row
+        - cellTexts
         - errors
       properties:
         row:
           $ref: '#/components/schemas/ImportRowNumber'
         fields:
           $ref: '#/components/schemas/OrderImportFields'
+        cellTexts:
+          type: object
+          description: >-
+            On a row without `fields`, the text of each filled cell as the file has it, the one at
+            fault included and without the spaces around it, by its column's key, as an error's
+            `column` gives it (`OrderImportRowError` lists the keys), so the screen can show whose row
+            it is and what is wrong in it (FR-420). A blank cell has no key here. Empty on a row with
+            `fields`, and on one whose cells don't line up with the header (`ROW_WIDTH_MISMATCH`),
+            since each may stand under another column. It is unchecked text from the file: a client
+            only shows it, as text, isolated from the text around it (NFR-136).
+          additionalProperties:
+            type: string
         errors:
           type: array
           description: >-
@@ -3084,7 +3097,10 @@ components:
         | `DATE_FULL` | The date holds its limit of orders already, counting the earlier rows that import (BR-113, BR-137). | `date` and `limit` |
         | `NONEXISTENT_LOCAL_TIME` | The default window starts or ends in the hour a clock change skips (ADR-201). | `localTime` |
 
-        `column` is the column's key, such as `WEIGHT_KG`, and never a cell's text (NFR-19).
+        `column` is the column's key, never a cell's text (NFR-19): `CUSTOMER_NAME`, `ADDRESS`,
+        `PHONE`, `DATE`, `WINDOW_START`, `WINDOW_END`, `WEIGHT_KG`, `VOLUME_L`, `SERVICE_MIN`,
+        `PRIORITY`, `LEAVE_AT_DOOR`, `REFERENCE`, `DELIVERY_NOTE`, `FLOOR`, `APARTMENT`,
+        `ENTRANCE_CODE`, `RECIPIENT_NAME` or `RECIPIENT_PHONE`.
         `refusal` is one of `BLANK_ADDRESS`, `BLANK_CONTACT_NAME`, `INVALID_PHONE_NUMBER`,
         `TEXT_TOO_LONG`, `TEXT_HAS_FORBIDDEN_CHARACTERS`, `DATE_OUT_OF_RANGE`,
         `INVALID_TIME_WINDOW`, `NONEXISTENT_LOCAL_TIME`, `NON_POSITIVE_QUANTITY`,

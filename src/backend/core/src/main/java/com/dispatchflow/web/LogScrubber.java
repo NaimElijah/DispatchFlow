@@ -146,6 +146,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "messageText",
                     "reply",
                     "externalReference",
+                    "cellTexts",
                     "signature",
                     "signatures",
                     "photo",

@@ -672,7 +672,8 @@ flagged addresses, the location page, the customer form, the depots page, the or
   `ImportRowParser` to `PreviewOrderImport`, which checks every row against the customers at its
   address and each date's capacity, under the dates' locks taken in ascending order, and stores
   the preview with its rows; the controller answers 201 with `Location`, `ETag` and every row's
-  fields and errors, read back through `ImportQueries.preview` and `JpaOrdersViews.importPreview`.
+  fields, or its cells' text when they couldn't all be read (ADR-228), and errors, read back
+  through `ImportQueries.preview` and `JpaOrdersViews.importPreview`.
   That read takes the import's own columns, its rows as their stored form and the customers its
   `AMBIGUOUS_ADDRESS` errors name, without loading the batch (ADR-178). `getOrderImport` answers
   the same preview, or a confirmed import's rejected rows, and 404 for one discarded, or past its

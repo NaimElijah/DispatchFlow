@@ -562,7 +562,7 @@ Each of the eight modules has an
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
   (`…Instantiator`, registered in `package-info.java`), which store the module's single-column and
   multi-column values, beside the entities; Customers & Orders, whose persistence package passed 20
-  files, keeps its ten converters and their tests in a `converter/` subpackage, and its geocode
+  files, keeps its eleven converters and their tests in a `converter/` subpackage, and its geocode
   cache and geocoding outbox, with their tests, in a `geocoding/` subpackage
   ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md));
 - a `Stored…` entity for each record it keeps: `StoredAuditRecord`, `StoredPosition`, `StoredReply`,
