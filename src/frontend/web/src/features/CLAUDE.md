@@ -24,7 +24,8 @@
   `SchemaForm`: nothing stops a second send from storing it twice, so a failure that may have
   stored it offers no Try again (ADR-222).
 - A failed read shows in `ProblemMessage` with `operation="read"`, a write's with `"write"` and a
-  create's with `"create"`.
+  create's with `"create"`. An upload that only stores a preview, which imports nothing and expires
+  within the hour, shows as a read's failure and offers Try again (`UploadStep`).
 
 [ADR-153]: ../../../../../docs/ADRs/ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md
 [ADR-154]: ../../../../../docs/ADRs/ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md

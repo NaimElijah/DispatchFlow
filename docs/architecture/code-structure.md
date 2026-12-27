@@ -784,6 +784,7 @@ src/frontend/web/
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
                          fleetCore.ts, one over the fleet register's depots,
+                         importCore.ts, one over an orders file's upload,
                          contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
                          MapLibre components and hook as every test sees them, with drawnMaps.ts,

@@ -49,8 +49,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > and `core` serves thirty-one operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `placeCustomerLocation`, `listOrdersOnDate`,
 > `getFleetRegister`, `listDrivers`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
-> `changeDepotHours`, `getRouteShape`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`, the last
-> fifteen of which no screen calls yet, and calls the optimization API's `solve`,
+> `changeDepotHours`, `previewOrderImport`, `getOrderImport`, `getRouteShape`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `confirmOrderImport` and `discardOrderImport`, the last
+> thirteen of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
