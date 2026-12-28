@@ -9,25 +9,17 @@ import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { todayInIsrael, type DeliveryDate } from '../../../lib/deliveryDate.ts'
+import { isRefusedWith } from '../../../lib/coreCalls.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useDrivers } from '../../../lib/useDrivers.ts'
 import { useFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { FillOutcome } from './FillOutcome.tsx'
 import classes from './RosterOnDate.module.css'
-import { useDayRoster, useFillRoster } from './rosterQueries.ts'
+import { useDayRoster, useFillRoster, type FilledRoster } from './rosterQueries.ts'
 import { figuresOf, joinRoster, namesUnknown } from './rosterRows.ts'
 import { RosterTable } from './RosterTable.tsx'
 import { RosterTiles } from './RosterTiles.tsx'
 import { UnrosteredDrivers } from './UnrosteredDrivers.tsx'
-
-/** Whether the core refused a change because its date has passed (BR-142). */
-function isDateInPast(error: Error | null): boolean {
-  return (
-    error instanceof RequestError &&
-    error.failure.kind === 'refused' &&
-    error.failure.problem.code === 'DATE_IN_PAST'
-  )
-}
 
 /**
  * One date's roster: the drivers who work, their figures, the drivers who aren't on it yet, and the
@@ -49,11 +41,14 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const drivers = useDrivers()
   const register = useFleetRegister()
   const filling = useFillRoster(date)
+  const [lastFill, setLastFill] = useState<FilledRoster>()
+  // What the last fill did stays while another is on its way, so the page doesn't jump twice.
+  const fillOutcome = filling.isPending ? lastFill : filling.data
   const fillButton = useRef<HTMLButtonElement>(null)
   const pastNotice = useRef<HTMLDivElement>(null)
   const rosterCard = useRef<HTMLElement>(null)
 
-  const passedMeanwhile = isDateInPast(filling.error)
+  const passedMeanwhile = isRefusedWith(filling.error, 'DATE_IN_PAST')
   const isPast = date < today || passedMeanwhile
   useEffect(() => {
     if (passedMeanwhile) {
@@ -100,7 +95,10 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
     // The failure's own button goes away as the fill starts, so the focus moves to the one that stays.
     fillButton.current?.focus()
     if (!filling.isPending) {
-      filling.mutate()
+      filling.mutate(undefined, {
+        onSuccess: setLastFill,
+        onError: () => setLastFill(undefined),
+      })
     }
   }
 
@@ -158,9 +156,9 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
       )}
       {/* Always there, so a screen reader announces what each fill did. */}
       <div aria-live="polite" className={classes.outcome}>
-        {filling.data !== undefined && drivers.data && register.data && (
+        {fillOutcome !== undefined && drivers.data && register.data && (
           <FillOutcome
-            outcome={filling.data}
+            outcome={fillOutcome}
             drivers={drivers.data.drivers}
             vehicles={register.data.vehicles}
             areRecordsCurrent={areReadsCurrent}
@@ -181,7 +179,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
             />
           )}
           {!isShown && isReading && <Text>{t('roster.loading')}</Text>}
-          {joined !== undefined && <RosterTable rows={joined.rows} />}
+          {joined !== undefined && <RosterTable rows={joined.rows} isPast={isPast} />}
         </Stack>
       </Card>
       {figures !== undefined && figures.driversOnShift > 0 && <RosterTiles figures={figures} />}

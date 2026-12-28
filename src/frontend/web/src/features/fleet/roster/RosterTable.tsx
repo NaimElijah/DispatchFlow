@@ -163,7 +163,14 @@ function columnsFor(t: TFunction<'fleet'>, language: Language) {
  * The drivers on a date's roster, one row each, whatever their status: a driver who won't be planned
  * stays, and their status says why (ADR-062).
  */
-export function RosterTable({ rows }: { readonly rows: readonly RosterRow[] }) {
+export function RosterTable({
+  rows,
+  isPast,
+}: {
+  readonly rows: readonly RosterRow[]
+  /** Whether the date has passed, so nobody can be added any more. */
+  readonly isPast: boolean
+}) {
   const { t } = useTranslation('fleet')
   const language = useLanguage()
   const columns = useMemo(() => columnsFor(t, language), [t, language])
@@ -173,7 +180,7 @@ export function RosterTable({ rows }: { readonly rows: readonly RosterRow[] }) {
       columns={columns}
       rows={rows}
       getRowId={({ entry }) => entry.accountId}
-      emptyText={t('roster.empty')}
+      emptyText={isPast ? t('roster.pastEmpty') : t('roster.empty')}
     />
   )
 }

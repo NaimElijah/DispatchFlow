@@ -254,7 +254,7 @@ describe('the roster', () => {
     const depots = screen.getAllByText('Depot', { selector: 'dt' })
     expect(depots.map(({ parentElement }) => parentElement?.textContent)).toEqual([
       'DepotNorth depot06:30–17:00',
-      'DepotSouth depotNot set',
+      'DepotSouth depotNo opening hours',
     ])
   })
 
@@ -610,6 +610,46 @@ describe('the fill', () => {
     expect(screen.queryByText('Drivers filled from their defaults: 1.')).toBeNull()
   })
 
+  test('GivenAFilledDate_WhenFilledAgain_ThenWhatTheFirstDidStaysUntilTheSecondAnswers', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    renderApp({ path: ROSTER })
+    const user = await pressFill()
+    await screen.findByText('Drivers filled from their defaults: 1.')
+    let answer: (response: Response) => void = () => undefined
+    core.answerNext('fillDayRoster', () => new Promise((resolve) => (answer = resolve)))
+
+    await user.click(await fillButton())
+
+    await waitFor(() => expect(core.writes).toHaveLength(2))
+    expect(screen.getByText('Drivers filled from their defaults: 1.')).toBeDefined()
+    act(() => answer(problem(500, 'UNEXPECTED_ERROR')))
+    await screen.findByRole('alert')
+    expect(screen.queryByText('Drivers filled from their defaults: 1.')).toBeNull()
+  })
+
+  test.each([
+    ['ItsFailure', () => problem(500, 'UNEXPECTED_ERROR'), true],
+    ['NothingOfAStoredOne', () => HttpResponse.json({ filled: [], skipped: [] }), false],
+  ])(
+    'GivenAFillOnItsWay_WhenAnotherDateIsOpenedFirst_ThenThePageStillTells%s',
+    async (_told, answerOf, isTold) => {
+      const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+      let answer: (response: Response) => void = () => undefined
+      core.answerNext('fillDayRoster', () => new Promise((resolve) => (answer = resolve)))
+      const { queryClient } = renderApp({ path: ROSTER })
+      const user = await pressFill()
+      await waitFor(() => expect(core.writes).toHaveLength(1))
+
+      await user.click(screen.getByRole('button', { name: 'Next day' }))
+      await screen.findByRole('heading', { level: 1, name: 'Roster for 27/11/2026' })
+      act(() => answer(answerOf()))
+
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      const notice = 'A change to the roster for 26/11/2026 may not have been saved.'
+      expect(screen.queryAllByText(new RegExp(notice))).toHaveLength(isTold ? 1 : 0)
+    },
+  )
+
   test('GivenAVehicleAddedSinceThePageOpened_WhenTheFillGivesIt_ThenItsNameShows', async () => {
     const core = startFleetCore({ ...FLEET, drivers: [driver(4, 'Gil Paz')] })
     renderApp({ path: ROSTER })
@@ -829,6 +869,12 @@ describe('a past date', () => {
     expect(screen.getByText(PAST_LINE)).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Fill from defaults' })).toBeNull()
     expect(screen.queryByRole('table', { name: /not on this date yet/ })).toBeNull()
+  })
+
+  test('GivenAPastDateNobodyWorked_WhenOpening_ThenItSaysNobodyWasOnIt', async () => {
+    renderApp({ path: `/fleet/roster/${YESTERDAY}` })
+
+    expect(within(await rosterTable()).getByText('No driver was on this date.')).toBeDefined()
   })
 
   test('GivenJustAfterMidnightInIsrael_WhenYesterdayIsOpened_ThenItIsReadOnly', async () => {

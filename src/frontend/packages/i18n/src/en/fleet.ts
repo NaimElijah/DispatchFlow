@@ -128,6 +128,7 @@ export const fleet = {
     caption: 'Who works on this date, when, and with which vehicle',
     loading: 'Loading the roster…',
     empty: 'No driver is on this date yet.',
+    pastEmpty: 'No driver was on this date.',
     pastDate: 'This date has passed, so its roster can no longer be changed.',
     columns: {
       driver: 'Driver',
@@ -146,6 +147,7 @@ export const fleet = {
     },
     tiles: {
       depot: 'Depot',
+      noHours: 'No opening hours',
       capacity: 'Fleet capacity',
       earliestStart: 'Earliest shift start',
     },
@@ -160,5 +162,7 @@ export const fleet = {
     skippedAccount:
       "This driver's account is not an active driver account. Ask your administrator, then fill again.",
     toDrivers: 'Go to the drivers',
+    failedAfterLeaving:
+      'A change to the roster for {{date}} may not have been saved. Open that date to check it.',
   },
 } as const

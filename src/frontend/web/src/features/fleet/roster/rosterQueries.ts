@@ -5,6 +5,7 @@ import { coreClient } from '../../../lib/coreClient.ts'
 import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
 import { driversQueryKey } from '../../../lib/useDrivers.ts'
 import { fleetRegisterQueryKey } from '../../../lib/useFleetRegister.ts'
+import { useTellOfFailureAfterLeaving } from './useTellOfFailureAfterLeaving.ts'
 
 type Schemas = components['schemas']
 
@@ -43,9 +44,12 @@ export function useDayRoster(date: DeliveryDate) {
  * again too, since a fill whose answer was lost may be stored, but the failure doesn't wait for it. The
  * drivers and the register are read again with it: a fill can roster a driver, or give a vehicle, that
  * was added after this screen read them.
+ *
+ * A failure that comes after the dispatcher left the date is told in a notice.
  */
 export function useFillRoster(date: DeliveryDate) {
   const queryClient = useQueryClient()
+  const tellOfFailureAfterLeaving = useTellOfFailureAfterLeaving(date)
   const reread = () =>
     Promise.all(
       [rosterQueryKey(date), driversQueryKey, fleetRegisterQueryKey].map((queryKey) =>
@@ -61,8 +65,11 @@ export function useFillRoster(date: DeliveryDate) {
         ),
       ),
     onSuccess: reread,
-    // Not waited for: the page shows the failure at once.
-    onError: () => void reread(),
+    onError: () => {
+      tellOfFailureAfterLeaving()
+      // Not waited for: the page shows the failure at once.
+      void reread()
+    },
     throwOnError: isBug,
   })
 }
