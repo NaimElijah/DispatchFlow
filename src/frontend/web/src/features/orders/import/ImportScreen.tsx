@@ -20,6 +20,7 @@ import classes from './ImportScreen.module.css'
 import {
   confirmationRefusalOf,
   mayBeImportedText,
+  offeringTryAgain,
   ORDER_IMPORTS_KEY,
   orderImportKey,
   previewEndOf,
@@ -642,6 +643,13 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   // With no rows, neither the preview's nor an answer's, the core is still to say what became of it.
   const isAsking = inProgress && rows === undefined && readError === null
   const isEndShown = end !== undefined || decided !== undefined
+  // With no rows there is no Discard, so asking again is the only way on, even after a refusal.
+  const readFailure =
+    readError instanceof RequestError
+      ? rows === undefined
+        ? offeringTryAgain(readError.failure)
+        : readError.failure
+      : undefined
 
   useEffect(() => {
     if (shownStage !== undefined && !isFailureTheNews) {
@@ -720,6 +728,9 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
       )
     } else if (why !== undefined && why !== 'stale' && !hasUnansweredConfirmation(queryClient)) {
       onEnded(why === 'gone' ? whyGone : why)
+    } else if (error === null && !hasUnansweredConfirmation(queryClient)) {
+      // A preview still, at a version that moved: the lost confirmation stored nothing.
+      setDecision((last) => (last?.kind === 'unanswered' ? undefined : last))
     }
   }
 
@@ -787,13 +798,13 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
               {...confirmationHandlers}
             />
           )}
-          {inProgress && !isGoneUnproven && readError instanceof RequestError && (
+          {inProgress && !isGoneUnproven && readFailure !== undefined && (
             <>
               <ProblemMessage
                 ref={readFailureShown}
                 operation="read"
-                failure={readError.failure}
-                warning={mayBeImportedText(t, readError.failure)}
+                failure={readFailure}
+                warning={mayBeImportedText(t, readFailure)}
                 onRetry={() => void readAgain()}
               />
               {read.isFetching && <AskingStatus />}

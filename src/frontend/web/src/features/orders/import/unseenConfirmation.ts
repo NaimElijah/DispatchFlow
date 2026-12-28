@@ -86,7 +86,7 @@ export function forgetSeenConfirmations(queryClient: QueryClient): void {
 export function hasUnansweredConfirmation(queryClient: QueryClient): boolean {
   return unseenConfirmations(queryClient).reduce((isUnanswered, { state }) => {
     if (state.error === null) {
-      return state.status === 'pending' && isUnanswered
+      return state.status === 'pending'
     }
     const { kind } = confirmationRefusalOf(state.error)
     return kind === 'unanswered' || (kind === 'notDone' && isUnanswered)

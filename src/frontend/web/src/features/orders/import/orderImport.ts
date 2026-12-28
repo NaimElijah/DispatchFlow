@@ -145,12 +145,16 @@ export function keepOrderImport(
 export function useOrderImport(importId: string | undefined, { enabled = true }: ReadOptions = {}) {
   return useQuery({
     queryKey: orderImportKey(importId ?? ''),
-    queryFn: async () =>
-      answerOf(
+    queryFn: async () => {
+      const answer = answerOf(
         await coreClient.GET('/order-imports/{importId}', {
           params: { path: { importId: importId ?? '' } },
         }),
-      ),
+      )
+      // The contract always gives an import: one missing is a bug, not a check still running.
+      bodyOf(answer)
+      return answer
+    },
     enabled: enabled && importId !== undefined,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -408,6 +412,16 @@ export function confirmationRefusalOf(error: Error): ConfirmationRefusal {
     return { kind: 'nothingToImport', rejected: rejectedRowsOf(failure.problem) }
   }
   return { kind: failure.problem.status === UNPROCESSABLE_CONTENT ? 'refused' : 'notDone' }
+}
+
+/**
+ * A failure as it shows where *Try again* is the only way on: `ProblemMessage` offers none after a
+ * refusal, so one is told as an answer the app didn't expect, with its reference.
+ *
+ * @param failure how the confirmation or the read failed
+ */
+export function offeringTryAgain(failure: RequestFailure): RequestFailure {
+  return failure.kind === 'refused' ? { kind: 'unexpected', problem: failure.problem } : failure
 }
 
 /**

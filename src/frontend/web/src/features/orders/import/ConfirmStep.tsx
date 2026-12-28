@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
@@ -11,6 +11,7 @@ import {
   isUnanswered,
   mayBeImportedText,
   NOTHING_TO_IMPORT,
+  offeringTryAgain,
   previewEndOf,
   useConfirmOrderImport,
   useDiscardOrderImport,
@@ -252,14 +253,17 @@ export interface LostConfirmationProps extends ConfirmationHandlers {
  * A confirmation that got no answer, of a preview the core calls gone. That is no proof that nothing
  * was stored: past the hour the core says so even while a confirmation that was in time is being
  * stored. So it warns that the orders may be in, and its *Try again* sends the confirmation again
- * rather than ask. The core lets that one wait for the first, then compares the version: any answer of
- * the core's but a busy one says what became of the import. The message takes the focus.
+ * rather than ask. The core lets that one wait for the first, then compares the version: a success, a
+ * moved version or a rule's refusal says what became of the import. The message takes the focus, and
+ * always offers *Try again*.
  */
 export function LostConfirmation({ confirmation, failure, ...handlers }: LostConfirmationProps) {
   const { t } = useTranslation('orders')
   const { confirm, send } = useSendConfirmation(confirmation, handlers)
   const message = useRef<HTMLDivElement>(null)
-  const shown = shownFailure(confirm.error) ?? failure
+  const lastFailure = shownFailure(confirm.error) ?? failure
+  // After coming back no rows show, and so no Discard: without Try again only a reload would lead on.
+  const shown = useMemo(() => offeringTryAgain(lastFailure), [lastFailure])
 
   useEffect(() => {
     message.current?.focus()

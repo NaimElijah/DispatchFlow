@@ -1200,6 +1200,26 @@ describe('a file while the orders may be in already', () => {
     expect(uploadBox()).toEqual({ file: 'fixed.csv', box: true, send: true })
   })
 
+  test('GivenALostAnswerAndAVersionThatMoved_WhenTheImportIsAPreviewStill_ThenNothingIsHeldWithNoReason', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    const { user } = await uploadOnTheScreen()
+    await confirmButton()
+    await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
+    await user.click(await confirmButton())
+    await screen.findByText(MAY_BE_IN)
+    // The version that moved settles the lost confirmation, and the preview shows it stored nothing.
+    startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await vi.waitFor(() =>
+      expect(uploadBox()).toEqual({ file: 'fixed.csv', box: true, send: true }),
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(isDisabled('Confirm import')).toBe(false)
+  })
+
   // Its own Try again beside the confirmation's, under the same title, once brought a day in twice.
   test.each([
     ['ThePreviewStill', stillAPreview, 'The server could not be reached.'],

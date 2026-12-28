@@ -787,6 +787,56 @@ describe('coming back after the hour', () => {
     expect(reads).toBe(2)
   })
 
+  // With no rows there is no Discard either: without Try again only a reload, which loses the warning,
+  // would lead on.
+  test('GivenAnUnprovenEnd_WhenTheCoreRefusesTryAgainOutright_ThenItIsOfferedStillNowAndOnTheNextVisit', async () => {
+    startImportCore()
+    const app = await answeredWhileAway(lost)
+    startImportRead(noSuchImport)
+    await comeBack(app)
+    startDecisionCore({ confirm: () => problem(401, 'ACCESS_TOKEN_REFUSED') })
+
+    await pressTryAgain(app.user)
+
+    const refused = await screen.findByRole('alert', { name: 'Something went wrong.' })
+    expect(refused.textContent).toContain(MAY_BE_IN)
+    expect(within(refused).getByRole('button', { name: 'Try again' })).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(refused))
+    await leave(app)
+    await comeBack(app)
+    startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
+    await pressTryAgain(app.user)
+    expect(await screen.findByRole('alert', { name: /This preview has expired/ })).toBeDefined()
+  })
+
+  test('GivenAReadTheCoreRefusesOutright_WhenTheDispatcherComesBack_ThenTryAgainAsksOnceMore', async () => {
+    startImportCore()
+    const app = await answeredWhileAway(lost)
+    startImportRead(() => problem(403, 'FORBIDDEN'))
+
+    await comeBack(app)
+
+    const refused = await screen.findByRole('alert', { name: 'Something went wrong.' })
+    expect(refused.textContent).toContain(MAY_BE_IN)
+    await waitFor(() => expect(document.activeElement).toBe(refused))
+    startImportRead(() => HttpResponse.json(confirmedImport()))
+    await pressTryAgain(app.user)
+    expect(await importedAlready()).toBeDefined()
+  })
+
+  test('GivenAReadWithNoBody_WhenTheDispatcherComesBack_ThenTheErrorPageShowsRatherThanACheckWithoutEnd', async () => {
+    startImportCore()
+    const app = await answeredWhileAway(lost)
+    startImportRead(() => new HttpResponse(null, { status: 200 }))
+
+    await act(() => app.router.navigate({ to: '/orders/import' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeDefined()
+    expect(screen.queryByText('Checking whether the orders are in already…')).toBeNull()
+  })
+
   test('GivenAnUnprovenEnd_WhenTheCoreIsTooBusyForTryAgain_ThenItSaysSoAndIsUnseenStill', async () => {
     startImportCore()
     const app = await answeredWhileAway(lost, { minutesAway: 61 })
