@@ -65,6 +65,14 @@ class OsrmConnectionTest {
     }
 
     @Test
+    void GivenAnHttpsBaseUrl_WhenBound_ThenItIsKept() throws IOException {
+        OsrmConnection connection =
+                new OsrmConnection(environmentWith(Map.of(URL_VARIABLE, "https://osrm.example.test")));
+
+        assertThat(connection.baseUrl()).isEqualTo(URI.create("https://osrm.example.test"));
+    }
+
+    @Test
     void GivenNoBaseUrl_WhenBound_ThenTheStartFailsNamingItsKey() {
         assertThatThrownBy(() -> new OsrmConnection(environmentWith(Map.of())))
                 .isInstanceOf(IllegalStateException.class)
@@ -72,7 +80,7 @@ class OsrmConnectionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "osrm:5000", "ftp://osrm", "http://", "not a url"})
+    @ValueSource(strings = {"", "osrm:5000", "ftp://osrm", "http://", "http:/osrm", "not a url"})
     void GivenABaseUrlThatIsNoHttpUrl_WhenBound_ThenTheStartFailsNamingItsKey(String baseUrl) {
         assertThatThrownBy(() -> new OsrmConnection(environmentWith(Map.of(URL_VARIABLE, baseUrl))))
                 .isInstanceOf(IllegalStateException.class)
