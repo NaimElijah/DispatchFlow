@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, configure, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { focusManager } from '@tanstack/react-query'
+import { focusManager, type QueryClient } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
@@ -14,11 +14,24 @@ import {
   type GeocodingBacklog,
 } from './flaggedQueries.ts'
 
+// The announcement repeats some of the line's sentences for a screen reader, so a query by text finds
+// only what shows. What is announced is read from the region by its role.
+configure({ defaultIgnore: 'script, style, [role="status"]' })
+
 const PAGE = '/customers/flagged'
 const NONE_WAITING = 'No address lookups waiting.'
 const ONE_WAITING = '1 address lookup waiting. Its address may still be flagged.'
 const UNREAD = 'The number of address lookups waiting could not be read.'
 const TRYING_AGAIN = `${UNREAD} Trying again…`
+const CHECKING = 'Checking how many address lookups are waiting…'
+const FOUR_UNTIL_TOMORROW =
+  "4 address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location."
+
+/** What a screen reader hears while lookups wait, however many. */
+const SOME_WAITING_ANNOUNCED = 'Address lookups are waiting. More addresses may still be flagged.'
+/** What a screen reader hears once today's limit holds the waiting lookups back. */
+const LIMIT_ANNOUNCED =
+  "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, a solve leaves out orders to addresses with no location."
 
 /** What the line says while this many lookups wait, two or more. */
 const waitingText = (count: number) =>
@@ -138,16 +151,65 @@ function setTabShown(isShown: boolean): void {
   act(() => focusManager.setFocused(isShown))
 }
 
+/**
+ * Every text the page's status region takes from now on, in order. It fails if the region isn't in
+ * the page yet, since a screen reader may miss a region that arrives with its text.
+ */
+function recordAnnouncements(): readonly string[] {
+  const region = screen.getByRole('status')
+  const announced: string[] = []
+  const observer = new MutationObserver(() => announced.push(region.textContent))
+  observer.observe(region, { childList: true, characterData: true, subtree: true })
+  onTestFinished(() => observer.disconnect())
+  return announced
+}
+
+/** Opens the page and records from before its list and its count are read. */
+async function openRecording(core: ReturnType<typeof startCore>) {
+  const { gate, open } = closedGate()
+  core.listGate = gate
+  const { queryClient } = renderApp({ path: PAGE })
+  await screen.findByText('Loading the flagged addresses…')
+  const announced = recordAnnouncements()
+  expect(screen.getByRole('status').textContent).toBe('')
+  open()
+  return { announced, queryClient }
+}
+
+/** Waits until every read sent so far has its answer, however slow. */
+const allAnswered = (queryClient: QueryClient) =>
+  waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+/** Checks that nothing but a plain line tells of the backlog. */
+function expectNoNotice(): void {
+  expect(screen.queryByRole('note')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+}
+
 describe('the line of lookups waiting', () => {
-  test('GivenTheCapReached_WhenTheListLoads_ThenItSaysLookupsWaitForTomorrow', async () => {
+  test('GivenTheCapReached_WhenTheListLoads_ThenANoticeSaysLookupsWaitForTomorrow', async () => {
     startCore({ waiting: 4, capReached: true })
 
     renderApp({ path: PAGE })
 
-    const line = await screen.findByText(
-      "4 address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
-    )
-    expect(line.getAttribute('role')).toBe('status')
+    const notice = await screen.findByRole('note')
+    expect(notice.textContent).toBe(FOUR_UNTIL_TOMORROW)
+    // The words are the line's own, so its colour is what makes it stand out. jsdom loads no
+    // stylesheet, so the variable Mantine's alert hands its own is as near as a test gets.
+    expect(notice.style.getPropertyValue('--alert-bg')).toBe('var(--mantine-color-yellow-light)')
+  })
+
+  test('GivenTheLimitReached_WhenALaterReadFails_ThenThePlainLineSaysSoInTheNoticesPlace', async () => {
+    fakeTheClock()
+    const core = startCore({ waiting: 4, capReached: true })
+    renderApp({ path: PAGE })
+    await screen.findByRole('note')
+
+    core.isBacklogFailing = true
+    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+
+    expect(await screen.findByText(TRYING_AGAIN)).toBeDefined()
+    expect(screen.queryByRole('note')).toBeNull()
   })
 
   test('GivenNoLookupWaiting_WhenTheListLoads_ThenTheBacklogLineSaysNoLookupsWait', async () => {
@@ -156,6 +218,7 @@ describe('the line of lookups waiting', () => {
     renderApp({ path: PAGE })
 
     expect(await screen.findByText(NONE_WAITING)).toBeDefined()
+    expectNoNotice()
   })
 
   test('GivenTheCapReachedByTheLastLookup_WhenTheListLoads_ThenItSaysOnlyThatNoneWait', async () => {
@@ -165,6 +228,7 @@ describe('the line of lookups waiting', () => {
 
     expect(await screen.findByText(NONE_WAITING)).toBeDefined()
     expect(screen.queryByText(/tomorrow/)).toBeNull()
+    expectNoNotice()
   })
 
   test.each([
@@ -211,6 +275,163 @@ describe('the line of lookups waiting', () => {
       renderApp({ path: PAGE })
 
       expect(await screen.findByText(text)).toBeDefined()
+    },
+  )
+})
+
+describe('what a screen reader hears', () => {
+  test('GivenLookupsWaiting_WhenTheyEndOneByOne_ThenOnlyTheStartAndTheEndAreAnnounced', async () => {
+    fakeTheClock()
+    const core = startCore({ waiting: 4, capReached: false })
+    const { announced } = await openRecording(core)
+    await screen.findByText(waitingText(4))
+
+    for (const [waiting, text] of [
+      [3, waitingText(3)],
+      [2, waitingText(2)],
+      [1, ONE_WAITING],
+      [0, NONE_WAITING],
+    ] as const) {
+      core.backlog = { waiting, capReached: false }
+      await passOneInterval()
+      await screen.findByText(text)
+    }
+
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED, NONE_WAITING])
+  })
+
+  test('GivenLookupsWaiting_WhenTheLimitIsReachedAndTheNextDayBegins_ThenEachIsAnnouncedOnce', async () => {
+    fakeTheClock()
+    const core = startCore({ waiting: 5, capReached: false })
+    const { announced } = await openRecording(core)
+    await screen.findByText(waitingText(5))
+
+    core.backlog = { waiting: 4, capReached: true }
+    await passOneInterval()
+    await screen.findByText(FOUR_UNTIL_TOMORROW)
+    // Another customer is registered at the limit: the notice counts it, and nothing is said.
+    core.backlog = { waiting: 6, capReached: true }
+    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await screen.findByText(/^6 address lookups waiting\..*until tomorrow/)
+    core.backlog = { waiting: 6, capReached: false }
+    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await screen.findByText(waitingText(6))
+
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED, LIMIT_ANNOUNCED, SOME_WAITING_ANNOUNCED])
+  })
+
+  test('GivenLaterReadsThatFail_WhenOneSucceedsAgain_ThenTheFailureIsAnnouncedOnceAndThenTheState', async () => {
+    fakeTheClock()
+    const core = startCore({ waiting: 3, capReached: false })
+    const { announced, queryClient } = await openRecording(core)
+    await screen.findByText(waitingText(3))
+
+    core.isBacklogFailing = true
+    await passOneInterval()
+    await screen.findByText(TRYING_AGAIN)
+    await passOneInterval()
+    await waitFor(() => expect(core.backlogReads).toBe(3))
+    await allAnswered(queryClient)
+    core.isBacklogFailing = false
+    await passOneInterval()
+    await screen.findByText(waitingText(3))
+
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED, TRYING_AGAIN, SOME_WAITING_ANNOUNCED])
+  })
+
+  test('GivenTheCountFails_WhenTheListLoads_ThenItIsAnnouncedThatTheCountCouldNotBeRead', async () => {
+    const core = startCore({ waiting: 2, capReached: false }, [DANA])
+    core.isBacklogFailing = true
+    const { announced } = await openRecording(core)
+
+    await screen.findByText(UNREAD)
+
+    expect(announced).toEqual([UNREAD])
+  })
+
+  test('GivenACountThatFailed_WhenTryAgainReadsIt_ThenTheCheckAndTheStateAreAnnounced', async () => {
+    const core = startCore({ waiting: 2, capReached: false }, [DANA])
+    core.isBacklogFailing = true
+    const { announced } = await openRecording(core)
+    await screen.findByText(UNREAD)
+
+    core.isBacklogFailing = false
+    const { gate, open } = closedGate()
+    core.backlogGate = gate
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByText(CHECKING)
+    open()
+    await screen.findByText(waitingText(2))
+
+    expect(announced).toEqual([UNREAD, CHECKING, SOME_WAITING_ANNOUNCED])
+  })
+
+  test('GivenLookupsWaiting_WhenALaterReadIsRefused_ThenItIsAnnouncedThatTheCountCouldNotBeRead', async () => {
+    fakeTheClock()
+    const core = startCore({ waiting: 2, capReached: false }, [DANA])
+    const { announced } = await openRecording(core)
+    await screen.findByText(waitingText(2))
+
+    core.isBacklogRefused = true
+    await passOneInterval()
+    await screen.findByText(UNREAD)
+
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED, UNREAD])
+  })
+
+  test('GivenTheListsFirstReadFails_WhenItIsReadAgain_ThenTheBacklogIsAnnounced', async () => {
+    const core = startCore({ waiting: 2, capReached: false }, [DANA])
+    core.isListFailing = true
+    const { announced } = await openRecording(core)
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+
+    core.isListFailing = false
+    await userEvent.click(tryAgain)
+    await screen.findByText(waitingText(2))
+
+    // Only the region that was there from the start is recorded, so it must have stayed.
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED])
+  })
+
+  test('GivenTheLastLookupEnds_WhenTheListFails_ThenNoneWaitsIsAnnouncedOnlyOnceItIsReadAgain', async () => {
+    fakeTheClock()
+    const core = startCore({ waiting: 1, capReached: false }, [DANA])
+    const { announced } = await openRecording(core)
+    await screen.findByText(ONE_WAITING)
+
+    core.backlog = { waiting: 0, capReached: false }
+    core.isListFailing = true
+    await passOneInterval()
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED, ''])
+    core.isListFailing = false
+    await userEvent.click(tryAgain)
+    await screen.findByText(NONE_WAITING)
+
+    expect(announced).toEqual([SOME_WAITING_ANNOUNCED, '', NONE_WAITING])
+  })
+
+  test.each([
+    { waiting: 0, capReached: false, text: 'אין כתובות שממתינות לאיתור.' },
+    {
+      waiting: 4,
+      capReached: false,
+      text: 'יש כתובות שממתינות לאיתור. ייתכן שיסומנו כתובות נוספות.',
+    },
+    {
+      waiting: 4,
+      capReached: true,
+      text: 'מכסת האיתורים להיום נוצלה, ולכן הכתובות שנותרו לאיתור ימתינו עד מחר. עד אז, הזמנות לכתובות שאין להן מיקום לא ישובצו בחישוב המסלולים.',
+    },
+  ])(
+    'GivenHebrew_WhenTheListLoads_ThenTheBacklogIsAnnouncedInHebrew ($waiting, cap $capReached)',
+    async ({ waiting, capReached, text }) => {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+      startCore({ waiting, capReached })
+
+      renderApp({ path: PAGE })
+
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe(text))
     },
   )
 })
@@ -279,6 +500,7 @@ describe('the line and the list together', () => {
     await pass(IDLE_BACKLOG_READ_INTERVAL_MS - BACKLOG_READ_INTERVAL_MS)
 
     expect(await screen.findByText(waitingText(4))).toBeDefined()
+    expectNoNotice()
   })
 
   test('GivenAHiddenTab_WhenTimePasses_ThenNothingIsReadUntilItShows', async () => {
@@ -303,7 +525,9 @@ describe('the line and the list together', () => {
     renderApp({ path: PAGE })
 
     expect(await screen.findByText('Dana Levi')).toBeDefined()
-    expect(screen.getByText('Checking how many address lookups are waiting…')).toBeDefined()
+    expect(screen.getByText(CHECKING)).toBeDefined()
+    // The first count is soon there to announce, so the check before it isn't.
+    expect(screen.getByRole('status').textContent).toBe('')
     open()
     expect(await screen.findByText(ONE_WAITING)).toBeDefined()
   })
@@ -554,14 +778,16 @@ describe('a list that cannot be read again', () => {
     core.isListFailing = true
     const { gate, open } = closedGate()
     core.backlogGate = gate
-    renderApp({ path: PAGE })
+    const { queryClient } = renderApp({ path: PAGE })
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
 
     open()
     await waitFor(() => expect(core.backlogReads).toBe(1))
+    await allAnswered(queryClient)
     core.backlog = { waiting: 2, capReached: false }
     await passOneInterval()
     await waitFor(() => expect(core.backlogReads).toBe(2))
+    await allAnswered(queryClient)
 
     // Each new try would take the message away, and the focus on its button with it.
     expect(core.listReads).toBe(1)
