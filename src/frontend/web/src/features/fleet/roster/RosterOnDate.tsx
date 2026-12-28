@@ -68,8 +68,14 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const figures = useMemo(() => joined && figuresOf(joined.rows), [joined])
 
   const reads = [roster, drivers, register]
-  const failedReads = reads.filter(({ error }) => error !== null)
-  const readError = failedReads.at(0)?.error
+  const readError = reads.find(({ error }) => error !== null)?.error
+  // All of them, not only one that failed: a roster newer than the drivers and the vehicles may name
+  // one they don't have yet, and the page would say that it isn't in the fleet.
+  const readAgain = () => {
+    for (const read of reads) {
+      void read.refetch()
+    }
+  }
 
   const fill = () => {
     // The failure's own button goes away as the fill starts, so the focus moves to the one that stays.
@@ -127,9 +133,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
           onReload={() => {
             fillButton.current?.focus()
             filling.reset()
-            for (const read of reads) {
-              void read.refetch()
-            }
+            readAgain()
           }}
         />
       )}
@@ -146,15 +150,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
       <Card>
         <Stack>
           {readError instanceof RequestError && (
-            <ProblemMessage
-              operation="read"
-              failure={readError.failure}
-              onRetry={() => {
-                for (const read of failedReads) {
-                  void read.refetch()
-                }
-              }}
-            />
+            <ProblemMessage operation="read" failure={readError.failure} onRetry={readAgain} />
           )}
           {reads.some(({ isPending }) => isPending) && <Text>{t('roster.loading')}</Text>}
           {joined !== undefined && <RosterTable rows={joined.rows} />}

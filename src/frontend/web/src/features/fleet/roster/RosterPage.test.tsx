@@ -298,6 +298,30 @@ describe('the roster', () => {
     expect((await cellsOf('Dana Levi'))[1]).toBe('V01 · 1000001')
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
+
+  test('GivenADriverAndVehicleAddedSinceTheRosterFailed_WhenTriedAgain_ThenTheRosterNamesThem', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA],
+      rosters: { [TOMORROW]: [entry(4)] },
+    })
+    server.use(
+      http.get('/api/v1/fleet/rosters/:date', () => problem(500, 'UNEXPECTED_ERROR'), {
+        once: true,
+      }),
+    )
+    renderApp({ path: ROSTER })
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    // The drivers and the vehicles were read, so only the roster's read failed.
+    await waitFor(() => expect(screen.queryByText('Loading the roster…')).toBeNull())
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(4)])
+    core.changeDriversElsewhere((drivers) => [...drivers, driver(4, 'Gil Paz')])
+
+    await user.click(tryAgain)
+
+    expect((await cellsOf('Gil Paz'))[1]).toBe('V04 · 1000004')
+  })
 })
 
 describe('the fill', () => {
