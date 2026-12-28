@@ -46,8 +46,10 @@ roster:
 | `V20` | `V20__orders_placed_at.sql` | `orders`: the time an order joined its date |
 | `V21` | `V21__orders_geocode_requests.sql` | `orders`: the geocoding outbox and its count of tries per day |
 | `V22` | `V22__audit_names_day_rosters.sql` | `audit`: a record may name a date's roster |
+| `V23` | `V23__import_row_cell_texts.sql` | `orders`: an unreadable import row's cell texts |
+| `V24` | `V24__planning_plan_matrix.sql` | `planning`: each plan's stored travel matrix |
 
-Every number from `V1` to `V22` is taken, and a later migration takes the next free number. `V0_*`
+Every number from `V1` to `V24` is taken, and a later migration takes the next free number. `V0_*`
 is reserved for the test-only fixture in `src/test/resources/db/fixture/`, which only the tests run.
 `ModuleSchemasIT` fails when a module has no schema of its name, or a schema other than
 PostgreSQL's own, the fixture's and `events` belongs to no module.
@@ -671,7 +673,7 @@ erDiagram
   reference are null, which `customer_order_anonymized_holds_nothing` enforces, as the load check
   does.
 
-### `planning` (V8, V15, V17, V18)
+### `planning` (V8, V15, V17, V18, V24)
 
 The aggregates `SolveJob`, `ReoptimizationProposal`, `PlanningSettings` and `Plan`, and a plan's
 revisions ([§4.4](domain_layer/domain_layer_design.md#44-planning)). Jobs, proposals, settings,
@@ -706,6 +708,7 @@ erDiagram
     plan ||--o{ plan_revision : "appends"
     plan_revision ||--o{ plan_revision_route : "holds"
     plan_revision ||--o{ plan_revision_stop : "holds"
+    plan ||--o| plan_matrix : "was solved with"
     solve_job {
         uuid id PK
         uuid plan_id "no foreign key; one unfinished daily job each"
@@ -718,6 +721,11 @@ erDiagram
         uuid id PK
         date delivery_date "unique while uncancelled"
         text status
+    }
+    plan_matrix {
+        uuid plan_id PK, FK
+        bytea locations_hash "SHA-256"
+        jsonb locations "nullable"
     }
     route {
         uuid id PK
@@ -751,6 +759,7 @@ erDiagram
 | `plan_drop`, `plan_excluded_vehicle`, `plan_pin`, `plan_violation` | A plan's drops, excluded vehicles, pins and violations. Value rows | A deferred unique on `(plan_id, position)` |
 | `plan_undo`, `plan_redo` | The undo and redo journals, oldest first. Value rows | A deferred unique on `(plan_id, position)` |
 | `plan_revision` | One revision of a published plan: effective time, cause, the proposal it accepted, who made it. A record | `(plan_id, revision)` |
+| `plan_matrix` | The travel matrix a plan's latest successful solve was built with: the job that built it, its locations as a `jsonb` list of `[latitude, longitude]` pairs, their SHA-256, and the seconds and metres, each deflated (BR-37, [ADR-052][ADR-052], [ADR-231][ADR-231]). An adapter table, which no aggregate maps; nothing deletes a row | `plan_id`, a foreign key to `plan` |
 | `plan_revision_route`, `plan_revision_stop` | A revision's routes and, flattened into one table, their stops. Value rows | A deferred unique on `(plan_id, revision, position)`. A stop's is also unique on `(plan_id, revision, route_position, stop_position)` |
 
 - **A job's phase.** `solve_job_phase_known` lists `QUEUED`, `BUILDING_MATRIX`, `RUNNING`,
@@ -837,6 +846,14 @@ erDiagram
 - **Settings.** `planning_settings_enabled_cost_has_duration`: `fixed_vehicle_cost_per_vehicle` is
   set exactly when `fixed_vehicle_cost` is `ON`. The morning and evening peaks are a start, an end
   and a factor each, beside an off-peak factor.
+- **The stored matrix** ([ADR-231][ADR-231]). `JpaStoredMatrices` writes a row in one native
+  upsert, which leaves a row over the same list, by its hash, as it is, and `StoredMatrix` is an
+  `@Immutable` entity that reads it. The seconds and the metres are each the JDK's Deflate of
+  little-endian `int32` values, row-major, with -1 for no route. `plan_matrix_hash_is_sha256` keeps
+  the hash at 32 bytes, and `plan_matrix_locations_are_a_list` the locations a JSON array. The
+  locations are personal data; retention is to empty them 90 days after the plan's date and keep
+  the hash and the numbers, so a caller's list still finds the matrix ([ADR-121][ADR-121] decision
+  8). `dropLocationsDatedBefore`, which would do that, throws until retention is built.
 - **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job,
   `planned_stop_order_once`'s index, which leads with `plan_id`, the plan's load of its stops, and
   `route_not_yet_checked` the re-check job (FR-395). `V15` dropped `planned_stop_by_plan`, which
@@ -952,14 +969,15 @@ load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decisio
 The test helpers they share are in [code-structure.md](code-structure.md#srcbackendcore).
 
 [ADR-041]: ../ADRs/ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md
+[ADR-052]: ../ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md
 [ADR-057]: ../ADRs/ADR-057-concurrent-changes-to-a-plan-use-optimistic-locking.md
 [ADR-061]: ../ADRs/ADR-061-capacity-is-weight-and-volume.md
 [ADR-064]: ../ADRs/ADR-064-events-only-where-they-earn-their-place-through-the-modulith-registry.md
 [ADR-075]: ../ADRs/ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md
 [ADR-088]: ../ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
+[ADR-107]: ../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-108]: ../ADRs/ADR-108-messaging-appends-opt-ins-holds-its-fixed-wording-and-cuts-comments-to-500-characters.md
 [ADR-109]: ../ADRs/ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md
-[ADR-107]: ../ADRs/ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md
 [ADR-110]: ../ADRs/ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md
 [ADR-121]: ../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md
 [ADR-125]: ../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
@@ -978,9 +996,10 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-183]: ../ADRs/ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md
 [ADR-187]: ../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
-[ADR-198]: ../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
 [ADR-190]: ../ADRs/ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md
 [ADR-192]: ../ADRs/ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md
+[ADR-198]: ../ADRs/ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md
 [ADR-204]: ../ADRs/ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md
 [ADR-220]: ../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md
 [ADR-228]: ../ADRs/ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md
+[ADR-231]: ../ADRs/ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md

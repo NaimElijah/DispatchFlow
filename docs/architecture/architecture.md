@@ -244,8 +244,7 @@ customers, list the flagged ones and count the geocoding lookups waiting, and `P
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path's other
 missing adapters have stand-ins too, each under exactly `dev` or exactly `test`:
-`RouteShapesStandIn` fails as the road network being down,
-and `StoredMatricesStandIn` keeps nothing; the tests
+`RouteShapesStandIn` fails as the road network being down; the tests
 and `just core-run` get a primary straight-line `TravelTimes` of their own
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)).
 Fleet's `FleetFactsService` reads the fleet register and the date's roster that a dispatcher
@@ -264,6 +263,9 @@ the travel times: Planning's `OsrmTravelTimes` asks OSRM for a solve's matrix in
 rounded up to whole seconds and metres, at the address `DISPATCHFLOW_OSRM_BASEURL` gives. Any
 failure fails the solve as *road network unavailable*, its one log line naming no place (NFR-19),
 but for the core shutting down mid-call, whose interrupt fails it as *interrupted* (BR-74).
+Planning's `JpaStoredMatrices` keeps each plan's matrix in `planning.plan_matrix`, deflated and found
+again by a SHA-256 of its locations, so a second solve over the same locations asks OSRM nothing
+([ADR-231](../ADRs/ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md)).
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
 `AuditLogService`, `PlanningConfiguration`'s names `ApplySolveResult`, `ApplySolveResultChange`,
