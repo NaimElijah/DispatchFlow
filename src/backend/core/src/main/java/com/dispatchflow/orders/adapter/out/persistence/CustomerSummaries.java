@@ -79,6 +79,9 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
     /**
      * How many geocoding requests wait, and whether a day's tries reached the cap, read in one
      * statement, without a lock (NFR-135). A day with no try has no row, so its cap is not reached.
+     * A request whose answer would not be recorded doesn't count, by the same rule as {@link
+     * Customer#awaitsGeocodeOf} (BR-13, BR-104): the job drops it with no lookup, but past the cap
+     * only the next day.
      *
      * @param day the Israel day whose tries count
      * @param cap the most tries of one day
@@ -89,7 +92,9 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                            EXISTS (SELECT 1
                                    FROM orders.geocode_tries t
                                    WHERE t.day = :day AND t.tried >= :cap) AS "capReached"
-                    FROM orders.geocode_request
+                    FROM orders.geocode_request r
+                    JOIN orders.customer c ON c.id = r.customer_id
+                    WHERE c.normalized_address = r.address_norm AND c.location_kind <> 'HAND_PLACED'
                     """, nativeQuery = true)
     GeocodingBacklog geocodingBacklog(@Param("day") LocalDate day, @Param("cap") int cap);
 

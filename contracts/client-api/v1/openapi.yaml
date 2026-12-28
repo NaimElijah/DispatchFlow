@@ -53,7 +53,8 @@ tags:
   - name: orders-customers
     description: >-
       The company's customers (Customers & Orders): register a customer, find customers, list the
-      customers whose address is flagged, and place a customer's location by hand.
+      customers whose address is flagged, read how many geocoding lookups wait, and place a
+      customer's location by hand.
   - name: orders-imports
     description: >-
       The company's order imports (Customers & Orders): upload an order file and preview it, read
@@ -219,7 +220,8 @@ paths:
       description: >-
         How many geocoding lookups wait, and whether today's limit holds them back, which a
         dispatcher sees beside the flagged addresses (FR-64, NFR-135): an address whose lookup still
-        waits may yet be flagged, so the flagged list is complete only once none waits. The answer
+        waits may yet be flagged, so the flagged list is complete only once none waits. Read the list
+        after this answer: one read before it may lack what the last lookup flagged. The answer
         holds counts only, no personal data.
       tags:
         - orders-customers
@@ -2670,12 +2672,15 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: How many geocoding lookups wait, one being tried again included (FR-64).
+          description: >-
+            How many geocoding lookups have no answer yet: not tried, being looked up now, or waiting
+            for the next try, 15 minutes after the last, for up to 24 hours (FR-64). A customer whose
+            location was placed by hand needs none, and isn't counted.
         capReached:
           type: boolean
           description: >-
-            Whether today's 1,000 lookups are used up, so the ones waiting wait for tomorrow
-            (NFR-135). Today is Israel's day.
+            Whether today's 1,000 lookups are used up, so no more start before midnight in Israel
+            (NFR-135). The last ones started, at most 20, may still end today.
     FlaggedCustomers:
       type: object
       required:

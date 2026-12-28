@@ -12,6 +12,7 @@ import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
+import com.dispatchflow.orders.domain.CustomerBuilder;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.OrderDefaults;
@@ -22,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -108,22 +110,66 @@ class GeocodingBacklogPersistenceIT {
         assertThat(views.geocodingBacklog(TODAY).capReached()).isFalse();
     }
 
+    @Test
+    void GivenACustomerPlacedByHandWhileItsRequestWaits_WhenReadingTheBacklog_ThenItDoesNotWait() {
+        waitingRequests(1);
+        change(waitingRequest(), customer -> customer.placeLocation(CustomerBuilder.INSIDE, CustomerBuilder.AREA));
+
+        // The job drops its request with no lookup (BR-13), and drops none once the cap is reached.
+        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
+    }
+
+    @Test
+    void GivenACustomerWhoseAddressChangedWhileItsRequestWaits_WhenReadingTheBacklog_ThenTheOldRequestDoesNotWait() {
+        change(waitingRequest(), customer -> customer.changeAddress(Address.of("הנביאים 2, באר שבע")));
+
+        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(0, false));
+    }
+
+    @Test
+    void GivenAClaimHoldingTheDayAndItsRows_WhenReadingTheBacklog_ThenItIsReadWithoutWaiting() {
+        waitingRequests(1);
+
+        transactions.inTransaction(() -> {
+            requests.triedOn(TODAY);
+            assertThat(requests.due(TRIED_AT, 1)).hasSize(1);
+
+            // A read that wanted a lock the claim holds would fail here, at the core's lock timeout (ADR-136).
+            transactions.inANewTransaction(
+                    () -> assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false)));
+        });
+    }
+
     /** Registers customers of their own, each with a request in the outbox, as a use case writes it. */
     private void waitingRequests(int count) {
         for (int n = 0; n < count; n++) {
-            CustomerId id = CustomerId.of(UUID.randomUUID());
-            transactions.inTransaction(() -> {
-                customers.add(Customer.register(
-                        id,
-                        ContactName.of("לקוח בדוי"),
-                        PhoneNumber.parse("052-345-6780"),
-                        ADDRESS,
-                        Optional.empty(),
-                        DEFAULTS,
-                        REQUESTED_AT));
-                requests.request(id, NormalizedAddress.of(ADDRESS), REQUESTED_AT);
-            });
+            waitingRequest();
         }
+    }
+
+    private CustomerId waitingRequest() {
+        CustomerId id = CustomerId.of(UUID.randomUUID());
+        transactions.inTransaction(() -> {
+            customers.add(Customer.register(
+                    id,
+                    ContactName.of("לקוח בדוי"),
+                    PhoneNumber.parse("052-345-6780"),
+                    ADDRESS,
+                    Optional.empty(),
+                    DEFAULTS,
+                    REQUESTED_AT));
+            requests.request(id, NormalizedAddress.of(ADDRESS), REQUESTED_AT);
+        });
+        return id;
+    }
+
+    /** Changes a customer as a use case does, which leaves its request in the outbox. */
+    private void change(CustomerId id, Consumer<Customer> change) {
+        transactions.inTransaction(() -> {
+            Customer customer = customers.get(id).orElseThrow();
+            change.accept(customer);
+            customers.save(customer);
+        });
     }
 
     private void triedOn(LocalDate day, int tried) {

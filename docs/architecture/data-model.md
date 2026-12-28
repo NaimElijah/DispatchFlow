@@ -656,7 +656,7 @@ erDiagram
   deletes it; ties between requests made at one instant are broken by the customer. The job claims the oldest due rows with `FOR UPDATE SKIP LOCKED`, so two
   runs never claim one, and adds them to the Israel day's `geocode_tries` in one upsert;
   `geocode_tries_not_negative` keeps a count at 0 or more. The flagged-addresses page's backlog
-  reads both tables without a lock (`CustomerSummaries.geocodingBacklog`, #396). `address_norm` is personal data, which
+  reads both tables, and each request's customer, without a lock (`CustomerSummaries.geocodingBacklog`, #396). `address_norm` is personal data, which
   the data inventory lists; `app` may read, insert, update and delete requests, and read, insert
   and update counts. A waiting request's `address_norm` must stay in normal form, so a change to the
   normalizer, such as a new abbreviation, rewrites this column too, as it rewrites the customers'.

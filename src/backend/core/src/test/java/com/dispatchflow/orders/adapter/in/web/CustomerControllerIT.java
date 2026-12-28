@@ -56,7 +56,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
  * searching customers, listing the flagged customers (#219), reading the geocoding backlog (#396)
  * and placing a customer's location by hand — as the stand-in Dispatcher, against PostgreSQL and
- * the committed Be'er Sheva boundary (#209): the contract's validation, the statuses and headers, and what the calls store or answer.
+ * the committed Be'er Sheva boundary (#209): the contract's validation, the statuses and headers,
+ * and what the calls store or answer.
  *
  * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
  * alone carries, since the database is shared and never cleaned. A location or listing test's
@@ -381,11 +382,12 @@ class CustomerControllerIT {
                 .param(GeocodeRequests.DAILY_LOOKUPS)
                 .update();
 
-        MvcTestResult result = geocodingBacklog();
-        // Left at the cap, the day would stop another test's geocoding run.
-        emptyTheGeocodingOutbox();
-
-        assertThat(result).bodyJson().isStrictlyEqualTo("{\"waiting\":0,\"capReached\":true}");
+        try {
+            assertThat(geocodingBacklog()).bodyJson().isStrictlyEqualTo("{\"waiting\":0,\"capReached\":true}");
+        } finally {
+            // Left at the cap, the day would stop another test's geocoding run.
+            emptyTheGeocodingOutbox();
+        }
     }
 
     @Test

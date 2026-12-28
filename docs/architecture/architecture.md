@@ -19,8 +19,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > form, refusal, table and design pieces and its client of the core, generated from the contract. Eight screens
 > call the API: the planning screen, which opens a date's plan, requests its solve, follows it and
 > shows what it gave: the plan's figures, its routes with their stops and what it leaves out, around
-> the map; the list of flagged addresses, which shows its answer in the table
-> and a failed read in the refusal message; the location page, where a dispatcher drags a flagged
+> the map; the list of flagged addresses, which shows its answer in the table,
+> how many address lookups still wait in a line above it, and a failed read in the refusal message; the location page, where a dispatcher drags a flagged
 > customer's location into place and saves it at the version it was dropped on; the customer
 > form, which registers a customer and shows each refusal on its field; the depots page and
 > the vehicles page, which list the fleet register's depots and vehicles and add or change one at the
@@ -666,7 +666,8 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   `FlaggedAddressesPage.test.tsx` the page against MSW's answers.
 - A call to `getGeocodingBacklog`: the same filter, session and interceptor run, then
   `CustomerController` calls `CustomerQueries.geocodingBacklog`, which passes Israel's today to
-  `JpaOrdersViews.geocodingBacklog`: one statement counts `orders.geocode_request`'s rows and asks
+  `JpaOrdersViews.geocodingBacklog`: one statement counts the requests in
+  `orders.geocode_request` whose customer still needs an answer, by `Customer.awaitsGeocodeOf`'s rule, and asks
   whether the day's `orders.geocode_tries` reached 1,000 (NFR-135). It takes no lock, unlike the
   geocoding job's own count, so a page that asks every 5 seconds never holds a run up. The answer is
   200 with the two values, and no personal data. `CustomerControllerIT`,
