@@ -13,7 +13,10 @@ export const newOrderRoute = createRoute({
   component: NewOrderPage,
 })
 
-/** `/orders/import`: an orders file's upload and preview (FR-10, FR-203). */
+/**
+ * `/orders/import`: an orders file's upload and preview, then its confirmation or discard (FR-10,
+ * FR-203, FR-204).
+ */
 export const orderImportRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'orders/import',

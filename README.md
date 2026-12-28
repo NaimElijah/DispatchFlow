@@ -38,8 +38,8 @@ enterprise-scale fleets.
 > reasons, its flagged-addresses page lists the flagged customers and says how many lookups still wait, its location page drags
 > one's location into place, its customer form registers a customer, its depots and
 > vehicles pages list the depots and the vehicles and add or change one, its order form finds a
-> customer and places an order, and its import screen uploads an orders file and shows its
-> rejected rows with their reasons. A solve plans the orders placed on a date with the depots and vehicles
+> customer and places an order, and its import screen uploads an orders file, shows its
+> rejected rows with their reasons, and confirms or discards it. A solve plans the orders placed on a date with the depots and vehicles
 > in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` every
 > solve still ends as *road network unavailable* until #178; `just core-run`, with
 > `just optimizer-run` beside it, solves.
@@ -308,7 +308,7 @@ Today the optimizer answers its two health probes, and solves a day at `POST /v1
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-two operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
 at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
-flagged customer's location into place, the customer form, the depots and vehicles pages that list the depots and the vehicles and add or change one, the order form, and the import screen that uploads an orders file and shows its preview, all eight through
+flagged customer's location into place, the customer form, the depots and vehicles pages that list the depots and the vehicles and add or change one, the order form, and the import screen that uploads an orders file, shows its preview and confirms or discards it, all eight through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.

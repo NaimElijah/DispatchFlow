@@ -198,6 +198,19 @@ describe('ProblemMessage', () => {
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
+  test('GivenAWarning_WhenShown_ThenItIsPartOfTheMessageItself', () => {
+    renderComponent(
+      <ProblemMessage
+        operation="read"
+        failure={{ kind: 'network' }}
+        warning="It may be stored already."
+        onRetry={() => undefined}
+      />,
+    )
+
+    expect(alertText()).toContain('It may be stored already.')
+  })
+
   test('GivenItemsNoFieldShows_WhenShown_ThenEachIsListedWithItsText', () => {
     renderComponent(
       <ProblemMessage

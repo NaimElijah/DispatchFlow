@@ -47,6 +47,8 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21rem;
+  /* The side column spans both rows: the table's row takes what it leaves, so none opens a gap. */
+  grid-template-rows: auto 1fr;
   gap: 1rem;
   align-items: start;
 }
@@ -59,9 +61,44 @@
   min-inline-size: 0;
 }
 
+/*
+ * The table comes after the side column in the page, so that a narrow window reaches Confirm import
+ * before the rows; on a wide one it goes back under the summary, and the side column spans both.
+ */
+.main {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.side {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.rows {
+  grid-row: 2;
+  grid-column: 1;
+  min-inline-size: 0;
+}
+
 .summaryHeading {
   margin: 0 0 0.25rem;
   font-size: var(--mantine-font-size-lg);
+}
+
+/* The app's own focus ring, as a card's, rather than the browser's, tight against the text. */
+.summaryHeading:focus-visible {
+  outline: 2px solid var(--app-color-brand);
+  outline-offset: 2px;
+}
+
+/* Apart from the last reason above it, which it would otherwise read as part of. */
+.more {
+  margin-block-start: 0.5rem;
+}
+
+.summaryHeading[data-tone='good'] {
+  color: var(--app-color-good);
 }
 
 .summaryHeading[data-tone='refused'] {
@@ -103,13 +140,23 @@
   color: var(--app-color-refused);
 }
 
-.expires {
+.expires,
+.hint {
   color: var(--app-color-text-secondary);
+  /* A file's name has no spaces to break at, and a long one would scroll the page sideways. */
+  overflow-wrap: anywhere;
 }
 
 /* Below Mantine's `md` breakpoint (62em) there is no room side by side: the figures go under. */
 @media (max-width: 61.99375em) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main,
+  .side,
+  .rows {
+    grid-row: auto;
+    grid-column: auto;
   }
 }

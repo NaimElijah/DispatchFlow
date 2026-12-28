@@ -262,6 +262,33 @@ export const problems = {
       nextStep:
         'Split it into files of at most {{limit}} rows, each with the header row, and upload each one.',
     },
+    // Customers & Orders: confirming or discarding a preview (FR-399, FR-413). A `ROW_REFUSED` is
+    // one item of a `NOTHING_TO_IMPORT`: the import screen words its `reason` as a row's error.
+    IMPORT_ALREADY_CONFIRMED: {
+      text: 'This file is imported already: its preview was confirmed.',
+      nextStep:
+        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload a file of those rows only.',
+    },
+    IMPORT_DISCARDED: {
+      text: 'This preview was discarded, so nothing was imported from it.',
+      nextStep: 'To import the file, upload it again.',
+    },
+    IMPORT_EXPIRED: {
+      text: 'This preview has expired: a preview is kept for one hour.',
+      nextStep: 'Upload the same file again to check it anew, then confirm it.',
+    },
+    ENCODING_NOT_CONFIRMED: {
+      text: 'This file is not saved as UTF-8, so it was not imported.',
+      nextStep: 'Save it again as "CSV UTF-8", then upload it.',
+    },
+    NOTHING_TO_IMPORT: {
+      text: 'Nothing was imported: no row is valid now.',
+      nextStep: 'Fix the rows, then upload the file again.',
+    },
+    ROW_REFUSED: {
+      text: 'Row {{row}} is rejected.',
+      nextStep: 'Fix the row, then upload the file again.',
+    },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {
       text: 'The date {{date}} has already passed.',
