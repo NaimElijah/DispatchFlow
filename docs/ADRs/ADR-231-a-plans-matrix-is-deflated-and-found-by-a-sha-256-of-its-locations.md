@@ -14,15 +14,15 @@ numbers and the hash. [#191][ISSUE-191] builds that table. Two things are still 
   3 adopts only through a row in the tech stack. The JDK's `java.util.zip.Deflater` is there already.
 - **The hash:** its function, and the form of the points it is taken over.
 
-Measured on 2026-12-28, with Python's `zlib`, which is the same Deflate format, on a stand-in for a
-215-point matrix (15 depots and 200 customers, [ADR-060]): random points in Be'er Sheva's box, with
-the straight-line distance times a random road factor of 1.2 to 1.6, and a speed of 8 to 12 m/s. Its
-values are noisier than OSRM's, so a real matrix should shrink at least as much.
+Measured on 2026-12-28 with Python's `zlib`, which is the same Deflate format, on a real 215-point
+table (15 depots and 200 customers, [ADR-060]): OSRM 26.11 over the Be'er Sheva extract, for random
+points in the city's box, each value a fraction rounded up as the core rounds it. A stand-in built from
+straight-line distances with random noise gave 44% and 56%.
 
 | Part | Raw | Deflate, level 6 | Time |
 |---|---|---|---|
-| Seconds | 184,900 bytes | 80,728 bytes, 44% | 4.0 ms |
-| Metres | 184,900 bytes | 102,717 bytes, 56% | 3.3 ms |
+| Seconds | 184,900 bytes | 76,699 bytes, 41% | 4.0 ms |
+| Metres | 184,900 bytes | 101,958 bytes, 55% | 2.9 ms |
 
 Level 9 saved under 5% more and took 18 ms for each part.
 
@@ -47,13 +47,11 @@ Decided on 28 December 2026.
 
 ## Consequences
 
-- **Easy:** no new dependency, and no row in the tech stack. A row is about 180 kB, not 370 kB.
+- **Easy:** no new dependency, and no row in the tech stack. A row is about 175 kB, not 370 kB.
 - **Easy:** a hash needs only the points the caller holds, so a match still works after retention.
-- **Hard:** zstd would be smaller and faster. At 4 ms a part and about 180 kB a plan, neither matters
+- **Hard:** zstd would be smaller and faster. At 4 ms a part and about 175 kB a plan, neither matters
   at one company's 15 vehicles.
 - **Cost:** a deflate on each successful solve, and an inflate on each read of a stored matrix.
-- **Risk:** the measurement is on a stand-in matrix, not OSRM's. #191's pull request measures a real
-  one.
 - **Risk:** a point read back with other bits, such as `-0.0` for `0.0`, hashes apart, and the solve
   asks OSRM again. That costs one call, never a wrong matrix.
 
