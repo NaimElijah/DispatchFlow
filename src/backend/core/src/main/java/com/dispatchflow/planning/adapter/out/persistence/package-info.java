@@ -3,12 +3,11 @@
  * {@code SolveJob}, {@code ReoptimizationProposal} and {@code PlanningSettings}, over the tables of
  * the {@code planning} schema, with the auto-applied converters of Planning's single-column values.
  * {@code Plan}'s repository and the entities its revisions are appended as live in the {@code plan}
- * subpackage, which these converters serve too (ADR-125).
+ * subpackage, which these converters serve too (ADR-125), and {@code StoredMatrices}'s, an adapter
+ * table, in the {@code matrix} subpackage (ADR-204, ADR-231).
  *
  * <p>{@code JpaPlanningViews} is Planning's read side over the same tables. It loads no aggregate
- * (ADR-178), and so far it builds the reads of the planning screen and of a solve's progress. The
- * package will also implement {@code StoredMatrices} (ADR-130 decision 4), which {@code
- * StoredMatricesStandIn} stands in for.
+ * (ADR-178), and so far it builds the reads of the planning screen and of a solve's progress.
  *
  * <p>Hibernate reads the registrations below when it scans this package, so {@code TravelBucket} and
  * {@code TravelBuckets}, whose constructors check a rule, are rebuilt through {@code

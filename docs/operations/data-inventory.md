@@ -138,12 +138,18 @@ through each aggregate's own anonymize or erase method, which a new personal col
 | `orders.import_row.entrance_code` | `ImportBatch.rows.entranceCode` | An imported row's door or gate code | FR-399 | As the address | Admins and Dispatchers |
 | `orders.import_row.cell_texts` | `ImportBatch.rows.cellTexts` | The text of each cell of a row that couldn't be read whole, as the file has it: names, phones, address, reference, note and access details among them | FR-420 | As the address | Admins and Dispatchers |
 
+### Planning
+
+| Column | Field | Kind of data | Why kept | Kept until | Who can read |
+|---|---|---|---|---|---|
+| `planning.plan_matrix.locations` | `StoredMatrix.locations` | The points of a plan's depots and customers, in the order of the travel matrix its latest successful solve was built with | BR-37, ADR-052 | Dropped 90 days after the plan's date, keeping the matrix's numbers and the list's hash (NFR-257, NFR-260, ADR-121 decision 8); that step is built with the nightly retention run, so the Alpha keeps it | No role; the core reuses the matrix with it |
+
 Audit records and Reporting keep no personal data: an audit record names records by ID (NFR-94),
-and a baseline holds none ([ADR-109][ADR-109]). Planning's tables hold none yet. The plan's
-location list and its solve jobs' inputs are to hold customers' coordinates, and a
-re-optimization's inputs vehicles' positions, until 90 days after the plan's date and 7 days after
-receipt ([ADR-121][ADR-121] decision 8); their columns join these tables when a migration adds
-them.
+and a baseline holds none ([ADR-109][ADR-109]). Planning's other tables hold none yet. Its
+solve jobs' inputs are to hold customers' coordinates, and a re-optimization's inputs vehicles'
+positions, until 90 days after the plan's date and 7 days after receipt ([ADR-121][ADR-121]
+decision 8); their columns join these tables when a migration adds them. A stored matrix's numbers
+and its list's hash are not personal: they are figures, and a hash of points no screen shows.
 
 ## Outside services that receive company data
 
