@@ -253,6 +253,26 @@ describe('the roster', () => {
     expect(rows.map(({ textContent }) => textContent)).toEqual(['Omer Katz07:00–16:00V02'])
   })
 
+  test('GivenVehiclesNoLongerInUse_WhenTheRosterOpens_ThenBothTablesSaySoAndIsolateOnlyTheName', async () => {
+    startFleetCore({
+      ...FLEET,
+      drivers: [driver(3, 'Noa Bar'), driver(4, 'Gil Paz', 3)],
+      rosters: { [TOMORROW]: [entry(3)] },
+    })
+    renderApp({ path: ROSTER })
+
+    const rostered = await within(await rosterTable()).findByRole('cell', {
+      name: 'V03 (retired) · 1000003',
+    })
+    const unrostered = within(
+      screen.getByRole('table', { name: /not on this date yet/ }),
+    ).getByRole('cell', { name: 'V03 (retired)' })
+    const isolated = (cell: HTMLElement) =>
+      [...cell.querySelectorAll('bdi')].map(({ textContent }) => textContent)
+    expect(isolated(rostered)).toEqual(['V03', '1000003'])
+    expect(isolated(unrostered)).toEqual(['V03'])
+  })
+
   test('GivenTheVehiclesNotReadYet_WhenTheRosterIs_ThenThePageStillLoads', async () => {
     startFleetCore({ ...FLEET, drivers: [DANA], rosters: { [TOMORROW]: [entry(1)] } })
     server.use(http.get('/api/v1/fleet/register', () => new Promise<never>(() => undefined)))

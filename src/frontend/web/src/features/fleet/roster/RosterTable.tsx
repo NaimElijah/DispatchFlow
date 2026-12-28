@@ -7,6 +7,7 @@ import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { useLanguage } from '../../../components/useLanguage.ts'
+import { VehicleName } from '../VehicleName.tsx'
 import type { RosterEntry } from './rosterQueries.ts'
 import type { RosterRow, RosterVehicle } from './rosterRows.ts'
 
@@ -24,10 +25,9 @@ function VehicleCell({ entry, assigned }: RosterRow) {
   if (assigned === undefined) {
     return <StatusBadge tone="warning">{t('drivers.unknownVehicle')}</StatusBadge>
   }
-  const { name, plate, active } = assigned.vehicle
   return (
     <>
-      <bdi>{active ? name : t('drivers.retiredVehicle', { name })}</bdi> · <bdi>{plate}</bdi>
+      <VehicleName vehicle={assigned.vehicle} /> · <bdi>{assigned.vehicle.plate}</bdi>
     </>
   )
 }
