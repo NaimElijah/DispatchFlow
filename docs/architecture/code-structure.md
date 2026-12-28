@@ -755,7 +755,8 @@ src/frontend/web/
                          its frame (PlanningScreen.tsx) and what acts on the plan (PlanOnDate.tsx),
                          its solve in solve/, its heading, figures and verdict in summary/, the
                          route cards and the stop table in routeList/, the dropped orders and
-                         excluded vehicles in dropped/, the map and what is on it in map/, the one
+                         excluded vehicles in dropped/, the map and what is on it in map/ (the
+                         routes' lines, their stops and a stop's popup in map/routeLines/), the one
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
                          the depots page in depots/ and the vehicles page in vehicles/, each
