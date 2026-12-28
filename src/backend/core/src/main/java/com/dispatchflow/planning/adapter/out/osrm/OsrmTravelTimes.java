@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -37,9 +38,15 @@ import tools.jackson.databind.json.JsonMapper;
  * than {@link #MOST_BYTES}, or tables it can't read. It is never retried here: the solve fails, and
  * the dispatcher asks again.
  *
+ * <p>Each failure logs one line, as {@code OsrmRoadSnap} does: WARN for what passes by itself, no
+ * connection, a lost one, a timeout or a 5xx, and ERROR, since someone must act, for any other status
+ * or code and an answer it can't read, such as {@code TooBig} from an OSRM started without {@code
+ * --max-table-size 256}. The line carries the reason, and OSRM's {@code status} and {@code osrmCode}
+ * when it answered.
+ *
  * <p>The URL holds customers' places, and the HTTP client's exceptions quote it. So neither the
- * exception nor the one WARN line each failure logs carries it: they hold a reason, OSRM's status and
- * code, and the failure's types and stack frames alone (NFR-19).
+ * exception nor the log line carries it: they hold the reason, OSRM's status and code, and the
+ * failure's types and stack frames alone (NFR-19).
  *
  * <p>A call its thread's interrupt cuts short, the core shutting down mid-solve, says nothing of the
  * road network: it leaves as an {@link IllegalStateException}, with the thread still interrupted, and
@@ -81,6 +88,11 @@ final class OsrmTravelTimes implements TravelTimes {
     private static final Pattern CODE = Pattern.compile("[A-Za-z]{1,40}");
 
     private static final String REASON = "reason";
+    private static final String STATUS = "status";
+    private static final String OSRM_CODE = "osrmCode";
+
+    /** The first status of a server's own failure, which passes by itself, unlike a refusal. */
+    private static final int SERVER_ERROR = 500;
 
     private static final Logger log = LoggerFactory.getLogger(OsrmTravelTimes.class);
 
@@ -117,14 +129,12 @@ final class OsrmTravelTimes implements TravelTimes {
             return new TravelMatrix(points, zeros, zeros);
         }
         long askedAt = System.nanoTime();
+        OsrmTable table;
         try {
-            return client.get()
-                    .uri(tableOver(points))
-                    .exchange((request, response) -> tableOf(response))
-                    .toMatrix(points);
-        } catch (RoadNetworkUnavailable noTable) {
-            throw logged(noTable, noTable);
-        } catch (RestClientException | JacksonException failed) {
+            table = client.get().uri(tableOver(points)).exchange((request, response) -> tableOf(response));
+        } catch (Refused refused) {
+            throw logged(refused);
+        } catch (RestClientException failed) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("the call to OSRM was interrupted");
             }
@@ -132,7 +142,13 @@ final class OsrmTravelTimes implements TravelTimes {
             // does, with no HttpTimeoutException: only the time the call took tells them apart.
             boolean timedOut =
                     System.nanoTime() - askedAt >= connection.timeout().toNanos();
-            throw logged(new RoadNetworkUnavailable(reasonOf(failed, timedOut)), failed);
+            String reason = reasonOf(failed, timedOut);
+            throw logged(new Refused(!reason.equals(OsrmTable.UNREADABLE), reason, null, null, failed));
+        }
+        try {
+            return table.toMatrix(points);
+        } catch (RoadNetworkUnavailable unreadable) {
+            throw logged(new Refused(false, unreadable.getMessage(), HttpStatus.OK.value(), OK, unreadable));
         }
     }
 
@@ -166,34 +182,45 @@ final class OsrmTravelTimes implements TravelTimes {
         int status = response.getStatusCode().value();
         byte[] body = response.getBody().readNBytes(MOST_BYTES + 1);
         if (status != HttpStatus.OK.value()) {
-            throw new RoadNetworkUnavailable(ANSWERED + status + codeOfRefusal(body));
+            @Nullable String code = codeOfRefusal(body);
+            throw new Refused(status >= SERVER_ERROR, answered(status, code), status, code, null);
         }
-        if (body.length > MOST_BYTES) {
-            throw new RoadNetworkUnavailable(OsrmTable.UNREADABLE);
-        }
-        Answer answer = MAPPER.readValue(body, Answer.class);
+        Answer answer = body.length > MOST_BYTES ? null : readAnswer(body);
         if (answer == null) {
-            throw new RoadNetworkUnavailable(OsrmTable.UNREADABLE);
+            throw new Refused(false, OsrmTable.UNREADABLE, status, null, null);
         }
         if (!OK.equals(answer.code())) {
-            throw new RoadNetworkUnavailable(ANSWERED + status + readable(answer.code()));
+            @Nullable String code = osrmsCode(answer.code());
+            throw new Refused(false, answered(status, code), status, code, null);
         }
         return new OsrmTable(answer.durations(), answer.distances());
     }
 
-    /** The code in a refusal's body, after a space, or nothing when the body isn't OSRM's. */
-    private static String codeOfRefusal(byte[] body) {
+    /** The answer, or none when the body isn't JSON of an answer's shape. */
+    private static @Nullable Answer readAnswer(byte[] body) {
         try {
-            Answer refusal = MAPPER.readValue(body, Answer.class);
-            return refusal == null ? "" : readable(refusal.code());
-        } catch (JacksonException notOsrms) {
-            // The status alone says what failed, as when a proxy answers for OSRM.
-            return "";
+            return MAPPER.readValue(body, Answer.class);
+        } catch (JacksonException unreadable) {
+            return null;
         }
     }
 
-    private static String readable(@Nullable String code) {
-        return code != null && CODE.matcher(code).matches() ? " " + code : "";
+    /** The code in a refusal's body, or none when the body isn't OSRM's, as when a proxy answers. */
+    private static @Nullable String codeOfRefusal(byte[] body) {
+        if (body.length > MOST_BYTES) {
+            return null;
+        }
+        Answer refusal = readAnswer(body);
+        return refusal == null ? null : osrmsCode(refusal.code());
+    }
+
+    /** OSRM's code, or none when what stands in its place isn't written as a code is, and so not repeated. */
+    private static @Nullable String osrmsCode(@Nullable String code) {
+        return code != null && CODE.matcher(code).matches() ? code : null;
+    }
+
+    private static String answered(int status, @Nullable String code) {
+        return ANSWERED + status + (code == null ? "" : " " + code);
     }
 
     private static String reasonOf(RuntimeException failed, boolean timedOut) {
@@ -206,13 +233,21 @@ final class OsrmTravelTimes implements TravelTimes {
         return causedBy(failed, IOException.class) ? CONNECTION_LOST : OsrmTable.UNREADABLE;
     }
 
-    /** Logs the failure, which the worker records only as the job's reason, and returns it to throw. */
-    private static RoadNetworkUnavailable logged(RoadNetworkUnavailable unavailable, RuntimeException failed) {
-        log.atWarn()
-                .addKeyValue(REASON, unavailable.getMessage())
-                .setCause(ValueFreeException.of(failed))
+    /**
+     * Logs the failure, which the worker records only as the job's reason, and returns the port's
+     * error to throw.
+     */
+    private static RoadNetworkUnavailable logged(Refused refused) {
+        LoggingEventBuilder line = (refused.passes ? log.atWarn() : log.atError()).addKeyValue(REASON, refused.reason);
+        if (refused.status != null) {
+            line = line.addKeyValue(STATUS, refused.status);
+        }
+        if (refused.osrmCode != null) {
+            line = line.addKeyValue(OSRM_CODE, refused.osrmCode);
+        }
+        line.setCause(ValueFreeException.of(refused.getCause() == null ? refused : refused.getCause()))
                 .log("OSRM gave no travel times");
-        return unavailable;
+        return new RoadNetworkUnavailable(refused.reason);
     }
 
     private static boolean causedBy(Throwable thrown, Class<? extends Throwable> type) {
@@ -222,6 +257,36 @@ final class OsrmTravelTimes implements TravelTimes {
             }
         }
         return false;
+    }
+
+    /**
+     * Why no table came, as far as the log line says it. It never leaves this class, and its message
+     * is the reason alone, which names no point.
+     */
+    private static final class Refused extends RuntimeException {
+
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        /** Whether it passes by itself, so a WARN; otherwise someone must act, so an ERROR. */
+        private final boolean passes;
+
+        private final String reason;
+        private final @Nullable Integer status;
+        private final @Nullable String osrmCode;
+
+        Refused(
+                boolean passes,
+                String reason,
+                @Nullable Integer status,
+                @Nullable String osrmCode,
+                @Nullable Throwable cause) {
+            super(reason, cause, false, true);
+            this.passes = passes;
+            this.reason = reason;
+            this.status = status;
+            this.osrmCode = osrmCode;
+        }
     }
 
     /**

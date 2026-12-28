@@ -26,9 +26,7 @@ record OsrmTable(
      * Maps the tables to the port's matrix, row-major in the order of the points, with a zero
      * diagonal. A pair with no route in either table has none in both lists (FR-66).
      *
-     * <p>Every fraction is rounded up. So no leg is planned shorter than OSRM says, and the triangle
-     * inequality OSRM's durations keep holds for the whole seconds too, which the OR-Tools solver
-     * relies on: two legs rounded up are never less than their sum rounded up.
+     * <p>Every fraction is rounded up, so no leg is planned shorter than OSRM says.
      *
      * @param points the points the tables were asked for, in the order sent
      * @return the matrix over the points
