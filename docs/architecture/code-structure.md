@@ -369,7 +369,8 @@ src/backend/core/
                                    controller
     SchedulingConfigurationTest.java     the executor, its MDC copy and the scheduling property
     TransactionalBeanTest.java           a final transactional bean fails the context
-    IntegrationTest.java                 the annotation every *IT uses but one that needs a real
+    IntegrationTest.java                 the annotation every *IT uses but OsrmTravelTimesIT, which
+                                         starts a real OSRM alone, and one that needs a real
                                          Tomcat: the whole app as app and PostgreSQL, under the
                                          test profile, on SettableClock
     SettableClockReset.java              puts SettableClock back at its start before each test
