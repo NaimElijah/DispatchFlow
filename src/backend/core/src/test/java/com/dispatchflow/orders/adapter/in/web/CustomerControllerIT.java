@@ -6,6 +6,7 @@ import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
@@ -23,6 +24,7 @@ import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.application.SettableClock;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.time.Instant;
@@ -52,9 +54,10 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
- * searching customers, listing the flagged customers (#219) and placing a customer's location by
- * hand — as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva boundary
- * (#209): the contract's validation, the statuses and headers, and what the calls store or answer.
+ * searching customers, listing the flagged customers (#219), reading the geocoding backlog (#396)
+ * and placing a customer's location by hand — as the stand-in Dispatcher, against PostgreSQL and
+ * the committed Be'er Sheva boundary (#209): the contract's validation, the statuses and headers,
+ * and what the calls store or answer.
  *
  * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
  * alone carries, since the database is shared and never cleaned. A location or listing test's
@@ -357,6 +360,34 @@ class CustomerControllerIT {
         CustomerId customer = aFlaggedCustomer(24, true);
 
         assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
+    }
+
+    @Test
+    void GivenACustomerJustRegistered_WhenReadingTheGeocodingBacklog_Then200WithItsLookupWaiting() {
+        emptyTheGeocodingOutbox();
+        postCustomer(registerBody("QXBACKLOG חנות", "03-555-0396", "רחוב 9, תל אביב"));
+
+        MvcTestResult result = geocodingBacklog();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(result).bodyJson().isStrictlyEqualTo("{\"waiting\":1,\"capReached\":false}");
+    }
+
+    @Test
+    void GivenTodaysLookupsUsedUp_WhenReadingTheGeocodingBacklog_ThenCapReachedIsTrue() {
+        emptyTheGeocodingOutbox();
+        owner.sql("INSERT INTO orders.geocode_tries (day, tried) VALUES (?, ?)")
+                .param(SettableClock.startDay())
+                .param(GeocodeRequests.DAILY_LOOKUPS)
+                .update();
+
+        try {
+            assertThat(geocodingBacklog()).bodyJson().isStrictlyEqualTo("{\"waiting\":0,\"capReached\":true}");
+        } finally {
+            // Left at the cap, the day would stop another test's geocoding run.
+            emptyTheGeocodingOutbox();
+        }
     }
 
     @Test
@@ -701,6 +732,19 @@ class CustomerControllerIT {
         return form.entrySet().stream()
                 .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
                 .collect(Collectors.joining(",", "{", "}"));
+    }
+
+    /** The outbox and the day's tries are every customer's, so a backlog test starts with neither. */
+    private void emptyTheGeocodingOutbox() {
+        owner.sql("DELETE FROM orders.geocode_request").update();
+        owner.sql("DELETE FROM orders.geocode_tries").update();
+    }
+
+    private MvcTestResult geocodingBacklog() {
+        return mvc.get()
+                .uri("/api/v1/customers/geocoding-backlog")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
     }
 
     private MvcTestResult listFlagged() {

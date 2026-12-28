@@ -5,6 +5,9 @@
  * The flag labels say each reason in words, never by colour alone (NFR-46), in DL §17's terms: an
  * address flag is a doubt about a customer's location.
  *
+ * In `flagged`, `backlog` counts the *lookups* that still wait: each finds one customer's address on
+ * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135).
+ *
  * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
  * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
  * `<name>` marks the customer's name, which the screen isolates in its own `<bdi>` (NFR-136).
@@ -105,6 +108,21 @@ export const orders = {
     showEvery: 'Show every flagged customer',
     empty: 'No customer has a flagged address.',
     noneMatch: 'No flagged customer matches this filter.',
+    backlog: {
+      checking: 'Checking how many address lookups are waiting…',
+      none: 'No address lookups waiting.',
+      waiting_one: '1 address lookup waiting. Its address may still be flagged.',
+      waiting_two: 'Two address lookups waiting. More addresses may still be flagged.',
+      waiting_other: '{{count}} address lookups waiting. More addresses may still be flagged.',
+      untilTomorrow_one:
+        "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      untilTomorrow_two:
+        "Two address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      untilTomorrow_other:
+        "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      tryingAgain: 'The number of address lookups waiting could not be read. Trying again…',
+      unread: 'The number of address lookups waiting could not be read.',
+    },
   },
   placeLocation: {
     title: 'Addresses to check',

@@ -9,6 +9,9 @@ export const handlers: readonly AnyHandler[] = [
   // A register with no depot yet, which has no version, and so no `ETag`.
   http.get('/api/v1/fleet/register', () => HttpResponse.json({ depots: [], vehicles: [] })),
   http.get('/api/v1/customers/flagged', () => HttpResponse.json({ customers: [] })),
+  http.get('/api/v1/customers/geocoding-backlog', () =>
+    HttpResponse.json({ waiting: 0, capReached: false }),
+  ),
   // The app opens on tomorrow's plan, so most tests of the shell send this read: a date with no plan.
   http.get('/api/v1/plans', ({ request }) =>
     HttpResponse.json({ date: new URL(request.url).searchParams.get('date'), plans: [] }),

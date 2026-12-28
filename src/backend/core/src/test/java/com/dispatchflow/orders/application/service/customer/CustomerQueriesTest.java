@@ -38,6 +38,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -48,7 +49,7 @@ import org.junit.jupiter.api.Test;
  * The customer screens' reads over fake {@link OrdersViews}. {@link CustomerQueries#search} asks for
  * one more than the limit, so an extra match sets {@code more} and the extra one is dropped from the
  * answer (FR-134). {@link CustomerQueries#flagged} hands on the view's answer as it is, in the view's
- * order (FR-63, FR-149).
+ * order (FR-63, FR-149). {@link CustomerQueries#geocodingBacklog} asks for Israel's today (NFR-135).
  */
 class CustomerQueriesTest {
 
@@ -111,6 +112,17 @@ class CustomerQueriesTest {
         assertThat(listed).isEmpty();
     }
 
+    @Test
+    void GivenAClockAt2230UtcOn10March_WhenReadingTheBacklog_ThenTheViewIsAskedFor11March() {
+        // 00:30 on 11 March in Israel, whose day the cap counts, while UTC is still on the 10th.
+        Clock pastMidnight = new FixedClock(Instant.parse("2027-03-10T22:30:00Z"), LocalDate.of(2027, 3, 11));
+        GeocodingBacklog onThe11th = new GeocodingBacklog(4, true);
+        CustomerQueries queries = new CustomerQueries(
+                new FixedCustomerViews(List.of(), Map.of(LocalDate.of(2027, 3, 11), onThe11th)), pastMidnight);
+
+        assertThat(queries.geocodingBacklog(dispatcher)).isEqualTo(onThe11th);
+    }
+
     private static FlaggedCustomer aFlaggedCustomer(String name, AddressFlag flag) {
         return new FlaggedCustomer(
                 CustomerId.of(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8))),
@@ -122,7 +134,7 @@ class CustomerQueriesTest {
     }
 
     private CustomerQueries queriesOver(List<FlaggedCustomer> flagged) {
-        return new CustomerQueries(new FlaggedOnlyViews(flagged), clock);
+        return new CustomerQueries(new FixedCustomerViews(flagged, Map.of()), clock);
     }
 
     private static List<CustomerSummary> summaries(int count) {
@@ -206,8 +218,12 @@ class CustomerQueriesTest {
         }
     }
 
-    /** Answers the flagged customers it was given; every other read is outside these tests. */
-    private record FlaggedOnlyViews(List<FlaggedCustomer> flagged) implements OrdersViews {
+    /**
+     * Answers the flagged customers and each day's backlog it was given, and refuses a day it has
+     * none for; every other read is outside these tests.
+     */
+    private record FixedCustomerViews(List<FlaggedCustomer> flagged, Map<LocalDate, GeocodingBacklog> backlogs)
+            implements OrdersViews {
 
         private static final String NOT_READ = "Not read by these tests";
 
@@ -254,7 +270,7 @@ class CustomerQueriesTest {
 
         @Override
         public GeocodingBacklog geocodingBacklog(LocalDate today) {
-            throw new UnsupportedOperationException(NOT_READ);
+            return Optional.ofNullable(backlogs.get(today)).orElseThrow(() -> new AssertionError("Asked for " + today));
         }
 
         @Override
