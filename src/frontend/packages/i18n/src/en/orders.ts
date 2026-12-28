@@ -6,7 +6,8 @@
  * address flag is a doubt about a customer's location.
  *
  * In `flagged`, `backlog` counts the *lookups* that still wait: each finds one customer's address on
- * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135).
+ * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135). Only a screen reader gets its
+ * `announced` texts, which hold no count, so they aren't read out again as the number changes.
  *
  * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
  * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
@@ -126,6 +127,11 @@ export const orders = {
         "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
       tryingAgain: 'The number of address lookups waiting could not be read. Trying again…',
       unread: 'The number of address lookups waiting could not be read.',
+      announced: {
+        waiting: 'Address lookups are waiting. More addresses may still be flagged.',
+        untilTomorrow:
+          "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      },
     },
   },
   placeLocation: {
@@ -242,7 +248,7 @@ export const orders = {
       leftOut_two: 'Two rows are left out',
       leftOut_other: '{{count}} rows are left out',
       leftOutNextStep:
-        'Keep this page open until you are done: the list goes once you leave it or upload another file. Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
+        'Keep this page open until you are done, and open New order, if you need it, in another tab: the list goes once you leave this page or upload another file. Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
     },
     nothingToImport: {
       heading: 'Nothing was imported',
@@ -264,7 +270,7 @@ export const orders = {
     away: {
       pending: 'The import is still being confirmed',
       pendingText:
-        'You confirmed it before you left this page, and its result will show here. Do not upload the file again.',
+        'You confirmed it before you left this page, and its result will show here. Do not reload this page or upload the file again.',
       about: 'This is about the import you confirmed before you left this page.',
       fileHeading: 'The file uploaded earlier',
       file: 'the file uploaded earlier',

@@ -170,6 +170,11 @@ export function useImportCallPending(): boolean {
   return calls + reads > 0
 }
 
+/** Whether a confirmation is on its way, which is the import's last step. */
+export function useConfirmationPending(): boolean {
+  return useIsMutating({ mutationKey: CONFIRM_CALL_KEY }) > 0
+}
+
 /**
  * Tells, as a button is pressed, whether an import's call is on its way already. A press that comes
  * before the screen is drawn again still finds the button enabled, and would send a second one, whose
@@ -221,7 +226,7 @@ export function useConfirmOrderImport() {
     throwOnError: isBug,
     retry: false,
     networkMode: 'always',
-    // The dispatcher may be away for longer than any wait, and must still find its end.
+    // The dispatcher may be away for longer than any wait, and must still find its end (ADR-230).
     gcTime: Infinity,
   })
 }

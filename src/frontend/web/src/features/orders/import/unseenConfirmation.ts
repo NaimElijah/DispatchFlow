@@ -10,9 +10,10 @@ import {
 /*
  * A confirmation whose end no dispatcher has seen, because they left the screen first or its answer
  * was lost (#515). It stays in TanStack Query's mutation cache, in memory only (NFR-230), until its
- * end was on the screen: without it, the screen would open empty, and a file uploaded again could add
- * its orders twice (ADR-172). It holds IDs, a version, an instant, row numbers and codes, never a cell
- * of the file or its name.
+ * end was on the screen (ADR-230): without it, the screen would open empty, and a file uploaded again
+ * could add its orders twice (ADR-172). It holds IDs, a version, an instant, row numbers, and reasons
+ * as FR-417 allows them (codes, numbers, dates, times and customers' IDs), never a name, an address or
+ * the file's name.
  */
 
 /** The confirmations nobody has seen the end of, in the order they were sent. */
@@ -26,15 +27,17 @@ function unseenConfirmations(queryClient: QueryClient) {
   >[]
 }
 
+/** A confirmation sent before the screen was left, once it ended: what it imported, or its error. */
+export type EndedConfirmation =
+  | {
+      readonly status: 'confirmed'
+      readonly sent: SentConfirmation
+      readonly outcome: OrderImportOutcome
+    }
+  | { readonly status: 'failed'; readonly sent: SentConfirmation; readonly error: Error }
+
 /** A confirmation sent before the screen was left, as the screen finds it on opening. */
-export interface ConfirmationWhileAway {
-  readonly sent: SentConfirmation
-  readonly isPending: boolean
-  /** What it imported, once it did. */
-  readonly outcome: OrderImportOutcome | undefined
-  /** How it failed, once it did. */
-  readonly error: Error | null
-}
+export type ConfirmationWhileAway = { readonly status: 'pending' } | EndedConfirmation
 
 /**
  * The last confirmation whose end was unseen as the screen opened, followed until it ends, or
@@ -49,19 +52,21 @@ export function useConfirmationWhileAway(): ConfirmationWhileAway | undefined {
     [queryClient],
   )
   const state = useSyncExternalStore(subscribe, () => confirmation?.state)
-  return state?.variables === undefined
-    ? undefined
-    : {
-        sent: state.variables,
-        isPending: state.status === 'pending',
-        outcome: state.data,
-        error: state.error,
-      }
+  if (state === undefined) {
+    return undefined
+  }
+  const { variables: sent, data: outcome, error } = state
+  if (sent !== undefined && outcome !== undefined) {
+    return { status: 'confirmed', sent, outcome }
+  }
+  if (sent !== undefined && error !== null) {
+    return { status: 'failed', sent, error }
+  }
+  return { status: 'pending' }
 }
 
 /**
- * Drops every confirmation that ended, once the screen shows how, or once another file took the
- * preview's place. One still on its way stays.
+ * Drops every confirmation that ended, once the screen shows how. One still on its way stays.
  */
 export function forgetSeenConfirmations(queryClient: QueryClient): void {
   for (const confirmation of unseenConfirmations(queryClient)) {
@@ -72,10 +77,11 @@ export function forgetSeenConfirmations(queryClient: QueryClient): void {
 }
 
 /**
- * Whether a confirmation that got no answer may be stored, or be running still. Only a later
- * confirmation settles it, since each waits for the one before it and then compares the version, and
- * a core too busy for that says nothing of it. A read doesn't: past the preview's hour the core calls
- * it gone even while a confirmation that was in time is being stored.
+ * Whether a confirmation that got no answer may be stored, or be running still. Of the confirmations
+ * here only a later one settles it, since each waits for the one before it and then compares the
+ * version, and a core too busy for that says nothing of it. On the screen a discard, or a read that
+ * says "confirmed", settles it too (ADR-230). A read that says "gone" doesn't: past the preview's hour
+ * the core says so even while a confirmation that was in time is being stored.
  */
 export function hasUnansweredConfirmation(queryClient: QueryClient): boolean {
   return unseenConfirmations(queryClient).reduce((isUnanswered, { state }) => {

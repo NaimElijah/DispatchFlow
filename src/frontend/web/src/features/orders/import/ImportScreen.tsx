@@ -24,6 +24,7 @@ import {
   orderImportKey,
   previewEndOf,
   rowsWithReasons,
+  useConfirmationPending,
   useImportCallPending,
   useOrderImport,
   type OrderImportOutcome,
@@ -38,7 +39,7 @@ import {
   forgetSeenConfirmations,
   hasUnansweredConfirmation,
   useConfirmationWhileAway,
-  type ConfirmationWhileAway,
+  type EndedConfirmation,
 } from './unseenConfirmation.ts'
 import { UploadStep } from './UploadStep.tsx'
 import { useFileUpload } from './useFileUpload.ts'
@@ -209,7 +210,6 @@ function ConfirmedResult({
 }) {
   const { t } = useTranslation('orders')
   const importedId = useId()
-  const leftOutId = useId()
   const newCustomers = outcome.newCustomers.length
   return (
     <>
@@ -230,15 +230,8 @@ function ConfirmedResult({
           </Text>
         )}
       </Card>
-      {outcome.rejected.length > 0 && !hasTable && <LeftOutRows rows={rows} />}
-      {outcome.rejected.length > 0 && hasTable && (
-        <Card tone="refused" aria-labelledby={leftOutId}>
-          <h2 id={leftOutId} className={classes.summaryHeading} data-tone="refused">
-            {t('importScreen.result.leftOut', { count: outcome.rejected.length })}
-          </h2>
-          <Text size="sm">{t('importScreen.result.leftOutNextStep')}</Text>
-          <RejectedRowsList rows={rows} />
-        </Card>
+      {outcome.rejected.length > 0 && (
+        <LeftOutRows count={outcome.rejected.length} rows={rows} hasTable={hasTable} />
       )}
     </>
   )
@@ -327,28 +320,30 @@ function EndedMessage({ end, leftOut }: { readonly end: Ended; readonly leftOut:
 }
 
 /**
- * Every row a confirmed import left out, by its number with its reasons and the customers they name,
- * where they are known, and what to do with them (FR-414, NFR-144). It stands where the preview's rows
- * are gone and no table lists them, so it lists them all. For an import found confirmed when the core
- * was asked, it comes under the upload step: many of them would push that step far down the page.
+ * The rows a confirmed import left out, by their numbers with their reasons and the customers they
+ * name, where they are known, and what to do with them (FR-414, NFR-144): the first ones over a table
+ * that lists them all, or, once the preview's rows are gone, every one. For an import found confirmed
+ * when the core was asked, it comes under the upload step: many rows would push that step far down the
+ * page.
  */
-function LeftOutRows({ rows }: { readonly rows: readonly OrderImportRow[] }) {
+function LeftOutRows({
+  count,
+  rows,
+  hasTable,
+}: {
+  readonly count: number
+  readonly rows: readonly OrderImportRow[]
+  readonly hasTable: boolean
+}) {
   const { t } = useTranslation('orders')
   const headingId = useId()
   return (
     <Card tone="refused" aria-labelledby={headingId}>
       <h2 id={headingId} className={classes.summaryHeading} data-tone="refused">
-        {t('importScreen.result.leftOut', { count: rows.length })}
+        {t('importScreen.result.leftOut', { count })}
       </h2>
       <Text size="sm">{t('importScreen.result.leftOutNextStep')}</Text>
-      <ul className={classes.rejectedRows}>
-        {rows.map(({ row, errors }) => (
-          <li key={row}>
-            <strong>{t('importScreen.summary.row', { row })}</strong>
-            <RowErrors errors={errors} />
-          </li>
-        ))}
-      </ul>
+      <RejectedRowsList rows={rows} hasTable={hasTable} />
     </Card>
   )
 }
@@ -476,19 +471,17 @@ interface Uploaded {
  * What a confirmation answered for the preview on screen, or that the core never answered it. An
  * unanswered one stays so, even when the core turns out to hold a preview still, since it may be
  * working on it, until a later one is answered (`confirmed`, `nothingToImport`) or refused by a rule,
- * the preview ends, or another file is uploaded. A later `TRY_AGAIN_LATER` leaves it: the lock that
- * one waited for may be the first one's.
+ * or the preview ends. No other file is uploaded until then. A later `TRY_AGAIN_LATER` leaves it: the
+ * lock that one waited for may be the first one's.
  */
 type Decision =
-  | { readonly kind: 'confirmed'; readonly importId: string; readonly outcome: OrderImportOutcome }
+  | { readonly kind: 'confirmed'; readonly outcome: OrderImportOutcome }
   | {
       readonly kind: 'nothingToImport'
-      readonly importId: string
       readonly rejected: readonly RejectedImportRow[]
     }
   | {
       readonly kind: 'unanswered'
-      readonly importId: string
       /** How the confirmation failed. */
       readonly failure: RequestFailure
     }
@@ -508,23 +501,17 @@ interface Opening {
  * where the core answered it: what it imported, that no row was valid, or how the preview ended. After
  * any other end the import is `uploaded` with no `decision` of the core's, which the screen then asks.
  */
-function openingOf(queryClient: QueryClient, away: ConfirmationWhileAway | undefined): Opening {
+function openingOf(queryClient: QueryClient, away: EndedConfirmation | undefined): Opening {
   if (away === undefined) {
     return {}
   }
-  const { importId } = away.sent
   const uploaded: Uploaded = { ...away.sent, fileName: undefined }
-  if (away.error === null) {
-    return away.outcome === undefined
-      ? {}
-      : { uploaded, decision: { kind: 'confirmed', importId, outcome: away.outcome } }
+  if (away.status === 'confirmed') {
+    return { uploaded, decision: { kind: 'confirmed', outcome: away.outcome } }
   }
   const refusal = confirmationRefusalOf(away.error)
   if (refusal.kind === 'nothingToImport') {
-    return {
-      uploaded,
-      decision: { kind: 'nothingToImport', importId, rejected: refusal.rejected },
-    }
+    return { uploaded, decision: { kind: 'nothingToImport', rejected: refusal.rejected } }
   }
   if (refusal.kind === 'ended') {
     return refusal.why === 'stale' ? { uploaded } : { ended: refusal.why }
@@ -535,9 +522,7 @@ function openingOf(queryClient: QueryClient, away: ConfirmationWhileAway | undef
       : { kind: 'unexpected', problem: undefined }
   return {
     uploaded: { ...uploaded, failureWhileAway: failure },
-    decision: hasUnansweredConfirmation(queryClient)
-      ? { kind: 'unanswered', importId, failure }
-      : undefined,
+    decision: hasUnansweredConfirmation(queryClient) ? { kind: 'unanswered', failure } : undefined,
   }
 }
 
@@ -548,13 +533,17 @@ function openingOf(queryClient: QueryClient, away: ConfirmationWhileAway | undef
  * which imports every row valid now, or discards it. A file the core can't read shows why.
  *
  * The preview and its `ETag` stay in the query cache, in memory only (NFR-230), for confirming or
- * discarding it; leaving the screen drops them. A confirmation's answer replaces the preview's
- * counts and reasons, since it checked every row again; one that found no row valid keeps the
- * preview (FR-413). A preview that ends, by its hour, a discard, or another tab, returns the upload
- * step with why, and with the file chosen last, or why it was refused, unless the import is in: a
- * file chosen before that is forgotten. As the hour ends the core is asked, but not after a
- * confirmation it never answered: only Try again asks then. The page's title and path hold no file
- * name, which may name a customer (ADR-076).
+ * discarding it; leaving the screen drops them, but for the `ETag` a confirmation was sent with. A
+ * confirmation's answer replaces the preview's counts and reasons, since it checked every row again;
+ * one that found no row valid keeps the preview (FR-413). A preview that ends, by its hour, a discard,
+ * or another tab, returns the upload step with why, and with the file chosen last, or why it was
+ * refused. As the hour ends the core is asked, but not after a confirmation it never answered: only
+ * Try again asks then. The page's title and path hold no file name, which may name a customer
+ * (ADR-076).
+ *
+ * While the orders may be in already, no file can be uploaded: one chosen before, or whose upload
+ * failed, is held. Once the import is in, it is forgotten, with its Try again: it is often the same
+ * file, fixed, and would add every order without a reference twice (ADR-172).
  *
  * A confirmation whose end nobody has seen outlives the screen (`unseenConfirmation.ts`): as it opens
  * again, it waits for that one's answer, with nothing else to press, then shows it as if the
@@ -570,7 +559,7 @@ export function ImportScreen() {
   return (
     <Stack>
       <PageHeader title={title} path={[tShell('navigation.orders'), tShell('navigation.import')]} />
-      {away?.isPending === true ? (
+      {away?.status === 'pending' ? (
         <>
           <ImportSteps current="confirm" />
           <AwaitedConfirmation />
@@ -583,7 +572,7 @@ export function ImportScreen() {
 }
 
 /** The import screen's steps, from the upload or from how the confirmation it was left after ended. */
-function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined }) {
+function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) {
   const { t } = useTranslation('orders')
   const queryClient = useQueryClient()
   const [opening] = useState(() => openingOf(queryClient, away))
@@ -603,8 +592,12 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
   const resultHeading = useRef<HTMLHeadingElement>(null)
   const readFailureShown = useRef<HTMLDivElement>(null)
   const callPending = useImportCallPending()
+  const isConfirming = useConfirmationPending()
+  const confirmed = decided?.kind === 'confirmed' ? decided.outcome : undefined
+  // A confirmation's own answer wins over a read that failed before it.
+  const readError = confirmed === undefined ? read.error : null
   // A read refused as NOT_FOUND is a preview its sweep deleted, said as an ending.
-  const readEnd = read.error instanceof RequestError ? previewEndOf(read.error.failure) : undefined
+  const readEnd = readError instanceof RequestError ? previewEndOf(readError.failure) : undefined
   // Past the hour the core calls a preview gone even while a confirmation that was in time is being
   // stored, so after one that got no answer that ends nothing: only another one's answer does.
   const isGoneUnproven = isUnanswered && readEnd !== undefined && readEnd !== 'stale'
@@ -625,7 +618,6 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
         : readEnd)
   const leftOutAfterAll = foundLeftOut ?? endedLeftOut
   const shown = end === undefined ? preview : undefined
-  const confirmed = decided?.kind === 'confirmed' ? decided.outcome : undefined
   const rows = useMemo(
     () =>
       decided === undefined
@@ -636,7 +628,7 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
           ),
     [shown, decided],
   )
-  const isOutcomeUnknown = read.isFetching || read.error !== null
+  const isOutcomeUnknown = read.isFetching || readError !== null
   const mayBeImported = isOutcomeUnknown || isUnanswered
   // As the hour ends, a call on its way may have been in time: its own answer says so. A confirmation
   // that got none may still be running, and until it is stored the core would say the preview is
@@ -648,7 +640,7 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
   // Back on a preview whose confirmation failed, that failure is the news, and takes the focus itself.
   const isFailureTheNews = decided === undefined && uploaded?.failureWhileAway !== undefined
   // With no rows, neither the preview's nor an answer's, the core is still to say what became of it.
-  const isAsking = inProgress && rows === undefined && read.error === null
+  const isAsking = inProgress && rows === undefined && readError === null
   const isEndShown = end !== undefined || decided !== undefined
 
   useEffect(() => {
@@ -664,10 +656,10 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
   }, [isEndShown, queryClient])
 
   useEffect(() => {
-    if (read.error !== null) {
+    if (readError !== null) {
       readFailureShown.current?.focus()
     }
-  }, [read.error])
+  }, [readError])
 
   // The rows are personal data: none stays in memory once the screen is left (NFR-230).
   useEffect(() => () => queryClient.removeQueries({ queryKey: ORDER_IMPORTS_KEY }), [queryClient])
@@ -681,13 +673,11 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
     setEnded(undefined)
     setEndedLeftOut([])
     setIsOfEarlierVisit(false)
-    // The dispatcher was told of it, and went on to another file.
-    forgetSeenConfirmations(queryClient)
   }
   const upload = useFileUpload(onUploaded)
 
   /**
-   * Forgets the file chosen or sent before the import was in. It may be the same file corrected, and
+   * Forgets the file chosen or sent before the import was in. It is often the same file, fixed, and
    * one press of its *Try again* would add every order without a reference twice (ADR-172).
    */
   const forgetFileOfBefore = () => upload.choose(null)
@@ -746,31 +736,20 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
       ? 'finished'
       : !inProgress
         ? 'upload'
-        : rows === undefined
+        : rows === undefined || isConfirming
           ? 'confirm'
           : 'check'
   const confirmationHandlers: ConfirmationHandlers = {
     onConfirmed: (outcome) => {
-      if (uploaded !== undefined) {
-        setDecision({ kind: 'confirmed', importId: uploaded.importId, outcome })
-        forgetFileOfBefore()
-      }
+      setDecision({ kind: 'confirmed', outcome })
+      forgetFileOfBefore()
     },
-    onNothingToImport: (rejected) => {
-      if (uploaded !== undefined) {
-        setDecision({ kind: 'nothingToImport', importId: uploaded.importId, rejected })
-      }
-    },
-    onEnded: (why) => {
-      // Its answer waited for every confirmation before it, so none is unanswered any more.
-      setDecision(undefined)
-      onCallEnded(why)
-    },
+    onNothingToImport: (rejected) => setDecision({ kind: 'nothingToImport', rejected }),
+    // After a moved version an unanswered one stays so until the read that follows says what became of
+    // the import: an old "gone" would end it before.
+    onEnded: onCallEnded,
     onUnanswered: (failure) => {
-      if (uploaded === undefined) {
-        return
-      }
-      setDecision({ kind: 'unanswered', importId: uploaded.importId, failure })
+      setDecision({ kind: 'unanswered', failure })
       void readAgain()
     },
     onRefused: () => setDecision(undefined),
@@ -793,27 +772,28 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
             </Card>
           )}
           {end === 'alreadyConfirmed' && leftOutAfterAll.length > 0 && (
-            <LeftOutRows rows={leftOutAfterAll} />
+            <LeftOutRows count={leftOutAfterAll.length} rows={leftOutAfterAll} hasTable={false} />
           )}
           {isAsking && (
             <Card>
               <AskingStatus />
             </Card>
           )}
-          {inProgress && isGoneUnproven && etag !== undefined && (
+          {inProgress && isGoneUnproven && read.isFetching && <AskingStatus />}
+          {inProgress && isGoneUnproven && !read.isFetching && etag !== undefined && (
             <LostConfirmation
               confirmation={{ importId: uploaded.importId, etag, endsAtMs: uploaded.endsAtMs }}
               failure={decision.failure}
               {...confirmationHandlers}
             />
           )}
-          {inProgress && !isGoneUnproven && read.error instanceof RequestError && (
+          {inProgress && !isGoneUnproven && readError instanceof RequestError && (
             <>
               <ProblemMessage
                 ref={readFailureShown}
                 operation="read"
-                failure={read.error.failure}
-                warning={mayBeImportedText(t, read.error.failure)}
+                failure={readError.failure}
+                warning={mayBeImportedText(t, readError.failure)}
                 onRetry={() => void readAgain()}
               />
               {read.isFetching && <AskingStatus />}
@@ -873,12 +853,13 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
                 mayBeImported={isUnanswered}
               />
             )}
-            {read.isFetching && read.error === null && <AskingStatus />}
+            {read.isFetching && readError === null && <AskingStatus />}
             <Card>
               <UploadStep
                 upload={upload}
                 replacing
                 areRowsShown={rows !== undefined && rows.length > 0}
+                isHeld={mayBeImported}
                 beside={
                   rows !== undefined &&
                   etag !== undefined &&

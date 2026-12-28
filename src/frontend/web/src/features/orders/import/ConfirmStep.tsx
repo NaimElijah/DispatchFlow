@@ -252,8 +252,8 @@ export interface LostConfirmationProps extends ConfirmationHandlers {
  * A confirmation that got no answer, of a preview the core calls gone. That is no proof that nothing
  * was stored: past the hour the core says so even while a confirmation that was in time is being
  * stored. So it warns that the orders may be in, and its *Try again* sends the confirmation again
- * rather than ask: the core lets that one wait for the first, then compares the version, so its answer
- * is certain, and past the hour it can import nothing. The message takes the focus.
+ * rather than ask. The core lets that one wait for the first, then compares the version: any answer of
+ * the core's but a busy one says what became of the import. The message takes the focus.
  */
 export function LostConfirmation({ confirmation, failure, ...handlers }: LostConfirmationProps) {
   const { t } = useTranslation('orders')
