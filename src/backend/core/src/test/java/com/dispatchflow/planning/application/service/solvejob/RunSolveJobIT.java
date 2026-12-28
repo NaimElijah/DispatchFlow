@@ -20,6 +20,9 @@ import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
 import com.dispatchflow.orders.application.service.order.OrderDesk;
 import com.dispatchflow.orders.application.service.order.PlaceOrder;
 import com.dispatchflow.planning.application.port.out.ProblemFacts;
+import com.dispatchflow.planning.application.port.out.StoredMatrices;
+import com.dispatchflow.planning.application.port.out.StraightLineTravelTimes;
+import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
 import com.dispatchflow.planning.application.service.SolveRequestAssembler;
 import com.dispatchflow.planning.application.service.plan.OpenPlan;
@@ -80,6 +83,9 @@ class RunSolveJobIT {
     /** The day after {@link #NEXT_DATE}, for the test that reads the job's fleet. */
     private static final LocalDate FLEET_DATE = DaysAhead.of(112);
 
+    /** The day after {@link #FLEET_DATE}, for the test that solves twice over the same locations. */
+    private static final LocalDate MATRIX_DATE = DaysAhead.of(113);
+
     /** The seeded Driver accounts the tests roster. */
     private static final AccountId DRIVER = TestActors.of("driver-2").account();
 
@@ -130,6 +136,12 @@ class RunSolveJobIT {
 
     @Autowired
     private SolveJobRepository jobs;
+
+    @Autowired
+    private StoredMatrices storedMatrices;
+
+    @Autowired
+    private StraightLineTravelTimes travelTimes;
 
     @Autowired
     private Transactions transactions;
@@ -236,6 +248,31 @@ class RunSolveJobIT {
             assertThat(depot.depot()).isEqualTo(fleet.depot());
             assertThat(depot.location()).contains(DEPOT_AT);
         });
+    }
+
+    /**
+     * The second request over the same locations reuses the matrix the first stored, so the road
+     * network is asked once (ADR-052). The optimizer is unreachable in every integration test, so no
+     * job here succeeds: the test stores the first request's matrix itself, as a succeeded job's end
+     * does ({@code RunSolveJobChange.endDaily}).
+     */
+    @Test
+    void GivenTwoSolvesOverTheSameLocations_WhenRun_ThenTravelTimesIsCalledOnce() {
+        rosterTwoVansOn(MATRIX_DATE);
+        placeOrdersOn(MATRIX_DATE);
+        OpenedPlan opened = openPlan.open(TestActors.dispatcher(), MATRIX_DATE);
+        JobId job = requestSolve.request(
+                TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
+        int askedBefore = travelTimes.asked().size();
+        TravelMatrix first =
+                assembler.daily(DeliveryDate.of(MATRIX_DATE), job).facts().matrix();
+        transactions.inTransaction(() -> storedMatrices.store(opened.plan(), job, first));
+
+        TravelMatrix second =
+                assembler.daily(DeliveryDate.of(MATRIX_DATE), job).facts().matrix();
+
+        assertThat(travelTimes.asked()).hasSize(askedBefore + 1);
+        assertThat(second).isEqualTo(first);
     }
 
     /** The depot and the two vans {@link #rosterTwoVansOn} stores. */
