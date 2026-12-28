@@ -96,6 +96,10 @@ describe('the import screen', () => {
         exact: false,
       }),
     ).toBeDefined()
+    // A row's own reason may say otherwise than to fix it, such as to add its order in New order.
+    expect(summary.textContent).toContain(
+      'Each one says what to do. If you fix the file, upload the whole file again instead of confirming.',
+    )
     const rejected = within(summary).getAllByRole('listitem')[0]
     expect(rejected.textContent).toBe(
       'Row 17Window start: The window must end after it starts. Correct the start or the end.',
@@ -217,7 +221,9 @@ describe('the import screen', () => {
     expect(within(summary).getByText('And 3 more rejected rows, in the table below.')).toBeDefined()
     // With none left to import, there is nothing to confirm (FR-413).
     expect(
-      within(summary).getByText('No row can be imported. Fix the file, then upload it again.'),
+      within(summary).getByText(
+        'No row can be imported. Each one says what to do. If you fix the file, upload it again.',
+      ),
     ).toBeDefined()
     expect(within(summary).queryByText(/should import/)).toBeNull()
     // The table lists every one, with what to fix.

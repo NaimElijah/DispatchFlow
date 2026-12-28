@@ -255,10 +255,12 @@ const END_CODES = {
 
 /**
  * Why the preview is gone, and what to do next (FR-399, NFR-144): discarded here, in the good
- * colour, or ended otherwise, which the upload step under it offers to start again. It takes the
- * focus, so a screen reader hears it (NFR-46).
+ * colour, or ended otherwise, which the upload step under it offers to start again. It counts the
+ * rows an import found confirmed left out, but never lists them: their own card may start below the
+ * window's edge, and many of them would push the upload step past it. It takes the focus, so a
+ * screen reader hears it (NFR-46).
  */
-function EndedMessage({ end }: { readonly end: Ended }) {
+function EndedMessage({ end, leftOut }: { readonly end: Ended; readonly leftOut: number }) {
   const { t } = useTranslation('orders')
   const { t: tProblems } = useTranslation('problems')
   const message = useRef<HTMLDivElement>(null)
@@ -284,6 +286,11 @@ function EndedMessage({ end }: { readonly end: Ended }) {
       title={text}
     >
       <Text size="sm">{nextStep}</Text>
+      {leftOut > 0 && (
+        <Text size="sm" fw={600}>
+          {t('importScreen.result.leftOut', { count: leftOut })}
+        </Text>
+      )}
     </Alert>
   )
 }
@@ -327,7 +334,7 @@ function AskingStatus() {
 }
 
 /** The minutes left to confirm a preview, which ends it once none is left (FR-399). */
-function TimeLeft({ onExpired }: { readonly onExpired: () => void }) {
+function TimeLeft({ onExpired }: { readonly onExpired: (() => void) | undefined }) {
   const { t } = useTranslation('orders')
   // It first shows as the preview arrives, so the hour starts here. `expiresAt` is on the core's
   // clock, and a computer an hour ahead of it would end every preview as it arrives.
@@ -359,7 +366,8 @@ function FileFigures({
   readonly rows: readonly OrderImportRow[]
   readonly outcome: OrderImportOutcome | undefined
   readonly mayBeImported: boolean
-  readonly onExpired: () => void
+  /** Called once the hour is over, or, while it is `undefined`, as soon as it is given. */
+  readonly onExpired: (() => void) | undefined
 }) {
   const { t } = useTranslation('orders')
   const headingId = useId()
@@ -495,6 +503,10 @@ export function ImportScreen() {
   )
   const isOutcomeUnknown = read.isFetching || read.error !== null
   const mayBeImported = isOutcomeUnknown || isUnanswered
+  // As the hour ends, a call on its way may have been in time: its own answer says so. A confirmation
+  // that got none may still be running, and until it is stored the core would say the preview is
+  // gone; Try again, which the screen then offers, waits for it.
+  const mustWaitToAsk = callPending || (isUnanswered && !isOutcomeUnknown)
   const shownStage = shown === undefined ? undefined : `${shown.importId}:${decided?.kind ?? ''}`
 
   useEffect(() => {
@@ -576,7 +588,7 @@ export function ImportScreen() {
       <ImportSteps current={step} />
       <div className={classes.layout}>
         <div className={classes.main}>
-          {end !== undefined && <EndedMessage end={end} />}
+          {end !== undefined && <EndedMessage end={end} leftOut={endedLeftOut.length} />}
           {!inProgress && (
             <Card>
               <UploadStep onUploaded={onUploaded} />
@@ -624,12 +636,7 @@ export function ImportScreen() {
                 rows={rows}
                 outcome={confirmed}
                 mayBeImported={mayBeImported}
-                onExpired={() => {
-                  // A call on its way may have been in time: its own answer says so.
-                  if (!callPending) {
-                    void readAgain('expired')
-                  }
-                }}
+                onExpired={mustWaitToAsk ? undefined : () => void readAgain('expired')}
               />
             )}
             {shown !== undefined && etag !== undefined && confirmed === undefined && (

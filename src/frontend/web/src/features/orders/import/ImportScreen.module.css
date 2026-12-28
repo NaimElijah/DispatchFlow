@@ -108,6 +108,8 @@
 .rejectedRows {
   margin: 0.5rem 0 0;
   padding-inline-start: 1.25rem;
+  /* A customer's name or address may be one long word, which would scroll a narrow page sideways. */
+  overflow-wrap: anywhere;
 }
 
 .fileName {

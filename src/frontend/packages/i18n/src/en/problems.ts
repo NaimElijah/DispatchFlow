@@ -267,7 +267,7 @@ export const problems = {
     IMPORT_ALREADY_CONFIRMED: {
       text: 'This file is imported already: its preview was confirmed.',
       nextStep:
-        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload a file of those rows only.',
+        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload only the rows you fix, in a file of their own.',
     },
     IMPORT_DISCARDED: {
       text: 'This preview was discarded, so nothing was imported from it.',
