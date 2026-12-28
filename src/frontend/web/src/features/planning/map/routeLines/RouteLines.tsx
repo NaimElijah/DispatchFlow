@@ -17,11 +17,9 @@ import {
   type RouteLine,
   type RouteStop,
 } from './routeLinesSource.ts'
+import { MAP_LABEL_FONT } from '../mapFont.ts'
 import { ROUTE_LAYERS } from './routeLayers.ts'
 import { StopPopup } from './StopPopup.tsx'
-
-/** A font the basemap's own labels use, so `just data` has copied it. */
-const LABEL_FONT = ['Noto Sans Medium']
 
 /** How strongly a route that isn't the chosen one is drawn, so the chosen one stands out. */
 const FADED = 0.35
@@ -233,7 +231,7 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
           layout={{
             'symbol-placement': 'line',
             'text-field': ['get', 'label'],
-            'text-font': LABEL_FONT,
+            'text-font': MAP_LABEL_FONT,
             'text-size': 13,
             // Often enough that most routes have a label clear of the stops on a day of 15 routes.
             'symbol-spacing': 75,
@@ -270,7 +268,7 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
           beforeId={beforeId}
           layout={{
             'text-field': ['to-string', ['get', 'sequence']],
-            'text-font': LABEL_FONT,
+            'text-font': MAP_LABEL_FONT,
             'text-size': 11,
             // Where stops overlap, a number under another's circle hides until the user zooms in: 3
             // under 4 would read as 34. MapLibre gives out the room from the lowest key up, and hides
