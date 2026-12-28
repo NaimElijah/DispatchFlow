@@ -17,6 +17,7 @@ import {
 import { renderComponent } from '../../../test/renderComponent.tsx'
 import { server } from '../../../test/server.ts'
 import { UploadStep } from './UploadStep.tsx'
+import { useFileUpload } from './useFileUpload.ts'
 
 const FIVE_MEGABYTES = 5 * 1024 * 1024
 
@@ -27,11 +28,23 @@ const GENERAL_TEXT =
 /** Left-to-right text set apart in a sentence, as the refusals set a header. */
 const ltr = (text: string) => `\u2066${text}\u2069`
 
+/** The step with its upload, which the screen keeps for it. */
+function StepWithUpload({
+  onUploaded,
+  replacing,
+}: {
+  readonly onUploaded: (importId: string, fileName: string) => void
+  readonly replacing?: boolean
+}) {
+  const upload = useFileUpload(onUploaded)
+  return <UploadStep upload={upload} replacing={replacing} />
+}
+
 /** Renders the step, as the screen does before a preview or beside one. */
 function renderStep({ replacing = false }: { readonly replacing?: boolean } = {}) {
   const user = userEvent.setup()
   const onUploaded = vi.fn()
-  renderComponent(<UploadStep onUploaded={onUploaded} replacing={replacing} />)
+  renderComponent(<StepWithUpload onUploaded={onUploaded} replacing={replacing} />)
   return { user, onUploaded }
 }
 
@@ -97,7 +110,7 @@ describe('the upload step', () => {
   })
 
   test('GivenHebrew_WhenTheFileBoxRenders_ThenItSpeaksHebrewAndNotTheBrowsersLanguage', () => {
-    renderComponent(<UploadStep onUploaded={vi.fn()} />, { language: 'he' })
+    renderComponent(<StepWithUpload onUploaded={vi.fn()} />, { language: 'he' })
 
     expect(screen.getByLabelText('קובץ ההזמנות').textContent).toBe('בחירת קובץ CSV')
     expect(
@@ -324,18 +337,15 @@ describe('the upload step', () => {
     expect(core.uploads).toHaveLength(1)
   })
 
-  test('GivenAnUploadedFile_WhenTheStepIsReplaced_ThenNoCopyOfTheFileStaysInTheCache', async () => {
+  test('GivenAnUploadedFile_WhenItsPreviewIsHandedOn_ThenNoCopyOfTheFileStaysInTheCache', async () => {
     // The file and its rows are personal data: the preview the screen keeps is the one copy.
     startImportCore()
     const user = userEvent.setup()
     const onUploaded = vi.fn()
-    const { queryClient, unmount } = renderComponent(<UploadStep onUploaded={onUploaded} />)
+    const { queryClient } = renderComponent(<StepWithUpload onUploaded={onUploaded} />)
     await chooseFile(user, await csvFile())
     await user.click(sendButton())
     await vi.waitFor(() => expect(onUploaded).toHaveBeenCalled())
-
-    // The screen replaces the step once a preview arrives.
-    unmount()
 
     await vi.waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })

@@ -756,7 +756,8 @@ src/frontend/web/
                          its frame (PlanningScreen.tsx) and what acts on the plan (PlanOnDate.tsx),
                          its solve in solve/, its heading, figures and verdict in summary/, the
                          route cards and the stop table in routeList/, the dropped orders and
-                         excluded vehicles in dropped/, the map and what is on it in map/, the one
+                         excluded vehicles in dropped/, the map and what is on it in map/ (the
+                         routes' lines, their stops and a stop's popup in map/routeLines/), the one
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
                          the depots page in depots/ and the vehicles page in vehicles/, each
@@ -774,9 +775,12 @@ src/frontend/web/
                          (registerCustomer.ts) and the customer picker with its search
                          (searchCustomers.ts), the order form and its page in orders/,
                          with its save (placeOrder.ts), and the import screen in import/,
-                         with its upload step, its preview table, the row errors' words
-                         (rowErrorText.ts), the confirm and discard buttons
+                         with its upload step and the chosen file, which the screen
+                         keeps (useFileUpload.ts), its preview table, the row errors'
+                         words (rowErrorText.ts), the confirm and discard buttons
                          (ConfirmStep.tsx), the preview's countdown (useMinutesLeft.ts),
+                         the confirmation whose end nobody saw yet, kept while the screen
+                         is left (unseenConfirmation.ts, AwaitedConfirmation.tsx),
                          and the upload, its cached preview, the confirmation and the
                          discard (orderImport.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
