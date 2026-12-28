@@ -19,12 +19,13 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Planning's {@link TravelTimes} over OSRM's {@code table} service (TS §6.4, ADR-052): one call for
@@ -32,8 +33,9 @@ import org.springframework.web.client.RestClientException;
  * optimizer applies the factors and the buffer (FR-321, FR-322).
  *
  * <p>Whatever keeps the matrix from coming is {@link RoadNetworkUnavailable}: no connection, no whole
- * answer within the timeout, a status other than 200, a code other than {@code Ok}, or tables it can't
- * read. It is never retried here: the solve fails, and the dispatcher asks again.
+ * answer within the timeout, a status other than 200, a code other than {@code Ok}, an answer longer
+ * than {@link #MOST_BYTES}, or tables it can't read. It is never retried here: the solve fails, and
+ * the dispatcher asks again.
  *
  * <p>The URL holds customers' places, and the HTTP client's exceptions quote it. So neither the
  * exception nor the one WARN line each failure logs carries it: they hold a reason, OSRM's status and
@@ -57,6 +59,15 @@ final class OsrmTravelTimes implements TravelTimes {
 
     /** How the reason starts when OSRM answered with no table; its status and its code follow. */
     static final String ANSWERED = "OSRM answered ";
+
+    /**
+     * The most bytes of an answer read: 4 MiB. A table over 256 points, the stack's OSRM's limit, takes
+     * about 1 MiB, and Jackson bounds no document's size, so a broken answer could run the core out of
+     * memory.
+     */
+    static final int MOST_BYTES = 4 * 1024 * 1024;
+
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private static final String TABLE_PATH = "/table/v1/driving/";
 
@@ -87,6 +98,8 @@ final class OsrmTravelTimes implements TravelTimes {
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build());
         requests.setReadTimeout(connection.timeout());
+        // Inflating a compressed answer would let it grow past MOST_BYTES before it is counted.
+        requests.enableCompression(false);
         this.client = RestClient.builder().requestFactory(requests).build();
     }
 
@@ -111,8 +124,7 @@ final class OsrmTravelTimes implements TravelTimes {
                     .toMatrix(points);
         } catch (RoadNetworkUnavailable noTable) {
             throw logged(noTable, noTable);
-        } catch (RestClientException | InvalidMediaTypeException | NumberFormatException failed) {
-            // The last two: Spring reads the Content-Type and Content-Length outside its own handling.
+        } catch (RestClientException | JacksonException failed) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("the call to OSRM was interrupted");
             }
@@ -152,10 +164,14 @@ final class OsrmTravelTimes implements TravelTimes {
 
     private static OsrmTable tableOf(ConvertibleClientHttpResponse response) throws IOException {
         int status = response.getStatusCode().value();
+        byte[] body = response.getBody().readNBytes(MOST_BYTES + 1);
         if (status != HttpStatus.OK.value()) {
-            throw new RoadNetworkUnavailable(ANSWERED + status + codeOfRefusal(response));
+            throw new RoadNetworkUnavailable(ANSWERED + status + codeOfRefusal(body));
         }
-        Answer answer = response.bodyTo(Answer.class);
+        if (body.length > MOST_BYTES) {
+            throw new RoadNetworkUnavailable(OsrmTable.UNREADABLE);
+        }
+        Answer answer = MAPPER.readValue(body, Answer.class);
         if (answer == null) {
             throw new RoadNetworkUnavailable(OsrmTable.UNREADABLE);
         }
@@ -166,11 +182,11 @@ final class OsrmTravelTimes implements TravelTimes {
     }
 
     /** The code in a refusal's body, after a space, or nothing when the body isn't OSRM's. */
-    private static String codeOfRefusal(ConvertibleClientHttpResponse response) {
+    private static String codeOfRefusal(byte[] body) {
         try {
-            Answer refusal = response.bodyTo(Answer.class);
+            Answer refusal = MAPPER.readValue(body, Answer.class);
             return refusal == null ? "" : readable(refusal.code());
-        } catch (RestClientException | InvalidMediaTypeException | NumberFormatException notOsrms) {
+        } catch (JacksonException notOsrms) {
             // The status alone says what failed, as when a proxy answers for OSRM.
             return "";
         }
