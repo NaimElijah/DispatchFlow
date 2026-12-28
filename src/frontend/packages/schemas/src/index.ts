@@ -8,12 +8,7 @@
  * @module @dispatchflow/schemas
  */
 export { depotSchema, type DepotFormValues, type ParsedDepot } from './depot.ts'
-export {
-  driverSchema,
-  driverSchemaFor,
-  type DriverFormValues,
-  type ParsedDriver,
-} from './driver.ts'
+export { driverSchemaFor, type DriverFormValues, type ParsedDriver } from './driver.ts'
 export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,

@@ -36,7 +36,8 @@ export type SchemaFormApi<TSchema extends FormSchema> = UseFormReturn<
  * Like React Hook Form's own, the form is the same object on every render, and so are its `reset`
  * and `resetField`, so an effect that resets the form when its view changes runs once per view.
  *
- * @param schema the form's schema; keep it at module scope, as the package exports it
+ * @param schema the form's schema; the same object on every render: one the package exports, or one
+ *   built from what the form offers and kept with `useMemo`
  * @param options React Hook Form's options, such as the `defaultValues` the view was read with
  */
 export function useSchemaForm<TSchema extends FormSchema>(

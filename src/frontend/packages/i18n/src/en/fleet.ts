@@ -105,7 +105,7 @@ export const fleet = {
     addTitle: 'Add a driver',
     changeTitle: 'Change <name>{{name}}</name>',
     account: 'Account',
-    accountHint: 'The address the driver signs in with.',
+    accountHint: 'The email address the driver signs in with.',
     name: 'Driver name',
     phone: 'Phone',
     shift: 'Default shift',
