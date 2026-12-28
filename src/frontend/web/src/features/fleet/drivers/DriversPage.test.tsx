@@ -110,6 +110,49 @@ describe('the drivers page', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change Dana Levi' }))
   })
 
+  test('GivenTheListsOnTheirWay_WhenThePageOpens_ThenItSaysSoUntilTheyAreThere', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
+    const answerReads = core.holdReads()
+    renderApp({ path: '/fleet/drivers' })
+
+    expect(await screen.findByText('Loading the drivers…')).toBeDefined()
+    answerReads()
+
+    expect(await screen.findByRole('row', { name: /Dana Levi/ })).toBeDefined()
+    expect(screen.queryByText('Loading the drivers…')).toBeNull()
+  })
+
+  test('GivenAnOpenForm_WhenItIsCancelled_ThenNothingIsSentAndFocusIsBackOnItsButton', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [driver(1, 'Dana Levi')],
+      accounts: [{ accountId: accountIdOf(2), address: 'driver-2@dispatchflow.test' }],
+    })
+    renderApp({ path: '/fleet/drivers' })
+    await screen.findByRole('row', { name: /Dana Levi/ })
+
+    for (const name of ['Change Dana Levi', 'Add driver']) {
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name })).toHaveProperty('disabled', false),
+      )
+      await user.click(screen.getByRole('button', { name }))
+      await user.type(await screen.findByRole('textbox', { name: 'Driver name' }), 'X')
+      // One form at a time, so nothing typed is lost to another driver's.
+      expect(screen.getByRole('button', { name: 'Add driver' })).toHaveProperty('disabled', true)
+      expect(screen.getByRole('button', { name: 'Change Dana Levi' })).toHaveProperty(
+        'disabled',
+        true,
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByRole('textbox', { name: 'Driver name' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name }))
+    }
+    expect(core.writes).toEqual([])
+  })
+
   test('GivenNoDriver_WhenTheListLoads_ThenItSaysSo', async () => {
     renderApp({ path: '/fleet/drivers' })
 

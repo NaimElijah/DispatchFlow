@@ -89,6 +89,12 @@ async function fillIn(user: User, { phone = '0500000002', from = '0700', to = '1
   await choose(user, VEHICLE, 'V02')
 }
 
+/** TanStack Query reads the lists again when the browser's tab is shown. */
+const showTheTabAgain = () =>
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+  })
+
 const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save driver' }))
 
 /** Waits until the form has closed. */
@@ -137,6 +143,68 @@ describe('registering a driver', () => {
     await user.click(link)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Vehicles' })).toBeDefined()
+  })
+
+  test('GivenNoFreeAccountAndOneOpenedElsewhere_WhenTheTabShowsAgain_ThenTheFormTakesTheMessagesPlace', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore(FLEET)
+    await openForm(user, 'Add driver')
+    expect(await screen.findByText(/No driver account is free/)).toBeDefined()
+    core.changeAccountsElsewhere([account(2)])
+    showTheTabAgain()
+    expect(await screen.findByRole('button', { name: 'Save driver' })).toBeDefined()
+    await fillIn(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The driver is saved.')).toBeDefined()
+    expect(screen.queryByText(/No driver account is free/)).toBeNull()
+  })
+
+  test('GivenNoVehicleInUseAndOneAddedElsewhere_WhenTheTabShowsAgain_ThenTheFormOffersIt', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ depots: [NORTH], accounts: [account(2)] })
+    await openForm(user, 'Add driver')
+    expect(await screen.findByText(/no vehicle is in use/)).toBeDefined()
+    core.changeVehiclesElsewhere(() => [vehicle(2)])
+    showTheTabAgain()
+    expect(await screen.findByRole('button', { name: 'Save driver' })).toBeDefined()
+    await fillIn(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The driver is saved.')).toBeDefined()
+  })
+
+  test('GivenAPhoneCopiedWithAnInvisibleDirectionMark_WhenSaving_ThenItIsSentWithoutIt', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
+    await openForm(user, 'Add driver')
+    await fillIn(user)
+    await user.clear(field(PHONE))
+    await user.paste('\u200f050-000-0002')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ body }) => body)).toMatchObject([{ phone: '050-000-0002' }])
+  })
+
+  test('GivenAnAccountTheCoreNoLongerHas_WhenRegistering_ThenTheAccountFieldShowsWhy', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
+    core.answerNext('registerDriver', () => problem(404, 'NOT_FOUND'))
+    await openForm(user, 'Add driver')
+    await fillIn(user)
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('combobox', {
+        name: ACCOUNT,
+        description: containing(resources.en.problems.codes.NOT_FOUND.text),
+      }),
+    ).toBeDefined()
   })
 
   test('GivenAllFields_WhenRegistering_ThenTheDriverIsSavedWithTheirDefaults', async () => {
@@ -325,6 +393,30 @@ describe('changing a driver', () => {
     expect(core.writes[0].body).toEqual({ ...DETAILS, phone: '0500000009' })
   })
 
+  test('GivenTheShiftsStartAlone_WhenChanged_ThenEveryDetailIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    await openForm(user, 'Change Dana Levi')
+    await user.type(box('From, hours'), '0830')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ body }) => body)).toEqual([
+      { ...DETAILS, defaultShift: { start: '08:30', end: '16:00' } },
+    ])
+  })
+
+  test('GivenANameWithMarkupInIt_WhenTheFormOpens_ThenTheHeadingShowsItAsTyped', async () => {
+    const user = userEvent.setup()
+    const name = '<strong>Dana</strong>'
+    startFleetCore({ ...FLEET, drivers: [{ ...DANA, name }] })
+
+    await openForm(user, `Change ${name}`)
+
+    expect(screen.getByRole('heading', { level: 2, name: `Change ${name}` })).toBeDefined()
+  })
+
   test('GivenNothingChanged_WhenSaving_ThenTheFormClosesAndNothingIsSent', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
@@ -342,9 +434,7 @@ describe('changing a driver', () => {
     await openForm(user, 'Change Dana Levi')
     await retype(user, NAME, 'Mine')
     core.changeDriversElsewhere(() => [{ ...DANA, name: 'Theirs', etag: '"4"' }])
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
-    })
+    showTheTabAgain()
     await screen.findByRole('row', { name: /Theirs/ })
 
     await save(user)
@@ -389,6 +479,27 @@ describe('changing a driver', () => {
     await save(user)
     await formCloses()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"3"', '"4"'])
+  })
+
+  test('GivenASlowRead_WhenReloading_ThenTheFormSaysItIsReadingAndNotThatItFailed', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    await openForm(user, 'Change Dana Levi')
+    await retype(user, NAME, 'Mine')
+    core.changeDriversElsewhere(() => [{ ...DANA, name: 'Theirs', etag: '"4"' }])
+    await save(user)
+    await screen.findByRole('row', { name: /Theirs/ })
+    const answerReads = core.holdReads()
+
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+
+    expect(await screen.findByText('Loading the drivers…')).toBeDefined()
+    expect(screen.queryByText(/The drivers could not be read again/)).toBeNull()
+    expect(screen.getByText(/Someone else changed this/)).toBeDefined()
+    expect(field(NAME)).toHaveProperty('readOnly', true)
+
+    answerReads()
+    await waitFor(() => expect(field(NAME)).toHaveProperty('value', 'Theirs'))
   })
 
   test('GivenAReadThatFails_WhenReloading_ThenTheFormSaysSoAndKeepsItsInput', async () => {

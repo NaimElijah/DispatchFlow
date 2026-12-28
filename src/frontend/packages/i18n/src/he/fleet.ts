@@ -81,8 +81,8 @@ export const fleet: Strings<typeof english> = {
   },
   drivers: {
     title: 'נהגים',
-    caption: 'האנשים שנוהגים במסלולים',
-    loading: 'הנהגים נטענים…',
+    caption: 'הנהגים שמבצעים את המסלולים',
+    loading: 'רשימת הנהגים נטענת…',
     empty: 'עדיין לא נוסף נהג.',
     add: 'הוספת נהג',
     columns: {

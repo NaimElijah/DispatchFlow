@@ -157,7 +157,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש לבחור רכב שבשימוש.',
     },
     BLANK_DRIVER_NAME: {
-      text: 'יש להזין שם לנהג.',
+      text: 'חסר שם לנהג.',
       nextStep: 'יש להזין את השם ולשמור שוב.',
     },
     INVALID_SHIFT: {
@@ -170,7 +170,7 @@ export const problems: Strings<typeof english> = {
     },
     NOT_AN_ACTIVE_DRIVER: {
       text: 'הנהג הזה כבר לא בשימוש, או שהחשבון שלו כבר לא חשבון של נהג.',
-      nextStep: 'יש לבחור נהג אחר. הרשימה כבר מעודכנת.',
+      nextStep: 'יש לבחור נהג אחר.',
     },
     INVALID_DAILY_WINDOW: {
       text: 'חלון הזמן מסתיים לפני שהוא מתחיל.',
