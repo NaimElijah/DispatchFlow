@@ -68,6 +68,10 @@ export interface DataTableProps<TRow extends RowData> {
  * flagged addresses: a real `<table>`, with a caption and column headers, laid out in the interface
  * language's direction. TanStack Table 9 builds its rows; the markup is ours, so right to left and
  * accessibility stay in our hands (TS §10).
+ *
+ * It scrolls sideways in a box of its own when it is wider than the room it has, so the page never
+ * does (NFR-46, WCAG 1.4.10). A heading made to stick sticks to that box, so a parent that limits the
+ * table's height leaves the scrolling to the box, as `StopTable` does, and adds none of its own.
  */
 export function DataTable<TRow extends RowData>({
   caption,
@@ -88,45 +92,47 @@ export function DataTable<TRow extends RowData>({
   const tableRows = table.getRowModel().rows
 
   return (
-    <Table captionSide="top" classNames={classes}>
-      <Table.Caption>{caption}</Table.Caption>
-      <Table.Thead>
-        {table.getHeaderGroups().map((group) => (
-          <Table.Tr key={group.id}>
-            {group.headers.map((header) => (
-              <Table.Th key={header.id} scope="col" colSpan={header.colSpan}>
-                {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-              </Table.Th>
-            ))}
-          </Table.Tr>
-        ))}
-      </Table.Thead>
-      <Table.Tbody>
-        {tableRows.length === 0 ? (
-          <Table.Tr>
-            <Table.Td colSpan={table.getAllLeafColumns().length}>{emptyText}</Table.Td>
-          </Table.Tr>
-        ) : (
-          tableRows.map((row) => {
-            const mark = markOf?.(row.original)
-            return (
-              <Table.Tr
-                key={row.id}
-                data-mark={mark}
-                data-clickable={onRowClick !== undefined || undefined}
-                aria-current={mark === 'selected' ? true : undefined}
-                onClick={onRowClick && (() => onRowClick(row.original))}
-              >
-                {row.getAllCells().map((cell) => (
-                  <Table.Td key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </Table.Td>
-                ))}
-              </Table.Tr>
-            )
-          })
-        )}
-      </Table.Tbody>
-    </Table>
+    <div className={classes.scrollBox}>
+      <Table captionSide="top" classNames={classes}>
+        <Table.Caption>{caption}</Table.Caption>
+        <Table.Thead>
+          {table.getHeaderGroups().map((group) => (
+            <Table.Tr key={group.id}>
+              {group.headers.map((header) => (
+                <Table.Th key={header.id} scope="col" colSpan={header.colSpan}>
+                  {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                </Table.Th>
+              ))}
+            </Table.Tr>
+          ))}
+        </Table.Thead>
+        <Table.Tbody>
+          {tableRows.length === 0 ? (
+            <Table.Tr>
+              <Table.Td colSpan={table.getAllLeafColumns().length}>{emptyText}</Table.Td>
+            </Table.Tr>
+          ) : (
+            tableRows.map((row) => {
+              const mark = markOf?.(row.original)
+              return (
+                <Table.Tr
+                  key={row.id}
+                  data-mark={mark}
+                  data-clickable={onRowClick !== undefined || undefined}
+                  aria-current={mark === 'selected' ? true : undefined}
+                  onClick={onRowClick && (() => onRowClick(row.original))}
+                >
+                  {row.getAllCells().map((cell) => (
+                    <Table.Td key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </Table.Td>
+                  ))}
+                </Table.Tr>
+              )
+            })
+          )}
+        </Table.Tbody>
+      </Table>
+    </div>
   )
 }

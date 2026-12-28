@@ -20,7 +20,7 @@ test('GivenTheShellItselfThrows_WhenRendered_ThenATranslatedMessageShowsAndNoSta
     warnings.mockRestore()
   })
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),

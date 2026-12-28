@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { formatTimeRange } from '@dispatchflow/formatters'
 import { describe, expect, test, vi } from 'vitest'
 import { renderComponent } from '../test/renderComponent.tsx'
+import classes from './DataTable.module.css'
+import stylesheet from './DataTable.module.css?inline'
 import { DataTable } from './DataTable.tsx'
 import { createDataTableColumns } from './dataTableColumns.ts'
 
@@ -64,6 +66,18 @@ describe('DataTable', () => {
     // A header row, then one row per refused row.
     expect(within(table).getAllByRole('row')).toHaveLength(rows.length + 1)
     expect(within(table).getByRole('cell', { name: 'ORD-2026-0042' })).toBeDefined()
+  })
+
+  test('GivenATable_WhenShown_ThenItSitsInABoxThatScrollsSideways', () => {
+    renderTable()
+
+    const box = screen.getByRole('table').parentElement
+    expect([...(box?.classList ?? [])]).toContain(classes.scrollBox)
+    // jsdom lays nothing out, so the stylesheet itself says that the box scrolls, and that it holds
+    // hidden text too. The class carries another hash in a stylesheet read as text.
+    const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
+    expect(rules).toMatch(/\.[\w-]*scrollBox[\w-]*\s*\{[^}]*\boverflow-x:\s*auto\b/)
+    expect(rules).toMatch(/\.[\w-]*scrollBox[\w-]*\s*\{[^}]*\bposition:\s*relative\b/)
   })
 
   test('GivenAHebrewAddressWithNumbers_WhenShown_ThenItSitsInABdi', () => {

@@ -7,6 +7,7 @@ import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,10 +40,10 @@ import tools.jackson.databind.json.JsonMapper;
  *       ERROR, since someone must act.
  * </ul>
  *
- * <p>The point travels in the URL, as OSRM's API has it, so no failure and no log line carries the
- * URL, the HTTP client's message or the answer: only the status, OSRM's code and a reason, with an
- * exception's types alone ({@link ValueFreeException}) (NFR-19). It adds no retry: the outbox
- * retries.
+ * <p>The point travels in the request's body, never in the URL, which proxies and traces record
+ * (ADR-225). No failure and no log line carries the point, the HTTP client's message or the answer:
+ * only the status, OSRM's code and a reason, with an exception's types alone ({@link
+ * ValueFreeException}) (NFR-19). It adds no retry: the outbox retries.
  */
 @Component
 final class OsrmRoadSnap implements RoadSnap {
@@ -54,7 +55,7 @@ final class OsrmRoadSnap implements RoadSnap {
     static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
 
     /** The service's path below the base URL, for the car profile OSRM was prepared with. */
-    static final String NEAREST = "/nearest/v1/driving/";
+    static final String NEAREST = "/nearest/v1/driving";
 
     /** The most bytes of an answer read: one waypoint takes well under 1 KiB. */
     static final int MOST_BYTES = 16 * 1024;
@@ -77,7 +78,7 @@ final class OsrmRoadSnap implements RoadSnap {
 
     private static final Logger log = LoggerFactory.getLogger(OsrmRoadSnap.class);
 
-    private final String nearest;
+    private final URI nearest;
     private final RestClient restClient;
     private final JsonMapper mapper = JsonMapper.builder().build();
 
@@ -101,7 +102,7 @@ final class OsrmRoadSnap implements RoadSnap {
      */
     OsrmRoadSnap(URI baseUrl, Duration connectTimeout, Duration readTimeout) {
         String base = baseUrl.toString();
-        this.nearest = (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + NEAREST;
+        this.nearest = URI.create((base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + NEAREST);
         this.restClient = RestClient.builder()
                 .requestFactory(timedRequests(connectTimeout, readTimeout))
                 .build();
@@ -134,13 +135,13 @@ final class OsrmRoadSnap implements RoadSnap {
 
     /** Sends the call, and reads the status and at most one byte past {@link #MOST_BYTES}. */
     private Answer send(GeoPoint point) {
-        // OSRM takes longitude first; Double.toString is the same in every locale.
-        URI uri = URI.create(nearest + point.longitude() + "," + point.latitude() + "?number=1");
         try {
             return restClient
-                    .get()
-                    .uri(uri)
+                    .post()
+                    .uri(nearest)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
+                    .body(mapper.writeValueAsBytes(Question.nearestTo(point)))
                     .exchange((request, response) -> new Answer(
                             response.getStatusCode().value(), response.getBody().readNBytes(MOST_BYTES + 1)));
         } catch (RestClientException failed) {
@@ -195,6 +196,19 @@ final class OsrmRoadSnap implements RoadSnap {
         // Inflating a compressed answer would let it grow past MOST_BYTES before it is counted.
         requests.enableCompression(false);
         return requests;
+    }
+
+    /**
+     * What OSRM is asked, in its own names.
+     *
+     * @param coordinates each point asked about, its longitude first
+     * @param number how many waypoints to answer for each point
+     */
+    private record Question(List<List<Double>> coordinates, int number) {
+
+        static Question nearestTo(GeoPoint point) {
+            return new Question(List.of(List.of(point.longitude(), point.latitude())), 1);
+        }
     }
 
     /** A status and the body, read before the connection is let go. */

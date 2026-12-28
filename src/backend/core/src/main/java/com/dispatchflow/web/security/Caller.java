@@ -4,6 +4,7 @@ import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.audit.application.api.ClientKind;
 import com.dispatchflow.audit.application.api.ClientRelease;
+import com.dispatchflow.shared.adapter.in.web.ReadsOnly;
 import com.dispatchflow.shared.adapter.in.web.TraceIds;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
@@ -14,6 +15,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.slf4j.MDC;
 import org.springframework.http.HttpMethod;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * Who makes a call to a handler under {@code /api}, as the call wrapper binds it (ADR-140
@@ -41,7 +44,8 @@ public record Caller(CallContext call, Optional<Actor> actor) {
     public static final String SESSION_ID = "sessionId";
 
     private static final String ATTRIBUTE = Caller.class.getName();
-    // RFC 9110's safe methods: a call with any other method may change something (NFR-23).
+    // RFC 9110's safe methods: a call with any other method may change something, unless its handler
+    // is marked @ReadsOnly (NFR-23).
     private static final Set<String> SAFE_METHODS =
             Set.of(HttpMethod.GET.name(), HttpMethod.HEAD.name(), HttpMethod.OPTIONS.name(), HttpMethod.TRACE.name());
     // Three numbers, as a release is (ADR-110), each short enough that no client text of any size
@@ -77,13 +81,18 @@ public record Caller(CallContext call, Optional<Actor> actor) {
     /**
      * Whether a request may change something, so its refusal leaves an audit record (NFR-23): its
      * method is none of RFC 9110's safe ones, {@code GET}, {@code HEAD}, {@code OPTIONS} and {@code
-     * TRACE}. A read leaves no record.
+     * TRACE}, and the handler chosen for it isn't marked {@link ReadsOnly}. A read leaves no record.
      *
-     * @param request the request
-     * @return whether its method may change something
+     * @param request the request; before Spring MVC has chosen its handler, only its method counts
+     * @return whether it may change something
      */
     public static boolean mayChange(HttpServletRequest request) {
-        return !SAFE_METHODS.contains(request.getMethod());
+        return !SAFE_METHODS.contains(request.getMethod()) && !isMarkedReadsOnly(request);
+    }
+
+    private static boolean isMarkedReadsOnly(HttpServletRequest request) {
+        return request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE) instanceof HandlerMethod handler
+                && handler.hasMethodAnnotation(ReadsOnly.class);
     }
 
     /**

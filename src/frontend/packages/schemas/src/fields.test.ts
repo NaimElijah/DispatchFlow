@@ -12,6 +12,7 @@ import {
   serviceTimeMinutes,
   timeOfDay,
   timeWindow,
+  volumeLitres,
   weightKg,
   wholeNumber,
 } from './fields.ts'
@@ -152,6 +153,26 @@ describe('numbers', () => {
     expect(refusalsOf(weightKg, 12.35)).toEqual([])
   })
 
+  test('GivenALargeAmountWithTwoDecimals_WhenChecked_ThenItIsAccepted', () => {
+    // Each times 100 lands beside a whole number: a float holds fewer decimals the larger it is.
+    for (const amount of [131_115.48, 131_344.42, 999_999.99]) {
+      expect(refusalsOf(weightKg, amount), String(amount)).toEqual([])
+      expect(refusalsOf(volumeLitres, amount), String(amount)).toEqual([])
+    }
+    expect(refusalsOf(weightKg, 131_115.485)).toEqual([
+      { path: '', code: 'WRONG_FORMAT', params: {} },
+    ])
+  })
+
+  test('GivenAWeightAndAVolumeAtAndPastTheMostTheServerKeeps_WhenChecked_ThenOnlyThosePastItAreRefused', () => {
+    const outOfRange = [{ path: '', code: 'QUANTITY_OUT_OF_RANGE', params: {} }]
+
+    expect(refusalsOf(weightKg, 999_999.99)).toEqual([])
+    expect(refusalsOf(weightKg, 1_000_000)).toEqual(outOfRange)
+    expect(refusalsOf(volumeLitres, 9_999_999.99)).toEqual([])
+    expect(refusalsOf(volumeLitres, 10_000_000)).toEqual(outOfRange)
+  })
+
   test('GivenNoWeight_WhenChecked_ThenItIsRequired', () => {
     expect(refusalsOf(weightKg, undefined)).toEqual([{ path: '', code: 'REQUIRED', params: {} }])
   })
@@ -163,9 +184,17 @@ describe('numbers', () => {
     expect(refusalsOf(wholeNumber(1, 5), 6)).toEqual([
       { path: '', code: 'TOO_LARGE', params: { max: 5 } },
     ])
-    expect(refusalsOf(wholeNumber(1, 5), 2.5)).toEqual([
-      { path: '', code: 'WRONG_FORMAT', params: {} },
-    ])
+  })
+
+  test('GivenANumberThatIsNotWhole_WhenChecked_ThenItIsRefusedOnlyForThat', () => {
+    // 0.5 is below the first block's range too, but its decimals are what to put right first.
+    for (const value of [2.5, 0.5]) {
+      for (const block of [wholeNumber(1, 5), serviceTimeMinutes]) {
+        expect(refusalsOf(block, value), String(value)).toEqual([
+          { path: '', code: 'NOT_A_WHOLE_NUMBER', params: {} },
+        ])
+      }
+    }
   })
 
   test('GivenWholeNumbersAtEitherEndOfTheirRange_WhenChecked_ThenBothAreAccepted', () => {

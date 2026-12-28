@@ -12,10 +12,10 @@ test.each([
   ['src/routes/AppLayout.tsx', '../features'],
   ['src/routes/AppLayout.tsx', '../routeTree.ts'],
   ['src/routes/AppLayout.tsx', '../test/renderApp.tsx'],
-  ['src/features/fleet/FleetPage.tsx', '../../router.ts'],
-  ['src/features/fleet/FleetPage.tsx', '../orders/routes.ts'],
-  ['src/features/orders/import/ImportPage.tsx', '../../planning/planQueries.ts'],
-  ['src/components/NotBuiltPage.tsx', '../routes/shellRoute.ts'],
+  ['src/features/fleet/depots/DepotsPage.tsx', '../../../router.ts'],
+  ['src/features/fleet/depots/DepotsPage.tsx', '../../orders/routes.ts'],
+  ['src/features/orders/import/ImportScreen.tsx', '../../planning/planQueries.ts'],
+  ['src/components/PageHeader.tsx', '../routes/shellRoute.ts'],
   ['src/components/map/BaseMap.tsx', '../../features/planning/planQueries.ts'],
   ['src/lib/languageSetting.ts', '../components/TextLink.tsx'],
   ['src/lib/languageSetting.ts', '../i18n.ts'],
@@ -53,7 +53,7 @@ test.each([
 
 test.each([
   ['src/features/fleet/routes.ts', '../../routes/shellRoute.ts'],
-  ['src/features/orders/import/ImportPage.tsx', '../OrdersPage.tsx'],
+  ['src/features/orders/import/ImportScreen.tsx', '../orders/NewOrderPage.tsx'],
   ['src/features/planning/PlanPage.tsx', '../../components/usePageTitle.ts'],
   ['src/routes/LanguageSwitch.tsx', '@dispatchflow/i18n'],
   ['src/routes/rootRoute.ts', '../lib/languageSetting.ts'],

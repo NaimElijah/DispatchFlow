@@ -16,6 +16,11 @@ export interface ProblemMessageProps {
   readonly operation: 'read' | 'write' | 'create'
   /** How the call failed. */
   readonly failure: RequestFailure
+  /**
+   * What else the user must know before acting on this failure, such as that a write may be stored:
+   * said inside the message, so the focus and a screen reader get it with the failure.
+   */
+  readonly warning?: string
   /** A refusal's items that no field shows, listed under the message. */
   readonly items?: readonly ProblemItem[]
   /**
@@ -50,7 +55,11 @@ function shownFor(
   switch (failure.kind) {
     case 'stale':
       return {
-        words: problemText(t, 'STALE_VERSION'),
+        // What changed may be this very record: a create whose answer was lost, and was stored.
+        words:
+          operation === 'create'
+            ? { text: t('create.stale.text'), nextStep: t('create.stale.nextStep') }
+            : problemText(t, 'STALE_VERSION'),
         problem: failure.problem,
         action: 'reload',
       }
@@ -133,6 +142,7 @@ function itemText(t: TFunction<'problems'>, item: ProblemItem): string {
 export function ProblemMessage({
   operation,
   failure,
+  warning,
   items = [],
   onField = false,
   onReload,
@@ -147,6 +157,7 @@ export function ProblemMessage({
     <Alert ref={ref} tabIndex={-1} color="red" title={words.text}>
       <Stack gap="xs">
         <Text size="sm">{words.nextStep}</Text>
+        {warning !== undefined && <Text size="sm">{warning}</Text>}
         {items.length > 0 && (
           <List size="sm">
             {items.map((item, index) => (

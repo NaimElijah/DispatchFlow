@@ -50,4 +50,6 @@ EXPOSE 8080
 # The JVM runs in Israel's zone, as every test does (the pom's argLine), whatever zone the host gives
 # it: Hibernate binds an Israel-local date and time in the JVM's zone, and a zone whose clock changes
 # differ from Israel's would shift one (ADR-088, #250). The migrate step and the core both run this.
-ENTRYPOINT ["java", "-Duser.timezone=Asia/Jerusalem", "-jar", "/app/app.jar"]
+# A JVM that crashes writes a report, hs_err_pid<n>.log, which quotes the texts it was working on, so
+# customers' data: it goes nowhere. The failing frame still reaches the log (ADR-226).
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Jerusalem", "-XX:ErrorFile=/dev/null", "-jar", "/app/app.jar"]

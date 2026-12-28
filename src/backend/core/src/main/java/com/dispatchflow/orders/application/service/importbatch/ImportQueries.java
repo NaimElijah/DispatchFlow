@@ -77,8 +77,9 @@ public class ImportQueries {
     }
 
     /**
-     * A preview whose hour has not passed. Nothing stores an import as expired until the hourly
-     * sweep (#223) does, so the read measures the hour itself, as confirming does (FR-399).
+     * A preview whose hour has not passed. The hourly sweep, {@code ExpireImportPreviews}, stores a
+     * preview as expired up to an hour after its own hour ends, so the read measures the hour itself,
+     * as confirming does (FR-399).
      */
     private Optional<ImportPreviewView> openPreview(ImportBatchId batch) {
         return views.importPreview(batch).filter(preview -> clock.now().isBefore(preview.expiresAt()));

@@ -3,6 +3,7 @@ package com.dispatchflow.orders.adapter.in.web;
 import com.dispatchflow.access.application.api.CurrentActor;
 import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
+import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.customer.CustomerList;
 import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
@@ -13,6 +14,7 @@ import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
+import com.dispatchflow.shared.adapter.in.web.ReadsOnly;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersCustomersApi;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerDefaultsDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerSearchResultDto;
@@ -20,9 +22,11 @@ import com.dispatchflow.shared.adapter.in.web.model.CustomerSummaryDto;
 import com.dispatchflow.shared.adapter.in.web.model.DailyWindowDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomerDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomersDto;
+import com.dispatchflow.shared.adapter.in.web.model.GeocodingBacklogDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceCustomerLocationRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisterCustomerRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisteredCustomerDto;
+import com.dispatchflow.shared.adapter.in.web.model.SearchCustomersRequestDto;
 import java.net.URI;
 import java.time.LocalTime;
 import java.util.List;
@@ -37,8 +41,9 @@ import org.springframework.web.util.UriComponentsBuilder;
  * Serves the company's customers, the generated {@code OrdersCustomersApi}: its one controller
  * (ApplicationRules rule 22), so every customer operation of the {@code orders-customers} tag lands
  * here. It registers a customer (FR-08, FR-59), finds customers (FR-134), lists the flagged
- * customers (FR-63, FR-149), and places a customer's location by hand (FR-14, FR-218, FR-320,
- * BR-76). It maps the contract's types to the use cases' and back, and decides nothing.
+ * customers (FR-63, FR-149), tells how many geocoding lookups wait (FR-64, NFR-135), and places a
+ * customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's types to the
+ * use cases' and back, and decides nothing.
  *
  * <p>Registering passes the form's name, phone, address, note and default window to the use case as
  * plain values: each is a value only the domain can refuse, so the use case builds it inside its
@@ -52,6 +57,9 @@ import org.springframework.web.util.UriComponentsBuilder;
  * tag, so this reads it without checking it again. A new customer is stored at version 0, which the
  * use case answers. The flagged list carries each customer's version as the same tag, in its
  * {@code etag} field, so the screen that places the location sends it back unchanged.
+ *
+ * <p>Finding customers is a {@code POST} that only reads: what the dispatcher types is personal data,
+ * so it comes in the body and never in the URL (ADR-223).
  *
  * <p>Placing a location: the contract bounds the latitude to -90 to 90 and the longitude to -180 to
  * 180, the kernel's own ranges, so the {@code GeoPoint} built here is never refused: only the
@@ -94,6 +102,13 @@ class CustomerController implements OrdersCustomersApi {
     }
 
     @Override
+    public ResponseEntity<GeocodingBacklogDto> getGeocodingBacklog(
+            @Nullable String xApp, @Nullable String xAppVersion) {
+        GeocodingBacklog backlog = customerQueries.geocodingBacklog(CurrentActor.get());
+        return ResponseEntity.ok(new GeocodingBacklogDto(backlog.waiting(), backlog.capReached()));
+    }
+
+    @Override
     public ResponseEntity<RegisteredCustomerDto> registerCustomer(
             RegisterCustomerRequestDto registerCustomerRequestDto,
             @Nullable String xApp,
@@ -112,9 +127,11 @@ class CustomerController implements OrdersCustomersApi {
     }
 
     @Override
+    @ReadsOnly
     public ResponseEntity<CustomerSearchResultDto> searchCustomers(
-            String text, Integer limit, @Nullable String xApp, @Nullable String xAppVersion) {
-        CustomerList found = customerQueries.search(CurrentActor.get(), text, limit);
+            SearchCustomersRequestDto searchCustomersRequestDto, @Nullable String xApp, @Nullable String xAppVersion) {
+        CustomerList found = customerQueries.search(
+                CurrentActor.get(), searchCustomersRequestDto.text(), searchCustomersRequestDto.limit());
         List<CustomerSummaryDto> customers =
                 found.customers().stream().map(CustomerController::summaryOf).toList();
         return ResponseEntity.ok(new CustomerSearchResultDto(customers, found.more()));

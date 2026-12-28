@@ -194,7 +194,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 A package above 20 files splits by aggregate, then by concept, wherever a group of 4 files can move
 ([ADR-118](../../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md), [ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)):
 the root `domain/` keeps the module's error type and what several packages use, and imports none of its
-subpackages. `orders` has 42 files and stays flat, because its types form a cycle (`OrderStatus`,
+subpackages. `orders` has 45 files and stays flat, because its types form a cycle (`OrderStatus`,
 `OrdersError` and `Order` name each other) and `ImportBatch` calls package-private methods of `Customer`
 and `Order`; ADR-118 records it. The kernel and every `api/`, `spi/` and `events/` package stay flat
 (ADR-118, ADR-125).
@@ -848,11 +848,11 @@ classDiagram
   OrderStatus ..> Order : derived, never stored
 ```
 
-- **Package:** one flat package, `core/orders/domain/` (42 files, the largest of the flat ones). Beyond
+- **Package:** one flat package, `core/orders/domain/` (45 files, the largest of the flat ones). Beyond
   the three roots: the personal-data values (`Address`, `ContactName`, `DriverNote`, `Floor`,
   `Apartment`, `EntranceCode`, `AccessDetails`, `Recipient`), `NormalizedAddress` and `CustomerMatch` for
   matching, `OrderDefaults` and `DailyWindow`, `ServiceArea` for the area test, and the import types
-  (`ImportLine`, `ImportRow`, `PreviewRow`, `RejectedRow`, `ImportContext`, `ImportResult`).
+  (`ImportLine`, `ImportRow`, `CellTexts`, `PreviewRow`, `RejectedRow`, `ImportContext`, `ImportResult`).
 - **`OrderStatus` is derived, not stored.** It comes from the order's own `State`, a `Placement`
   (Planning's answer) and a `StopState` (Live Operations' answer). DL
   [§9.6](domain_layer_design.md#96-order-status-br-33-is-derived-not-stored) draws it.

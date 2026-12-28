@@ -20,8 +20,7 @@ Their names and figures are sample data.
    one of your own.
 3. If the screen needs a menu entry, add its page to `src/routes/areas.ts` and its name to the
    `navigation` strings of both languages. The row under the top bar shows an area's pages once it has
-   two. The first screen built in *Orders* or *Fleet* takes the place of that area's "not built yet"
-   page, and deletes it.
+   two.
 4. Take every colour from the theme. Position with logical properties (`inline-start`, never `left`),
    so Hebrew mirrors by itself.
 5. Compare the screen with its picture at 1366×768, in English and mirrored in Hebrew. A driver
@@ -40,7 +39,7 @@ They are in `src/frontend/web/src/components/`.
 | `Card` | Every box of content. Its `tone` tints it: `good`, `warning` or `refused`. `outlineColour` outlines the chosen one, such as a route's card in its route's colour |
 | `StatusBadge` | A state in a small pill, always in words, or how many cards a heading has |
 | `NumberTiles`, `NumberTile` | The figures that sum a screen up, each with its name and an optional second line |
-| `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused`; `onRowClick` lets a row be chosen, with a button in one of its cells for the keyboard |
+| `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused`; `onRowClick` lets a row be chosen, with a button in one of its cells for the keyboard. It scrolls in a box of its own when it is too wide, so put no scrolling box around it |
 | Mantine's `Button` | The page's one main action is filled. The others are `variant="default"` |
 | Mantine's `Alert` | A message about what just happened: `color="green"`, `"yellow"` or `"red"` |
 

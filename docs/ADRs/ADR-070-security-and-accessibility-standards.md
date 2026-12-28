@@ -1,6 +1,6 @@
 # ADR-070: We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-223
 - **Date:** 2026-11-13
 
 ## Context

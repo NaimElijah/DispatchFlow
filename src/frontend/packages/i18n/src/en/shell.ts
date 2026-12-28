@@ -16,11 +16,14 @@ export const shell = {
     pagesOf: 'Pages of {{area}}',
     plan: 'Plan',
     orders: 'Orders',
+    newOrder: 'New order',
     import: 'Import',
     customers: 'Customers',
     flagged: 'Flagged addresses',
     newCustomer: 'New customer',
     fleet: 'Fleet',
+    depots: 'Depots',
+    vehicles: 'Vehicles',
   },
   deliveryDate: {
     shown: 'Delivery date: {{date}}',
@@ -28,7 +31,6 @@ export const shell = {
     next: 'Next day',
   },
   language: 'Interface language',
-  notBuilt: 'This screen is not built yet.',
   notFound: {
     title: 'Page not found',
     body: 'No page has this address.',

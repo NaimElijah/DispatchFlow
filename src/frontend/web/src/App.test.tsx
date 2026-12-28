@@ -18,9 +18,9 @@ function markedItems(items: HTMLElement): (string | null)[] {
 }
 
 test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAndInEnglish', async () => {
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Fleet' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Depots' })).toBeDefined()
   expect(await navigation()).toBeDefined()
   expect(document.documentElement.lang).toBe('en')
   expect(document.documentElement.dir).toBe('ltr')
@@ -29,17 +29,17 @@ test('GivenNoLanguageSetting_WhenTheShellRenders_ThenTheDocumentIsLeftToRightAnd
 test('GivenHebrewKeptFromAnEarlierVisit_WhenTheShellRenders_ThenTheDocumentIsRightToLeftAndInHebrew', async () => {
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
 
-  renderApp({ path: '/fleet' })
+  renderApp({ path: '/fleet/depots' })
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'צי רכב' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'מרכזי הפצה' })).toBeDefined()
   expect(await navigation('ראשי')).toBeDefined()
   expect(document.documentElement.lang).toBe('he')
   expect(document.documentElement.dir).toBe('rtl')
 })
 
 test('GivenTheShell_WhenItsLogoIsFollowed_ThenThePlanningScreenOpens', async () => {
-  renderApp({ path: '/fleet' })
-  await screen.findByRole('heading', { level: 1, name: 'Fleet' })
+  renderApp({ path: '/fleet/depots' })
+  await screen.findByRole('heading', { level: 1, name: 'Depots' })
 
   fireEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: 'DispatchFlow' }))
 
@@ -82,9 +82,9 @@ test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCur
   const items = await navigation()
 
   for (const [link, heading] of [
-    ['Orders', 'Orders'],
+    ['Orders', 'New order'],
     ['Customers', 'Flagged addresses'],
-    ['Fleet', 'Fleet'],
+    ['Fleet', 'Depots'],
     ['Plan', 'Plan for 26/11/2026'],
   ]) {
     fireEvent.click(within(items).getByRole('link', { name: link }))
@@ -103,7 +103,7 @@ test('GivenAPlanForAnotherDate_WhenOpened_ThenThePlanItemIsCurrent', async () =>
 })
 
 test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOne', async () => {
-  renderApp({ path: '/orders' })
+  renderApp({ path: '/orders/new' })
   const row = await navigation('Pages of Orders')
   const areaItem = within(await navigation()).getByRole('link', { name: 'Orders' })
 
@@ -111,13 +111,13 @@ test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOn
     within(row)
       .getAllByRole('link')
       .map(({ textContent }) => textContent),
-  ).toEqual(['Orders', 'Import'])
-  expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('Orders')
+  ).toEqual(['New order', 'Import'])
+  expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('New order')
   expect(areaItem.getAttribute('aria-current')).toBe('page')
 
   fireEvent.click(within(row).getByRole('link', { name: 'Import' }))
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Import orders' })).toBeDefined()
   expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('Import')
   expect(screen.getByText('Orders › Import')).toBeDefined()
   // The area is where the user is, though its own link opens another page.
@@ -126,7 +126,7 @@ test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOn
 })
 
 test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {
-  renderApp({ path: '/orders' })
+  renderApp({ path: '/orders/new' })
   const areas = await navigation()
   const row = await navigation('Pages of Orders')
 
@@ -149,8 +149,8 @@ test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {
 })
 
 test('GivenAnAreaWithOnePage_WhenOpened_ThenThereIsNoRowOfPages', async () => {
-  renderApp({ path: '/fleet' })
-  await screen.findByRole('heading', { level: 1, name: 'Fleet' })
+  renderApp({ path: '/plans/2026-11-26' })
+  await screen.findByRole('heading', { level: 1, name: 'Plan for 26/11/2026' })
 
   expect(screen.getAllByRole('navigation')).toEqual([await navigation()])
 })
@@ -194,8 +194,8 @@ test('GivenAnImpossiblePlanDate_WhenThePlanItemIsFollowed_ThenTomorrowsPlanOpens
 })
 
 test('GivenAPage_WhenOpened_ThenTheBrowserTabNamesIt', async () => {
-  renderApp({ path: '/orders' })
-  await screen.findByRole('heading', { level: 1, name: 'Orders' })
+  renderApp({ path: '/orders/import' })
+  await screen.findByRole('heading', { level: 1, name: 'Import orders' })
 
-  expect(document.title).toBe('Orders · DispatchFlow')
+  expect(document.title).toBe('Import orders · DispatchFlow')
 })
