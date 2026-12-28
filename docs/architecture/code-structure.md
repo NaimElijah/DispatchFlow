@@ -768,8 +768,9 @@ src/frontend/web/
                          (registerCustomer.ts) and the customer picker with its search
                          (searchCustomers.ts), the order form and its page in orders/,
                          with its save (placeOrder.ts), and the import screen in import/,
-                         with its upload step, its preview table, the row errors' words
-                         (rowErrorText.ts), the confirm and discard buttons
+                         with its upload step and the chosen file, which the screen
+                         keeps (useFileUpload.ts), its preview table, the row errors'
+                         words (rowErrorText.ts), the confirm and discard buttons
                          (ConfirmStep.tsx), the preview's countdown (useMinutesLeft.ts),
                          the confirmation whose end nobody saw yet, kept while the screen
                          is left (unseenConfirmation.ts, AwaitedConfirmation.tsx),

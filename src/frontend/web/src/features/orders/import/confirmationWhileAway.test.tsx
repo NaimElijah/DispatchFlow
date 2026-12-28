@@ -38,7 +38,7 @@ const OF_EARLIER_VISIT = 'This is about the import you confirmed before you left
 
 /** Every text of the screen that advises uploading the file again, which could add its orders twice. */
 const ADVICE_TO_UPLOAD_AGAIN =
-  /upload the whole file again|After that, upload the file again|Upload the same file again|Upload the file again|(?<!do not )upload it again\./
+  /upload all of it again|After that, upload the file again|Upload its file again|(?<!do not )upload it again\b/
 
 // Every timer is faked, so an hour can pass; they run on at the real pace, so the requests and
 // Testing Library's waiting still work.
@@ -316,7 +316,7 @@ describe('coming back to a confirmation', () => {
       release()
       const message = await importedAlready()
       expect(message.textContent).toContain('do not upload it again')
-      expect(message.textContent).toContain('One row is left out')
+      expect(message.textContent).toContain('One row is left out. It is listed below.')
       await waitFor(() => expect(document.activeElement).toBe(message))
       expect(listedRows(screen.getByRole('region', { name: 'One row is left out' }))).toEqual([
         'Row 17',
@@ -324,6 +324,105 @@ describe('coming back to a confirmation', () => {
       expect(reads).toBe(1)
     },
   )
+
+  test.each([
+    ['NoRowLeftOut', [], 0],
+    ['ARowLeftOut', [leftOutForItsWindow(17)], 1],
+  ])(
+    'GivenTheResultWith%s_WhenANewUploadIsRefused_ThenTheResultStaysAndOnlyRowsThatShowAreSpokenOf',
+    async (_, rejected, mentions) => {
+      startImportCore()
+      const app = await answeredWhileAway(() =>
+        HttpResponse.json(outcomeOf({ orders: 59, rejected })),
+      )
+      await comeBack(app)
+      startImportCore({ answer: () => problem(422, 'IMPORT_FILE_EMPTY') })
+
+      await chooseFile(app.user, await csvFile('a,b\n', 'empty.csv'))
+      await app.user.click(screen.getByRole('button', { name: 'Upload another file' }))
+
+      const refusal = await screen.findByRole('alert', { name: 'This file holds no order rows.' })
+      await waitFor(() => expect(document.activeElement).toBe(refusal))
+      expect(
+        screen.getByRole('heading', { level: 2, name: '59 orders are imported' }),
+      ).toBeDefined()
+      expect(screen.queryAllByText(/The rows shown are still those/)).toHaveLength(mentions)
+    },
+  )
+
+  // Its Try again, one press beside "imported already", would bring every order without a reference
+  // in twice (ADR-172).
+  test.each([
+    [
+      'TheReadFindsItConfirmed',
+      () => problem(500, 'UNEXPECTED_ERROR'),
+      'Something went wrong.',
+      theDemosAnswer,
+      { role: 'alert', name: /This file is imported already/ },
+    ],
+    [
+      'TheVersionMoved',
+      noSuchImport,
+      'The server could not be reached.',
+      () => problem(412, 'STALE_VERSION'),
+      { role: 'alert', name: /This file is imported already/ },
+    ],
+    [
+      'ItIsConfirmedNow',
+      () => HttpResponse.json(demoPreview(), { headers: { ETag: IMPORT_ETAG } }),
+      'The server could not be reached.',
+      theDemosAnswer,
+      { role: 'heading', name: '59 orders are imported' },
+    ],
+  ])(
+    'GivenALostAnswerAndAnUploadThatFailed_WhenTryAgainSays%s_ThenTheUploadIsForgotten',
+    async (_, read, failureName, confirm, shown) => {
+      startImportCore()
+      const app = await answeredWhileAway(lost)
+      const core = startImportCore({ answer: () => HttpResponse.error() })
+      startImportRead(read)
+      await comeBack(app)
+      const failure = await screen.findByRole('alert', { name: failureName })
+      await chooseFile(app.user, await csvFile('a,b\n', 'corrected.csv'))
+      await app.user.click(screen.getByRole('button', { name: 'Upload another file' }))
+      await waitFor(() =>
+        expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2),
+      )
+      startDecisionCore({ confirm })
+      startImportRead(() => HttpResponse.json(confirmedImport()))
+
+      await app.user.click(within(failure).getByRole('button', { name: 'Try again' }))
+
+      expect(await screen.findByRole(shown.role, { name: shown.name })).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+      expect(screen.queryByText('corrected.csv')).toBeNull()
+      expect(core.uploads).toHaveLength(1)
+
+      // One chosen from here on is the dispatcher's own.
+      await chooseFile(app.user, await csvFile('a,b\n', 'rows I fixed.csv'))
+      expect(screen.getByText('rows I fixed.csv')).toBeDefined()
+    },
+  )
+
+  test('GivenALostAnswerAndAnUploadTheCoreRefused_WhenTryAgainFindsNothingStored_ThenTheRefusalStays', async () => {
+    startImportCore()
+    const app = await answeredWhileAway(lost)
+    startImportCore({ answer: () => problem(422, 'IMPORT_FILE_EMPTY') })
+    startImportRead(noSuchImport)
+    await comeBack(app)
+    await screen.findByRole('button', { name: 'Try again' })
+    await chooseFile(app.user, await csvFile('a,b\n', 'empty.csv'))
+    await app.user.click(screen.getByRole('button', { name: 'Upload another file' }))
+    await screen.findByRole('alert', { name: 'This file holds no order rows.' })
+    expect(screen.queryByText(/The rows shown are still those/)).toBeNull()
+    startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
+
+    await pressTryAgain(app.user)
+
+    const expired = await screen.findByRole('alert', { name: /This preview has expired/ })
+    await waitFor(() => expect(document.activeElement).toBe(expired))
+    expect(screen.getByRole('alert', { name: 'This file holds no order rows.' })).toBeDefined()
+  })
 
   test('GivenManyRowsLeftOut_WhenTheDispatcherComesBack_ThenEveryOneIsListedSinceNoTableIsThere', async () => {
     startImportCore()
@@ -642,7 +741,7 @@ describe('coming back after the hour', () => {
       () => problem(422, 'IMPORT_EXPIRED'),
       noSuchImport,
       /This preview has expired/,
-      'Upload the same file again',
+      'Upload its file again',
     ],
     [
       'TheOrdersIn',
@@ -656,7 +755,7 @@ describe('coming back after the hour', () => {
       () => problem(412, 'STALE_VERSION'),
       noSuchImport,
       /This preview no longer exists/,
-      'Upload the file again',
+      'Upload its file again',
     ],
   ])(
     'GivenALostAnswerAndAPreviewTheCoreCallsGone_WhenTryAgainFinds%s_ThenOnlyThenItSaysWhatToDo',
@@ -719,7 +818,7 @@ describe('coming back after the hour', () => {
     expect(
       await screen.findByRole('alert', { name: /This preview no longer exists/ }),
     ).toBeDefined()
-    expect(adviceToUploadAgain()).toBe('Upload the file again')
+    expect(adviceToUploadAgain()).toBe('Upload its file again')
   })
 })
 

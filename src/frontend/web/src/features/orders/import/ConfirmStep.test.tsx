@@ -30,14 +30,31 @@ import {
 } from '../../../test/importCore.ts'
 import { renderApp, TEST_NOW } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
-import stylesheet from './ImportScreen.module.css?inline'
+import screenStyles from './ImportScreen.module.css?inline'
 import { orderImportKey } from './orderImport.ts'
+import tableStyles from './PreviewTable.module.css?inline'
+import reasonStyles from './RowErrors.module.css?inline'
 
 const MINUTE_MS = 60_000
 
 /** A row the preview rejected for a date that has passed. */
 const pastRow = (row: number) =>
   rejectedRow(row, { code: 'DATE_IN_PAST', params: { date: '2026-11-19' }, matches: [] })
+
+/** The two customers {@link sharedAddressRow}'s address matches, by ID. */
+const DANA_ID = '0190a5e2-0000-7000-8000-0000000000c1'
+const YOSSI_ID = '0190a5e2-0000-7000-8000-0000000000c2'
+
+/** A row the preview rejected because two customers share its address, which no file can fix. */
+const sharedAddressRow = (row: number) =>
+  rejectedRow(row, {
+    code: 'AMBIGUOUS_ADDRESS',
+    params: { customers: [DANA_ID, YOSSI_ID] },
+    matches: [
+      { customerId: DANA_ID, name: 'Dana Levi', address: "Herzl 5, Be'er Sheva" },
+      { customerId: YOSSI_ID, name: 'Yossi Cohen', address: "Herzl 5, Be'er Sheva" },
+    ],
+  })
 
 const WINDOW_REASON =
   'Window start: The window must end after it starts. Correct the start or the end.'
@@ -157,7 +174,7 @@ const MAY_BE_IN =
 
 /** The two sentences of a preview that advise uploading its file again. */
 const adviceToUploadAgain = () => [
-  ...screen.queryAllByText(/upload the whole file again/),
+  ...screen.queryAllByText(/upload all of it again/),
   ...screen.queryAllByText(/After that, upload the file again/),
 ]
 
@@ -241,7 +258,7 @@ describe('confirming a preview', () => {
     expect(confirm).toHaveProperty('disabled', true)
     const hint = document.getElementById(confirm.getAttribute('aria-describedby') ?? '')
     expect(hint?.textContent).toBe(
-      'Every row is rejected, so there is nothing to confirm. If you fix the file, upload it again.',
+      'Every row is rejected, so there is nothing to confirm. If you fix this file, upload it again.',
     )
   })
 
@@ -414,7 +431,7 @@ describe('confirming a preview', () => {
 
     const card = await screen.findByRole('region', { name: 'Nothing was imported' })
     expect(card.textContent).toContain(
-      'The preview is kept. Each row says what to do. If you fix the file, upload it again; if not, discard the preview.',
+      'The preview is kept. Each row says what to do. If you fix this file, upload it again; if not, discard the preview.',
     )
     expect(listedRows(card)).toEqual(['Row 2', 'Row 3'])
     const table = screen.getByRole('table', { name: "The file's rows" })
@@ -424,7 +441,13 @@ describe('confirming a preview', () => {
 
   test('GivenTheServerAnswersNothingToImport_WhenConfirmed_ThenThePreviewStaysWithDiscardAndANewUploadOffered', async () => {
     startImportCore({ preview: previewOf([cleanRow(2)]) })
-    startDecisionCore({ confirm: nothingToImport(leftOutForPastDate(2)) })
+    // A second customer registered at the row's address since the preview: no file can fix that.
+    startDecisionCore({
+      confirm: nothingToImport({
+        row: 2,
+        errors: [{ code: 'AMBIGUOUS_ADDRESS', params: { customers: [DANA_ID, YOSSI_ID] } }],
+      }),
+    })
     const { user, queryClient } = await uploadOnTheScreen()
 
     await user.click(await confirmButton())
@@ -435,7 +458,7 @@ describe('confirming a preview', () => {
     expect(screen.getByRole('button', { name: 'Confirm import' })).toHaveProperty('disabled', true)
     expect(
       screen.getByText(
-        'No row is valid now, so there is nothing to confirm. Upload the fixed file, or discard this preview.',
+        'No row is valid now, so there is nothing to confirm. If you fix this file, upload it again; if not, discard this preview.',
       ),
     ).toBeDefined()
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDefined()
@@ -452,7 +475,7 @@ describe('confirming a preview', () => {
     const message = await screen.findByRole('alert', {
       name: 'This preview has expired: a preview is kept for one hour.',
     })
-    expect(message.textContent).toContain('Upload the same file again to check it anew')
+    expect(message.textContent).toContain('Upload its file again to check it anew')
     await vi.waitFor(() => expect(document.activeElement).toBe(message))
     expect(screen.getByRole('button', { name: 'Upload and check' })).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
@@ -511,7 +534,7 @@ describe('confirming a preview', () => {
     // in a card of their own under the upload step, which many of them would push down the page.
     const card = screen.getByRole('region', { name: 'One row is left out' })
     expect(card.textContent).toContain(
-      'Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
+      'Keep this page open until you are done: the list goes once you leave it or upload another file. Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
     )
     expect(within(card).getAllByRole('listitem')[0].textContent).toMatch(/^Row 17/)
     expect(card.textContent).toContain(WINDOW_REASON)
@@ -536,7 +559,10 @@ describe('confirming a preview', () => {
     expect(within(card).queryByText(/more rejected/)).toBeNull()
     // The card may start below the window's edge, so the message says that rows are missing. It lists
     // none of them: sixty would push the upload step under it off the screen.
-    expect(within(message).getByText('8 rows are left out')).toBeDefined()
+    expect(within(message).getByText('8 rows are left out. They are listed below.')).toBeDefined()
+    expect(message.textContent).toMatch(
+      /listed below\.Its orders are in, so do not upload it again\./,
+    )
     expect(within(message).queryAllByRole('listitem')).toEqual([])
   })
 
@@ -1418,9 +1444,35 @@ describe("the preview's hour", () => {
 
     core.answer()
 
-    expect(await screen.findByRole('alert', { name: /This preview has expired/ })).toBeDefined()
+    const expired = await screen.findByRole('alert', { name: /This preview has expired/ })
     expect(reads()).toBe(1)
     expect(screen.queryByText('0 minutes left.')).toBeNull()
+    // Why the new file was refused is still said, and the ending keeps the focus.
+    expect(screen.getByRole('alert', { name: 'This file holds no order rows.' })).toBeDefined()
+    expect(screen.queryByText(/The rows shown are still those/)).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(document.activeElement).toBe(expired)
+  })
+
+  test('GivenAnotherFileOnItsWayAsTheHourEnds_WhenItsConnectionIsLost_ThenTryAgainStillSendsIt', async () => {
+    letTimePass()
+    twoPreviews()
+    const { user } = await uploadOnTheScreen()
+    await confirmButton()
+    const core = heldAnswer('upload', () => HttpResponse.error())
+    startImportRead(noSuchImport)
+    await uploadNext(user, 'Upload another file')
+    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await endTheHour()
+    core.answer()
+    await screen.findByRole('alert', { name: /This preview has expired/ })
+    const again = startImportCore({ preview: previewOf([cleanRow(2)], SECOND_IMPORT_ID) })
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('region', { name: 'Every row passed the check' })).toBeDefined()
+    expect(again.uploads.map(({ fileName }) => fileName)).toEqual(['fixed.csv'])
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test.each([
@@ -1470,14 +1522,31 @@ describe("the preview's hour", () => {
     expect(busy.textContent).toContain(MAY_BE_IN)
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
     expect(reads()).toBe(0)
-    expect(screen.queryByText(/Upload the same file again/)).toBeNull()
+    expect(screen.queryByText(/Upload its file again/)).toBeNull()
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
     readAsConfirmed()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await importedAlready()).toBeDefined()
   })
 
-  test('GivenALostAnswerNobodyAskedAbout_WhenTheHourEnds_ThenItSaysTheFileIsImportedAndNotToUploadIt', async () => {
+  test('GivenAConfirmationOnItsWayAsTheHourEnds_WhenItsAnswerIsLostAndTheReadFails_ThenTheCoreIsAskedOnce', async () => {
+    letTimePass()
+    startImportCore()
+    const core = heldAnswer('confirm', () => HttpResponse.error())
+    const reads = countedReads(() => problem(500, 'UNEXPECTED_ERROR'))
+    const { user } = await uploadOnTheScreen()
+    await user.click(await confirmButton())
+    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await endTheHour()
+
+    core.answer()
+
+    expect((await screen.findByRole('alert')).textContent).toContain(MAY_BE_IN)
+    await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
+    expect(reads()).toBe(1)
+  })
+
+  test('GivenALostAnswerNobodyAskedAbout_WhenTheHourEnds_ThenOnlyTryAgainAsksAndItSaysTheFileIsImported', async () => {
     letTimePass()
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
@@ -1485,11 +1554,14 @@ describe("the preview's hour", () => {
     const { user } = await uploadOnTheScreen()
     await user.click(await confirmButton())
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
-    await screen.findByRole('button', { name: 'Try again' })
-    readAsConfirmed()
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    const reads = countedReads(() => HttpResponse.json(confirmedImport()))
 
     await endTheHour()
 
+    // Until a confirmation still running is stored, the core would call the preview gone.
+    expect(reads()).toBe(0)
+    await user.click(tryAgain)
     expect((await importedAlready()).textContent).toContain('do not upload it again')
   })
 
@@ -1518,14 +1590,14 @@ describe("the preview's hour", () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(failure))
       expect(screen.getAllByRole('alert')).toHaveLength(1)
       expect(adviceToUploadAgain()).toHaveLength(0)
-      expect(screen.queryByText(/Upload the (same )?file again/)).toBeNull()
+      expect(screen.queryByText(/Upload its file again/)).toBeNull()
 
       const core = startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
       await user.click(screen.getByRole('button', { name: 'Try again' }))
 
       // It took the confirmations' lock after the lost one, so nothing was stored, nor can be.
       const expired = await screen.findByRole('alert', { name: /This preview has expired/ })
-      expect(expired.textContent).toContain('Upload the same file again')
+      expect(expired.textContent).toContain('Upload its file again')
       expect(core.decisions).toHaveLength(1)
     },
   )
@@ -1544,10 +1616,10 @@ describe("the preview's hour", () => {
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
 
     expect(screen.getByRole('alert').textContent).toContain(MAY_BE_IN)
-    expect(screen.queryByText(/Upload the (same )?file again/)).toBeNull()
+    expect(screen.queryByText(/Upload its file again/)).toBeNull()
   })
 
-  test('GivenAConfirmationOnItsWayAsTheHourEnds_WhenItsAnswerIsLost_ThenOnlyTryAgainAsksTheCoreAndNothingSaysToUpload', async () => {
+  test('GivenAConfirmationOnItsWayAsTheHourEnds_WhenItsAnswerIsLostAndThePreviewIsGone_ThenAfterThatOnlyTryAgainAsksAndNothingSaysToUpload', async () => {
     letTimePass()
     startImportCore()
     const core = heldAnswer('confirm', () => HttpResponse.error())
@@ -1562,8 +1634,10 @@ describe("the preview's hour", () => {
     const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
     expect(failure.textContent).toContain(MAY_BE_IN)
     await act(() => vi.advanceTimersByTimeAsync(5 * MINUTE_MS))
-    expect(reads()).toBe(0)
-    expect(screen.queryByText(/Upload the (same )?file again/)).toBeNull()
+    // It was asked once, as the answer was lost, and "gone" says nothing of a confirmation that may
+    // still be running.
+    expect(reads()).toBe(1)
+    expect(screen.queryByText(/Upload its file again/)).toBeNull()
     const next = startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
     readAsConfirmed()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
@@ -1597,7 +1671,7 @@ describe("the preview's hour", () => {
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
-    expect(screen.queryByText(/Upload the same file again/)).toBeNull()
+    expect(screen.queryByText(/Upload its file again/)).toBeNull()
     startImportRead(noSuchImport)
     await user.click(tryAgain)
     expect(
@@ -1673,10 +1747,22 @@ describe("the preview's hour", () => {
 })
 
 describe('the layout', () => {
-  test('GivenANameWithNoSpace_WhenARejectedRowListsIt_ThenItBreaksRatherThanWidenThePage', () => {
+  test.each([
+    ['ACustomersNameInARowsReasons', 'reasons', reasonStyles],
+    ['TheFilesNameInItsHeading', 'fileName', screenStyles],
+    ['TheFilesNameUnderConfirm', 'hint', screenStyles],
+  ])('Given%sWithNoSpace_WhenShown_ThenItBreaksRatherThanWidenThePage', (_, name, stylesheet) => {
     // jsdom lays nothing out, so the stylesheet itself says it.
     const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
-    expect(rules).toMatch(/rejectedRows[^{},]*\{[^}]*overflow-wrap:\s*anywhere\b/)
+    expect(rules).toMatch(new RegExp(`\\._${name}_[^{}]*\\{[^}]*overflow-wrap:\\s*anywhere\\b`))
+  })
+
+  test('GivenALongNameInTheTable_WhenShown_ThenItBreaksAndTheReasonsKeepAWidthToReadThemIn', () => {
+    const rules = tableStyles.replaceAll(/\/\*.*?\*\//gs, '')
+    expect(rules).toMatch(
+      /td:is\(:nth-child\(2\), :nth-child\(3\)\) \{[^}]*overflow-wrap:\s*anywhere\b/,
+    )
+    expect(rules).toMatch(/:nth-child\(9\) \{[^}]*min-inline-size:/)
   })
 })
 
@@ -1701,6 +1787,25 @@ describe('the words', () => {
         }
       }
     }
+  })
+
+  test('GivenHebrewAndARowOnlyNewOrderCanAdd_WhenShown_ThenNothingSaysThatTheFileMustBeFixed', async () => {
+    startImportCore({ preview: previewOf([sharedAddressRow(2)]) })
+
+    await uploadOnTheScreen({ language: 'he' })
+
+    const summary = await screen.findByRole('region', { name: 'שורה אחת נדחתה' })
+    expect(
+      within(summary).getByText(
+        'אי אפשר לייבא אף שורה. ליד כל שורה כתוב מה לעשות. אם מתקנים את הקובץ הזה, יש להעלות אותו שוב.',
+      ),
+    ).toBeDefined()
+    expect(summary.textContent).toContain(
+      'יש להוסיף את ההזמנה במסך "הזמנה חדשה", שבו בוחרים את הלקוח. השורה הזו לא תיובא.',
+    )
+    expect(confirmHint(screen.getByRole('button', { name: 'אישור הייבוא' }))).toBe(
+      'כל השורות נדחו, ולכן אין מה לאשר. אם מתקנים את הקובץ הזה, יש להעלות אותו שוב.',
+    )
   })
 
   test('GivenHebrew_WhenConfirmed_ThenTheResultIsInHebrewAndRightToLeft', async () => {

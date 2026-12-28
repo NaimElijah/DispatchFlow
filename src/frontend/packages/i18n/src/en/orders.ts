@@ -181,12 +181,12 @@ export const orders = {
       rejected_two: 'Two rows are rejected',
       rejected_other: '{{count}} rows are rejected',
       leftOut:
-        'If you confirm now, a rejected row is left out. Each one says what to do. If you fix the file, upload the whole file again instead of confirming.',
+        'If you confirm now, a rejected row is left out. Each one says what to do. If you fix this file, upload all of it again instead of confirming.',
       shouldImport_one: 'One row should import. Confirming checks every row again.',
       shouldImport_two: 'Two rows should import. Confirming checks every row again.',
       shouldImport_other: '{{count}} rows should import. Confirming checks every row again.',
       noneToImport:
-        'No row can be imported. Each one says what to do. If you fix the file, upload it again.',
+        'No row can be imported. Each one says what to do. If you fix this file, upload it again.',
       clean: 'Every row passed the check',
       more_one: 'And one more rejected row, in the table below.',
       more_two: 'And two more rejected rows, in the table below.',
@@ -216,9 +216,9 @@ export const orders = {
       leavesOut_two: 'It leaves out the two rejected rows.',
       leavesOut_other: 'It leaves out the {{count}} rejected rows.',
       noneToImport:
-        'Every row is rejected, so there is nothing to confirm. If you fix the file, upload it again.',
+        'Every row is rejected, so there is nothing to confirm. If you fix this file, upload it again.',
       nothingNow:
-        'No row is valid now, so there is nothing to confirm. Upload the fixed file, or discard this preview.',
+        'No row is valid now, so there is nothing to confirm. If you fix this file, upload it again; if not, discard this preview.',
     },
     discard: {
       button: 'Discard',
@@ -242,20 +242,23 @@ export const orders = {
       leftOut_two: 'Two rows are left out',
       leftOut_other: '{{count}} rows are left out',
       leftOutNextStep:
-        'Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
+        'Keep this page open until you are done: the list goes once you leave it or upload another file. Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
     },
     nothingToImport: {
       heading: 'Nothing was imported',
-      text: 'Customers, order references or dates may have changed since the check, so no row is valid now. The preview is kept. Each row says what to do. If you fix the file, upload it again; if not, discard the preview.',
+      text: 'Customers, order references or dates may have changed since the check, so no row is valid now. The preview is kept. Each row says what to do. If you fix this file, upload it again; if not, discard the preview.',
     },
     ended: {
+      leftOut_one: 'One row is left out. It is listed below.',
+      leftOut_two: 'Two rows are left out. They are listed below.',
+      leftOut_other: '{{count}} rows are left out. They are listed below.',
       asking: 'Checking whether the orders are in already…',
       unknown:
         'The orders may be in already. Press Try again to find out, and do not upload the file again until then.',
       unknownNoRetry: 'The orders may be in already, so do not upload the file again.',
       gone: {
         text: 'This preview no longer exists: it was discarded, or its hour passed.',
-        nextStep: 'Upload the file again to check it anew.',
+        nextStep: 'Upload its file again to check it anew.',
       },
     },
     away: {

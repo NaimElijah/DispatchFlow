@@ -70,7 +70,7 @@ export class FileChangedError extends Error {}
  * Uploads an orders file and previews it (FR-10, FR-203): `mutate(file)` sends it to
  * `previewOrderImport` as `multipart/form-data`, in a `file` part, and resolves with the answer and
  * its `ETag`. The caller keeps it with {@link keepOrderImport} from the call's own `onSuccess`,
- * which TanStack Query skips once the step is gone, so an answer that arrives after the screen was
+ * which TanStack Query skips once the screen is gone, so an answer that arrives after the screen was
  * left is never written back (NFR-230). A sign-out that clears the cache must leave the screen too,
  * or an answer still on its way would write its rows back (NFR-269). A refusal rejects
  * with a `RequestError`, which the step shows; an answer with no body, or one that can't be read, is

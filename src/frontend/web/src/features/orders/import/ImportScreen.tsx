@@ -41,6 +41,7 @@ import {
   type ConfirmationWhileAway,
 } from './unseenConfirmation.ts'
 import { UploadStep } from './UploadStep.tsx'
+import { useFileUpload } from './useFileUpload.ts'
 import { useMinutesLeft } from './useMinutesLeft.ts'
 
 /**
@@ -128,9 +129,11 @@ function RejectedRowsList({
  * How many rows the preview's check rejected and how many should import, and the first rejected
  * rows by their number with their reasons and what to fix (FR-204, FR-312, NFR-144); the table
  * lists every one. The count is the preview's and no promise: confirming checks every row again
- * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413), so it says to
- * fix the file instead. Its heading takes the focus when a new preview arrives (NFR-46). While its
- * valid rows may be in already, it doesn't say to upload the whole file again (ADR-172).
+ * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413). It sends the
+ * dispatcher to each row's own words, since not every row can be fixed in the file: one whose
+ * address several customers share is added in *New order*. Its heading takes the focus when a new
+ * preview arrives (NFR-46). While its valid rows may be in already, it doesn't say to upload the
+ * whole file again (ADR-172).
  */
 function PreviewSummary({
   preview,
@@ -313,12 +316,12 @@ function EndedMessage({ end, leftOut }: { readonly end: Ended; readonly leftOut:
       color={end === 'discardedHere' ? 'green' : 'red'}
       title={text}
     >
-      <Text size="sm">{nextStep}</Text>
       {leftOut > 0 && (
         <Text size="sm" fw={600}>
-          {t('importScreen.result.leftOut', { count: leftOut })}
+          {t('importScreen.ended.leftOut', { count: leftOut })}
         </Text>
       )}
+      <Text size="sm">{nextStep}</Text>
     </Alert>
   )
 }
@@ -350,7 +353,10 @@ function LeftOutRows({ rows }: { readonly rows: readonly OrderImportRow[] }) {
   )
 }
 
-/** The minutes left to confirm a preview, which ends it once none is left (FR-399). */
+/**
+ * The minutes left to confirm a preview (FR-399). Once none is left, the screen asks the core what
+ * became of it, which ends it; after a confirmation the core never answered, only Try again asks.
+ */
 function TimeLeft({
   endsAtMs,
   onExpired,
@@ -389,7 +395,7 @@ function FileFigures({
   /** When the preview's hour ends, on the browser's own clock. */
   readonly endsAtMs: number
   readonly mayBeImported: boolean
-  /** Called once the hour is over, or, while it is `undefined`, as soon as it is given. */
+  /** Called at most once, when the hour is over; while it is `undefined`, the call is held. */
   readonly onExpired: (() => void) | undefined
 }) {
   const { t } = useTranslation('orders')
@@ -545,7 +551,10 @@ function openingOf(queryClient: QueryClient, away: ConfirmationWhileAway | undef
  * discarding it; leaving the screen drops them. A confirmation's answer replaces the preview's
  * counts and reasons, since it checked every row again; one that found no row valid keeps the
  * preview (FR-413). A preview that ends, by its hour, a discard, or another tab, returns the upload
- * step with why. The page's title and path hold no file name, which may name a customer (ADR-076).
+ * step with why, and with the file chosen last, or why it was refused, unless the import is in: a
+ * file chosen before that is forgotten. As the hour ends the core is asked, but not after a
+ * confirmation it never answered: only Try again asks then. The page's title and path hold no file
+ * name, which may name a customer (ADR-076).
  *
  * A confirmation whose end nobody has seen outlives the screen (`unseenConfirmation.ts`): as it opens
  * again, it waits for that one's answer, with nothing else to press, then shows it as if the
@@ -631,8 +640,8 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
   const mayBeImported = isOutcomeUnknown || isUnanswered
   // As the hour ends, a call on its way may have been in time: its own answer says so. A confirmation
   // that got none may still be running, and until it is stored the core would say the preview is
-  // gone; Try again, which the screen then offers, waits for it.
-  const mustWaitToAsk = callPending || (isUnanswered && !isOutcomeUnknown)
+  // gone. So the hour's end asks nothing after one: the screen offers Try again.
+  const mustWaitToAsk = callPending || isUnanswered
   const inProgress = uploaded !== undefined && end === undefined
   const shownStage =
     inProgress && rows !== undefined ? `${uploaded.importId}:${decided?.kind ?? ''}` : undefined
@@ -675,6 +684,13 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
     // The dispatcher was told of it, and went on to another file.
     forgetSeenConfirmations(queryClient)
   }
+  const upload = useFileUpload(onUploaded)
+
+  /**
+   * Forgets the file chosen or sent before the import was in. It may be the same file corrected, and
+   * one press of its *Try again* would add every order without a reference twice (ADR-172).
+   */
+  const forgetFileOfBefore = () => upload.choose(null)
 
   /**
    * The preview can be neither confirmed nor discarded any more: it leaves the cache.
@@ -689,6 +705,9 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
     setDecision(undefined)
     setEnded(why)
     setEndedLeftOut(leftOut)
+    if (why === 'alreadyConfirmed') {
+      forgetFileOfBefore()
+    }
   }
 
   /**
@@ -734,6 +753,7 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
     onConfirmed: (outcome) => {
       if (uploaded !== undefined) {
         setDecision({ kind: 'confirmed', importId: uploaded.importId, outcome })
+        forgetFileOfBefore()
       }
     },
     onNothingToImport: (rejected) => {
@@ -751,10 +771,7 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
         return
       }
       setDecision({ kind: 'unanswered', importId: uploaded.importId, failure })
-      // Past the hour a read can't tell: Try again, beside the failure, can.
-      if (Date.now() < uploaded.endsAtMs) {
-        void readAgain()
-      }
+      void readAgain()
     },
     onRefused: () => setDecision(undefined),
   }
@@ -772,7 +789,7 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
           {end !== undefined && <EndedMessage end={end} leftOut={leftOutAfterAll.length} />}
           {!inProgress && (
             <Card>
-              <UploadStep onUploaded={onUploaded} />
+              <UploadStep upload={upload} />
             </Card>
           )}
           {end === 'alreadyConfirmed' && leftOutAfterAll.length > 0 && (
@@ -859,8 +876,9 @@ function ImportWork({ away }: { readonly away: ConfirmationWhileAway | undefined
             {read.isFetching && read.error === null && <AskingStatus />}
             <Card>
               <UploadStep
-                onUploaded={onUploaded}
+                upload={upload}
                 replacing
+                areRowsShown={rows !== undefined && rows.length > 0}
                 beside={
                   rows !== undefined &&
                   etag !== undefined &&
