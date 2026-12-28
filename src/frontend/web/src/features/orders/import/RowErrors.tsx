@@ -1,6 +1,7 @@
 import { List } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import type { OrderImportRowError } from './orderImport.ts'
+import classes from './RowErrors.module.css'
 import { rowErrorText } from './rowErrorText.ts'
 
 /** The row errors to word. */
@@ -17,7 +18,7 @@ export interface RowErrorsProps {
 export function RowErrors({ errors }: RowErrorsProps) {
   const { t } = useTranslation('orders')
   return (
-    <List size="sm" spacing={2}>
+    <List size="sm" spacing={2} className={classes.reasons}>
       {errors.map((error, index) => {
         const { text, nextStep } = rowErrorText(t, error)
         return (
