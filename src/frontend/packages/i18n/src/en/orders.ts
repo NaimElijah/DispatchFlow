@@ -26,13 +26,16 @@
  * should import is the preview's, no promise: confirming checks every row again (FR-204, ADR-172), so
  * `result` words the confirmation's own answer. `discard` deletes a preview's rows at once (FR-399).
  * In `confirm.shouldImport`, `<file>` marks the file's name, which the screen isolates in its own
- * `<bdi>` (NFR-136). `importColumns` names each column of the file by its key, which a refusal sends
+ * `<bdi>` (NFR-136). `away` is for a dispatcher back on the screen after leaving it during a
+ * confirmation (#515): the file's name isn't kept, so `fileHeading` stands for it alone and `file` in
+ * `confirm.shouldImport`. `importColumns` names each column of the file by its key, which a refusal sends
  * and the screen never shows alone (ADR-043). `importErrors` words a row's errors, with what to
  * correct in the row and never what to upload, which the screen says once for all of them, since a
  * file uploaded again after a confirmation can add its orders twice (NFR-144). The screen in turn
  * sends the user to each row's own words: a row whose address several customers share is not fixed in
  * the file but added in *New order*. `codes` goes by the row error's code, and `refusals` by the
- * `refusal` a `FIELD_REFUSED` carries, after its column's name. `_one`, `_two` and `_other` are
+ * `refusal` a `FIELD_REFUSED` carries, after its column's name. `sharedAddress` is
+ * `AMBIGUOUS_ADDRESS`'s text where the customers it would list are not at hand. `_one`, `_two` and `_other` are
  * i18next's plural forms: Hebrew has one for two, so both files do.
  */
 export const orders = {
@@ -255,6 +258,14 @@ export const orders = {
         nextStep: 'Upload the file again to check it anew.',
       },
     },
+    away: {
+      pending: 'The import is still being confirmed',
+      pendingText:
+        'You confirmed it before you left this page, and its result will show here. Do not upload the file again.',
+      about: 'This is about the import you confirmed before you left this page.',
+      fileHeading: 'The file uploaded earlier',
+      file: 'the file uploaded earlier',
+    },
     table: {
       caption: "The file's rows",
       rejectedOnly: 'Show the rejected rows only',
@@ -352,6 +363,7 @@ export const orders = {
         nextStep: 'Give the row its own window, outside the skipped hour.',
       },
     },
+    sharedAddress: 'Several customers have this address.',
     refusals: {
       BLANK_ADDRESS: {
         text: 'The address is blank.',

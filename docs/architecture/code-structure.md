@@ -771,6 +771,8 @@ src/frontend/web/
                          with its upload step, its preview table, the row errors' words
                          (rowErrorText.ts), the confirm and discard buttons
                          (ConfirmStep.tsx), the preview's countdown (useMinutesLeft.ts),
+                         the confirmation whose end nobody saw yet, kept while the screen
+                         is left (unseenConfirmation.ts, AwaitedConfirmation.tsx),
                          and the upload, its cached preview, the confirmation and the
                          discard (orderImport.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and

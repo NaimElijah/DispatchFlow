@@ -1493,6 +1493,99 @@ describe("the preview's hour", () => {
     expect((await importedAlready()).textContent).toContain('do not upload it again')
   })
 
+  // The core measures the hour as it is read, so it calls a preview gone while a confirmation that was
+  // in time is still being stored. Only a confirmation's own answer waits for that one.
+  test.each([
+    ['ReadRightAfterIt', 'at once'],
+    ['ReadWithTryAgain', 'try again'],
+  ])(
+    'GivenALostAnswer_WhenAPreview%sIsGone_ThenOnlyAnotherConfirmationsAnswerSaysToUploadTheFile',
+    async (_, asked) => {
+      letTimePass()
+      startImportCore()
+      startDecisionCore({ confirm: () => HttpResponse.error() })
+      startImportRead(asked === 'at once' ? noSuchImport : () => problem(500, 'UNEXPECTED_ERROR'))
+      const { user } = await uploadOnTheScreen()
+      await user.click(await confirmButton())
+      if (asked !== 'at once') {
+        await screen.findByRole('alert', { name: 'Something went wrong.' })
+        startImportRead(noSuchImport)
+        await user.click(screen.getByRole('button', { name: 'Try again' }))
+      }
+
+      const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
+      expect(failure.textContent).toContain(MAY_BE_IN)
+      await vi.waitFor(() => expect(document.activeElement).toBe(failure))
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(adviceToUploadAgain()).toHaveLength(0)
+      expect(screen.queryByText(/Upload the (same )?file again/)).toBeNull()
+
+      const core = startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+      // It took the confirmations' lock after the lost one, so nothing was stored, nor can be.
+      const expired = await screen.findByRole('alert', { name: /This preview has expired/ })
+      expect(expired.textContent).toContain('Upload the same file again')
+      expect(core.decisions).toHaveLength(1)
+    },
+  )
+
+  test('GivenALostAnswerAndAReadThatFails_WhenTheHourEndsAndThePreviewIsGone_ThenNothingSaysToUploadTheFile', async () => {
+    letTimePass()
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    startImportRead(() => problem(500, 'UNEXPECTED_ERROR'))
+    const { user } = await uploadOnTheScreen()
+    await user.click(await confirmButton())
+    await screen.findByRole('alert', { name: 'Something went wrong.' })
+    startImportRead(noSuchImport)
+
+    await endTheHour()
+    await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
+
+    expect(screen.getByRole('alert').textContent).toContain(MAY_BE_IN)
+    expect(screen.queryByText(/Upload the (same )?file again/)).toBeNull()
+  })
+
+  test('GivenAConfirmationOnItsWayAsTheHourEnds_WhenItsAnswerIsLost_ThenOnlyTryAgainAsksTheCoreAndNothingSaysToUpload', async () => {
+    letTimePass()
+    startImportCore()
+    const core = heldAnswer('confirm', () => HttpResponse.error())
+    const reads = countedReads(noSuchImport)
+    const { user } = await uploadOnTheScreen()
+    await user.click(await confirmButton())
+    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await endTheHour()
+
+    core.answer()
+
+    const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
+    expect(failure.textContent).toContain(MAY_BE_IN)
+    await act(() => vi.advanceTimersByTimeAsync(5 * MINUTE_MS))
+    expect(reads()).toBe(0)
+    expect(screen.queryByText(/Upload the (same )?file again/)).toBeNull()
+    const next = startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
+    readAsConfirmed()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await importedAlready()).toBeDefined()
+    expect(next.decisions).toHaveLength(1)
+  })
+
+  test('GivenALostAnswerAndAPreviewCalledGone_WhenTryAgainFindsTheVersionMoved_ThenItSaysTheFileIsImported', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    startImportRead(noSuchImport)
+    const { user } = await uploadOnTheScreen()
+    await user.click(await confirmButton())
+    await screen.findByRole('alert', { name: 'The server could not be reached.' })
+    startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
+    readAsConfirmed()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect((await importedAlready()).textContent).toContain('do not upload it again')
+  })
+
   test('GivenTheHourOver_WhenTheCoreCannotBeAsked_ThenItOffersToAskAgainAndNotToUploadTheFile', async () => {
     letTimePass()
     startImportCore()

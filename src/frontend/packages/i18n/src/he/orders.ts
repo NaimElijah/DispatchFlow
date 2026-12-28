@@ -222,6 +222,13 @@ export const orders: Strings<typeof english> = {
         nextStep: 'יש להעלות את הקובץ שוב כדי לבדוק אותו מחדש.',
       },
     },
+    away: {
+      pending: 'הייבוא עדיין בתהליך אישור',
+      pendingText: 'הוא אושר לפני היציאה מהמסך הזה, והתוצאה שלו תוצג כאן. אין להעלות שוב את הקובץ.',
+      about: 'מדובר בייבוא שאושר לפני היציאה מהמסך הזה.',
+      fileHeading: 'הקובץ שהועלה קודם',
+      file: 'הקובץ שהועלה קודם',
+    },
     table: {
       caption: 'שורות הקובץ',
       rejectedOnly: 'להציג רק את השורות שנדחו',
@@ -318,6 +325,7 @@ export const orders: Strings<typeof english> = {
         nextStep: 'יש לתת לשורה חלון זמן משלה, מחוץ לשעה שמדלגים עליה.',
       },
     },
+    sharedAddress: 'כמה לקוחות רשומים בכתובת הזו.',
     refusals: {
       BLANK_ADDRESS: {
         text: 'הכתובת ריקה.',
