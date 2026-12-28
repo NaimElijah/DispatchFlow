@@ -198,6 +198,42 @@ describe('the drivers page', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
+  test('GivenADriverAndVehicleAddedSinceTheVehiclesFailed_WhenTriedAgain_ThenTheDriverIsReadAgainToo', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
+    server.use(
+      http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+    const { queryClient } = renderApp({ path: '/fleet/drivers' })
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    core.changeDriversElsewhere((drivers) => [...drivers, driver(2, 'Omer Katz')])
+
+    await user.click(tryAgain)
+
+    expect(await screen.findByRole('row', { name: /Omer Katz/ })).toBeDefined()
+  })
+
+  test('GivenTheVehiclesCannotBeReadAgain_WhenTheListShows_ThenNoDriverCanBeChangedUntilTheyAre', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
+    renderApp({ path: '/fleet/drivers' })
+    const change = () => screen.findByRole('button', { name: 'Change Dana Levi' })
+    expect(await change()).toHaveProperty('disabled', false)
+    server.use(
+      http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    })
+
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    expect(await change()).toHaveProperty('disabled', true)
+    await user.click(tryAgain)
+    await waitFor(async () => expect(await change()).toHaveProperty('disabled', false))
+  })
+
   test('GivenHebrewAndARetiredVehicleWithALatinName_WhenListed_ThenOnlyItsNameIsIsolated', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
     startFleetCore({ ...FLEET, drivers: [driver(1, 'דנה לוי', 2)] })

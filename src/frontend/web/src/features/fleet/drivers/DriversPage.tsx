@@ -35,7 +35,7 @@ const columnHelper = createDataTableColumns<DriverRow>()
 function columnsFor(
   t: TFunction<'fleet'>,
   changeButtonId: (accountId: string) => string,
-  /** Opens a driver's form, or nothing while a form is open. */
+  /** Opens a driver's form, or nothing while a form is open or the vehicles can't be read. */
   onChange: ((driver: Driver) => void) | undefined,
 ) {
   return columnHelper.columns([
@@ -116,13 +116,15 @@ export function DriversPage() {
   const vehicles = register.data?.vehicles ?? NO_VEHICLES
   const activeVehicles = useMemo(() => inUse(vehicles), [vehicles])
   const isFormOpen = open !== undefined
+  // A change made from vehicles that couldn't be read again would offer the old ones.
+  const isRegisterBehind = register.isError || register.failureCount > 0
   // The vehicle comes with the row, not through the columns: new columns make every button anew, and
   // a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
     const onChange = (driver: Driver) =>
       setOpen({ kind: 'change', id: driver.accountId, record: driver, etag: driver.etag })
-    return columnsFor(t, changeButtonId, isFormOpen ? undefined : onChange)
-  }, [t, changeButtonId, setOpen, isFormOpen])
+    return columnsFor(t, changeButtonId, isFormOpen || isRegisterBehind ? undefined : onChange)
+  }, [t, changeButtonId, setOpen, isFormOpen, isRegisterBehind])
   // A list whose vehicles aren't read yet would say that none is in the fleet.
   const rows = useMemo(() => {
     if (register.data === undefined) {
@@ -135,8 +137,8 @@ export function DriversPage() {
     }))
   }, [drivers.data, register.data])
 
-  const failed = [drivers, register, accounts].filter(({ error }) => error !== null)
-  const error = failed.at(0)?.error
+  const reads = [drivers, register, accounts]
+  const error = reads.find((read) => read.error !== null)?.error
 
   return (
     <Stack>
@@ -177,7 +179,8 @@ export function DriversPage() {
               operation="read"
               failure={error.failure}
               onRetry={() => {
-                for (const read of failed) {
+                // All three: a driver may have a vehicle added since the others were read.
+                for (const read of reads) {
                   void read.refetch()
                 }
               }}
