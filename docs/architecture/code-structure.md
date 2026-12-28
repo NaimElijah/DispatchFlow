@@ -371,7 +371,8 @@ src/backend/core/
                                    controller
     SchedulingConfigurationTest.java     the executor, its MDC copy and the scheduling property
     TransactionalBeanTest.java           a final transactional bean fails the context
-    IntegrationTest.java                 the annotation every *IT uses but one that needs a real
+    IntegrationTest.java                 the annotation every *IT uses but OsrmTravelTimesIT, which
+                                         starts a real OSRM alone, and one that needs a real
                                          Tomcat: the whole app as app and PostgreSQL, under the
                                          test profile, on SettableClock
     SettableClockReset.java              puts SettableClock back at its start before each test
@@ -432,6 +433,10 @@ src/backend/core/
                                    which OrderFileReaderTest and ImportRowParserTest read (#141,
                                    #183); demo-day.csv, a copy of the demo day's CSV, which they
                                    and FakeEsriStubsTest read (#179)
+    osrm/                          test-roads.osm, a road map written by hand, whose one-way
+                                   street and street joined to nothing OsrmTravelTimesIT's
+                                   answers are read from; invented roads, so no OpenStreetMap
+                                   data (#178)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -509,7 +514,7 @@ adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPub
 the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
 which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
-address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+address and grace (#198), `out/osrm`'s `OsrmTravelTimes`, with its connection settings, and the stand-ins, `out/osrm`'s `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 `GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `in/schedule`'s
@@ -769,8 +774,9 @@ src/frontend/web/
                          (registerCustomer.ts) and the customer picker with its search
                          (searchCustomers.ts), the order form and its page in orders/,
                          with its save (placeOrder.ts), and the import screen in import/,
-                         with its upload step, its preview table, the row errors' words
-                         (rowErrorText.ts), the confirm and discard buttons
+                         with its upload step and the chosen file, which the screen
+                         keeps (useFileUpload.ts), its preview table, the row errors'
+                         words (rowErrorText.ts), the confirm and discard buttons
                          (ConfirmStep.tsx), the preview's countdown (useMinutesLeft.ts),
                          and the upload, its cached preview, the confirmation and the
                          discard (orderImport.ts)

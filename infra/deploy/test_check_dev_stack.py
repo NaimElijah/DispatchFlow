@@ -47,6 +47,7 @@ OSRM_IMAGE = "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
 JUSTFILE_ON_PINS = (
     f'pmtiles_image := "p"\ncaddy_image := "caddy:2.11.9-alpine"\nosrm_image := "{OSRM_IMAGE}"\n'
 )
+OSRM_TEST_ON_PIN = f'OSRM_IMAGE =\n        DockerImageName.parse("{OSRM_IMAGE}");\n'
 SAFE_CADDYFILE = """\
 {
 \tadmin off
@@ -98,6 +99,7 @@ CORE_SOLVE_PROPERTIES = (
     "dispatchflow.solve.door-window-rate=5\n"
     "dispatchflow.solve.moved-stop-cost=5m\n"
     "dispatchflow.optimizer.grace=30s\n"
+    "dispatchflow.osrm.timeout=10s\n"
 )
 
 
@@ -110,6 +112,8 @@ def test_given_the_properties_defaults_when_the_core_is_checked_then_none_is_nam
                 DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}",
                 DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}",
                 DISPATCHFLOW_OPTIMIZER_BASEURL="${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}",
+                DISPATCHFLOW_OSRM_TIMEOUT="${DISPATCHFLOW_OSRM_TIMEOUT:-10s}",
+                DISPATCHFLOW_OSRM_BASEURL="${DISPATCHFLOW_OSRM_BASEURL:-http://osrm:5000}",
                 DISPATCHFLOW_STANDIN_ACCOUNT="${DISPATCHFLOW_STANDIN_ACCOUNT:-dispatcher}",
                 SPRING_DATASOURCE_USERNAME="app",
             ),
@@ -145,16 +149,21 @@ def test_given_a_solve_variable_no_property_binds_when_the_core_is_checked_then_
     ) == ["core's DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE binds no property of application.properties"]
 
 
-def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_it_is_named() -> (
-    None
-):
-    """A misspelled grace binds nothing, so the core would keep the file's 30 seconds unseen."""
+@pytest.mark.parametrize(
+    ("name", "default"),
+    [
+        ("DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS", "30"),
+        ("DISPATCHFLOW_OSRM_TIMEOUT_SECONDS", "10"),
+    ],
+)
+def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_it_is_named(
+    name: str, default: str
+) -> None:
+    """A misspelled grace or OSRM timeout binds nothing; the core keeps the file's value unseen."""
     assert check.core_default_problems(
-        core_environment(
-            DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS="${DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS:-30}"
-        ),
+        core_environment(**{name: f"${{{name}:-{default}}}"}),
         CORE_SOLVE_PROPERTIES,
-    ) == ["core's DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS binds no property of application.properties"]
+    ) == [f"core's {name} binds no property of application.properties"]
 
 
 def test_given_a_grace_apart_from_the_properties_when_the_core_is_checked_then_it_is_named() -> (
@@ -542,6 +551,39 @@ def test_given_a_postgres_tag_the_tests_lack_when_tags_are_checked_then_it_is_na
     assert check.tag_problems(postgres_stack(), tests) == [
         f"the stack runs postgres:18.7 but the tests {found}: bump both together"
     ]
+
+
+def test_given_the_justfiles_osrm_image_when_the_osrm_test_is_checked_then_none_is_named() -> None:
+    assert check.osrm_test_image_problems(JUSTFILE_ON_PINS, OSRM_TEST_ON_PIN) == []
+
+
+@pytest.mark.parametrize(
+    ("justfile", "osrm_test", "problem"),
+    [
+        (
+            JUSTFILE_ON_PINS,
+            OSRM_TEST_ON_PIN.replace("26.11.0", "26.10.0"),
+            "OsrmTravelTimesIT starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian but the "
+            f"justfile's osrm_image is {OSRM_IMAGE}: bump both together",
+        ),
+        (
+            JUSTFILE_ON_PINS,
+            "class OsrmTravelTimesIT {}",
+            "OsrmTravelTimesIT starts no OSRM_IMAGE but the justfile's osrm_image is "
+            f"{OSRM_IMAGE}: bump both together",
+        ),
+        (
+            JUSTFILE_ON_PINS.replace("osrm_image :=", "# osrm_image :="),
+            OSRM_TEST_ON_PIN,
+            f"OsrmTravelTimesIT starts {OSRM_IMAGE} but the justfile's osrm_image is "
+            "no osrm_image: bump both together",
+        ),
+    ],
+)
+def test_given_an_osrm_image_the_justfile_lacks_when_the_osrm_test_is_checked_then_it_is_named(
+    justfile: str, osrm_test: str, problem: str
+) -> None:
+    assert check.osrm_test_image_problems(justfile, osrm_test) == [problem]
 
 
 @pytest.mark.parametrize(
@@ -2101,6 +2143,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
         core_properties_text="dispatchflow.solve.lateness-rate=5\n",
         core_pom_text=POM_ON_WIREMOCK_3_13_3.replace("3.13.3", "3.13.4"),
+        osrm_test_text=OSRM_TEST_ON_PIN.replace("26.11.0", "26.10.0"),
     )
 
     problems = " | ".join(
@@ -2126,6 +2169,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "packageManager names another pnpm",
         "copies another uv than mise.toml's",
         "the tiles service runs caddy:2.11.10-alpine",
+        "OsrmTravelTimesIT starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian",
         "osrm may log a failed request's coordinates",
         "the tiles Caddyfile lists folders with browse",
         "the stack's postgres command differs",
