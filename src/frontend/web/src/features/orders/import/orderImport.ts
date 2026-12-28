@@ -7,6 +7,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { answerOf, bodyOf, isBug, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import type { RequestFailure } from '../../../lib/problems.ts'
@@ -327,4 +328,33 @@ export function previewEndOf(failure: RequestFailure): PreviewEnd | undefined {
     return 'stale'
   }
   return failure.kind === 'refused' ? ENDS[failure.problem.code] : undefined
+}
+
+/**
+ * Whether a confirmation that failed so was never answered by the core, which may have stored it, or
+ * may still be working on it: no answer came, or one that isn't the core's own, such as a proxy's
+ * page or a 503 with no problem.
+ *
+ * @param failure how the confirmation failed
+ */
+export function isUnanswered(failure: RequestFailure): boolean {
+  return (
+    failure.kind === 'network' ||
+    failure.kind === 'unexpected' ||
+    (failure.kind === 'busy' && failure.problem === undefined)
+  )
+}
+
+/**
+ * Warns that the import may be stored, beside a failure that leaves it unknown: a second upload could
+ * add every order without a reference twice (ADR-172). It names *Try again* only where
+ * `ProblemMessage` offers it, which is never after a refusal.
+ *
+ * @param t the `orders` texts
+ * @param failure the failure the warning is shown with
+ */
+export function mayBeImportedText(t: TFunction<'orders'>, failure: RequestFailure): string {
+  return failure.kind === 'refused'
+    ? t('importScreen.ended.unknownNoRetry')
+    : t('importScreen.ended.unknown')
 }

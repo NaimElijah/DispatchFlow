@@ -1,5 +1,5 @@
 import { formatInstantDateTime } from '@dispatchflow/formatters'
-import { Alert, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Alert, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +12,7 @@ import { problemText } from '../../../lib/problemText.ts'
 import { ConfirmImport, DiscardImport } from './ConfirmStep.tsx'
 import classes from './ImportScreen.module.css'
 import {
+  mayBeImportedText,
   ORDER_IMPORTS_KEY,
   orderImportKey,
   previewEndOf,
@@ -106,14 +107,17 @@ function RejectedRowsList({ rows }: { readonly rows: readonly OrderImportRow[] }
  * How many rows the preview's check rejected and how many should import, and the first rejected
  * rows by their number with their reasons and what to fix (FR-204, FR-312, NFR-144); the table
  * lists every one. The count is the preview's and no promise: confirming checks every row again
- * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413), so it says
- * to fix the file instead. Its heading takes the focus when a new preview arrives (NFR-46).
+ * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413), so it says to
+ * fix the file instead. Its heading takes the focus when a new preview arrives (NFR-46). While its
+ * valid rows may be in already, it doesn't say to upload the whole file again (ADR-172).
  */
 function PreviewSummary({
   preview,
+  mayBeImported,
   headingRef,
 }: {
   readonly preview: OrderImportPreview
+  readonly mayBeImported: boolean
   readonly headingRef: Ref<HTMLHeadingElement>
 }) {
   const { t } = useTranslation('orders')
@@ -151,7 +155,9 @@ function PreviewSummary({
       <Text size="sm">
         {shouldImport === 0
           ? t('importScreen.summary.noneToImport')
-          : `${t('importScreen.summary.leftOut')} ${shouldImportText}`}
+          : mayBeImported
+            ? shouldImportText
+            : `${t('importScreen.summary.leftOut')} ${shouldImportText}`}
       </Text>
       <RejectedRowsList rows={preview.rows} />
     </Card>
@@ -250,15 +256,16 @@ const END_CODES = {
 /**
  * Why the preview is gone, and what to do next (FR-399, NFR-144): discarded here, in the good
  * colour, or ended otherwise, which the upload step under it offers to start again. A preview found
- * confirmed when the core was asked lists every row it left out, by its number with its reasons,
- * since the table's rows are gone (FR-414). It takes the focus, so a screen reader hears it (NFR-46).
+ * confirmed when the core was asked lists every row it left out, by its number with its reasons and
+ * the customers they name, since the table's rows are gone (FR-414). It takes the focus, so a screen
+ * reader hears it (NFR-46).
  */
 function EndedMessage({
   end,
   leftOut,
 }: {
   readonly end: Ended
-  readonly leftOut: readonly RejectedImportRow[]
+  readonly leftOut: readonly OrderImportRow[]
 }) {
   const { t } = useTranslation('orders')
   const { t: tProblems } = useTranslation('problems')
@@ -291,7 +298,7 @@ function EndedMessage({
             {t('importScreen.result.leftOut', { count: leftOut.length })}
           </Text>
           <ul className={classes.rejectedRows}>
-            {rowsWithReasons([], leftOut).map(({ row, errors }) => (
+            {leftOut.map(({ row, errors }) => (
               <li key={row}>
                 <strong>{t('importScreen.summary.row', { row })}</strong>
                 <RowErrors errors={errors} />
@@ -301,6 +308,17 @@ function EndedMessage({
         </>
       )}
     </Alert>
+  )
+}
+
+/** Says that the core is being asked what became of the preview, for as long as it is (NFR-46). */
+function AskingStatus() {
+  const { t } = useTranslation('orders')
+  return (
+    <Group gap="xs" role="status">
+      <Loader size="xs" />
+      <Text size="sm">{t('importScreen.ended.asking')}</Text>
+    </Group>
   )
 }
 
@@ -320,13 +338,15 @@ function TimeLeft({ onExpired }: { readonly onExpired: () => void }) {
 
 /**
  * The file's name and figures beside the rows: the preview's counts, when it expires and the
- * minutes left, or, once confirmed, the confirmation's own counts (ADR-172 decision 2).
+ * minutes left, or, once confirmed, the confirmation's own counts (ADR-172 decision 2). While its
+ * orders may be in already, only the minutes left show: the rest says to upload the file again.
  */
 function FileFigures({
   fileName,
   preview,
   rows,
   outcome,
+  mayBeImported,
   onExpired,
 }: {
   readonly fileName: string
@@ -334,6 +354,7 @@ function FileFigures({
   /** The rows as they show: with the preview's reasons, or a refused confirmation's. */
   readonly rows: readonly OrderImportRow[]
   readonly outcome: OrderImportOutcome | undefined
+  readonly mayBeImported: boolean
   readonly onExpired: () => void
 }) {
   const { t } = useTranslation('orders')
@@ -380,11 +401,13 @@ function FileFigures({
       </dl>
       {outcome === undefined && (
         <>
-          <Text size="sm" className={classes.expires}>
-            {t('importScreen.file.expires', {
-              time: formatInstantDateTime(new Date(preview.expiresAt)),
-            })}
-          </Text>
+          {!mayBeImported && (
+            <Text size="sm" className={classes.expires}>
+              {t('importScreen.file.expires', {
+                time: formatInstantDateTime(new Date(preview.expiresAt)),
+              })}
+            </Text>
+          )}
           <TimeLeft key={preview.importId} onExpired={onExpired} />
         </>
       )}
@@ -398,7 +421,13 @@ interface Uploaded {
   readonly fileName: string
 }
 
-/** What a confirmation answered for the preview on screen. */
+/**
+ * What a confirmation answered for the preview on screen, or that the core never answered it. An
+ * unanswered one stays so, even when the core turns out to hold a preview still, since it may be
+ * working on it, until a later one is answered (`confirmed`, `nothingToImport`) or refused by a rule,
+ * the preview ends, or another file is uploaded. A later `TRY_AGAIN_LATER` leaves it: the lock that
+ * one waited for may be the first one's.
+ */
 type Decision =
   | { readonly kind: 'confirmed'; readonly importId: string; readonly outcome: OrderImportOutcome }
   | {
@@ -406,6 +435,7 @@ type Decision =
       readonly importId: string
       readonly rejected: readonly RejectedImportRow[]
     }
+  | { readonly kind: 'unanswered'; readonly importId: string }
 
 /** Why no preview shows any more: discarded on this screen, or ended otherwise. */
 type Ended = Exclude<PreviewEnd, 'stale'> | 'discardedHere'
@@ -432,7 +462,7 @@ export function ImportScreen() {
   const [ended, setEnded] = useState<Ended>()
   // The rows a confirmation found by reading the import again left out, which its answer, lost,
   // would have listed.
-  const [endedLeftOut, setEndedLeftOut] = useState<readonly RejectedImportRow[]>([])
+  const [endedLeftOut, setEndedLeftOut] = useState<readonly OrderImportRow[]>([])
   const read = useOrderImport(uploaded?.importId)
   const preview = read.data?.data?.kind === 'PREVIEWED' ? read.data.data : undefined
   const etag = read.data?.etag ?? undefined
@@ -444,8 +474,10 @@ export function ImportScreen() {
   const readEnd = read.error instanceof RequestError ? previewEndOf(read.error.failure) : undefined
   const end = ended ?? (readEnd === 'stale' ? undefined : readEnd)
   const shown = end === undefined ? preview : undefined
-  const decided =
+  const ofShown =
     shown !== undefined && decision?.importId === shown.importId ? decision : undefined
+  const isUnanswered = ofShown?.kind === 'unanswered'
+  const decided = ofShown?.kind === 'unanswered' ? undefined : ofShown
   const confirmed = decided?.kind === 'confirmed' ? decided.outcome : undefined
   const rows = useMemo(
     () =>
@@ -457,6 +489,8 @@ export function ImportScreen() {
           ),
     [shown, decided],
   )
+  const isOutcomeUnknown = read.isFetching || read.error !== null
+  const mayBeImported = isOutcomeUnknown || isUnanswered
   const shownStage = shown === undefined ? undefined : `${shown.importId}:${decided?.kind ?? ''}`
 
   useEffect(() => {
@@ -489,7 +523,7 @@ export function ImportScreen() {
    *
    * @param leftOut the rows a confirmation found by reading the import left out, none otherwise
    */
-  const onEnded = (why: Ended, leftOut: readonly RejectedImportRow[] = []) => {
+  const onEnded = (why: Ended, leftOut: readonly OrderImportRow[] = []) => {
     if (uploaded !== undefined) {
       queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
     }
@@ -510,7 +544,12 @@ export function ImportScreen() {
     const { data, error } = await read.refetch()
     const why = error instanceof RequestError ? previewEndOf(error.failure) : undefined
     if (error === null && data?.data?.kind === 'CONFIRMED') {
-      onEnded('alreadyConfirmed', data.data.rejected)
+      // The preview's rows, still at hand, name the customers of an address several share.
+      const reasoned = rowsWithReasons(preview?.rows ?? [], data.data.rejected)
+      onEnded(
+        'alreadyConfirmed',
+        reasoned.filter(({ errors }) => errors.length > 0),
+      )
     } else if (why !== undefined && why !== 'stale') {
       onEnded(why === 'gone' ? whyGone : why)
     }
@@ -545,16 +584,20 @@ export function ImportScreen() {
                 ref={readFailureShown}
                 operation="read"
                 failure={read.error.failure}
+                warning={mayBeImportedText(t, read.error.failure)}
                 onRetry={() => void readAgain()}
               />
-              {/* The core may have stored a confirmation it could not say: only it knows (ADR-172). */}
-              <Text size="sm">{t('importScreen.ended.unknown')}</Text>
+              {read.isFetching && <AskingStatus />}
             </>
           )}
           {shown !== undefined && rows !== undefined && (
             <>
               {decided === undefined && (
-                <PreviewSummary preview={shown} headingRef={resultHeading} />
+                <PreviewSummary
+                  preview={shown}
+                  mayBeImported={mayBeImported}
+                  headingRef={resultHeading}
+                />
               )}
               {decided?.kind === 'confirmed' && (
                 <ConfirmedResult outcome={decided.outcome} rows={rows} headingRef={resultHeading} />
@@ -573,6 +616,7 @@ export function ImportScreen() {
                 preview={shown}
                 rows={rows}
                 outcome={confirmed}
+                mayBeImported={mayBeImported}
                 onExpired={() => {
                   // A call on its way may have been in time: its own answer says so.
                   if (!callPending) {
@@ -595,10 +639,16 @@ export function ImportScreen() {
                   setDecision({ kind: 'nothingToImport', importId: shown.importId, rejected })
                 }
                 onEnded={onCallEnded}
-                onUnanswered={() => void readAgain()}
-                isOutcomeUnknown={read.isFetching || read.error !== null}
+                onUnanswered={() => {
+                  setDecision({ kind: 'unanswered', importId: shown.importId })
+                  void readAgain()
+                }}
+                onRefused={() => setDecision(undefined)}
+                isOutcomeUnknown={isOutcomeUnknown}
+                mayBeImported={isUnanswered}
               />
             )}
+            {read.isFetching && read.error === null && <AskingStatus />}
             <Card>
               <UploadStep
                 onUploaded={onUploaded}

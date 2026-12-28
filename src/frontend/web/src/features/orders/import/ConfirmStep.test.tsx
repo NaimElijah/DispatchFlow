@@ -147,6 +147,37 @@ async function endTheHour(): Promise<void> {
 /** An answer that isn't the core's, such as a proxy's, which a read is sent again after. */
 const badGateway = () => new HttpResponse('<html></html>', { status: 502 })
 
+/** A 503 of something in front of the core: the core's own has a problem. */
+const proxyBusy = () => new HttpResponse('<html></html>', { status: 503 })
+
+/** What a failure says beside its Try again while the orders may be in already (ADR-172). */
+const MAY_BE_IN =
+  'The orders may be in already. Press Try again to find out, and do not upload the file again until then.'
+
+/** The two sentences of a preview that advise uploading its file again. */
+const adviceToUploadAgain = () => [
+  ...screen.queryAllByText(/upload the whole file again/),
+  ...screen.queryAllByText(/After that, upload the file again/),
+]
+
+/** `getOrderImport` holds its answer until `answer` is called, to look at the screen first. */
+function heldRead(response: () => Response) {
+  let answer: () => void = () => undefined
+  const released = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  server.use(
+    http.get('/api/v1/order-imports/:importId', async () => {
+      await released
+      return response()
+    }),
+  )
+  return { answer: () => answer() }
+}
+
+/** The core still has the demo's preview, as `getOrderImport` answers it. */
+const stillAPreview = () => HttpResponse.json(demoPreview(), { headers: { ETag: IMPORT_ETAG } })
+
 /** The core has the import as confirmed, as `getOrderImport` answers it: with no `ETag`. */
 const readAsConfirmed = () => startImportRead(() => HttpResponse.json(confirmedImport()))
 
@@ -494,11 +525,7 @@ describe('confirming a preview', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(document.activeElement).toBe(screen.getByRole('alert'))
     // Only the core knows whether the orders are in, so the file must wait for its answer.
-    expect(
-      screen.getByText(
-        'The orders may be in already. Do not upload the file again before an answer comes.',
-      ),
-    ).toBeDefined()
+    expect(screen.getByRole('alert').textContent).toContain(MAY_BE_IN)
     readAsConfirmed()
 
     await act(async () => {
@@ -1072,6 +1099,215 @@ describe('while the core is asked what became of a preview', () => {
   })
 })
 
+describe('a confirmation the core never answered', () => {
+  test.each([
+    ['LostAnswer', () => HttpResponse.error()],
+    ['BadGateway', badGateway],
+    ['503WithNoProblem', proxyBusy],
+  ])(
+    'GivenA%s_WhenTheCoreStillHasThePreview_ThenTheFailureWarnsThatTheOrdersMayBeIn',
+    async (_, confirm) => {
+      startImportCore()
+      startDecisionCore({ confirm })
+      const { user } = await uploadOnTheScreen()
+
+      await user.click(await confirmButton())
+
+      // The confirmation may still be running, and commit a moment after the core was asked.
+      await screen.findByRole('button', { name: 'Try again' })
+      const message = screen.getByRole('alert')
+      expect(message.textContent).toContain(MAY_BE_IN)
+      await vi.waitFor(() => expect(document.activeElement).toBe(message))
+    },
+  )
+
+  test('GivenA503WithNoProblem_WhenItArrives_ThenTheCoreIsAskedAtOnceWhatBecameOfTheImport', async () => {
+    startImportCore()
+    const core = startDecisionCore({ confirm: proxyBusy })
+    readAsConfirmed()
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    expect(await importedAlready()).toBeDefined()
+    expect(core.decisions).toHaveLength(1)
+  })
+
+  test('GivenTheCoresOwnBusyAnswer_WhenItArrives_ThenNothingWarnsThatTheOrdersMayBeIn', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => problem(503, 'TRY_AGAIN_LATER') })
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.queryByText(/The orders may be in already/)).toBeNull()
+    expect(adviceToUploadAgain()).toHaveLength(2)
+  })
+
+  test('GivenALostAnswer_WhenALaterConfirmationIsRefusedByARule_ThenTheAdviceToUploadAgainReturns', async () => {
+    letTimePass()
+    startImportCore()
+    const answers = [
+      () => HttpResponse.error(),
+      // The first confirmation may hold the lock this one waited for, so it says nothing of it.
+      () => problem(503, 'TRY_AGAIN_LATER'),
+      () => problem(422, 'ENCODING_NOT_CONFIRMED'),
+    ]
+    let calls = 0
+    startDecisionCore({
+      confirm: () => {
+        calls += 1
+        return answers[calls - 1]()
+      },
+    })
+    const { user } = await uploadOnTheScreen()
+    await confirmButton()
+    expect(adviceToUploadAgain()).toHaveLength(2)
+    vi.setSystemTime(TEST_NOW.getTime() + 9 * MINUTE_MS)
+    await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
+    await screen.findByText('50 minutes left.')
+
+    await user.click(await confirmButton())
+    await screen.findByRole('alert', { name: 'The server could not be reached.' })
+    expect(adviceToUploadAgain()).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    const busy = await screen.findByRole('alert', { name: /The server is busy/ })
+    expect(busy.textContent).toContain(MAY_BE_IN)
+    expect(adviceToUploadAgain()).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    // The core compares the version before any rule, so the preview is still one.
+    await vi.waitFor(() => expect(adviceToUploadAgain()).toHaveLength(2))
+    expect(screen.queryByText(/The orders may be in already/)).toBeNull()
+    // The hour still runs from the upload.
+    expect(screen.getByText('50 minutes left.')).toBeDefined()
+  })
+
+  test('GivenALostAnswerAndAReadThatFailsToo_WhenTryAgainFindsThePreview_ThenConfirmIsOfferedAgain', async () => {
+    startImportCore()
+    let calls = 0
+    startDecisionCore({
+      confirm: () => {
+        calls += 1
+        return calls === 1 ? HttpResponse.error() : HttpResponse.json(outcomeOf({ orders: 59 }))
+      },
+    })
+    startImportRead(badGateway)
+    const { user } = await uploadOnTheScreen()
+    await user.click(await confirmButton())
+    await screen.findByRole('alert', { name: 'Something went wrong.' })
+
+    // The read's own Try again is the one way on.
+    expect(isDisabled('Confirm import')).toBe(true)
+    expect(adviceToUploadAgain()).toHaveLength(0)
+    startImportRead(stillAPreview)
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(failure.textContent).toContain(MAY_BE_IN)
+    expect(isDisabled('Confirm import')).toBe(false)
+    await user.click(await confirmButton())
+    await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('GivenTheCoreBeingAsked_WhenWaitedFor_ThenAStatusLineSaysSoTheFirstTimeAndOnTryAgain', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    // The core's own failure, which a read is not sent again after.
+    const first = heldRead(() => problem(500, 'UNEXPECTED_ERROR'))
+    const { user } = await uploadOnTheScreen()
+    const asking = 'Checking whether the orders are in already…'
+
+    await user.click(await confirmButton())
+
+    expect((await screen.findByText(asking)).closest('[role="status"]')).not.toBeNull()
+    first.answer()
+    await screen.findByRole('alert', { name: 'Something went wrong.' })
+    expect(screen.queryByRole('status')).toBeNull()
+
+    const second = heldRead(() => HttpResponse.json(confirmedImport()))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect((await screen.findByText(asking)).closest('[role="status"]')).not.toBeNull()
+    second.answer()
+    await importedAlready()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  test('GivenALostAnswerAndAReadTheCoreRefuses_WhenShown_ThenTheWarningNamesNoButtonThatIsNotThere', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    startImportRead(() => problem(400, 'INVALID_REQUEST'))
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    const message = await screen.findByRole('alert')
+    expect(message.textContent).toContain(
+      'The orders may be in already, so do not upload the file again.',
+    )
+    expect(message.textContent).not.toContain('Press Try again')
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  test('GivenHebrew_WhenAnAnswerIsLost_ThenTheWarningNamesTheButtonAsItIsWritten', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    const { user } = await uploadOnTheScreen({ language: 'he' })
+
+    await user.click(await screen.findByRole('button', { name: 'אישור הייבוא' }))
+
+    const tryAgain = await screen.findByRole('button', { name: 'לנסות שוב' })
+    expect(screen.getByRole('alert').textContent).toContain(
+      `ייתכן שההזמנות כבר במערכת. יש ללחוץ על "${tryAgain.textContent}" כדי לברר`,
+    )
+  })
+
+  test('GivenARowMatchingTwoCustomers_WhenTheImportIsFoundConfirmed_ThenBothAreNamedAndNoOtherRowIsListed', async () => {
+    const first = '0190a5e2-0000-7000-8000-0000000000c1'
+    const second = '0190a5e2-0000-7000-8000-0000000000c2'
+    const params = { customers: [first, second] }
+    startImportCore({
+      preview: previewOf([
+        cleanRow(2),
+        rejectedRow(3, {
+          code: 'AMBIGUOUS_ADDRESS',
+          params,
+          matches: [
+            { customerId: first, name: 'Dana Levi', address: "Herzl 5, Be'er Sheva" },
+            { customerId: second, name: 'Yossi Cohen', address: "Herzl 5, Be'er Sheva" },
+          ],
+        }),
+        cleanRow(4),
+        // The preview rejected it, and by the confirmation it was valid.
+        pastRow(5),
+      ]),
+    })
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    startImportRead(() =>
+      HttpResponse.json({
+        ...confirmedImport(),
+        rejected: [
+          { row: 3, errors: [{ code: 'AMBIGUOUS_ADDRESS', params }] },
+          leftOutForPastDate(4),
+        ],
+      }),
+    )
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    const message = await importedAlready()
+    expect(listedRows(message)).toEqual(['Row 3', 'Row 4'])
+    expect(within(message).getByText('Dana Levi')).toBeDefined()
+    expect(within(message).getByText('Yossi Cohen')).toBeDefined()
+  })
+})
+
 describe("the preview's hour", () => {
   test('GivenAFreshPreview_WhenShown_ThenItSaysAnHourIsLeft', async () => {
     startImportCore()
@@ -1155,6 +1391,27 @@ describe("the preview's hour", () => {
     expect(
       await screen.findByRole('alert', { name: /This preview no longer exists/ }),
     ).toBeDefined()
+  })
+
+  test('GivenTheHourOverAndAReadThatFails_WhenTryAgainFindsThePreview_ThenConfirmAndTheAdviceReturn', async () => {
+    letTimePass()
+    startImportCore()
+    startImportRead(badGateway)
+    const { user } = await uploadOnTheScreen()
+    await confirmButton()
+    await endTheHour()
+    await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    expect(adviceToUploadAgain()).toHaveLength(0)
+    expect(isDisabled('Confirm import')).toBe(true)
+    startImportRead(stillAPreview)
+
+    await user.click(tryAgain)
+
+    // No confirmation was sent, so none can be stored: the core's clock is only behind this one.
+    await vi.waitFor(() => expect(adviceToUploadAgain()).toHaveLength(2))
+    expect(isDisabled('Confirm import')).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('GivenAMinuteAndAHalfLeft_WhenHalfAMinutePasses_ThenOneMinuteIsLeftAndThenItExpires', async () => {

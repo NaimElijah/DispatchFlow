@@ -5,6 +5,8 @@ import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
 import classes from './ImportScreen.module.css'
 import {
+  isUnanswered,
+  mayBeImportedText,
   NOTHING_TO_IMPORT,
   previewEndOf,
   rejectedRowsOf,
@@ -17,6 +19,9 @@ import {
   type PreviewEnd,
   type RejectedImportRow,
 } from './orderImport.ts'
+
+/** The status of a confirmation a rule refused, which the core checks after the version (BR-76). */
+const UNPROCESSABLE_CONTENT = 422
 
 /**
  * A failure the screen shows beside the button: one that leaves the preview as it was, such as a
@@ -54,22 +59,31 @@ export interface ConfirmImportProps {
   /** Called when no answer of the core's came, so the import may be stored: only the core knows. */
   readonly onUnanswered: () => void
   /**
+   * Called when a rule refused it and the preview stays: the core compares the version before any
+   * rule, so no earlier confirmation was stored either.
+   */
+  readonly onRefused: () => void
+  /**
    * Whether the core is being asked what became of the preview, or asking failed, which the screen
-   * says itself: a failure here waits until the core has said that the preview is still one.
+   * says itself: a failure here waits until the core has said that the preview is still one, and so
+   * does the button, since the way on is the screen's own Try again.
    */
   readonly isOutcomeUnknown: boolean
+  /** Whether an earlier confirmation may be stored after all: a failure here then warns of it. */
+  readonly mayBeImported: boolean
 }
 
 /**
  * *Confirm import*, the side column's main action (FR-204, ADR-086, ADR-172), with how many rows of
  * which file it should import and how many it leaves out, by the preview's check. While it is on
- * its way, a status line says so (NFR-46). It is disabled, with why, only
- * when every row is rejected, or a confirmation found none valid: the core still checks (ADR-172
- * decision 1). It sends the preview's version as `If-Match` (BR-76), and never while a discard
- * or an upload is on its way. A failure that neither ends the preview nor lists rows shows here, told
- * as a read's failure is, so it offers Try again after any failure but a refusal. That is safe: a
- * confirmation that was stored moved the version, so a second one is refused, and the screen then
- * reads the import again to say what became of it.
+ * its way, a status line says so (NFR-46). It is disabled, with why, when every row is rejected, or
+ * a confirmation found none valid: the core still checks (ADR-172 decision 1). It waits, too, while
+ * it isn't known what became of the preview. It sends the preview's version as `If-Match` (BR-76),
+ * and never while a discard or an upload is on its way. A failure that neither ends the preview nor
+ * lists rows shows here, told as a read's failure is, so it offers Try again after any failure but
+ * a refusal. That is safe: a confirmation that was stored moved the version, so a second one is
+ * refused, and the screen then reads the import again to say what became of it. While one may be
+ * stored, the failure says so.
  */
 export function ConfirmImport({
   preview,
@@ -80,7 +94,9 @@ export function ConfirmImport({
   onNothingToImport,
   onEnded,
   onUnanswered,
+  onRefused,
   isOutcomeUnknown,
+  mayBeImported,
 }: ConfirmImportProps) {
   const { t } = useTranslation('orders')
   const confirm = useConfirmOrderImport()
@@ -117,8 +133,13 @@ export function ConfirmImport({
             error.failure.problem.code === NOTHING_TO_IMPORT
           ) {
             onNothingToImport(rejectedRowsOf(error.failure.problem))
-          } else if (error.failure.kind === 'network' || error.failure.kind === 'unexpected') {
+          } else if (isUnanswered(error.failure)) {
             onUnanswered()
+          } else if (
+            error.failure.kind === 'refused' &&
+            error.failure.problem.status === UNPROCESSABLE_CONTENT
+          ) {
+            onRefused()
           }
         },
       },
@@ -150,7 +171,12 @@ export function ConfirmImport({
         fullWidth
         size="md"
         onClick={send}
-        disabled={shouldImport === 0 || hasNothingToImport || (callPending && !confirm.isPending)}
+        disabled={
+          shouldImport === 0 ||
+          hasNothingToImport ||
+          isOutcomeUnknown ||
+          (callPending && !confirm.isPending)
+        }
         loading={confirm.isPending}
         aria-describedby={hintId}
       >
@@ -166,7 +192,13 @@ export function ConfirmImport({
         </Group>
       )}
       {failure !== undefined && (
-        <ProblemMessage ref={failureShown} operation="read" failure={failure} onRetry={send} />
+        <ProblemMessage
+          ref={failureShown}
+          operation="read"
+          failure={failure}
+          warning={mayBeImported ? mayBeImportedText(t, failure) : undefined}
+          onRetry={send}
+        />
       )}
     </Stack>
   )

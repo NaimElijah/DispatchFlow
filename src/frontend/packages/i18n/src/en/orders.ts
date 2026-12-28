@@ -226,7 +226,10 @@ export const orders = {
       text: 'Customers, order references or dates may have changed since the check, so no row is valid now. The preview is kept: fix the rows and upload the file again, or discard the preview.',
     },
     ended: {
-      unknown: 'The orders may be in already. Do not upload the file again before an answer comes.',
+      asking: 'Checking whether the orders are in already…',
+      unknown:
+        'The orders may be in already. Press Try again to find out, and do not upload the file again until then.',
+      unknownNoRetry: 'The orders may be in already, so do not upload the file again.',
       gone: {
         text: 'This preview no longer exists: it was discarded, or its hour passed.',
         nextStep: 'Upload the file again to check it anew.',
