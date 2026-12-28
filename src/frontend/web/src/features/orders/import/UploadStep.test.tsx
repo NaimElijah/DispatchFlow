@@ -309,6 +309,21 @@ describe('the upload step', () => {
     ).toBeNull()
   })
 
+  test('GivenADoublePress_WhenUploading_ThenOneFileIsSent', async () => {
+    const core = startImportCore()
+    const { user, onUploaded } = renderStep()
+    await chooseFile(user, await csvFile())
+    const button = sendButton()
+
+    act(() => {
+      button.click()
+      button.click()
+    })
+
+    await vi.waitFor(() => expect(onUploaded).toHaveBeenCalled())
+    expect(core.uploads).toHaveLength(1)
+  })
+
   test('GivenAnUploadedFile_WhenTheStepIsReplaced_ThenNoCopyOfTheFileStaysInTheCache', async () => {
     // The file and its rows are personal data: the preview the screen keeps is the one copy.
     startImportCore()

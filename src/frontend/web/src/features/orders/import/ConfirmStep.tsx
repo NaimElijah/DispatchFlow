@@ -51,6 +51,13 @@ export interface ConfirmImportProps {
   readonly onNothingToImport: (rejected: RejectedImportRow[]) => void
   /** Called when the preview has ended, and can be neither confirmed nor discarded. */
   readonly onEnded: (end: PreviewEnd) => void
+  /** Called when no answer of the core's came, so the import may be stored: only the core knows. */
+  readonly onUnanswered: () => void
+  /**
+   * Whether the core is being asked what became of the preview, or asking failed, which the screen
+   * says itself: a failure here waits until the core has said that the preview is still one.
+   */
+  readonly isOutcomeUnknown: boolean
 }
 
 /**
@@ -72,12 +79,14 @@ export function ConfirmImport({
   onConfirmed,
   onNothingToImport,
   onEnded,
+  onUnanswered,
+  isOutcomeUnknown,
 }: ConfirmImportProps) {
   const { t } = useTranslation('orders')
   const confirm = useConfirmOrderImport()
   const callPending = useImportCallPending()
   const hintId = useId()
-  const failure = shownFailure(confirm.error)
+  const failure = isOutcomeUnknown ? undefined : shownFailure(confirm.error)
   const shouldImport = preview.rows.length - preview.rejectedRows
   const failureShown = useRef<HTMLDivElement>(null)
   const callSent = useImportCallSent()
@@ -108,6 +117,8 @@ export function ConfirmImport({
             error.failure.problem.code === NOTHING_TO_IMPORT
           ) {
             onNothingToImport(rejectedRowsOf(error.failure.problem))
+          } else if (error.failure.kind === 'network' || error.failure.kind === 'unexpected') {
+            onUnanswered()
           }
         },
       },

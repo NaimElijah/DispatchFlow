@@ -108,7 +108,8 @@ export interface ReceivedUpload {
  * A fake core over `previewOrderImport`, as the contract has it: it records each upload, and
  * answers with the preview it was given, its `ETag` and its `Location`, or with `answer` when a test
  * gives one, such as a refusal. Given `previews`, it answers each upload with the next of them, and
- * the last one after that.
+ * the last one after that. `getOrderImport` answers the same preview, as the core does until it is
+ * confirmed, discarded or an hour old; {@link startImportRead} makes it answer otherwise.
  */
 export function startImportCore({
   preview = demoPreview(),
@@ -140,6 +141,12 @@ export function startImportCore({
           Location: `/api/v1/order-imports/${preview.importId}`,
         },
       })
+    }),
+    http.get('/api/v1/order-imports/:importId', ({ params }) => {
+      const kept = previews.find(({ importId }) => importId === params.importId)
+      return kept === undefined
+        ? noSuchImport()
+        : HttpResponse.json(kept, { headers: { ETag: IMPORT_ETAG } })
     }),
   )
   return { uploads }

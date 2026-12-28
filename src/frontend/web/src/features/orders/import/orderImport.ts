@@ -1,5 +1,6 @@
 import type { components, Problem } from '@dispatchflow/api-client'
 import {
+  useIsFetching,
   useIsMutating,
   useMutation,
   useQuery,
@@ -127,9 +128,11 @@ export function keepOrderImport(
 
 /**
  * The import an upload stored, with its `ETag`, from the query cache, where the upload put it. It
- * reads `getOrderImport` only once the cache has dropped it: the preview never changes by itself
- * but at its expiry, so nothing reads it again in the background. A refusal is the screen's to
- * show; any other error is a bug, for the error page.
+ * reads `getOrderImport` only once the cache has dropped it, or when the screen asks with `refetch`
+ * what became of the preview. Nothing reads it again in the background, not even after a read that
+ * failed, which TanStack Query would otherwise repeat as the window is shown: an answer the screen
+ * didn't ask for would take the preview away without a word. A refusal is the screen's to show; any
+ * other error is a bug, for the error page.
  *
  * @param importId the import's ID, or `undefined` before any upload, which reads nothing
  */
@@ -144,15 +147,22 @@ export function useOrderImport(importId: string | undefined) {
       ),
     enabled: importId !== undefined,
     staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     throwOnError: isBug,
   })
 }
 
 /**
- * Whether an upload, a confirmation or a discard is on its way: the screen then offers none of them,
- * since the answer of one would replace what the other's is about to show.
+ * Whether an upload, a confirmation, a discard or a read of what became of the preview is on its
+ * way: the screen then offers none of them, since the answer of one would replace what the other's
+ * is about to show.
  */
-export const useImportCallPending = () => useIsMutating({ mutationKey: IMPORT_CALL_KEY }) > 0
+export function useImportCallPending(): boolean {
+  const calls = useIsMutating({ mutationKey: IMPORT_CALL_KEY })
+  const reads = useIsFetching({ queryKey: ORDER_IMPORTS_KEY })
+  return calls + reads > 0
+}
 
 /**
  * Tells, as a button is pressed, whether an import's call is on its way already. A press that comes
@@ -161,7 +171,10 @@ export const useImportCallPending = () => useIsMutating({ mutationKey: IMPORT_CA
  */
 export function useImportCallSent(): () => boolean {
   const queryClient = useQueryClient()
-  return () => queryClient.isMutating({ mutationKey: IMPORT_CALL_KEY }) > 0
+  return () =>
+    queryClient.isMutating({ mutationKey: IMPORT_CALL_KEY }) +
+      queryClient.isFetching({ queryKey: ORDER_IMPORTS_KEY }) >
+    0
 }
 
 /** Which preview a confirmation or a discard acts on, at the version the screen read it. */

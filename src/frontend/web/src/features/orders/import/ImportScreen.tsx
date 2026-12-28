@@ -413,6 +413,7 @@ export function ImportScreen() {
   const etag = read.data?.etag ?? undefined
   const queryClient = useQueryClient()
   const resultHeading = useRef<HTMLHeadingElement>(null)
+  const readFailureShown = useRef<HTMLDivElement>(null)
   const callPending = useImportCallPending()
   // A read refused as NOT_FOUND is a preview its sweep deleted, said as an ending.
   const readEnd = read.error instanceof RequestError ? previewEndOf(read.error.failure) : undefined
@@ -439,6 +440,12 @@ export function ImportScreen() {
     }
   }, [shownStage])
 
+  useEffect(() => {
+    if (read.error !== null) {
+      readFailureShown.current?.focus()
+    }
+  }, [read.error])
+
   // The rows are personal data: none stays in memory once the screen is left (NFR-230).
   useEffect(() => () => queryClient.removeQueries({ queryKey: ORDER_IMPORTS_KEY }), [queryClient])
 
@@ -462,17 +469,19 @@ export function ImportScreen() {
   }
 
   /**
-   * Asks the core what became of the preview. After a moved version, or an answer that was lost, only
-   * the core knows whether the import was confirmed, and importing its file again could add every
-   * order without a reference twice (ADR-172).
+   * Asks the core what became of the preview. After a moved version, an answer that was lost or the
+   * hour's end, only the core knows whether the import was confirmed, and importing its file again
+   * could add every order without a reference twice (ADR-172).
+   *
+   * @param whyGone what to say when the core has no such preview any more
    */
-  const readAgain = async () => {
+  const readAgain = async (whyGone: 'gone' | 'expired' = 'gone') => {
     const { data, error } = await read.refetch()
     const why = error instanceof RequestError ? previewEndOf(error.failure) : undefined
     if (error === null && data?.data?.kind === 'CONFIRMED') {
       onEnded('alreadyConfirmed')
     } else if (why !== undefined && why !== 'stale') {
-      onEnded(why)
+      onEnded(why === 'gone' ? whyGone : why)
     }
   }
 
@@ -501,6 +510,7 @@ export function ImportScreen() {
           )}
           {inProgress && read.error instanceof RequestError && (
             <ProblemMessage
+              ref={readFailureShown}
               operation="read"
               failure={read.error.failure}
               onRetry={() => void readAgain()}
@@ -531,7 +541,7 @@ export function ImportScreen() {
                 onExpired={() => {
                   // A call on its way may have been in time: its own answer says so.
                   if (!callPending) {
-                    onEnded('expired')
+                    void readAgain('expired')
                   }
                 }}
               />
@@ -550,6 +560,8 @@ export function ImportScreen() {
                   setDecision({ kind: 'nothingToImport', importId: shown.importId, rejected })
                 }
                 onEnded={onCallEnded}
+                onUnanswered={() => void readAgain()}
+                isOutcomeUnknown={read.isFetching || read.error !== null}
               />
             )}
             <Card>
