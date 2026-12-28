@@ -456,10 +456,9 @@ end-to-end tests' control endpoints. Nothing depends on `web`, and it uses only 
 
 Components meet only at the two contracts under `contracts/`
 ([ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md)), and the core meets OSRM at its own
-HTTP services: `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085), and `table`, whose answer
-`OsrmTravelTimes` reads (ADR-052). `OsrmRoadSnap` asks by `POST`, with the point in the body, so no
-address holds a customer's coordinates; `OsrmTravelTimes` asks by `GET` until #221's shared client
-asks by `POST`
+HTTP services: `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085), `table`, whose answer
+`OsrmTravelTimes` reads (ADR-052), and `route`, whose answer `OsrmRouteShapes` reads (TS §9). Each
+asks by `POST`, with its points in the body, so no address holds a customer's coordinates
 ([ADR-225](../ADRs/ADR-225-the-core-asks-osrm-by-post-so-no-address-holds-a-customers-coordinates.md)):
 
 - `contracts/client-api/v1/openapi.yaml` has `/api/v1` as its `servers` entry. Its `paths` holds
