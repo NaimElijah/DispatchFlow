@@ -4,19 +4,19 @@ import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.net.ConnectException;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -29,6 +29,10 @@ import tools.jackson.databind.json.JsonMapper;
  * One call to one of OSRM's services over a list of points, for Planning's OSRM adapters (TS §6.4): it
  * sends the points, longitude first, and hands back OSRM's answer when its code is {@code Ok}.
  *
+ * <p>Every call is a {@code POST} whose JSON body holds the points and the options. Its address holds
+ * the service, the version and the profile alone, so no trace, proxy or error that records it records
+ * a customer (ADR-225). OSRM ignores an option it doesn't know, so each call's test pins its body.
+ *
  * <p>Whatever keeps that answer from coming is {@link RoadNetworkUnavailable}: no connection, no whole
  * answer within the timeout, a status other than 200, a code other than {@code Ok}, an answer longer
  * than {@link #MOST_BYTES}, or a body it can't read. It is never retried here.
@@ -39,9 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
  * --max-table-size 256}. The line carries the service, the reason, and OSRM's {@code status} and
  * {@code osrmCode} when it answered.
  *
- * <p>The URL holds customers' places, and the HTTP client's exceptions quote it. So neither the
- * exception nor the log line carries it: they hold the reason, OSRM's status and code, and the
- * failure's types and stack frames alone (NFR-19).
+ * <p>Neither the exception nor the log line quotes what OSRM was asked or answered: they hold the
+ * reason, OSRM's status and code, and the failure's types and stack frames alone (NFR-19).
  *
  * <p>A call its thread's interrupt cuts short, the core shutting down, says nothing of the road
  * network: it leaves as an {@link IllegalStateException}, with the thread still interrupted, and the
@@ -82,6 +85,13 @@ final class OsrmClient {
 
     private static final String REASON = "reason";
     private static final String SERVICE = "service";
+
+    /** What follows a service's name in its address: the API's version and the car profile. */
+    private static final String PROFILE = "/v1/driving";
+
+    /** The body's field for the points. */
+    private static final String COORDINATES = "coordinates";
+
     private static final String STATUS = "status";
     private static final String OSRM_CODE = "osrmCode";
 
@@ -119,7 +129,12 @@ final class OsrmClient {
     <A extends Answer> A ask(Call<A> call, List<GeoPoint> points) {
         long askedAt = System.nanoTime();
         try {
-            return client.get().uri(uriOf(call, points)).exchange((request, response) -> answerOf(call, response));
+            return client.post()
+                    .uri(connection.baseUrl() + "/" + call.service() + PROFILE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(MAPPER.writeValueAsBytes(bodyOf(call, points)))
+                    .exchange((request, response) -> answerOf(call, response));
         } catch (Refused refused) {
             throw logged(call, refused);
         } catch (RestClientException failed) {
@@ -148,16 +163,16 @@ final class OsrmClient {
         return logged(call, new Refused(false, reason, HttpStatus.OK.value(), OK, cause));
     }
 
-    private URI uriOf(Call<?> call, List<GeoPoint> points) {
-        String places = points.stream()
-                .map(point -> degrees(point.longitude()) + "," + degrees(point.latitude()))
-                .collect(Collectors.joining(";"));
-        return URI.create(connection.baseUrl() + "/" + call.service() + "/v1/driving/" + places + "?" + call.options());
-    }
-
-    /** Plain digits: a double near zero would print as {@code 1.0E-5}. */
-    private static String degrees(double value) {
-        return BigDecimal.valueOf(value).toPlainString();
+    /** The points, each longitude first, and the call's options, in OSRM's own names. */
+    private static Map<String, Object> bodyOf(Call<?> call, List<GeoPoint> points) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put(
+                COORDINATES,
+                points.stream()
+                        .map(point -> List.of(point.longitude(), point.latitude()))
+                        .toList());
+        body.putAll(call.options());
+        return body;
     }
 
     private static <A extends Answer> A answerOf(Call<A> call, ConvertibleClientHttpResponse response)
@@ -270,12 +285,18 @@ final class OsrmClient {
      * What one OSRM service is asked, and how its answer is read.
      *
      * @param service the service's name in the path, such as {@code table}
-     * @param options the query string, without its {@code ?}
+     * @param options the options, by OSRM's names, as JSON writes them; never {@code coordinates}
      * @param answer the type the answer's JSON is read into
      * @param unreadable the reason when the answer can't be read
      * @param <A> the answer's type
      */
-    record Call<A extends Answer>(String service, String options, Class<A> answer, String unreadable) {}
+    record Call<A extends Answer>(String service, Map<String, Object> options, Class<A> answer, String unreadable) {
+
+        /** Copies the options, so a call can't change after it is made. */
+        Call {
+            options = Map.copyOf(options);
+        }
+    }
 
     /** An answer of OSRM's: every one carries a code, {@code Ok} or why there is no result. */
     interface Answer {

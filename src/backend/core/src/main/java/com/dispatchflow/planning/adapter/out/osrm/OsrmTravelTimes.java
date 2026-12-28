@@ -6,6 +6,7 @@ import com.dispatchflow.planning.application.port.out.TravelRows;
 import com.dispatchflow.planning.application.port.out.TravelTimes;
 import com.dispatchflow.shared.GeoPoint;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +24,10 @@ final class OsrmTravelTimes implements TravelTimes {
 
     /** Both tables, and no waypoints: OSRM would send back each place and its street's name. */
     static final OsrmClient.Call<Answer> TABLE = new OsrmClient.Call<>(
-            "table", "annotations=duration,distance&skip_waypoints=true", Answer.class, OsrmTable.UNREADABLE);
+            "table",
+            Map.of("annotations", List.of("duration", "distance"), "skip_waypoints", true),
+            Answer.class,
+            OsrmTable.UNREADABLE);
 
     private final OsrmClient osrm;
 

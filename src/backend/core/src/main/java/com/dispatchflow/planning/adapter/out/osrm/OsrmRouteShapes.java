@@ -5,6 +5,7 @@ import com.dispatchflow.planning.application.port.out.plan.RouteShape;
 import com.dispatchflow.planning.application.port.out.plan.RouteShapes;
 import com.dispatchflow.shared.GeoPoint;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -31,7 +32,10 @@ final class OsrmRouteShapes implements RouteShapes {
      * send back each place and its street's name.
      */
     static final OsrmClient.Call<Answer> ROUTE = new OsrmClient.Call<>(
-            "route", "overview=full&geometries=polyline6&steps=false&skip_waypoints=true", Answer.class, UNREADABLE);
+            "route",
+            Map.of("overview", "full", "geometries", "polyline6", "steps", false, "skip_waypoints", true),
+            Answer.class,
+            UNREADABLE);
 
     private final OsrmClient osrm;
 

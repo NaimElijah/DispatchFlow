@@ -1,10 +1,13 @@
 package com.dispatchflow.planning.adapter.out.osrm;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
-import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,11 +46,16 @@ class OsrmTravelTimesTest {
     private static final GeoPoint NORTH = GeoPoint.of(31.262, 34.7915);
     private static final List<GeoPoint> TWO = List.of(DEPOT, NORTH);
 
-    /** Pieces of the two points as a URL writes them, which no message and no log line may hold. */
+    /** Pieces of the two points and the call, which no message and no log line may hold. */
     private static final List<String> PLACES = List.of("31.252", "31.262", "34.7915", "/table/");
 
-    private static final String TWO_POINTS_CALL =
-            "/table/v1/driving/34.7915,31.252;34.7915,31.262?annotations=duration,distance&skip_waypoints=true";
+    /** The table's address, which holds no point (ADR-225). */
+    private static final String TABLE_PATH = "/table/v1/driving";
+
+    /** The two points, longitude first, and the options, in OSRM's own names. */
+    private static final String TWO_POINTS_BODY = """
+            {"coordinates":[[34.7915,31.252],[34.7915,31.262]],
+             "annotations":["duration","distance"],"skip_waypoints":true}""";
 
     private static final String TABLE = """
             {"code":"Ok","durations":[[0,60.4],[71,0]],"distances":[[0,500],[612.5,0]]}""";
@@ -96,7 +104,7 @@ class OsrmTravelTimesTest {
     }
 
     private static void answer(ResponseDefinitionBuilder response) {
-        osrm.stubFor(get(anyUrl()).willReturn(response));
+        osrm.stubFor(post(anyUrl()).willReturn(response));
     }
 
     /** The failure is the port's error for the reason, logged once at WARN, and names no point. */
@@ -139,7 +147,7 @@ class OsrmTravelTimesTest {
     }
 
     @Test
-    void GivenTwoPoints_WhenBetween_ThenOneCallWithLongitudeFirstAndTheMatrix() {
+    void GivenTwoPoints_WhenBetween_ThenOnePostWithThePointsInItsBodyAndNoneInItsAddress() {
         answer(okJson(TABLE));
 
         TravelMatrix matrix = adapter(PATIENT).between(TWO);
@@ -147,19 +155,23 @@ class OsrmTravelTimesTest {
         assertThat(matrix.locations()).containsExactly(DEPOT, NORTH);
         assertThat(matrix.seconds()).containsExactly(0, 61, 71, 0);
         assertThat(matrix.metres()).containsExactly(0, 500, 613, 0);
-        osrm.verify(1, getRequestedFor(urlEqualTo(TWO_POINTS_CALL)));
-        osrm.verify(1, getRequestedFor(anyUrl()).withoutHeader("Upgrade").withoutHeader("Accept-Encoding"));
+        osrm.verify(
+                1,
+                postRequestedFor(urlEqualTo(TABLE_PATH))
+                        .withHeader("Content-Type", containing("application/json"))
+                        .withRequestBody(equalToJson(TWO_POINTS_BODY)));
+        osrm.verify(1, anyRequestedFor(anyUrl()).withoutHeader("Upgrade").withoutHeader("Accept-Encoding"));
         assertThat(logs.events()).isEmpty();
     }
 
     @Test
-    void GivenACoordinateNearZero_WhenBetween_ThenItIsSentInPlainDigits() {
+    void GivenACoordinateNearZero_WhenBetween_ThenItIsSentAsItsValue() {
         answer(okJson(TABLE));
 
         adapter(PATIENT).between(List.of(GeoPoint.of(0.000012, -0.000023), NORTH));
 
-        osrm.verify(getRequestedFor(urlEqualTo("/table/v1/driving/-0.000023,0.000012;34.7915,31.262"
-                + "?annotations=duration,distance&skip_waypoints=true")));
+        osrm.verify(postRequestedFor(urlEqualTo(TABLE_PATH))
+                .withRequestBody(equalToJson("{\"coordinates\":[[-0.000023,0.000012],[34.7915,31.262]]}", true, true)));
     }
 
     @Test
@@ -167,7 +179,7 @@ class OsrmTravelTimesTest {
         TravelMatrix matrix = adapter(PATIENT).between(List.of(DEPOT));
 
         assertThat(matrix).isEqualTo(new TravelMatrix(List.of(DEPOT), List.of(0), List.of(0)));
-        osrm.verify(0, getRequestedFor(anyUrl()));
+        osrm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test
@@ -175,7 +187,7 @@ class OsrmTravelTimesTest {
         TravelMatrix matrix = adapter(PATIENT).between(List.of());
 
         assertThat(matrix).isEqualTo(new TravelMatrix(List.of(), List.of(), List.of()));
-        osrm.verify(0, getRequestedFor(anyUrl()));
+        osrm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     static Stream<Arguments> answersWithNoTable() {
@@ -276,7 +288,7 @@ class OsrmTravelTimesTest {
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
         assertUnavailable(thrown, reason, level, status, osrmCode);
-        osrm.verify(1, getRequestedFor(anyUrl()));
+        osrm.verify(1, postRequestedFor(anyUrl()));
     }
 
     @Test

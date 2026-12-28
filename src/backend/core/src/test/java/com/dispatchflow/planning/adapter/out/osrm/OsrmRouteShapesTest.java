@@ -1,10 +1,13 @@
 package com.dispatchflow.planning.adapter.out.osrm;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
-import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,11 +44,16 @@ class OsrmRouteShapesTest {
     private static final GeoPoint STOP = GeoPoint.of(31.25, 34.8);
     private static final GeoPoint BACK = GeoPoint.of(31.262, 34.8);
 
-    /** Pieces of the points as a URL writes them, which no message and no log line may hold. */
+    /** Pieces of the points and the call, which no message and no log line may hold. */
     private static final List<String> PLACES = List.of("31.25", "34.79", "31.262", "/route/");
 
-    private static final String THREE_POINTS_CALL = "/route/v1/driving/34.79,31.25;34.8,31.25;34.8,31.262"
-            + "?overview=full&geometries=polyline6&steps=false&skip_waypoints=true";
+    /** The route's address, which holds no point (ADR-225). */
+    private static final String ROUTE_PATH = "/route/v1/driving";
+
+    /** The three points, longitude first, and the options, in OSRM's own names. */
+    private static final String THREE_POINTS_BODY = """
+            {"coordinates":[[34.79,31.25],[34.8,31.25],[34.8,31.262]],
+             "overview":"full","geometries":"polyline6","steps":false,"skip_waypoints":true}""";
 
     /** The three points' line, as {@link PolylineDecoderTest} decodes it. */
     private static final String LINE = "_djrz@_fljaA?_pR_mV?";
@@ -69,7 +77,7 @@ class OsrmRouteShapesTest {
     }
 
     private static void answer(ResponseDefinitionBuilder response) {
-        osrm.stubFor(get(anyUrl()).willReturn(response));
+        osrm.stubFor(post(anyUrl()).willReturn(response));
     }
 
     /**
@@ -102,14 +110,18 @@ class OsrmRouteShapesTest {
     }
 
     @Test
-    void GivenThreeWaypoints_WhenAlong_ThenOneRouteCallThroughThemAndTheDecodedLine() {
+    void GivenThreeWaypoints_WhenAlong_ThenOnePostWithThemInItsBodyNoneInItsAddressAndTheDecodedLine() {
         answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\",\"distance\":2283.3}]}"));
 
         RouteShape shape = adapter().along(List.of(DEPOT, STOP, BACK));
 
         assertThat(shape.line()).containsExactly(DEPOT, STOP, BACK);
-        osrm.verify(1, getRequestedFor(urlEqualTo(THREE_POINTS_CALL)));
-        osrm.verify(1, getRequestedFor(anyUrl()));
+        osrm.verify(
+                1,
+                postRequestedFor(urlEqualTo(ROUTE_PATH))
+                        .withHeader("Content-Type", containing("application/json"))
+                        .withRequestBody(equalToJson(THREE_POINTS_BODY)));
+        osrm.verify(1, anyRequestedFor(anyUrl()));
         assertThat(logs.events()).isEmpty();
     }
 
@@ -126,7 +138,7 @@ class OsrmRouteShapesTest {
         assertThatThrownBy(() -> adapter().along(waypoints))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a route's line needs at least 2 waypoints, but got " + waypoints.size());
-        osrm.verify(0, getRequestedFor(anyUrl()));
+        osrm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     static Stream<List<GeoPoint>> fewerThanTwo() {
