@@ -24,7 +24,8 @@ export interface SelectFieldProps<
 
 /**
  * A choice from a list, bound to the form, such as a vehicle's depot. The user can type to narrow
- * the list, and walks it with the arrow keys. Each option's words sit in `<bdi>`, since a name may
+ * the list, and walks it with the arrow keys. Focus alone opens nothing: a refused save moves focus
+ * here, and an open list would hide why it was refused. Each option's words sit in `<bdi>`, since a name may
  * mix Hebrew with numbers or Latin letters (NFR-136). The form holds the chosen value, or an empty
  * text before one is chosen.
  */
@@ -51,6 +52,7 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
       readOnly={pending}
       data={data}
       searchable
+      openOnFocus={false}
       allowDeselect={false}
       nothingFoundMessage={t('select.nothingFound')}
       renderOption={({ option }) => <bdi>{option.label}</bdi>}

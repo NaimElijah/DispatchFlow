@@ -675,6 +675,31 @@ describe('fields', () => {
     expect(phone).toHaveProperty('value', '+44 20 7946 0958')
   })
 
+  test('GivenALabelPastedWithItsPhone_WhenTheUserLeavesTheField_ThenItShowsWhatWasPasted', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole('textbox', { name: strings.phone })
+    await user.click(phone)
+
+    await user.paste('טל: 050-0000008')
+    await user.tab()
+
+    // Shown as the number alone, it would look right and still be refused.
+    expect(phone).toHaveProperty('value', 'טל: 050-0000008')
+  })
+
+  test('GivenASelect_WhenItTakesFocus_ThenItsListStaysClosedUntilAskedFor', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const select = screen.getByRole('combobox', { name: strings.depot })
+
+    act(() => select.focus())
+    expect(select.getAttribute('aria-expanded')).not.toBe('true')
+    await user.keyboard('{ArrowDown}')
+
+    expect(select.getAttribute('aria-expanded')).toBe('true')
+  })
+
   test('GivenTheSelectsOptions_WhenOpened_ThenEachSitsInABdi', async () => {
     const user = userEvent.setup()
     renderComponent(<ExampleForm etag={null} />)

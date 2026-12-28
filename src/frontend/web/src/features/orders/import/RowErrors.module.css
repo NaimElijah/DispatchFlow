@@ -1,0 +1,7 @@
+/*
+ * A customer's name or address may be one long word: unbroken, it would scroll a narrow page
+ * sideways, and in the table push every row's reasons past the edge.
+ */
+.reasons {
+  overflow-wrap: anywhere;
+}

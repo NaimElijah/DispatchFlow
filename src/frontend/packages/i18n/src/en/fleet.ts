@@ -98,7 +98,7 @@ export const fleet = {
       vehicle: 'Default vehicle',
     },
     anonymized: 'Personal details removed',
-    retiredVehicle: '{{name}} (retired)',
+    retiredVehicle: '<name>{{name}}</name> (retired)',
     unknownVehicle: 'Not in the fleet',
   },
   driverForm: {
@@ -109,7 +109,7 @@ export const fleet = {
     name: 'Driver name',
     phone: 'Phone',
     shift: 'Default shift',
-    shiftHint: 'The hours a date starts from.',
+    shiftHint: 'The hours the driver gets on each date, unless the roster changes them.',
     vehicle: 'Default vehicle',
     vehicleNotInUse: "This driver's default vehicle is no longer in use. Choose another one.",
     save: 'Save driver',

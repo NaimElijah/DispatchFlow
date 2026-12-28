@@ -26,8 +26,8 @@ function focusable(id: string): HTMLElement | undefined {
  * When it closes, focus goes back to the button that opened it. When that can't be pressed any more,
  * such as a retired record's, focus goes to the add button, and when that can't either, to the
  * element with `noticeId`, where the page says why. The page gives its buttons their IDs, and the
- * notice its own when it can show one: the depots' and the drivers' pages can always add once the
- * form has closed, so they have none.
+ * notice its own when it can show one. The depots' page can always add once the form has closed, so it
+ * has none. The drivers' page has none either, though it can add only once its accounts were read.
  */
 export function useOpenForm<TRecord>() {
   const [open, setOpen] = useState<OpenForm<TRecord>>()

@@ -8,8 +8,6 @@ import java.util.List;
  * §10.2, ADR-052). It answers base durations only; the optimizer applies the bucket factors and the
  * buffer (FR-321, FR-322). Building a solve's matrix counts toward the response time but not toward
  * the search limit (BR-75, NFR-07).
- *
- * <p>To Be Implemented.
  */
 public interface TravelTimes {
 
@@ -19,8 +17,6 @@ public interface TravelTimes {
      * an edit check or the publishing re-check asks it, over the whole new list of locations, when
      * the plan's stored matrix lacks one of them, such as a new or late order's address (FR-35,
      * ADR-121).
-     *
-     * <p>To Be Implemented.
      *
      * @param points the points, each once; two orders at one address share a point (ADR-052)
      * @return the matrix over the points, in the order given, with {@link TravelMatrix#NO_ROUTE} for

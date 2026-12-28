@@ -1,4 +1,4 @@
-import { formatInstantTimeOn, formatNumber, formatTimeRange } from '@dispatchflow/formatters'
+import { formatNumber, formatTimeRange } from '@dispatchflow/formatters'
 import type { Language } from '@dispatchflow/i18n'
 import { routeColour } from '@dispatchflow/map-style'
 import type { TFunction } from 'i18next'
@@ -15,6 +15,7 @@ import { useSolvedPlan } from '../solvedPlan.ts'
 import { usePlanDetails, type PlanDetails } from '../usePlanDetails.ts'
 import { routeLoadOf } from './routeLoads.ts'
 import classes from './StopTable.module.css'
+import { PlannedArrival } from './PlannedArrival.tsx'
 
 /** One stop of the chosen route, with what its row shows of its order. */
 interface StopRow {
@@ -53,7 +54,14 @@ function columnsFor(t: TFunction<'planning'>, language: Language, date: Delivery
     helper.accessor(({ stop }) => stop.plannedArrival, {
       id: 'arrival',
       header: t('stops.columns.arrival'),
-      cell: ({ getValue }) => <PlannedArrival at={getValue()} date={date} />,
+      cell: ({ getValue }) => (
+        <PlannedArrival
+          at={getValue()}
+          date={date}
+          className={classes.arrival}
+          missingClassName={classes.missing}
+        />
+      ),
     }),
     helper.accessor(({ order }) => order?.reference, {
       id: 'order',
@@ -89,28 +97,6 @@ function columnsFor(t: TFunction<'planning'>, language: Language, date: Delivery
       { id: 'loadAfter', header: t('stops.columns.loadAfter') },
     ),
   ])
-}
-
-/** When the vehicle reaches a stop, with the date when it is past the plan's own (ADR-112). */
-function PlannedArrival({
-  at,
-  date,
-}: {
-  readonly at: string | undefined
-  readonly date: DeliveryDate
-}) {
-  const { t } = useTranslation('planning')
-  if (at === undefined) {
-    return <span className={classes.missing}>{t('stops.notTimed')}</span>
-  }
-  const arrival = formatInstantTimeOn(new Date(at), date)
-  return (
-    <time dateTime={at} className={classes.arrival}>
-      {arrival.date === undefined
-        ? arrival.time
-        : t('timeOnDate', { time: arrival.time, date: arrival.date })}
-    </time>
-  )
 }
 
 function rowsOf(

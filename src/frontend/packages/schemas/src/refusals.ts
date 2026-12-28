@@ -26,6 +26,7 @@ export const schemaCodes = [
   'INVALID_PLATE',
   'SERVICE_TIME_TOO_LONG',
   'SERVICE_TIME_NEEDS_WINDOW',
+  'VEHICLE_NOT_ACTIVE',
 ] as const
 
 /** One of {@link schemaCodes}. */

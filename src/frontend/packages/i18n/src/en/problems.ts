@@ -185,7 +185,7 @@ export const problems = {
     },
     NOT_AN_ACTIVE_DRIVER: {
       text: 'This driver is no longer in use, or their account may no longer drive.',
-      nextStep: 'Choose another driver.',
+      nextStep: 'Choose another account or driver.',
     },
     // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
     INVALID_DAILY_WINDOW: {
@@ -287,17 +287,17 @@ export const problems = {
     // Customers & Orders: confirming or discarding a preview (FR-399, FR-413). A `ROW_REFUSED` is
     // one item of a `NOTHING_TO_IMPORT`: the import screen words its `reason` as a row's error.
     IMPORT_ALREADY_CONFIRMED: {
-      text: 'This file is imported already: its preview was confirmed.',
+      text: 'This preview was confirmed already: its orders are in.',
       nextStep:
-        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload a file of those rows only.',
+        'Do not upload its file again. If some of its rows were rejected, upload only the rows you fix, in a file of their own.',
     },
     IMPORT_DISCARDED: {
       text: 'This preview was discarded, so nothing was imported from it.',
-      nextStep: 'To import the file, upload it again.',
+      nextStep: 'To import its file, upload it again.',
     },
     IMPORT_EXPIRED: {
       text: 'This preview has expired: a preview is kept for one hour.',
-      nextStep: 'Upload the same file again to check it anew, then confirm it.',
+      nextStep: 'Upload its file again to check it anew, then confirm it.',
     },
     ENCODING_NOT_CONFIRMED: {
       text: 'This file is not saved as UTF-8, so it was not imported.',

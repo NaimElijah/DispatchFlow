@@ -69,7 +69,8 @@ const MOST_ACTIVE_VEHICLES = 15
  * Beside the register it keeps the drivers, each at a version of their own, and the driver accounts
  * with no driver record. Registering a driver takes no version, and refuses an account that has a
  * driver with `DRIVER_ALREADY_REGISTERED` and any other it doesn't list as free with
- * `NOT_AN_ACTIVE_DRIVER`. As the core does, it never checks a default vehicle.
+ * `NOT_AN_ACTIVE_DRIVER`. As the core does, it never checks a default vehicle. It leaves the rules on
+ * a driver's own values, their name, phone and shift, for a test to queue.
  *
  * It keeps each date's roster, and fills one as the core does (ADR-103): it sets only what nobody
  * set, and skips a driver whose default vehicle is retired, unknown or another driver's that date. It
@@ -95,7 +96,6 @@ export function startFleetCore({
   )
   let version = depots.length === 0 ? undefined : FIRST_VERSION
   let reads = 0
-  let driverReads = 0
   let readsMayAnswer = Promise.resolve()
   const writes: ReceivedWrite[] = []
   const answers: { operation: FleetWrite; answer: () => Response | Promise<Response> }[] = []
@@ -272,7 +272,6 @@ export function startFleetCore({
       ),
     ),
     http.get('/api/v1/fleet/drivers', async () => {
-      driverReads += 1
       await readsMayAnswer
       return HttpResponse.json({ drivers })
     }),
@@ -402,8 +401,6 @@ export function startFleetCore({
     writes: writes as readonly ReceivedWrite[],
     /** How often the register was read. */
     reads: () => reads,
-    /** How often the drivers were read. */
-    driverReads: () => driverReads,
     /** Keeps every read from now on waiting, until the function it gives is called. */
     holdReads: () => {
       let answer: () => void = () => undefined
