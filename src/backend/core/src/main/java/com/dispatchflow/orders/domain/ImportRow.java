@@ -8,8 +8,8 @@ import java.util.Objects;
 
 /**
  * One row of an import file as {@code ImportRowParser} parsed it (ADR-086): either every field read,
- * or the refusal of each field it could not read. The parser is in the CSV import's adapter; this
- * context receives its rows and never reads bytes.
+ * or the refusal of each field it could not read, with the cells' text to show. The parser is in the
+ * CSV import's adapter; this context receives its rows and never reads bytes.
  */
 public sealed interface ImportRow extends PersonalData {
 
@@ -51,8 +51,19 @@ public sealed interface ImportRow extends PersonalData {
      *
      * @param number the row's number
      * @param fieldErrors each field's refusal, in column order; never empty
+     * @param cellTexts the text of its cells, only to be shown (FR-420)
      */
-    record Unreadable(RowNumber number, List<DomainError> fieldErrors) implements ImportRow {
+    record Unreadable(RowNumber number, List<DomainError> fieldErrors, CellTexts cellTexts) implements ImportRow {
+
+        /**
+         * A row with no text to show, because its cells may have shifted from their columns.
+         *
+         * @param number the row's number
+         * @param fieldErrors why it can't be read; never empty
+         */
+        public Unreadable(RowNumber number, List<DomainError> fieldErrors) {
+            this(number, fieldErrors, CellTexts.NONE);
+        }
 
         /**
          * Copies the refusals.
@@ -62,6 +73,7 @@ public sealed interface ImportRow extends PersonalData {
          */
         public Unreadable {
             Objects.requireNonNull(number, "number");
+            Objects.requireNonNull(cellTexts, "cellTexts");
             fieldErrors = List.copyOf(fieldErrors);
             if (fieldErrors.isEmpty()) {
                 throw new StoredStateInvalid(ImportRow.class, "an unreadable row names no refused field");

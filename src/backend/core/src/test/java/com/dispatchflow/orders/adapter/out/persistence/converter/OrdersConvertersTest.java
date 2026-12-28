@@ -22,8 +22,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Orders' single-column converters: each value's column, its null, and the stored values its type
- * refuses. {@link RowErrorsConverterTest} covers the JSON column, and {@code
- * DailyWindowInstantiatorTest} the one embeddable instantiator.
+ * refuses. {@link RowErrorsConverterTest} and {@link CellTextsConverterTest} cover the JSON columns,
+ * and {@code DailyWindowInstantiatorTest} the one embeddable instantiator.
  */
 class OrdersConvertersTest {
 

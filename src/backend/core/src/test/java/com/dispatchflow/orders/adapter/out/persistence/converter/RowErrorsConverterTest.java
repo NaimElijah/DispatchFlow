@@ -406,9 +406,10 @@ class RowErrorsConverterTest {
      * Every {@link ImportColumn}'s stored name, pinned. A {@code FieldMissing}, {@code
      * FieldUnreadable} or {@code FieldRefused} stores its column by this name in {@code
      * orders.import_rejected_row.errors} for good, so renaming a constant — {@code SERVICE_MIN} is
-     * also the template's header — would stop every kept row that holds it from loading. The map's
-     * keys are checked against {@code values()}, so a new column with no pinned name fails here
-     * (ADR-172, Consequences).
+     * also the template's header — would stop every kept row that holds it from loading. An open
+     * preview stores it too, in {@code orders.import_row}'s errors and as a key of its {@code
+     * cell_texts}, so the rename's migration covers all three (ADR-228). The map's keys are checked
+     * against {@code values()}, so a new column with no pinned name fails here (ADR-172, Consequences).
      */
     private static final Map<ImportColumn, String> COLUMN_NAMES = Map.ofEntries(
             entry(ImportColumn.CUSTOMER_NAME, "CUSTOMER_NAME"),

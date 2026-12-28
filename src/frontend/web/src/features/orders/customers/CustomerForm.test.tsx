@@ -640,7 +640,7 @@ describe('the customer form', () => {
 
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('textbox', { name: 'שם הלקוח' })).toBeDefined()
-    expect(screen.getByRole('group', { name: 'חלון משלוח ברירת מחדל' })).toBeDefined()
+    expect(screen.getByRole('group', { name: 'חלון זמן ברירת מחדל' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'שמירת הלקוח' })).toBeDefined()
     // The phone reads left to right in a right-to-left form, so its plus sign stays in front.
     expect(

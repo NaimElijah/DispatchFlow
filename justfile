@@ -62,7 +62,8 @@ caddy_image := "caddy:2.11.9-alpine"
 # against its SHA-256, retaken in the same change as a moved date. osmium-tool has no official
 # image, so infra/osrm/Dockerfile builds one from Debian's package at osmium_tool, and tags it with
 # that version; a Docker tag can't hold Debian's + or ~, so each becomes _ there. OSRM's image is on
-# its tag until January (ADR-047).
+# its tag until January (ADR-047); when it moves to another version, read again what OSRM logs at
+# ERROR, which must hold no coordinate (ADR-224).
 geofabrik_extract := "261201"
 israel_extract_sha256 := "4d219e40f9b9e13d4cfdbec88ad6761e270ac6f64042503b4071d49a40258704"
 osmium_tool := "1.18.0-1"

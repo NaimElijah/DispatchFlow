@@ -145,10 +145,15 @@ function ChosenRouteStops({
     [route, stopId, orders, ordersAreRead],
   )
   const table = useRef<HTMLDivElement>(null)
+  const stopChosenHere = useRef<string>(undefined)
 
-  // A stop chosen on the map can be on a row that is scrolled out of sight.
+  // A stop chosen on the map can be on a row that is scrolled out of sight. One chosen in this table is
+  // under the pointer or holds the focus, and to move it would put another stop under a double click's
+  // second press. It is kept by its ID: a press on the chosen stop changes nothing, so no effect clears it.
   useEffect(() => {
-    if (stopId !== undefined) {
+    const isChosenHere = stopChosenHere.current === stopId
+    stopChosenHere.current = undefined
+    if (stopId !== undefined && !isChosenHere) {
       table.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
     }
   }, [stopId])
@@ -165,7 +170,10 @@ function ChosenRouteStops({
         getRowId={({ stop }) => stop.stopId}
         emptyText={t('stops.none')}
         markOf={({ isSelected }) => (isSelected ? 'selected' : undefined)}
-        onRowClick={({ stop }) => selection.selectStop(stop.stopId)}
+        onRowClick={({ stop }) => {
+          stopChosenHere.current = stop.stopId
+          selection.selectStop(stop.stopId)
+        }}
       />
     </div>
   )

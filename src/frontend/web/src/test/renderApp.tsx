@@ -22,7 +22,7 @@ export interface RenderAppOptions {
  * fresh router, query cache and i18next instance, and a clock fixed at `now`. The router loads its
  * first route asynchronously, so query the page with `findBy…`.
  *
- * @returns Testing Library's render result, with the router and the i18next instance
+ * @returns Testing Library's render result, with the router, the i18next instance and the query cache
  */
 export function renderApp({ path = '/', now = TEST_NOW }: RenderAppOptions = {}) {
   const languageSetting = createLanguageSetting(localStorage)
@@ -36,5 +36,5 @@ export function renderApp({ path = '/', now = TEST_NOW }: RenderAppOptions = {})
     history: createMemoryHistory({ initialEntries: [path] }),
   })
   const result = render(<App router={router} i18n={i18n} queryClient={queryClient} />)
-  return { ...result, router, i18n }
+  return { ...result, router, i18n, queryClient }
 }

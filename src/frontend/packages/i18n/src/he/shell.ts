@@ -12,11 +12,14 @@ export const shell: Strings<typeof english> = {
     pagesOf: 'הדפים של {{area}}',
     plan: 'תכנון',
     orders: 'הזמנות',
+    newOrder: 'הזמנה חדשה',
     import: 'ייבוא',
     customers: 'לקוחות',
     flagged: 'כתובות מסומנות',
     newCustomer: 'לקוח חדש',
     fleet: 'צי רכב',
+    depots: 'מרכזי הפצה',
+    vehicles: 'רכבים',
   },
   deliveryDate: {
     shown: 'תאריך חלוקה: {{date}}',
@@ -24,7 +27,6 @@ export const shell: Strings<typeof english> = {
     next: 'ליום הבא',
   },
   language: 'שפת הממשק',
-  notBuilt: 'המסך הזה עדיין לא נבנה.',
   notFound: {
     title: 'הדף לא נמצא',
     body: 'אין דף בכתובת הזאת.',

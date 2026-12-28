@@ -31,7 +31,9 @@ describe('requestSolveSchema', () => {
   test('GivenNoLimitOrPartOfASecond_WhenChecked_ThenItIsRefused', () => {
     // An emptied number field holds null.
     expect(refusalsOf(null)).toEqual([{ path: 'limitSeconds', code: 'REQUIRED', params: {} }])
-    expect(refusalsOf(7.5)).toEqual([{ path: 'limitSeconds', code: 'WRONG_FORMAT', params: {} }])
+    expect(refusalsOf(7.5)).toEqual([
+      { path: 'limitSeconds', code: 'NOT_A_WHOLE_NUMBER', params: {} },
+    ])
   })
 
   test('GivenTheLimitAFormOpensWith_WhenChecked_ThenItIs45SecondsAndAccepted', () => {

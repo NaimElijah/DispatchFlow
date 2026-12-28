@@ -85,9 +85,9 @@ build dependency and its `just seed`.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirty-one operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirty-two operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` and `unassignVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` and `unassignVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -145,7 +145,8 @@ src/backend/core/
                                    which stands in for an exception on a log line, every type
                                    and stack frame of its chain and no message (ADR-170,
                                    ADR-187), HandlerOrder,
-                                   FilterOrder, the core's own filters' order, and ClientApi, the
+                                   FilterOrder, the core's own filters' order, ReadsOnly, the mark
+                                   of a POST that changes nothing (ADR-223), and ClientApi, the
                                    base path /api/v1 and the generated package; api/ and model/
                                    hold the code generated from client-api, which every build
                                    writes into target/generated-sources/openapi and never commits
@@ -225,8 +226,8 @@ src/backend/core/
                                    to the millisecond (ADR-155)
       ServedParameters.java        reads a path's, a query's and a header's values only in the
                                    contract's form (ADR-212)
-      ContractForms.java           the contract's form of a date, an ID and a whole number, which
-                                   those two read through
+      ContractForms.java           the contract's form of a date and an ID, which those two read
+                                   through
       BodySizeLimit.java           caps at 1 MiB what a converter reads of a request body
       security/                    who the caller is (ADR-140, ADR-147): StandInSession, the
                                    filter that signs a request in as a seeded account under dev or
@@ -336,7 +337,8 @@ src/backend/core/
                                    customer, order and import-batch fakes the use cases' tests use,
                                    adapter/in/web/importfile/ ImportRowParserTest, the geocoder's
                                    tests under adapter/out/geocoding/, the geocoding schedule's
-                                   under adapter/in/job/, OSRM's road snap's under
+                                   under adapter/in/job/, the import previews' sweep schedule's
+                                   under adapter/in/schedule/, OSRM's road snap's under
                                    adapter/out/osrm/, and the cache's and the outbox's tests under
                                    adapter/out/persistence/geocoding/
     planning/                      the same as access/; the Plan's is in
@@ -457,7 +459,7 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ImportQueries`' `preview` and `show`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `ImportQueries`' `preview` and `show`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's
 `FleetQueries`, `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`,
 `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle`,
 `UnassignVehicle`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
@@ -469,7 +471,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search and `flagged`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`, and `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle` with their `Change`s, `RosterQueries`, and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search, `flagged` and `geocodingBacklog`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`, and `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle` with their `Change`s, `RosterQueries`, and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -481,7 +483,7 @@ Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
 `PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
 `statesOn` answer no entry until they are built,
 and the query services wired once the first body an adapter calls is built, whose other bodies
-still throw: Customers & Orders' `CustomerQueries`, whose `search` and `flagged` are built, and
+still throw: Customers & Orders' `CustomerQueries`, whose `search`, `flagged` and `geocodingBacklog` are built, and
 `OrderQueries`, whose `ofDate` is built (ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
@@ -496,8 +498,8 @@ and a `CallContext`
 Each module's `adapter/` holds its persistence adapter, which is built, and packages declared
 ahead, empty ([ADR-130][ADR-130]). Every declared package holds a `package-info.java`, and nothing
 else until its first class (a stand-in, which arrives with its issue): its Javadoc says what goes
-in the package and which ports it implements, and it carries `@NullMarked`. 40 of them are still
-empty, 39 in the eight modules and 1 beside the kernel — every package under a module's or the
+in the package and which ports it implements, and it carries `@NullMarked`. 39 of them are still
+empty, 38 in the eight modules and 1 beside the kernel — every package under a module's or the
 kernel's `adapter/` whose only file is `package-info.java`, which leaves out the kernel's
 generated-code packages `in/web/api`, `in/web/model` and `out/optimizer`'s `api`, `model` and
 `auth`. The adapter classes beyond the persistence
@@ -510,10 +512,11 @@ which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundS
 address and grace (#198), and the stand-ins, `out/osrm`'s `TravelTimesStandIn` and `RouteShapesStandIn` and `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
-`GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `out/osrm`'s
+`GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `in/schedule`'s
+`ExpireImportPreviewsSchedule`, which runs the import previews' sweep every hour, `out/osrm`'s
 `OsrmRoadSnap`, which asks OSRM's `nearest` how far a found point lies from a road, with
 `RoadSnapConnection`, its bound address, `in/web/importfile`'s `OrderFileReader` with its `ColumnAliases` table and `ImportRowParser`, the CSV import's
-file reader and row parser, which `in/web`'s `OrderImportController` uses, `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers, a date's orders, an import's preview and a confirmed import's rejected rows are built (#196, #219, #211, #213, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
+file reader and row parser, which `in/web`'s `OrderImportController` uses, `out/persistence`'s `JpaOrdersViews`, the read adapter whose customer search, flagged customers, geocoding backlog, a date's orders, an import's preview and a confirmed import's rejected rows are built (#196, #219, #396, #211, #213, ADR-178), `out/persistence/geocoding`'s `JpaGeocodeCache`, the geocode cache's adapter, and `JpaGeocodeRequests`, the geocoding
 outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address's door details with `AddressDetails` and asks the cache then Esri, with `GeocoderProperties`, its mode and startup guards, and `out/geocoding/esri`'s `EsriClient`, `EsriCandidates` and `EsriProperties` (#165, ADR-173),
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController`,
@@ -550,7 +553,8 @@ Each of the eight modules has an
 - the `Jpa…` classes, which implement the module's repository and record ports, and
   `Jpa<Module>Views`, the module's query-port adapter, which reads through a package-private Spring
   Data interface of its own into package-private records (`JpaOrdersViews` through
-  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, through
+  `CustomerSummaries` into `StoredCustomerSummary` and `FlaggedCustomerRow`, and straight into the
+  port's `GeocodingBacklog`, which holds counts alone, through
   `OrderCustomerFlagRows` into `OrderCustomerFlagRow` and `OrderFactFlagRow`, and through
   `ImportBatchRows` into `ImportBatchHead` and the domain's public stored row forms, `JpaFleetViews` through
   `FleetRegisterRows`, and through `DriverRows` into `StoredDriverRow` and `StoredWeeklyShiftRow`);
@@ -559,7 +563,7 @@ Each of the eight modules has an
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
   (`…Instantiator`, registered in `package-info.java`), which store the module's single-column and
   multi-column values, beside the entities; Customers & Orders, whose persistence package passed 20
-  files, keeps its ten converters and their tests in a `converter/` subpackage, and its geocode
+  files, keeps its eleven converters and their tests in a `converter/` subpackage, and its geocode
   cache and geocoding outbox, with their tests, in a `geocoding/` subpackage
   ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md));
 - a `Stored…` entity for each record it keeps: `StoredAuditRecord`, `StoredPosition`, `StoredReply`,
@@ -724,7 +728,8 @@ src/frontend/web/
     main.tsx             reads the language setting, then builds i18next, the query cache and the router
     App.tsx              the last error boundary over AppProviders, then the router
     AppProviders.tsx     the providers the app and the component tests share: i18next, TanStack
-                         Query, Mantine's direction and theme, its notifications, DatesLanguage
+                         Query, Mantine's direction and theme, SavedNotices, DatesLanguage
+    SavedNotices.tsx     where the notices useNotifySaved raises show, away from a save button
     DatesLanguage.tsx    the date pickers' language and Israel's week; the one file that imports Day.js
     AppErrorBoundary.tsx the last error boundary, around the whole app
     router.ts            createAppRouter, over routeTree.ts
@@ -748,15 +753,29 @@ src/frontend/web/
                          excluded vehicles in dropped/, the map and what is on it in map/ (the
                          routes' lines, their stops and a stop's popup in map/routeLines/), the one
                          selection they share (selectionStore.ts), and the calls behind them
-                         (planQueries.ts, usePlanDetails.ts, useFleetRegister.ts,
-                         useOrdersOnDate.ts), orders/
-                         the flagged-addresses list and its query in flagged/, with the filter
+                         (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
+                         the depots page in depots/ and the vehicles page in vehicles/, each
+                         with the form that adds and changes one and its saves
+                         (depotQueries.ts, vehicleQueries.ts), over what the two share: which
+                         form is open and where focus goes when it closes (useOpenForm.ts),
+                         the save that reads the register again (useRegisterSave.ts), the
+                         form in its card, with its reload (RegisterForm.tsx, FormCard.tsx),
+                         and its cancel button, orders/
+                         the flagged-addresses list, the line of geocoding lookups waiting and
+                         their queries in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
-                         the location page in location/, with its marker and its save, and
+                         the location page in location/, with its marker and its save,
                          the customer form and its page in customers/, with its save
-                         (registerCustomer.ts)
+                         (registerCustomer.ts) and the customer picker with its search
+                         (searchCustomers.ts), the order form and its page in orders/,
+                         with its save (placeOrder.ts), and the import screen in import/,
+                         with its upload step, its preview table, the row errors' words
+                         (rowErrorText.ts), the confirm and discard buttons
+                         (ConfirmStep.tsx), the preview's countdown (useMinutesLeft.ts),
+                         and the upload, its cached preview, the confirmation and the
+                         discard (orderImport.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
-                         NumberTiles, NotBuiltPage, TextLink, usePageTitle, ProblemMessage,
+                         NumberTiles, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
                          map/, BaseMap, the map every screen draws on, loadMapLibre, which
@@ -769,10 +788,13 @@ src/frontend/web/
                          answer reader of every call (coreCalls.ts), the one client of the core
                          (coreClient.ts), the one query cache
                          (queryClient.ts), the versioned save (versionedSave.ts) and the
-                         read of the company's drivers (useDrivers.ts)
+                         reads of the fleet register (useFleetRegister.ts) and of the
+                         company's drivers (useDrivers.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
+                         fleetCore.ts, one over the fleet register,
+                         importCore.ts, one over an orders file's upload, confirmation and discard,
                          contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
                          MapLibre components and hook as every test sees them, with drawnMaps.ts,
@@ -826,7 +848,7 @@ must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockup
 contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test. `contracts/client-api/v1` declares thirty-one operations: `core` generates its
+`api-client` generates its types before lint and test, through openapi-typescript's Node API in `generate.ts`, which types a `format: binary` part as a `Blob` so an upload takes a `File` ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) decision 8). `contracts/client-api/v1` declares thirty-two operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the

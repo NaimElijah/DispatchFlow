@@ -21,6 +21,7 @@ import static com.dispatchflow.orders.domain.ImportColumn.WINDOW_START;
 import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.Apartment;
+import com.dispatchflow.orders.domain.CellTexts;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.DriverNote;
 import com.dispatchflow.orders.domain.EntranceCode;
@@ -63,7 +64,8 @@ import java.util.Set;
  * each field goes through its domain factory, and every field's refusal is kept with its column
  * instead of stopping at the first. A row with no error becomes {@link ImportRow.Parsed} with an
  * {@link ImportLine}; any error makes it {@link ImportRow.Unreadable}, with every error in column
- * order. The batch then adds the rules that need the customers, the dates and the other rows.
+ * order and its cells' text to show (FR-420, ADR-228). The batch then adds the rules that need the
+ * customers, the dates and the other rows.
  *
  * <p>A blank required field is a {@link FieldMissing}; text that is not the number, date, time or
  * yes-or-no it needs is a {@link FieldUnreadable}; a value its own rule refuses is a {@link
@@ -103,8 +105,8 @@ public class ImportRowParser {
      * @return the parsed row, or the row with every field's refusal in column order
      */
     public ImportRow parse(RawRow row) {
-        // A row whose cells don't line up with the header may have shifted, so parse none of them:
-        // reject it by its number with one error (ADR-172 decision 11).
+        // A row whose cells don't line up with the header may have shifted, so parse none of them and
+        // show none of them under a column: reject it by its number with one error (ADR-172 decision 11).
         if (!row.widthMatchesHeader()) {
             return new ImportRow.Unreadable(
                     row.number(), List.of(new RowWidthMismatch(row.cells(), row.headerWidth())));
@@ -131,7 +133,7 @@ public class ImportRowParser {
                 optional(row, RECIPIENT_PHONE, errors, PhoneNumber::parse));
 
         if (!errors.isEmpty()) {
-            return new ImportRow.Unreadable(row.number(), errors);
+            return new ImportRow.Unreadable(row.number(), errors, new CellTexts(row.values()));
         }
         OrderDetails details = new OrderDetails(
                 window,

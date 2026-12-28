@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type Answer } from '../../lib/coreCalls.ts'
+import { answerOf, bodyOf, isBug, isRefused, type Answer } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
@@ -151,11 +151,6 @@ export function usePlan(planId: string | undefined, endedJobId?: string) {
     },
     throwOnError: isBug,
   })
-}
-
-/** Whether the core itself refused a read, so asking it the same again changes nothing. */
-function isRefused(error: Error | null): boolean {
-  return error instanceof RequestError && error.failure.kind === 'refused'
 }
 
 /** Whether a solve job is over, with a result or without one. */
