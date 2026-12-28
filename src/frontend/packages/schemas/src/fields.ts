@@ -53,8 +53,14 @@ export function optionalText(maxLength: number) {
     .transform(noneWhenEmpty)
 }
 
-/** The invisible direction marks that text copied from a right-to-left page may carry. */
-export const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
+/**
+ * A text without the invisible direction marks that one copied from a right-to-left page may carry,
+ * for a value that has no use for them, such as a phone or a plate: they fail its check, and nobody
+ * could see them to correct it.
+ */
+export const withoutDirectionMarks = (text: string) => text.replaceAll(DIRECTION_MARKS, '')
 
 /** A required choice from a select field: the chosen option's value. */
 export const choice = z.string().refine(isFilled, refusal('REQUIRED'))
@@ -203,11 +209,13 @@ export function optionalNumber<TBlock extends z.ZodType<number, number>>(block: 
 const isPhoneNumber = (text: string) => isValidPhoneNumber(text, PHONE_REGION)
 
 /**
- * A required phone number, as typed: a local Israeli number or an international one. The server
+ * A required phone number, as typed but for invisible direction marks (see
+ * {@link withoutDirectionMarks}): a local Israeli number or an international one. The server
  * parses it again and stores it as E.164 (FR-377).
  */
 export const phoneNumber = z
   .string()
+  .overwrite(withoutDirectionMarks)
   .trim()
   .refine(isFilled, { ...refusal('REQUIRED'), abort: true })
   .refine(isPhoneNumber, refusal('INVALID_PHONE_NUMBER'))
@@ -215,6 +223,7 @@ export const phoneNumber = z
 /** An optional phone number. Empty means none, and leaves the field out of the request body. */
 export const optionalPhoneNumber = z
   .string()
+  .overwrite(withoutDirectionMarks)
   .trim()
   .refine((text) => !isFilled(text) || isPhoneNumber(text), refusal('INVALID_PHONE_NUMBER'))
   .transform(noneWhenEmpty)

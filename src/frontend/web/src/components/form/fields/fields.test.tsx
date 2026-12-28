@@ -596,6 +596,17 @@ describe('fields', () => {
     expect(phone).toHaveProperty('value', '+972501234567')
   })
 
+  test('GivenAPhoneCopiedWithInvisibleDirectionMarks_WhenPasted_ThenTheFieldHoldsItWithoutThem', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole('textbox', { name: strings.phone })
+
+    await user.click(phone)
+    await user.paste('\u200f+972 50 123 4567\u200e')
+
+    expect(phone).toHaveProperty('value', '+972 50 123 4567')
+  })
+
   test('GivenAPhoneSelectedWhole_WhenItTakesFocus_ThenItIsStillSelectedAsItWasTyped', async () => {
     const user = userEvent.setup()
     renderComponent(<ExampleForm etag={null} />)

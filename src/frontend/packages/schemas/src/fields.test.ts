@@ -249,6 +249,15 @@ describe('phones', () => {
     expect(refusalsOf(phoneNumber, '+44 20 7946 0958')).toEqual([])
   })
 
+  test('GivenAPhoneCopiedWithInvisibleDirectionMarks_WhenChecked_ThenItIsAcceptedWithoutThem', () => {
+    for (const value of ['\u200f050-123-4567', '\u202a 050-123-4567\u202c', '050\u200e-123-4567']) {
+      expect(phoneNumber.parse(value), value).toBe('050-123-4567')
+      expect(optionalPhoneNumber.parse(value), value).toBe('050-123-4567')
+    }
+    expect(refusalsOf(phoneNumber, '\u200f')).toEqual([{ path: '', code: 'REQUIRED', params: {} }])
+    expect(optionalPhoneNumber.parse('\u200f')).toBeUndefined()
+  })
+
   test('GivenTextsThatAreNotPhoneNumbers_WhenChecked_ThenEachIsRefusedAsAPhoneNumber', () => {
     for (const value of ['12345', '050123456', 'phone']) {
       expect(refusalsOf(phoneNumber, value), value).toEqual([

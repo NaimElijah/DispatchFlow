@@ -157,6 +157,19 @@ describe('adding a vehicle', () => {
     expect(await screen.findByRole('cell', { name: '79345571' })).toBeDefined()
   })
 
+  test('GivenAPlateCopiedWithInvisibleDirectionMarks_WhenPasted_ThenTheBoxHoldsItWithoutThem', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add vehicle')
+
+    // A mark left in the box would draw the groups in the opposite order, though the box reads left
+    // to right.
+    await user.click(field(PLATE))
+    await user.paste('\u200f12 345 67')
+
+    expect(field(PLATE)).toHaveProperty('value', '12 345 67')
+  })
+
   test('GivenAPlateOfElevenCharacters_WhenSaving_ThenTheFormRefusesBeforeSending', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH] })

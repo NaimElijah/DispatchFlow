@@ -12,7 +12,6 @@ export { driverSchema, type DriverFormValues, type ParsedDriver } from './driver
 export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,
-  DIRECTION_MARKS,
   localDate,
   MINUTES_IN_A_DAY,
   optionalNumber,
@@ -27,6 +26,7 @@ export {
   volumeLitres,
   weightKg,
   wholeNumber,
+  withoutDirectionMarks,
 } from './fields.ts'
 export { placeOrderSchema, PRIORITY, type PlaceOrderFormValues } from './placeOrder.ts'
 export { requestSolveSchema, SOLVE_LIMIT_SECONDS } from './requestSolve.ts'
