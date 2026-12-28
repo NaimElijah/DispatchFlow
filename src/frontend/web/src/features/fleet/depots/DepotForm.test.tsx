@@ -828,9 +828,7 @@ describe('a refused depot', () => {
     await user.click(screen.getByRole('button', { name: 'שמירת מרכז ההפצה' }))
 
     expect(await screen.findByText('מרכז ההפצה הזה כבר לא בשימוש.')).toBeDefined()
-    expect(
-      screen.getByText('יש לטעון את הדף מחדש כדי לראות את מרכזי ההפצה כפי שהם עכשיו.'),
-    ).toBeDefined()
+    expect(screen.getByText('יש לבחור מרכז הפצה שבשימוש.')).toBeDefined()
   })
 
   test('GivenTheServerRefusesTheNameOrTheHours_WhenSaving_ThenTheTextShowsOnThatField', async () => {

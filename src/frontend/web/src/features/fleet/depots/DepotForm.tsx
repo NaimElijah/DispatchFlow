@@ -1,23 +1,25 @@
-import { depotSchema, type DepotFormValues, type ParsedDepot } from '@dispatchflow/schemas'
-import { Alert, Button, Group, Stack, Text } from '@mantine/core'
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useState, type ClipboardEvent, type ReactNode } from 'react'
+import {
+  depotSchema,
+  DIRECTION_MARKS,
+  type DepotFormValues,
+  type ParsedDepot,
+} from '@dispatchflow/schemas'
+import { Alert, Group, Stack, Text } from '@mantine/core'
+import { useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useFormState, useWatch } from 'react-hook-form'
 import { Trans, useTranslation } from 'react-i18next'
-import { Card } from '../../../components/Card.tsx'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
 import type { FieldFor } from '../../../components/form/planProblem.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
-import { SchemaForm, type FormSave } from '../../../components/form/SchemaForm.tsx'
+import type { FormSave } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
-import { useNotifySaved } from '../../../components/useNotifySaved.ts'
-import {
-  fleetRegisterQueryKey,
-  type VersionedFleetRegister,
-} from '../../../lib/useFleetRegister.ts'
+import type { VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
+import { CancelButton } from '../CancelButton.tsx'
+import { RegisterForm } from '../RegisterForm.tsx'
+import { useRegisterSave } from '../useRegisterSave.ts'
 import {
   useAddDepot,
   useChangeDepot,
@@ -25,7 +27,6 @@ import {
   type DepotChange,
   type DepotDetails,
 } from './depotQueries.ts'
-import classes from './DepotForm.module.css'
 
 /**
  * The decimals a coordinate takes: seven, a centimetre or so, which is what OpenStreetMap gives and
@@ -40,9 +41,6 @@ const COORDINATE_DECIMALS = 7
  */
 const COPIED_LOCATION =
   /^\s*\(?(\d{1,2}\.\d+)°?\s*N?(?:\s*[,;]\s*|\s+)(\d{1,3}\.\d+)°?\s*E?\)?\s*$/i
-
-/** The invisible direction marks that text copied from a right-to-left page may carry. */
-const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
 
 /** The form for a new depot. */
 const EMPTY: DepotFormValues = {
@@ -97,7 +95,8 @@ export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
   const [version, setVersion] = useState(etag)
   const form = useSchemaForm(depotSchema, { defaultValues: EMPTY })
   const save = useAddDepot()
-  const storing = useStoring(onClose)
+  const savedText = useSavedText()
+  const saveToRegister = useRegisterSave(onClose)
 
   return (
     <DepotFields
@@ -105,7 +104,9 @@ export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
       form={form}
       save={save}
       operation="create"
-      onSubmit={(depot) => storing(depot, () => save.mutateAsync({ body: depot, etag: version }))}
+      onSubmit={(depot) =>
+        saveToRegister(savedText(depot), () => save.mutateAsync({ body: depot, etag: version }))
+      }
       onReload={async () => {
         const reread = await onReread()
         if (reread === undefined) {
@@ -153,7 +154,8 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
       isPartlySaved: true,
     }))
   })
-  const storing = useStoring(onClose)
+  const savedText = useSavedText()
+  const saveToRegister = useRegisterSave(onClose)
 
   return (
     <DepotFields
@@ -184,7 +186,9 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
           // longer says what is stored now.
           setBasis((current) => ({ ...current, isPartlySaved: false }))
         }
-        await storing(values, () => save.mutateAsync({ body: change, etag: basis.etag }))
+        await saveToRegister(savedText(values), () =>
+          save.mutateAsync({ body: change, etag: basis.etag }),
+        )
       }}
       onReload={async () => {
         const reread = await onReread()
@@ -233,31 +237,11 @@ function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
   return isSameHours ? { depotId, details } : { depotId, details, hours }
 }
 
-/**
- * Sends a save, then has the register read again whatever came of it. Once a depot is stored the
- * form stays busy until that read ends, so the next form opens with the new version; then it says
- * the depot is saved, and closes.
- */
-function useStoring(onClose: () => void) {
+/** What the notice of a stored depot says, which warns once more of one with no location. */
+function useSavedText() {
   const { t } = useTranslation('fleet')
-  const queryClient = useQueryClient()
-  const notifySaved = useNotifySaved()
-  const rereadRegister = () => queryClient.invalidateQueries({ queryKey: fleetRegisterQueryKey })
-
-  return async (depot: ParsedDepot, send: () => Promise<unknown>) => {
-    try {
-      await send()
-    } catch (error) {
-      // Not waited for: the form shows the failure at once.
-      void rereadRegister()
-      throw error
-    }
-    await rereadRegister()
-    notifySaved({
-      text: t(depot.location === undefined ? 'depotForm.savedWithoutLocation' : 'depotForm.saved'),
-    })
-    onClose()
-  }
+  return ({ location }: ParsedDepot) =>
+    t(location === undefined ? 'depotForm.savedWithoutLocation' : 'depotForm.saved')
 }
 
 /** The card of either form: its heading, a depot's fields, and the save and cancel buttons. */
@@ -284,75 +268,35 @@ function DepotFields({
   readonly children?: ReactNode
 }) {
   const { t } = useTranslation('fleet')
-  const { control, setFocus } = form
-  const titleId = useId()
-  const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
-  useEffect(() => {
-    setFocus('name')
-  }, [setFocus])
-
-  // The refusal stays, and the fields are locked, until the register is read: an edit made meanwhile
-  // would be lost, and a read that failed would leave the form with nothing to say.
-  const reload = async () => {
-    if (reloading === 'underway') {
-      return
-    }
-    setReloading('underway')
-    const isReread = await onReload()
-    setReloading(isReread ? 'no' : 'failed')
-    if (isReread) {
-      save.reset()
-      // The button that was pressed goes with the refusal.
-      setFocus('name')
-    }
-  }
+  const { control } = form
 
   return (
-    <Card aria-labelledby={titleId}>
-      <Stack gap="md">
-        <h2 id={titleId} className={classes.heading}>
-          {title}
-        </h2>
-        <div className={classes.form}>
-          <SchemaForm
-            form={form}
-            schema={depotSchema}
-            save={{
-              isPending: save.isPending || reloading === 'underway',
-              error: save.error,
-              reset: () => undefined,
-            }}
-            fieldFor={fieldFor}
-            operation={operation}
-            onSubmit={(depot) => {
-              // A failure of this save is its own, not the last reload's.
-              setReloading('no')
-              return onSubmit(depot)
-            }}
-            onReload={() => void reload()}
-          >
-            {reloading !== 'no' && save.error !== null && (
-              <Text size="sm" role="status">
-                {t(reloading === 'failed' ? 'depotForm.reloadFailed' : 'depots.loading')}
-              </Text>
-            )}
-            {children}
-            <TextField control={control} name="name" label={t('depotForm.name')} required />
-            <LocationFields form={form} />
-            <TimeWindowField
-              control={control}
-              name="hours"
-              legend={t('depotForm.hours')}
-              description={t('depotForm.hoursHint')}
-            />
-            <Group gap="sm">
-              <SaveButton>{t('depotForm.save')}</SaveButton>
-              <CancelButton onCancel={onCancel} />
-            </Group>
-          </SchemaForm>
-        </div>
-      </Stack>
-    </Card>
+    <RegisterForm
+      heading={title}
+      firstField="name"
+      reloadTexts={{ reading: t('depots.loading'), failed: t('depotForm.reloadFailed') }}
+      form={form}
+      schema={depotSchema}
+      save={save}
+      fieldFor={fieldFor}
+      operation={operation}
+      onSubmit={onSubmit}
+      onReload={onReload}
+    >
+      {children}
+      <TextField control={control} name="name" label={t('depotForm.name')} required />
+      <LocationFields form={form} />
+      <TimeWindowField
+        control={control}
+        name="hours"
+        legend={t('depotForm.hours')}
+        description={t('depotForm.hoursHint')}
+      />
+      <Group gap="sm">
+        <SaveButton>{t('depotForm.save')}</SaveButton>
+        <CancelButton onCancel={onCancel} />
+      </Group>
+    </RegisterForm>
   )
 }
 
@@ -414,19 +358,5 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
         </Alert>
       )}
     </Stack>
-  )
-}
-
-/**
- * Closes the form with nothing sent. It waits while a save is on its way, which it can't stop, and
- * while Reload reads the depot again.
- */
-function CancelButton({ onCancel }: { readonly onCancel: () => void }) {
-  const { t } = useTranslation('fleet')
-  const { pending } = useSchemaFormState()
-  return (
-    <Button variant="default" disabled={pending} onClick={onCancel}>
-      {t('depotForm.cancel')}
-    </Button>
   )
 }

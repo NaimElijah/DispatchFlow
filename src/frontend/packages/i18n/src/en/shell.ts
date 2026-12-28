@@ -23,6 +23,7 @@ export const shell = {
     newCustomer: 'New customer',
     fleet: 'Fleet',
     depots: 'Depots',
+    vehicles: 'Vehicles',
   },
   deliveryDate: {
     shown: 'Delivery date: {{date}}',

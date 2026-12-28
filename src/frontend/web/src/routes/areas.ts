@@ -50,7 +50,14 @@ export const areas: readonly Area[] = [
       { to: '/customers/new', label: 'newCustomer' },
     ],
   },
-  { path: '/fleet', label: 'fleet', pages: [{ to: '/fleet/depots', label: 'depots' }] },
+  {
+    path: '/fleet',
+    label: 'fleet',
+    pages: [
+      { to: '/fleet/depots', label: 'depots' },
+      { to: '/fleet/vehicles', label: 'vehicles' },
+    ],
+  },
 ]
 
 /** Whether an address is a path's own or lies under it: `/orders/1` is under `/orders`. */

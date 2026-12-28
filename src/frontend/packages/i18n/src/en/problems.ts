@@ -134,7 +134,36 @@ export const problems = {
     },
     UNKNOWN_DEPOT: {
       text: 'This depot is no longer in use.',
-      nextStep: 'Reload the page to see the depots as they are now.',
+      nextStep: 'Choose a depot that is in use.',
+    },
+    // Fleet: adding a vehicle and changing one.
+    BLANK_VEHICLE_NAME: {
+      text: 'A vehicle name is needed.',
+      nextStep: 'Enter the name, then save again.',
+    },
+    INVALID_PLATE: {
+      text: 'A licence plate has 1 to 10 Latin letters or digits.',
+      nextStep: 'Check the plate. Spaces and hyphens are fine.',
+    },
+    FLEET_FULL: {
+      text: 'The fleet already has the most active vehicles it can: {{limit}}.',
+      nextStep: 'A vehicle can be added only after another one is retired.',
+    },
+    DUPLICATE_VEHICLE_NAME: {
+      text: 'Another active vehicle already has this name, or one that looks the same.',
+      nextStep: 'Choose another name.',
+    },
+    DUPLICATE_PLATE: {
+      text: 'Another active vehicle already has this licence plate.',
+      nextStep: 'Check the plate. The vehicle may be on the list already.',
+    },
+    UNKNOWN_VEHICLE: {
+      text: 'This vehicle is not in the fleet.',
+      nextStep: 'Close the form, and choose a vehicle from the list.',
+    },
+    VEHICLE_NOT_ACTIVE: {
+      text: 'This vehicle is no longer in use.',
+      nextStep: 'Choose a vehicle that is in use.',
     },
     // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
     INVALID_DAILY_WINDOW: {
