@@ -16,6 +16,7 @@ export const schemaCodes = [
   'INVALID_TIME_WINDOW',
   'INCOMPLETE_TIME_WINDOW',
   'INVALID_DEPOT_HOURS',
+  'INVALID_SHIFT',
   'INCOMPLETE_LOCATION',
   'COORDINATE_TOO_LARGE',
   'NOT_A_WHOLE_NUMBER',
@@ -25,6 +26,7 @@ export const schemaCodes = [
   'INVALID_PLATE',
   'SERVICE_TIME_TOO_LONG',
   'SERVICE_TIME_NEEDS_WINDOW',
+  'VEHICLE_NOT_ACTIVE',
 ] as const
 
 /** One of {@link schemaCodes}. */

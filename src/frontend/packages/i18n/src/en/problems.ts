@@ -165,6 +165,24 @@ export const problems = {
       text: 'This vehicle is no longer in use.',
       nextStep: 'Choose a vehicle that is in use.',
     },
+    // Fleet: registering a driver and changing one.
+    BLANK_DRIVER_NAME: {
+      text: 'A driver name is needed.',
+      nextStep: 'Enter the name, then save again.',
+    },
+    INVALID_SHIFT: {
+      text: 'The shift does not end after it starts.',
+      nextStep: 'Choose an end time later than the start time, on the same day.',
+    },
+    DRIVER_ALREADY_REGISTERED: {
+      text: 'This account already has a driver.',
+      nextStep:
+        'Look for the driver in the list below. To add someone else, choose another account.',
+    },
+    NOT_AN_ACTIVE_DRIVER: {
+      text: 'This driver is no longer in use, or their account may no longer drive.',
+      nextStep: 'Choose another account or driver.',
+    },
     // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
     INVALID_DAILY_WINDOW: {
       text: 'The delivery window ends before it starts.',

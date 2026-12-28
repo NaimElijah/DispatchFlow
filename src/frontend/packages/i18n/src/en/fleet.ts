@@ -1,6 +1,6 @@
 /**
- * The English strings of the Fleet area: its depots and its vehicles, each with the form that adds
- * and changes one, and the words its lists share. The source of the namespace's shape, which
+ * The English strings of the Fleet area: its depots, its vehicles and its drivers, each with the form
+ * that adds and changes one, and the words its lists share. The source of the namespace's shape, which
  * `he/fleet.ts` must match key for key.
  *
  * `list.changeNamed` names a row's button to a screen reader, and starts with the words the
@@ -84,5 +84,41 @@ export const fleet = {
     noDepot:
       'A vehicle starts and ends its routes at a depot, and no depot is in use. Add a depot first.',
     toDepots: 'Go to the depots',
+  },
+  drivers: {
+    title: 'Drivers',
+    caption: 'The people who drive the routes',
+    loading: 'Loading the drivers…',
+    empty: 'No driver has been added yet.',
+    add: 'Add driver',
+    columns: {
+      name: 'Driver',
+      phone: 'Phone',
+      shift: 'Default shift',
+      vehicle: 'Default vehicle',
+    },
+    anonymized: 'Personal details removed',
+    retiredVehicle: '<name>{{name}}</name> (retired)',
+    unknownVehicle: 'Not in the fleet',
+  },
+  driverForm: {
+    addTitle: 'Add a driver',
+    changeTitle: 'Change <name>{{name}}</name>',
+    account: 'Account',
+    accountHint: 'The address the driver signs in with.',
+    name: 'Driver name',
+    phone: 'Phone',
+    shift: 'Default shift',
+    shiftHint: 'The hours the driver gets on each date, unless the roster changes them.',
+    vehicle: 'Default vehicle',
+    vehicleNotInUse: "This driver's default vehicle is no longer in use. Choose another one.",
+    save: 'Save driver',
+    saved: 'The driver is saved.',
+    reloadFailed:
+      'The drivers could not be read again. What you typed is still here. Press Reload to try again.',
+    noAccount:
+      'No driver account is free: each one already has a driver. New accounts cannot be opened in this version of DispatchFlow.',
+    noVehicle: 'A driver has a default vehicle, and no vehicle is in use. Add a vehicle first.',
+    toVehicles: 'Go to the vehicles',
   },
 } as const

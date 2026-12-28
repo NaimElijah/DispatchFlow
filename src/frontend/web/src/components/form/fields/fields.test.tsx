@@ -6,7 +6,7 @@ import {
   weightKg,
   wholeNumber,
 } from '@dispatchflow/schemas'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -596,6 +596,33 @@ describe('fields', () => {
     expect(phone).toHaveProperty('value', '+972501234567')
   })
 
+  test('GivenAPhoneCopiedWithInvisibleDirectionMarks_WhenPasted_ThenTheFieldHoldsItWithoutThem', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole('textbox', { name: strings.phone })
+
+    await user.click(phone)
+    await user.paste('\u200f+972 50 123 4567\u200e')
+
+    expect(phone).toHaveProperty('value', '+972 50 123 4567')
+  })
+
+  test('GivenAPhoneSelectedWhole_WhenItTakesFocus_ThenItIsStillSelectedAsItWasTyped', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole<HTMLInputElement>('textbox', { name: strings.phone })
+    await user.type(phone, '+972501234567')
+    await user.tab()
+
+    // As Chrome does for Tab, which selects the text before the field hears of the focus.
+    phone.select()
+    act(() => phone.focus())
+
+    // What is typed next takes the old number's place.
+    expect(phone.value).toBe('+972501234567')
+    expect([phone.selectionStart, phone.selectionEnd]).toEqual([0, phone.value.length])
+  })
+
   test('GivenTheTextFields_WhenRendered_ThenEachAsksForNoAutofillItselfAndSoDoesTheForm', () => {
     renderComponent(<ExampleForm etag={null} />)
 
@@ -646,6 +673,31 @@ describe('fields', () => {
     await user.tab()
 
     expect(phone).toHaveProperty('value', '+44 20 7946 0958')
+  })
+
+  test('GivenALabelPastedWithItsPhone_WhenTheUserLeavesTheField_ThenItShowsWhatWasPasted', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole('textbox', { name: strings.phone })
+    await user.click(phone)
+
+    await user.paste('טל: 050-0000008')
+    await user.tab()
+
+    // Shown as the number alone, it would look right and still be refused.
+    expect(phone).toHaveProperty('value', 'טל: 050-0000008')
+  })
+
+  test('GivenASelect_WhenItTakesFocus_ThenItsListStaysClosedUntilAskedFor', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const select = screen.getByRole('combobox', { name: strings.depot })
+
+    act(() => select.focus())
+    expect(select.getAttribute('aria-expanded')).not.toBe('true')
+    await user.keyboard('{ArrowDown}')
+
+    expect(select.getAttribute('aria-expanded')).toBe('true')
   })
 
   test('GivenTheSelectsOptions_WhenOpened_ThenEachSitsInABdi', async () => {

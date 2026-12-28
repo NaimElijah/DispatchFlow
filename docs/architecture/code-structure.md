@@ -759,13 +759,16 @@ src/frontend/web/
                          routes' lines, their stops and a stop's popup in map/routeLines/), the one
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
-                         the depots page in depots/ and the vehicles page in vehicles/, each
-                         with the form that adds and changes one and its saves
-                         (depotQueries.ts, vehicleQueries.ts), over what the two share: which
-                         form is open and where focus goes when it closes (useOpenForm.ts),
-                         the save that reads the register again (useRegisterSave.ts), the
-                         form in its card, with its reload (RegisterForm.tsx, FormCard.tsx),
-                         and its cancel button, orders/
+                         the depots page in depots/, the vehicles page in vehicles/ and the
+                         drivers page in drivers/, each with the form that adds and changes
+                         one and its calls (depotQueries.ts, vehicleQueries.ts,
+                         driverQueries.ts), over what they share: which form is open and
+                         where focus goes when it closes (useOpenForm.ts), the save that reads
+                         what it changed again (useRegisterSave.ts), the form in its card, with
+                         its reload (RegisterForm.tsx, FormCard.tsx), its cancel button and, for
+                         the vehicles and the drivers alone, what stands in its place when a
+                         choice has nothing to offer (NothingToChoose.tsx), and a vehicle's name in
+                         a list (VehicleName.tsx), orders/
                          the flagged-addresses list, the line of geocoding lookups waiting and
                          their queries in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
@@ -801,7 +804,7 @@ src/frontend/web/
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
-                         fleetCore.ts, one over the fleet register,
+                         fleetCore.ts, one over the fleet register and the drivers,
                          importCore.ts, one over an orders file's upload, confirmation and discard,
                          contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
