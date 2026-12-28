@@ -15,12 +15,14 @@ import { RequestError } from '../../../lib/problems.ts'
 import { useDrivers } from '../../../lib/useDrivers.ts'
 import { useFleetRegister, type FleetRegister } from '../../../lib/useFleetRegister.ts'
 import { useOpenForm } from '../useOpenForm.ts'
-import { AddDriver } from './AddDriver.tsx'
-import { ChangeDriverForm } from './DriverForm.tsx'
+import { VehicleName } from '../VehicleName.tsx'
 import { useDriverAccounts, type Driver } from './driverQueries.ts'
+import { AddDriver, ChangeDriver } from './OpenDriverForm.tsx'
 
 /** The register's vehicles, before it is read. */
 const NO_VEHICLES: FleetRegister['vehicles'] = []
+
+const inUse = (vehicles: FleetRegister['vehicles']) => vehicles.filter(({ active }) => active)
 
 /** A driver of the list, with their default vehicle when the fleet register has it. */
 interface DriverRow {
@@ -58,11 +60,7 @@ function columnsFor(
         if (vehicle === undefined) {
           return <StatusBadge tone="warning">{t('drivers.unknownVehicle')}</StatusBadge>
         }
-        return (
-          <bdi>
-            {vehicle.active ? vehicle.name : t('drivers.retiredVehicle', { name: vehicle.name })}
-          </bdi>
-        )
+        return <VehicleName vehicle={vehicle} />
       },
     }),
     columnHelper.accessor(({ driver }) => driver.active, {
@@ -116,7 +114,7 @@ export function DriversPage() {
   const { open, setOpen, close, addButtonId, changeButtonId } = useOpenForm<Driver>()
 
   const vehicles = register.data?.vehicles ?? NO_VEHICLES
-  const activeVehicles = useMemo(() => vehicles.filter(({ active }) => active), [vehicles])
+  const activeVehicles = useMemo(() => inUse(vehicles), [vehicles])
   const isFormOpen = open !== undefined
   // The vehicle comes with the row, not through the columns: new columns make every button anew, and
   // a read in the background would drop the focus that is on one.
@@ -156,12 +154,18 @@ export function DriversPage() {
         <AddDriver accounts={accounts.data.accounts} vehicles={activeVehicles} onClose={close} />
       )}
       {open?.kind === 'change' && (
-        <ChangeDriverForm
+        <ChangeDriver
           driver={open.record}
           vehicles={activeVehicles}
           onReread={async () => {
-            const { data, isSuccess } = await drivers.refetch()
-            return isSuccess ? data : undefined
+            // The vehicles too: the driver may have one that was added since they were read.
+            const [driversRead, registerRead] = await Promise.all([
+              drivers.refetch(),
+              register.refetch(),
+            ])
+            return driversRead.isSuccess && registerRead.isSuccess
+              ? { drivers: driversRead.data.drivers, vehicles: inUse(registerRead.data.vehicles) }
+              : undefined
           }}
           onClose={close}
         />

@@ -179,6 +179,36 @@ describe('the drivers page', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
+  test('GivenNoneOfTheListsCanBeRead_WhenTryAgainIsPressedOnce_ThenThePageRecovers', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
+    server.use(
+      ...['drivers', 'register', 'unlinked-driver-accounts'].map((path) =>
+        http.get(`/api/v1/fleet/${path}`, () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+      ),
+    )
+    renderApp({ path: '/fleet/drivers' })
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('row', { name: /Dana Levi/ })).toBeDefined()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Add driver' })).toHaveProperty('disabled', false),
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  test('GivenHebrewAndARetiredVehicleWithALatinName_WhenListed_ThenOnlyItsNameIsIsolated', async () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    startFleetCore({ ...FLEET, drivers: [driver(1, 'דנה לוי', 2)] })
+    renderApp({ path: '/fleet/drivers' })
+
+    // Isolated whole, the text would take its direction from the name, and run left to right.
+    const name = await screen.findByText('V02')
+    expect(name.tagName).toBe('BDI')
+    expect(name.closest('td')?.textContent).toBe('V02 (הוצא משימוש)')
+  })
+
   test('GivenOnlyTheKeyboard_WhenADriverIsAdded_ThenTheyAreListedAndFocusIsBackOnTheButton', async () => {
     const user = userEvent.setup()
     startFleetCore({

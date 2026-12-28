@@ -170,7 +170,7 @@ export const problems: Strings<typeof english> = {
     },
     NOT_AN_ACTIVE_DRIVER: {
       text: 'הנהג הזה כבר לא בשימוש, או שהחשבון שלו כבר לא חשבון של נהג.',
-      nextStep: 'יש לבחור נהג אחר.',
+      nextStep: 'יש לבחור חשבון אחר או נהג אחר.',
     },
     INVALID_DAILY_WINDOW: {
       text: 'חלון הזמן מסתיים לפני שהוא מתחיל.',

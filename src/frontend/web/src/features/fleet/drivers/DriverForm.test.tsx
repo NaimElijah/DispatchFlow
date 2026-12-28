@@ -1,4 +1,5 @@
 import { resources } from '@dispatchflow/i18n'
+import { onlineManager } from '@tanstack/react-query'
 import { act, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
@@ -62,9 +63,10 @@ const containing = (text: string) => (description: string) => description.includ
 
 /** Opens the page, then the form that this button opens. */
 async function openForm(user: User, button: string) {
-  renderApp({ path: '/fleet/drivers' })
+  const app = renderApp({ path: '/fleet/drivers' })
   await screen.findByRole('table')
   await user.click(screen.getByRole('button', { name: button }))
+  return app
 }
 
 /** Replaces what a text field holds. */
@@ -145,6 +147,16 @@ describe('registering a driver', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Vehicles' })).toBeDefined()
   })
 
+  test('GivenNoFreeAccountAndNoVehicle_WhenOpeningTheForm_ThenItNamesTheAccountFirst', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add driver')
+
+    // Only an account is out of the dispatcher's hands, so adding a vehicle first would be for nothing.
+    expect(await screen.findByText(/No driver account is free/)).toBeDefined()
+    expect(screen.queryByText(/no vehicle is in use/)).toBeNull()
+  })
+
   test('GivenNoFreeAccountAndOneOpenedElsewhere_WhenTheTabShowsAgain_ThenTheFormTakesTheMessagesPlace', async () => {
     const user = userEvent.setup()
     const core = startFleetCore(FLEET)
@@ -188,6 +200,79 @@ describe('registering a driver', () => {
     await formCloses()
 
     expect(core.writes.map(({ body }) => body)).toMatchObject([{ phone: '050-000-0002' }])
+  })
+
+  test('GivenANameWithADirectionMark_WhenSaving_ThenItIsSentWithIt', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
+    await openForm(user, 'Add driver')
+    await fillIn(user)
+    await user.clear(field(NAME))
+    // Unlike a phone, a name may need its mark to read in the right order.
+    await user.paste('\u200fDana')
+
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ body }) => body)).toMatchObject([{ name: '\u200fDana' }])
+  })
+
+  test('GivenTheChosenVehicleGoesOutOfUse_WhenSaving_ThenTheFieldSaysSoAndNothingIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
+    await openForm(user, 'Add driver')
+    await fillIn(user)
+    core.changeVehiclesElsewhere(() => [vehicle(1), vehicle(2, false)])
+    showTheTabAgain()
+    await waitFor(() => expect(core.reads()).toBe(2))
+    await screen.findByRole('table')
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('combobox', {
+        name: VEHICLE,
+        description: containing(resources.en.problems.codes.VEHICLE_NOT_ACTIVE.text),
+      }),
+    ).toBe(document.activeElement)
+    expect(core.writes).toEqual([])
+
+    await user.clear(select(VEHICLE))
+    await choose(user, VEHICLE, 'V01')
+    await save(user)
+    await formCloses()
+
+    expect(core.writes.map(({ body }) => body)).toMatchObject([
+      { defaultVehicleId: vehicleIdOf(1) },
+    ])
+  })
+
+  test('GivenTheBrowserOffline_WhenSaving_ThenTheFormSaysNoAnswerCame', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
+    core.answerNext('registerDriver', () => HttpResponse.error())
+    await openForm(user, 'Add driver')
+    await fillIn(user)
+    onlineManager.setOnline(false)
+    try {
+      await save(user)
+
+      expect(await screen.findByText(/No answer came from the server/)).toBeDefined()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('GivenADriverRegistered_WhenTheFormCloses_ThenTheirDetailsAreNoLongerInMemory', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ ...FLEET, accounts: [account(2)] })
+    const { queryClient } = await openForm(user, 'Add driver')
+    await fillIn(user)
+
+    await save(user)
+    await formCloses()
+
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })
 
   test('GivenAnAccountTheCoreNoLongerHas_WhenRegistering_ThenTheAccountFieldShowsWhy', async () => {
@@ -481,6 +566,30 @@ describe('changing a driver', () => {
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"3"', '"4"'])
   })
 
+  test('GivenAVehicleAddedElsewhereAndGivenToTheDriver_WhenReloaded_ThenTheFormAndTheListShowIt', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    await openForm(user, 'Change Dana Levi')
+    await retype(user, NAME, 'Mine')
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(4)])
+    core.changeDriversElsewhere(() => [
+      { ...DANA, name: 'Theirs', defaultVehicleId: vehicleIdOf(4), etag: '"4"' },
+    ])
+
+    await save(user)
+    // The refused save has the lists read again, the vehicles too.
+    expect(await screen.findByRole('row', { name: /Theirs.*V04/ })).toBeDefined()
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(5)])
+    core.changeDriversElsewhere(() => [
+      { ...DANA, name: 'Theirs again', defaultVehicleId: vehicleIdOf(5), etag: '"5"' },
+    ])
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(field(NAME)).toHaveProperty('value', 'Theirs again'))
+    expect(select(VEHICLE)).toHaveProperty('value', 'V05')
+    expect(screen.queryByText(/default vehicle is no longer in use/)).toBeNull()
+  })
+
   test('GivenASlowRead_WhenReloading_ThenTheFormSaysItIsReadingAndNotThatItFailed', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
@@ -574,9 +683,53 @@ describe('changing a driver', () => {
     ).toBe(document.activeElement)
     expect(core.writes).toEqual([])
     await choose(user, VEHICLE, 'V02')
+    // The hint speaks of the vehicle that was, so it goes once another is chosen.
+    expect(screen.queryByText(/default vehicle is no longer in use/)).toBeNull()
     await save(user)
     await formCloses()
 
+    expect(core.writes[0].body).toEqual({ ...DETAILS, defaultVehicleId: vehicleIdOf(2) })
+  })
+
+  test('GivenADefaultVehicleNotInUse_WhenAReloadBringsOneThatIs_ThenTheHintGoes', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [{ ...DANA, defaultVehicleId: vehicleIdOf(3) }],
+    })
+    await openForm(user, 'Change Dana Levi')
+    expect(screen.getByText(/default vehicle is no longer in use/)).toBeDefined()
+    await choose(user, VEHICLE, 'V01')
+    core.changeDriversElsewhere(() => [{ ...DANA, defaultVehicleId: vehicleIdOf(2), etag: '"4"' }])
+    await save(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(select(VEHICLE)).toHaveProperty('value', 'V02'))
+    expect(screen.queryByText(/default vehicle is no longer in use/)).toBeNull()
+  })
+
+  test('GivenNoVehicleInUse_WhenChangingADriver_ThenItLeadsToTheVehiclesUntilThereIsOne', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      depots: [NORTH],
+      vehicles: [vehicle(3, false)],
+      drivers: [{ ...DANA, defaultVehicleId: vehicleIdOf(3) }],
+    })
+    await openForm(user, 'Change Dana Levi')
+
+    expect(await screen.findByText(/no vehicle is in use\. Add a vehicle first\./)).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: 'Change Dana Levi' })).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Go to the vehicles' }))
+    expect(screen.queryByRole('textbox', { name: NAME })).toBeNull()
+
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(2)])
+    showTheTabAgain()
+
+    expect(await screen.findByRole('button', { name: 'Save driver' })).toBeDefined()
+    await choose(user, VEHICLE, 'V02')
+    await save(user)
+    await formCloses()
     expect(core.writes[0].body).toEqual({ ...DETAILS, defaultVehicleId: vehicleIdOf(2) })
   })
 })

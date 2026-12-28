@@ -1,4 +1,4 @@
-import { driverSchema, type DriverFormValues, type ParsedDriver } from '@dispatchflow/schemas'
+import { driverSchemaFor, type DriverFormValues, type ParsedDriver } from '@dispatchflow/schemas'
 import { Group } from '@mantine/core'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useWatch } from 'react-hook-form'
@@ -12,7 +12,7 @@ import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import type { FormSave } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import { driversQueryKey, type Drivers } from '../../../lib/useDrivers.ts'
-import type { FleetRegister } from '../../../lib/useFleetRegister.ts'
+import { fleetRegisterQueryKey, type FleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
 import { RegisterForm } from '../RegisterForm.tsx'
 import { useRegisterSave } from '../useRegisterSave.ts'
@@ -26,6 +26,16 @@ import {
 
 type Vehicle = FleetRegister['vehicles'][number]
 
+type DriverSchema = ReturnType<typeof driverSchemaFor>
+
+/** The driver form's schema, which refuses a vehicle that goes out of use while the form is open. */
+function useDriverSchema(vehicles: readonly Vehicle[]): DriverSchema {
+  return useMemo(
+    () => driverSchemaFor(new Set(vehicles.map(({ vehicleId }) => vehicleId))),
+    [vehicles],
+  )
+}
+
 /** The form for a new driver. */
 const EMPTY: DriverFormValues = {
   accountId: '',
@@ -35,10 +45,14 @@ const EMPTY: DriverFormValues = {
   defaultVehicleId: '',
 }
 
-/** What a registration changes: the drivers, and the accounts that are still free. */
-const CHANGED_BY_A_REGISTRATION = [driversQueryKey, driverAccountsQueryKey]
+/**
+ * What is read again after a change: the drivers, and the register, which no driver's save changes
+ * but which has the vehicle that someone else may have added for a driver just read.
+ */
+const REREAD_AFTER_A_CHANGE = [driversQueryKey, fleetRegisterQueryKey]
 
-const CHANGED_BY_A_CHANGE = [driversQueryKey]
+/** After a registration, the accounts that are still free too. */
+const REREAD_AFTER_A_REGISTRATION = [...REREAD_AFTER_A_CHANGE, driverAccountsQueryKey]
 
 /** Whether a driver's default vehicle is one of the vehicles in use. */
 function hasVehicleInUse({ defaultVehicleId }: Driver, vehicles: readonly Vehicle[]): boolean {
@@ -115,15 +129,16 @@ export interface AddDriverFormProps extends DriverFormProps {
  */
 export function AddDriverForm({ accounts, vehicles, onClose }: AddDriverFormProps) {
   const { t } = useTranslation('fleet')
-  const form = useSchemaForm(driverSchema, { defaultValues: EMPTY })
+  const schema = useDriverSchema(vehicles)
+  const form = useSchemaForm(schema, { defaultValues: EMPTY })
   const save = useRegisterDriver()
-  const saveDriver = useRegisterSave(onClose, CHANGED_BY_A_REGISTRATION)
-  const offered = useOfferedAccounts(form, accounts)
+  const saveDriver = useRegisterSave(onClose, REREAD_AFTER_A_REGISTRATION)
 
   return (
     <DriverFields
       title={t('driverForm.addTitle')}
       form={form}
+      schema={schema}
       vehicles={vehicles}
       save={save}
       fieldFor={fieldForRegistration}
@@ -137,29 +152,30 @@ export function AddDriverForm({ accounts, vehicles, onClose }: AddDriverFormProp
         name="accountId"
         label={t('driverForm.account')}
         description={t('driverForm.accountHint')}
-        options={offered.map(({ accountId, address }) => ({ value: accountId, label: address }))}
+        options={accounts.map(({ accountId, address }) => ({ value: accountId, label: address }))}
         required
       />
     </DriverFields>
   )
 }
 
-/**
- * The accounts to choose from: the free ones, and the chosen one even once it is not free. A
- * registration whose answer was lost may have taken it, and a refusal of it then shows on a field
- * that still names it.
- */
-function useOfferedAccounts(
-  { control }: SchemaFormApi<typeof driverSchema>,
-  free: readonly DriverAccount[],
-): readonly DriverAccount[] {
-  const chosenId = useWatch({ control, name: 'accountId' })
-  const [lastChosen, setLastChosen] = useState<DriverAccount>()
-  const chosen = free.find(({ accountId }) => accountId === chosenId)
-  if (chosen !== undefined && chosen !== lastChosen) {
-    setLastChosen(chosen)
-  }
-  return chosen === undefined && lastChosen?.accountId === chosenId ? [...free, lastChosen] : free
+/** The change form's heading, which names the driver. */
+export function ChangeDriverTitle({ driver }: { readonly driver: Driver }) {
+  const { t } = useTranslation('fleet')
+  return (
+    <Trans
+      t={t}
+      i18nKey="driverForm.changeTitle"
+      values={{ name: driver.name }}
+      components={{ name: <bdi /> }}
+    />
+  )
+}
+
+/** What a reload reads: the drivers, with the vehicles in use as they are at the same time. */
+export interface RereadDrivers {
+  readonly drivers: Drivers['drivers']
+  readonly vehicles: readonly Vehicle[]
 }
 
 /** What the change form takes beside {@link DriverFormProps}. */
@@ -167,10 +183,10 @@ export interface ChangeDriverFormProps extends DriverFormProps {
   /** The driver as the form opens, with their own `etag`. */
   readonly driver: Driver
   /**
-   * Reads the drivers again, and gives them, or nothing when the read failed. The page shows a
-   * failed read itself.
+   * Reads the drivers and the vehicles in use again, and gives both, or nothing when a read failed.
+   * The page shows a failed read itself.
    */
-  readonly onReread: () => Promise<Drivers | undefined>
+  readonly onReread: () => Promise<RereadDrivers | undefined>
 }
 
 /**
@@ -185,23 +201,23 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
   const { t } = useTranslation('fleet')
   // The driver the form's values are compared with, whose version a save of them sends.
   const [basis, setBasis] = useState(driver)
-  const form = useSchemaForm(driverSchema, { defaultValues: valuesOf(driver, vehicles) })
+  const schema = useDriverSchema(vehicles)
+  const form = useSchemaForm(schema, { defaultValues: valuesOf(driver, vehicles) })
+  const chosenVehicleId = useWatch({ control: form.control, name: 'defaultVehicleId' })
+  // Nothing chosen yet in its place: once another vehicle is, the hint would speak of the wrong one.
+  const isVehicleNotInUse =
+    !hasVehicleInUse(basis, vehicles) &&
+    (chosenVehicleId === '' || chosenVehicleId === basis.defaultVehicleId)
   const save = useChangeDriver()
-  const saveDriver = useRegisterSave(onClose, CHANGED_BY_A_CHANGE)
+  const saveDriver = useRegisterSave(onClose, REREAD_AFTER_A_CHANGE)
 
   return (
     <DriverFields
-      title={
-        <Trans
-          t={t}
-          i18nKey="driverForm.changeTitle"
-          values={{ name: basis.name }}
-          components={{ name: <bdi /> }}
-        />
-      }
+      title={<ChangeDriverTitle driver={basis} />}
       form={form}
+      schema={schema}
       vehicles={vehicles}
-      vehicleHint={hasVehicleInUse(basis, vehicles) ? undefined : t('driverForm.vehicleNotInUse')}
+      vehicleHint={isVehicleNotInUse ? t('driverForm.vehicleNotInUse') : undefined}
       save={save}
       fieldFor={fieldForChange}
       operation="write"
@@ -230,7 +246,7 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
           return true
         }
         setBasis(current)
-        form.reset(valuesOf(current, vehicles))
+        form.reset(valuesOf(current, reread.vehicles))
         return true
       }}
       onCancel={onClose}
@@ -242,6 +258,7 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
 function DriverFields({
   title,
   form,
+  schema,
   vehicles,
   vehicleHint,
   save,
@@ -255,7 +272,8 @@ function DriverFields({
 }: {
   /** The card's heading: a change form's names the driver as the form holds them. */
   readonly title: ReactNode
-  readonly form: SchemaFormApi<typeof driverSchema>
+  readonly form: SchemaFormApi<DriverSchema>
+  readonly schema: DriverSchema
   readonly vehicles: readonly Vehicle[]
   /** What the vehicle's field says under its label, translated. */
   readonly vehicleHint?: string
@@ -283,7 +301,7 @@ function DriverFields({
       firstField={firstField}
       reloadTexts={{ reading: t('drivers.loading'), failed: t('driverForm.reloadFailed') }}
       form={form}
-      schema={driverSchema}
+      schema={schema}
       save={save}
       fieldFor={fieldFor}
       operation={operation}

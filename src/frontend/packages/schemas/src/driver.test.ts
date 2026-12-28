@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { driverSchema, type DriverFormValues } from './driver.ts'
+import { driverSchema, driverSchemaFor, type DriverFormValues } from './driver.ts'
 import { refusalOf } from './refusals.ts'
 
 const DRIVER: DriverFormValues = {
@@ -40,6 +40,18 @@ describe('the driver form schema', () => {
       'defaultShift.end: REQUIRED',
       'defaultVehicleId: REQUIRED',
     ])
+  })
+
+  test('GivenTheVehiclesInUse_WhenAnotherIsChosen_ThenItIsRefusedAndNoneChosenIsOnlyRequired', () => {
+    const schema = driverSchemaFor(new Set([DRIVER.defaultVehicleId]))
+    const refusalsOf = (defaultVehicleId: string) =>
+      schema
+        .safeParse({ ...DRIVER, defaultVehicleId }, { error: (issue) => refusalOf(issue).code })
+        .error?.issues.map(({ message }) => message)
+
+    expect(refusalsOf(DRIVER.defaultVehicleId)).toBeUndefined()
+    expect(refusalsOf('0190a5e2-0000-7000-8000-000000000109')).toEqual(['VEHICLE_NOT_ACTIVE'])
+    expect(refusalsOf('')).toEqual(['REQUIRED'])
   })
 
   test('GivenAShiftThatDoesNotEndAfterItStarts_WhenParsed_ThenTheShiftItselfIsRefused', () => {

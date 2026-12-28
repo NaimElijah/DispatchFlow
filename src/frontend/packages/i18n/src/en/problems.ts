@@ -181,7 +181,7 @@ export const problems = {
     },
     NOT_AN_ACTIVE_DRIVER: {
       text: 'This driver is no longer in use, or their account may no longer drive.',
-      nextStep: 'Choose another driver.',
+      nextStep: 'Choose another account or driver.',
     },
     // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
     INVALID_DAILY_WINDOW: {

@@ -1,5 +1,6 @@
 import { z } from './zod.ts'
 import { choice, phoneNumber, requiredText, requiredWindow } from './fields.ts'
+import { refusal } from './refusals.ts'
 
 /** The longest name a driver can have: the shared kernel's limit for a name (ADR-106). */
 const NAME_LENGTH = 100
@@ -18,6 +19,22 @@ export const driverSchema = z.object({
   defaultShift: requiredWindow('INVALID_SHIFT'),
   defaultVehicleId: choice,
 })
+
+/**
+ * {@link driverSchema}, which also refuses a default vehicle that isn't in use. The core stores any
+ * vehicle, and a date's fill would then skip the driver (FR-189), so the form is what says so.
+ *
+ * @param vehiclesInUse the IDs of the vehicles in use, as the form offers them now
+ */
+export function driverSchemaFor(vehiclesInUse: ReadonlySet<string>) {
+  return driverSchema.extend({
+    defaultVehicleId: choice.refine(
+      // An empty choice has its own refusal.
+      (vehicleId) => vehicleId === '' || vehiclesInUse.has(vehicleId),
+      refusal('VEHICLE_NOT_ACTIVE'),
+    ),
+  })
+}
 
 /** What the driver form holds while it is filled in. */
 export type DriverFormValues = z.input<typeof driverSchema>
