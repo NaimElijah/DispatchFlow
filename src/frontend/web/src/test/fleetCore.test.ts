@@ -140,6 +140,26 @@ test.for([
 )
 
 test.for([
+  ['Name', { ...detailsOf(1, 1, 'V01'), plate: '7654321' }, 'DUPLICATE_VEHICLE_NAME'],
+  ['Plate', { ...detailsOf(1, 1, 'V03'), plate: '12-345-67' }, 'DUPLICATE_PLATE'],
+] as const)(
+  'GivenAnActiveVehicle_WhenAnotherIsChangedToIts%s_ThenTheFakeCoreAnswers422',
+  async ([, details, code]) => {
+    startFleetCore({
+      depots: [{ depotId: depotIdOf(1), name: 'North depot', active: true }],
+      vehicles: [
+        { vehicleId: vehicleIdOf(1), active: true, ...detailsOf(1, 1, 'V01'), plate: '1234567' },
+        { vehicleId: vehicleIdOf(2), active: true, ...detailsOf(1, 1, 'V02'), plate: '2222222' },
+      ],
+    })
+
+    expect(await refusalOf('PUT', `${VEHICLES}/${vehicleIdOf(2)}`, CURRENT, details)).toMatchObject(
+      { status: 422, error: { code, params: { usedBy: vehicleIdOf(1) } } },
+    )
+  },
+)
+
+test.for([
   ['ItsOwnNameAndPlate', 'PUT', `/${vehicleIdOf(1)}`, detailsOf(1, 1), 204],
   ['ARetiredVehiclesName', 'POST', '', { ...detailsOf(1, 1, 'V02'), plate: '7654321' }, 201],
 ] as const)(

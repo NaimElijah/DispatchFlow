@@ -178,6 +178,8 @@ export function VehiclesPage() {
             />
           </FormCard>
         ) : (
+          // The newest version, not the one the button was pressed at: the form may take the message's
+          // place later, once a depot is added elsewhere. It keeps the version it opens with.
           <AddVehicleForm etag={etag ?? open.etag} {...formProps} />
         ))}
       {open?.kind === 'change' && (
