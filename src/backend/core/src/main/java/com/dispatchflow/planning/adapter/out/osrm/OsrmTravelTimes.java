@@ -53,7 +53,7 @@ final class OsrmTravelTimes implements TravelTimes {
         try {
             return new OsrmTable(answer.durations(), answer.distances()).toMatrix(points);
         } catch (RoadNetworkUnavailable unreadable) {
-            throw OsrmClient.logged(TABLE, unreadable);
+            throw OsrmClient.unreadable(TABLE, OsrmTable.UNREADABLE, unreadable);
         }
     }
 

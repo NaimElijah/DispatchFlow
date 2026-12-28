@@ -61,12 +61,12 @@ final class OsrmRouteShapes implements RouteShapes {
                 ? null
                 : answer.routes().getFirst().geometry();
         if (geometry == null) {
-            throw OsrmClient.logged(ROUTE, new RoadNetworkUnavailable(UNREADABLE));
+            throw OsrmClient.unreadable(ROUTE, UNREADABLE, null);
         }
         try {
             return new RouteShape(PolylineDecoder.decode(geometry));
         } catch (IllegalArgumentException unreadable) {
-            throw OsrmClient.logged(ROUTE, new RoadNetworkUnavailable(UNREADABLE));
+            throw OsrmClient.unreadable(ROUTE, UNREADABLE, unreadable);
         }
     }
 

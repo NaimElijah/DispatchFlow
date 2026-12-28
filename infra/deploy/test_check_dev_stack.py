@@ -143,16 +143,21 @@ def test_given_a_solve_variable_no_property_binds_when_the_core_is_checked_then_
     ) == ["core's DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE binds no property of application.properties"]
 
 
-def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_it_is_named() -> (
-    None
-):
-    """A misspelled grace binds nothing, so the core would keep the file's 30 seconds unseen."""
+@pytest.mark.parametrize(
+    ("name", "default"),
+    [
+        ("DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS", "30"),
+        ("DISPATCHFLOW_OSRM_TIMEOUT_SECONDS", "10"),
+    ],
+)
+def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_it_is_named(
+    name: str, default: str
+) -> None:
+    """A misspelled grace or OSRM timeout binds nothing; the core keeps the file's value unseen."""
     assert check.core_default_problems(
-        core_environment(
-            DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS="${DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS:-30}"
-        ),
+        core_environment(**{name: f"${{{name}:-{default}}}"}),
         CORE_SOLVE_PROPERTIES,
-    ) == ["core's DISPATCHFLOW_OPTIMIZER_GRACE_SECONDS binds no property of application.properties"]
+    ) == [f"core's {name} binds no property of application.properties"]
 
 
 def test_given_a_grace_apart_from_the_properties_when_the_core_is_checked_then_it_is_named() -> (
@@ -2034,7 +2039,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         caddyfile_text=SAFE_CADDYFILE.replace("file_server\n", "file_server browse\n"),
         core_properties_text="dispatchflow.solve.lateness-rate=5\n",
         core_pom_text=POM_ON_WIREMOCK_3_13_3.replace("3.13.3", "3.13.4"),
-        osrm_test_text=OSRM_TEST_ON_PIN,
+        osrm_test_text=OSRM_TEST_ON_PIN.replace("26.11.0", "26.10.0"),
     )
 
     problems = " | ".join(
@@ -2060,6 +2065,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "packageManager names another pnpm",
         "copies another uv than mise.toml's",
         "the tiles service runs caddy:2.11.10-alpine",
+        "TestRoadsOsrm starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian",
         "the tiles Caddyfile lists folders with browse",
         "the stack's postgres command differs",
         "osrm is under the osrm profile",

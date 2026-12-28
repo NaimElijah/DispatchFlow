@@ -4,7 +4,9 @@
   in Docker, carry `@IntegrationTest` and share one context and container, but for
   `@TomcatIntegrationTest`, which needs a real Tomcat, and `RunSolveJobDefectIT`, whose `@MockitoBean`
   override changes the context-cache key and so gives it a context and database of its own. A new
-  bean override is a deliberate choice of a fresh context, not an accident.
+  bean override is a deliberate choice of a fresh context, not an accident. `OsrmTravelTimesIT` and
+  `OsrmRouteShapesIT` are the exception: they start a real OSRM, with no Spring context and no
+  database.
 - An `*IT` that places orders through the API or `PlaceOrder` takes its dates from `DaysAhead`, on
   days no other class lists there. An `@IntegrationTest` runs on `SettableClock`, which starts each
   test at the same instant and moves only forward. `DaysAhead` is for it alone:

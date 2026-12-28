@@ -60,6 +60,17 @@ class OsrmTableTest {
     }
 
     @Test
+    void GivenADiagonalOtherThanZero_WhenMapped_ThenZeroFromEachPointToItself() {
+        // OSRM answers a point to itself with the road it snaps to, which can be a few metres.
+        OsrmTable table = new OsrmTable(rows(row(3.2, 61.0), row(71.0, 0.4)), rows(row(12.0, 500.0), row(612.0, 7.5)));
+
+        TravelMatrix matrix = table.toMatrix(TWO);
+
+        assertThat(matrix.seconds()).containsExactly(0, 61, 71, 0);
+        assertThat(matrix.metres()).containsExactly(0, 500, 612, 0);
+    }
+
+    @Test
     void GivenNoRouteInEitherTable_WhenMapped_ThenNoRouteInBothLists() {
         OsrmTable table = new OsrmTable(rows(row(0.0, null), row(7.0, 0.0)), rows(row(0.0, 70.0), row(null, 0.0)));
 
@@ -74,6 +85,10 @@ class OsrmTableTest {
                 Arguments.argumentSet("no durations", new OsrmTable(null, WHOLE)),
                 Arguments.argumentSet("no distances", new OsrmTable(WHOLE, null)),
                 Arguments.argumentSet("a row short", new OsrmTable(WHOLE, rows(row(0.0, 1.0)))),
+                Arguments.argumentSet(
+                        "a row too many", new OsrmTable(WHOLE, rows(row(0.0, 1.0), row(1.0, 0.0), row(1.0, 1.0)))),
+                Arguments.argumentSet(
+                        "a value too many", new OsrmTable(rows(row(0.0, 1.0, 2.0), row(1.0, 0.0)), WHOLE)),
                 Arguments.argumentSet("a missing row", new OsrmTable(rows(row(0.0, 1.0), null), WHOLE)),
                 Arguments.argumentSet("a value short", new OsrmTable(rows(row(0.0, 1.0), row(1.0)), WHOLE)),
                 Arguments.argumentSet("a negative value", new OsrmTable(rows(row(0.0, -0.1), row(1.0, 0.0)), WHOLE)),

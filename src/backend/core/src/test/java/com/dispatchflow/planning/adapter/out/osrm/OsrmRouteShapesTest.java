@@ -19,7 +19,9 @@ import com.dispatchflow.shared.GeoPoint;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,17 +72,30 @@ class OsrmRouteShapesTest {
         osrm.stubFor(get(anyUrl()).willReturn(response));
     }
 
-    /** The failure is the port's error for the reason, logged once at WARN, and names no point. */
-    private void assertUnavailable(Throwable thrown, String reason) {
+    /**
+     * The failure is the port's error for the reason, logged once at the level, with OSRM's status and
+     * code as fields when it gave them, and names no point.
+     */
+    private void assertUnavailable(
+            Throwable thrown, String reason, Level level, @Nullable Integer status, @Nullable String osrmCode) {
         assertThat(thrown)
                 .isInstanceOf(RoadNetworkUnavailable.class)
                 .hasMessage(reason)
                 .hasNoCause();
         assertThat(logs.events()).hasSize(1);
-        assertThat(logs.at(Level.WARN)).singleElement().satisfies(event -> {
-            assertThat(CapturedLogs.keyValues(event))
-                    .containsEntry("reason", reason)
-                    .containsEntry("service", "route");
+        assertThat(logs.at(level)).singleElement().satisfies(event -> {
+            Map<String, Object> fields = CapturedLogs.keyValues(event);
+            assertThat(fields).containsEntry("reason", reason).containsEntry("service", "route");
+            if (status == null) {
+                assertThat(fields).doesNotContainKey("status");
+            } else {
+                assertThat(fields).containsEntry("status", status);
+            }
+            if (osrmCode == null) {
+                assertThat(fields).doesNotContainKey("osrmCode");
+            } else {
+                assertThat(fields).containsEntry("osrmCode", osrmCode);
+            }
             assertThat(CapturedLogs.textsOf(event))
                     .allSatisfy(text -> assertThat(text).doesNotContain(PLACES));
         });
@@ -140,28 +155,35 @@ class OsrmRouteShapesTest {
 
         Throwable thrown = catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
 
-        assertUnavailable(thrown, reason);
+        // A refusal asks someone to look at the points or the network, so it is an ERROR.
+        assertUnavailable(thrown, reason, Level.ERROR, 400, reason.substring(reason.lastIndexOf(' ') + 1));
     }
 
     static Stream<Arguments> answersWithNoLine() {
         return Stream.of(
-                Arguments.argumentSet("no route", "{\"code\":\"Ok\",\"routes\":[]}"),
-                Arguments.argumentSet("no routes at all", "{\"code\":\"Ok\"}"),
-                Arguments.argumentSet("a route with no line", "{\"code\":\"Ok\",\"routes\":[{}]}"),
+                Arguments.argumentSet("no route", "{\"code\":\"Ok\",\"routes\":[]}", "Ok"),
+                Arguments.argumentSet("no routes at all", "{\"code\":\"Ok\"}", "Ok"),
+                Arguments.argumentSet("a route with no line", "{\"code\":\"Ok\",\"routes\":[{}]}", "Ok"),
                 Arguments.argumentSet(
-                        "a line that is no polyline", "{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@ 34.79\"}]}"),
+                        "a line that is no polyline",
+                        "{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@ 34.79\"}]}",
+                        "Ok"),
                 Arguments.argumentSet(
-                        "a line of another type", "{\"code\":\"Ok\",\"routes\":[{\"geometry\":[34.79]}]}"));
+                        "a line of another type, which isn't read at all",
+                        "{\"code\":\"Ok\",\"routes\":[{\"geometry\":[34.79]}]}",
+                        null),
+                Arguments.argumentSet(
+                        "an answer past the limit", "{\"code\":\"Ok\"}" + " ".repeat(OsrmClient.MOST_BYTES), null));
     }
 
     @ParameterizedTest
     @MethodSource("answersWithNoLine")
-    void GivenAnAnswerWithNoLineToRead_WhenAlong_ThenRoadNetworkUnavailable(String body) {
+    void GivenAnAnswerWithNoLineToRead_WhenAlong_ThenRoadNetworkUnavailable(String body, @Nullable String osrmCode) {
         answer(okJson(body));
 
         Throwable thrown = catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
 
-        assertUnavailable(thrown, OsrmRouteShapes.UNREADABLE);
+        assertUnavailable(thrown, OsrmRouteShapes.UNREADABLE, Level.ERROR, 200, osrmCode);
     }
 
     @Test
@@ -169,6 +191,6 @@ class OsrmRouteShapesTest {
         // Port 1 is closed on loopback, so the connection is refused at once.
         Throwable thrown = catchThrowable(() -> adapter("http://127.0.0.1:1").along(List.of(DEPOT, BACK)));
 
-        assertUnavailable(thrown, OsrmClient.UNREACHABLE);
+        assertUnavailable(thrown, OsrmClient.UNREACHABLE, Level.WARN, null, null);
     }
 }

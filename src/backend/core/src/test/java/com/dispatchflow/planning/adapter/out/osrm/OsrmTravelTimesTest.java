@@ -19,8 +19,11 @@ import com.dispatchflow.shared.GeoPoint;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.net.http.HttpTimeoutException;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -49,6 +52,9 @@ class OsrmTravelTimesTest {
     private static final String TABLE = """
             {"code":"Ok","durations":[[0,60.4],[71,0]],"distances":[[0,500],[612.5,0]]}""";
 
+    /** Spaces, which JSON allows after a value, so only its length is wrong. */
+    private static final String PAST_THE_LIMIT = " ".repeat(OsrmClient.MOST_BYTES + 1);
+
     /** Long enough for an answer on loopback, with none of the failure tests waiting for it. */
     private static final String PATIENT = "10s";
 
@@ -57,7 +63,13 @@ class OsrmTravelTimesTest {
     /** Longer than {@link #SHORT_TIMEOUT}. */
     private static final int PAST_THE_TIMEOUT_MILLIS = 2_000;
 
-    private static final int BODY_PIECES = 5;
+    /** Long enough for the first piece of a slow body, and too short for the last. */
+    private static final String MID_BODY_TIMEOUT = "1s";
+
+    private static final int BODY_PIECES = 10;
+
+    /** A piece every 300 ms, so the status comes at 300 ms and the whole body at 3 seconds. */
+    private static final int BODY_MILLIS = 3_000;
 
     @RegisterExtension
     static final WireMockExtension osrm = WireMockExtension.newInstance()
@@ -88,15 +100,39 @@ class OsrmTravelTimesTest {
     }
 
     /** The failure is the port's error for the reason, logged once at WARN, and names no point. */
+    /** A failure that passes by itself: one WARN line, with no status and no code from OSRM. */
     private void assertUnavailable(Throwable thrown, String reason) {
+        assertUnavailable(thrown, reason, Level.WARN, null, null);
+    }
+
+    /**
+     * The failure is the port's error for the reason, logged once at the level, with OSRM's status and
+     * code as fields when it gave them, and names no point.
+     */
+    private void assertUnavailable(
+            Throwable thrown, String reason, Level level, @Nullable Integer status, @Nullable String osrmCode) {
         assertThat(thrown)
                 .isInstanceOf(RoadNetworkUnavailable.class)
                 .hasMessage(reason)
                 .hasNoCause()
                 .hasNoSuppressedExceptions();
         assertThat(logs.events()).hasSize(1);
-        assertThat(logs.at(Level.WARN)).singleElement().satisfies(event -> {
-            assertThat(CapturedLogs.keyValues(event)).containsEntry("reason", reason);
+        assertThat(logs.at(level)).singleElement().satisfies(event -> {
+            Map<String, Object> fields = CapturedLogs.keyValues(event);
+            assertThat(fields).containsEntry("reason", reason);
+            if (status == null) {
+                assertThat(fields).doesNotContainKey("status");
+            } else {
+                assertThat(fields).containsEntry("status", status);
+            }
+            if (osrmCode == null) {
+                assertThat(fields).doesNotContainKey("osrmCode");
+            } else {
+                assertThat(fields).containsEntry("osrmCode", osrmCode);
+            }
+            assertThat(event.getThrowableProxy())
+                    .as("the failure's types and frames")
+                    .isNotNull();
             assertThat(CapturedLogs.textsOf(event))
                     .allSatisfy(text -> assertThat(text).doesNotContain(PLACES));
         });
@@ -112,7 +148,7 @@ class OsrmTravelTimesTest {
         assertThat(matrix.seconds()).containsExactly(0, 61, 71, 0);
         assertThat(matrix.metres()).containsExactly(0, 500, 613, 0);
         osrm.verify(1, getRequestedFor(urlEqualTo(TWO_POINTS_CALL)));
-        osrm.verify(1, getRequestedFor(anyUrl()));
+        osrm.verify(1, getRequestedFor(anyUrl()).withoutHeader("Upgrade").withoutHeader("Accept-Encoding"));
         assertThat(logs.events()).isEmpty();
     }
 
@@ -150,48 +186,97 @@ class OsrmTravelTimesTest {
                                 .withStatus(400)
                                 .withHeader("Content-Type", "application/json")
                                 .withBody("{\"code\":\"TooBig\",\"message\":\"near 34.7915,31.252\"}"),
-                        "OSRM answered 400 TooBig"),
+                        "OSRM answered 400 TooBig",
+                        Level.ERROR,
+                        400,
+                        "TooBig"),
                 Arguments.argumentSet(
                         "a code other than Ok",
                         okJson("{\"code\":\"NoTable\",\"message\":\"No table\"}"),
-                        "OSRM answered 200 NoTable"),
+                        "OSRM answered 200 NoTable",
+                        Level.ERROR,
+                        200,
+                        "NoTable"),
                 Arguments.argumentSet(
-                        "a code that is no code", okJson("{\"code\":\"34.7915,31.252\"}"), "OSRM answered 200"),
-                Arguments.argumentSet("no code", okJson("{}"), "OSRM answered 200"),
+                        "a code that is no code",
+                        okJson("{\"code\":\"34.7915,31.252\"}"),
+                        "OSRM answered 200",
+                        Level.ERROR,
+                        200,
+                        null),
+                Arguments.argumentSet("no code", okJson("{}"), "OSRM answered 200", Level.ERROR, 200, null),
                 Arguments.argumentSet(
                         "a proxy's page",
                         aResponse()
                                 .withStatus(502)
                                 .withHeader("Content-Type", "text/html")
                                 .withBody("<p>31.252</p>"),
-                        "OSRM answered 502"),
-                Arguments.argumentSet("503 with no body", aResponse().withStatus(503), "OSRM answered 503"),
+                        "OSRM answered 502",
+                        Level.WARN,
+                        502,
+                        null),
+                Arguments.argumentSet(
+                        "503 with no body", aResponse().withStatus(503), "OSRM answered 503", Level.WARN, 503, null),
+                Arguments.argumentSet(
+                        "503 with a malformed content type",
+                        aResponse().withStatus(503).withHeader("Content-Type", "nonsense"),
+                        "OSRM answered 503",
+                        Level.WARN,
+                        503,
+                        null),
+                Arguments.argumentSet(
+                        "a refusal too long to read",
+                        aResponse().withStatus(400).withBody(PAST_THE_LIMIT),
+                        "OSRM answered 400",
+                        Level.ERROR,
+                        400,
+                        null),
+                Arguments.argumentSet(
+                        "a table too long to read",
+                        okJson(TABLE + PAST_THE_LIMIT),
+                        OsrmTable.UNREADABLE,
+                        Level.ERROR,
+                        200,
+                        null),
                 Arguments.argumentSet(
                         "a redirect",
                         aResponse().withStatus(302).withHeader("Location", "/elsewhere"),
-                        "OSRM answered 302"),
-                Arguments.argumentSet("an empty 200", aResponse().withStatus(200), OsrmTable.UNREADABLE),
+                        "OSRM answered 302",
+                        Level.ERROR,
+                        302,
+                        null),
                 Arguments.argumentSet(
-                        "broken JSON", okJson("{\"code\":\"Ok\",\"durations\":[[31.252"), OsrmTable.UNREADABLE),
+                        "an empty 200", aResponse().withStatus(200), OsrmTable.UNREADABLE, Level.ERROR, 200, null),
+                Arguments.argumentSet(
+                        "broken JSON",
+                        okJson("{\"code\":\"Ok\",\"durations\":[[31.252"),
+                        OsrmTable.UNREADABLE,
+                        Level.ERROR,
+                        200,
+                        null),
                 Arguments.argumentSet(
                         "a table over other points",
                         okJson("{\"code\":\"Ok\",\"durations\":[[0]],\"distances\":[[0]]}"),
-                        OsrmTable.UNREADABLE),
-                Arguments.argumentSet(
-                        "a malformed content type",
-                        aResponse().withHeader("Content-Type", "nonsense").withBody(TABLE),
-                        OsrmTable.UNREADABLE));
+                        OsrmTable.UNREADABLE,
+                        Level.ERROR,
+                        200,
+                        "Ok"));
     }
 
     @ParameterizedTest
     @MethodSource("answersWithNoTable")
     void GivenAnAnswerWithNoTable_WhenBetween_ThenRoadNetworkUnavailableWithTheStatusOrCodeAlone(
-            ResponseDefinitionBuilder answer, String reason) {
+            ResponseDefinitionBuilder answer,
+            String reason,
+            Level level,
+            @Nullable Integer status,
+            @Nullable String osrmCode) {
         answer(answer);
 
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
-        assertUnavailable(thrown, reason);
+        assertUnavailable(thrown, reason, level, status, osrmCode);
+        osrm.verify(1, getRequestedFor(anyUrl()));
     }
 
     @Test
@@ -203,31 +288,41 @@ class OsrmTravelTimesTest {
         assertUnavailable(thrown, OsrmClient.UNREACHABLE);
     }
 
-    @Test
-    void GivenTheConnectionBreaks_WhenBetween_ThenRoadNetworkUnavailable() {
-        answer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+    static Stream<Arguments> brokenConnections() {
+        return Stream.of(
+                Arguments.argumentSet("before the status", aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)),
+                Arguments.argumentSet("in the body", okJson(TABLE).withFault(Fault.MALFORMED_RESPONSE_CHUNK)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("brokenConnections")
+    void GivenTheConnectionBreaks_WhenBetween_ThenRoadNetworkUnavailable(ResponseDefinitionBuilder broken) {
+        answer(broken);
 
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
         assertUnavailable(thrown, OsrmClient.CONNECTION_LOST);
     }
 
-    static Stream<Arguments> lateAnswers() {
-        return Stream.of(
-                Arguments.argumentSet("no status", okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS)),
-                Arguments.argumentSet(
-                        "part of the body",
-                        okJson(TABLE).withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS)));
-    }
-
-    @ParameterizedTest
-    @MethodSource("lateAnswers")
-    void GivenOsrmTimesOut_WhenBetween_ThenRoadNetworkUnavailable(ResponseDefinitionBuilder late) {
-        answer(late);
+    @Test
+    void GivenOsrmTimesOut_WhenBetween_ThenRoadNetworkUnavailable() {
+        answer(okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
 
         Throwable thrown = catchThrowable(() -> adapter(SHORT_TIMEOUT).between(TWO));
 
         assertUnavailable(thrown, OsrmClient.PAST_THE_TIMEOUT);
+    }
+
+    @Test
+    void GivenABodyThatEndsPastTheTimeout_WhenBetween_ThenOsrmDidntAnswerInTime() {
+        answer(okJson(TABLE).withChunkedDribbleDelay(BODY_PIECES, BODY_MILLIS));
+
+        Throwable thrown = catchThrowable(() -> adapter(MID_BODY_TIMEOUT).between(TWO));
+
+        assertUnavailable(thrown, OsrmClient.PAST_THE_TIMEOUT);
+        // Cut short before the status, the client throws an HttpTimeoutException instead.
+        assertThat(CapturedLogs.textsOf(logs.events().getFirst()))
+                .noneMatch(text -> text.contains(HttpTimeoutException.class.getSimpleName()));
     }
 
     @Test

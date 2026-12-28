@@ -60,8 +60,9 @@ only client of the optimizer ([ADR-002](../ADRs/ADR-002-core-backend-and-separat
 Today the core and the optimizer each start and answer a health probe, and the core's persistence
 adapters store every module's aggregates in PostgreSQL. The optimizer's OR-Tools solver routes a
 daily problem within capacity and time and drops what doesn't fit, called by its `Solve` use case,
-which `POST /v1/solve` runs. The core's optimizer client calls that operation, and its geocoding
-job calls OSRM's `nearest`, to measure how far a found point lies from a road. The web app calls the
+which `POST /v1/solve` runs. The core's optimizer client calls that operation, its geocoding
+job calls OSRM's `nearest`, to measure how far a found point lies from a road, and a solve calls
+OSRM's `table` for its travel times. The web app calls the
 core's client API, and so does `research`'s `just seed`, which loads a day to plan into a development
 core ([ADR-221](../ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 No other component calls another.
@@ -72,7 +73,7 @@ flowchart LR
     mobile["mobile"] -.->|"client API"| core
     core -->|"optimization API: solve"| optimizer["optimizer"]
     core -->|"JDBC"| pg[("PostgreSQL")]
-    core -->|"HTTP: nearest"| osrm["osrm"]
+    core -->|"HTTP: nearest, table"| osrm["osrm"]
     research["research"] -->|"path dependency"| optimizer
     research -->|"client API: just seed"| core
 ```
@@ -253,13 +254,15 @@ through `registerCustomer`, `placeCustomerLocation` and `placeOrder`. The servic
 Nor has the optimizer: Planning's `OptimizerRouteOptimizer` asks it to solve a day under every
 profile, at the address `DISPATCHFLOW_OPTIMIZER_BASEURL` gives, which the core can't start without. Nor have
 the travel times: Planning's `OsrmTravelTimes` asks OSRM for a solve's matrix in one `table` call,
-rounded up to whole seconds and metres, at the address `DISPATCHFLOW_OSRM_BASEURL` gives, and any
-failure fails the solve as *road network unavailable*, its one log line naming no place (NFR-19).
+rounded up to whole seconds and metres, at the address `DISPATCHFLOW_OSRM_BASEURL` gives. Any
+failure fails the solve as *road network unavailable*, its one log line naming no place (NFR-19),
+but for the core shutting down mid-call, whose interrupt fails it as *interrupted* (BR-74).
 Nor have the route shapes: Planning's `OsrmRouteShapes` asks OSRM's `route` service for a route's
 line through its waypoints, one call each time it is read and no cache, and decodes its `polyline6`
 in the core (TS §9). Any failure, `NoRoute` and `NoSegment` included, is *road network
 unavailable*, which `getRouteShape` answers 503. Both adapters call OSRM through `OsrmClient`,
-which keeps every coordinate out of their errors and their log line.
+which reads at most 4 MiB of an answer and keeps every coordinate out of their errors and their
+log line.
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names
 `AuditLogService`, `PlanningConfiguration`'s names `ApplySolveResult`, `ApplySolveResultChange`,
@@ -444,7 +447,8 @@ end-to-end tests' control endpoints. Nothing depends on `web`, and it uses only 
 
 Components meet only at the two contracts under `contracts/`
 ([ADR-006](../ADRs/ADR-006-versioned-openapi-contracts.md)), and the core meets OSRM at its own
-HTTP service, `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085):
+HTTP services: `nearest`, whose answer `OsrmRoadSnap` reads (ADR-085), and `table`, whose answer
+`OsrmTravelTimes` reads (ADR-052):
 
 - `contracts/client-api/v1/openapi.yaml` has `/api/v1` as its `servers` entry. Its `paths` holds
   Planning's six operations, `listPlansOnDate` (`GET /plans`), `openPlan` (`POST /plans`), `getPlan`
@@ -846,8 +850,7 @@ flagged addresses, the location page, the customer form and the persistence adap
 
 A solve job's trace ID reaches the optimizer as a `traceparent`, so the lines both services log
 for one solve share it. A request traced from a frontend through `core` and `optimizer` and back
-can't be written yet: in the development stack a solve stops earlier, at the vehicles and drivers, which Fleet doesn't
-serve yet (#210).
+isn't written yet.
 
 ## External dependencies and integration points
 
@@ -862,7 +865,7 @@ serve yet (#210).
 | pyosmium 4.4.0 (`osmium` on PyPI) | `research`'s generator | Reads house addresses and town boundaries from the full extract `just data` keeps in `data/osm/`, `israel-and-palestine-<pin>.osm.pbf` with the justfile's `geofabrik_extract` as the pin, never from the `beer-sheva.osm.pbf` clip beside it, which cuts the boundaries of towns on its edge. A BSD 2-clause licence; the addresses are OpenStreetMap data under the ODbL 1.0 |
 | Faker 40.83.0 | `research`'s generator | Customers' names in Hebrew (`he_IL`), seeded per day. MIT licence |
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `tiles` service; `just data` | Serves `data/tiles/` and answers the PMTiles reader's range requests ([ADR-084](../ADRs/ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md)). Its shell, `wget` and `tar` run the `just data` steps the pmtiles image can't. Apache License 2.0 |
-| OSRM 26.11.0 (`ghcr.io/project-osrm/osrm-backend:26.11.0-debian`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `osrm` service; `just data`; the core's `OsrmRoadSnap` | Prepares the road network with its car profile and serves travel times and routes, and the core's geocoding job the distance from a found point to a road. A BSD 2-clause licence |
+| OSRM 26.11.0 (`ghcr.io/project-osrm/osrm-backend:26.11.0-debian`, on its tag until January: [ADR-047](../ADRs/ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md)) | the development stack's `osrm` service; `just data`; the core's `OsrmRoadSnap` and `OsrmTravelTimes` | Prepares the road network with its car profile and serves travel times and routes, and the core's geocoding job the distance from a found point to a road. A BSD 2-clause licence |
 | osmium-tool 1.18.0-1 (Debian trixie's package, in `infra/osrm/Dockerfile`: [ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)) | `just data` | Clips Geofabrik's extract to `infra/osrm/beer-sheva.geojson`. A GPL-3.0-or-later licence; it runs only on the laptop, and nothing ships it |
 | Geofabrik's Israel and Palestine extract of 1 December 2026 (pinned with its hash: [ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)) | `just data`, for OSRM; `research`'s generator, for houses and town boundaries | The road network, the houses and the boundaries, from OpenStreetMap under ODbL 1.0 |
 | go-pmtiles 1.31.2 (`protomaps/go-pmtiles`, pinned by digest) | `just data` | Cuts Be'er Sheva's tiles from the pinned Protomaps build. A BSD 3-clause licence |
