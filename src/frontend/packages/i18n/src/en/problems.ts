@@ -275,7 +275,7 @@ export const problems = {
     },
     IMPORT_EXPIRED: {
       text: 'This preview has expired: a preview is kept for one hour.',
-      nextStep: 'Upload the same file again to check it anew, then confirm it.',
+      nextStep: 'Upload its file again to check it anew, then confirm it.',
     },
     ENCODING_NOT_CONFIRMED: {
       text: 'This file is not saved as UTF-8, so it was not imported.',

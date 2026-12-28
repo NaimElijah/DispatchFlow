@@ -28,6 +28,7 @@ import {
 import { PreviewTable } from './PreviewTable.tsx'
 import { RowErrors } from './RowErrors.tsx'
 import { UploadStep } from './UploadStep.tsx'
+import { useFileUpload } from './useFileUpload.ts'
 import { useMinutesLeft } from './useMinutesLeft.ts'
 
 /**
@@ -107,9 +108,11 @@ function RejectedRowsList({ rows }: { readonly rows: readonly OrderImportRow[] }
  * How many rows the preview's check rejected and how many should import, and the first rejected
  * rows by their number with their reasons and what to fix (FR-204, FR-312, NFR-144); the table
  * lists every one. The count is the preview's and no promise: confirming checks every row again
- * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413), so it says to
- * fix the file instead. Its heading takes the focus when a new preview arrives (NFR-46). While its
- * valid rows may be in already, it doesn't say to upload the whole file again (ADR-172).
+ * (ADR-172 decision 2). With every row rejected there is nothing to confirm (FR-413). It sends the
+ * dispatcher to each row's own words, since not every row can be fixed in the file: one whose
+ * address several customers share is added in *New order*. Its heading takes the focus when a new
+ * preview arrives (NFR-46). While its valid rows may be in already, it doesn't say to upload the
+ * whole file again (ADR-172).
  */
 function PreviewSummary({
   preview,
@@ -285,12 +288,12 @@ function EndedMessage({ end, leftOut }: { readonly end: Ended; readonly leftOut:
       color={end === 'discardedHere' ? 'green' : 'red'}
       title={text}
     >
-      <Text size="sm">{nextStep}</Text>
       {leftOut > 0 && (
         <Text size="sm" fw={600}>
-          {t('importScreen.result.leftOut', { count: leftOut })}
+          {t('importScreen.ended.leftOut', { count: leftOut })}
         </Text>
       )}
+      <Text size="sm">{nextStep}</Text>
     </Alert>
   )
 }
@@ -333,7 +336,10 @@ function AskingStatus() {
   )
 }
 
-/** The minutes left to confirm a preview, which ends it once none is left (FR-399). */
+/**
+ * The minutes left to confirm a preview (FR-399). Once none is left, the screen asks the core what
+ * became of it, which ends it; after a confirmation the core never answered, only Try again asks.
+ */
 function TimeLeft({ onExpired }: { readonly onExpired: (() => void) | undefined }) {
   const { t } = useTranslation('orders')
   // It first shows as the preview arrives, so the hour starts here. `expiresAt` is on the core's
@@ -366,7 +372,7 @@ function FileFigures({
   readonly rows: readonly OrderImportRow[]
   readonly outcome: OrderImportOutcome | undefined
   readonly mayBeImported: boolean
-  /** Called once the hour is over, or, while it is `undefined`, as soon as it is given. */
+  /** Called at most once, when the hour is over; while it is `undefined`, the call is held. */
   readonly onExpired: (() => void) | undefined
 }) {
   const { t } = useTranslation('orders')
@@ -462,7 +468,9 @@ type Ended = Exclude<PreviewEnd, 'stale'> | 'discardedHere'
  * discarding it; leaving the screen drops them. A confirmation's answer replaces the preview's
  * counts and reasons, since it checked every row again; one that found no row valid keeps the
  * preview (FR-413). A preview that ends, by its hour, a discard, or another tab, returns the upload
- * step with why. The page's title and path hold no file name, which may name a customer (ADR-076).
+ * step with why, and with the file chosen last, or why it was refused. As the hour ends the core is
+ * asked, but not after a confirmation it never answered: only Try again asks then. The page's title
+ * and path hold no file name, which may name a customer (ADR-076).
  */
 export function ImportScreen() {
   const { t } = useTranslation('orders')
@@ -505,8 +513,8 @@ export function ImportScreen() {
   const mayBeImported = isOutcomeUnknown || isUnanswered
   // As the hour ends, a call on its way may have been in time: its own answer says so. A confirmation
   // that got none may still be running, and until it is stored the core would say the preview is
-  // gone; Try again, which the screen then offers, waits for it.
-  const mustWaitToAsk = callPending || (isUnanswered && !isOutcomeUnknown)
+  // gone. So nothing asks by itself after one: the screen offers Try again.
+  const mustWaitToAsk = callPending || isUnanswered
   const shownStage = shown === undefined ? undefined : `${shown.importId}:${decided?.kind ?? ''}`
 
   useEffect(() => {
@@ -533,6 +541,7 @@ export function ImportScreen() {
     setEnded(undefined)
     setEndedLeftOut([])
   }
+  const upload = useFileUpload(onUploaded)
 
   /**
    * The preview can be neither confirmed nor discarded any more: it leaves the cache.
@@ -591,7 +600,7 @@ export function ImportScreen() {
           {end !== undefined && <EndedMessage end={end} leftOut={endedLeftOut.length} />}
           {!inProgress && (
             <Card>
-              <UploadStep onUploaded={onUploaded} />
+              <UploadStep upload={upload} />
             </Card>
           )}
           {end === 'alreadyConfirmed' && endedLeftOut.length > 0 && (
@@ -665,7 +674,7 @@ export function ImportScreen() {
             {read.isFetching && read.error === null && <AskingStatus />}
             <Card>
               <UploadStep
-                onUploaded={onUploaded}
+                upload={upload}
                 replacing
                 beside={
                   shown !== undefined &&

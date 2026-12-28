@@ -98,7 +98,7 @@ describe('the import screen', () => {
     ).toBeDefined()
     // A row's own reason may say otherwise than to fix it, such as to add its order in New order.
     expect(summary.textContent).toContain(
-      'Each one says what to do. If you fix the file, upload the whole file again instead of confirming.',
+      'Each one says what to do. If you fix this file, upload all of it again instead of confirming.',
     )
     const rejected = within(summary).getAllByRole('listitem')[0]
     expect(rejected.textContent).toBe(
@@ -142,6 +142,8 @@ describe('the import screen', () => {
     const kept = queryClient.getQueryData<Answer<OrderImport>>(orderImportKey(IMPORT_ID))
     expect(kept?.etag).toBe(IMPORT_ETAG)
     expect(kept?.data?.kind).toBe('PREVIEWED')
+    // The file and its rows are personal data, and that entry is their one copy (NFR-230).
+    await vi.waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })
 
   test('GivenACleanPreview_WhenShown_ThenEveryRowShouldImportAndNoneIsRejected', async () => {
@@ -222,7 +224,7 @@ describe('the import screen', () => {
     // With none left to import, there is nothing to confirm (FR-413).
     expect(
       within(summary).getByText(
-        'No row can be imported. Each one says what to do. If you fix the file, upload it again.',
+        'No row can be imported. Each one says what to do. If you fix this file, upload it again.',
       ),
     ).toBeDefined()
     expect(within(summary).queryByText(/should import/)).toBeNull()
@@ -298,6 +300,16 @@ describe('the import screen', () => {
     await vi.waitFor(() =>
       expect(queryClient.getQueriesData({ queryKey: ORDER_IMPORTS_KEY })).toEqual([]),
     )
+  })
+
+  test('GivenAnUploadThatFailed_WhenTheScreenIsLeft_ThenItsFileDoesNotStayInMemory', async () => {
+    server.use(http.post('/api/v1/order-imports', () => HttpResponse.error()))
+    const { router, queryClient } = await uploadOnTheScreen()
+    await screen.findByRole('button', { name: 'Try again' })
+
+    await router.navigate({ to: '/' })
+
+    await vi.waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })
 
   test('GivenAnUploadOnItsWay_WhenTheScreenIsLeft_ThenItsAnswerIsNotKept', async () => {

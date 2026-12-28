@@ -45,3 +45,17 @@
 .table :is(th, td):nth-child(3) {
   min-inline-size: 11rem;
 }
+
+/* The customer and the reasons, the second and ninth columns, whose long words may break anywhere:
+   these widths keep an ordinary word whole, and a long one from taking the reasons' room. */
+.table :is(th, td):nth-child(2) {
+  min-inline-size: 8rem;
+}
+
+.table :is(th, td):nth-child(9) {
+  min-inline-size: 13rem;
+}
+
+.table td:is(:nth-child(2), :nth-child(3)) {
+  overflow-wrap: anywhere;
+}
