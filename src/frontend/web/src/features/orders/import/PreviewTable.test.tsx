@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { cleanRow, demoPreview, rejectedRow } from '../../../test/importCore.ts'
 import { renderComponent } from '../../../test/renderComponent.tsx'
 import type { OrderImportRow } from './orderImport.ts'
+import classes from './PreviewTable.module.css'
 import { PreviewTable } from './PreviewTable.tsx'
 
 const FIRST_ID = '0190a5e2-0000-7000-8000-000000000001'
@@ -87,7 +88,7 @@ describe('the preview table', () => {
     expect(row.getAttribute('data-mark')).toBe('refused')
     expect(within(row).getByText('Rejected')).toBeDefined()
     expect(within(row).getByRole('list').textContent).toBe(
-      'Window start: The window must end after it starts. Correct the start or the end, then upload the file again.',
+      'Window start: The window must end after it starts. Correct the start or the end.',
     )
     // The core sends the row's cells as the file has them, so whose order it is shows (FR-420).
     const cells = within(row).getAllByRole('cell')
@@ -131,6 +132,46 @@ describe('the preview table', () => {
       '12 kg',
       '1,200',
     ])
+  })
+
+  test('GivenARowWithOnlyItsWindowEnd_WhenShown_ThenItsDashSaysWhichEndItIs', () => {
+    const row: OrderImportRow = {
+      row: 5,
+      cellTexts: { WINDOW_END: '09:00' },
+      errors: [{ code: 'FIELD_MISSING', params: { column: 'WINDOW_START' }, matches: [] }],
+    }
+    renderComponent(<PreviewTable rows={[row]} />)
+
+    const window = within(rowNumbered(5)).getAllByRole('cell')[4]
+    expect(window.textContent).toBe('–\u206009:00This cell has an error')
+  })
+
+  test('GivenARowTheReaderCouldNotReadWhole_WhenShown_ThenItsShortCellsKeepTheirTextWhole', () => {
+    // 2027-01-05 would break at a dash; a name or an address may wrap as it needs.
+    const row: OrderImportRow = {
+      row: 5,
+      cellTexts: { CUSTOMER_NAME: 'Dana Levi', DATE: '2027-01-05', WEIGHT_KG: '12 kg' },
+      errors: [{ code: 'FIELD_UNREADABLE', params: { column: 'DATE' }, matches: [] }],
+    }
+    renderComponent(<PreviewTable rows={[row]} />)
+
+    const cells = within(rowNumbered(5)).getAllByRole('cell')
+    expect(cells[3].querySelector('bdi')?.className).toBe(classes.shortText)
+    expect(cells[5].querySelector('bdi')?.className).toBe(classes.shortText)
+    expect(cells[1].querySelector('bdi')?.className).toBe('')
+  })
+
+  test('GivenAConfirmedImport_WhenShown_ThenItsRowsAreImportedOrLeftOutAndTheFilterSaysSo', () => {
+    renderComponent(
+      <PreviewTable
+        rows={[cleanRow(2), rejectedRow(3, { code: 'DATE_FULL', params: {}, matches: [] })]}
+        isConfirmed
+      />,
+    )
+
+    expect(screen.getByRole('checkbox', { name: 'Show only the rows left out' })).toBeDefined()
+    expect(within(rowNumbered(3)).getByText('Left out')).toBeDefined()
+    expect(screen.queryByText('Rejected')).toBeNull()
   })
 
   test('GivenARowWhoseCellsDontLineUpWithTheHeader_WhenShown_ThenOnlyItsNumberAndReasonShow', () => {
@@ -265,8 +306,8 @@ describe('the preview table', () => {
         .getAllByRole('listitem')
         .map(({ textContent }) => textContent),
     ).toEqual([
-      'Address is empty. Fill in the cell, then upload the file again.',
-      'Weight (kg) cannot be read as its kind of value. Write a number only, with no unit and no comma, such as 12.5, then upload the file again.',
+      'Address is empty. Fill in the cell.',
+      'Weight (kg) cannot be read as its kind of value. Write a number only, with no unit and no comma, such as 12.5.',
     ])
     // Both cells it names are marked: the blank address, and the weight with its text as written.
     expect(within(row).getAllByText('This cell has an error')).toHaveLength(2)
@@ -297,7 +338,7 @@ describe('the preview table', () => {
     ])
     expect(
       screen.getByText(
-        'תחילת חלון הזמן: חלון הזמן חייב להסתיים אחרי שהוא מתחיל. יש לתקן את שעת ההתחלה או את שעת הסיום, ולהעלות את הקובץ שוב.',
+        'תחילת חלון הזמן: חלון הזמן חייב להסתיים אחרי שהוא מתחיל. יש לתקן את שעת ההתחלה או את שעת הסיום.',
       ),
     ).toBeDefined()
     // A Latin name, a date, a window and a number sit in Hebrew text in their own order (NFR-136).

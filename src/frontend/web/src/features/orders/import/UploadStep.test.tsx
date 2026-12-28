@@ -269,6 +269,15 @@ describe('the upload step', () => {
     expect(onUploaded).not.toHaveBeenCalled()
   })
 
+  test('GivenAFileTooLarge_WhenChosen_ThenTheBoxIsEmptySoTheSameNameCanBeChosenAgain', async () => {
+    const { user } = renderStep()
+
+    await chooseFile(user, await csvFile('x'.repeat(5 * 1024 * 1024 + 1)))
+
+    expect(screen.getByRole('alert')).toBeDefined()
+    expect(document.querySelector<HTMLInputElement>('input[type="file"]')?.value).toBe('')
+  })
+
   test('GivenAPreviewOnScreen_WhenTheNextFileIsRefused_ThenItSaysTheRowsShownAreTheEarlierFiles', async () => {
     startImportCore({ answer: refusedFile('IMPORT_FILE_NOT_UTF8') })
     const { user } = renderStep({ replacing: true })
@@ -280,6 +289,55 @@ describe('the upload step', () => {
     expect(
       screen.getByText('The rows shown are still those of the file uploaded before.'),
     ).toBeDefined()
+  })
+
+  test('GivenAChangedFileBesideAPreview_WhenAnotherFileIsChosen_ThenNeitherLineStays', async () => {
+    // No handler answers an upload here, so a request would fail the test.
+    const { user } = renderStep({ replacing: true })
+    await chooseFile(user, await changedOnDisk())
+    await user.click(screen.getByRole('button', { name: 'Upload another file' }))
+    await screen.findByText('This file changed after it was chosen.')
+    expect(
+      screen.getByText('The rows shown are still those of the file uploaded before.'),
+    ).toBeDefined()
+
+    await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
+
+    expect(screen.queryByText('This file changed after it was chosen.')).toBeNull()
+    expect(
+      screen.queryByText('The rows shown are still those of the file uploaded before.'),
+    ).toBeNull()
+  })
+
+  test('GivenADoublePress_WhenUploading_ThenOneFileIsSent', async () => {
+    const core = startImportCore()
+    const { user, onUploaded } = renderStep()
+    await chooseFile(user, await csvFile())
+    const button = sendButton()
+
+    act(() => {
+      button.click()
+      button.click()
+    })
+
+    await vi.waitFor(() => expect(onUploaded).toHaveBeenCalled())
+    expect(core.uploads).toHaveLength(1)
+  })
+
+  test('GivenAnUploadedFile_WhenTheStepIsReplaced_ThenNoCopyOfTheFileStaysInTheCache', async () => {
+    // The file and its rows are personal data: the preview the screen keeps is the one copy.
+    startImportCore()
+    const user = userEvent.setup()
+    const onUploaded = vi.fn()
+    const { queryClient, unmount } = renderComponent(<UploadStep onUploaded={onUploaded} />)
+    await chooseFile(user, await csvFile())
+    await user.click(sendButton())
+    await vi.waitFor(() => expect(onUploaded).toHaveBeenCalled())
+
+    // The screen replaces the step once a preview arrives.
+    unmount()
+
+    await vi.waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })
 
   test('GivenAnUploadOnItsWay_WhenWaitedFor_ThenItSaysSoAndTheButtonAndTheBoxWait', async () => {

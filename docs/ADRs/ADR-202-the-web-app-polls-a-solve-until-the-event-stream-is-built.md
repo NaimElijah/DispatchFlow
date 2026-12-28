@@ -1,6 +1,6 @@
 # ADR-202: The web app polls a solve until the event stream is built
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-229
 - **Date:** 2026-12-20
 
 ## Context

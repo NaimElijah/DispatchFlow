@@ -146,6 +146,11 @@ export interface ReadOptions {
 /** A failed call shows on the screen; anything else a read throws is a bug, for the error page. */
 export const isBug = (error: Error) => !(error instanceof RequestError)
 
+/** Whether the core itself refused a read, so asking it the same again changes nothing. */
+export function isRefused(error: Error | null): boolean {
+  return error instanceof RequestError && error.failure.kind === 'refused'
+}
+
 /** The most times a read is tried again: TanStack Query's own default. */
 const READ_RETRIES = 3
 

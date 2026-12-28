@@ -118,8 +118,6 @@ public interface OrdersViews {
      * com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests#DAILY_LOOKUPS} (NFR-135,
      * FR-64).
      *
-     * <p>To Be Implemented.
-     *
      * @param today today in {@code Asia/Jerusalem}, whose tries the cap counts
      * @return the backlog
      */
