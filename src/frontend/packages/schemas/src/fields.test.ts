@@ -114,6 +114,9 @@ describe('dates and times', () => {
     expect(refusalsOf(timeWindow, { start: '08:00', end: '12:--' })).toEqual([
       { path: 'end', code: 'WRONG_FORMAT', params: {} },
     ])
+    expect(refusalsOf(timeWindow, { start: '08:--', end: '12:00' })).toEqual([
+      { path: 'start', code: 'WRONG_FORMAT', params: {} },
+    ])
   })
 
   test('GivenAWindowWithoutItsStart_WhenChecked_ThenTheStartIsRequired', () => {
@@ -250,7 +253,12 @@ describe('phones', () => {
   })
 
   test('GivenAPhoneCopiedWithInvisibleDirectionMarks_WhenChecked_ThenItIsAcceptedWithoutThem', () => {
-    for (const value of ['\u200f050-123-4567', '\u202a 050-123-4567\u202c', '050\u200e-123-4567']) {
+    for (const value of [
+      '\u200f050-123-4567',
+      '\u202a 050-123-4567\u202c',
+      '050\u200e-123-4567',
+      '\u061c050-123-4567',
+    ]) {
       expect(phoneNumber.parse(value), value).toBe('050-123-4567')
       expect(optionalPhoneNumber.parse(value), value).toBe('050-123-4567')
     }

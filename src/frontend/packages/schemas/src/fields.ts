@@ -53,7 +53,7 @@ export function optionalText(maxLength: number) {
     .transform(noneWhenEmpty)
 }
 
-const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
 
 /**
  * A text without the invisible direction marks that one copied from a right-to-left page may carry,
