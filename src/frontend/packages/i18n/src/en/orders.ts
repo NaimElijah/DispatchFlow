@@ -239,7 +239,7 @@ export const orders = {
       leftOut_two: 'Two rows are left out',
       leftOut_other: '{{count}} rows are left out',
       leftOutNextStep:
-        'Keep this page open until you are done: the list goes once you leave it or upload another file. Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
+        'Keep this page open until you are done, and open New order, if you need it, in another tab: the list goes once you leave this page or upload another file. Each row says what to do. Upload the rows you fix in a file of their own, never the whole file: uploading an imported row again can add its order twice.',
     },
     nothingToImport: {
       heading: 'Nothing was imported',

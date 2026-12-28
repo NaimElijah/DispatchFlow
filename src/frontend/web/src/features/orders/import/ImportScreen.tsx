@@ -471,6 +471,9 @@ type Ended = Exclude<PreviewEnd, 'stale'> | 'discardedHere'
  * step with why, and with the file chosen last, or why it was refused. As the hour ends the core is
  * asked, but not after a confirmation it never answered: only Try again asks then. The page's title
  * and path hold no file name, which may name a customer (ADR-076).
+ *
+ * Once an import is in, a file chosen or sent before it is forgotten, with its Try again: it is
+ * often the same file, fixed, and would add every order without a reference twice (ADR-172).
  */
 export function ImportScreen() {
   const { t } = useTranslation('orders')
@@ -551,6 +554,9 @@ export function ImportScreen() {
   const onEnded = (why: Ended, leftOut: readonly OrderImportRow[] = []) => {
     if (uploaded !== undefined) {
       queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
+    }
+    if (why === 'alreadyConfirmed') {
+      upload.choose(null)
     }
     setUploaded(undefined)
     setDecision(undefined)
@@ -655,9 +661,10 @@ export function ImportScreen() {
                 etag={etag}
                 fileName={uploaded.fileName}
                 hasNothingToImport={decided?.kind === 'nothingToImport'}
-                onConfirmed={(outcome) =>
+                onConfirmed={(outcome) => {
+                  upload.choose(null)
                   setDecision({ kind: 'confirmed', importId: shown.importId, outcome })
-                }
+                }}
                 onNothingToImport={(rejected) =>
                   setDecision({ kind: 'nothingToImport', importId: shown.importId, rejected })
                 }

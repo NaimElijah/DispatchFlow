@@ -337,18 +337,15 @@ describe('the upload step', () => {
     expect(core.uploads).toHaveLength(1)
   })
 
-  test('GivenAnUploadedFile_WhenTheStepIsReplaced_ThenNoCopyOfTheFileStaysInTheCache', async () => {
+  test('GivenAnUploadedFile_WhenItsPreviewIsHandedOn_ThenNoCopyOfTheFileStaysInTheCache', async () => {
     // The file and its rows are personal data: the preview the screen keeps is the one copy.
     startImportCore()
     const user = userEvent.setup()
     const onUploaded = vi.fn()
-    const { queryClient, unmount } = renderComponent(<StepWithUpload onUploaded={onUploaded} />)
+    const { queryClient } = renderComponent(<StepWithUpload onUploaded={onUploaded} />)
     await chooseFile(user, await csvFile())
     await user.click(sendButton())
     await vi.waitFor(() => expect(onUploaded).toHaveBeenCalled())
-
-    // The screen replaces the step once a preview arrives.
-    unmount()
 
     await vi.waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })

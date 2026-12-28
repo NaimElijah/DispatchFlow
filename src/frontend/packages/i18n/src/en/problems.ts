@@ -265,13 +265,13 @@ export const problems = {
     // Customers & Orders: confirming or discarding a preview (FR-399, FR-413). A `ROW_REFUSED` is
     // one item of a `NOTHING_TO_IMPORT`: the import screen words its `reason` as a row's error.
     IMPORT_ALREADY_CONFIRMED: {
-      text: 'This file is imported already: its preview was confirmed.',
+      text: 'This preview was confirmed already: its orders are in.',
       nextStep:
-        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload only the rows you fix, in a file of their own.',
+        'Do not upload its file again. If some of its rows were rejected, upload only the rows you fix, in a file of their own.',
     },
     IMPORT_DISCARDED: {
       text: 'This preview was discarded, so nothing was imported from it.',
-      nextStep: 'To import the file, upload it again.',
+      nextStep: 'To import its file, upload it again.',
     },
     IMPORT_EXPIRED: {
       text: 'This preview has expired: a preview is kept for one hour.',
