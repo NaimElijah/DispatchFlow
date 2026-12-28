@@ -6,7 +6,8 @@
  * address flag is a doubt about a customer's location.
  *
  * In `flagged`, `backlog` counts the *lookups* that still wait: each finds one customer's address on
- * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135).
+ * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135). Only a screen reader gets its
+ * `announced` texts, which hold no count, so they aren't read out again as the number changes.
  *
  * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
  * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
@@ -123,6 +124,11 @@ export const orders = {
         "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
       tryingAgain: 'The number of address lookups waiting could not be read. Trying again…',
       unread: 'The number of address lookups waiting could not be read.',
+      announced: {
+        waiting: 'Address lookups are waiting. More addresses may still be flagged.',
+        untilTomorrow:
+          "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      },
     },
   },
   placeLocation: {
