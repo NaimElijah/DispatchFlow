@@ -720,7 +720,8 @@ describe('placing a location', () => {
     })
     expect(list.reads()).toBe(2)
     count.letGo()
-    await screen.findByText('No address lookups waiting.')
+    // A screen reader's announcement holds the same words as the line that shows.
+    await screen.findByText('No address lookups waiting.', { ignore: '[role="status"]' })
     expect(list.reads()).toBe(3)
     expect(router.state.location.pathname).toBe('/customers/flagged')
   })
