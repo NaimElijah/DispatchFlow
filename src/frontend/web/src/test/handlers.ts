@@ -10,6 +10,10 @@ export const handlers: readonly AnyHandler[] = [
   http.get('/api/v1/fleet/register', () => HttpResponse.json({ depots: [], vehicles: [] })),
   http.get('/api/v1/fleet/drivers', () => HttpResponse.json({ drivers: [] })),
   http.get('/api/v1/fleet/unlinked-driver-accounts', () => HttpResponse.json({ accounts: [] })),
+  // A date nobody rostered, which has no version either.
+  http.get('/api/v1/fleet/rosters/:date', ({ params }) =>
+    HttpResponse.json({ date: params.date, entries: [], unavailableVehicleIds: [] }),
+  ),
   http.get('/api/v1/customers/flagged', () => HttpResponse.json({ customers: [] })),
   http.get('/api/v1/customers/geocoding-backlog', () =>
     HttpResponse.json({ waiting: 0, capReached: false }),

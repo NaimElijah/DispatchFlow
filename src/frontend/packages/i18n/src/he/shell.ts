@@ -21,6 +21,7 @@ export const shell: Strings<typeof english> = {
     depots: 'מרכזי הפצה',
     vehicles: 'רכבים',
     drivers: 'נהגים',
+    roster: 'סידור עבודה',
   },
   deliveryDate: {
     shown: 'תאריך חלוקה: {{date}}',

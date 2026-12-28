@@ -1,0 +1,9 @@
+/* Out of the page's flow while it says nothing, or the page would leave a gap for it. */
+.outcome:empty {
+  position: absolute;
+}
+
+/* A shift, which would break at its dash when a long name takes the room. */
+.oneLine {
+  white-space: nowrap;
+}

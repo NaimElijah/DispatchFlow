@@ -57,6 +57,8 @@ export const areas: readonly Area[] = [
       { to: '/fleet/depots', label: 'depots' },
       { to: '/fleet/vehicles', label: 'vehicles' },
       { to: '/fleet/drivers', label: 'drivers' },
+      // Opens tomorrow's roster, as `/plans` opens its plan.
+      { to: '/fleet/roster', label: 'roster' },
     ],
   },
 ]

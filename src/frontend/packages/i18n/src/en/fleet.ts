@@ -1,7 +1,7 @@
 /**
  * The English strings of the Fleet area: its depots, its vehicles and its drivers, each with the form
- * that adds and changes one, and the words its lists share. The source of the namespace's shape, which
- * `he/fleet.ts` must match key for key.
+ * that adds and changes one, a date's roster, and the words its lists share. The source of the
+ * namespace's shape, which `he/fleet.ts` must match key for key.
  *
  * `list.changeNamed` names a row's button to a screen reader, and starts with the words the
  * button shows (WCAG 2.2 SC 2.5.3).
@@ -120,5 +120,45 @@ export const fleet = {
       'No driver account is free: each one already has a driver. New accounts cannot be opened in this version of DispatchFlow.',
     noVehicle: 'A driver has a default vehicle, and no vehicle is in use. Add a vehicle first.',
     toVehicles: 'Go to the vehicles',
+  },
+  roster: {
+    title: 'Roster for {{date}}',
+    heading: 'Roster for <date>{{date}}</date>',
+    onShift: 'Drivers on shift: {{drivers}} · Vehicles: {{vehicles}}',
+    caption: 'Who works on this date, when, and with which vehicle',
+    loading: 'Loading the roster…',
+    empty: 'No driver is on this date yet.',
+    pastDate: 'This date has passed, so its roster can no longer be changed.',
+    columns: {
+      driver: 'Driver',
+      vehicle: 'Vehicle',
+      weight: 'Max kg',
+      volume: 'Max litres',
+      depots: 'Start and end depot',
+      shift: 'Shift',
+    },
+    vehicleNotSet: 'Not chosen yet',
+    noVehicle: 'No vehicle',
+    unknownDriver: 'Not on the drivers list',
+    status: {
+      onShift: 'On shift',
+      notADriver: 'No active driver account',
+    },
+    tiles: {
+      depot: 'Depot',
+      capacity: 'Fleet capacity',
+      earliestStart: 'Earliest shift start',
+    },
+    unrostered: 'Drivers who are not on this date yet, with their defaults',
+    fill: 'Fill from defaults',
+    filled: 'Drivers filled from their defaults: {{filled}}.',
+    nothingToFill: 'There was nothing left to fill from the defaults.',
+    noDriverInUse: 'There are no active drivers, so there was nothing to fill.',
+    skipped: 'Drivers skipped: {{skipped}}.',
+    skippedNextStep:
+      'You can change their default shift or vehicle, which counts for other dates too. Then come back to this date and fill again.',
+    skippedAccount:
+      "This driver's account is not an active driver account. Ask your administrator, then fill again.",
+    toDrivers: 'Go to the drivers',
   },
 } as const

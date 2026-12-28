@@ -1,7 +1,7 @@
 import { formatLocalDate } from '@dispatchflow/formatters'
 import { VisuallyHidden } from '@mantine/core'
-import type { ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { DeliveryDateText } from '../../../components/DeliveryDateText.tsx'
 import { PageHeader } from '../../../components/PageHeader.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import type { Tone } from '../../../components/tone.ts'
@@ -27,15 +27,6 @@ export interface PlanHeadingProps {
   readonly status: PlanStatusKind | undefined
   /** What the plan's running solve is doing, or `undefined` while none runs. */
   readonly solvePhase: SolveProgress['phase']['kind'] | undefined
-}
-
-/** The date's own element in the heading: a machine-readable `<time>`, isolated for direction. */
-function DeliveryDateText({ date, children }: { date: DeliveryDate; children?: ReactNode }) {
-  return (
-    <bdi>
-      <time dateTime={date}>{children}</time>
-    </bdi>
-  )
 }
 
 /** The page's heading: the plan's date, its state, and what its running solve is doing (FR-16). */
