@@ -756,12 +756,13 @@ src/frontend/web/
                          the depots page in depots/, the vehicles page in vehicles/ and the
                          drivers page in drivers/, each with the form that adds and changes
                          one and its calls (depotQueries.ts, vehicleQueries.ts,
-                         driverQueries.ts), over what the three share: which form is open and
+                         driverQueries.ts), over what they share: which form is open and
                          where focus goes when it closes (useOpenForm.ts), the save that reads
                          what it changed again (useRegisterSave.ts), the form in its card, with
-                         its reload (RegisterForm.tsx, FormCard.tsx), what stands in its place
-                         when a choice has nothing to offer (NothingToChoose.tsx), and its
-                         cancel button, orders/
+                         its reload (RegisterForm.tsx, FormCard.tsx), its cancel button and, for
+                         the vehicles and the drivers alone, what stands in its place when a
+                         choice has nothing to offer (NothingToChoose.tsx), and a vehicle's name in
+                         a list (VehicleName.tsx), orders/
                          the flagged-addresses list, the line of geocoding lookups waiting and
                          their queries in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
