@@ -165,6 +165,10 @@ export const problems = {
       text: 'This vehicle is no longer in use.',
       nextStep: 'Choose a vehicle that is in use.',
     },
+    VEHICLE_ALREADY_ASSIGNED: {
+      text: 'Another driver already has this vehicle on that date.',
+      nextStep: 'Choose another vehicle, or take it off the other driver first.',
+    },
     // Fleet: registering a driver and changing one.
     BLANK_DRIVER_NAME: {
       text: 'A driver name is needed.',

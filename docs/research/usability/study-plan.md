@@ -68,7 +68,7 @@ on the depots, with *Vehicles* and *Drivers* in its row.
 | Depot form | [#207][I-207] | `/fleet/depots` | *Fleet* | 1 |
 | Vehicle form | [#217][I-217] | `/fleet/vehicles` | *Fleet*, then *Vehicles* | 1 |
 | Driver form | [#218][I-218] | `/fleet/drivers` | *Fleet*, then *Drivers* | 1 |
-| A date's roster | [#226][I-226] | `/fleet/roster/$date` | To confirm at the dry run | 1 |
+| A date's roster | [#226][I-226] | `/fleet/roster/$date` | *Fleet*, then *Roster* | 1 |
 | Customer form | [#203][I-203] | `/customers/new` | *Customers*, then *New customer* | 2 |
 | Flagged addresses | [#219][I-219] | `/customers/flagged` | *Customers* | 2 |
 | Place a location by dragging | [#220][I-220] | `/customers/$customerId/location` | #219's *Place location* link | 2 |

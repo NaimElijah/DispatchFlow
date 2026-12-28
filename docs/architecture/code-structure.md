@@ -753,6 +753,8 @@ src/frontend/web/
                          excluded vehicles in dropped/, the map and what is on it in map/, the one
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
+                         a date's roster in roster/, with its calls (rosterQueries.ts) and what
+                         joins it to the drivers and vehicles it names (rosterRows.ts), and
                          the depots page in depots/, the vehicles page in vehicles/ and the
                          drivers page in drivers/, each with the form that adds and changes
                          one and its calls (depotQueries.ts, vehicleQueries.ts,
@@ -776,7 +778,7 @@ src/frontend/web/
                          and the upload, its cached preview, the confirmation and the
                          discard (orderImport.ts)
     components/          the UI no area owns: the design's PageHeader, Card, StatusBadge and
-                         NumberTiles, TextLink, usePageTitle, ProblemMessage,
+                         NumberTiles, DeliveryDateText, TextLink, usePageTitle, ProblemMessage,
                          DataTable, CalendarDateInput, useNotifySaved, useLanguage; form/, the form, its save button and
                          the summary's placing of a refusal, with the fields in form/fields/;
                          map/, BaseMap, the map every screen draws on, loadMapLibre, which
@@ -794,7 +796,7 @@ src/frontend/web/
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,
-                         fleetCore.ts, one over the fleet register and the drivers,
+                         fleetCore.ts, one over the fleet register, the drivers and the rosters,
                          importCore.ts, one over an orders file's upload, confirmation and discard,
                          contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's

@@ -8,6 +8,7 @@ type Depot = Schemas['DepotView']
 type Vehicle = Schemas['VehicleView']
 type Driver = Schemas['DriverView']
 type Account = Schemas['UnlinkedDriverAccount']
+type RosterEntry = Schemas['RosterEntryView']
 
 /** The writes the fake core takes, by their `operationId` in the contract. */
 export type FleetWrite =
@@ -18,8 +19,9 @@ export type FleetWrite =
   | 'changeVehicle'
   | 'registerDriver'
   | 'changeDriverDetails'
+  | 'fillDayRoster'
 
-/** A write the fake core received: which one, the version it was sent with, and its body. */
+/** A write the fake core received: which one, the version it was sent with, and its body, if any. */
 export interface ReceivedWrite {
   readonly operation: FleetWrite
   readonly ifMatch: string | null
@@ -27,13 +29,15 @@ export interface ReceivedWrite {
   readonly body: unknown
 }
 
-/** The register, the drivers and the free accounts the fake core starts with. */
+/** The register, the drivers, the free accounts and the rosters the fake core starts with. */
 export interface FleetCoreOptions {
   readonly depots?: readonly Depot[]
   readonly vehicles?: readonly Vehicle[]
   readonly drivers?: readonly Driver[]
   /** The driver accounts with no driver record. */
   readonly accounts?: readonly Account[]
+  /** Each rostered date's entries, by its date; every other date has no roster yet. */
+  readonly rosters?: Readonly<Record<string, readonly RosterEntry[]>>
 }
 
 /** A depot's ID, told apart by its last digit. */
@@ -66,17 +70,29 @@ const MOST_ACTIVE_VEHICLES = 15
  * with no driver record. Registering a driver takes no version, and refuses an account that has a
  * driver with `DRIVER_ALREADY_REGISTERED` and any other it doesn't list as free with
  * `NOT_AN_ACTIVE_DRIVER`. As the core does, it never checks a default vehicle.
+ *
+ * It keeps each date's roster, and fills one as the core does (ADR-103): it sets only what nobody
+ * set, and skips a driver whose default vehicle is retired, unknown or another driver's that date. It
+ * has no clock and no accounts' roles, so a test queues a past date's refusal, and a fill that skips
+ * a driver for their account or for an hour the clock skips.
  */
 export function startFleetCore({
   depots: openingDepots = [],
   vehicles: openingVehicles = [],
   drivers: openingDrivers = [],
   accounts: openingAccounts = [],
+  rosters: openingRosters = {},
 }: FleetCoreOptions = {}) {
   let depots = [...openingDepots]
   let vehicles = [...openingVehicles]
   let drivers = [...openingDrivers]
   let accounts = [...openingAccounts]
+  const rosters = new Map(
+    Object.entries(openingRosters).map(([date, entries]) => [
+      date,
+      { entries: [...entries], version: 0 },
+    ]),
+  )
   let version = depots.length === 0 ? undefined : FIRST_VERSION
   let reads = 0
   let driverReads = 0
@@ -112,7 +128,9 @@ export function startFleetCore({
         ? request.headers.get('If-None-Match') === '*'
         : request.headers.get('If-Match') === etag(),
   ): Promise<Response> {
-    const body: unknown = await request.json()
+    // A fill has no body.
+    const sent = await request.text()
+    const body: unknown = sent === '' ? undefined : JSON.parse(sent)
     const ifMatch = request.headers.get('If-Match')
     const ifNoneMatch = request.headers.get('If-None-Match')
     writes.push({ operation, ifMatch, ifNoneMatch, body })
@@ -181,7 +199,78 @@ export function startFleetCore({
     etag: previous === undefined ? '"0"' : nextTag(previous),
   })
 
+  /** Why a driver's default vehicle can't be theirs on a date, if it can't. */
+  const refusedDefault = (
+    { defaultVehicleId }: Driver,
+    entries: readonly RosterEntry[],
+  ): Omit<Schemas['SkippedDriver'], 'accountId'> | undefined => {
+    if (!vehicles.some(({ vehicleId, active }) => vehicleId === defaultVehicleId && active)) {
+      return { code: 'VEHICLE_NOT_ACTIVE', params: { vehicle: defaultVehicleId } }
+    }
+    const holder = entries.find(
+      ({ vehicle }) => vehicle.kind === 'ASSIGNED' && vehicle.vehicleId === defaultVehicleId,
+    )
+    return (
+      holder && {
+        code: 'VEHICLE_ALREADY_ASSIGNED',
+        params: { vehicle: defaultVehicleId, driver: holder.accountId },
+      }
+    )
+  }
+  /** Fills a date from the active drivers' defaults, in the order they were registered. */
+  const fill = (date: string): Response => {
+    const stored = rosters.get(date)
+    let entries = stored?.entries ?? []
+    const filled: string[] = []
+    const skipped: Schemas['SkippedDriver'][] = []
+    for (const driver of drivers.filter(({ active }) => active)) {
+      const { accountId, defaultShift, defaultVehicleId } = driver
+      const current = entries.find((entry) => entry.accountId === accountId)
+      if (current !== undefined && current.vehicle.kind !== 'NOT_SET') {
+        continue
+      }
+      const refused = refusedDefault(driver, entries)
+      if (refused !== undefined) {
+        skipped.push({ accountId, ...refused })
+        continue
+      }
+      const vehicle = { kind: 'ASSIGNED', vehicleId: defaultVehicleId } as const
+      entries =
+        current === undefined
+          ? [
+              ...entries,
+              { accountId, shift: defaultShift, vehicle, available: true, status: 'ACTIVE' },
+            ]
+          : entries.map((entry) => (entry === current ? { ...entry, vehicle } : entry))
+      filled.push(accountId)
+    }
+    if (filled.length > 0) {
+      rosters.set(date, { entries, version: stored === undefined ? 0 : stored.version + 1 })
+    }
+    return HttpResponse.json({ filled, skipped }, { headers: rosterTag(date) })
+  }
+  /** A date's roster version as its header, or none for a date nobody rostered. */
+  const rosterTag = (date: string): Record<string, string> => {
+    const stored = rosters.get(date)
+    return stored === undefined ? {} : { ETag: `"${stored.version}"` }
+  }
+
   server.use(
+    http.get<{ date: string }>('/api/v1/fleet/rosters/:date', async ({ params: { date } }) => {
+      await readsMayAnswer
+      return HttpResponse.json(
+        { date, entries: rosters.get(date)?.entries ?? [], unavailableVehicleIds: [] },
+        { headers: rosterTag(date) },
+      )
+    }),
+    http.post<{ date: string }>('/api/v1/fleet/rosters/:date/fill', ({ request, params }) =>
+      take(
+        'fillDayRoster',
+        request,
+        () => fill(params.date),
+        () => true,
+      ),
+    ),
     http.get('/api/v1/fleet/drivers', async () => {
       driverReads += 1
       await readsMayAnswer
@@ -355,14 +444,14 @@ const storedPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase
 /**
  * What a write's version headers break of the contract, if anything (ADR-157): an add sends
  * `If-Match` or `If-None-Match`, never both and never neither, and a change sends `If-Match`. A
- * driver's registration takes neither.
+ * driver's registration takes neither, and nor does a roster's fill.
  */
 function brokenVersionHeader(
   operation: FleetWrite,
   ifMatch: string | null,
   ifNoneMatch: string | null,
 ): Schemas['ProblemItem'] | undefined {
-  if (operation === 'registerDriver') {
+  if (operation === 'registerDriver' || operation === 'fillDayRoster') {
     return undefined
   }
   const isAdd = operation === 'addDepot' || operation === 'addVehicle'
