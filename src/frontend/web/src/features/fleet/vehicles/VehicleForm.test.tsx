@@ -61,7 +61,7 @@ async function fillIn(user: User, { plate = '12-345-67', weight = '180', volume 
 async function choose(user: User, name: string, depot: string) {
   await user.click(depotField(name))
   await user.keyboard(depot)
-  await user.keyboard('{ArrowDown}{Enter}')
+  await user.keyboard('{Enter}')
 }
 
 const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save vehicle' }))

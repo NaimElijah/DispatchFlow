@@ -463,6 +463,23 @@ describe('changing a driver', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change Dana Levi' }))
   })
 
+  test('GivenAnotherVehicleTyped_WhenEnteredThenSaved_ThenItAloneIsSentAndOnlyByTheSecondEnter', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    await openForm(user, 'Change Dana Levi')
+    await user.clear(select(VEHICLE))
+
+    await user.keyboard('V02{Enter}')
+    expect(select(VEHICLE)).toHaveProperty('value', 'V02')
+    await user.keyboard('{Enter}')
+    await formCloses()
+
+    // An Enter that had sent the old vehicle would have closed the form, or be the first write here.
+    expect(core.writes.map(({ body }) => body)).toEqual([
+      { ...DETAILS, defaultVehicleId: vehicleIdOf(2) },
+    ])
+  })
+
   test('GivenAStoredPhone_WhenTabbedIntoAndTypedOver_ThenTheNewOneReplacesIt', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
