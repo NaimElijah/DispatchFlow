@@ -104,17 +104,19 @@ export const orders = {
     empty: 'No customer has a flagged address.',
     noneMatch: 'No flagged customer matches this filter.',
     backlog: {
-      none: 'No lookups waiting',
-      waiting_one: '1 lookup waiting',
-      waiting_two: 'Two lookups waiting',
-      waiting_other: '{{count}} lookups waiting',
+      checking: 'Checking how many address lookups are waiting…',
+      none: 'No address lookups waiting.',
+      waiting_one: '1 address lookup waiting. Its address may still be flagged.',
+      waiting_two: 'Two address lookups waiting. More addresses may still be flagged.',
+      waiting_other: '{{count}} address lookups waiting. More addresses may still be flagged.',
       untilTomorrow_one:
-        "1 lookup waiting. Today's limit of lookups is reached, so it waits until tomorrow.",
+        "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
       untilTomorrow_two:
-        "Two lookups waiting. Today's limit of lookups is reached, so they wait until tomorrow.",
+        "Two address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
       untilTomorrow_other:
-        "{{count}} lookups waiting. Today's limit of lookups is reached, so they wait until tomorrow.",
-      unread: 'The number of lookups waiting could not be read.',
+        "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      tryingAgain: 'The number of address lookups waiting could not be read. Trying again…',
+      unread: 'The number of address lookups waiting could not be read.',
     },
   },
   placeLocation: {

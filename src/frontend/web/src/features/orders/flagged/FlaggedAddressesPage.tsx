@@ -60,8 +60,7 @@ export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')
   usePageTitle(t('flagged.title'))
   const backlog = useGeocodingBacklog()
-  // The list waits for the count's first try alone: a count that can't be read never hides it.
-  const flagged = useFlaggedCustomers({ enabled: backlog.isFetched || backlog.failureCount > 0 })
+  const flagged = useFlaggedCustomers()
   const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
   const columns = useMemo(() => columnsFor(t), [t])
 
@@ -72,26 +71,26 @@ export function FlaggedAddressesPage() {
       </PageFrame>
     )
   }
-  if (flagged.isError) {
+  if (flagged.error !== null && !(flagged.error instanceof RequestError)) {
     // Only a call's failure is shown here; anything else is a bug, for the error page.
-    if (!(flagged.error instanceof RequestError)) {
-      throw flagged.error
-    }
-    return (
-      <PageFrame title={t('flagged.title')}>
-        <ProblemMessage
-          operation="read"
-          failure={flagged.error.failure}
-          onRetry={() => void flagged.refetch()}
-        />
-      </PageFrame>
-    )
+    throw flagged.error
+  }
+  const failedRead = flagged.error !== null && (
+    <ProblemMessage
+      operation="read"
+      failure={flagged.error.failure}
+      onRetry={() => void flagged.refetch()}
+    />
+  )
+  if (flagged.data === undefined) {
+    return <PageFrame title={t('flagged.title')}>{failedRead}</PageFrame>
   }
 
   const shown = flagged.data.filter((customer) => isShownBy(customer, filter))
   return (
     <PageFrame title={t('flagged.title')}>
-      <GeocodingBacklogLine backlog={backlog} />
+      {/* A list that couldn't be read again may be older than the count, so no count shows by it. */}
+      {failedRead || <GeocodingBacklogLine backlog={backlog} />}
       <FlagFilterControl value={filter} onChange={setFilter} />
       <DataTable
         caption={t('flagged.caption')}

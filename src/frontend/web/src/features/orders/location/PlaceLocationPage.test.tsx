@@ -702,6 +702,9 @@ describe('placing a location', () => {
   test('GivenASave_WhenItSucceeds_ThenTheFlaggedListIsRefetched', async () => {
     const list = answering([ROUGH, NO_MATCH], [NO_MATCH])
     answeringPlacings(stored('"2"'))
+    // The list's own page reads it once more with the count of lookups waiting, held back here.
+    const count = heldBack(() => HttpResponse.json({ waiting: 0, capReached: false }))
+    server.use(http.get('/api/v1/customers/geocoding-backlog', count.answer))
     const { router } = renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -715,9 +718,10 @@ describe('placing a location', () => {
     await waitFor(() => {
       expect(within(table).queryByText('Dana Levi')).toBeNull()
     })
-    // Once after the save, and once more when the list's own page has read the lookups waiting,
-    // unless the first is still on its way then.
-    expect(list.reads()).toBeGreaterThanOrEqual(2)
+    expect(list.reads()).toBe(2)
+    count.letGo()
+    await screen.findByText('No address lookups waiting.')
+    expect(list.reads()).toBe(3)
     expect(router.state.location.pathname).toBe('/customers/flagged')
   })
 

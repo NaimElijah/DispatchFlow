@@ -150,6 +150,8 @@ describe('the flagged addresses', () => {
   test('GivenTheReadFails_WhenItLoads_ThenAnErrorWithRetryShows', async () => {
     let calls = 0
     server.use(
+      // The count of lookups waiting has the list read once more, so it stays on its way here.
+      http.get('/api/v1/customers/geocoding-backlog', () => new Promise<never>(() => undefined)),
       http.get(FLAGGED_PATH, () => {
         calls += 1
         return calls === 1
