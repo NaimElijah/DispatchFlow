@@ -691,6 +691,26 @@ describe('changing a driver', () => {
     expect(core.writes[0].body).toEqual({ ...DETAILS, defaultVehicleId: vehicleIdOf(2) })
   })
 
+  test('GivenTheDriversVehicleGoesOutOfUseWhileTheFormIsOpen_WhenSaving_ThenTheFieldSaysSoAndNothingIsSent', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    await openForm(user, 'Change Dana Levi')
+    await retype(user, NAME, 'Dana Katz')
+    core.changeVehiclesElsewhere(() => [vehicle(1, false), vehicle(2)])
+    showTheTabAgain()
+    expect(await screen.findByText(/default vehicle is no longer in use/)).toBeDefined()
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('combobox', {
+        name: VEHICLE,
+        description: containing(resources.en.problems.codes.VEHICLE_NOT_ACTIVE.text),
+      }),
+    ).toBe(document.activeElement)
+    expect(core.writes).toEqual([])
+  })
+
   test('GivenADefaultVehicleNotInUse_WhenAReloadBringsOneThatIs_ThenTheHintGoes', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({
