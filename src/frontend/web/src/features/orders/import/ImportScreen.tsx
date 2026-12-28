@@ -249,10 +249,17 @@ const END_CODES = {
 
 /**
  * Why the preview is gone, and what to do next (FR-399, NFR-144): discarded here, in the good
- * colour, or ended otherwise, which the upload step under it offers to start again. It takes the
- * focus, so a screen reader hears it (NFR-46).
+ * colour, or ended otherwise, which the upload step under it offers to start again. A preview found
+ * confirmed when the core was asked lists every row it left out, by its number with its reasons,
+ * since the table's rows are gone (FR-414). It takes the focus, so a screen reader hears it (NFR-46).
  */
-function EndedMessage({ end }: { readonly end: Ended }) {
+function EndedMessage({
+  end,
+  leftOut,
+}: {
+  readonly end: Ended
+  readonly leftOut: readonly RejectedImportRow[]
+}) {
   const { t } = useTranslation('orders')
   const { t: tProblems } = useTranslation('problems')
   const message = useRef<HTMLDivElement>(null)
@@ -278,6 +285,21 @@ function EndedMessage({ end }: { readonly end: Ended }) {
       title={text}
     >
       <Text size="sm">{nextStep}</Text>
+      {end === 'alreadyConfirmed' && leftOut.length > 0 && (
+        <>
+          <Text size="sm" fw={700} mt="sm">
+            {t('importScreen.result.leftOut', { count: leftOut.length })}
+          </Text>
+          <ul className={classes.rejectedRows}>
+            {rowsWithReasons([], leftOut).map(({ row, errors }) => (
+              <li key={row}>
+                <strong>{t('importScreen.summary.row', { row })}</strong>
+                <RowErrors errors={errors} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Alert>
   )
 }
@@ -408,6 +430,9 @@ export function ImportScreen() {
   const [uploaded, setUploaded] = useState<Uploaded>()
   const [decision, setDecision] = useState<Decision>()
   const [ended, setEnded] = useState<Ended>()
+  // The rows a confirmation found by reading the import again left out, which its answer, lost,
+  // would have listed.
+  const [endedLeftOut, setEndedLeftOut] = useState<readonly RejectedImportRow[]>([])
   const read = useOrderImport(uploaded?.importId)
   const preview = read.data?.data?.kind === 'PREVIEWED' ? read.data.data : undefined
   const etag = read.data?.etag ?? undefined
@@ -456,16 +481,22 @@ export function ImportScreen() {
     setUploaded({ importId, fileName })
     setDecision(undefined)
     setEnded(undefined)
+    setEndedLeftOut([])
   }
 
-  /** The preview can be neither confirmed nor discarded any more: it leaves the cache. */
-  const onEnded = (why: Ended) => {
+  /**
+   * The preview can be neither confirmed nor discarded any more: it leaves the cache.
+   *
+   * @param leftOut the rows a confirmation found by reading the import left out, none otherwise
+   */
+  const onEnded = (why: Ended, leftOut: readonly RejectedImportRow[] = []) => {
     if (uploaded !== undefined) {
       queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
     }
     setUploaded(undefined)
     setDecision(undefined)
     setEnded(why)
+    setEndedLeftOut(leftOut)
   }
 
   /**
@@ -479,7 +510,7 @@ export function ImportScreen() {
     const { data, error } = await read.refetch()
     const why = error instanceof RequestError ? previewEndOf(error.failure) : undefined
     if (error === null && data?.data?.kind === 'CONFIRMED') {
-      onEnded('alreadyConfirmed')
+      onEnded('alreadyConfirmed', data.data.rejected)
     } else if (why !== undefined && why !== 'stale') {
       onEnded(why === 'gone' ? whyGone : why)
     }
@@ -502,19 +533,23 @@ export function ImportScreen() {
       <ImportSteps current={step} />
       <div className={classes.layout}>
         <div className={classes.main}>
-          {end !== undefined && <EndedMessage end={end} />}
+          {end !== undefined && <EndedMessage end={end} leftOut={endedLeftOut} />}
           {!inProgress && (
             <Card>
               <UploadStep onUploaded={onUploaded} />
             </Card>
           )}
           {inProgress && read.error instanceof RequestError && (
-            <ProblemMessage
-              ref={readFailureShown}
-              operation="read"
-              failure={read.error.failure}
-              onRetry={() => void readAgain()}
-            />
+            <>
+              <ProblemMessage
+                ref={readFailureShown}
+                operation="read"
+                failure={read.error.failure}
+                onRetry={() => void readAgain()}
+              />
+              {/* The core may have stored a confirmation it could not say: only it knows (ADR-172). */}
+              <Text size="sm">{t('importScreen.ended.unknown')}</Text>
+            </>
           )}
           {shown !== undefined && rows !== undefined && (
             <>

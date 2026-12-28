@@ -47,6 +47,8 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21rem;
+  /* The side column spans both rows: the table's row takes what it leaves, so none opens a gap. */
+  grid-template-rows: auto 1fr;
   gap: 1rem;
   align-items: start;
 }
@@ -141,6 +143,8 @@
 .expires,
 .hint {
   color: var(--app-color-text-secondary);
+  /* A file's name has no spaces to break at, and a long one would scroll the page sideways. */
+  overflow-wrap: anywhere;
 }
 
 /* Below Mantine's `md` breakpoint (62em) there is no room side by side: the figures go under. */

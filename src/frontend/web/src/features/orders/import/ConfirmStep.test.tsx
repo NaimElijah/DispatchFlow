@@ -16,6 +16,7 @@ import {
   demoPreview,
   IMPORT_ETAG,
   IMPORT_ID,
+  leftOutForItsWindow,
   leftOutForPastDate,
   noSuchImport,
   nothingToImport,
@@ -450,6 +451,36 @@ describe('confirming a preview', () => {
     },
   )
 
+  test('GivenALostAnswerOfAConfirmationThatLeftARowOut_WhenTheCoreIsAsked_ThenTheRowIsListedWithItsReason', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    startImportRead(() =>
+      HttpResponse.json({ ...confirmedImport(), rejected: [leftOutForItsWindow(17)] }),
+    )
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    const message = await importedAlready()
+    // The table's rows are gone with the preview, so the rows the answer would have shown are here.
+    expect(within(message).getByText('One row is left out')).toBeDefined()
+    expect(within(message).getAllByRole('listitem')[0].textContent).toMatch(/^Row 17/)
+    expect(message.textContent).toContain(WINDOW_REASON)
+  })
+
+  test('GivenAConfirmedImportThatLeftNothingOut_WhenTheCoreIsAsked_ThenNoRowIsListed', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    readAsConfirmed()
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    const message = await importedAlready()
+    expect(within(message).queryByText(/left out/)).toBeNull()
+    expect(within(message).queryAllByRole('listitem')).toHaveLength(0)
+  })
+
   test('GivenALostAnswerAndAReadThatFailsToo_WhenTheWindowIsShownAgain_ThenOnlyTryAgainAsksTheCore', async () => {
     letTimePass()
     startImportCore()
@@ -462,6 +493,12 @@ describe('confirming a preview', () => {
     // One failure, told once, though the confirmation and the read both failed.
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(document.activeElement).toBe(screen.getByRole('alert'))
+    // Only the core knows whether the orders are in, so the file must wait for its answer.
+    expect(
+      screen.getByText(
+        'The orders may be in already. Do not upload the file again before an answer comes.',
+      ),
+    ).toBeDefined()
     readAsConfirmed()
 
     await act(async () => {

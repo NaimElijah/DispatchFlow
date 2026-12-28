@@ -67,9 +67,9 @@ export interface ConfirmImportProps {
  * when every row is rejected, or a confirmation found none valid: the core still checks (ADR-172
  * decision 1). It sends the preview's version as `If-Match` (BR-76), and never while a discard
  * or an upload is on its way. A failure that neither ends the preview nor lists rows shows here, told
- * as a read's failure is, so it offers Try again whatever failed. That is safe: a confirmation that
- * was stored moved the version, so a second one is refused, and the screen then reads the import
- * again to say what became of it.
+ * as a read's failure is, so it offers Try again after any failure but a refusal. That is safe: a
+ * confirmation that was stored moved the version, so a second one is refused, and the screen then
+ * reads the import again to say what became of it.
  */
 export function ConfirmImport({
   preview,

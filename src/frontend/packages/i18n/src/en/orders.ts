@@ -226,6 +226,7 @@ export const orders = {
       text: 'Customers, order references or dates may have changed since the check, so no row is valid now. The preview is kept: fix the rows and upload the file again, or discard the preview.',
     },
     ended: {
+      unknown: 'The orders may be in already. Do not upload the file again before an answer comes.',
       gone: {
         text: 'This preview no longer exists: it was discarded, or its hour passed.',
         nextStep: 'Upload the file again to check it anew.',
@@ -317,7 +318,7 @@ export const orders = {
       DUPLICATE_ORDER_REFERENCE: {
         text: 'Another order on {{date}}, or an earlier row of this file, has this reference.',
         nextStep:
-          'If this is the same order, it is in already: delete the row. If not, change the reference or leave it empty.',
+          'If this is the same order, delete the row: it is in the system or earlier in this file. If not, change the reference or leave it empty.',
       },
       DATE_FULL: {
         text: 'The date {{date}} already holds the most orders a day can take, {{limit}}, counting the rows above this one.',
