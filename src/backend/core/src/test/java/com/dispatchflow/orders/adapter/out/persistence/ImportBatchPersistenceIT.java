@@ -15,6 +15,7 @@ import com.dispatchflow.orders.application.port.out.OrderRepository;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.CellTexts;
 import com.dispatchflow.orders.domain.ContactName;
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.CustomerMatch;
@@ -25,6 +26,7 @@ import com.dispatchflow.orders.domain.FileEncoding;
 import com.dispatchflow.orders.domain.FileHash;
 import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.orders.domain.ImportBatchDescription;
+import com.dispatchflow.orders.domain.ImportColumn;
 import com.dispatchflow.orders.domain.ImportContext;
 import com.dispatchflow.orders.domain.ImportLine;
 import com.dispatchflow.orders.domain.ImportResult;
@@ -35,6 +37,7 @@ import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
+import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
 import com.dispatchflow.orders.domain.PreviewRow;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.RejectedRow;
@@ -67,6 +70,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -105,6 +109,8 @@ class ImportBatchPersistenceIT {
     private static final ContactName NAME = ContactName.of("רות ישראלי");
     private static final PhoneNumber PHONE = PhoneNumber.ofStored("+972523456780");
     private static final Duration HALF_AN_HOUR = Duration.ofMinutes(30);
+    private static final CellTexts CELL_TEXTS =
+            new CellTexts(Map.of(ImportColumn.CUSTOMER_NAME, "דנה \"דודי\" לוי", ImportColumn.WEIGHT_KG, "12 ק\"ג"));
 
     /** The first data row's number: the header is row 1 (FR-412). */
     private static final int FIRST_DATA_ROW = 2;
@@ -217,6 +223,23 @@ class ImportBatchPersistenceIT {
     }
 
     @Test
+    void GivenAnUnreadableRowWithNoTextToShow_WhenLoaded_ThenItsColumnIsNullAndItHasNone() {
+        int n = 22;
+        ImportRow shifted = new ImportRow.Unreadable(RowNumber.of(2), List.of(new RowWidthMismatch(3, 12)));
+        transactions.inTransaction(() -> repository.add(previewed(n, List.of(shifted), FileEncoding.UTF_8)));
+
+        List<PreviewRow> rows = transactions.inTransaction(
+                () -> repository.get(batch(n)).orElseThrow().rows());
+
+        assertThat(rows).extracting(PreviewRow::row).containsExactly(shifted);
+        assertThat(owner.sql("SELECT cell_texts IS NULL FROM orders.import_row WHERE import_batch_id = ?")
+                        .param(batch(n).value())
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+    }
+
+    @Test
     void GivenAStoredPreviewWithRowsInError_WhenConfirmedAndSaved_ThenItReloadsWithItsRejectedRowsAndNoRow() {
         int n = 9;
         transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
@@ -299,20 +322,21 @@ class ImportBatchPersistenceIT {
     @EnumSource(Ending.class)
     void GivenAStoredPreviewWithRows_WhenItEndsAndIsSaved_ThenItsRowsAreDeleted(Ending ending) {
         int n = 10 + ending.ordinal();
-        transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 3), FileEncoding.UTF_8)));
+        transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
         long before = storedRows(n);
 
         transactions.inTransaction(() -> {
             ImportBatch batch = repository.get(batch(n)).orElseThrow();
             switch (ending) {
-                case CONFIRMED -> batch.confirm(context(n, cleanRows(n, 3)), true, ids(n, 6), today(n), confirmTime(n));
+                case CONFIRMED ->
+                    batch.confirm(context(n, rowsWithErrors(n)), true, ids(n, 8), today(n), confirmTime(n));
                 case DISCARDED -> batch.discard(previewedAt(n).plus(HALF_AN_HOUR));
                 case EXPIRED -> batch.expire(previewedAt(n).plus(ImportBatch.PREVIEW_LIFETIME));
             }
             repository.save(batch);
         });
 
-        assertThat(before).isEqualTo(3);
+        assertThat(before).as("the unreadable row with its texts among them").isEqualTo(4);
         assertThat(storedRows(n)).isZero();
         assertThat(transactions.inTransaction(
                         () -> repository.get(batch(n)).orElseThrow().rows()))
@@ -571,6 +595,8 @@ class ImportBatchPersistenceIT {
                         rows -> rows.updateRow(0, "address = NULL")),
                 Arguments.of("a parsed row with refused fields", 1_105, Base.PREVIEWED, (Damage)
                         rows -> rows.updateRow(0, "field_errors = '[]'")),
+                Arguments.of("a parsed row with cell texts", 1_112, Base.PREVIEWED, (Damage)
+                        rows -> rows.updateRow(0, "cell_texts = '{}'")),
                 Arguments.of("an unreadable row with an address", 1_106, Base.PREVIEWED_WITH_ERRORS, (Damage)
                         rows -> rows.updateRow(3, "address = 'הרצל 5'")),
                 Arguments.of(
@@ -751,7 +777,7 @@ class ImportBatchPersistenceIT {
                 new ImportRow.Parsed(
                         RowNumber.of(4),
                         new ImportLine(sharedAddress(n), Optional.of(NAME), Optional.of(PHONE), tomorrow, bare())),
-                new ImportRow.Unreadable(RowNumber.of(5), unreadableErrors()));
+                new ImportRow.Unreadable(RowNumber.of(5), unreadableErrors(), CELL_TEXTS));
     }
 
     private static List<DomainError> unreadableErrors() {

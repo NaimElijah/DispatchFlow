@@ -5,18 +5,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
 import com.dispatchflow.audit.application.service.AuditLogService;
 import com.dispatchflow.orders.adapter.in.job.GeocodeCustomersSchedule;
+import com.dispatchflow.orders.adapter.in.schedule.ExpireImportPreviewsSchedule;
 import com.dispatchflow.orders.application.port.out.InMemoryCustomerRepository;
+import com.dispatchflow.orders.application.port.out.InMemoryImportBatchRepository;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeMatch;
 import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.orders.application.port.out.geocoding.InMemoryGeocodeRequests;
 import com.dispatchflow.orders.application.service.customer.GeocodeCustomers;
 import com.dispatchflow.orders.application.service.customer.GeocodeCustomersChange;
+import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviews;
+import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviewsChange;
 import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.adapter.in.schedule.EventPublicationRetries;
 import com.dispatchflow.shared.application.FixedClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -42,11 +47,13 @@ import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.config.CronTask;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.scheduling.config.Task;
 import org.springframework.scheduling.config.TaskManagementConfigUtils;
+import org.springframework.scheduling.support.CronTrigger;
 
 class SchedulingConfigurationTest {
 
@@ -161,6 +168,21 @@ class SchedulingConfigurationTest {
     }
 
     @Test
+    void GivenTheImportPreviewsSweep_WhenSchedulingIsOn_ThenItRunsOnTheHourInIsrael() {
+        runner.withBean(ExpireImportPreviews.class, SchedulingConfigurationTest::idleSweep)
+                .withBean(ExpireImportPreviewsSchedule.class)
+                .run(context -> assertThat(
+                                context.getBean(ScheduledTaskHolder.class).getScheduledTasks())
+                        .extracting(ScheduledTask::getTask)
+                        .singleElement()
+                        .isInstanceOfSatisfying(CronTask.class, cron -> {
+                            assertThat(cron).hasToString(ExpireImportPreviewsSchedule.class.getName() + ".expireDue");
+                            assertThat(cron.getTrigger())
+                                    .isEqualTo(new CronTrigger("0 0 * * * *", ZoneId.of("Asia/Jerusalem")));
+                        }));
+    }
+
+    @Test
     void GivenSchedulingOn_WhenTheSchedulerIsBuilt_ThenItHasTwoThreads() {
         runner.withConfiguration(AutoConfigurations.of(TaskSchedulingAutoConfiguration.class))
                 .run(context -> assertThat(context.getBean(TASK_SCHEDULER, ThreadPoolTaskScheduler.class)
@@ -204,6 +226,14 @@ class SchedulingConfigurationTest {
                 point -> 0,
                 new FixedClock(Instant.parse("2026-12-21T10:00:00Z"), LocalDate.of(2026, 12, 21)),
                 change);
+    }
+
+    /** The import previews' sweep over no import, which never runs here: its first hour is far off. */
+    private static ExpireImportPreviews idleSweep() {
+        return new ExpireImportPreviews(new ExpireImportPreviewsChange(
+                new InMemoryImportBatchRepository(),
+                new FixedClock(Instant.parse("2026-12-21T10:00:00Z"), LocalDate.of(2026, 12, 21)),
+                new AuditLogService(new AppendedAuditRecords())));
     }
 
     /** The kernel's retry job, on registry interfaces that hold no publication. */

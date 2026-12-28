@@ -1,0 +1,15 @@
+/*
+ * A form as wide as an address needs, not the page's width: in Hebrew a field stretched across the
+ * page puts its value far from its label at the right.
+ */
+.form {
+  max-inline-size: 40rem;
+}
+
+/* Short fields that belong together, such as the weight and the volume, side by side. */
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}

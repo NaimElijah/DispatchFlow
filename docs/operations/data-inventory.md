@@ -136,6 +136,7 @@ through each aggregate's own anonymize or erase method, which a new personal col
 | `orders.import_row.floor` | `ImportBatch.rows.floor` | An imported row's floor | FR-399 | As the address | Admins and Dispatchers |
 | `orders.import_row.apartment` | `ImportBatch.rows.apartment` | An imported row's apartment | FR-399 | As the address | Admins and Dispatchers |
 | `orders.import_row.entrance_code` | `ImportBatch.rows.entranceCode` | An imported row's door or gate code | FR-399 | As the address | Admins and Dispatchers |
+| `orders.import_row.cell_texts` | `ImportBatch.rows.cellTexts` | The text of each cell of a row that couldn't be read whole, as the file has it: names, phones, address, reference, note and access details among them | FR-420 | As the address | Admins and Dispatchers |
 
 Audit records and Reporting keep no personal data: an audit record names records by ID (NFR-94),
 and a baseline holds none ([ADR-109][ADR-109]). Planning's tables hold none yet. The plan's

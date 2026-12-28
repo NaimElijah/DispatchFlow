@@ -123,6 +123,48 @@ export const problems = {
       text: 'This is not a point on the map.',
       nextStep: 'Place the location again.',
     },
+    // Fleet: adding a depot and changing one.
+    BLANK_DEPOT_NAME: {
+      text: 'A depot name is needed.',
+      nextStep: 'Enter the name, then save again.',
+    },
+    INVALID_DEPOT_HOURS: {
+      text: 'The closing time is not later than the opening time.',
+      nextStep: 'Choose a closing time later than the opening time.',
+    },
+    UNKNOWN_DEPOT: {
+      text: 'This depot is no longer in use.',
+      nextStep: 'Choose a depot that is in use.',
+    },
+    // Fleet: adding a vehicle and changing one.
+    BLANK_VEHICLE_NAME: {
+      text: 'A vehicle name is needed.',
+      nextStep: 'Enter the name, then save again.',
+    },
+    INVALID_PLATE: {
+      text: 'A licence plate has 1 to 10 Latin letters or digits.',
+      nextStep: 'Check the plate. Spaces and hyphens are fine.',
+    },
+    FLEET_FULL: {
+      text: 'The fleet already has the most active vehicles it can: {{limit}}.',
+      nextStep: 'A vehicle can be added only after another one is retired.',
+    },
+    DUPLICATE_VEHICLE_NAME: {
+      text: 'Another active vehicle already has this name, or one that looks the same.',
+      nextStep: 'Choose another name.',
+    },
+    DUPLICATE_PLATE: {
+      text: 'Another active vehicle already has this licence plate.',
+      nextStep: 'Check the plate. The vehicle may be on the list already.',
+    },
+    UNKNOWN_VEHICLE: {
+      text: 'This vehicle is not in the fleet.',
+      nextStep: 'Close the form, and choose a vehicle from the list.',
+    },
+    VEHICLE_NOT_ACTIVE: {
+      text: 'This vehicle is no longer in use.',
+      nextStep: 'Choose a vehicle that is in use.',
+    },
     // Customers & Orders: registering a customer and changing one, such as placing its location by hand.
     INVALID_DAILY_WINDOW: {
       text: 'The delivery window ends before it starts.',
@@ -169,6 +211,84 @@ export const problems = {
       text: 'The date {{date}} is more than a year away.',
       nextStep: 'Check the year. The latest date you can choose is {{latest}}.',
     },
+    // Customers & Orders: uploading an orders file, which the reader refuses whole. `column` is
+    // the column's name as the import screen shows it, never its key alone; `header` is the header
+    // a file must write, the core's own, and `columns` every header a file needs (ADR-043).
+    IMPORT_FILE_IS_A_WORKBOOK: {
+      text: 'This file is an Excel workbook, which the import cannot read.',
+      nextStep: 'In Excel, save it as "CSV UTF-8", then upload that file.',
+    },
+    IMPORT_FILE_HAS_FORBIDDEN_BYTES: {
+      text: 'This file is saved as UTF-16, or holds an empty character, so it cannot be read.',
+      nextStep: 'Save it again as "CSV UTF-8", then upload it.',
+    },
+    IMPORT_FILE_NOT_UTF8: {
+      text: 'This file is not saved as UTF-8, so its Hebrew cannot be read.',
+      nextStep: 'Save it again as "CSV UTF-8", then upload it.',
+    },
+    IMPORT_FILE_EMPTY: {
+      text: 'This file holds no order rows.',
+      nextStep:
+        'Check that this is the right file, put the orders under its header, then upload it.',
+    },
+    IMPORT_FILE_NO_HEADER: {
+      text: 'The first line of this file names no column.',
+      nextStep: 'Put the column names on the first line, then upload the file again.',
+    },
+    IMPORT_FILE_UNKNOWN_COLUMN: {
+      text: 'Column {{position}} of the header has a name the import does not know.',
+      nextStep:
+        'Rename that column to one the import knows, or remove it, then upload the file again. Every file needs: {{columns}}.',
+    },
+    IMPORT_FILE_REPEATED_COLUMN: {
+      text: 'The header names the column {{column}} twice.',
+      nextStep: 'Keep one of the two columns, then upload the file again.',
+    },
+    IMPORT_FILE_MISSING_COLUMN: {
+      text: 'The header has no {{column}} column, which every file needs.',
+      nextStep: 'Add a column headed {{header}}, with its values, then upload the file again.',
+    },
+    IMPORT_FILE_MALFORMED: {
+      text: 'Row {{row}} has a quote mark left open or not doubled, or a line break inside a cell.',
+      nextStep:
+        "Check that row's quote marks and line breaks, fix them, then upload the file again.",
+    },
+    IMPORT_FILE_LINE_TOO_LONG: {
+      text: 'Line {{row}} of the file is longer than {{limit}} characters.',
+      nextStep: 'Shorten that line, then upload the file again.',
+    },
+    IMPORT_FILE_TOO_MANY_ROWS: {
+      text: 'This file holds more than {{limit}} order rows.',
+      nextStep:
+        'Split it into files of at most {{limit}} rows, each with the header row, and upload each one.',
+    },
+    // Customers & Orders: confirming or discarding a preview (FR-399, FR-413). A `ROW_REFUSED` is
+    // one item of a `NOTHING_TO_IMPORT`: the import screen words its `reason` as a row's error.
+    IMPORT_ALREADY_CONFIRMED: {
+      text: 'This file is imported already: its preview was confirmed.',
+      nextStep:
+        'Its orders are in, so do not upload it again. If some of its rows were rejected, upload a file of those rows only.',
+    },
+    IMPORT_DISCARDED: {
+      text: 'This preview was discarded, so nothing was imported from it.',
+      nextStep: 'To import the file, upload it again.',
+    },
+    IMPORT_EXPIRED: {
+      text: 'This preview has expired: a preview is kept for one hour.',
+      nextStep: 'Upload the same file again to check it anew, then confirm it.',
+    },
+    ENCODING_NOT_CONFIRMED: {
+      text: 'This file is not saved as UTF-8, so it was not imported.',
+      nextStep: 'Save it again as "CSV UTF-8", then upload it.',
+    },
+    NOTHING_TO_IMPORT: {
+      text: 'Nothing was imported: no row is valid now.',
+      nextStep: 'Fix the rows, then upload the file again.',
+    },
+    ROW_REFUSED: {
+      text: 'Row {{row}} is rejected.',
+      nextStep: 'Fix the row, then upload the file again.',
+    },
     // Planning: opening a date's plan and requesting its solve.
     DATE_IN_PAST: {
       text: 'The date {{date}} has already passed.',
@@ -190,6 +310,18 @@ export const problems = {
     INCOMPLETE_TIME_WINDOW: {
       text: 'The window has only one of its two times.',
       nextStep: 'Fill in both times, or leave both empty.',
+    },
+    INCOMPLETE_LOCATION: {
+      text: 'Only one of the two coordinates is filled in.',
+      nextStep: 'Fill in both coordinates, or leave both empty.',
+    },
+    COORDINATE_TOO_LARGE: {
+      text: 'The largest value allowed here is {{limit}} degrees.',
+      nextStep: 'Check the value, and enter it in decimal degrees, as in the example.',
+    },
+    NOT_A_WHOLE_NUMBER: {
+      text: 'This must be a whole number.',
+      nextStep: 'Enter a number with no decimals.',
     },
     SERVICE_TIME_NEEDS_WINDOW: {
       text: 'A service time needs a delivery window.',
@@ -213,6 +345,11 @@ export const problems = {
     unexpected: {
       text: 'Something went wrong on the server, and this may already be saved.',
       nextStep: 'Saving again may store it twice.',
+    },
+    stale: {
+      text: 'The list changed after this form was opened, so nothing was saved this time.',
+      nextStep:
+        'Check the list below: an earlier save of yours may have stored it. If it is there, press Cancel. If not, reload, then save again.',
     },
   },
   reference: 'Reference: <id>{{traceId}}</id>',

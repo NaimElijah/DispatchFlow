@@ -167,12 +167,15 @@ Every table is one of five kinds, and its kind decides its key.
 
 - **An import row's errors are JSON text.** `orders.import_row.errors` holds a list of `DomainError`
   records through `RowErrorsConverter`, which admits only records under `com.dispatchflow`
-  ([ADR-127][ADR-127], decision 7). It is the only JSON in the schemas, and an unreadable row's
-  `field_errors` column and a confirmed import's `import_rejected_row.errors` use the same
-  converter. Every other value is relational. Because `import_rejected_row` is never deleted,
-  renaming or moving an error record an import can raise, its enclosing interface or one of its
-  components, kernel records included, needs a migration that rewrites `import_rejected_row.errors`
-  too, for as long as the table exists ([ADR-172][ADR-172]).
+  ([ADR-127][ADR-127], decision 7). An unreadable row's `field_errors` column and a confirmed
+  import's `import_rejected_row.errors` use the same converter. The only other JSON in the schemas
+  is an unreadable row's `cell_texts`, its cells' text by column, which is personal data and only
+  shown ([ADR-228][ADR-228]). Every other value is relational. Because `import_rejected_row` is never
+  deleted, renaming or moving an error record an import can raise, its enclosing interface or one of
+  its components, kernel records included, needs a migration that rewrites
+  `import_rejected_row.errors` too, for as long as the table exists ([ADR-172][ADR-172]). Renaming an
+  import column needs one that also clears or rewrites `import_row.cell_texts`, or a preview open at
+  the deploy can't be loaded, and so never expires.
   `RowErrorsConverterTest.GivenTheStoredFormOfAnErrorAnImportKeeps_WhenRead_ThenItIsThatError`
   pins the stored form of every such error and fails the build until the migration is written.
 - **A session's contact times are a set.** `access.session_contact` is keyed by the session and the
@@ -547,7 +550,7 @@ erDiagram
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
   latest request sent to a phone (`rating_request_open_for`, where `phone IS NOT NULL`).
 
-### `orders` (V7, V14, V19, V20, V21)
+### `orders` (V7, V14, V19, V20, V21, V23)
 
 The aggregates `Customer`, `Order` and `ImportBatch`
 ([§4.3](domain_layer/domain_layer_design.md#43-customers--orders)). Nothing deletes a customer, an
@@ -576,6 +579,7 @@ erDiagram
         integer position
         text kind
         text errors "JSON text"
+        text cell_texts "JSON text"
     }
     import_rejected_row {
         integer position
@@ -632,7 +636,9 @@ erDiagram
 - **A row's kind.** `import_row_parsed_has_line`: a `PARSED` row has an address, date, weight,
   volume, priority and leave-at-door flag. `import_row_unreadable_has_no_line`: an `UNREADABLE` row
   has none of the line's 18 columns, and it has `field_errors`
-  (`import_row_unreadable_has_field_errors`).
+  (`import_row_unreadable_has_field_errors`). `import_row_parsed_has_no_cell_texts`: only an
+  `UNREADABLE` row may have `cell_texts`. The parser, not a check, gives none to a row whose cells
+  don't line up with the header.
 - **A rejected row's number.** `import_rejected_row_number_after_header`: `row_number >= 2`, the
   header being row 1 and a data row 2 or more (FR-412). `import_rejected_row_not_negative`:
   `position` is 0 or more, as `V10` makes every list's. The table holds no personal value, only
@@ -649,7 +655,8 @@ erDiagram
   request, and its key names a request by its customer, address and time, which is how the job
   deletes it; ties between requests made at one instant are broken by the customer. The job claims the oldest due rows with `FOR UPDATE SKIP LOCKED`, so two
   runs never claim one, and adds them to the Israel day's `geocode_tries` in one upsert;
-  `geocode_tries_not_negative` keeps a count at 0 or more. `address_norm` is personal data, which
+  `geocode_tries_not_negative` keeps a count at 0 or more. The flagged-addresses page's backlog
+  reads both tables, and each request's customer, without a lock (`CustomerSummaries.geocodingBacklog`, #396). `address_norm` is personal data, which
   the data inventory lists; `app` may read, insert, update and delete requests, and read, insert
   and update counts. A waiting request's `address_norm` must stay in normal form, so a change to the
   normalizer, such as a new abbreviation, rewrites this column too, as it rewrites the customers'.
@@ -976,3 +983,4 @@ The test helpers they share are in [code-structure.md](code-structure.md#srcback
 [ADR-192]: ../ADRs/ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md
 [ADR-204]: ../ADRs/ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md
 [ADR-220]: ../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md
+[ADR-228]: ../ADRs/ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md

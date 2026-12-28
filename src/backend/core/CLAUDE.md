@@ -106,8 +106,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   and lets any principal through, so no access token is accepted until the role check's 403, from
   `x-capability`, is in it (ADR-140 decision 3). The token filter will set the principal and answer
   nothing. A check on the data, such as a driver's own route, lives in the use case ([ADR-068],
-  [ADR-140]). `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; a hand-written
-  one maps it.
+  [ADR-140]). `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; others map it.
 - The schema changes only through a new migration, `src/main/resources/db/migration/V<n>__<x>.sql`:
   never edit an applied one; `ddl-auto` stays `validate`; an enum column takes a `*_known` CHECK
   (`EnumChecksIT`). `MigrateCommand` runs Flyway as the owner; the core, as `app`, gets only what
@@ -147,6 +146,7 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   Bearer`, logging neither. `fake` is the default; `test` refuses `real`, which needs a key and https
   (`GeocoderPropertiesTest`). No Esri answer is committed, fixtures and stubs included; `real` sends
   only synthetic and public addresses until Q-42 allows (ADR-173, ADR-200).
+- A call to OSRM is a `POST`, its points in the body, not the URL (ADR-225; Planning's with #221).
 - Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
   personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
   the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.

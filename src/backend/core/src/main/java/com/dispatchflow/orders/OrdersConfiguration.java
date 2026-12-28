@@ -12,6 +12,8 @@ import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImpor
 import com.dispatchflow.orders.application.service.importbatch.ConfirmOrderImportChange;
 import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImport;
 import com.dispatchflow.orders.application.service.importbatch.DiscardOrderImportChange;
+import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviews;
+import com.dispatchflow.orders.application.service.importbatch.ExpireImportPreviewsChange;
 import com.dispatchflow.orders.application.service.importbatch.ImportQueries;
 import com.dispatchflow.orders.application.service.importbatch.PreviewOrderImport;
 import com.dispatchflow.orders.application.service.order.OrderQueries;
@@ -39,11 +41,12 @@ import org.springframework.context.annotation.Import;
  * class a built use case's constructor needs is wired before its own bodies are built.
  *
  * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
- * search}, which #196 builds, and its {@code flagged}, which #219 builds, while its other reads
- * ({@code show}, {@code likelyDuplicates} and {@code geocodingBacklog}) still throw until their
- * tickets build them. {@code OrderQueries} is wired the same way: its {@code ofDate}, which #211
- * built, while its {@code show} still throws until its ticket builds it; and {@code ImportQueries}:
- * its {@code preview} and {@code show}, which #213 built, while its {@code template} still throws.
+ * search}, which #196 builds, its {@code flagged}, which #219 builds, and its {@code
+ * geocodingBacklog}, which #396 builds, while its other reads ({@code show} and {@code
+ * likelyDuplicates}) still throw until their tickets build them. {@code OrderQueries} is wired the
+ * same way: its {@code ofDate}, which #211 built, while its {@code show} still
+ * throws until its ticket builds it; and {@code ImportQueries}: its {@code preview} and {@code
+ * show}, which #213 built, while its {@code template} still throws.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -52,6 +55,8 @@ import org.springframework.context.annotation.Import;
     CustomerQueries.class,
     DiscardOrderImport.class,
     DiscardOrderImportChange.class,
+    ExpireImportPreviews.class,
+    ExpireImportPreviewsChange.class,
     GeocodeCustomers.class,
     GeocodeCustomersChange.class,
     ImportQueries.class,

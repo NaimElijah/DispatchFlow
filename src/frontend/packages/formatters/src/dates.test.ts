@@ -88,6 +88,22 @@ describe('local dates and times', () => {
     }
   })
 
+  // A file's mistyped year, such as 05/01/0027, reaches the screen as it is (#224). Date.UTC reads a
+  // year below 100 as 1900 plus it, so a check through it refused every such date.
+  test('GivenAYearBelow100_WhenFormatted_ThenItIsADateLikeAnyOther', () => {
+    for (const [text, shown] of [
+      ['0027-01-05', '05/01/0027'],
+      ['0001-12-31', '31/12/0001'],
+      ['0099-06-15', '15/06/0099'],
+    ]) {
+      expect(isLocalDate(text), text).toBe(true)
+      expect(formatLocalDate(text), text).toBe(shown)
+    }
+    // Year 4 was a leap year, so its 29 February exists, and year 3's doesn't.
+    expect(isLocalDate('0004-02-29')).toBe(true)
+    expect(isLocalDate('0003-02-29')).toBe(false)
+  })
+
   test('GivenALeapDay_WhenChecked_ThenItIsALocalDate', () => {
     expect(isLocalDate('2028-02-29')).toBe(true)
   })

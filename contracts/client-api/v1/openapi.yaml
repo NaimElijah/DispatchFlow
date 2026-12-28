@@ -53,7 +53,8 @@ tags:
   - name: orders-customers
     description: >-
       The company's customers (Customers & Orders): register a customer, find customers, list the
-      customers whose address is flagged, and place a customer's location by hand.
+      customers whose address is flagged, read how many geocoding lookups wait, and place a
+      customer's location by hand.
   - name: orders-imports
     description: >-
       The company's order imports (Customers & Orders): upload an order file and preview it, read
@@ -141,39 +142,28 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
-    get:
+  /customers/search:
+    post:
       operationId: searchCustomers
       summary: Find customers
       description: >-
         Finds customers whose name, phone or address contains the text, retired ones included and
         anonymized ones never, ordered by name (FR-134, FR-259, FR-398). `more` is true when more
-        matched than `limit`, so the dispatcher types more to narrow it.
+        matched than `limit`, so the dispatcher types more to narrow it. It changes nothing, so it
+        leaves no audit record (NFR-23). It is a `POST` because the text may be a name, a phone or an
+        address, and logs keep URLs, so no URL holds personal data (NFR-19, ADR-223).
       tags:
         - orders-customers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
       parameters:
-        - name: text
-          in: query
-          required: true
-          description: >-
-            What the dispatcher typed, matched against the name, the phone in any form it is typed,
-            and the normalized address (FR-398). It holds at least one non-space character and no
-            control character, and is capped at the address length (ADR-106), so a blank text, or
-            one holding a NUL, answers 400.
-          schema:
-            type: string
-            maxLength: 200
-            pattern: '^(?=.*\S)[^\u0000-\u001f\u007f\u0080-\u009f]+$'
-        - name: limit
-          in: query
-          required: true
-          description: The most customers to answer, 1 to 50.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
         - $ref: '#/components/parameters/XApp'
         - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchCustomersRequest'
       responses:
         '200':
           description: The customers found, ordered by name, with `more` set when the list was cut at `limit`.
@@ -217,6 +207,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FlaggedCustomers'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /customers/geocoding-backlog:
+    get:
+      operationId: getGeocodingBacklog
+      summary: Read how many geocoding lookups still wait
+      description: >-
+        How many geocoding lookups wait, and whether today's limit holds them back, which a
+        dispatcher sees beside the flagged addresses (FR-64, NFR-135): an address whose lookup still
+        waits may yet be flagged, so the flagged list is complete only once none waits. Read the list
+        after this answer: one read before it may lack what the last lookup flagged. The answer
+        holds counts only, no personal data.
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The backlog, possibly with no lookup waiting.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodingBacklog'
         '401':
           $ref: '#/components/responses/AccessTokenRefused'
         '503':
@@ -2581,6 +2603,28 @@ components:
       properties:
         customerId:
           $ref: '#/components/schemas/CustomerId'
+    SearchCustomersRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+        - limit
+      description: What a dispatcher looks for among the customers, and how many to answer (FR-134).
+      properties:
+        text:
+          type: string
+          maxLength: 200
+          pattern: '^(?=.*\S)[^\u0000-\u001f\u007f\u0080-\u009f]+$'
+          description: >-
+            What the dispatcher typed, matched against the name, the phone in any form it is typed,
+            and the normalized address (FR-398). It holds at least one non-space character and no
+            control character, and is capped at the address length (ADR-106), so a blank text, or
+            one holding a NUL, answers 400.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: The most customers to answer, 1 to 50.
     CustomerSearchResult:
       type: object
       required:
@@ -2618,6 +2662,25 @@ components:
         retired:
           type: boolean
           description: True for a retired customer, shown but never chosen for a new order (BR-43).
+    GeocodingBacklog:
+      type: object
+      required:
+        - waiting
+        - capReached
+      properties:
+        waiting:
+          type: integer
+          format: int32
+          minimum: 0
+          description: >-
+            How many geocoding lookups have no answer yet: not tried, being looked up now, or waiting
+            for the next try, 15 minutes after the last, for up to 24 hours (FR-64). A customer whose
+            location was placed by hand needs none, and isn't counted.
+        capReached:
+          type: boolean
+          description: >-
+            Whether today's 1,000 lookups are used up, so no more start before midnight in Israel
+            (NFR-135). The last ones started, at most 20, may still end today.
     FlaggedCustomers:
       type: object
       required:
@@ -2971,16 +3034,29 @@ components:
     OrderImportRow:
       type: object
       description: >-
-        One row of the file: its number, its fields when every one could be read, and its errors.
-        A row with no error imports, if it is still valid at confirmation.
+        One row of the file: its number, its fields when every one could be read or its cells' text
+        when not, and its errors. A row with no error imports, if it is still valid at confirmation.
       required:
         - row
+        - cellTexts
         - errors
       properties:
         row:
           $ref: '#/components/schemas/ImportRowNumber'
         fields:
           $ref: '#/components/schemas/OrderImportFields'
+        cellTexts:
+          type: object
+          description: >-
+            On a row without `fields`, the text of each filled cell as the file has it, the one at
+            fault included and without the spaces around it, by its column's key, as an error's
+            `column` gives it (`OrderImportRowError` lists the keys), so the screen can show whose row
+            it is and what is wrong in it (FR-420). A blank cell has no key here. Empty on a row with
+            `fields`, and on one whose cells don't line up with the header (`ROW_WIDTH_MISMATCH`),
+            since each may stand under another column. It is unchecked text from the file: a client
+            only shows it, as text, isolated from the text around it (NFR-136).
+          additionalProperties:
+            type: string
         errors:
           type: array
           description: >-
@@ -3073,7 +3149,10 @@ components:
         | `DATE_FULL` | The date holds its limit of orders already, counting the earlier rows that import (BR-113, BR-137). | `date` and `limit` |
         | `NONEXISTENT_LOCAL_TIME` | The default window starts or ends in the hour a clock change skips (ADR-201). | `localTime` |
 
-        `column` is the column's key, such as `WEIGHT_KG`, and never a cell's text (NFR-19).
+        `column` is the column's key, never a cell's text (NFR-19): `CUSTOMER_NAME`, `ADDRESS`,
+        `PHONE`, `DATE`, `WINDOW_START`, `WINDOW_END`, `WEIGHT_KG`, `VOLUME_L`, `SERVICE_MIN`,
+        `PRIORITY`, `LEAVE_AT_DOOR`, `REFERENCE`, `DELIVERY_NOTE`, `FLOOR`, `APARTMENT`,
+        `ENTRANCE_CODE`, `RECIPIENT_NAME` or `RECIPIENT_PHONE`.
         `refusal` is one of `BLANK_ADDRESS`, `BLANK_CONTACT_NAME`, `INVALID_PHONE_NUMBER`,
         `TEXT_TOO_LONG`, `TEXT_HAS_FORBIDDEN_CHARACTERS`, `DATE_OUT_OF_RANGE`,
         `INVALID_TIME_WINDOW`, `NONEXISTENT_LOCAL_TIME`, `NON_POSITIVE_QUANTITY`,

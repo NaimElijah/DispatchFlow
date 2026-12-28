@@ -1,7 +1,7 @@
 import { isLocalDate, isLocalTime } from '@dispatchflow/formatters'
 import { isValidPhoneNumber } from 'libphonenumber-js/min'
 import { z } from './zod.ts'
-import { refusal } from './refusals.ts'
+import { refusal, type SchemaCode } from './refusals.ts'
 
 // A check that would refuse again what an earlier one refused, such as a format check after an
 // empty value, sits behind an `abort`, so a field shows one refusal at a time.
@@ -14,9 +14,6 @@ const HUNDREDTHS = 100
 
 /** The longest service time, in minutes: 24 hours (BR-140), the most a service time field takes. */
 export const MINUTES_IN_A_DAY = 1440
-
-/** The tolerance for reading a float's hundredths, below any amount a person can enter. */
-const FLOAT_TOLERANCE = 1e-9
 
 const isFilled = (text: string) => text !== ''
 
@@ -55,6 +52,9 @@ export function optionalText(maxLength: number) {
     .refine((text) => lengthOf(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
     .transform(noneWhenEmpty)
 }
+
+/** The invisible direction marks that text copied from a right-to-left page may carry. */
+export const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
 
 /** A required choice from a select field: the chosen option's value. */
 export const choice = z.string().refine(isFilled, refusal('REQUIRED'))
@@ -103,40 +103,56 @@ export const timeWindow = z
 /**
  * An optional time window: both ends or neither, where neither is two empty texts and means none,
  * such as an order's "the customer's default", and leaves the window out of the request body.
+ *
+ * @param endsTooEarly the refusal of a window that doesn't end after it starts: the server's own code
+ *   for this kind of window, so its text says what the two times are
  */
-export const optionalTimeWindow = z
-  .object({ start: z.string(), end: z.string() })
-  .refine(({ start, end }) => isFilled(start) === isFilled(end), {
-    ...refusal('INCOMPLETE_TIME_WINDOW'),
-    abort: true,
-  })
-  .refine(({ start, end }) => !isFilled(start) || (isLocalTime(start) && isLocalTime(end)), {
-    ...refusal('WRONG_FORMAT'),
-    abort: true,
-  })
-  .refine((window) => !isFilled(window.start) || endsAfterStart(window), {
-    ...refusal('INVALID_TIME_WINDOW'),
-  })
-  .transform((window) => (isFilled(window.start) ? window : undefined))
-
-function hasAtMostTwoDecimals(value: number): boolean {
-  const hundredths = value * HUNDREDTHS
-  return Math.abs(hundredths - Math.round(hundredths)) < FLOAT_TOLERANCE
+export function optionalWindow(endsTooEarly: SchemaCode) {
+  return z
+    .object({ start: z.string(), end: z.string() })
+    .refine(({ start, end }) => isFilled(start) === isFilled(end), {
+      ...refusal('INCOMPLETE_TIME_WINDOW'),
+      abort: true,
+    })
+    .refine(({ start, end }) => !isFilled(start) || (isLocalTime(start) && isLocalTime(end)), {
+      ...refusal('WRONG_FORMAT'),
+      abort: true,
+    })
+    .refine((window) => !isFilled(window.start) || endsAfterStart(window), refusal(endsTooEarly))
+    .transform((window) => (isFilled(window.start) ? window : undefined))
 }
 
-/** A weight or volume: a positive number with at most two decimals (BR-50). */
-function quantity() {
+/** An optional delivery window (BR-35): see {@link optionalWindow}. */
+export const optionalTimeWindow = optionalWindow('INVALID_TIME_WINDOW')
+
+/**
+ * Rounds to two decimals and compares, because a float's hundredths may land beside a whole number,
+ * by more the larger the value is: 131,115.48 times 100 is not 13,111,548.
+ */
+function hasAtMostTwoDecimals(value: number): boolean {
+  return Math.round(value * HUNDREDTHS) / HUNDREDTHS === value
+}
+
+/** The most a weight in kilograms can be: six digits before the decimals (ADR-061). */
+const MOST_KG = 999_999.99
+
+/** The most a volume in litres can be: seven digits before the decimals (ADR-061). */
+const MOST_LITRES = 9_999_999.99
+
+/** A weight or volume: a positive number up to `most`, with at most two decimals (BR-50). */
+function quantity(most: number) {
   return z
     .number()
     .refine((value) => value > 0, { ...refusal('NON_POSITIVE_QUANTITY'), abort: true })
+    .refine((value) => value <= most, { ...refusal('QUANTITY_OUT_OF_RANGE'), abort: true })
     .refine(hasAtMostTwoDecimals, refusal('WRONG_FORMAT'))
 }
 
 /** A weight in kilograms. */
-export const weightKg = quantity()
+export const weightKg = quantity(MOST_KG)
 
 /** A volume in litres. */
-export const volumeLitres = quantity()
+export const volumeLitres = quantity(MOST_LITRES)
 
 /**
  * A whole number from `min` to `max`, both included, such as an order's priority, 1 to 5.
@@ -147,7 +163,7 @@ export const volumeLitres = quantity()
 export function wholeNumber(min: number, max: number) {
   return z
     .number()
-    .refine(Number.isInteger, { ...refusal('WRONG_FORMAT'), abort: true })
+    .refine(Number.isInteger, { ...refusal('NOT_A_WHOLE_NUMBER'), abort: true })
     .refine((value) => value >= min, { ...refusal('TOO_SMALL', { min }), abort: true })
     .refine((value) => value <= max, refusal('TOO_LARGE', { max }))
 }
@@ -158,7 +174,7 @@ export function wholeNumber(min: number, max: number) {
  */
 export const serviceTimeMinutes = z
   .number()
-  .refine(Number.isInteger, { ...refusal('WRONG_FORMAT'), abort: true })
+  .refine(Number.isInteger, { ...refusal('NOT_A_WHOLE_NUMBER'), abort: true })
   .refine((value) => value > 0, refusal('TOO_SMALL', { min: 1 }))
   .refine((value) => value <= MINUTES_IN_A_DAY, refusal('SERVICE_TIME_TOO_LONG'))
 

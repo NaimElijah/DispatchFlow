@@ -1,9 +1,12 @@
 import { expect, test } from 'vitest'
 import { z } from './zod.ts'
+import { depotSchema } from './depot.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
+import { placeOrderSchema } from './placeOrder.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
+import { vehicleSchema } from './vehicle.ts'
 
 const SENTINEL = 'translated by the error map'
 
@@ -134,4 +137,103 @@ test('GivenTheCustomerFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCom
     ['address', 'defaults.serviceTimeMinutes', 'defaults.window', 'name', 'note', 'phone'],
     ['defaults.window'],
   ])
+})
+
+test('GivenTheOrderFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const result = placeOrderSchema.safeParse(
+    {
+      customerId: '',
+      date: '2026-02-30',
+      window: { start: '08:00', end: '' },
+      weight: 1.234,
+      volume: 0,
+      serviceTimeMinutes: 1441,
+      priority: 6,
+      reference: 'x'.repeat(101),
+      note: 'x'.repeat(501),
+      recipientName: 'x'.repeat(101),
+      recipientPhone: '123',
+      floor: 'x'.repeat(101),
+      apartment: 'x'.repeat(101),
+      entranceCode: 'x'.repeat(101),
+    },
+    { error: () => SENTINEL },
+  )
+
+  const issues = result.error?.issues ?? []
+  expect(issues.map((issue) => issue.path.join('.')).sort()).toEqual([
+    'apartment',
+    'customerId',
+    'date',
+    'entranceCode',
+    'floor',
+    'note',
+    'priority',
+    'recipientName',
+    'recipientPhone',
+    'reference',
+    'serviceTimeMinutes',
+    'volume',
+    'weight',
+    'window',
+  ])
+  for (const issue of issues) {
+    expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+  }
+})
+
+test('GivenTheDepotFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const wrong = [
+    { name: '', location: { latitude: 91, longitude: -181 }, hours: { start: '08:00', end: '' } },
+    {
+      name: 'x'.repeat(101),
+      location: { latitude: 31.25, longitude: null },
+      hours: { start: '12:00', end: '08:00' },
+    },
+    { name: 'D', location: { latitude: null, longitude: 34.79 }, hours: { start: '', end: '' } },
+  ]
+
+  const paths = wrong.map((values) => {
+    const issues = depotSchema.safeParse(values, { error: () => SENTINEL }).error?.issues ?? []
+    for (const issue of issues) {
+      expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+    }
+    return issues.map((issue) => issue.path.join('.')).sort()
+  })
+
+  expect(paths).toEqual([
+    ['hours', 'location.latitude', 'location.longitude', 'name'],
+    ['hours', 'location.longitude', 'name'],
+    ['location.latitude'],
+  ])
+})
+
+test('GivenTheVehicleFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const wrong = [
+    {},
+    {
+      name: 'x'.repeat(101),
+      plate: '12345678901',
+      capacityKg: 0,
+      capacityLitres: 1.234,
+      startDepotId: '',
+      endDepotId: '',
+    },
+    { name: '', plate: '', capacityKg: 1_000_000, capacityLitres: null },
+  ]
+
+  for (const values of wrong) {
+    const issues = vehicleSchema.safeParse(values, { error: () => SENTINEL }).error?.issues ?? []
+    expect(issues.map((issue) => issue.path.join('.')).sort()).toEqual([
+      'capacityKg',
+      'capacityLitres',
+      'endDepotId',
+      'name',
+      'plate',
+      'startDepotId',
+    ])
+    for (const issue of issues) {
+      expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+    }
+  }
 })

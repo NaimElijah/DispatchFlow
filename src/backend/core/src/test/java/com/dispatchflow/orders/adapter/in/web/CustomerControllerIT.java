@@ -6,6 +6,7 @@ import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
+import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
@@ -23,6 +24,7 @@ import com.dispatchflow.orders.domain.ServiceTime;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.application.SettableClock;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.time.Instant;
@@ -52,9 +54,10 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
- * searching customers, listing the flagged customers (#219) and placing a customer's location by
- * hand — as the stand-in Dispatcher, against PostgreSQL and the committed Be'er Sheva boundary
- * (#209): the contract's validation, the statuses and headers, and what the calls store or answer.
+ * searching customers, listing the flagged customers (#219), reading the geocoding backlog (#396)
+ * and placing a customer's location by hand — as the stand-in Dispatcher, against PostgreSQL and
+ * the committed Be'er Sheva boundary (#209): the contract's validation, the statuses and headers,
+ * and what the calls store or answer.
  *
  * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
  * alone carries, since the database is shared and never cleaned. A location or listing test's
@@ -360,6 +363,34 @@ class CustomerControllerIT {
     }
 
     @Test
+    void GivenACustomerJustRegistered_WhenReadingTheGeocodingBacklog_Then200WithItsLookupWaiting() {
+        emptyTheGeocodingOutbox();
+        postCustomer(registerBody("QXBACKLOG חנות", "03-555-0396", "רחוב 9, תל אביב"));
+
+        MvcTestResult result = geocodingBacklog();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(result).bodyJson().isStrictlyEqualTo("{\"waiting\":1,\"capReached\":false}");
+    }
+
+    @Test
+    void GivenTodaysLookupsUsedUp_WhenReadingTheGeocodingBacklog_ThenCapReachedIsTrue() {
+        emptyTheGeocodingOutbox();
+        owner.sql("INSERT INTO orders.geocode_tries (day, tried) VALUES (?, ?)")
+                .param(SettableClock.startDay())
+                .param(GeocodeRequests.DAILY_LOOKUPS)
+                .update();
+
+        try {
+            assertThat(geocodingBacklog()).bodyJson().isStrictlyEqualTo("{\"waiting\":0,\"capReached\":true}");
+        } finally {
+            // Left at the cap, the day would stop another test's geocoding run.
+            emptyTheGeocodingOutbox();
+        }
+    }
+
+    @Test
     void GivenAnInvalidPhone_WhenRegisterCustomer_ThenInvalidPhoneNumberAndNoCustomerStored() {
         MvcTestResult result = postCustomer(registerBody("QXBADPHONE חנות", "not-a-phone", "רחוב 9, תל אביב"));
 
@@ -432,30 +463,40 @@ class CustomerControllerIT {
         assertThat(readList(result, "$.errors[*].code")).isNotEmpty().isSubsetOf("TOO_SMALL", "TOO_LARGE");
     }
 
-    /** Spring's own reader takes {@code 0x10} as 16, {@code 010} as 10 and an empty text as no limit. */
-    @ParameterizedTest
-    @ValueSource(strings = {"0x10", "#10", "+10", "010", "1 0", " 10 ", "١٠", "10.0", "2147483648", ""})
-    void GivenALimitInAnotherForm_WhenSearched_Then400NamingTheLimit(String limit) {
-        MvcTestResult result = mvc.get()
-                .uri("/api/v1/customers?text={text}&limit={limit}", "QXLIMIT", limit)
+    /** Proxies log URLs, so what the dispatcher typed never goes in one (ADR-223). */
+    @Test
+    void GivenTheTextInTheUrl_WhenSearched_ThenNoOperationServesIt() {
+        MvcTestResult onTheCustomers = mvc.get()
+                .uri("/api/v1/customers?text={text}&limit={limit}", "QXINTHEURL", 50)
+                .exchange();
+        MvcTestResult onTheSearch = mvc.post()
+                .uri("/api/v1/customers/search?text={text}&limit={limit}", "QXINTHEURL", 50)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
                 .exchange();
 
-        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
-        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(onTheCustomers).hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(onTheSearch).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(readList(onTheSearch, "$.errors[*].pointer")).containsExactlyInAnyOrder("/text", "/limit");
+        assertThat(Set.copyOf(readList(onTheSearch, "$.errors[*].code"))).containsExactly("REQUIRED");
     }
 
-    /** Spring's own reader takes the first of them. */
+    /** The search is a {@code POST} that only reads, and reads are not audited (NFR-23, ADR-223). */
     @Test
-    void GivenTheLimitTwice_WhenSearched_Then400NamingTheLimit() {
-        MvcTestResult result = mvc.get()
-                .uri("/api/v1/customers?text={text}&limit=10&limit=20", "QXLIMIT")
-                .exchange();
+    void GivenASearchTheContractRefuses_WhenSearched_ThenNoAuditRecordIsWritten() {
+        MvcTestResult result = searchCustomers("QXUNAUDITED", 51);
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(recordedOutcomes(traceIdOf(result))).isEmpty();
+    }
+
+    @Test
+    void GivenAPropertyTheContractLacks_WhenSearched_Then400AtTheProperty() {
+        MvcTestResult result = postSearch("{\"text\":\"QXEXTRA\",\"limit\":10,\"retired\":false}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("UNKNOWN_PROPERTY");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/retired");
     }
 
     @Test
@@ -464,7 +505,7 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_SMALL");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/limit");
     }
 
     @Test
@@ -473,7 +514,7 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("limit");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/limit");
     }
 
     @Test
@@ -494,12 +535,13 @@ class CustomerControllerIT {
 
     @Test
     void GivenANulInTheText_WhenSearched_Then400() {
-        MvcTestResult result = searchCustomers("QX\u0000NUL", 50);
+        // Escaped as JSON writes it, since a raw NUL would make the whole body unreadable.
+        MvcTestResult result = postSearch("{\"text\":\"QX\\u0000NUL\",\"limit\":50}");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/text");
     }
 
     @Test
@@ -614,7 +656,16 @@ class CustomerControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(read(result, "$.errors[0].parameter.name")).isEqualTo("text");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/text");
+    }
+
+    @Test
+    void GivenATextOf201Characters_WhenSearched_Then400AtTheText() {
+        MvcTestResult result = searchCustomers("א".repeat(201), 50);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_SIZE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/text");
     }
 
     @Test
@@ -655,9 +706,15 @@ class CustomerControllerIT {
     }
 
     private MvcTestResult searchCustomers(String text, int limit) {
-        return mvc.get()
-                .uri("/api/v1/customers?text={text}&limit={limit}", text, limit)
+        return postSearch("{\"text\":\"" + text + "\",\"limit\":" + limit + "}");
+    }
+
+    private MvcTestResult postSearch(String body) {
+        return mvc.post()
+                .uri("/api/v1/customers/search")
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
                 .exchange();
     }
 
@@ -675,6 +732,19 @@ class CustomerControllerIT {
         return form.entrySet().stream()
                 .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
                 .collect(Collectors.joining(",", "{", "}"));
+    }
+
+    /** The outbox and the day's tries are every customer's, so a backlog test starts with neither. */
+    private void emptyTheGeocodingOutbox() {
+        owner.sql("DELETE FROM orders.geocode_request").update();
+        owner.sql("DELETE FROM orders.geocode_tries").update();
+    }
+
+    private MvcTestResult geocodingBacklog() {
+        return mvc.get()
+                .uri("/api/v1/customers/geocoding-backlog")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
     }
 
     private MvcTestResult listFlagged() {

@@ -8,6 +8,7 @@ import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.StaleVersion;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,7 +19,8 @@ import java.util.Optional;
  * Imports kept in memory for application tests. {@link #add} stores a new preview and {@link #save}
  * a changed one, each, like the JPA adapter's write, publishing its events and moving its version
  * through {@code AsSaved.asSaved}; {@code save} refuses a batch whose version moved since it was
- * stored, as {@code VersionedSave} does.
+ * stored, as {@code VersionedSave} does. {@link #previewsOlderThan} lists the open previews as the
+ * sweep's query does.
  */
 public final class InMemoryImportBatchRepository implements ImportBatchRepository {
 
@@ -89,12 +91,18 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
     }
 
     /**
-     * Not needed by any application test yet.
-     *
-     * @throws UnsupportedOperationException always
+     * The open previews made before the cutoff, as the JPA adapter reads them: oldest first, and by
+     * key between previews made at once.
      */
     @Override
     public List<ImportBatchId> previewsOlderThan(Instant cutoff) {
-        throw new UnsupportedOperationException("the in-memory imports don't sweep old previews");
+        return batches.values().stream()
+                .filter(batch -> batch.state() instanceof ImportBatch.State.Previewed)
+                .filter(batch -> batch.previewedAt().isBefore(cutoff))
+                // PostgreSQL orders UUIDs by their unsigned bytes, as their text sorts; UUID.compareTo is signed.
+                .sorted(Comparator.comparing(ImportBatch::previewedAt)
+                        .thenComparing(batch -> batch.id().value().toString()))
+                .map(ImportBatch::id)
+                .toList();
     }
 }
