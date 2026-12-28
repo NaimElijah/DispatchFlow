@@ -492,11 +492,34 @@ describe('confirming a preview', () => {
 
     await user.click(await confirmButton())
 
-    const message = await importedAlready()
-    // The table's rows are gone with the preview, so the rows the answer would have shown are here.
-    expect(within(message).getByText('One row is left out')).toBeDefined()
-    expect(within(message).getAllByRole('listitem')[0].textContent).toMatch(/^Row 17/)
-    expect(message.textContent).toContain(WINDOW_REASON)
+    await importedAlready()
+    // The table's rows are gone with the preview, so the rows the answer would have shown are here,
+    // in a card of their own under the upload step, which many of them would push down the page.
+    const card = screen.getByRole('region', { name: 'One row is left out' })
+    expect(card.textContent).toContain(
+      'Fix the rows left out, then upload a file of those rows only.',
+    )
+    expect(within(card).getAllByRole('listitem')[0].textContent).toMatch(/^Row 17/)
+    expect(card.textContent).toContain(WINDOW_REASON)
+    const upload = screen.getByRole('button', { name: 'Upload and check' })
+    expect(upload.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('GivenManyRowsLeftOut_WhenTheCoreIsAsked_ThenEveryOneIsListedSinceNoTableIsLeft', async () => {
+    startImportCore()
+    startDecisionCore({ confirm: () => HttpResponse.error() })
+    const rows = Array.from({ length: 8 }, (_, index) => index + 3)
+    startImportRead(() =>
+      HttpResponse.json({ ...confirmedImport(), rejected: rows.map(leftOutForItsWindow) }),
+    )
+    const { user } = await uploadOnTheScreen()
+
+    await user.click(await confirmButton())
+
+    await importedAlready()
+    const card = screen.getByRole('region', { name: '8 rows are left out' })
+    expect(listedRows(card)).toEqual(rows.map((row) => `Row ${row}`))
+    expect(within(card).queryByText(/more rejected/)).toBeNull()
   })
 
   test('GivenAConfirmedImportThatLeftNothingOut_WhenTheCoreIsAsked_ThenNoRowIsListed', async () => {
@@ -507,9 +530,9 @@ describe('confirming a preview', () => {
 
     await user.click(await confirmButton())
 
-    const message = await importedAlready()
-    expect(within(message).queryByText(/left out/)).toBeNull()
-    expect(within(message).queryAllByRole('listitem')).toHaveLength(0)
+    await importedAlready()
+    expect(screen.queryByRole('region', { name: /left out/ })).toBeNull()
+    expect(screen.queryByText(/left out/)).toBeNull()
   })
 
   test('GivenALostAnswerAndAReadThatFailsToo_WhenTheWindowIsShownAgain_ThenOnlyTryAgainAsksTheCore', async () => {
@@ -1301,10 +1324,11 @@ describe('a confirmation the core never answered', () => {
 
     await user.click(await confirmButton())
 
-    const message = await importedAlready()
-    expect(listedRows(message)).toEqual(['Row 3', 'Row 4'])
-    expect(within(message).getByText('Dana Levi')).toBeDefined()
-    expect(within(message).getByText('Yossi Cohen')).toBeDefined()
+    await importedAlready()
+    const card = screen.getByRole('region', { name: '2 rows are left out' })
+    expect(listedRows(card)).toEqual(['Row 3', 'Row 4'])
+    expect(within(card).getByText('Dana Levi')).toBeDefined()
+    expect(within(card).getByText('Yossi Cohen')).toBeDefined()
   })
 })
 

@@ -255,18 +255,10 @@ const END_CODES = {
 
 /**
  * Why the preview is gone, and what to do next (FR-399, NFR-144): discarded here, in the good
- * colour, or ended otherwise, which the upload step under it offers to start again. A preview found
- * confirmed when the core was asked lists every row it left out, by its number with its reasons and
- * the customers they name, since the table's rows are gone (FR-414). It takes the focus, so a screen
- * reader hears it (NFR-46).
+ * colour, or ended otherwise, which the upload step under it offers to start again. It takes the
+ * focus, so a screen reader hears it (NFR-46).
  */
-function EndedMessage({
-  end,
-  leftOut,
-}: {
-  readonly end: Ended
-  readonly leftOut: readonly OrderImportRow[]
-}) {
+function EndedMessage({ end }: { readonly end: Ended }) {
   const { t } = useTranslation('orders')
   const { t: tProblems } = useTranslation('problems')
   const message = useRef<HTMLDivElement>(null)
@@ -292,22 +284,34 @@ function EndedMessage({
       title={text}
     >
       <Text size="sm">{nextStep}</Text>
-      {end === 'alreadyConfirmed' && leftOut.length > 0 && (
-        <>
-          <Text size="sm" fw={700} mt="sm">
-            {t('importScreen.result.leftOut', { count: leftOut.length })}
-          </Text>
-          <ul className={classes.rejectedRows}>
-            {leftOut.map(({ row, errors }) => (
-              <li key={row}>
-                <strong>{t('importScreen.summary.row', { row })}</strong>
-                <RowErrors errors={errors} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </Alert>
+  )
+}
+
+/**
+ * Every row an import found confirmed when the core was asked left out, by its number with its
+ * reasons and the customers they name, and what to do with them (FR-414, NFR-144). The table's rows
+ * are gone with the preview, so it lists them all, in a card of its own under the upload step: many
+ * of them would push that step far down the page.
+ */
+function LeftOutAfterAll({ rows }: { readonly rows: readonly OrderImportRow[] }) {
+  const { t } = useTranslation('orders')
+  const headingId = useId()
+  return (
+    <Card tone="refused" aria-labelledby={headingId}>
+      <h2 id={headingId} className={classes.summaryHeading} data-tone="refused">
+        {t('importScreen.result.leftOut', { count: rows.length })}
+      </h2>
+      <Text size="sm">{t('importScreen.result.leftOutNextStep')}</Text>
+      <ul className={classes.rejectedRows}>
+        {rows.map(({ row, errors }) => (
+          <li key={row}>
+            <strong>{t('importScreen.summary.row', { row })}</strong>
+            <RowErrors errors={errors} />
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 
@@ -572,11 +576,14 @@ export function ImportScreen() {
       <ImportSteps current={step} />
       <div className={classes.layout}>
         <div className={classes.main}>
-          {end !== undefined && <EndedMessage end={end} leftOut={endedLeftOut} />}
+          {end !== undefined && <EndedMessage end={end} />}
           {!inProgress && (
             <Card>
               <UploadStep onUploaded={onUploaded} />
             </Card>
+          )}
+          {end === 'alreadyConfirmed' && endedLeftOut.length > 0 && (
+            <LeftOutAfterAll rows={endedLeftOut} />
           )}
           {inProgress && read.error instanceof RequestError && (
             <>
