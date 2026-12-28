@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   AttributionControlProps,
   LayerProps,
@@ -9,6 +9,7 @@ import type {
 } from 'react-map-gl/maplibre'
 import { drawnMaps, drawnOnMaps, shownMarkers } from './drawnMaps.ts'
 import { MapAroundContext, useMapAround } from './mapAround.ts'
+import { fireOnMap, putLayerOnMap, standInForCanvas, useMap } from './useMapStub.ts'
 
 /**
  * react-map-gl's MapLibre components as every test sees them, put in place by `setup.ts`: jsdom has
@@ -45,11 +46,12 @@ export function Map(props: MapProps & { children?: ReactNode }) {
     )
     return () => {
       mounted = false
+      fireOnMap('remove')
     }
   }, [mapLib])
   return (
     <div>
-      <div role="region" aria-label={locale?.['Map.Title']} />
+      <div ref={standInForCanvas} role="region" aria-label={locale?.['Map.Title']} />
       {created && (
         <MapAroundContext.Provider value={around}>
           <div>{props.children}</div>
@@ -96,23 +98,57 @@ export function Source(props: SourceProps & { children?: ReactNode }) {
   return <>{props.children}</>
 }
 
-/** Stands in for `Layer`, which draws on the canvas alone: a user finds nothing of it here. */
+/**
+ * Stands in for `Layer`, which draws on the canvas alone: a user finds nothing of it here. The map has
+ * it, by its ID, until it unmounts.
+ */
 export function Layer(props: LayerProps) {
   useMapAround('Layer')
   drawnOnMaps.layers.push(props)
+  const { id } = props
+  useEffect(() => (id === undefined ? undefined : putLayerOnMap(id)), [id])
   return null
 }
 
 /**
- * Stands in for `Popup`: what it holds, which MapLibre shows over the map as page content, and its
- * close button, which calls `onClose` as MapLibre's does.
+ * Stands in for `Popup`: what it holds, which MapLibre shows over the map as page content, with no
+ * role. Unless told not to, it takes the focus as it opens and has a close button of its own, named
+ * from the map's locale. That button, and the map's going, close it for good: react-map-gl opens no
+ * popup again until a new one mounts. Every render's props go to `drawnOnMaps.popups`.
  */
-export function Popup({ children, onClose }: PopupProps) {
-  useMapAround('Popup')
+export function Popup(props: PopupProps) {
+  const { children, closeButton = true, focusAfterOpen = true, onClose } = props
+  const { locale } = useMapAround('Popup')
+  drawnOnMaps.popups.push(props)
+  const { current: map } = useMap()
+  const [isOpen, setIsOpen] = useState(true)
+  const content = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focusAfterOpen) {
+      content.current?.querySelector('button')?.focus()
+    }
+  }, [focusAfterOpen])
+  useEffect(() => {
+    const closed = () => onClose?.({} as never)
+    map?.on('remove', closed)
+    return () => map?.off('remove', closed)
+  }, [map, onClose])
+  if (!isOpen) {
+    return null
+  }
   return (
-    <div role="dialog">
+    <div ref={content}>
       {children}
-      <button type="button" aria-label="Close popup" onClick={() => onClose?.({} as never)} />
+      {closeButton && (
+        <button
+          type="button"
+          aria-label={locale?.['Popup.Close']}
+          onClick={() => {
+            setIsOpen(false)
+            onClose?.({} as never)
+          }}
+        />
+      )}
     </div>
   )
 }

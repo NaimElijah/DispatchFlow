@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { SAMPLE_ROUTES, SAMPLE_STOPS } from './routeLines.fixtures.ts'
+import { SAMPLE_STOPS } from './routeLines.fixtures.ts'
 import { routeLinesSource, routeStopsSource } from './routeLinesSource.ts'
 
 describe('routeLinesSource', () => {
   it('GivenTwoRoutes_WhenBuildingTheSource_ThenEachLineKeepsItsIndexAndLabel', () => {
-    const source = routeLinesSource(SAMPLE_ROUTES.slice(0, 2))
+    const line = [
+      { latitude: 31.25, longitude: 34.79 },
+      { latitude: 31.262, longitude: 34.8 },
+    ]
+
+    const source = routeLinesSource([
+      { routeId: 'first', index: 1, label: '1', line },
+      // A label that isn't the index as text, so one can't pass for the other.
+      { routeId: 'second', index: 2, label: 'North', line },
+    ])
 
     expect(source.features.map(({ properties }) => properties)).toEqual([
-      { routeId: SAMPLE_ROUTES[0]?.routeId, index: 1, label: '1' },
-      { routeId: SAMPLE_ROUTES[1]?.routeId, index: 2, label: '2' },
+      { routeId: 'first', index: 1, label: '1' },
+      { routeId: 'second', index: 2, label: 'North' },
     ])
-    expect(source.features.map(({ geometry }) => geometry.coordinates.length)).toEqual([7, 6])
   })
 
   it('GivenAGeoPoint_WhenBuildingTheSource_ThenItsCoordinatesAreLongitudeFirst', () => {
@@ -50,13 +58,20 @@ describe('routeLinesSource', () => {
 })
 
 describe('routeStopsSource', () => {
-  it('GivenStops_WhenBuildingTheSource_ThenEachIsAPointLongitudeFirstWithItsIdIndexAndSequence', () => {
+  it('GivenStops_WhenBuildingTheSource_ThenEachIsAPointLongitudeFirstWithItsIdRouteAndSequence', () => {
     const source = routeStopsSource(SAMPLE_STOPS.slice(0, 1))
+    const [stop] = SAMPLE_STOPS
 
     expect(source.features).toEqual([
       {
         type: 'Feature',
-        properties: { stopId: 'stop-1a', index: 1, sequence: 1 },
+        properties: {
+          stopId: 'stop-1a',
+          routeId: stop?.routeId,
+          index: 1,
+          sequence: 1,
+          drawOrder: 0,
+        },
         geometry: { type: 'Point', coordinates: [34.7958, 31.2511] },
       },
     ])

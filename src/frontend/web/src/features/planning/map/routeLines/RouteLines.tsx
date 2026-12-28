@@ -1,7 +1,14 @@
 import { MAX_ROUTE_INDEX, routeColour } from '@dispatchflow/map-style'
 import type { ExpressionSpecification } from 'maplibre-gl'
-import { useEffect, useMemo, useState } from 'react'
-import { Layer, Source, useMap, type MapLayerMouseEvent } from 'react-map-gl/maplibre'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { Layer, Source, useMap, type MapLayerMouseEvent, type MapRef } from 'react-map-gl/maplibre'
 import { themeColour } from '../../../../components/map/themeColour.ts'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import {
@@ -26,6 +33,9 @@ const CASING = 2
 
 const STOP_RADIUS = 10
 const STOP_EDGE = 2.5
+
+/** The ID of an empty picture as wide as a stop, which holds the room of each stop's circle. */
+const STOP_ROOM = 'route-stop-room'
 
 /**
  * Each route's colour by its index: a `match` over every index from 1 to 30. An index outside that
@@ -52,49 +62,71 @@ function forChosen(
     : ['case', ['==', ['get', 'routeId'], selectedRoute], chosen, other]
 }
 
-/**
- * The routes of a plan, drawn along the roads on `BaseMap`, and their stops (FR-24, FR-148). Each
- * route is a line in its colour over a neutral casing, with its label along it, so routes are told
- * apart by more than colour (FR-240, NFR-46). Each stop is a white circle edged in its route's colour,
- * with its sequence number, and a click on it opens its popup and reports it (FR-150).
- *
- * Layers on the map's canvas, never an element per stop, to hold 30 frames a second (NFR-109). It
- * never moves the map: the screen fits it to the plan.
- */
-export function RouteLines({
-  routes,
-  stops,
-  date,
-  selectedRoute,
-  selectedStopId,
-  onStopClick,
-  onPopupClose,
-  beneath,
-}: {
+/** Whether the map has a layer now, followed as layers come and go, which `styledata` says. */
+function useIsOnMap(map: MapRef | undefined, layerId: string | undefined): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      map?.on('styledata', onChange)
+      return () => {
+        map?.off('styledata', onChange)
+      }
+    },
+    [map],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => layerId !== undefined && map?.getLayer(layerId) !== undefined,
+  )
+}
+
+/** What the layer draws, whoever keeps the chosen stop. */
+interface DrawnRoutes {
   readonly routes: readonly RouteLine[]
   readonly stops: readonly RouteStop[]
   /** The plan's delivery date, which each planned arrival is compared with. */
   readonly date: DeliveryDate
-  /** The chosen route's ID: it draws at full strength and wider, and the others fade. */
+  /** The chosen route's ID: it draws on top, at full strength and wider, and the others fade. */
   readonly selectedRoute?: string
   /**
-   * The stop whose popup is open, when the screen keeps the choice; `null` for none. Left out, the
-   * layer keeps the stop last clicked itself.
-   */
-  readonly selectedStopId?: string | null
-  /** Told the ID of a stop clicked on the map. */
-  readonly onStopClick?: (stopId: string) => void
-  /** Told the open popup was closed, so a screen that keeps the choice can clear it. */
-  readonly onPopupClose?: () => void
-  /**
-   * The ID of a layer to draw beneath, while the map has it: the dropped orders' signs stay on top
+   * The ID of a layer to draw beneath whenever the map has it: the dropped orders' signs stay on top
    * (`DROPPED_ORDERS_RING`). MapLibre draws a layer it gets later on top otherwise.
    */
   readonly beneath?: string
-}) {
+}
+
+/** The screen keeps the chosen stop: the popup that is open is the one it says, and no other. */
+interface StopKeptByScreen {
+  /** The stop whose popup is open, or `undefined` for none. */
+  readonly selectedStopId: string | undefined
+  /** Told the ID of a stop clicked on the map. */
+  readonly onStopClick: (stopId: string) => void
+  /** Told that the user closed the popup, so the screen chooses no stop. */
+  readonly onPopupClose: () => void
+}
+
+/** The layer keeps the stop last clicked itself, for a screen that passes no `selectedStopId`. */
+interface StopKeptByLayer {
+  readonly selectedStopId?: never
+  readonly onStopClick?: (stopId: string) => void
+  readonly onPopupClose?: never
+}
+
+/**
+ * The routes of a plan, drawn along the roads on `BaseMap`, and their stops (FR-24, FR-148). Each
+ * route is a line in its colour over a neutral casing, with its label along it, so routes are told
+ * apart by more than colour (FR-240, NFR-46). Each stop is a white circle edged in its route's colour,
+ * with its sequence number, and a click on it reports it (FR-150). The chosen stop's popup is open.
+ *
+ * Layers on the map's canvas, never an element per stop, to hold 30 frames a second (NFR-109). It
+ * never moves the map: the screen fits it to the plan.
+ */
+export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLayer)) {
+  const { routes, stops, date, selectedRoute, beneath, onStopClick, onPopupClose } = props
   const { current: map } = useMap()
+  const beforeId = useIsOnMap(map, beneath) ? beneath : undefined
   const [clickedStopId, setClickedStopId] = useState<string>()
-  const openStopId = selectedStopId === undefined ? clickedStopId : selectedStopId
+  // By the prop's presence, not its value: a screen that keeps the choice passes `undefined` for none.
+  const openStopId = 'selectedStopId' in props ? props.selectedStopId : clickedStopId
   const openStop = stops.find(({ stopId }) => stopId === openStopId)
 
   useEffect(() => {
@@ -114,6 +146,36 @@ export function RouteLines({
     }
   }, [map, onStopClick])
 
+  useEffect(() => {
+    if (map === undefined) {
+      return undefined
+    }
+    const { style } = map.getCanvas()
+    const showClickable = () => {
+      style.cursor = 'pointer'
+    }
+    const showPlain = () => {
+      style.cursor = ''
+    }
+    map.on('mouseenter', ROUTE_LAYERS.stop, showClickable)
+    map.on('mouseleave', ROUTE_LAYERS.stop, showPlain)
+    return () => {
+      map.off('mouseenter', ROUTE_LAYERS.stop, showClickable)
+      map.off('mouseleave', ROUTE_LAYERS.stop, showPlain)
+      showPlain()
+    }
+  }, [map])
+
+  // Before the page is painted, so the map has the picture by the time it looks for it.
+  useLayoutEffect(() => {
+    if (map !== undefined && !map.hasImage(STOP_ROOM)) {
+      const size = 2 * STOP_RADIUS
+      const bytesPerPixel = 4
+      const data = new Uint8Array(size * size * bytesPerPixel)
+      map.addImage(STOP_ROOM, { width: size, height: size, data })
+    }
+  }, [map])
+
   const lines = useMemo(() => routeLinesSource(routes), [routes])
   const points = useMemo(() => routeStopsSource(stops), [stops])
   const colours = useMemo(() => {
@@ -131,10 +193,13 @@ export function RouteLines({
     none: LINE_WIDTH,
   })
   const opacity = forChosen(selectedRoute, { chosen: 1, other: FADED, none: 1 })
-  // A stop knows its route by index, so the chosen route's index fades the others' stops.
-  const chosenIndex = routes.find(({ routeId }) => routeId === selectedRoute)?.index
-  const stopOpacity: ExpressionSpecification | number =
-    chosenIndex === undefined ? 1 : ['case', ['==', ['get', 'index'], chosenIndex], 1, FADED]
+  // On a road that routes share, the chosen one's line and stops draw over the others'.
+  const lineOrder = forChosen(selectedRoute, { chosen: 1, other: 0, none: 0 })
+  const stopOrder: ExpressionSpecification = [
+    '+',
+    ['get', 'drawOrder'],
+    forChosen(selectedRoute, { chosen: stops.length, other: 0, none: 0 }),
+  ]
 
   return (
     <>
@@ -142,8 +207,8 @@ export function RouteLines({
         <Layer
           id={ROUTE_LAYERS.casing}
           type="line"
-          beforeId={beneath}
-          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          beforeId={beforeId}
+          layout={{ 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': lineOrder }}
           paint={{
             'line-color': colours.casing,
             'line-width': forChosen(selectedRoute, {
@@ -157,20 +222,25 @@ export function RouteLines({
         <Layer
           id={ROUTE_LAYERS.line}
           type="line"
-          beforeId={beneath}
-          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          beforeId={beforeId}
+          layout={{ 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': lineOrder }}
           paint={{ 'line-color': colours.route, 'line-width': width, 'line-opacity': opacity }}
         />
         <Layer
           id={ROUTE_LAYERS.label}
           type="symbol"
-          beforeId={beneath}
+          beforeId={beforeId}
           layout={{
             'symbol-placement': 'line',
             'text-field': ['get', 'label'],
             'text-font': LABEL_FONT,
             'text-size': 13,
-            'symbol-spacing': 200,
+            // Often enough that most routes have a label clear of the stops on a day of 15 routes.
+            'symbol-spacing': 75,
+            // The chosen route's first, or another's would show on the road they share.
+            'symbol-sort-key': ['-', lineOrder],
+            // Upright on a road that runs north, where a 1 on its side reads as a dash.
+            'text-rotation-alignment': 'viewport',
           }}
           // A faded route's label stays at full strength, so it can still be read (FR-240).
           paint={{
@@ -184,35 +254,47 @@ export function RouteLines({
         <Layer
           id={ROUTE_LAYERS.stop}
           type="circle"
-          beforeId={beneath}
+          beforeId={beforeId}
+          layout={{ 'circle-sort-key': stopOrder }}
           paint={{
             'circle-radius': STOP_RADIUS,
             'circle-color': colours.stop,
             'circle-stroke-width': STOP_EDGE,
             'circle-stroke-color': colours.route,
-            'circle-stroke-opacity': stopOpacity,
+            'circle-stroke-opacity': opacity,
           }}
         />
         <Layer
           id={ROUTE_LAYERS.number}
           type="symbol"
-          beforeId={beneath}
+          beforeId={beforeId}
           layout={{
             'text-field': ['to-string', ['get', 'sequence']],
             'text-font': LABEL_FONT,
             'text-size': 11,
-            // Every stop's number shows, however close another stop is.
-            'text-allow-overlap': true,
-            'text-ignore-placement': true,
+            // Where stops overlap, a number under another's circle hides until the user zooms in: 3
+            // under 4 would read as 34. MapLibre gives out the room from the lowest key up, and hides
+            // a number that finds it taken. The empty picture takes each circle's room even when the
+            // circle's own number hides, or a third stop's would show on it.
+            'symbol-sort-key': ['-', stopOrder],
+            'icon-image': STOP_ROOM,
+            'icon-allow-overlap': true,
+            'icon-padding': 0,
+            'text-optional': true,
+            'text-padding': 0,
           }}
           paint={{ 'text-color': colours.number }}
         />
       </Source>
       {openStop !== undefined && (
         <StopPopup
+          // A new one for each stop, so MapLibre places it by the size of what it now holds.
+          key={openStop.stopId}
           stop={openStop}
           date={date}
           onClose={() => {
+            // The button that closes it goes with it, and would leave the focus on nothing.
+            map?.getCanvas().focus({ preventScroll: true })
             setClickedStopId(undefined)
             onPopupClose?.()
           }}

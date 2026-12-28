@@ -14,6 +14,8 @@ export interface RouteLine {
 /** A stop as the layer draws it: where it is, which route it is on, and its place in that route. */
 export interface RouteStop {
   readonly stopId: string
+  /** Its route, by which it is drawn as the chosen route or as another. */
+  readonly routeId: string
   /** Its route's `RouteIndex`, 1 to 30. */
   readonly index: number
   /** Its place in its route, from 1. */
@@ -33,8 +35,11 @@ export interface RouteLineProperties {
 /** The properties of a stop: what the layers' expressions read, and what a click reports. */
 export interface RouteStopProperties {
   readonly stopId: string
+  readonly routeId: string
   readonly index: number
   readonly sequence: number
+  /** Its place among the stops, one of its own: where stops overlap, the highest is on top. */
+  readonly drawOrder: number
 }
 
 /** GeoJSON's collection of features of one kind of geometry. */
@@ -79,15 +84,15 @@ export function routeLinesSource(
   }
 }
 
-/** The GeoJSON of the stops, one `Point` each, carrying its ID, route index and sequence number. */
+/** The GeoJSON of the stops, one `Point` each, carrying its ID, its route and its sequence number. */
 export function routeStopsSource(
   stops: readonly RouteStop[],
 ): FeatureCollection<Point, RouteStopProperties> {
   return {
     type: 'FeatureCollection',
-    features: stops.map(({ stopId, index, sequence, location }) => ({
+    features: stops.map(({ stopId, routeId, index, sequence, location }, drawOrder) => ({
       type: 'Feature',
-      properties: { stopId, index, sequence },
+      properties: { stopId, routeId, index, sequence, drawOrder },
       geometry: { type: 'Point', coordinates: longitudeFirst(location) },
     })),
   }

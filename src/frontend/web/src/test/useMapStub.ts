@@ -12,6 +12,21 @@ interface MapEvent {
 
 type Listener = (event: MapEvent) => void
 
+/** The IDs of the layers on the map now, which `mapLibreStub.tsx`'s `Layer` keeps. */
+const layersOnMap = new Set<string>()
+
+/** A picture the app draws for a map layer, as far as a test reads one. */
+interface MapImage {
+  readonly width: number
+  readonly height: number
+}
+
+/** The pictures the app has given the map, by their IDs. */
+const imagesOnMap = new Map<string, MapImage>()
+
+/** What stands in for the canvas, of the map drawn last. */
+let canvas: HTMLElement | undefined
+
 const listeners = new Set<{
   readonly type: string
   /** The layer it listens on, as MapLibre's `on(type, layerId, listener)`, or none for the map. */
@@ -28,6 +43,18 @@ function entryOf(type: string, layerOrListener: string | Listener, listener?: Li
 
 /** The one map every test's `useMap` gives: it records what it is told to show, and who listens. */
 const currentMap = {
+  /** A layer that is on the map, or `undefined`, as MapLibre answers. */
+  getLayer: (id: string) => (layersOnMap.has(id) ? { id } : undefined),
+  hasImage: (id: string) => imagesOnMap.has(id),
+  addImage: (id: string, image: MapImage) => {
+    imagesOnMap.set(id, image)
+  },
+  getCanvas: () => {
+    if (canvas === undefined) {
+      throw new Error('No map was drawn')
+    }
+    return canvas
+  },
   fitBounds: (box: MapBox, options: MapFitOptions = {}) => {
     drawnOnMaps.fits.push({ box, options })
   },
@@ -63,6 +90,43 @@ export function fireOnMap(type: string, event: MapEvent = {}): void {
       entry.listener(event)
     }
   }
+}
+
+/** The picture a map layer names, or `undefined` when nobody gave it to the map. */
+export function imageOnMap(id: string): MapImage | undefined {
+  return imagesOnMap.get(id)
+}
+
+/**
+ * Makes an element stand in for the canvas of a new map, which has no pictures: the app can move the
+ * focus to it, and the map still gives it once it is gone from the page, as MapLibre does. Unlike the
+ * real one, it is no stop of the Tab key.
+ */
+export function standInForCanvas(element: HTMLElement | null): void {
+  if (element !== null) {
+    element.tabIndex = -1
+    imagesOnMap.clear()
+    canvas = element
+  }
+}
+
+/**
+ * Puts a layer on the map, and says so with `styledata`, as MapLibre does.
+ *
+ * @returns what takes the layer off again
+ */
+export function putLayerOnMap(id: string): () => void {
+  layersOnMap.add(id)
+  fireOnMap('styledata')
+  return () => {
+    layersOnMap.delete(id)
+    fireOnMap('styledata')
+  }
+}
+
+/** Whether anything listens for an event on one layer: a component does once its effects have run. */
+export function isListenedToOnLayer(type: string, layer: string): boolean {
+  return [...listeners].some((entry) => entry.type === type && entry.layer === layer)
 }
 
 /** Sends an event on one layer, such as a click on its features, to whoever listens on it. */

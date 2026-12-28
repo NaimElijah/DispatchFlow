@@ -1,8 +1,8 @@
 import type { RouteLine, RouteStop } from './routeLinesSource.ts'
 
 /**
- * Sample routes in Be'er Sheva, drawn by hand along its streets, with no customer data: invented
- * points near the city centre, for the tests and for looking at the layer before #228 feeds it.
+ * Sample routes in Be'er Sheva, with no customer data: straight lines between invented points near the
+ * city centre, for the tests and for looking at the layer before #228 feeds it.
  */
 
 /** The delivery date the samples are planned for. */
@@ -12,7 +12,7 @@ const DEPOT = { latitude: 31.2455, longitude: 34.7925 } as const
 
 export const SAMPLE_ROUTES: readonly RouteLine[] = [
   {
-    routeId: '0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a51',
+    routeId: routeIdOf(1),
     index: 1,
     label: '1',
     line: [
@@ -26,7 +26,7 @@ export const SAMPLE_ROUTES: readonly RouteLine[] = [
     ],
   },
   {
-    routeId: '0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a52',
+    routeId: routeIdOf(2),
     index: 2,
     label: '2',
     line: [
@@ -39,7 +39,7 @@ export const SAMPLE_ROUTES: readonly RouteLine[] = [
     ],
   },
   {
-    routeId: '0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a53',
+    routeId: routeIdOf(3),
     index: 3,
     label: '3',
     line: [
@@ -72,9 +72,14 @@ function stop(
 ): RouteStop {
   return {
     stopId: `stop-${id}`,
+    routeId: routeIdOf(index),
     index,
     sequence,
     location: { latitude, longitude },
     plannedArrival,
   }
+}
+
+function routeIdOf(index: number): string {
+  return `0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5${String(index)}`
 }
