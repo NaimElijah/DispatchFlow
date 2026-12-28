@@ -34,8 +34,7 @@ import org.springframework.context.annotation.Import;
  * needs them whole (ADR-187 decision 9). {@code PlanQueries}, {@code RouteQueries} and {@code
  * RouteQueriesChange} are wired the same way: the planning screen's reads are built, and no handler
  * calls the ones that still throw. A plan holds a route once its date has a stored fleet, roster and
- * orders, which Fleet's facts and {@code OrdersForDate} read (#210, #211), but under {@code just dev}
- * not before #178, whose travel times a solve needs.
+ * orders, which Fleet's facts and {@code OrdersForDate} read (#210, #211).
  *
  * <p>{@code OrderPlacementService} is wired before it is built because Customers &amp; Orders'
  * order list takes it (ADR-214): its {@code placementsOn} answers no entry, and its {@code
