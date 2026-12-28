@@ -139,6 +139,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
 | [ADR-172](ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md) | An order import writes its valid rows and keeps its rejected rows' numbers and reasons | Accepted; extended by ADR-228 |
 | [ADR-228](ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md) | An unreadable import row keeps its cells' text to show, and for nothing else | Accepted |
+| [ADR-230](ADR-230-an-imports-confirmation-is-kept-until-its-end-was-seen.md) | An import's confirmation is kept until its end was seen | Accepted |
 | [ADR-087](ADR-087-driver-reports-sync-through-an-idempotent-outbox.md) | Driver reports wait in an outbox on the phone and reach the server with a user-scoped idempotency key | Accepted; extended by ADR-121 and ADR-140 |
 | [ADR-107](ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md) | Live Operations alerts once per key, corrects a put-back by event, and treats a reschedule as a cancellation | Accepted; extended by ADR-121; amended by ADR-114 |
 | [ADR-114](ADR-114-live-operations-reaches-planning-from-its-own-listener-and-names-every-fact-it-judges.md) | Live Operations reaches Planning from its own listener, and names every fact it judges | Accepted; extended by ADR-121; amended by ADR-218 |
@@ -890,5 +891,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > seconds while one may end, and every minute when none waits or the day's limit is reached. It reads
 > the list again before it says that none waits. It amends ADR-202, so nothing polls but a solve and
 > this count (FR-64, NFR-135).
+>
+> ADR-230, on 2026-12-28, has the web app keep an import's confirmation in memory until the screen has
+> shown its end, and upload nothing while the orders may be in already. Only the core settles a
+> confirmation that got no answer, and a preview it calls gone proves nothing (FR-204, NFR-230).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

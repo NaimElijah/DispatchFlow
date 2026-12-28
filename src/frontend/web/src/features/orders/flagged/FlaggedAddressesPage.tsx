@@ -13,7 +13,7 @@ import { RequestError } from '../../../lib/problems.ts'
 import { FlagFilterControl } from './FlagFilterControl.tsx'
 import { isShownBy, OPENING_FILTER, type FlagFilter } from './flagFilter.ts'
 import { useFlaggedCustomers, useGeocodingBacklog, type FlaggedCustomer } from './flaggedQueries.ts'
-import { GeocodingBacklogLine } from './GeocodingBacklogLine.tsx'
+import { GeocodingBacklogAnnouncement, GeocodingBacklogLine } from './GeocodingBacklogLine.tsx'
 
 const columnHelper = createDataTableColumns<FlaggedCustomer>()
 
@@ -53,8 +53,9 @@ function columnsFor(t: TFunction<'orders'>) {
  * the solve (FR-216). The list opens without the customers flagged only for an import, so after an
  * import it shows the doubtful addresses alone; one click shows every flagged customer, and the
  * filter narrows the list to one flag. Above it, a line says how many geocoding lookups still wait,
- * each of which may yet flag an address (FR-64, NFR-135). Each customer's *Place location* opens
- * the screen where the dispatcher drags its location into place (#220).
+ * each of which may yet flag an address (FR-64); once lookups wait at the day's limit, it is a notice
+ * (NFR-135). A screen reader hears the backlog's state from a region nobody sees. Each customer's
+ * *Place location* opens the screen where the dispatcher drags its location into place (#220).
  */
 export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')
@@ -63,10 +64,13 @@ export function FlaggedAddressesPage() {
   const flagged = useFlaggedCustomers()
   const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
   const columns = useMemo(() => columnsFor(t), [t])
+  const announcement = (
+    <GeocodingBacklogAnnouncement backlog={backlog} isLineShown={flagged.isSuccess} />
+  )
 
   if (flagged.isPending) {
     return (
-      <PageFrame title={t('flagged.title')}>
+      <PageFrame title={t('flagged.title')} announcement={announcement}>
         <Text>{t('flagged.loading')}</Text>
       </PageFrame>
     )
@@ -83,12 +87,16 @@ export function FlaggedAddressesPage() {
     />
   )
   if (flagged.data === undefined) {
-    return <PageFrame title={t('flagged.title')}>{failedRead}</PageFrame>
+    return (
+      <PageFrame title={t('flagged.title')} announcement={announcement}>
+        {failedRead}
+      </PageFrame>
+    )
   }
 
   const shown = flagged.data.filter((customer) => isShownBy(customer, filter))
   return (
-    <PageFrame title={t('flagged.title')}>
+    <PageFrame title={t('flagged.title')} announcement={announcement}>
       {/* A list that couldn't be read again may be older than the count, so no count shows by it. */}
       {failedRead || <GeocodingBacklogLine backlog={backlog} />}
       <FlagFilterControl value={filter} onChange={setFilter} />
@@ -103,12 +111,24 @@ export function FlaggedAddressesPage() {
   )
 }
 
-/** The page's heading above a card with what it shows. */
-function PageFrame({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * The page's heading above a card with what it shows. The announcement stands in the same place
+ * whatever the card shows, so it stays in the page as the list loads, fails and is read again.
+ */
+function PageFrame({
+  title,
+  announcement,
+  children,
+}: {
+  title: string
+  announcement: ReactNode
+  children: ReactNode
+}) {
   const { t } = useTranslation('shell')
   return (
     <Stack>
       <PageHeader title={title} path={[t('navigation.customers'), title]} />
+      {announcement}
       <Card>
         <Stack>{children}</Stack>
       </Card>

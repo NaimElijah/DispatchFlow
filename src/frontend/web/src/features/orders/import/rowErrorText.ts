@@ -59,14 +59,19 @@ export interface RowErrorText {
  * by its key alone (ADR-043); a `FIELD_REFUSED` says its column, then its refusal, and a
  * `FIELD_UNREADABLE` the format its column's values take. An error whose code,
  * column or refusal this release doesn't know gets a general text, and never shows the code
- * (ADR-043): the contract's lists may grow (ADR-155).
+ * (ADR-043): the contract's lists may grow (ADR-155). An `AMBIGUOUS_ADDRESS` ends in a colon, for the
+ * customers listed after it, only when it has them: a confirmation names them by ID alone.
  *
  * @param t the `orders` namespace's translator
- * @param error the row's error, as the preview gives it
+ * @param error the row's error, as the preview gives it, or with no `matches`
  */
 export function rowErrorText(
   t: TFunction<'orders'>,
-  { code, params }: Pick<OrderImportRowError, 'code' | 'params'>,
+  {
+    code,
+    params,
+    matches = [],
+  }: Pick<OrderImportRowError, 'code' | 'params'> & Partial<Pick<OrderImportRowError, 'matches'>>,
 ): RowErrorText {
   const unknown = {
     text: t('importErrors.unknown.text'),
@@ -94,6 +99,12 @@ export function rowErrorText(
     return {
       text: t('importErrors.codes.FIELD_UNREADABLE.text', { replace }),
       nextStep: t(`importErrors.unreadable.${format}`),
+    }
+  }
+  if (code === 'AMBIGUOUS_ADDRESS' && matches.length === 0) {
+    return {
+      text: t('importErrors.sharedAddress'),
+      nextStep: t('importErrors.codes.AMBIGUOUS_ADDRESS.nextStep'),
     }
   }
   // The values go under `replace`, never as the options themselves: a param named like one of

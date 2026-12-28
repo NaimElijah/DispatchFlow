@@ -1,17 +1,16 @@
 import { useMemo } from 'react'
 import { Layer, Source } from 'react-map-gl/maplibre'
 import { themeColour } from '../../../components/map/themeColour.ts'
+import { MAP_LABEL_FONT } from './mapFont.ts'
 import type { GeoPoint } from './mapPoints.ts'
 
 /** The ID of the lower of the signs' two layers, for a layer that goes under them. */
 export const DROPPED_ORDERS_RING = 'dropped-orders-ring'
 
-/** A font the basemap's own labels use, so `just data` has copied it. */
-const SIGN_FONT = ['Noto Sans Medium']
-
 /**
- * A sign at the customer of each dropped order: a cross in a grey ring, unlike a stop, which has a
- * number in its route's colour (FR-149). Why each was dropped is the panel's to say, in words.
+ * A sign at the customer of each dropped order: a cross in a grey ring, unlike a stop, a dark
+ * number in a circle edged in its route's colour (FR-149). Why each was dropped is the panel's to
+ * say, in words.
  *
  * Layers on the map's canvas rather than markers: a day with no vehicle drops every order (NFR-109).
  */
@@ -47,7 +46,7 @@ export function DroppedOrderSigns({ places }: { readonly places: readonly GeoPoi
         type="symbol"
         layout={{
           'text-field': '×',
-          'text-font': SIGN_FONT,
+          'text-font': MAP_LABEL_FONT,
           'text-size': 18,
           // Every dropped order shows, however close another is.
           'text-allow-overlap': true,

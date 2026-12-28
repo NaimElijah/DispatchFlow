@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A road map written by hand for OsrmTravelTimesIT (#178), near Be'er Sheva. The roads are invented,
+  so this is no OpenStreetMap data. Every street is residential, which OSRM's car profile drives at
+  25 km/h, so each pair of points has its own distance and time, and the test's numbers can be read
+  off this file. Corners are numbered as the test names them.
+-->
+<osm version="0.6" generator="hand">
+  <node id="1" version="1" lat="31.2500" lon="34.7900"/>
+  <node id="2" version="1" lat="31.2500" lon="34.8000"/>
+  <node id="3" version="1" lat="31.2500" lon="34.8150"/>
+  <node id="4" version="1" lat="31.2620" lon="34.8000"/>
+  <node id="5" version="1" lat="31.2700" lon="34.8300"/>
+  <node id="6" version="1" lat="31.2700" lon="34.8350"/>
+  <!-- 1-2-3, two-way: the main street. -->
+  <way id="10" version="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <!-- 2 to 4, one-way: 4 back to 2 goes round through 3, so a swapped row and column fails. -->
+  <way id="11" version="1">
+    <nd ref="2"/>
+    <nd ref="4"/>
+    <tag k="highway" v="residential"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <!-- 4-3, two-way: the way round. -->
+  <way id="12" version="1">
+    <nd ref="4"/>
+    <nd ref="3"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <!-- 5-6, joined to nothing: OSRM answers null for any pair between it and the rest. -->
+  <way id="13" version="1">
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <tag k="highway" v="residential"/>
+  </way>
+</osm>

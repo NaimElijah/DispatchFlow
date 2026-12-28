@@ -1,4 +1,10 @@
-import type { LayerProps, MapProps, MarkerProps, SourceProps } from 'react-map-gl/maplibre'
+import type {
+  LayerProps,
+  MapProps,
+  MarkerProps,
+  PopupProps,
+  SourceProps,
+} from 'react-map-gl/maplibre'
 
 /**
  * The props of each map `mapLibreStub.tsx` has drawn since the current test began, oldest first,
@@ -18,13 +24,14 @@ export interface MapFitOptions {
 
 /**
  * What `mapLibreStub.tsx` has drawn on its maps since the current test began: the props of every
- * render of a source, a layer and a marker, and each box a map was moved to show, with how, oldest
- * first. `setup.ts` empties it after each test.
+ * render of a source, a layer, a marker and a popup, and each box a map was moved to show, with how,
+ * oldest first. `setup.ts` empties it after each test.
  */
 export const drawnOnMaps = {
   sources: [] as SourceProps[],
   layers: [] as LayerProps[],
   markers: [] as MarkerProps[],
+  popups: [] as PopupProps[],
   fits: [] as { readonly box: MapBox; readonly options: MapFitOptions }[],
 }
 
