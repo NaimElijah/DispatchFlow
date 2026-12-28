@@ -31,8 +31,8 @@ import org.jspecify.annotations.Nullable;
  * or a {@link RoadSnapUnavailable} leaves the request for the next try, 15 minutes later; after 24
  * hours the job records {@code GeocodeResult.GaveUp}, which leaves the customer flagged for a
  * dispatcher to place its location by hand (FR-64). Past the day's cap the requests wait for the
- * next day, and the run says so, for its schedule to log; the dispatcher's notice, through {@link
- * CustomerQueries#geocodingBacklog}, is #396's to build (NFR-135).
+ * next day, and the run says so, for its schedule to log; the dispatcher is told through {@link
+ * CustomerQueries#geocodingBacklog} (NFR-135).
  *
  * <p>Before each lookup it asks whether the answer would still be recorded: a customer whose
  * address changed or whose location was placed by hand meanwhile has its request dropped with no

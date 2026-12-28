@@ -16,7 +16,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-007](ADR-007-postgresql-with-flyway-migrations.md) | PostgreSQL is the system of record, and Flyway migrations own its schema | Superseded by ADR-041 |
 | [ADR-024](ADR-024-one-delivery-company-no-multi-tenancy.md) | DispatchFlow serves one delivery company, with no multi-tenancy | Accepted |
 | [ADR-026](ADR-026-server-sent-events-and-push-for-live-updates.md) | Live updates use server-sent events and push, and clients act through HTTP POST | Accepted; extended by ADR-035, ADR-083 and ADR-202 |
-| [ADR-202](ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md) | The web app polls a solve until the event stream is built | Accepted |
+| [ADR-202](ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md) | The web app polls a solve until the event stream is built | Accepted; amended by ADR-229 |
+| [ADR-229](ADR-229-the-flagged-addresses-page-polls-the-geocoding-backlog.md) | The flagged-addresses page polls the geocoding backlog | Accepted |
 | [ADR-029](ADR-029-solver-objective-and-re-optimization-rules.md) | How both solvers trade drops, moved stops, lateness and travel time | Accepted; extended by ADR-032, ADR-048, ADR-049, ADR-053, ADR-091 and ADR-121 |
 | [ADR-030](ADR-030-admin-issued-credentials-and-token-revocation.md) | Admins issue drivers' credentials, and a revoked access token is refused at once | Superseded by ADR-036 |
 | [ADR-031](ADR-031-sms-through-an-israeli-provider-for-recipient-messages.md) | Messages to recipients go by SMS through an Israeli provider, from a two-way virtual number | Accepted |
@@ -884,5 +885,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-228, on 2026-12-27, has a preview's row with a bad cell keep the text of its cells as the file has
 > them, the bad one included, so the import screen shows whose row it is and what is wrong. The text is
 > only shown, and goes with the preview. It amends ADR-106 and ADR-127 and extends ADR-172 (FR-420).
+>
+> ADR-229, on 2026-12-28, has the flagged-addresses page poll how many geocoding lookups wait: every 5
+> seconds while one may end, and every minute when none waits or the day's limit is reached. It reads
+> the list again before it says that none waits. It amends ADR-202, so nothing polls but a solve and
+> this count (FR-64, NFR-135).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

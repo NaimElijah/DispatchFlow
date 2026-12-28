@@ -39,7 +39,7 @@ public class CustomerQueries {
      * Creates the queries.
      *
      * @param views Customers &amp; Orders' read port
-     * @param clock today, from which a customer's orders are listed
+     * @param clock today, from which a customer's orders are listed and whose lookups the cap counts
      */
     public CustomerQueries(OrdersViews views, Clock clock) {
         this.views = views;
@@ -113,12 +113,11 @@ public class CustomerQueries {
      * The geocoding lookups still waiting, which the screen of flagged addresses shows: how many
      * wait, and whether today's cap held them back to the next day (NFR-135, FR-64).
      *
-     * <p>To Be Implemented.
-     *
-     * @param actor the dispatcher
+     * @param actor the dispatcher, authorized by role from the operation, so the backlog depends on no
+     *     one's data
      * @return the backlog, today's in {@code Asia/Jerusalem}
      */
     public GeocodingBacklog geocodingBacklog(Actor actor) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return views.geocodingBacklog(clock.today());
     }
 }
