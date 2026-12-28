@@ -1,7 +1,7 @@
 /**
  * The English strings of the Fleet area: its depots, its vehicles and its drivers, each with the form
- * that adds and changes one, a date's roster, and the words its lists share. The source of the namespace's shape, which
- * `he/fleet.ts` must match key for key.
+ * that adds and changes one, a date's roster, and the words its lists share. The source of the
+ * namespace's shape, which `he/fleet.ts` must match key for key.
  *
  * `list.changeNamed` names a row's button to a screen reader, and starts with the words the
  * button shows (WCAG 2.2 SC 2.5.3).
