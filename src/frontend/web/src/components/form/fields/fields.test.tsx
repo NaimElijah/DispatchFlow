@@ -700,6 +700,22 @@ describe('fields', () => {
     expect(select.getAttribute('aria-expanded')).toBe('true')
   })
 
+  test('GivenAChoiceMade_WhenAnotherIsTypedAndEnterPressed_ThenTheTypedOneIsChosen', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={'"7"'} />)
+    const select = screen.getByRole('combobox', { name: strings.depot })
+    const [first, second] = EXAMPLE_DEPOTS
+    await user.click(select)
+    await user.click(screen.getByText(first.label))
+
+    await user.clear(select)
+    await user.type(select, `${second.label}{Enter}`)
+
+    expect(select).toHaveProperty('value', second.label)
+    await user.tab()
+    expect(select).toHaveProperty('value', second.label)
+  })
+
   test('GivenTheSelectsOptions_WhenOpened_ThenEachSitsInABdi', async () => {
     const user = userEvent.setup()
     renderComponent(<ExampleForm etag={null} />)

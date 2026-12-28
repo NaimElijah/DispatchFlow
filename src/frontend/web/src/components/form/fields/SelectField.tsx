@@ -53,6 +53,8 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
       data={data}
       searchable
       openOnFocus={false}
+      // Enter takes the first match typed, not the choice made before.
+      selectFirstOptionOnChange
       allowDeselect={false}
       nothingFoundMessage={t('select.nothingFound')}
       renderOption={({ option }) => <bdi>{option.label}</bdi>}
