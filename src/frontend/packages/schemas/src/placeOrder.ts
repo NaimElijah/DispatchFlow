@@ -30,11 +30,12 @@ export const PRIORITY = { min: 1, max: 5, byDefault: 3 } as const
  * (ADR-215).
  *
  * It checks only what helps before sending: a customer chosen, a date, the window's two ends or
- * neither and their order, a positive weight and volume with at most two decimals, a service time of
- * 1 minute to a day, a priority of 1 to 5, the texts' lengths and the recipient's phone. A window or
- * service time left empty takes the customer's default (BR-49, BR-124). The server is the authority
- * on the rest: a date in the past or more than a year ahead, a full date, a reference already used
- * that day, an hour the clock skips, and a customer with no service time to stand in.
+ * neither and their order, a positive weight and volume with at most two decimals and no larger than
+ * the server keeps (ADR-061), a service time of 1 minute to a day, a priority of 1 to 5, the texts'
+ * lengths and the recipient's phone. A window or service time left empty takes the customer's default
+ * (BR-49, BR-124). The server is the authority on the rest: a date in the past or more than a year
+ * ahead, a full date, a reference already used that day, an hour the clock skips, and a customer with
+ * no service time to stand in.
  */
 export const placeOrderSchema = z.object({
   customerId: choice,

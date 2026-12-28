@@ -11,6 +11,7 @@ export { depotSchema, type DepotFormValues, type ParsedDepot } from './depot.ts'
 export { exampleSchema, type ExampleFormValues } from './example.ts'
 export {
   choice,
+  DIRECTION_MARKS,
   localDate,
   MINUTES_IN_A_DAY,
   optionalNumber,
@@ -31,3 +32,4 @@ export { requestSolveSchema, SOLVE_LIMIT_SECONDS } from './requestSolve.ts'
 export { registerCustomerSchema, type RegisterCustomerFormValues } from './registerCustomer.ts'
 export { refusal, refusalOf, schemaCodes, type SchemaCode, type SchemaRefusal } from './refusals.ts'
 export { z } from './zod.ts'
+export { vehicleSchema, type ParsedVehicle, type VehicleFormValues } from './vehicle.ts'
