@@ -122,9 +122,7 @@ roster, and 20 customers in Be'er Sheva with an order each
 
 Or store a day of your own. It needs a depot, a vehicle that starts and ends there, a driver for one of
 the seeded Driver accounts with that vehicle by default, and the date's roster, filled from the
-drivers' defaults. Do all four in the web app, under *Fleet*: add the first three on their pages, then
-press **Fill from defaults** on the *Roster* page, which opens on tomorrow's date. Or do them with the
-API:
+drivers' defaults. Do all four in the web app, under *Fleet*, or with the API:
 
 ```bash
 # A depot: the answer's depotId is its ID, and its ETag, "0", the fleet register's version.

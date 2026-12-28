@@ -55,7 +55,7 @@ example" means the ticket leaves the path to its builder. The menu on `dev` toda
 *Plan*, *Orders*, *Customers* and *Fleet*, and a row under it that lists an area's pages when it has
 several (`src/frontend/web/src/routes/areas.ts`, [ADR-216]). *Orders* opens on *New order*, with
 *Import* in its row, *Customers* on the flagged addresses, with *New customer* in its row, and *Fleet*
-on the depots, with *Vehicles* and *Drivers* in its row.
+on the depots, with *Vehicles*, *Drivers* and *Roster* in its row.
 
 - **Seven tickets ask for a menu entry.** #203, #207, #212, #217, #218, #219 and #226 ask that their
   screen be reachable from the shell's menu, and that their pull request name the path (decided on
