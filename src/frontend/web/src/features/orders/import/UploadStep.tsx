@@ -14,11 +14,19 @@ const ACCEPTED = '.csv,text/csv'
 export interface UploadStepProps {
   /** The chosen file and its upload, which the screen keeps as the step moves. */
   readonly upload: FileUpload
-  /**
-   * Whether a preview already shows: the button then offers another file, and a failure says the
-   * rows on screen are still the earlier file's.
-   */
+  /** Whether another file's import is on the screen: the button then offers another file. */
   readonly replacing?: boolean
+  /**
+   * Whether rows of that import show, by default what `replacing` says: a failure then says that they
+   * are still the earlier file's. A dispatcher back on the screen may find its result alone.
+   */
+  readonly areRowsShown?: boolean
+  /**
+   * Whether nothing can be chosen or sent for now, since a confirmation that got no answer may have
+   * stored the same orders, and nothing would catch a second one without a reference (ADR-172). What
+   * was chosen before stays.
+   */
+  readonly isHeld?: boolean
   /** What sits beside the upload button, such as the preview's *Discard*. */
   readonly beside?: ReactNode
 }
@@ -38,9 +46,16 @@ export interface UploadStepProps {
  * A file the core refuses shows its reason and what to do next, in words (NFR-144, ADR-043), and
  * takes the focus, as a preview's heading does, so a screen reader hears the answer (NFR-46). A
  * failed upload is offered again: it can only store another preview, which imports nothing and
- * expires within the hour, so it is told as a read's failure is.
+ * expires within the hour, so it is told as a read's failure is. While the upload is held, the box,
+ * the button and that Try again wait: the screen's own message says why.
  */
-export function UploadStep({ upload, replacing = false, beside }: UploadStepProps) {
+export function UploadStep({
+  upload,
+  replacing = false,
+  areRowsShown = replacing,
+  isHeld = false,
+  beside,
+}: UploadStepProps) {
   const { t } = useTranslation('orders')
   const language = useLanguage()
   const emptyBox = useRef<() => void>(null)
@@ -55,7 +70,7 @@ export function UploadStep({ upload, replacing = false, beside }: UploadStepProp
         description={t('importScreen.upload.hint')}
         placeholder={t('importScreen.upload.placeholder')}
         accept={ACCEPTED}
-        disabled={callPending}
+        disabled={callPending || isHeld}
         value={file}
         resetRef={emptyBox}
         onChange={(chosen) => {
@@ -65,7 +80,7 @@ export function UploadStep({ upload, replacing = false, beside }: UploadStepProp
           emptyBox.current?.()
         }}
       />
-      {replacing && (isTooLarge || failure !== undefined || hasChanged) && (
+      {areRowsShown && (isTooLarge || failure !== undefined || hasChanged) && (
         <Text size="sm">{t('importScreen.upload.stillShown')}</Text>
       )}
       {(isTooLarge || refusedAsTooLarge) && (
@@ -93,14 +108,14 @@ export function UploadStep({ upload, replacing = false, beside }: UploadStepProp
           ref={answerShown}
           operation="read"
           failure={shownFileRefusal(failure, t, language)}
-          onRetry={send}
+          onRetry={isHeld ? undefined : send}
         />
       )}
       <Group>
         <Button
           variant={replacing ? 'default' : 'filled'}
           onClick={send}
-          disabled={file === null || isTooLarge || (callPending && !isPending)}
+          disabled={file === null || isTooLarge || isHeld || (callPending && !isPending)}
           loading={isPending}
         >
           {replacing ? t('importScreen.upload.another') : t('importScreen.upload.send')}

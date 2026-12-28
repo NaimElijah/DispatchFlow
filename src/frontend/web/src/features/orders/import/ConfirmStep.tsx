@@ -1,15 +1,18 @@
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
+import { AskingStatus } from './AwaitedConfirmation.tsx'
 import classes from './ImportScreen.module.css'
 import {
+  confirmationRefusalOf,
   isUnanswered,
   mayBeImportedText,
   NOTHING_TO_IMPORT,
+  offeringTryAgain,
   previewEndOf,
-  rejectedRowsOf,
   useConfirmOrderImport,
   useDiscardOrderImport,
   useImportCallPending,
@@ -18,10 +21,9 @@ import {
   type OrderImportPreview,
   type PreviewEnd,
   type RejectedImportRow,
+  type SentConfirmation,
 } from './orderImport.ts'
-
-/** The status of a confirmation a rule refused, which the core checks after the version (BR-76). */
-const UNPROCESSABLE_CONTENT = 422
+import { forgetSeenConfirmations } from './unseenConfirmation.ts'
 
 /**
  * A failure the screen shows beside the button: one that leaves the preview as it was, such as a
@@ -37,32 +39,87 @@ function shownFailure(error: Error | null): RequestFailure | undefined {
     : failure
 }
 
-/** What confirming does with the preview on screen, and what the screen does with its answer. */
-export interface ConfirmImportProps {
-  readonly preview: OrderImportPreview
-  /** The preview's `ETag`, as the upload or the read answered it. */
-  readonly etag: string
-  /** The uploaded file's name, which the hint names, so the file confirmed is never in doubt. */
-  readonly fileName: string
-  /**
-   * Whether a confirmation already answered that no row is valid now (FR-413). The button then
-   * waits for a new upload or a discard, as #231 asks, though a later confirmation could find a row
-   * valid again, such as once a colleague moves an order off a full date.
-   */
-  readonly hasNothingToImport: boolean
+/** What the screen does with a confirmation's answer. */
+export interface ConfirmationHandlers {
   /** Called with the confirmation's answer, the counts and rows that count (ADR-172). */
   readonly onConfirmed: (outcome: OrderImportOutcome) => void
   /** Called when no row is valid now, with each row by its number and reasons; the preview stays. */
   readonly onNothingToImport: (rejected: RejectedImportRow[]) => void
   /** Called when the preview has ended, and can be neither confirmed nor discarded. */
   readonly onEnded: (end: PreviewEnd) => void
-  /** Called when no answer of the core's came, so the import may be stored: only the core knows. */
-  readonly onUnanswered: () => void
+  /**
+   * Called when no answer of the core's came, with how it failed: the import may be stored, and only
+   * the core knows.
+   */
+  readonly onUnanswered: (failure: RequestFailure) => void
   /**
    * Called when a rule refused it and the preview stays: the core compares the version before any
    * rule, so no earlier confirmation was stored either.
    */
   readonly onRefused: () => void
+}
+
+/**
+ * Sends a preview's confirmation, unless another of the import's calls is on its way, and tells the
+ * screen what its answer says. An answer that comes once the screen was left tells nobody: the screen
+ * finds it as it opens again (`unseenConfirmation.ts`).
+ *
+ * @param confirmation the preview to confirm, at the version the screen read
+ * @param handlers what the screen does with the answer
+ * @returns the call, and `send`, which sends it
+ */
+function useSendConfirmation(
+  confirmation: SentConfirmation,
+  { onConfirmed, onNothingToImport, onEnded, onUnanswered, onRefused }: ConfirmationHandlers,
+) {
+  const confirm = useConfirmOrderImport()
+  const callSent = useImportCallSent()
+  const send = () => {
+    if (callSent()) {
+      return
+    }
+    confirm.mutate(confirmation, {
+      onSuccess: onConfirmed,
+      onError: (error) => {
+        if (!(error instanceof RequestError)) {
+          return
+        }
+        const refusal = confirmationRefusalOf(error)
+        if (refusal.kind === 'ended') {
+          onEnded(refusal.why)
+        } else if (refusal.kind === 'nothingToImport') {
+          onNothingToImport(refusal.rejected)
+        } else if (refusal.kind === 'unanswered') {
+          onUnanswered(error.failure)
+        } else if (refusal.kind === 'refused') {
+          onRefused()
+        }
+      },
+    })
+  }
+  return { confirm, send }
+}
+
+/** What confirming does with the preview on screen, and what the screen does with its answer. */
+export interface ConfirmImportProps extends ConfirmationHandlers {
+  readonly preview: OrderImportPreview
+  /** The preview's `ETag`, as the upload or the read answered it. */
+  readonly etag: string
+  /** When the preview's hour ends, on the browser's own clock. */
+  readonly endsAtMs: number
+  /** The uploaded file's name, which the hint names, so the file confirmed is never in doubt. */
+  readonly fileName: string
+  /**
+   * How the last confirmation failed while the screen was left, shown until another is sent, or
+   * `undefined` when none did.
+   */
+  readonly failureWhileAway: RequestFailure | undefined
+  /**
+   * Whether a confirmation already answered that no row is valid now (FR-413). The button then
+   * waits for a new upload or a discard, as #231 asks, though a later confirmation could find a row
+   * valid again, such as once a colleague moves an order off a full date.
+   */
+  readonly hasNothingToImport: boolean
   /**
    * Whether the core is being asked what became of the preview, or asking failed, which the screen
    * says itself: a failure here waits until the core has said that the preview is still one, and so
@@ -88,24 +145,30 @@ export interface ConfirmImportProps {
 export function ConfirmImport({
   preview,
   etag,
+  endsAtMs,
   fileName,
+  failureWhileAway,
   hasNothingToImport,
-  onConfirmed,
-  onNothingToImport,
-  onEnded,
-  onUnanswered,
-  onRefused,
   isOutcomeUnknown,
   mayBeImported,
+  ...handlers
 }: ConfirmImportProps) {
   const { t } = useTranslation('orders')
-  const confirm = useConfirmOrderImport()
+  const queryClient = useQueryClient()
+  const { confirm, send } = useSendConfirmation(
+    { importId: preview.importId, etag, endsAtMs },
+    handlers,
+  )
   const callPending = useImportCallPending()
   const hintId = useId()
-  const failure = isOutcomeUnknown ? undefined : shownFailure(confirm.error)
+  const failure = isOutcomeUnknown
+    ? undefined
+    : confirm.isIdle
+      ? failureWhileAway
+      : shownFailure(confirm.error)
+  const isEndSeen = failure !== undefined && !mayBeImported && !isUnanswered(failure)
   const shouldImport = preview.rows.length - preview.rejectedRows
   const failureShown = useRef<HTMLDivElement>(null)
-  const callSent = useImportCallSent()
 
   useEffect(() => {
     if (failure !== undefined) {
@@ -113,38 +176,12 @@ export function ConfirmImport({
     }
   }, [failure])
 
-  const send = () => {
-    if (callSent()) {
-      return
+  // The preview stays, and the dispatcher read why nothing was imported: the next visit starts anew.
+  useEffect(() => {
+    if (isEndSeen) {
+      forgetSeenConfirmations(queryClient)
     }
-    confirm.mutate(
-      { importId: preview.importId, etag },
-      {
-        onSuccess: onConfirmed,
-        onError: (error) => {
-          if (!(error instanceof RequestError)) {
-            return
-          }
-          const end = previewEndOf(error.failure)
-          if (end !== undefined) {
-            onEnded(end)
-          } else if (
-            error.failure.kind === 'refused' &&
-            error.failure.problem.code === NOTHING_TO_IMPORT
-          ) {
-            onNothingToImport(rejectedRowsOf(error.failure.problem))
-          } else if (isUnanswered(error.failure)) {
-            onUnanswered()
-          } else if (
-            error.failure.kind === 'refused' &&
-            error.failure.problem.status === UNPROCESSABLE_CONTENT
-          ) {
-            onRefused()
-          }
-        },
-      },
-    )
-  }
+  }, [isEndSeen, queryClient])
 
   const hint =
     shouldImport === 0 ? (
@@ -201,6 +238,47 @@ export function ConfirmImport({
         />
       )}
     </Stack>
+  )
+}
+
+/** The confirmation that got no answer, and what the screen does with the next one's. */
+export interface LostConfirmationProps extends ConfirmationHandlers {
+  /** The confirmation, to send again as it was. */
+  readonly confirmation: SentConfirmation
+  /** How it failed. */
+  readonly failure: RequestFailure
+}
+
+/**
+ * A confirmation that got no answer, of a preview the core calls gone. That is no proof that nothing
+ * was stored: past the hour the core says so even while a confirmation that was in time is being
+ * stored. So it warns that the orders may be in, and its *Try again* sends the confirmation again
+ * rather than ask. The core lets that one wait for the first, then compares the version: a success, a
+ * moved version or a rule's refusal says what became of the import. The message takes the focus, and
+ * always offers *Try again*.
+ */
+export function LostConfirmation({ confirmation, failure, ...handlers }: LostConfirmationProps) {
+  const { t } = useTranslation('orders')
+  const { confirm, send } = useSendConfirmation(confirmation, handlers)
+  const message = useRef<HTMLDivElement>(null)
+  const lastFailure = shownFailure(confirm.error) ?? failure
+  // After coming back no rows show, and so no Discard: without Try again only a reload would lead on.
+  const shown = useMemo(() => offeringTryAgain(lastFailure), [lastFailure])
+
+  useEffect(() => {
+    message.current?.focus()
+  }, [shown, confirm.isPending])
+
+  return confirm.isPending ? (
+    <AskingStatus />
+  ) : (
+    <ProblemMessage
+      ref={message}
+      operation="read"
+      failure={shown}
+      warning={mayBeImportedText(t, shown)}
+      onRetry={send}
+    />
   )
 }
 

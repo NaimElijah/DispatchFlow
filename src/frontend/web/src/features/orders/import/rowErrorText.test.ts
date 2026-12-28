@@ -139,6 +139,24 @@ describe('a row error in words', () => {
     },
   )
 
+  test.each([
+    ['en', 'Several customers have this address.', 'Several customers have this address:'],
+    ['he', 'כמה לקוחות רשומים בכתובת הזו.', 'כמה לקוחות רשומים בכתובת הזו:'],
+  ] as const)(
+    'GivenASharedAddressIn%s_WhenItsCustomersAreNotAtHand_ThenTheTextIsWholeWithoutTheirList',
+    (language, whole, beforeAList) => {
+      const t = createI18n(language).getFixedT(language, 'orders')
+      const error = { code: 'AMBIGUOUS_ADDRESS', params: {} }
+      const match = { customerId: 'id', name: 'Dana Levi', address: 'Herzl 5' }
+
+      expect(rowErrorText(t, { ...error, matches: [] }).text).toBe(whole)
+      expect(rowErrorText(t, { ...error, matches: [match] }).text).toBe(beforeAList)
+      expect(rowErrorText(t, { ...error, matches: [] }).nextStep).toBe(
+        rowErrorText(t, { ...error, matches: [match] }).nextStep,
+      )
+    },
+  )
+
   test('GivenAnUnreadableCellInHebrew_WhenWorded_ThenTheFormatIsSaidInHebrew', () => {
     const he = createI18n('he').getFixedT('he', 'orders')
 
