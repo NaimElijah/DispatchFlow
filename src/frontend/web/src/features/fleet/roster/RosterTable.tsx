@@ -8,10 +8,28 @@ import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { useLanguage } from '../../../components/useLanguage.ts'
 import { VehicleName } from '../VehicleName.tsx'
+import classes from './RosterOnDate.module.css'
 import type { RosterEntry } from './rosterQueries.ts'
 import type { RosterRow, RosterVehicle } from './rosterRows.ts'
 
 const columnHelper = createDataTableColumns<RosterRow>()
+
+/** A vehicle's name, as a warning when no plan can use it: it is retired, or not in the fleet. */
+export function RosterVehicleName({
+  vehicle,
+}: {
+  readonly vehicle: RosterVehicle['vehicle'] | undefined
+}) {
+  const { t } = useTranslation('fleet')
+  if (vehicle?.active === true) {
+    return <VehicleName vehicle={vehicle} />
+  }
+  return (
+    <StatusBadge tone="warning">
+      {vehicle === undefined ? t('drivers.unknownVehicle') : <VehicleName vehicle={vehicle} />}
+    </StatusBadge>
+  )
+}
 
 /** The vehicle a driver takes: `NOT_SET` still takes the default from a fill, `NO_VEHICLE` doesn't. */
 function VehicleCell({ entry, assigned }: RosterRow) {
@@ -22,12 +40,31 @@ function VehicleCell({ entry, assigned }: RosterRow) {
   if (entry.vehicle.kind === 'NO_VEHICLE') {
     return t('roster.noVehicle')
   }
-  if (assigned === undefined) {
-    return <StatusBadge tone="warning">{t('drivers.unknownVehicle')}</StatusBadge>
-  }
   return (
     <>
-      <VehicleName vehicle={assigned.vehicle} /> · <bdi>{assigned.vehicle.plate}</bdi>
+      <RosterVehicleName vehicle={assigned?.vehicle} />
+      {assigned && (
+        <>
+          {' · '}
+          <bdi>{assigned.vehicle.plate}</bdi>
+        </>
+      )}
+    </>
+  )
+}
+
+/** A depot's name, with a warning when it has no location, since a solve leaves its vehicles out. */
+function DepotName({ depot }: { readonly depot: RosterVehicle['startDepot'] }) {
+  const { t } = useTranslation('fleet')
+  return (
+    <>
+      <bdi>{depot?.name}</bdi>
+      {depot !== undefined && depot.location === undefined && (
+        <>
+          {' '}
+          <StatusBadge tone="warning">{t('depots.noLocation')}</StatusBadge>
+        </>
+      )}
     </>
   )
 }
@@ -36,15 +73,15 @@ function VehicleCell({ entry, assigned }: RosterRow) {
 function DepotsCell({ startDepot, endDepot }: RosterVehicle) {
   const { t } = useTranslation('fleet')
   if (startDepot?.depotId === endDepot?.depotId) {
-    return <bdi>{startDepot?.name}</bdi>
+    return <DepotName depot={startDepot} />
   }
   return (
     <>
       <div>
-        {t('vehicles.columns.startDepot')}: <bdi>{startDepot?.name}</bdi>
+        {t('vehicles.columns.startDepot')}: <DepotName depot={startDepot} />
       </div>
       <div>
-        {t('vehicles.columns.endDepot')}: <bdi>{endDepot?.name}</bdi>
+        {t('vehicles.columns.endDepot')}: <DepotName depot={endDepot} />
       </div>
     </>
   )
@@ -112,6 +149,7 @@ function columnsFor(t: TFunction<'fleet'>, language: Language) {
     columnHelper.accessor(({ entry: { shift } }) => formatTimeRange(shift.start, shift.end), {
       id: 'shift',
       header: t('roster.columns.shift'),
+      cell: ({ getValue }) => <bdi className={classes.oneLine}>{getValue()}</bdi>,
     }),
     columnHelper.accessor(({ entry }) => entry.status, {
       id: 'status',

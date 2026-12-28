@@ -4,8 +4,8 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
-import { VehicleName } from '../VehicleName.tsx'
 import type { UnrosteredDriver } from './rosterRows.ts'
+import { RosterVehicleName } from './RosterTable.tsx'
 
 const columnHelper = createDataTableColumns<UnrosteredDriver>()
 
@@ -21,14 +21,7 @@ function columnsFor(t: TFunction<'fleet'>) {
     ),
     columnHelper.accessor('vehicle', {
       header: t('drivers.columns.vehicle'),
-      cell: ({ getValue }) => {
-        const vehicle = getValue()
-        return vehicle === undefined ? (
-          t('drivers.unknownVehicle')
-        ) : (
-          <VehicleName vehicle={vehicle} />
-        )
-      },
+      cell: ({ getValue }) => <RosterVehicleName vehicle={getValue()} />,
     }),
   ])
 }

@@ -23,9 +23,15 @@ const NORTH = {
   depotId: depotIdOf(1),
   name: 'North depot',
   active: true,
+  location: { latitude: 31.2586832, longitude: 34.7976453 },
   hours: { opens: '06:30', closes: '17:00' },
 }
-const SOUTH = { depotId: depotIdOf(2), name: 'South depot', active: true }
+const SOUTH = {
+  depotId: depotIdOf(2),
+  name: 'South depot',
+  active: true,
+  location: { latitude: 31.23, longitude: 34.805 },
+}
 
 const vehicle = (number: number, changes: { active?: boolean; endDepotId?: string } = {}) => ({
   vehicleId: vehicleIdOf(number),
@@ -95,6 +101,18 @@ async function pressFill() {
   await rosterTable()
   await user.click(await fillButton())
   return user
+}
+
+/** Keeps the drivers and the register from answering, until the function it gives is called. */
+function holdDriversAndRegister(): () => void {
+  let answer: () => void = () => undefined
+  const later = new Promise<void>((resolve) => (answer = resolve))
+  server.use(
+    // A handler that answers nothing leaves the call to the fake core's.
+    http.get('/api/v1/fleet/drivers', async () => void (await later)),
+    http.get('/api/v1/fleet/register', async () => void (await later)),
+  )
+  return answer
 }
 
 describe('the date', () => {
@@ -192,7 +210,7 @@ describe('the roster', () => {
     // A fill may still give Gil the default vehicle, and never Ben, whose "none" was chosen.
     expect((await cellsOf('Gil Paz')).slice(1, 5)).toEqual(['Not chosen yet', '', '', ''])
     expect((await cellsOf('Ben Azulay')).slice(1, 5)).toEqual(['No vehicle', '', '', ''])
-    expect((await cellsOf('Ben Azulay')).at(-1)).toBe('Account may not drive')
+    expect((await cellsOf('Ben Azulay')).at(-1)).toBe('No active driver account')
     expect((await cellsOf('Tal Gabay')).at(-1)).toBe('Retired')
     expect((await cellsOf('Personal details removed'))[1]).toBe('Not in the fleet')
     expect((await cellsOf('Personal details removed')).at(-1)).toBe('Personal details removed')
@@ -273,15 +291,69 @@ describe('the roster', () => {
     expect(isolated(unrostered)).toEqual(['V03'])
   })
 
-  test('GivenTheVehiclesNotReadYet_WhenTheRosterIs_ThenThePageStillLoads', async () => {
-    startFleetCore({ ...FLEET, drivers: [DANA], rosters: { [TOMORROW]: [entry(1)] } })
-    server.use(http.get('/api/v1/fleet/register', () => new Promise<never>(() => undefined)))
+  test('GivenVehiclesNoPlanCanUse_WhenDriversHaveThem_ThenBothTablesWarn', async () => {
+    startFleetCore({
+      ...FLEET,
+      drivers: [driver(3, 'Noa Bar'), driver(4, 'Gil Paz', 3), driver(5, 'Tal Gabay', 9)],
+      rosters: { [TOMORROW]: [entry(3)] },
+    })
     renderApp({ path: ROSTER })
 
-    expect(await screen.findByText('Loading the roster…')).toBeDefined()
-    await waitFor(() => expect(screen.queryByText('Not in the fleet')).toBeNull())
-    expect((await fillButton()).hasAttribute('disabled')).toBe(true)
+    const table = await screen.findByRole('table', { name: /not on this date yet/ })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      'Gil Paz09:00–16:00V03 (retired)',
+      'Tal Gabay10:00–16:00Not in the fleet',
+    ])
+    const warnings = [...document.querySelectorAll('td [data-tone="warning"]')]
+    expect(warnings.map(({ textContent }) => textContent)).toEqual([
+      'V03 (retired)',
+      'V03 (retired)',
+      'Not in the fleet',
+    ])
   })
+
+  test('GivenDepotsWithNoLocation_WhenTheirVehiclesAreRostered_ThenTheRowsSaySoAndTheFiguresLeaveThemOut', async () => {
+    startFleetCore({
+      ...FLEET,
+      depots: [NORTH, { ...SOUTH, location: undefined }],
+      vehicles: [
+        vehicle(1),
+        vehicle(2, { endDepotId: SOUTH.depotId }),
+        { ...vehicle(3), startDepotId: SOUTH.depotId, endDepotId: SOUTH.depotId },
+      ],
+      drivers: [DANA, OMER, driver(3, 'Noa Bar')],
+      rosters: { [TOMORROW]: [entry(1), entry(2), entry(3)] },
+    })
+    renderApp({ path: ROSTER })
+
+    expect((await cellsOf('Dana Levi'))[4]).toBe('North depot')
+    expect((await cellsOf('Omer Katz'))[4]).toBe(
+      'Start depot: North depotEnd depot: South depot No location',
+    )
+    expect((await cellsOf('Noa Bar'))[4]).toBe('South depot No location')
+    expect(screen.getByText('Drivers on shift: 3 · Vehicles: 1')).toBeDefined()
+    expect(screen.getByText('1,001 kg')).toBeDefined()
+    expect(screen.getAllByText('Depot', { selector: 'dt' })).toHaveLength(1)
+  })
+
+  test.each([
+    ['Vehicles', '/api/v1/fleet/register', 'Not in the fleet'],
+    ['Drivers', '/api/v1/fleet/drivers', 'Not on the drivers list'],
+  ])(
+    'GivenThe%sNotReadYet_WhenTheRosterIs_ThenThePageStillLoads',
+    async (_records, address, unknown) => {
+      startFleetCore({ ...FLEET, drivers: [DANA], rosters: { [TOMORROW]: [entry(1)] } })
+      server.use(http.get(address, () => new Promise<never>(() => undefined)))
+      const { queryClient } = renderApp({ path: ROSTER })
+
+      expect(await screen.findByText('Loading the roster…')).toBeDefined()
+      // Only the held read is left, so the roster itself has answered.
+      await waitFor(() => expect(queryClient.isFetching()).toBe(1))
+      expect(screen.queryByText(unknown)).toBeNull()
+      expect((await fillButton()).hasAttribute('disabled')).toBe(true)
+    },
+  )
 
   test('GivenAReadThatFails_WhenTriedAgain_ThenTheRosterShows', async () => {
     const user = userEvent.setup()
@@ -297,6 +369,69 @@ describe('the roster', () => {
 
     expect((await cellsOf('Dana Levi'))[1]).toBe('V01 · 1000001')
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    // The button that had the focus is gone.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Roster' }))
+  })
+
+  test('GivenDriversAndVehiclesThatFailToLoad_WhenTriedAgain_ThenTheRosterShows', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ ...FLEET, drivers: [DANA], rosters: { [TOMORROW]: [entry(1)] } })
+    server.use(
+      http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+      http.get('/api/v1/fleet/drivers', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+    const { queryClient } = renderApp({ path: ROSTER })
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    await user.click(tryAgain)
+
+    expect((await cellsOf('Dana Levi'))[1]).toBe('V01 · 1000001')
+  })
+
+  test('GivenADriverAndAVehicleAddedSinceTheyWereRead_WhenTheNextDayNamesThem_ThenThePageLoadsUntilBothAreReadAgain', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      vehicles: [vehicle(1)],
+      drivers: [DANA],
+      rosters: { '2026-11-27': [entry(2)] },
+    })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    core.changeDriversElsewhere((drivers) => [...drivers, OMER])
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(2)])
+    const answer = holdDriversAndRegister()
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+
+    expect(await screen.findByText('Loading the roster…')).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
+    act(answer)
+    expect((await cellsOf('Omer Katz'))[1]).toBe('V02 · 1000002')
+    expect(screen.queryByText('Loading the roster…')).toBeNull()
+  })
+
+  test('GivenADriverAddedSinceTheyWereRead_WhenTheDriversCannotBeReadAgain_ThenTheFailureShowsAndNoTable', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA],
+      rosters: { '2026-11-27': [entry(2)] },
+    })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    core.changeDriversElsewhere((drivers) => [...drivers, OMER])
+    server.use(
+      http.get('/api/v1/fleet/drivers', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
+    await user.click(tryAgain)
+    expect((await cellsOf('Omer Katz'))[1]).toBe('V02 · 1000002')
   })
 
   test('GivenADriverAndVehicleAddedSinceTheRosterFailed_WhenTriedAgain_ThenTheRosterNamesThem', async () => {
@@ -386,6 +521,79 @@ describe('the fill', () => {
 
     expect(await screen.findByText('Drivers skipped: 4.')).toBeDefined()
     expect(screen.queryByText('Something went wrong.')).toBeNull()
+    expect(screen.queryByText('There was nothing left to fill from the defaults.')).toBeNull()
+  })
+
+  test('GivenOnlyDriversWhoseAccountsMayNotDrive_WhenTheFillSkipsThem_ThenItAsksForTheAdministrator', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    core.answerNext('fillDayRoster', () =>
+      HttpResponse.json({
+        filled: [],
+        skipped: [
+          {
+            accountId: DANA.accountId,
+            code: 'NOT_AN_ACTIVE_DRIVER',
+            params: { driver: DANA.accountId },
+          },
+        ],
+      }),
+    )
+    renderApp({ path: ROSTER })
+
+    await pressFill()
+
+    expect((await screen.findByRole('listitem')).textContent).toBe(
+      "Dana LeviThis driver's account is not an active driver account. Ask your administrator, then fill again.",
+    )
+    // Their defaults have nothing to do with it.
+    expect(screen.queryByText(/default shift or vehicle/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Go to the drivers' })).toBeNull()
+  })
+
+  test('GivenASkippedHourAndAVehicleNotInTheFleet_WhenTheFillSkipsForThem_ThenEachIsShownBesideTheName', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA, driver(2, 'Omer Katz', 9)] })
+    core.answerNext('fillDayRoster', () =>
+      HttpResponse.json({
+        filled: [],
+        skipped: [
+          {
+            accountId: DANA.accountId,
+            code: 'NONEXISTENT_LOCAL_TIME',
+            params: { localTime: '2027-03-26T02:30:00' },
+          },
+          {
+            accountId: OMER.accountId,
+            code: 'VEHICLE_NOT_ACTIVE',
+            params: { vehicle: vehicleIdOf(9) },
+          },
+        ],
+      }),
+    )
+    renderApp({ path: ROSTER })
+
+    await pressFill()
+
+    await screen.findByText('Drivers skipped: 2.')
+    expect(screen.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      'Dana Levi · 02:30This time does not exist on that day: the clock skips that hour when summer time starts.',
+      'Omer Katz · Not in the fleetThis vehicle is no longer in use.',
+    ])
+    expect(screen.getByText(/counts for other dates too/)).toBeDefined()
+  })
+
+  test('GivenNoActiveDriver_WhenFilling_ThenItSaysSoAndLeadsToTheDrivers', async () => {
+    startFleetCore({ ...FLEET, drivers: [{ ...DANA, active: false }] })
+    renderApp({ path: ROSTER })
+
+    await pressFill()
+
+    expect(
+      await screen.findByText(/^There are no active drivers, so there was nothing to fill\./),
+    ).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Go to the drivers' }).getAttribute('href')).toBe(
+      '/fleet/drivers',
+    )
+    expect(screen.queryByText('There was nothing left to fill from the defaults.')).toBeNull()
   })
 
   test('GivenAFilledDate_WhenFilledAgain_ThenThePageSaysNothingWasLeft', async () => {
@@ -402,6 +610,18 @@ describe('the fill', () => {
     expect(screen.queryByText('Drivers filled from their defaults: 1.')).toBeNull()
   })
 
+  test('GivenAVehicleAddedSinceThePageOpened_WhenTheFillGivesIt_ThenItsNameShows', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [driver(4, 'Gil Paz')] })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(4)])
+
+    await pressFill()
+
+    await screen.findByText('Drivers filled from their defaults: 1.')
+    expect((await cellsOf('Gil Paz'))[1]).toBe('V04 · 1000004')
+  })
+
   test('GivenADriverRegisteredSinceThePageOpened_WhenTheFillRostersThem_ThenTheirNameShows', async () => {
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
     renderApp({ path: ROSTER })
@@ -411,6 +631,93 @@ describe('the fill', () => {
     await pressFill()
 
     expect((await cellsOf('Omer Katz'))[1]).toBe('V02 · 1000002')
+  })
+
+  test('GivenADriverRegisteredSinceThePageOpened_WhenTheFillRostersThemFirst_ThenThePageLoadsAndTheButtonKeepsFocus', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    core.changeDriversElsewhere((drivers) => [...drivers, OMER])
+    const answer = holdDriversAndRegister()
+
+    await pressFill()
+
+    expect(await screen.findByText('Loading the roster…')).toBeDefined()
+    expect(screen.queryByText('Not on the drivers list')).toBeNull()
+    act(answer)
+    expect((await cellsOf('Omer Katz'))[1]).toBe('V02 · 1000002')
+    expect(document.activeElement).toBe(await fillButton())
+  })
+
+  test('GivenASkippedDriverRegisteredSinceThePageOpened_WhenTheDriversCannotBeReadAgain_ThenTheyAreNotCalledUnknown', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    // Noa's default vehicle is retired.
+    core.changeDriversElsewhere((drivers) => [...drivers, driver(3, 'Noa Bar')])
+    server.use(
+      http.get('/api/v1/fleet/drivers', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+
+    const user = await pressFill()
+
+    expect(await screen.findByText('Drivers skipped: 1.')).toBeDefined()
+    expect(screen.queryByText('Not on the drivers list')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect((await screen.findByRole('listitem')).textContent).toContain('Noa Bar · V03')
+  })
+
+  test('GivenAStoredFill_WhenTheRosterIsStillReadAgain_ThenTheButtonStaysBusyAndNothingIsSaidYet', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    const { queryClient } = renderApp({ path: ROSTER })
+    await rosterTable()
+    const answer = core.holdReads()
+
+    await pressFill()
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(3))
+    expect((await fillButton()).getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByText('Drivers filled from their defaults: 1.')).toBeNull()
+    act(answer)
+    expect(await screen.findByText('Drivers filled from their defaults: 1.')).toBeDefined()
+  })
+
+  test('GivenAScreenReader_WhenAFillEnds_ThenARegionThatWasThereBeforeAnnouncesIt', async () => {
+    startFleetCore({ ...FLEET, drivers: [DANA] })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    const regions = [...document.querySelectorAll('[aria-live="polite"]')]
+
+    await pressFill()
+
+    const outcome = await screen.findByText('Drivers filled from their defaults: 1.')
+    expect(regions).toContain(outcome.closest('[aria-live]'))
+  })
+
+  test('GivenARefusalThatIsNotAboutTheDate_WhenFilling_ThenItShowsAndTheDateCanStillBeFilled', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    core.answerNext('fillDayRoster', () => problem(401, 'ACCESS_TOKEN_REFUSED'))
+    renderApp({ path: ROSTER })
+
+    await pressFill()
+
+    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(await fillButton()).toBeDefined()
+    expect(screen.queryByText(/^This date has passed/)).toBeNull()
+  })
+
+  test('GivenAFailedFill_WhenReloaded_ThenWhatChangedMeanwhileShows', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    core.answerNext('fillDayRoster', () => problem(500, 'UNEXPECTED_ERROR'))
+    const { queryClient } = renderApp({ path: ROSTER })
+    const user = await pressFill()
+    const reload = await screen.findByRole('button', { name: 'Reload' })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    core.changeDriversElsewhere((drivers) => [...drivers, OMER])
+
+    await user.click(reload)
+
+    expect(await screen.findByRole('row', { name: /Omer Katz/ })).toBeDefined()
   })
 
   test('GivenAFillOnItsWay_WhenPressedAgain_ThenOneIsSentAndTheButtonKeepsFocus', async () => {
@@ -440,6 +747,53 @@ describe('the fill', () => {
 
     expect(await screen.findByText('Drivers filled from their defaults: 1.')).toBeDefined()
     expect(document.activeElement).toBe(await fillButton())
+  })
+
+  test('GivenAFillThatGetsNoAnswer_WhenTheReadsWaitToo_ThenTheFailureShowsAtOnce', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    core.answerNext('fillDayRoster', () => HttpResponse.error())
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    const answer = core.holdReads()
+
+    await pressFill()
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
+    expect((await fillButton()).getAttribute('aria-busy')).toBe('false')
+    act(answer)
+  })
+
+  test('GivenACoreOutOfReach_WhenFilling_ThenOneFailureShowsNotTwo', async () => {
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    core.answerNext('fillDayRoster', () => HttpResponse.error())
+    const { queryClient } = renderApp({ path: ROSTER })
+    await rosterTable()
+    server.use(http.get('/api/v1/fleet/*', () => HttpResponse.error()))
+
+    await pressFill()
+
+    await screen.findByRole('alert')
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+
+  test('GivenAStoredFill_WhenTheRosterCannotBeReadAgain_ThenTheOldTableIsNotShownUntilItIs', async () => {
+    startFleetCore({ ...FLEET, drivers: [DANA] })
+    renderApp({ path: ROSTER })
+    await rosterTable()
+    server.use(
+      http.get('/api/v1/fleet/rosters/:date', () => problem(500, 'UNEXPECTED_ERROR'), {
+        once: true,
+      }),
+    )
+
+    const user = await pressFill()
+
+    expect(await screen.findByText('Drivers filled from their defaults: 1.')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(/Drivers on shift/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect((await cellsOf('Dana Levi'))[1]).toBe('V01 · 1000001')
   })
 
   test('GivenAFillThatFailedButWasStored_WhenItAnswers_ThenTheRosterIsReadAgainAndReloadClearsTheFailure', async () => {
@@ -477,6 +831,15 @@ describe('a past date', () => {
     expect(screen.queryByRole('table', { name: /not on this date yet/ })).toBeNull()
   })
 
+  test('GivenJustAfterMidnightInIsrael_WhenYesterdayIsOpened_ThenItIsReadOnly', async () => {
+    // Still 25 November in UTC, and already the 26th in Israel.
+    renderApp({ path: '/fleet/roster/2026-11-25', now: new Date('2026-11-25T22:30:00Z') })
+
+    await rosterTable()
+    expect(screen.getByText(PAST_LINE)).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Fill from defaults' })).toBeNull()
+  })
+
   test('GivenToday_WhenOpening_ThenItCanStillBeFilled', async () => {
     renderApp({ path: '/fleet/roster/2026-11-25' })
 
@@ -493,7 +856,7 @@ describe('a past date', () => {
 
     const line = await screen.findByText(PAST_LINE)
     expect(screen.queryByRole('button', { name: 'Fill from defaults' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
     // The button that had the focus is gone.
     expect(line.closest('[role="status"]')).toBe(document.activeElement)
   })
@@ -511,8 +874,12 @@ test('GivenHebrew_WhenTheRosterIsFilled_ThenEveryTextIsHebrewAndNamesAreIsolated
 
   await user.click(screen.getByRole('button', { name: 'מילוי לפי ברירות המחדל' }))
 
-  expect(await screen.findByText('נהגים שדולגו: 1.')).toBeDefined()
-  expect(screen.getByText('לנהג אחר כבר יש את הרכב הזה בתאריך הזה.')).toBeDefined()
+  expect(await screen.findByText('נהגים שהמילוי דילג עליהם: 1.')).toBeDefined()
+  expect(screen.getByText('הרכב הזה כבר משויך לנהג אחר בתאריך הזה.')).toBeDefined()
   expect(screen.getByText('נהגים במשמרת: 1 · רכבים: 1')).toBeDefined()
-  expect(screen.getByText('06:00–16:00').tagName).toBe('BDI')
+  for (const isolated of ['06:00–16:00', 'Dana Levi']) {
+    expect(screen.getByText(isolated).tagName).toBe('BDI')
+  }
+  // The skipped driver, in what the fill did and in the list of those not on the date.
+  expect(screen.getAllByText('Omer Katz').map(({ tagName }) => tagName)).toEqual(['BDI', 'BDI'])
 })

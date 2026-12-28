@@ -39,12 +39,19 @@ export function useDayRoster(date: DeliveryDate) {
  * Fills what nobody set on a date's roster from the drivers' defaults (FR-189). It sends no version,
  * because it never replaces a value someone chose, and filling twice changes nothing (ADR-103).
  *
- * It stays pending until the roster is read again, after a failure too, since a fill whose answer was
- * lost may be stored. The drivers and the register are read again with it: a fill can roster a driver,
- * or give a vehicle, that was added after this screen read them.
+ * Once it is stored it stays pending until the roster is read again. After a failure the roster is read
+ * again too, since a fill whose answer was lost may be stored, but the failure doesn't wait for it. The
+ * drivers and the register are read again with it: a fill can roster a driver, or give a vehicle, that
+ * was added after this screen read them.
  */
 export function useFillRoster(date: DeliveryDate) {
   const queryClient = useQueryClient()
+  const reread = () =>
+    Promise.all(
+      [rosterQueryKey(date), driversQueryKey, fleetRegisterQueryKey].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    )
   return useMutation({
     networkMode: 'always',
     mutationFn: async (): Promise<FilledRoster> =>
@@ -53,12 +60,9 @@ export function useFillRoster(date: DeliveryDate) {
           await coreClient.POST('/fleet/rosters/{date}/fill', { params: { path: { date } } }),
         ),
       ),
-    onSettled: () =>
-      Promise.all(
-        [rosterQueryKey(date), driversQueryKey, fleetRegisterQueryKey].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
-      ),
+    onSuccess: reread,
+    // Not waited for: the page shows the failure at once.
+    onError: () => void reread(),
     throwOnError: isBug,
   })
 }

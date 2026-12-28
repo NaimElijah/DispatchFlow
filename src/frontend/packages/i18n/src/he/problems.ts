@@ -157,7 +157,7 @@ export const problems: Strings<typeof english> = {
       nextStep: 'יש לבחור רכב שבשימוש.',
     },
     VEHICLE_ALREADY_ASSIGNED: {
-      text: 'לנהג אחר כבר יש את הרכב הזה בתאריך הזה.',
+      text: 'הרכב הזה כבר משויך לנהג אחר בתאריך הזה.',
       nextStep: 'יש לבחור רכב אחר, או לקחת אותו קודם מהנהג האחר.',
     },
     BLANK_DRIVER_NAME: {

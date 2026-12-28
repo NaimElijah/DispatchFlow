@@ -142,7 +142,7 @@ export const fleet = {
     unknownDriver: 'Not on the drivers list',
     status: {
       onShift: 'On shift',
-      notADriver: 'Account may not drive',
+      notADriver: 'No active driver account',
     },
     tiles: {
       depot: 'Depot',
@@ -153,8 +153,12 @@ export const fleet = {
     fill: 'Fill from defaults',
     filled: 'Drivers filled from their defaults: {{filled}}.',
     nothingToFill: 'There was nothing left to fill from the defaults.',
+    noDriverInUse: 'There are no active drivers, so there was nothing to fill.',
     skipped: 'Drivers skipped: {{skipped}}.',
-    skippedNextStep: 'You can change their default shift or vehicle, then fill again.',
+    skippedNextStep:
+      'You can change their default shift or vehicle, which counts for other dates too. Then come back to this date and fill again.',
+    skippedAccount:
+      "This driver's account is not an active driver account. Ask your administrator, then fill again.",
     toDrivers: 'Go to the drivers',
   },
 } as const

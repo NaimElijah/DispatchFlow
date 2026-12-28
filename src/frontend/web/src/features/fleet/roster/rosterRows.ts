@@ -70,6 +70,16 @@ export function joinRoster(
   }
 }
 
+/** Whether a joined roster names a driver or a vehicle that the reads it was joined from don't have. */
+export function namesUnknown({ rows, unrostered }: JoinedRoster): boolean {
+  return (
+    rows.some(
+      ({ entry, driver, assigned }) =>
+        driver === undefined || (entry.vehicle.kind === 'ASSIGNED' && assigned === undefined),
+    ) || unrostered.some(({ vehicle }) => vehicle === undefined)
+  )
+}
+
 /** The figures that sum a date's roster up. */
 export interface RosterFigures {
   readonly driversOnShift: number
@@ -81,14 +91,19 @@ export interface RosterFigures {
   readonly depots: readonly Depot[]
 }
 
+/** Whether a solve could use a vehicle: it is in use, and both its depots have a location (FR-197). */
+function isUsable({ vehicle, startDepot, endDepot }: RosterVehicle): boolean {
+  return vehicle.active && startDepot?.location !== undefined && endDepot?.location !== undefined
+}
+
 /**
- * Sums up the drivers a plan could use: those whose status is `ACTIVE` (ADR-062), and of their
- * vehicles the ones still in use.
+ * Sums up the drivers on shift, those whose status is `ACTIVE` (ADR-062), with a vehicle or without
+ * one, and of their vehicles the ones a solve could use.
  */
 export function figuresOf(rows: readonly RosterRow[]): RosterFigures {
   const onShift = rows.filter(({ entry }) => entry.status === 'ACTIVE')
   const vehicles = onShift.flatMap(({ assigned }) =>
-    assigned?.vehicle.active === true ? [assigned] : [],
+    assigned !== undefined && isUsable(assigned) ? [assigned] : [],
   )
   const depots = vehicles
     .flatMap(({ startDepot, endDepot }) => [startDepot, endDepot])

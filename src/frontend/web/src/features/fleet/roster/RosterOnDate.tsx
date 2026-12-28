@@ -15,7 +15,7 @@ import { useFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { FillOutcome } from './FillOutcome.tsx'
 import classes from './RosterOnDate.module.css'
 import { useDayRoster, useFillRoster } from './rosterQueries.ts'
-import { figuresOf, joinRoster } from './rosterRows.ts'
+import { figuresOf, joinRoster, namesUnknown } from './rosterRows.ts'
 import { RosterTable } from './RosterTable.tsx'
 import { RosterTiles } from './RosterTiles.tsx'
 import { UnrosteredDrivers } from './UnrosteredDrivers.tsx'
@@ -36,6 +36,9 @@ function isDateInPast(error: Error | null): boolean {
  * A past date is shown read-only, with a line that says why (BR-142). Today is read once, as the date
  * opens, so when midnight passes meanwhile the core's refusal makes the page read-only, and the focus
  * goes from the button that is gone to that line.
+ *
+ * It joins three reads, which don't end together. A roster that names a driver or a vehicle the others
+ * don't have yet stays hidden while one of the three is on its way or has failed.
  */
 export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('fleet')
@@ -48,6 +51,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const filling = useFillRoster(date)
   const fillButton = useRef<HTMLButtonElement>(null)
   const pastNotice = useRef<HTMLDivElement>(null)
+  const rosterCard = useRef<HTMLElement>(null)
 
   const passedMeanwhile = isDateInPast(filling.error)
   const isPast = date < today || passedMeanwhile
@@ -58,19 +62,34 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   }, [passedMeanwhile])
 
   // A roster whose drivers and vehicles aren't read yet would say that it names unknown ones.
-  const joined = useMemo(
+  const joinedAsRead = useMemo(
     () =>
       roster.data && drivers.data && register.data
         ? joinRoster(roster.data, drivers.data, register.data)
         : undefined,
     [roster.data, drivers.data, register.data],
   )
+  const reads = [roster, drivers, register]
+  const isReading = reads.some(({ isFetching }) => isFetching)
+  const failedRead = reads.find(({ error }) => error !== null)
+  const areReadsCurrent = !isReading && failedRead === undefined
+  // A fill is stored, but the roster couldn't be read again since.
+  const isFromBeforeFill = filling.isSuccess && roster.dataUpdatedAt < filling.submittedAt
+  const isShown =
+    joinedAsRead !== undefined &&
+    !isFromBeforeFill &&
+    (areReadsCurrent || !namesUnknown(joinedAsRead))
+  const joined = isShown ? joinedAsRead : undefined
   const figures = useMemo(() => joined && figuresOf(joined.rows), [joined])
 
-  const reads = [roster, drivers, register]
-  const readError = reads.find(({ error }) => error !== null)?.error
-  // All of them, not only one that failed: a roster newer than the drivers and the vehicles may name
-  // one they don't have yet, and the page would say that it isn't in the fleet.
+  const fillFailure =
+    filling.error instanceof RequestError && !isPast ? filling.error.failure : undefined
+  // A fill reads all three again and shows its own failure, so theirs shows beside it only when it is
+  // why there is no table.
+  const isFillInFront = filling.isPending || fillFailure !== undefined
+  const readError = isShown && isFillInFront ? undefined : failedRead?.error
+
+  // All three, not only what failed: the roster may name what was added since the others were read.
   const readAgain = () => {
     for (const read of reads) {
       void read.refetch()
@@ -111,7 +130,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
         {!isPast && (
           <Button
             ref={fillButton}
-            disabled={joined === undefined}
+            disabled={joinedAsRead === undefined}
             aria-busy={filling.isPending}
             leftSection={filling.isPending ? <Loader size="xs" color="white" /> : undefined}
             onClick={fill}
@@ -125,10 +144,10 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
           {t('roster.pastDate')}
         </Alert>
       )}
-      {filling.error instanceof RequestError && !isPast && (
+      {fillFailure !== undefined && (
         <ProblemMessage
           operation="write"
-          failure={filling.error.failure}
+          failure={fillFailure}
           onRetry={fill}
           onReload={() => {
             fillButton.current?.focus()
@@ -144,15 +163,24 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
             outcome={filling.data}
             drivers={drivers.data.drivers}
             vehicles={register.data.vehicles}
+            areRecordsCurrent={areReadsCurrent}
           />
         )}
       </div>
-      <Card>
+      <Card ref={rosterCard} tabIndex={-1} aria-label={tShell('navigation.roster')}>
         <Stack>
           {readError instanceof RequestError && (
-            <ProblemMessage operation="read" failure={readError.failure} onRetry={readAgain} />
+            <ProblemMessage
+              operation="read"
+              failure={readError.failure}
+              onRetry={() => {
+                // The button goes away with the failure, so the focus moves to what stays.
+                rosterCard.current?.focus()
+                readAgain()
+              }}
+            />
           )}
-          {reads.some(({ isPending }) => isPending) && <Text>{t('roster.loading')}</Text>}
+          {!isShown && isReading && <Text>{t('roster.loading')}</Text>}
           {joined !== undefined && <RosterTable rows={joined.rows} />}
         </Stack>
       </Card>
