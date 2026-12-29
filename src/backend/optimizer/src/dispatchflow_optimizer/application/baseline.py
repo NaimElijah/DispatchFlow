@@ -46,8 +46,8 @@ class Baseline:
         Raises:
             InvalidProblemError: If an input is malformed or contradicts another.
             InvalidSolutionError: If the baseline solver returns a solution of the wrong shape.
-            UnsupportedBudgetError: If the baseline solver cannot honour the budget's kind, which
-                is a refused request (ADR-044).
+            UnsupportedBudgetError: If the baseline solver cannot honour the budget's kind or
+                value, which is a refused request (ADR-044).
             NotImplementedError: To Be Implemented.
         """
         raise NotImplementedError("To Be Implemented.")

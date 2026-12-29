@@ -88,8 +88,8 @@ class Solve:
             InvalidSolutionError: If the solver returns a solution of the wrong shape.
             UnknownSolverError: If the registry holds no solver of that name, which is a refused
                 request, not a failed search (ADR-004).
-            UnsupportedBudgetError: If the solver cannot honour the budget's kind, which is a
-                refused request too (ADR-044), or a time limit is no longer than
+            UnsupportedBudgetError: If the solver cannot honour the budget's kind or value, which is
+                a refused request too (ADR-044), or a time limit is no longer than
                 `VALIDATION_ALLOWANCE_SECONDS`, which leaves the search no time.
         """
         inputs = request.inputs

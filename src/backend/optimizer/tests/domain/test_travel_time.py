@@ -125,6 +125,13 @@ def test_given_buckets_out_of_order_in_a_list_when_built_then_held_sorted_in_a_t
             r"^buffer must be from 0 to 1 \(BR-138\): 1\.000001$",
             id="buffer just above 1",
         ),
+        pytest.param(
+            (),
+            1.0,
+            math.nan,
+            r"^buffer must be from 0 to 1 \(BR-138\): nan$",
+            id="NaN buffer",
+        ),
         pytest.param(("bucket",), 1.0, 0.0, "buckets", id="not a bucket"),
         pytest.param(
             None,
@@ -157,6 +164,7 @@ def test_given_overlapping_buckets_or_bad_values_when_model_built_then_refused(
         pytest.param(0, math.inf, 1.3, "end after", id="endless"),
         pytest.param(0, 10, 0.0, "factor", id="zero factor"),
         pytest.param(0, 10, math.inf, "factor", id="infinite factor"),
+        pytest.param(0, 10, math.nan, "factor", id="NaN factor"),
         pytest.param(
             0,
             10,

@@ -70,10 +70,10 @@ class UnknownSolverError(LookupError):
 class UnsupportedBudgetError(ValueError):
     """A request gives a budget its solver cannot honour (ADR-044, ADR-051).
 
-    Either its kind, such as an iteration limit for a solver that counts none, or a time limit too
-    short to leave any search time once the judging's allowance is kept. It is a refused request,
-    not a failed search: it propagates out of the use case. The message names the solver and the
-    budget, never the problem's contents.
+    Either its kind, such as an iteration limit for a solver that counts none, or its value, such as
+    a time limit too short to leave any search time once the judging's allowance is kept. It is a
+    refused request, not a failed search: it propagates out of the use case. The message names the
+    solver and the budget, never the problem's contents.
     """
 
 

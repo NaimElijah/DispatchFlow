@@ -139,8 +139,10 @@ faulthandler_exit_on_timeout = true
 
 # TS §2.1 and §2.2, ADR-040: the domain stays free of frameworks, transport and solver packages,
 # and dependencies point inward only. OR-Tools installs absl-py, immutabledict, pandas and protobuf
-# (imported as `google`), and pandas python-dateutil, so each is listed too: being installed, any
-# of them would otherwise import cleanly (#371).
+# (imported as `google`), pandas installs python-dateutil, and that installs tzdata, the zone data
+# `zoneinfo` reads. Each is listed too, tzdata beside `zoneinfo` in the next contract: being
+# installed, any of them would otherwise import cleanly (#371). OR-Tools also installs
+# typing-extensions, which stays allowed: it only backports `typing`.
 [tool.importlinter]
 root_packages = ["dispatchflow_optimizer"]
 include_external_packages = true
@@ -210,6 +212,7 @@ forbidden_modules = [
     "tempfile",
     "threading",
     "time",
+    "tzdata",
     "urllib",
     "uuid",
     "zoneinfo",
@@ -233,7 +236,7 @@ forbidden_modules = ["dispatchflow_optimizer.domain.problem"]
 # application: `multiprocessing`, `concurrent` and `subprocess`. grimp records the standard
 # library as external packages, so `concurrent` catches concurrent.futures. The application logs
 # nothing, so neither `logging` nor structlog: the adapters log from its outcomes and its errors
-# (ADR-164). The packages OR-Tools brings in are banned as in the domain's first contract.
+# (ADR-164). The packages OR-Tools brings in are banned as in the domain's contracts.
 [[tool.importlinter.contracts]]
 name = "The application imports no FastAPI, Pydantic, logging, solver library or process model"
 type = "forbidden"
@@ -256,6 +259,7 @@ forbidden_modules = [
     "starlette",
     "structlog",
     "subprocess",
+    "tzdata",
     "uvicorn",
 ]
 

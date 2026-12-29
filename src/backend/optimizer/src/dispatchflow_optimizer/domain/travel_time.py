@@ -25,8 +25,11 @@ _NEUTRAL_FACTOR: Final = 1.0
 _NO_BUFFER: Final = 0.0
 MAX_FACTOR: Final = 5.0
 """The largest travel-time factor, bucket or off-peak (BR-138). Like FR-321's 1.3, an estimate:
-beyond anything calibration should find, and it refuses a typo such as 13 for 1.3. With
-`MAX_BUFFER` it keeps a route's whole seconds far inside int64, so the solver can't overflow."""
+beyond anything calibration should find, and it refuses a typo such as 13 for 1.3.
+
+With `MAX_BUFFER`, and a base duration of at most `MATRIX_ENTRY_MAX`, a leg's travel is at most
+21,474,836,470 s, so no route's travel sum, its arc cost, passes the solver's int64 (ADR-193). Other
+seconds have no such limit: a service time need only be finite."""
 MAX_BUFFER: Final = 1.0
 """The largest buffer, 100% of the factored time (BR-138)."""
 
@@ -58,7 +61,7 @@ class TravelBucket:
             raise InvalidProblemError(
                 f"a bucket must end after it starts, both finite: start={start}, end={end}"
             )
-        _require_positive_factor("bucket factor", factor)
+        _require_factor_within_limits("bucket factor", factor)
         object.__setattr__(self, "start", start)
         object.__setattr__(self, "end", end)
         object.__setattr__(self, "factor", factor)
@@ -120,7 +123,7 @@ class TravelTimeModel:
                 )
         off_peak_factor = require_float("off_peak_factor", self.off_peak_factor)
         buffer = require_float("buffer", self.buffer)
-        _require_positive_factor("off_peak_factor", off_peak_factor)
+        _require_factor_within_limits("off_peak_factor", off_peak_factor)
         # The negation catches NaN too.
         if not (0 <= buffer <= MAX_BUFFER):
             raise InvalidProblemError(f"buffer must be from 0 to {MAX_BUFFER:g} (BR-138): {buffer}")
@@ -224,7 +227,7 @@ def _scaled(base: float, factor: float, buffer: float) -> float:
     return float(math.ceil(scaled - CEILING_SLACK))
 
 
-def _require_positive_factor(name: str, factor: float) -> None:
+def _require_factor_within_limits(name: str, factor: float) -> None:
     # The negation catches NaN too.
     if not (0 < factor <= MAX_FACTOR):
         raise InvalidProblemError(
