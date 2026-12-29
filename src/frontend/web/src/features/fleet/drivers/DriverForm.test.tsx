@@ -325,6 +325,20 @@ describe('registering a driver', () => {
     expect(screen.queryByText('driver-2@dispatchflow.test')).toBeNull()
   })
 
+  test('GivenAVehicleAddedElsewhereAndGivenToAnotherDriver_WhenOneIsRegistered_ThenTheListNamesIt', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA], accounts: [account(2)] })
+    await openForm(user, 'Add driver')
+    await fillIn(user)
+    core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(4)])
+    core.changeDriversElsewhere(() => [{ ...DANA, defaultVehicleId: vehicleIdOf(4) }])
+
+    await save(user)
+
+    await formCloses()
+    expect(await screen.findByRole('row', { name: /Dana Levi.*V04/ })).toBeDefined()
+  })
+
   test('GivenAnEmptyForm_WhenSaving_ThenEveryFieldIsAskedForAndFocusIsOnTheFirst', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
@@ -645,6 +659,24 @@ describe('changing a driver', () => {
     expect(await screen.findByText(/The drivers could not be read again/)).toBeDefined()
     expect(field(NAME)).toHaveProperty('value', 'Mine')
     expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+  })
+
+  test('GivenVehiclesThatCannotBeRead_WhenReloading_ThenTheFormSaysSoAndKeepsItsInput', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA] })
+    await openForm(user, 'Change Dana Levi')
+    await retype(user, NAME, 'Mine')
+    core.answerNext('changeDriverDetails', () => problem(412, 'STALE_VERSION'))
+    await save(user)
+    const reload = await screen.findByRole('button', { name: 'Reload' })
+    server.use(
+      http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
+    )
+
+    await user.click(reload)
+
+    expect(await screen.findByText(/The drivers could not be read again/)).toBeDefined()
+    expect(field(NAME)).toHaveProperty('value', 'Mine')
   })
 
   test('GivenADriverRetiredSinceTheFormOpened_WhenReloaded_ThenTheFormClosesAndFocusIsOnAdd', async () => {

@@ -1,0 +1,6 @@
+/* Why a field in a table's cell was refused: it wraps at the column's own width, so a long reason
+   doesn't widen the column and move the whole table under the user's pointer. */
+.error {
+  inline-size: 0;
+  min-inline-size: 100%;
+}

@@ -105,7 +105,7 @@ export const fleet = {
     addTitle: 'Add a driver',
     changeTitle: 'Change <name>{{name}}</name>',
     account: 'Account',
-    accountHint: 'The address the driver signs in with.',
+    accountHint: 'The email address the driver signs in with.',
     name: 'Driver name',
     phone: 'Phone',
     shift: 'Default shift',
@@ -128,6 +128,7 @@ export const fleet = {
     caption: 'Who works on this date, when, and with which vehicle',
     loading: 'Loading the roster…',
     empty: 'No driver is on this date yet.',
+    pastEmpty: 'No driver was on this date.',
     pastDate: 'This date has passed, so its roster can no longer be changed.',
     columns: {
       driver: 'Driver',
@@ -146,6 +147,7 @@ export const fleet = {
     },
     tiles: {
       depot: 'Depot',
+      noHours: 'No opening hours',
       capacity: 'Fleet capacity',
       earliestStart: 'Earliest shift start',
     },
@@ -160,5 +162,40 @@ export const fleet = {
     skippedAccount:
       "This driver's account is not an active driver account. Ask your administrator, then fill again.",
     toDrivers: 'Go to the drivers',
+    addDriver: 'Add driver to date',
+    notOnDate: 'Drivers not on this date yet',
+    everyoneRostered: 'Every active driver is on this date.',
+    addShift: 'Add a shift',
+    addShiftFor: 'Add a shift for {{name}}',
+    shiftOf: 'Shift for {{name}}',
+    vehicleOf: 'Vehicle for {{name}}',
+    saveOf: 'Save {{name}}',
+    cancelOf: 'Cancel for {{name}}',
+    saved: 'Saved',
+    nothingToSave: 'No changes to save',
+    notSavedYet: 'Not saved yet',
+    notSaved: 'Not saved',
+    saveUnsure: 'May not be saved',
+    saveFailed: 'Not everything was saved',
+    shiftSaved: 'The new shift was saved.',
+    onlyShiftSaved: 'Only the new shift was saved.',
+    leftWithoutVehicle: 'The previous vehicle was taken off, so this driver has no vehicle now.',
+    newVehicleUnsure:
+      'The previous vehicle was taken off, but the new one may not have been saved.',
+    reloadFailed:
+      'The roster could not be read again. Your changes are still here. Press Reload to try again.',
+    changedMeanwhile:
+      'The roster changed after you started editing this row, by a fill or by someone else.',
+    changedOrSaved:
+      'The roster changed after you started editing this row, by a fill, by someone else or by an earlier save of yours.',
+    reloadThenAdd:
+      'Your hours are still here. Press Reload and, if the driver is still on this list, save again.',
+    reloadToCheck: 'Press Reload to check this driver.',
+    unplannable: "This driver can't be planned.",
+    canTakeVehicleOff: 'You can still take their vehicle off.',
+    askAdministrator: 'If they should drive, ask your administrator to check their account.',
+    cancelAndAddAnother: 'Press Cancel, and add another driver instead.',
+    failedAfterLeaving:
+      'A change to the roster for {{date}} may not have been saved. Open that date to check it.',
   },
 } as const

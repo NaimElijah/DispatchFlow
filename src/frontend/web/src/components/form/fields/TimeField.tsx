@@ -3,7 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from '
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useSchemaFormState } from '../schemaFormState.ts'
-import type { FieldProps } from './fieldProps.ts'
+import type { CellFieldProps, FieldProps } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
 
 /** A group around a time field, such as its time window, whose own refusal covers the field. */
@@ -15,11 +15,8 @@ export interface TimeFieldGroup<TValues extends FieldValues> {
 }
 
 /** What a time field takes beyond every field's props. */
-export interface TimeFieldProps<TValues extends FieldValues, TParsed = TValues> extends FieldProps<
-  TValues,
-  string,
-  TParsed
-> {
+export interface TimeFieldProps<TValues extends FieldValues, TParsed = TValues>
+  extends FieldProps<TValues, string, TParsed>, CellFieldProps {
   /** The group the field sits in, when one has a refusal of its own. */
   readonly group?: TimeFieldGroup<TValues>
 }
@@ -58,6 +55,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   description,
   required,
   group,
+  isInCell = false,
 }: TimeFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
   const id = useId()
@@ -76,7 +74,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   const [sentEmpty, setSentEmpty] = useState(false)
   // The picker remounts, on the form's value, on each reset that reaches the field; focus that was
   // in it moves to the new hours box, whose id stays the same so a notice can find it again.
-  const { pending, resets } = useSchemaFormState()
+  const { pending, resets, formId } = useSchemaFormState()
   const resetCount = useSyncExternalStore(resets.subscribe, () => resets.countFor(name))
   const hoursId = `${id}-hours`
   const [resetsSeen, setResetsSeen] = useState(resetCount)
@@ -123,6 +121,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
     'aria-invalid': invalid,
     // Mantine keeps a read-only picker's boxes from changing but marks neither.
     'aria-readonly': pending,
+    form: formId,
     onKeyUp: noteHalfTyped,
     // The capture handler, because Mantine's boxes have an `onKeyDown` this would replace.
     onKeyDownCapture: noteHalfTyped,
@@ -132,7 +131,8 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
     <TimePicker
       key={resetCount}
       id={id}
-      label={label}
+      label={isInCell ? undefined : label}
+      size={isInCell ? 'xs' : undefined}
       description={description}
       required={required}
       error={error ?? invalid}
