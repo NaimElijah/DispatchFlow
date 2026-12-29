@@ -38,11 +38,12 @@ stands at. Every later run, of either mode, keeps it, so its stub stays partial.
 re-date the committed day in place: `--out demo --date <its date>`.
 
 **A replaced address** is one real Esri doesn't match exactly (#550): `--replace <reference>...
---extract <the country's .osm.pbf>` gives each named row the nearest house on another street that
-the day doesn't hold yet, in `orders.csv`, `orders-fix.csv` for the bad row, and `locations.json`,
-in the day's own folder, and keeps every other cell, the date and the fleet. Another street, since
-Esri's doubt is most often the street's: a name it finds in several places, or only roughly. The
-matrix is then stale, and `demo_solve` refuses it until it is written again.
+--extract <the country's .osm.pbf>` gives each named row the nearest free house on a street, in a
+town, that another row of the day stands on, in `orders.csv`, `orders-fix.csv` for the bad row, and
+`locations.json`, in the day's own folder, and keeps every other cell, the date and the fleet. The
+other rows are the ones the check found exact, so Esri knows their streets; a house it doesn't know
+is rarer there, and a town outside the service area never comes in. The matrix is then stale, and
+`demo_solve` refuses it until it is written again.
 
 The fixed parameters, beyond #159's own distributions:
 
@@ -445,11 +446,12 @@ def placed_customer(pick: Pick | None) -> Entry | None:
 def replace_addresses(
     entries: Sequence[Entry], references: Sequence[str], addresses: Sequence[Address]
 ) -> list[Entry]:
-    """The entries with each named row moved to the nearest house on another street (#550).
+    """The entries with each named row moved to the nearest free house on a known street (#550).
 
-    Each replacement is drawn in the references' order, so a later one never takes a house an
-    earlier one took. Usable houses are those `generate_demo_day` would use: no door detail, and
-    no text sent like one the day already holds.
+    A known street is one, in its town, that a row the call doesn't name stands on. Each
+    replacement is drawn in the references' order, so a later one never takes a house an earlier
+    one took. Usable houses are those `generate_demo_day` would use: no door detail, and no text
+    sent like one the day already holds.
 
     Args:
         entries: The day's `locations.json` entries.
@@ -460,26 +462,30 @@ def replace_addresses(
         The entries, in their order, the named ones at their new house.
 
     Raises:
-        ValueError: When a reference is no row of the day, or no usable house stands on another
+        ValueError: When a reference is no row of the day, or no usable house stands on a known
             street, naming the row.
     """
     replaced = [dict(entry) for entry in entries]
     by_reference = {entry.get("reference"): entry for entry in replaced}
     sent = {normalize(entry["address"]) for entry in replaced}
+    known = {
+        _street_in_town(entry["address"])
+        for entry in replaced
+        if "reference" in entry and entry["reference"] not in references
+    }
     for reference in references:
         entry = by_reference.get(reference)
         if entry is None:
             raise ValueError(f"{reference} is no row of the day")
-        street = _street(entry["address"])
         candidates = [
             a
             for a in addresses
             if normalize(a.text) not in sent
             and not holds_a_door_detail(a.text)
-            and _street(a.text) != street
+            and _street_in_town(a.text) in known
         ]
         if not candidates:
-            raise ValueError(f"no house on another street is left for {reference}")
+            raise ValueError(f"no free house on a street of the day's is left for {reference}")
         house = min(candidates, key=lambda a: (_distance(entry, a), a.text))
         sent.add(normalize(house.text))
         entry.update(address=house.text, latitude=house.latitude, longitude=house.longitude)
@@ -593,9 +599,10 @@ def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> Non
     )
 
 
-def _street(text: str) -> str:
-    """An address's street: its first part, before the comma, without the house number."""
-    return HOUSE_NUMBER.sub("", text.split(",")[0]).strip()
+def _street_in_town(text: str) -> tuple[str, str]:
+    """An address's street, its first part without the house number, and its town, the rest."""
+    street, _, town = text.partition(",")
+    return HOUSE_NUMBER.sub("", street).strip(), town.strip()
 
 
 def _distance(entry: Entry, address: Address) -> float:
@@ -791,9 +798,9 @@ def _parser() -> argparse.ArgumentParser:
         "--replace",
         nargs="+",
         metavar="REFERENCE",
-        help="move each named row to the nearest house on another street that the day doesn't "
-        "hold, in --day's own files, for an address real Esri doesn't match exactly (#550); "
-        "then write the matrix again",
+        help="move each named row to the nearest free house on a street another row stands on, "
+        "in --day's own files, for an address real Esri doesn't match exactly (#550); then "
+        "write the matrix again",
     )
     return parser
 
