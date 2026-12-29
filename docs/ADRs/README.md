@@ -124,6 +124,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-073](ADR-073-runtime-contract-validation.md) | A request that breaks its contract is refused by validation generated from the contract | Accepted; extended by ADR-140 and ADR-212 |
 | [ADR-212](ADR-212-a-requests-value-is-read-only-in-the-form-the-contract-gives-it.md) | A request's value is read only in the form the contract gives it | Accepted; amended by ADR-223 |
 | [ADR-235](ADR-235-a-client-api-list-is-paged-by-offset-and-says-whether-more-follow.md) | A client API list is paged by offset, and says whether more follow | Accepted |
+| [ADR-237](ADR-237-the-list-of-every-order-is-one-read-by-post-paged-by-offset-with-no-new-index.md) | The list of every order is one read by `POST`, paged by offset, with no new index | Proposed; would extend ADR-235 and ADR-236 |
 | [ADR-082](ADR-082-supported-phone-app-versions.md) | The server supports the current and the previous phone app version, and an older one still drains its queue | Accepted; extended by ADR-140; amended by ADR-094 |
 | [ADR-083](ADR-083-admins-and-dispatchers-get-alerts-by-stream-and-push-in-the-phone-app.md) | Admins and Dispatchers get alerts in the phone app by event stream while it is open and by push in the background | Accepted |
 | [ADR-084](ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md) | Both apps draw maps with MapLibre, from self-hosted Protomaps tiles | Accepted; amended by ADR-158 and ADR-189 |
@@ -928,5 +929,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-236, on 2026-12-29, keeps `@ReadsOnly` hand-written on the second `POST` that only reads,
 > `findLikelyDuplicateCustomers` (FR-212), and moves both marks into the contract when ADR-068's
 > `@RequiresCapability` is generated. It extends ADR-223, whose first trigger it answers (NFR-23).
+>
+> ADR-237, proposed on 2026-12-29, lists every order, of every delivery date, through one `POST` read,
+> `searchOrders`, paged by offset like the customers, with no new index: 230,000 orders read under
+> NFR-59's 500 ms. It keeps `@ReadsOnly` by hand for this third read by `POST` (FR-421, FR-259). It would
+> extend ADR-235 and ADR-236.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
