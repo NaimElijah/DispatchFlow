@@ -41,6 +41,11 @@ export interface PlanDetails {
    * also gone while a read that failed is tried again.
    */
   readonly placesAreComplete: boolean
+  /**
+   * Whether the orders couldn't be read and none are kept from before, so no stop has a place. Not
+   * while they are read again.
+   */
+  readonly ordersAreMissing: boolean
   /** Why any of them couldn't be read, or `null`. */
   readonly error: Error | null
   /** Reads again what couldn't be read. */
@@ -99,6 +104,7 @@ export function usePlanDetails(plan: PlanWorkspace | undefined, date: DeliveryDa
     registerIsRead: isSettled(register),
     driversAreRead: isSettled(drivers),
     placesAreComplete: orders.isSuccess && register.isSuccess,
+    ordersAreMissing: orders.isEnabled && orders.isLoadingError,
     error: failed[0]?.error ?? null,
     retry: () => {
       for (const read of failed) {

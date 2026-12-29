@@ -129,7 +129,7 @@ describe('a solved plan', () => {
 })
 
 describe('the slot for the route lines', () => {
-  /** Stands in for #228's layer: a button for each stop, as a user would click it on the canvas. */
+  /** Stands in for PlanRouteLines: a button for each stop, as a user would click it on the canvas. */
   function StandInRouteLines({ date }: { readonly date: DeliveryDate }) {
     const routes = useSolvedPlan(date)?.plan.routes ?? []
     const selection = usePlanSelection()

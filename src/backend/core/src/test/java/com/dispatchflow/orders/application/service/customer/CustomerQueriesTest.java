@@ -17,6 +17,7 @@ import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
 import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.application.port.out.customer.CustomerList;
@@ -288,6 +289,11 @@ class CustomerQueriesTest {
         }
 
         @Override
+        public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Optional<OrderDetail> order(OrderId order) {
             throw new UnsupportedOperationException();
         }
@@ -365,6 +371,11 @@ class CustomerQueriesTest {
 
         @Override
         public List<OrderRow> ordersOn(DeliveryDate date) {
+            throw new UnsupportedOperationException(NOT_READ);
+        }
+
+        @Override
+        public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 

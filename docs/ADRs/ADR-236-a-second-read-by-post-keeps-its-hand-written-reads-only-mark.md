@@ -1,6 +1,6 @@
 # ADR-236: A second read by `POST` keeps its hand-written `@ReadsOnly` mark
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-237
 - **Date:** 2026-12-29
 
 ## Context

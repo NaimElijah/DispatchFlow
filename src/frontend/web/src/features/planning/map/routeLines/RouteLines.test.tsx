@@ -10,7 +10,12 @@ import { BaseMap } from '../../../../components/map/BaseMap.tsx'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import { drawnMaps, drawnOnMaps } from '../../../../test/drawnMaps.ts'
 import { renderComponent } from '../../../../test/renderComponent.tsx'
-import { fireOnLayer, imageOnMap, isListenedToOnLayer } from '../../../../test/useMapStub.ts'
+import {
+  fireOnLayer,
+  imageOnMap,
+  isListenedToOnLayer,
+  isListenedToOnMap,
+} from '../../../../test/useMapStub.ts'
 import { DROPPED_ORDERS_RING, DroppedOrderSigns } from '../DroppedOrderSigns.tsx'
 import { ROUTE_LAYERS } from './routeLayers.ts'
 import { RouteLines } from './RouteLines.tsx'
@@ -145,6 +150,20 @@ function clickStop(stopId: string) {
   })
 }
 
+/** Clicks where stops overlap. MapLibre lists them in no sure order when they are of two of its tiles. */
+function clickWhereStopsOverlap(...stopIds: string[]) {
+  const { features } = routeStopsSource(SAMPLE_STOPS)
+  act(() => {
+    fireOnLayer('click', ROUTE_LAYERS.stop, {
+      features: stopIds.flatMap((id) =>
+        features
+          .filter(({ properties }) => properties.stopId === id)
+          .map(({ properties }) => ({ properties: { ...properties } })),
+      ),
+    })
+  })
+}
+
 function closeButton() {
   return screen.getByRole('button', { name: 'Close popup' })
 }
@@ -219,6 +238,8 @@ describe('the route lines', () => {
     const card = THEME.get('--app-color-card')
     expect(styleOf(ROUTE_LAYERS.casing)['line-color']).toBe(card)
     expect(styleOf(ROUTE_LAYERS.stop)['circle-color']).toBe(card)
+    expect(styleOf(ROUTE_LAYERS.stop)['circle-stroke-width']).toBeGreaterThan(0)
+    expect(styleOf(ROUTE_LAYERS.label)['text-halo-color']).toBe(card)
     expect(styleOf(ROUTE_LAYERS.number)['text-color']).toBe(THEME.get('--app-color-text'))
   })
 
@@ -389,6 +410,40 @@ describe('the stops of the route lines', () => {
     expect(second).toHaveBeenCalledExactlyOnceWith('stop-2a')
   })
 
+  it.each([
+    ['stop-1a', 'stop-1b'],
+    ['stop-1b', 'stop-1a'],
+  ])(
+    'GivenStopsThatOverlap_WhenClicked_ThenTheOneDrawnOnTopIsReported (%s listed first)',
+    async (...listed) => {
+      const onStopClick = vi.fn()
+      await draw({ onStopClick })
+
+      clickWhereStopsOverlap(...listed)
+
+      expect(onStopClick).toHaveBeenCalledExactlyOnceWith('stop-1b')
+    },
+  )
+
+  it.each([
+    ['stop-1a', 'stop-3b'],
+    ['stop-3b', 'stop-1a'],
+  ])(
+    'GivenAStopOfTheChosenRouteUnderAnother_WhenClicked_ThenItIsReported (%s listed first)',
+    async (...listed) => {
+      const onStopClick = vi.fn()
+      const { redraw } = await draw({ onStopClick })
+
+      for (const { routeId, stopId } of SAMPLE_STOPS.filter(({ stopId: id }) =>
+        listed.includes(id),
+      )) {
+        redraw({ onStopClick, selectedRoute: routeId })
+        clickWhereStopsOverlap(...listed)
+        expect(onStopClick).toHaveBeenLastCalledWith(stopId)
+      }
+    },
+  )
+
   it('GivenThePointer_WhenItIsOverAStop_ThenItSaysTheStopCanBeClicked', async () => {
     const { unmount } = await draw()
     const canvas = mapCanvas()
@@ -411,6 +466,7 @@ describe('the stops of the route lines', () => {
     for (const type of ['click', 'mouseenter', 'mouseleave']) {
       expect(isListenedToOnLayer(type, ROUTE_LAYERS.stop)).toBe(false)
     }
+    expect(isListenedToOnMap('styledata')).toBe(false)
   })
 })
 
@@ -424,6 +480,7 @@ describe('the popup of a stop', () => {
     await draw(screenKeeping('stop-1b'))
 
     expect(screen.getByText('Stop 2')).toBeTruthy()
+    expect(screen.getByText('Arrival')).toBeTruthy()
     expect(screen.getByText('08:20').getAttribute('datetime')).toBe('2027-01-12T06:20:00Z')
     // At the stop, and still there after a click elsewhere on the map.
     expect(drawnOnMaps.popups.at(-1)).toMatchObject({

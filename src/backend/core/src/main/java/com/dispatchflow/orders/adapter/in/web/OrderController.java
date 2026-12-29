@@ -2,6 +2,7 @@ package com.dispatchflow.orders.adapter.in.web;
 
 import com.dispatchflow.access.application.api.CurrentActor;
 import com.dispatchflow.orders.application.port.out.DateOrdersView;
+import com.dispatchflow.orders.application.port.out.OrderList;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.service.order.OrderQueries;
 import com.dispatchflow.orders.application.service.order.PlaceOrder;
@@ -12,12 +13,16 @@ import com.dispatchflow.orders.domain.ExternalReference;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.adapter.in.web.ClientApi;
+import com.dispatchflow.shared.adapter.in.web.ReadsOnly;
 import com.dispatchflow.shared.adapter.in.web.api.OrdersOrdersApi;
 import com.dispatchflow.shared.adapter.in.web.model.DateOrderDto;
 import com.dispatchflow.shared.adapter.in.web.model.DateOrdersDto;
+import com.dispatchflow.shared.adapter.in.web.model.ListedOrderDto;
+import com.dispatchflow.shared.adapter.in.web.model.OrderPageDto;
 import com.dispatchflow.shared.adapter.in.web.model.OrderWindowDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceOrderRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlacedOrderDto;
+import com.dispatchflow.shared.adapter.in.web.model.SearchOrdersRequestDto;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -31,8 +36,13 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Serves the company's orders, the generated {@code OrdersOrdersApi}: its one controller
  * (ApplicationRules rule 22), so every order operation of the {@code orders-orders} tag lands here.
- * It places an order (FR-09) and lists a date's orders (FR-76). It maps the contract's types to the
- * use cases' and back, and decides nothing.
+ * It places an order (FR-09), lists a date's orders (FR-76) and finds a page of every order
+ * (FR-421). It maps the contract's types to the use cases' and back, and decides nothing.
+ *
+ * <p>Finding orders is a {@code POST} that only reads, since its text may be a name or a phone and
+ * no URL holds personal data (ADR-223), so it carries {@code @ReadsOnly}: its refusals leave no
+ * audit record (NFR-23). It passes the dates plain, as listing does, and answers whether a customer
+ * has a location, never the location itself: the list draws no map.
  *
  * <p>Listing passes the query's date plain, since only the domain can refuse its year (ADR-160
  * decision 8). Each order's window goes out as its two local times of day on its date, as a form
@@ -93,6 +103,38 @@ class OrderController implements OrdersOrdersApi {
                 row.leaveAtDoor(),
                 row.cancelled(),
                 CustomerLocationMapper.pointOf(row.location()),
+                CustomerLocationMapper.flagsOf(row.flags()));
+    }
+
+    @Override
+    @ReadsOnly
+    public ResponseEntity<OrderPageDto> searchOrders(
+            SearchOrdersRequestDto searchOrdersRequestDto, @Nullable String xApp, @Nullable String xAppVersion) {
+        OrderQueries.Search search = new OrderQueries.Search(
+                Optional.ofNullable(searchOrdersRequestDto.text()),
+                Optional.ofNullable(searchOrdersRequestDto.fromDate()),
+                Optional.ofNullable(searchOrdersRequestDto.toDate()),
+                Boolean.TRUE.equals(searchOrdersRequestDto.onlyAddressToCheck()));
+        OrderList page = orderQueries.search(
+                CurrentActor.get(), search, searchOrdersRequestDto.offset(), searchOrdersRequestDto.limit());
+        return ResponseEntity.ok(new OrderPageDto(
+                page.orders().stream().map(OrderController::listedOf).toList(), page.more()));
+    }
+
+    private static ListedOrderDto listedOf(OrderRow row) {
+        return new ListedOrderDto(
+                row.order().value(),
+                row.window().date().value(),
+                row.customer().value(),
+                row.customerName().map(ContactName::text).orElse(null),
+                row.address().map(Address::text).orElse(null),
+                row.reference().map(ExternalReference::text).orElse(null),
+                OrderWindowMapper.windowOf(row.window()),
+                row.weight().kilograms(),
+                row.volume().litres(),
+                row.priority().level(),
+                row.cancelled(),
+                row.location().isPresent(),
                 CustomerLocationMapper.flagsOf(row.flags()));
     }
 

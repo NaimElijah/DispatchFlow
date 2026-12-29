@@ -2,6 +2,7 @@ import type { components } from '@dispatchflow/api-client'
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query'
 import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
+import { nextOffset, oncePerId } from '../offsetPages.ts'
 import type { CustomerSummary } from './searchCustomers.ts'
 
 /** One page of the customers, by name, and whether more follow it. */
@@ -10,15 +11,12 @@ export type CustomerPage = components['schemas']['CustomerPage']
 /** The most customers one page holds: the contract's cap, so a short list comes in one call. */
 export const CUSTOMER_PAGE_SIZE = 50
 
-/**
- * The customers of the pages read so far, each once. A customer added between two reads pushes the
- * last one of a page onto the next page too, and two rows of one ID would confuse React's keys.
- */
+/** The customers of the pages read so far, each once. */
 function customersOf({ pages }: InfiniteData<CustomerPage>): readonly CustomerSummary[] {
-  const byId = new Map(
-    pages.flatMap(({ customers }) => customers).map((each) => [each.customerId, each]),
+  return oncePerId(
+    pages.flatMap(({ customers }) => customers),
+    (customer) => customer.customerId,
   )
-  return [...byId.values()]
 }
 
 /**
@@ -44,7 +42,7 @@ export function useCustomerPages() {
       ),
     initialPageParam: 0,
     getNextPageParam: (last: CustomerPage, pages: CustomerPage[]) =>
-      last.more ? pages.reduce((read, page) => read + page.customers.length, 0) : undefined,
+      nextOffset(last, pages, (page) => page.customers),
     select: customersOf,
     gcTime: 0,
     throwOnError: isBug,

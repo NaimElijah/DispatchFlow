@@ -95,11 +95,15 @@ describe('the plan on the map', () => {
 
   test('GivenDroppedOrders_WhenShown_ThenEachWithAPlaceHasASignUnlikeAStops', async () => {
     renderApp({ path: PLAN_PATH })
-    await waitFor(() => expect(drawnOnMaps.sources).not.toEqual([]))
+    await waitFor(() =>
+      expect(drawnOnMaps.sources.some(({ id }) => id === 'dropped-orders')).toBe(true),
+    )
 
     // The one with no location can't be drawn: the list beside the map still has it.
     expect(droppedPoints()).toEqual([[34.95, 29.55]])
-    const [ring, cross] = drawnOnMaps.layers.slice(-2)
+    // By ID: the route lines' layers draw on the same map.
+    const ring = drawnOnMaps.layers.findLast(({ id }) => id === 'dropped-orders-ring')
+    const cross = drawnOnMaps.layers.findLast(({ id }) => id === 'dropped-orders-cross')
     expect(ring).toMatchObject({
       type: 'circle',
       paint: { 'circle-stroke-color': THEME.get('--app-color-field-line') },
@@ -135,7 +139,9 @@ describe('the plan on the map', () => {
     const legend = await screen.findByRole('list', { name: 'Map legend' })
     await within(legend).findByText('Truck 1')
     expect(within(legend).getAllByRole('listitem')).toHaveLength(1)
-    expect(drawnOnMaps.sources).toEqual([])
+    // The routes draw, and nothing else: no dropped order's sign and no depot's marker.
+    const sources = new Set(drawnOnMaps.sources.map(({ id }) => id))
+    expect([...sources].sort()).toEqual(['route-lines', 'route-stops'])
     expect(drawnOnMaps.markers).toEqual([])
   })
 
@@ -159,7 +165,8 @@ describe('the plan on the map', () => {
 
   test('GivenTheOrdersCouldNotBeRead_WhenTheyAreReadAgain_ThenTheMapMovesToTheStops', async () => {
     const user = userEvent.setup()
-    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL'), { once: true }))
+    // Each time they are read, since a map that mounts after the panel's read has failed reads them too.
+    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL')))
     renderApp({ path: PLAN_PATH })
     // What is known shows meanwhile.
     await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX]))
@@ -176,10 +183,12 @@ describe('the plan on the map', () => {
 
   test('GivenTheRegisterCouldNotBeRead_WhenItIsReadAgain_ThenTheMapMovesToTheDepotsToo', async () => {
     const user = userEvent.setup()
-    server.use(http.get(paths.register, () => refusal(500, 'INTERNAL'), { once: true }))
+    let failing = true
+    server.use(http.get(paths.register, () => (failing ? refusal(500, 'INTERNAL') : undefined)))
     renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(boxesShown()).toEqual([[34.77, 31.25, 34.79, 31.26]]))
 
+    failing = false
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
     await waitFor(() => expect(boxesShown().at(-1)).toEqual(PLAN_BOX))

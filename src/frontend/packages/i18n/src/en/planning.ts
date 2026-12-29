@@ -103,6 +103,11 @@ export const planning = {
     legend: 'Map legend',
     depot: 'Depot',
     dropped: 'Dropped order',
+    routesNotDrawn_one: 'Not drawn on the map: route {{routes}}.',
+    routesNotDrawn_two: 'Not drawn on the map: routes {{routes}}.',
+    routesNotDrawn_other: 'Not drawn on the map: routes {{routes}}.',
+    noRouteDrawn: 'No route is drawn on the map.',
+    noStopsShown: "The day's orders could not be read, so the map shows no stops.",
   },
   solve: {
     title: 'Plan routes',
