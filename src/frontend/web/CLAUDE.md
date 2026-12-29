@@ -70,11 +70,11 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   test that sent it fails, one sent on unmount included (`endTest` in `server.ts`, called by
   `setup.ts`). Happy paths go in `handlers.ts`; a test overrides an answer with `server.use()`,
   and nothing else calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
-- jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
-  accessibility tree in tests: query its options and days by their text or label.
+- jsdom runs no CSS transition, so query a select's options and a calendar's days by text or label.
 - A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
 - Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`, and its hook as `useMapStub.ts`:
   add a stand-in there for each export you import. Never call `setRTLTextPlugin` (ADR-189).
+- The map under the policy is tested in Chromium, in `/tests/e2e`, which holds its own copy (ADR-232).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
 ## Commands
@@ -87,7 +87,7 @@ so the pinned Node and pnpm run.
 | `just web-check`                                     | The client's types, then ESLint, Prettier check, Vitest, `tsc -b` and `vite build` |
 | `just web-format`                                    | Prettier                                                                           |
 | `just web-run`                                       | Vite dev server, which sends no Content Security Policy                            |
-| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy, on `:4173`; no map worker until #187  |
+| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy as ADR-232 amends it, on `:4173`       |
 | `mise exec -- pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
 
 `web-check` and `web-format` run each script in this app and in every shared package that has it.

@@ -151,6 +151,36 @@ jobs:
       - run: just mobile-setup
       - run: just mobile-check
 
+  # The web app's production build in a real browser. Chromium's download is cached on the lockfile,
+  # which pins Playwright, whose version names the one Chromium it runs: with no restore-keys, an
+  # older Playwright's browser is never restored beside it.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: ${{ env.MISE_VERSION }}
+          install_args: node pnpm just
+      - id: pnpm-store
+        working-directory: src/frontend
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ hashFiles('src/frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('tests/e2e/package-lock.json') }}
+      - run: just web-setup
+      - run: just e2e-setup
+      - run: just e2e-check
+
   contracts:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

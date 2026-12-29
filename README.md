@@ -83,7 +83,7 @@ Then, from a clean clone:
 ```bash
 git clone https://github.com/NaimElijah/DispatchFlow.git && cd DispatchFlow
 mise install  # every tool, at the pinned versions
-just setup    # the git hooks and every component's dependencies
+just setup    # the git hooks, every component's dependencies and the browser tests' Chromium
 just check    # everything CI checks
 ```
 
@@ -395,8 +395,8 @@ process's memory on the host ([ADR-226](docs/ADRs/ADR-226-a-service-that-crashes
 `DISPATCHFLOW_SERVICEAREA_BOUNDARY=/app/service-area/beer-sheva.geojson` in `core.env`, as
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
-rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193 and #191), the core starts only under the `dev` or
+rather than typing a password into an `export`. Until the adapter its stand-in holds the place of
+is built (#193), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -480,7 +480,8 @@ only a merge commit brings every author's commits there unchanged
 | `just <component>-run` | Start it (core, optimizer, web, mobile) |
 
 The components are `core`, `optimizer`, `research`, `web` and `mobile`. `just` lists every
-recipe; `just check` and `just format` run them all. The `web` recipes run from the pnpm
+recipe; `just check` and `just format` run them all. `just e2e-setup`, `just e2e-check` and
+`just e2e-format` do the same for the browser tests in `tests/e2e`. The `web` recipes run from the pnpm
 workspace in `src/frontend`, so they also set up and check the shared packages. `just infra-check`
 and `just infra-format` cover the development stack in `infra/deploy`, which `just dev`,
 `just dev-down` and `just db-reset` run, whose map files `just data` builds, and whose empty database
@@ -522,6 +523,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Research | Its environment, with the optimizer and PyVRP installed, the order generator, and `just seed`'s day and command, against an in-memory core | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
+| Browser | The web app's production build in Chromium (Playwright): the map draws under the Content Security Policy, loads nothing from another origin, and shows its credits ([ADR-232](docs/ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) | `just e2e-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
 | Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |
@@ -534,8 +536,8 @@ to any branch
 ([ADR-206](docs/ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)).
 Any red job fails its check. `toolchain.yml` also runs `just setup` and
 the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
-whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
-and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
+whenever a toolchain file or a hook's tool or settings change. The end-to-end flows on the whole stack
+(`tests/e2e`) and the load tests (`tests/load`) are not written yet. There is no coverage threshold.
 
 ## Project structure
 
@@ -587,11 +589,12 @@ never waits on research. Cost: the research solver must earn its place in measur
 **One command runner, the same recipes in CI** ([ADR-009](docs/ADRs/ADR-009-just-as-the-single-entry-point.md),
 [ADR-015](docs/ADRs/ADR-015-ci-one-workflow-one-job-per-component.md)): CI calls the same `just`
 recipes developers run, and jobs are never skipped by path filters, so a required check never
-hangs. All nine jobs, the secret scan among them, and the pull request title's check are required
+hangs. All ten jobs, the secret scan among them, and the pull request title's check are required
 checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
 [ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
-[ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
+[ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md),
+[ADR-232](docs/ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)).
 Cost: every contributor installs mise, and CI builds every component on every pull request.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
@@ -641,7 +644,7 @@ Known limitations:
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
 issue templates (feature, bug, spike) and the pull request template. Before you push, run the
 [checks of what the push changes](.claude/skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md);
-CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
+CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all eleven required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).

@@ -38,6 +38,9 @@ on:
       - src/frontend/packages/eslint-config/**
       - src/frontend/mobile/package-lock.json
       - src/frontend/mobile/eslint.config.js
+      - tests/e2e/package.json
+      - tests/e2e/package-lock.json
+      - tests/e2e/playwright.config.ts
       - .github/workflows/toolchain.yml
   pull_request:
     branches: [dev, main]
@@ -62,6 +65,9 @@ on:
       - src/frontend/packages/eslint-config/**
       - src/frontend/mobile/package-lock.json
       - src/frontend/mobile/eslint.config.js
+      - tests/e2e/package.json
+      - tests/e2e/package-lock.json
+      - tests/e2e/playwright.config.ts
       - .github/workflows/toolchain.yml
   workflow_dispatch:
 
@@ -92,7 +98,7 @@ jobs:
           version: ${{ env.MISE_VERSION }}
       - run: lefthook validate
       - run: just setup
-      - run: just optimizer-check research-check web-check mobile-check contracts-check
+      - run: just optimizer-check research-check web-check mobile-check e2e-check contracts-check
 
       # Windows puts its system Path ahead of mise's shims. A fake Node there stands in for one, and
       # a program mise exec starts must still find the pinned Node (mise.toml's activate_aggressive).

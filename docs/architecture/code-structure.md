@@ -41,7 +41,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
 | `src/research/` | Benchmarks, simulation, the order generator and the day `just seed` loads: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
-| `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
+| `tests/` | Tests that span components: `e2e/`, the Playwright tests, a package of its own on npm, and `load/`, a placeholder |
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
@@ -173,7 +173,8 @@ src/backend/core/
                                    and geocoding/ under out/persistence/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
-                                   adapter/, with plan/ under out/persistence/ for Plan, and
+                                   adapter/, with plan/ and matrix/ under out/persistence/ for
+                                   Plan and the stored matrices, and
                                    PlanController, SolveJobController and
                                    RouteController in in/web/, three of the core's eight
                                    controllers of the client API
@@ -271,7 +272,9 @@ src/backend/core/
                                    an order joined its date (BR-71); V21 adds
                                    orders.geocode_request and orders.geocode_tries, the geocoding
                                    outbox and its daily count (ADR-204); V22 lets an audit record
-                                   name a date's roster (ADR-220)
+                                   name a date's roster (ADR-220); V23 adds
+                                   orders.import_row.cell_texts (ADR-228); V24 adds
+                                   planning.plan_matrix (ADR-231)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -342,7 +345,8 @@ src/backend/core/
                                    adapter/out/osrm/, and the cache's and the outbox's tests under
                                    adapter/out/persistence/geocoding/
     planning/                      the same as access/; the Plan's is in
-                                   adapter/out/persistence/plan/, and its read side's
+                                   adapter/out/persistence/plan/, the stored matrices' in
+                                   adapter/out/persistence/matrix/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
                                    adapter/in/web/ holds PlanControllerIT, PlanReadsIT and
                                    the mappers' tests, adapter/in/job/ the solve worker's tests,
@@ -518,7 +522,7 @@ adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPub
 the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
 which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
-address and grace (#198), `out/osrm`'s `OsrmTravelTimes` and `OsrmRouteShapes`, with their shared `OsrmClient`, its connection settings and the `polyline6` decoder, and the stand-in, `out/persistence`'s `StoredMatricesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+address and grace (#198), `out/osrm`'s `OsrmTravelTimes` and `OsrmRouteShapes`, with their shared `OsrmClient`, its connection settings and the `polyline6` decoder, and `out/persistence/matrix`'s `JpaStoredMatrices`, which keeps each plan's matrix (ADR-231) ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 `GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `in/schedule`'s
@@ -579,7 +583,9 @@ Each of the eight modules has an
   `StoredOptOut` and `StoredBaselineOutcome`;
 - for Planning only, a `plan/` subpackage that holds `Plan`'s adapter (`JpaPlanRepository`,
   `Plans`) and the `@Immutable` entity a plan's revisions are appended as, `StoredPlanRevision`,
-  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`. `JpaPlanningViews`, the module's read
+  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`, and a `matrix/` subpackage
+  that holds the stored matrices' adapter, `JpaStoredMatrices`, with its entity `StoredMatrix` and its
+  repository `StoredMatrixRows`. `JpaPlanningViews`, the module's read
   side, is in the parent package, because it reads plans and solve jobs, and so are Planning's converters, which serve it
   too ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
 
@@ -730,7 +736,8 @@ A Vite project in the pnpm workspace ([ADR-143](../ADRs/ADR-143-the-web-app-shel
 ```text
 src/frontend/web/
   index.html             <html lang="en" dir="ltr">, until DocumentLanguage sets the chosen language
-  vite.config.ts         Vite and Vitest; ADR-069's policy on `vite preview`; the /api/ proxy;
+  vite.config.ts         Vite and Vitest; ADR-069's policy, as ADR-232 amends it, on `vite
+                         preview`; the /api/ proxy;
                          __APP_VERSION__, from package.json
   Dockerfile.dev         the dev server's image for compose.dev.yaml, built from src/frontend
   src/
@@ -882,12 +889,12 @@ optimizer's are built from the tree, never committed.
 | `web` | next to the code, in `src/` (`App.test.tsx`, `test/setup.test.ts`, and `test/workspace.test.ts`, which checks the workspace's lockfile) | Vitest, in jsdom, with MSW and user-event |
 | Shared TypeScript packages | next to the code, in each package's `src/` | Vitest |
 | `mobile` | next to the code, in `src/` (`App.test.tsx`) | Jest, through `jest-expo` |
-| End-to-end and load | `tests/e2e`, `tests/load` | No tool is configured yet |
+| Browser | `tests/e2e`, one folder per suite: `map/` runs the web app's production build under the Content Security Policy ([ADR-232](../ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) | Playwright, in Chromium |
+| Load | `tests/load` | No tool is configured yet |
 
 Unit and integration tests stay inside their component, where each tool looks for them. Root
-`tests/` holds only tests that span components. No end-to-end tool is configured, and [NFR-10]
-calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
-for load tests.
+`tests/` holds only tests that span components. The end-to-end flows on the whole stack are not
+written yet, and [NFR-10] calls for k6 for load tests ([tech stack §17](tech_stack.md#17-testing)).
 
 The rule is that each side of a contract is tested against it ([NFR-162]). Both sides of the
 optimization API are, through the examples the contract gives for `POST /v1/solve`: the core's

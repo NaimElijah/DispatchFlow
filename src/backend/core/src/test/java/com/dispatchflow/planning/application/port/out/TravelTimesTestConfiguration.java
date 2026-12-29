@@ -17,11 +17,11 @@ public class TravelTimesTestConfiguration {
     /**
      * The tests' travel times.
      *
-     * @return straight-line times at a fixed speed
+     * @return straight-line times at a fixed speed, typed as the fake, so a test can read its calls
      */
     @Bean
     @Primary
-    TravelTimes straightLineTravelTimes() {
+    StraightLineTravelTimes straightLineTravelTimes() {
         return new StraightLineTravelTimes();
     }
 }
