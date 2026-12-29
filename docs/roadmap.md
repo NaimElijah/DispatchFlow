@@ -144,7 +144,7 @@ The same script runs under Playwright in CI and by hand at the hackathon and on 
    order imports. Then type one more customer into the form: its address is flagged as doubtful,
    and the dispatcher drags its pin into place.
 3. Show the roster: 12 vehicles, 12 drivers, two depots.
-4. Solve with OR-Tools, with a 45-second limit. The progress bar moves by itself.
+4. Solve with OR-Tools, with a 60-second limit. The progress bar moves by itself.
 5. Routes appear on the map, the timeline and the table. Select a stop in one, and it's selected in all
    three. Open the dropped list: each drop says why (FR-144).
 6. Publish. The checks pass, and the plan becomes revision 1.

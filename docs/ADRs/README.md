@@ -98,12 +98,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187; amended by ADR-199 |
 | [ADR-199](ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md) | A lane's backstop covers every budget, a lane that can't take a job answers 503, and readiness waits for the worker | Accepted; amends ADR-051 and ADR-131 |
 | [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; extended by ADR-213; amended by ADR-198 and ADR-214 |
+| [ADR-234](ADR-234-a-solve-searches-for-60-seconds-and-the-screen-asks-for-no-limit.md) | A solve searches for 60 seconds by default, and the planning screen asks for no limit | Accepted |
 | [ADR-213](ADR-213-a-geocoding-run-claims-at-most-20-requests-and-the-scheduler-has-two-threads.md) | A geocoding run claims at most 20 requests, and the scheduler has two threads | Accepted |
 | [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted; amended by ADR-201 |
 | [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 and ADR-231 |
 | [ADR-231](ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md) | A plan's matrix is compressed with the JDK's Deflater and found by a SHA-256 of its locations | Accepted |
 | [ADR-053](ADR-053-plan-lifecycle-publishing-stability-drop-reasons-and-abandoned-plans.md) | A plan follows one lifecycle that ends in completed, cancelled or abandoned, and every drop has a reason | Accepted; amended by ADR-100 and ADR-101 |
-| [ADR-101](ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md) | A completed plan takes late outcomes as revisions, a hand-over takes an optional check, and each route keeps an index from 1 to 30 | Accepted; amended by ADR-112, ADR-126 and ADR-198 |
+| [ADR-101](ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md) | A completed plan takes late outcomes as revisions, a hand-over takes an optional check, and each route keeps an index from 1 to 30 | Accepted; amended by ADR-112, ADR-126, ADR-198 and ADR-234 |
 | [ADR-112](ADR-112-a-re-optimization-keeps-every-order-and-route-a-solve-that-breaks-a-lock-fails-and-publishing-clears-locks.md) | A re-optimization keeps every order and route, a solve that breaks a lock fails, and publishing clears locks | Accepted |
 | [ADR-054](ADR-054-publishing-re-checks-every-route-against-the-current-fleet.md) | Publishing re-checks every route against the current fleet and orders | Accepted |
 | [ADR-055](ADR-055-accepting-a-re-optimization-checks-the-vehicles-it-keeps-driving.md) | Accepting a re-optimization checks the vehicles it keeps driving | Accepted |
@@ -913,5 +914,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-233, on 2026-12-29, lets a table's row be a form: the roster's rows hold fields and a save each,
 > with a refusal in a row under the driver's, and none takes the focus from another. It amends ADR-153,
 > whose table rows had no form and whose refusals show at the top (FR-54, BR-76).
+>
+> ADR-234, on 2026-12-29, raises a daily solve's default limit from 45 seconds to 60, the longest
+> allowed, which amends ADR-101 point 35. The planning screen no longer asks for a limit (FR-19).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

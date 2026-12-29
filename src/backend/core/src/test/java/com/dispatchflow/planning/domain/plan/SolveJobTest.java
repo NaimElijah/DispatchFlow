@@ -214,7 +214,7 @@ class SolveJobTest {
                 Arguments.of(
                         "running daily",
                         (Supplier<SolveJob>) () -> aJob().running(),
-                        SEARCH.plusSeconds(45 + 30),
+                        SEARCH.plusSeconds(60 + 30),
                         SolveFailureReason.OVERRAN),
                 Arguments.of(
                         "running a re-optimization",
