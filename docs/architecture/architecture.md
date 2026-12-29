@@ -16,10 +16,11 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its OR-Tools solver routes a daily problem within capacity and time and drops what doesn't fit, and
 > its `Solve` use case judges what a solver returns, run by `POST /v1/solve`.
 > The web app's shell is built: its routes, top bar, theme and languages, with its shared
-> form, refusal, table and design pieces and its client of the core, generated from the contract. Ten screens
+> form, refusal, table and design pieces and its client of the core, generated from the contract. Twelve screens
 > call the API: the planning screen, which opens a date's plan, requests its solve, follows it and
 > shows what it gave: the plan's figures, its routes with their stops and what it leaves out, around
-> the map; the list of flagged addresses, which shows its answer in the table,
+> the map; the list of every customer, which searches it too; the list of every order, which searches
+> and narrows it; the list of flagged addresses, which shows its answer in the table,
 > how many address lookups still wait in a line above it, and a failed read in the refusal message; the location page, where a dispatcher drags a flagged
 > customer's location into place, or chooses the place on the map, and saves it at the version it was moved on; the customer
 > form, which registers a customer and shows each refusal on its field; the depots page and
@@ -520,7 +521,7 @@ The web app builds its `coreClient` from it, sending through `fetchFromCore`, an
 calls eight operations: `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`,
 `getSolveProgress`, `listOrdersOnDate`, `getFleetRegister` and `listDrivers`. Its flagged-addresses
 page calls `listFlaggedCustomers` and `getGeocodingBacklog`, its customers page `listCustomers` and
-`searchCustomers`, its location page `listFlaggedCustomers` and
+`searchCustomers`, its page of all orders `searchOrders`, its location page `listFlaggedCustomers` and
 `placeCustomerLocation`, its customer form `findLikelyDuplicateCustomers` and `registerCustomer`, its depots page
 `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, its vehicles page
 `getFleetRegister`, `addVehicle` and `changeVehicle`, its drivers page `listDrivers`,
@@ -547,14 +548,14 @@ The planning screen's map loads them: the tiles by range requests, then the font
 
 ## Data flow
 
-Four kinds of request cross a component today. The web app's planning screen, its list of flagged
-addresses, its location page, its customer form, its depots page, its vehicles page, its drivers page, its roster page, its order form and its import screen call the core and, under `just dev`, ask the `tiles` service for its
+Four kinds of request cross a component today. The web app's planning screen, its list of every
+customer, its list of every order, its list of flagged addresses, its location page, its customer form, its depots page, its vehicles page, its drivers page, its roster page, its order form and its import screen call the core and, under `just dev`, ask the `tiles` service for its
 tiles, fonts and sprite, both through the web app's dev server, as `just infra-check`'s probes do. The
 core's geocoding job asks OSRM's `nearest` how far a found point lies from a road. The core calls the
 optimizer to solve a date that has a stored fleet, roster and orders, in the tests and under `just
 core-run`, and under `just dev` with the travel times OSRM's `table` gives. And `just seed`
 stores such a date in a development core, straight to its port. Three probes, the thirty-five operations `core` serves, the planning screen, the list of every
-customer, the list of flagged addresses, the location page, the customer form, the depots page, the vehicles page, the drivers page, the roster page, the order form, the import screen and the persistence adapters are tested, each inside its own component:
+customer, the list of every order, the list of flagged addresses, the location page, the customer form, the depots page, the vehicles page, the drivers page, the roster page, the order form, the import screen and the persistence adapters are tested, each inside its own component:
 
 - The `core` health probe: a request to `/actuator/health` reaches Spring Boot, and
   `src/backend/core/src/test/java/com/dispatchflow/DispatchFlowApplicationIT.java` asserts that
@@ -709,7 +710,8 @@ customer, the list of flagged addresses, the location page, the customer form, t
   controller answers 200 with each order's date, reference, the customer's name and address as typed
   (left out once it is anonymized, BR-98), the window, kg, litres, priority, `cancelled`, whether
   the customer has a location, never the point itself, and its flags, without a status (FR-421,
-  FR-259). `OrderQueriesTest`, `OrdersViewsPersistenceIT` and `OrderControllerIT` test it.
+  FR-259). `OrderQueriesTest`, `OrdersViewsPersistenceIT` and `OrderControllerIT` test it, and
+  `AllOrdersPage.test.tsx` tests the web page against MSW's answers.
 - A call to `listFlaggedCustomers`: the same filter, session and interceptor run, then
   `CustomerController` calls `CustomerQueries.flagged`, which hands on what
   `JpaOrdersViews.flaggedCustomers` reads: one query over `orders.customer` joined to its flags, a
