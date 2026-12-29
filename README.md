@@ -83,7 +83,7 @@ Then, from a clean clone:
 ```bash
 git clone https://github.com/NaimElijah/DispatchFlow.git && cd DispatchFlow
 mise install  # every tool, at the pinned versions
-just setup    # the git hooks and every component's dependencies
+just setup    # the git hooks, every component's dependencies and the browser tests' Chromium
 just check    # everything CI checks
 ```
 
@@ -589,11 +589,12 @@ never waits on research. Cost: the research solver must earn its place in measur
 **One command runner, the same recipes in CI** ([ADR-009](docs/ADRs/ADR-009-just-as-the-single-entry-point.md),
 [ADR-015](docs/ADRs/ADR-015-ci-one-workflow-one-job-per-component.md)): CI calls the same `just`
 recipes developers run, and jobs are never skipped by path filters, so a required check never
-hangs. All nine jobs, the secret scan among them, and the pull request title's check are required
+hangs. All ten jobs, the secret scan among them, and the pull request title's check are required
 checks on `dev` and `main`
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md),
 [ADR-151](docs/ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md),
-[ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md)).
+[ADR-182](docs/ADRs/ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md),
+[ADR-232](docs/ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)).
 Cost: every contributor installs mise, and CI builds every component on every pull request.
 
 The other decisions, including the repository layout, the two clients and the tooling, are in
@@ -643,7 +644,7 @@ Known limitations:
 Work starts from an issue on the [board](https://github.com/users/NaimElijah/projects/9). Use the
 issue templates (feature, bug, spike) and the pull request template. Before you push, run the
 [checks of what the push changes](.claude/skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md);
-CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all ten required checks pass and one other person
+CI runs the rest on the pull request. A pull request into `dev` or `main` merges once all eleven required checks pass and one other person
 approves it; a push after the approval, a merge of `dev` included, needs a new one. An Admin can
 merge past both
 ([ADR-135](docs/ADRs/ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md)).

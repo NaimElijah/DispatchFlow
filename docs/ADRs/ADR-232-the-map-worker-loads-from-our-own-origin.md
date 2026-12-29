@@ -45,9 +45,10 @@ Decided on 2026-11-23, and shown to work on 2026-12-29. This amends [ADR-069]'s 
    control, so a regression must block the merge. `tests/e2e/map/map-under-csp.spec.ts` runs the
    production build in Chromium, through Playwright ([TS §17]): the map draws with no violation, every
    request stays on our origin, both credits show, and the old policy is still caught. It also compares
-   the policy it tests with the one `vite preview` sends.
+   the policy it tests with the one `vite preview` sends, with the page and with the worker's file.
 3. **The test needs no stack.** It answers the map's tiles from a committed file of one tile and the
    core's calls itself, so it runs apart from the end-to-end flows, which need the Compose stack.
+4. **`e2e` is the eleventh required check** on `dev` and `main`. This amends [ADR-135] and [ADR-015].
 
 ## Consequences
 
@@ -59,8 +60,10 @@ Decided on 2026-11-23, and shown to work on 2026-12-29. This amends [ADR-069]'s 
 - **Cost:** Playwright and its headless Chromium, about 290 MB on each laptop, downloaded by `just setup`,
   and one more CI job on every pull request. Only the headless browser is installed, so a test can't be
   watched as it runs.
-- **Risk:** a script that an attacker manages to store on our own origin could run as a worker. The
-  policy's `default-src 'self'` already lets such a file run as a script, so this gives it nothing new.
+- **Risk:** a worker started from a file obeys the policy sent with that file, not the page's, where a
+  `blob:` worker took the page's. So every response of the web app must carry the policy, not only the
+  HTML, or code in the worker could send what the map shows to any host. A browser test checks the
+  worker's file.
 - **Risk:** the test covers the planning screen with no plan. A screen that needs another directive is
   caught only once a test opens it.
 
@@ -76,10 +79,12 @@ Decided on 2026-11-23, and shown to work on 2026-12-29. This amends [ADR-069]'s 
 
 - MapLibre, or another library we adopt, needs a worker from a `blob:` URL.
 - The browser test shows another directive blocking the map.
-- Caddy serves the web app, before the pilot: its policy must be this one, and a test must read it from
-  Caddy.
+- Caddy serves the web app, before the pilot: its policy must be this one, on every response, the
+  worker's file included, and a test must read both from Caddy.
 
+[ADR-015]: ADR-015-ci-one-workflow-one-job-per-component.md
 [ADR-069]: ADR-069-sign-in-and-transport-security.md
+[ADR-135]: ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md
 [ISSUE-174]: https://github.com/NaimElijah/DispatchFlow/issues/174
 [ISSUE-187]: https://github.com/NaimElijah/DispatchFlow/issues/187
 [NFR-55]: ../requirements/requirements.md#nfr-55
