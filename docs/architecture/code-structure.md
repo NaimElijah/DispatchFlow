@@ -705,13 +705,15 @@ src/research/
     generator/    the order generator: addresses.py reads the houses, day.py draws a day, csv_file.py
                   writes its orders, and __main__.py is the command; the depot, the vehicles and the
                   drivers are Python values only. demo_day.py is the Alpha demo's day and its
-                  command, and fake_esri.py writes the fake Esri's stubs for its addresses
+                  command, fake_esri.py writes the fake Esri's stubs for its addresses, and
+                  demo_solve.py writes the day's OSRM matrix and solves the day
     seed/         just seed: day.json is the day, load_day.py the command that loads it into an empty
                   core, and core_client.py sends its calls to the client API
     order_dates.py  the dates the core takes an order on, which the demo day's command and the seed check
     solvers/      the harness's own solvers: pyvrp/, the PyVRP adapter (declared, empty)
-  demo/           the demo day, committed: orders.csv, fleet.json (the values the fleet forms take)
-                  and locations.json (where each address stands, for the stubs)
+  demo/           the demo day, committed: orders.csv, orders-fix.csv (its bad row, fixed), fleet.json
+                  (the values the fleet's and the typed-in customer's forms take), locations.json
+                  (where each address stands, for the stubs) and matrix.json (the day's OSRM matrix)
   results/        benchmark results (placeholder)
   studies/        the YAML study files, validated by Pydantic (placeholder)
   tests/generator/  the generator's tests, on tiny extracts that extracts.py writes
