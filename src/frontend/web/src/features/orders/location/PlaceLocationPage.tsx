@@ -47,9 +47,9 @@ const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMI
  * `docs/design/address-fix.png` draws it: the flagged customers as cards beside a map, the chosen
  * one outlined, and its location as a marker. It moves by a drag or, once *Choose on the map* is on,
  * by a click on the map or to the map's middle, which the keyboard can move (WCAG 2.2 SC 2.5.7 and
- * 2.1.1, ADR-070). Wherever it goes is only a candidate until *Save location* sends it, at the version the flagged list gave (BR-76); the stored location is
- * hand-placed, wins over every later geocoding answer (BR-13), and clears the flags, so the customer
- * leaves the list (FR-217).
+ * 2.1.1, ADR-070). Wherever it goes is only a candidate until *Save location* sends it, at the version
+ * the flagged list gave (BR-76); the stored location is hand-placed, wins over every later geocoding
+ * answer (BR-13), and clears the flags, so the customer leaves the list (FR-217).
  *
  * A save someone else's change made stale (412) reads the list again and keeps the candidate, so the
  * dispatcher saves it again at the new version: the geocoding job may save a customer moments after
