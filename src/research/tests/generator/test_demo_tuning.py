@@ -1,0 +1,102 @@
+"""#222's tuning of the committed demo day: the bad row, the doubtful address and the one drop."""
+
+import csv
+import json
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
+from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
+from dispatchflow_optimizer.application.outcomes import Solved
+from dispatchflow_optimizer.application.ports import SolutionLimit, SolverRegistry
+from dispatchflow_optimizer.application.solve import Solve
+from dispatchflow_optimizer.domain.drops import Capacity
+from dispatchflow_research.generator.demo_solve import daily_request
+
+from dispatchflow_research.generator.csv_file import ENCODING
+from dispatchflow_research.generator.demo_day import (
+    BAD_PRIORITY,
+    DEMO_ORDERS,
+    DEMO_SEED,
+    DEMO_VEHICLES,
+    FIX_FILE,
+    FLEET_FILE,
+    ORDERS_FILE,
+)
+from dispatchflow_research.generator.fake_esri import normalize
+from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, stub_kinds
+
+SOLUTIONS = 10
+"""Enough solutions for the search to settle on a small day (ADR-184, #176)."""
+VALID_PRIORITIES = {"", "1", "2", "3", "4", "5"}
+"""BR-53's priorities, and the blank cell that means 3."""
+
+
+def rows_and_header(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+    with path.open(encoding=ENCODING, newline="") as file:
+        reader = csv.DictReader(file)
+        rows = list(reader)
+        return list(reader.fieldnames or []), rows
+
+
+def fleet() -> dict[str, Any]:
+    value: dict[str, Any] = json.loads((COMMITTED / FLEET_FILE).read_text(encoding="utf-8"))
+    return value
+
+
+def test_given_the_demo_day_under_a_solution_budget_when_solved_then_5_routes_and_one_order_dropped_for_capacity() -> (  # noqa: E501 (#222's name)
+    None
+):
+    request = daily_request(COMMITTED, SolutionLimit(SOLUTIONS), DEMO_SEED)
+    solve = Solve(SolverRegistry([OrToolsSolver()]), MonotonicStopwatch())
+
+    outcome = solve.run(request)
+
+    assert isinstance(outcome, Solved)
+    assert len([route for route in outcome.solution.routes if route.stops]) == DEMO_VEHICLES
+    reasons = list(outcome.drop_reasons.values())
+    assert len(reasons) == 1
+    assert isinstance(reasons[0], Capacity)
+
+
+def test_given_the_bad_csv_and_the_fix_file_when_compared_then_the_fix_file_holds_only_the_bad_row_fixed() -> (  # noqa: E501 (#222's name)
+    None
+):
+    bad_header, bad_rows = rows_and_header(COMMITTED / ORDERS_FILE)
+    fix_header, fix_rows = rows_and_header(COMMITTED / FIX_FILE)
+
+    assert fix_header == bad_header
+    assert len(bad_rows) == DEMO_ORDERS
+    assert all(row["ref"] for row in bad_rows + fix_rows)
+    broken = [row for row in bad_rows if row["pri"] not in VALID_PRIORITIES]
+    assert [row["pri"] for row in broken] == [str(BAD_PRIORITY)]
+    assert len(fix_rows) == 1
+    fixed = fix_rows[0]
+    assert fixed["pri"] in VALID_PRIORITIES
+    assert {k: v for k, v in fixed.items() if k != "pri"} == {
+        k: v for k, v in broken[0].items() if k != "pri"
+    }
+
+
+def test_given_the_demo_day_when_its_heaviest_order_is_read_then_it_exceeds_every_vehicles_capacity() -> (  # noqa: E501 (#222's name)
+    None
+):
+    _, rows = rows_and_header(COMMITTED / ORDERS_FILE)
+    largest = max(Decimal(vehicle["capacityKg"]) for vehicle in fleet()["vehicles"])
+
+    weights = sorted((Decimal(row["kg"]) for row in rows), reverse=True)
+
+    assert weights[0] > largest
+    assert weights[1] <= largest
+
+
+def test_given_the_doubtful_address_when_the_mappings_are_written_then_it_alone_is_a_partial_match() -> (  # noqa: E501 (#222's name)
+    None
+):
+    doubtful = fleet()["typedIn"]["customer"]["address"]
+
+    kinds = stub_kinds(COMMITTED_MAPPINGS)
+
+    assert kinds.pop(normalize(doubtful)) != "PointAddress"
+    assert set(kinds.values()) == {"PointAddress"}
