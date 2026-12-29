@@ -5,9 +5,20 @@ import { NewCustomerPage } from './customers/NewCustomerPage.tsx'
 import { FlaggedAddressesPage } from './flagged/FlaggedAddressesPage.tsx'
 import { ImportScreen } from './import/ImportScreen.tsx'
 import { PlaceLocationPage } from './location/PlaceLocationPage.tsx'
+import { AllOrdersPage } from './orders/AllOrdersPage.tsx'
 import { NewOrderPage } from './orders/NewOrderPage.tsx'
 
-/** `/orders/new`: the form that places an order (FR-09), which the Orders area opens. */
+/**
+ * `/orders/all`: every order, of every delivery date, with a search and filters over them (FR-421,
+ * FR-259), which the Orders area opens.
+ */
+export const allOrdersRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: 'orders/all',
+  component: AllOrdersPage,
+})
+
+/** `/orders/new`: the form that places an order (FR-09). */
 export const newOrderRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'orders/new',
@@ -66,6 +77,7 @@ export const placeLocationRoute = createRoute({
 
 /** The Orders area's routes, which `src/routeTree.ts` gathers. */
 export const ordersRoutes = [
+  allOrdersRoute,
   newOrderRoute,
   orderImportRoute,
   customersRoute,
