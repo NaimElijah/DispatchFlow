@@ -62,7 +62,7 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
     /**
      * One page of the customers, retired ones included and anonymized ones never, ordered by name
      * then ID (FR-56). The ID breaks a tie between two names, so the pages neither skip nor repeat a
-     * customer while none is added.
+     * customer while none is added, renamed or anonymized (ADR-235).
      *
      * @param offset how many customers, in that order, come before the page
      * @param limit the most rows to read, which the use case sets to one more than it answers

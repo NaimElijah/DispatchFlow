@@ -42,9 +42,8 @@ import org.springframework.web.util.UriComponentsBuilder;
  * Serves the company's customers, the generated {@code OrdersCustomersApi}: its one controller
  * (ApplicationRules rule 22), so every customer operation of the {@code orders-customers} tag lands
  * here. It registers a customer (FR-08, FR-59), finds customers (FR-134), lists every customer a
- * page at a time (FR-56), lists the flagged
- * customers (FR-63, FR-149), tells how many geocoding lookups wait (FR-64, NFR-135), and places a
- * customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's types to the
+ * page at a time (FR-56), lists the flagged customers (FR-63, FR-149), tells how many geocoding
+ * lookups wait (FR-64, NFR-135), and places a customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's types to the
  * use cases' and back, and decides nothing.
  *
  * <p>Registering passes the form's name, phone, address, note and default window to the use case as

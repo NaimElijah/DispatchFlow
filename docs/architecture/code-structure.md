@@ -796,7 +796,8 @@ src/frontend/web/
                          the customer form and its page in customers/, with its save
                          (registerCustomer.ts) and the customer picker with its search
                          (searchCustomers.ts), and the list of every customer
-                         (CustomersPage.tsx) with its pages (listCustomers.ts), the order form and its page in orders/,
+                         (CustomersPage.tsx) with its pages (listCustomers.ts) and
+                         its end (CustomerListEnd.tsx), the order form and its page in orders/,
                          with its save (placeOrder.ts), and the import screen in import/,
                          with its upload step and the chosen file, which the screen
                          keeps (useFileUpload.ts), its preview table, the row errors'
