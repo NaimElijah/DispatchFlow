@@ -11,6 +11,7 @@ import { driverName } from '../driverName.ts'
 import type { RosterEditing } from '../rosterEditing.ts'
 import { useSaveRosterRow } from '../rosterQueries.ts'
 import type { UnrosteredDriver } from '../rosterRows.ts'
+import { rowFailureWords } from './rowFailureWords.ts'
 import { RowForm } from './RowForm.tsx'
 
 /** A driver whose shift is being added, with the roster's version as their form opened. */
@@ -105,6 +106,7 @@ export function AddShiftRow({
         sending={sending}
         resets={form.resets}
         reloading={reloading}
+        words={rowFailureWords(t, sending.failure, t('roster.cancelAndAddAnother'))}
         columnCount={columnCount}
       >
         {children}

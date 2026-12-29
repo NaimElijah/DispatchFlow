@@ -184,6 +184,13 @@ export const fleet = {
       'The previous vehicle was taken off, but the new one may not have been saved.',
     reloadFailed:
       'The roster could not be read again. Your changes are still here. Press Reload to try again.',
+    changedMeanwhile:
+      'The roster changed after you started editing this row, by a fill or by someone else.',
+    reloadToCheck: 'Press Reload to check this driver.',
+    unplannable: "This driver can't be planned.",
+    canTakeVehicleOff: 'You can still take their vehicle off.',
+    askAdministrator: 'If they should drive, ask your administrator to check their account.',
+    cancelAndAddAnother: 'Press Cancel, and add another driver instead.',
     failedAfterLeaving:
       'A change to the roster for {{date}} may not have been saved. Open that date to check it.',
   },

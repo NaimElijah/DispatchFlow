@@ -17,6 +17,16 @@ export interface ProblemMessageProps {
   /** How the call failed. */
   readonly failure: RequestFailure
   /**
+   * The screen's own words for this failure, already translated, where the general ones name a step
+   * it doesn't have, such as choosing another driver in a driver's own row.
+   */
+  readonly words?: Partial<ProblemText>
+  /**
+   * What matters more than the failure itself, already translated, such as what is gone because of
+   * it: it takes the title's place, and what failed comes under it.
+   */
+  readonly headline?: string
+  /**
    * What else the user must know before acting on this failure, such as that a write may be stored:
    * said inside the message, so the focus and a screen reader get it with the failure.
    */
@@ -142,6 +152,8 @@ function itemText(t: TFunction<'problems'>, item: ProblemItem): string {
 export function ProblemMessage({
   operation,
   failure,
+  words: ownWords,
+  headline,
   warning,
   items = [],
   onField = false,
@@ -151,11 +163,13 @@ export function ProblemMessage({
 }: ProblemMessageProps) {
   const { t } = useTranslation('problems')
   const { t: tCommon } = useTranslation('common')
-  const { words, problem, action } = shownFor(operation, failure, onField, t)
+  const { words: generalWords, problem, action } = shownFor(operation, failure, onField, t)
+  const words = { ...generalWords, ...ownWords }
 
   return (
-    <Alert ref={ref} tabIndex={-1} color="red" title={words.text}>
+    <Alert ref={ref} tabIndex={-1} color="red" title={headline ?? words.text}>
       <Stack gap="xs">
+        {headline !== undefined && <Text size="sm">{words.text}</Text>}
         <Text size="sm">{words.nextStep}</Text>
         {warning !== undefined && <Text size="sm">{warning}</Text>}
         {items.length > 0 && (

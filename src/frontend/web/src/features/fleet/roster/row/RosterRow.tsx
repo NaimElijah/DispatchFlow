@@ -33,6 +33,7 @@ import type { RosterEditing } from '../rosterEditing.ts'
 import { useSaveRosterRow, type DayRoster, type RosterEntry } from '../rosterQueries.ts'
 import type { RosteredDriver, RosterVehicle } from '../rosterRows.ts'
 import { RosterRowContext } from './rosterRowState.ts'
+import { rowFailureWords } from './rowFailureWords.ts'
 import { RowForm } from './RowForm.tsx'
 
 /** What a row's values are compared with, and the version a save of them sends. */
@@ -311,6 +312,8 @@ export function RosterRow({
     return lastSave === 'stored' ? t('roster.saved') : t('roster.nothingToSave')
   }
   const warning = storedBeforeFailure(t, storedKinds, sending.failure)
+  // A driver left with no vehicle matters more than why the new one was refused.
+  const isVehicleOff = storedKinds.includes('TAKE_VEHICLE_OFF')
   // The page says that the date has passed, so only what became of the vehicle is left to say.
   const pastNotice = warning !== undefined && (
     <Alert color="yellow" role="status">
@@ -347,7 +350,13 @@ export function RosterRow({
         sending={sending}
         resets={form.resets}
         reloading={reloading}
-        warning={warning}
+        words={rowFailureWords(
+          t,
+          sending.failure,
+          own === undefined ? t('roster.askAdministrator') : t('roster.canTakeVehicleOff'),
+        )}
+        headline={isVehicleOff ? warning : undefined}
+        warning={isVehicleOff ? undefined : warning}
         notice={isPast ? pastNotice : undefined}
         columnCount={columnCount}
       >

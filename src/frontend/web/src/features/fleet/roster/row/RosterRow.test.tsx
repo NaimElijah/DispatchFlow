@@ -706,7 +706,7 @@ describe('a refused change of a row', () => {
     await save(user, 'Dana Levi')
 
     expect(
-      await screen.findByText(/Someone else changed this after it was opened here/),
+      await screen.findByText(/The roster changed after you started editing this row/),
     ).toBeDefined()
     expect((await cellsOf('Dana Levi'))[5]).toBe('08:15–15:00')
     await user.click(screen.getByRole('button', { name: 'Reload' }))
@@ -953,7 +953,8 @@ describe('adding a driver to the date', () => {
     await save(user, 'Dana Levi')
 
     const message = await screen.findByRole('alert')
-    expect(message.textContent).toContain('This driver is no longer in use')
+    expect(message.textContent).toContain("This driver can't be planned.")
+    expect(message.textContent).toContain('Press Cancel, and add another driver instead.')
     expect(document.activeElement).toBe(message)
   })
 
@@ -1312,5 +1313,89 @@ describe('what a row says of its change', () => {
     await screen.findByRole('alert')
     expect((await rowOf('Dana Levi')).getByText(said)).toBeDefined()
     expect(screen.queryByText('Not everything was saved')).toBeNull()
+  })
+
+  test('GivenAnEditedRow_WhenItIsSavedAfterOnesOwnFill_ThenNobodyElseIsBlamed', async () => {
+    const user = userEvent.setup()
+    startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await user.click(screen.getByRole('button', { name: 'Fill from defaults' }))
+    await vehicleOf('Omer Katz')
+
+    await save(user, 'Dana Levi')
+
+    const message = await screen.findByRole('alert', {
+      name: 'The roster changed after you started editing this row, by a fill or by someone else.',
+    })
+    expect(within(message).getByRole('button', { name: 'Reload' })).toBeDefined()
+  })
+
+  test.each([
+    ['ADriverWithAVehicle', entry(1), true],
+    ['ADriverWithNone', entry(1, { vehicle: NO_VEHICLE }), false],
+  ])(
+    'Given%s_WhenTheyCanNoLongerBePlanned_ThenTheNextStepIsOneTheRowHas',
+    async (_given, rostered, canBeFreed) => {
+      const user = userEvent.setup()
+      const core = startFleetCore({
+        ...FLEET,
+        drivers: [DANA],
+        rosters: { [TOMORROW]: [rostered] },
+      })
+      core.answerNext('changeShift', () => problem(422, 'NOT_AN_ACTIVE_DRIVER'))
+      renderApp({ path: ROSTER })
+      await typeTime(user, 'Dana Levi', 'From', '0815')
+
+      await save(user, 'Dana Levi')
+
+      const { textContent } = await screen.findByRole('alert')
+      expect(textContent).toContain("This driver can't be planned.")
+      expect(textContent?.includes('You can still take their vehicle off.')).toBe(canBeFreed)
+      expect(textContent).not.toContain('Choose another')
+    },
+  )
+
+  test('GivenAServerError_WhenARowIsSaved_ThenItAsksForTheRowsOwnReload', async () => {
+    const user = userEvent.setup()
+    const core = startWithDana()
+    core.answerNext('changeShift', () => problem(500, 'UNEXPECTED_ERROR'))
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+
+    await save(user, 'Dana Levi')
+
+    const { textContent } = await screen.findByRole('alert')
+    expect(textContent).toContain('Press Reload to check this driver.')
+    expect(textContent).not.toContain('Reload the page')
+  })
+
+  test('GivenANewVehicleRefusedTwice_WhenTheRowSaysWhy_ThenTheTitleIsThatThereIsNoVehicle', async () => {
+    const user = userEvent.setup()
+    const core = startWithDana()
+    const refuse = () => problem(422, 'VEHICLE_ALREADY_ASSIGNED', { vehicle: vehicleIdOf(2) })
+    core.answerNext('assignVehicle', refuse)
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await choose(user, 'Dana Levi', 'V02')
+    await save(user, 'Dana Levi')
+    await screen.findByRole('alert', { name: `The new shift was saved. ${LEFT_WITHOUT}` })
+    expect((await rowOf('Dana Levi')).getByText('Not everything was saved')).toBeDefined()
+
+    core.answerNext('assignVehicle', refuse)
+    await save(user, 'Dana Levi')
+
+    // The vehicle is still off, and the shift was the first save's.
+    await screen.findByRole('alert', { name: LEFT_WITHOUT })
+    expect(changesSent(core).map(([operation]) => operation)).toEqual([
+      'changeShift',
+      'unassignVehicle',
+      'assignVehicle',
+      'assignVehicle',
+    ])
   })
 })

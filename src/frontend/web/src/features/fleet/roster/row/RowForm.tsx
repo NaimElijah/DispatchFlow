@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { FormResets } from '../../../../components/form/formResets.ts'
 import { SchemaFormStateContext } from '../../../../components/form/schemaFormState.ts'
 import type { FormSending } from '../../../../components/form/useFormSending.ts'
+import type { ProblemText } from '../../../../lib/problemText.ts'
 import { ProblemMessage } from '../../../../components/ProblemMessage.tsx'
 import type { FormReload } from '../../useFormReload.ts'
 
@@ -15,6 +16,10 @@ export interface RowFormProps<TValues extends FieldValues> {
   readonly sending: FormSending<TValues>
   readonly resets: FormResets
   readonly reloading: FormReload
+  /** The row's own words for a failure, where the general ones name a step a row doesn't have. */
+  readonly words?: Partial<ProblemText>
+  /** What matters more than the failure itself, translated: the message's title. */
+  readonly headline?: string
   /** What else the user must know of a failure, translated, such as what was stored before it. */
   readonly warning?: string
   /** Said in place of the failure, when something else on the page already says why it failed. */
@@ -35,6 +40,8 @@ export function RowForm<TValues extends FieldValues>({
   sending: { summary, failure, plan, pending, submit },
   resets,
   reloading,
+  words,
+  headline,
   warning,
   notice,
   columnCount,
@@ -49,6 +56,8 @@ export function RowForm<TValues extends FieldValues>({
           ref={summary}
           operation="write"
           failure={failure}
+          words={words}
+          headline={headline}
           warning={warning}
           items={plan?.items}
           onField={plan?.onField}
