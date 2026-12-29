@@ -315,9 +315,9 @@ class JpaOrdersViews implements OrdersViews {
      * second would count a customer's flags as orders. A missing date reads as the first or the
      * last one a delivery date holds, so the query binds no null.
      *
-     * <p>No index serves it: about three years of full days, some 230,000 orders, read in 140 ms
-     * for the first page, and up to 490 ms for a text over every date, under NFR-59's 500 ms
-     * (ADR-237).
+     * <p>No index serves it. With about three years of full days, some 230,000 orders, the first page
+     * took 140 ms, but a text over every date can pass NFR-59's 500 ms at the 95th percentile, so
+     * ADR-237 looks again well before that size.
      */
     @Override
     public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
