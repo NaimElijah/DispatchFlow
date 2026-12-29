@@ -234,6 +234,36 @@ describe('the drivers page', () => {
     await waitFor(async () => expect(await change()).toHaveProperty('disabled', false))
   })
 
+  test('GivenAVehiclesReadThatIsBeingTriedAgain_WhenTheListShows_ThenNoDriverCanBeChangedYet', async () => {
+    startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
+    renderApp({ path: '/fleet/drivers' })
+    const change = () => screen.findByRole('button', { name: 'Change Dana Levi' })
+    expect(await change()).toHaveProperty('disabled', false)
+    let answerSecondTry: () => void = () => undefined
+    const secondTry = new Promise<void>((resolve) => (answerSecondTry = resolve))
+    let tries = 0
+    server.use(
+      http.get('/api/v1/fleet/register', async () => {
+        tries += 1
+        if (tries === 1) {
+          return problem(503, 'TRY_AGAIN_LATER')
+        }
+        await secondTry
+        // The fake core's own answer follows.
+        return undefined
+      }),
+    )
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    })
+
+    await waitFor(async () => expect(await change()).toHaveProperty('disabled', true))
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(answerSecondTry)
+    await waitFor(async () => expect(await change()).toHaveProperty('disabled', false))
+  })
+
   test('GivenHebrewAndARetiredVehicleWithALatinName_WhenListed_ThenOnlyItsNameIsIsolated', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
     startFleetCore({ ...FLEET, drivers: [driver(1, 'דנה לוי', 2)] })

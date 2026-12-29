@@ -366,11 +366,12 @@ export function startFleetCore({
         ),
     ),
     http.get<{ date: string }>('/api/v1/fleet/rosters/:date', async ({ params: { date } }) => {
-      await readsMayAnswer
-      return HttpResponse.json(
+      const answer = HttpResponse.json(
         { date, entries: rosters.get(date)?.entries ?? [], unavailableVehicleIds: [] },
         { headers: rosterTag(date) },
       )
+      await readsMayAnswer
+      return answer
     }),
     http.post<{ date: string }>('/api/v1/fleet/rosters/:date/fill', ({ request, params }) =>
       take(
@@ -381,12 +382,14 @@ export function startFleetCore({
       ),
     ),
     http.get('/api/v1/fleet/drivers', async () => {
+      const answer = HttpResponse.json({ drivers })
       await readsMayAnswer
-      return HttpResponse.json({ drivers })
+      return answer
     }),
     http.get('/api/v1/fleet/unlinked-driver-accounts', async () => {
+      const answer = HttpResponse.json({ accounts })
       await readsMayAnswer
-      return HttpResponse.json({ accounts })
+      return answer
     }),
     http.post('/api/v1/fleet/drivers', ({ request }) =>
       take(
@@ -435,11 +438,12 @@ export function startFleetCore({
     }),
     http.get('/api/v1/fleet/register', async () => {
       reads += 1
-      await readsMayAnswer
-      return HttpResponse.json(
+      const answer = HttpResponse.json(
         { depots, vehicles },
         version === undefined ? {} : { headers: { ETag: etag() } },
       )
+      await readsMayAnswer
+      return answer
     }),
     http.post('/api/v1/fleet/depots', ({ request }) =>
       take('addDepot', request, (body: Schemas['AddDepotRequest']) => {
@@ -510,7 +514,10 @@ export function startFleetCore({
     writes: writes as readonly ReceivedWrite[],
     /** How often the register was read. */
     reads: () => reads,
-    /** Keeps every read from now on waiting, until the function it gives is called. */
+    /**
+     * Keeps every read from now on waiting, until the function it gives is called. Each then answers
+     * what was stored as it came, not what is stored by then.
+     */
     holdReads: () => {
       let answer: () => void = () => undefined
       readsMayAnswer = new Promise((resolve) => {
