@@ -37,6 +37,13 @@ the point where Esri would put it, and into `fleet.json`'s `typedIn`, with the p
 stands at. Every later run, of either mode, keeps it, so its stub stays partial. To commit a pick,
 re-date the committed day in place: `--out demo --date <its date>`.
 
+**A replaced address** is one real Esri doesn't match exactly (#550): `--replace <reference>...
+--extract <the country's .osm.pbf>` gives each named row the nearest house on another street that
+the day doesn't hold yet, in `orders.csv`, `orders-fix.csv` for the bad row, and `locations.json`,
+in the day's own folder, and keeps every other cell, the date and the fleet. Another street, since
+Esri's doubt is most often the street's: a name it finds in several places, or only roughly. The
+matrix is then stale, and `demo_solve` refuses it until it is written again.
+
 The fixed parameters, beyond #159's own distributions:
 
 - the seed, `DEMO_SEED`, and the counts, `DEMO_ORDERS` and `DEMO_VEHICLES`;
@@ -56,7 +63,9 @@ The fixed parameters, beyond #159's own distributions:
 import argparse
 import csv
 import json
+import math
 import random
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time
@@ -147,6 +156,10 @@ DEFAULT_MAPPINGS: Final = Path("../../infra/deploy/wiremock/mappings/demo-day")
 MATRIX_FILE: Final = "matrix.json"
 """The day's OSRM matrix, which `demo_solve` writes over the day's points and reads back."""
 LF: Final = "\n"
+ADDRESS_COLUMN: Final = TABLE_A1_COLUMNS.index("address")
+REFERENCE_COLUMN: Final = TABLE_A1_COLUMNS.index("ref")
+HOUSE_NUMBER: Final = re.compile(r"\s+\d\S*$")
+"""A house number at the end of an address's first part, with any letter after it, such as `12א`."""
 """Every text file is written with LF, as `.gitattributes` keeps them, on Windows too."""
 
 type Entry = dict[str, Any]
@@ -429,6 +442,69 @@ def placed_customer(pick: Pick | None) -> Entry | None:
     }
 
 
+def replace_addresses(
+    entries: Sequence[Entry], references: Sequence[str], addresses: Sequence[Address]
+) -> list[Entry]:
+    """The entries with each named row moved to the nearest house on another street (#550).
+
+    Each replacement is drawn in the references' order, so a later one never takes a house an
+    earlier one took. Usable houses are those `generate_demo_day` would use: no door detail, and
+    no text sent like one the day already holds.
+
+    Args:
+        entries: The day's `locations.json` entries.
+        references: The rows to move, by their order's reference.
+        addresses: The extract's addresses, as `read_addresses` returns them.
+
+    Returns:
+        The entries, in their order, the named ones at their new house.
+
+    Raises:
+        ValueError: When a reference is no row of the day, or no usable house stands on another
+            street, naming the row.
+    """
+    replaced = [dict(entry) for entry in entries]
+    by_reference = {entry.get("reference"): entry for entry in replaced}
+    sent = {normalize(entry["address"]) for entry in replaced}
+    for reference in references:
+        entry = by_reference.get(reference)
+        if entry is None:
+            raise ValueError(f"{reference} is no row of the day")
+        street = _street(entry["address"])
+        candidates = [
+            a
+            for a in addresses
+            if normalize(a.text) not in sent
+            and not holds_a_door_detail(a.text)
+            and _street(a.text) != street
+        ]
+        if not candidates:
+            raise ValueError(f"no house on another street is left for {reference}")
+        house = min(candidates, key=lambda a: (_distance(entry, a), a.text))
+        sent.add(normalize(house.text))
+        entry.update(address=house.text, latitude=house.latitude, longitude=house.longitude)
+    return replaced
+
+
+def write_replaced(folder: Path, entries: Sequence[Entry]) -> None:
+    """Writes the entries' addresses into the day's CSVs, by reference, and the entries themselves.
+
+    Every other cell stays as it is, the date included.
+
+    Raises:
+        OSError: When a file can't be read or written.
+    """
+    texts = {entry["reference"]: entry["address"] for entry in entries if "reference" in entry}
+    for name in (ORDERS_FILE, FIX_FILE):
+        with (folder / name).open(encoding=ENCODING, newline="") as file:
+            header, *rows = list(csv.reader(file))
+        for row in rows:
+            row[ADDRESS_COLUMN] = texts.get(row[REFERENCE_COLUMN], row[ADDRESS_COLUMN])
+        with (folder / name).open("w", encoding=ENCODING, newline="") as file:
+            csv.writer(file).writerows([header, *rows])
+    _write_json(folder / LOCATIONS_FILE, entries)
+
+
 def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | None = None) -> None:
     """Re-dates the committed day, or generates a new one, then writes its stubs and says so.
 
@@ -447,6 +523,9 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     """
     parser = _parser()
     parsed = parser.parse_args(arguments)
+    if parsed.replace is not None:
+        _replace(parser, parsed)
+        return
     moment = (now or system_now)()
     day_date: date = parsed.date or tomorrow_in_israel(moment)
     try:
@@ -458,7 +537,7 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     if parsed.generate and parsed.extract is None:
         parser.error("--generate needs --extract")
     if parsed.extract is not None and not parsed.generate:
-        parser.error("--extract goes only with --generate")
+        parser.error("--extract goes only with --generate or --replace")
     out: Path = parsed.out or (parsed.day if parsed.generate else DEFAULT_OUT)
     if parsed.generate and out.resolve() != parsed.day.resolve() and parsed.mappings is None:
         parser.error("--generate into another folder than --day needs --mappings too")
@@ -486,6 +565,43 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
         redate(parsed.day, out, day_date, entries if pick is not None else None, placed)
     stubs = write_stubs(places, mappings, STUB_PREFIX)
     print(f"wrote the demo day for {day_date} to {out}, and {stubs} stubs to {mappings}")
+
+
+def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> None:
+    """Moves the named rows to new houses in the day's folder, then its stubs; exits on refusal."""
+    others = parsed.generate or parsed.date is not None or parsed.out is not None
+    if others or any(
+        p is not None for p in (parsed.doubtful, parsed.doubtful_at, parsed.doubtful_place)
+    ):
+        parser.error("--replace goes alone: not with --generate, --date, --out or --doubtful")
+    if parsed.extract is None:
+        parser.error("--replace needs --extract")
+    mappings: Path = parsed.mappings or DEFAULT_MAPPINGS
+    try:
+        entries = replace_addresses(
+            read_entries(parsed.day), parsed.replace, read_addresses(parsed.extract, BEER_SHEVA_BOX)
+        )
+        places = places_of(entries)
+        check_places(places)
+    except ValueError as error:
+        parser.error(str(error))
+    write_replaced(parsed.day, entries)
+    stubs = write_stubs(places, mappings, STUB_PREFIX)
+    print(
+        f"replaced {len(parsed.replace)} addresses in {parsed.day}, and wrote {stubs} stubs to "
+        f"{mappings}; write the matrix again"
+    )
+
+
+def _street(text: str) -> str:
+    """An address's street: its first part, before the comma, without the house number."""
+    return HOUSE_NUMBER.sub("", text.split(",")[0]).strip()
+
+
+def _distance(entry: Entry, address: Address) -> float:
+    """How far the address stands from the entry's point, in degrees of latitude, on a plane."""
+    across = (address.longitude - entry["longitude"]) * math.cos(math.radians(entry["latitude"]))
+    return math.hypot(across, address.latitude - entry["latitude"])
 
 
 def _pick(
@@ -667,7 +783,17 @@ def _parser() -> argparse.ArgumentParser:
         help="draw a new day from the extract instead, for tuning only",
     )
     parser.add_argument(
-        "--extract", type=Path, help="with --generate: the country's full .osm.pbf, never a clip"
+        "--extract",
+        type=Path,
+        help="with --generate or --replace: the country's full .osm.pbf, never a clip",
+    )
+    parser.add_argument(
+        "--replace",
+        nargs="+",
+        metavar="REFERENCE",
+        help="move each named row to the nearest house on another street that the day doesn't "
+        "hold, in --day's own files, for an address real Esri doesn't match exactly (#550); "
+        "then write the matrix again",
     )
     return parser
 
