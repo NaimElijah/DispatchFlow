@@ -8,8 +8,9 @@ frontend's pnpm workspace.
 - Each suite is a folder and a Playwright project in `playwright.config.ts`, and a recipe runs its
   project by name. `just e2e-check` runs `map`, which needs no stack. One that needs a running stack,
   such as #259's demo, never goes into `e2e-check`, which `just check` runs.
-- The `map` suite uses no network and no core: `openPlanningMap` answers every call and refuses other
-  origins, and the preview server's proxies point at a dead port. Give a new call its answer there.
+- The `map` suite uses no network and no core: `openMap` answers every call and refuses other
+  origins, and the preview server's proxies point at a dead port. Give a page's calls their answers in
+  its `answers`.
 - The policy is written out in `map-under-csp.spec.ts` and in the web app's `vite.config.ts`, and a
   test compares them. Changing it takes an ADR that amends ADR-069 ([ADR-232]).
 - `await` every `expect` on a page or a locator: no linter here catches a forgotten one, and the test

@@ -413,8 +413,9 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
    partial or ambiguous, that lies outside the service area, or whose location is far from the
    nearest road. A flag does not stop the solve. (FR-63, FR-216)
 8. The Dispatcher checks the flagged locations on the map and fixes a bad match by dragging the
-   customer's location. DispatchFlow saves the corrected location for that customer and uses it for
-   all their future orders. The correction clears that address's flag. (FR-14, FR-215, FR-217)
+   customer's location to the right place, or by choosing that place on the map. DispatchFlow saves
+   the corrected location for that customer and uses it for all their future orders. The correction
+   clears that address's flag. (FR-14, FR-215, FR-217)
 9. The Dispatcher sees, changes and retires customers. A retired customer is not offered for new
    plans, stays on past ones and matches no import row. (FR-56, FR-193, FR-307)
 
@@ -423,7 +424,7 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
 - **3a.** No match, from the geocoding provider and then from the fallback geocoder. The dispatcher
   places the customer's location by hand. (FR-419, FR-218)
 - **3b.** Several matches, or a partial one. DispatchFlow raises an address flag, and the Dispatcher
-  drags the location to the right place. (FR-63, FR-14)
+  drags the location to the right place, or chooses that place on the map. (FR-63, FR-14)
 - **3c.** The geocoding provider cannot be reached. DispatchFlow still saves the customer, without
   coordinates. It retries the lookup at intervals for a limited time, then asks the fallback
   geocoder, and if that finds nothing the address stays flagged for a hand-placed location. The
@@ -465,7 +466,7 @@ sequenceDiagram
     end
     Dispatcher->>App: Check the location on the map
     opt Fix a bad match
-        Dispatcher->>App: Drag the customer location
+        Dispatcher->>App: Drag the location, or choose it on the map
         App->>DF: Save corrected location
         DF-->>App: Saved, flag cleared
     end
@@ -1605,9 +1606,9 @@ requirements.md is unchanged. Which to fix there is still to be decided.
 
 ### Words not used
 
-- UC-04's own row says "check geocoded pins; fix a bad pin by dragging it". The language says
-  *location*, so this file writes it so. Cited rows also use "pin" for a location: FR-14, FR-64,
-  FR-130, FR-215, FR-217, FR-218, FR-237, FR-311 and FR-325.
+- UC-04's own row says "check geocoded pins; fix a bad pin by dragging it or choosing its place
+  on the map". The language says *location*, so this file writes it so. Cited rows also use "pin" for
+  a location: FR-14, FR-64, FR-130, FR-215, FR-217, FR-218, FR-237, FR-311 and FR-325.
 - Cited rows use "flag" for a plan's violation: FR-196, FR-233, FR-234, FR-304, FR-306, FR-315 and
   BR-17. *Address flag* is a different thing and stays.
 

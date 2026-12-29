@@ -3,50 +3,29 @@ import userEvent from '@testing-library/user-event'
 import { focusManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, onTestFinished, test } from 'vitest'
-import type { Problem } from '@dispatchflow/api-client'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
-import theme from '../../../styles/theme.css?raw'
 import { drawnMaps, drawnOnMaps, shownMarkers } from '../../../test/drawnMaps.ts'
 import { draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
+import {
+  answering,
+  answeringPlacings,
+  CITY_CENTRE,
+  ENTRANCE,
+  FAILED_READ,
+  FLAGGED_PATH,
+  giveThemeColours,
+  heldBack,
+  locationPath,
+  NO_MATCH,
+  problem,
+  ROUGH,
+  ROUGH_POINT,
+  stored,
+} from '../../../test/flaggedCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
 import type { FlaggedCustomer } from '../flagged/flaggedQueries.ts'
 import { placementOf } from './usePlaceLocation.ts'
-
-const FLAGGED_PATH = '/api/v1/customers/flagged'
-
-/** The theme's own colours, which the moved location's line reads and no stylesheet gives in a test. */
-const THEME = new Map(
-  [...theme.matchAll(/^\s*(--app-color-[\w-]+):\s*(#\w+);/gm)].map(([, name, colour]) => [
-    name,
-    colour,
-  ]),
-)
-
-/** Where geocoding placed the demo's doubtful address, roughly. */
-const ROUGH_POINT = { latitude: 31.2433, longitude: 34.7965 }
-
-/** Be'er Sheva's centre, where the marker starts for a customer with no location. */
-const CITY_CENTRE = { latitude: 31.2518, longitude: 34.7913 }
-
-/** A customer geocoding placed only roughly: the demo's doubtful address. */
-const ROUGH: FlaggedCustomer = {
-  customerId: '0190a5e2-0000-7000-8000-000000000001',
-  name: 'Dana Levi',
-  address: 'Herzl 5, Be’er Sheva',
-  location: ROUGH_POINT,
-  flags: ['PARTIAL_MATCH'],
-  etag: '"1"',
-}
-
-/** A customer geocoding found nothing for, so it has no location yet. */
-const NO_MATCH: FlaggedCustomer = {
-  customerId: '0190a5e2-0000-7000-8000-000000000002',
-  name: 'Avi Cohen',
-  address: 'Rager 99, Be’er Sheva',
-  flags: ['NO_MATCH'],
-  etag: '"0"',
-}
 
 /** A customer an import created and geocoding placed, flagged only for the import. */
 const IMPORTED: FlaggedCustomer = {
@@ -66,91 +45,6 @@ const IMPORTED_TOO: FlaggedCustomer = {
   location: { latitude: 31.26, longitude: 34.8 },
   flags: ['CREATED_BY_IMPORT'],
   etag: '"1"',
-}
-
-/** Where the dispatcher drops the marker: the delivery entrance, inside the service area. */
-const ENTRANCE = { latitude: 31.2441, longitude: 34.7952 }
-
-function locationPath(customer: FlaggedCustomer): string {
-  return `/customers/${customer.customerId}/location`
-}
-
-/** A read of the flagged list that never reaches the core, as a lost connection fails. */
-const UNREACHABLE = 'unreachable'
-
-/** A read that fails for good: the read and the three times the app tries it again (`retryRead`). */
-const FAILED_READ = [UNREACHABLE, UNREACHABLE, UNREACHABLE, UNREACHABLE] as const
-
-/**
- * Answers each read of the flagged list in turn with these customers, the last for every later read,
- * or fails a read where the list is `UNREACHABLE`; and counts each read.
- */
-function answering(...lists: (readonly FlaggedCustomer[] | typeof UNREACHABLE)[]): {
-  reads: () => number
-} {
-  let reads = 0
-  server.use(
-    http.get(FLAGGED_PATH, () => {
-      const customers = lists[Math.min(reads, lists.length - 1)]
-      reads += 1
-      return customers === UNREACHABLE ? HttpResponse.error() : HttpResponse.json({ customers })
-    }),
-  )
-  return { reads: () => reads }
-}
-
-/** A problem the core answers with, as `application/problem+json`. */
-function problem(status: number, code: string, params: Problem['params'] = {}): Response {
-  const body: Problem = {
-    type: 'about:blank',
-    title: code,
-    status,
-    code,
-    params,
-    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
-  }
-  return HttpResponse.json(body, {
-    status,
-    headers: { 'Content-Type': 'application/problem+json' },
-  })
-}
-
-/** One placing as the core received it. */
-interface SentPlacing {
-  readonly customerId: string | readonly string[] | undefined
-  readonly ifMatch: string | null
-  readonly body: unknown
-}
-
-/** Answers each placing in turn with these answers, the last for every later one, and records each. */
-function answeringPlacings(...answers: (() => Response | Promise<Response>)[]): SentPlacing[] {
-  const sent: SentPlacing[] = []
-  server.use(
-    http.put('/api/v1/customers/:customerId/location', async ({ request, params }) => {
-      sent.push({
-        customerId: params.customerId,
-        ifMatch: request.headers.get('If-Match'),
-        body: await request.json(),
-      })
-      const answer = answers[Math.min(sent.length - 1, answers.length - 1)]
-      return answer()
-    }),
-  )
-  return sent
-}
-
-function stored(etag: string): () => Response {
-  return () => new HttpResponse(null, { status: 204, headers: { ETag: etag } })
-}
-
-/** An answer the core holds back until the test lets it go, so the test sees the save running. */
-function heldBack(answer: () => Response): { answer: () => Promise<Response>; letGo: () => void } {
-  // A promise runs what builds it at once, so `release` is set before this returns.
-  let release: (response: Response) => void = () => undefined
-  const answered = new Promise<Response>((resolve) => {
-    release = resolve
-  })
-  return { answer: () => answered, letGo: () => release(answer()) }
 }
 
 /** The faded marker on the map now, where the location was before the move. */
@@ -177,17 +71,7 @@ async function marker(name: string): Promise<HTMLElement> {
 }
 
 describe('placing a location', () => {
-  beforeEach(() => {
-    const { style } = document.documentElement
-    for (const [name, colour] of THEME) {
-      style.setProperty(name, colour)
-    }
-    onTestFinished(() => {
-      for (const name of THEME.keys()) {
-        style.removeProperty(name)
-      }
-    })
-  })
+  beforeEach(giveThemeColours)
 
   test('GivenAFlaggedCustomer_WhenThePageOpens_ThenTheMarkerSitsAtItsLocation', async () => {
     answering([ROUGH])

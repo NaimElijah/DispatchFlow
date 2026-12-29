@@ -1,15 +1,31 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import type {
   AttributionControlProps,
   LayerProps,
   MapProps,
+  MapRef,
   MarkerProps,
   PopupProps,
   SourceProps,
 } from 'react-map-gl/maplibre'
 import { drawnMaps, drawnOnMaps, shownMarkers } from './drawnMaps.ts'
 import { MapAroundContext, useMapAround } from './mapAround.ts'
-import { fireOnMap, putLayerOnMap, standInForCanvas, useMap } from './useMapStub.ts'
+import {
+  centreMapAt,
+  currentMap,
+  fireOnMap,
+  putLayerOnMap,
+  standInForCanvas,
+  useMap,
+} from './useMapStub.ts'
 
 /**
  * react-map-gl's MapLibre components as every test sees them, put in place by `setup.ts`: jsdom has
@@ -23,15 +39,24 @@ import { fireOnMap, putLayerOnMap, standInForCanvas, useMap } from './useMapStub
  * Stands in for `Map`: the region MapLibre's canvas is, named as its locale names it when created,
  * since MapLibre reads `locale` only then. As react-map-gl does, it waits for `mapLib`, then renders
  * the children beside the canvas, not inside it; a failed `mapLib` is logged and draws nothing.
- * Every render's props go to `drawnMaps`.
+ * Its `ref` gives the map once created, whose middle is where it opened until a test moves it. Every
+ * render's props go to `drawnMaps`.
  */
-export function Map(props: MapProps & { children?: ReactNode }) {
+export function Map({ ref, ...props }: MapProps & { children?: ReactNode; ref?: Ref<MapRef> }) {
   drawnMaps.push(props)
   const [locale] = useState(props.locale)
   const [mapLib] = useState(props.mapLib)
+  const [openedAt] = useState(props.initialViewState)
   const [created, setCreated] = useState(false)
   // The labels it was created with, which its buttons read, as MapLibre's controls do.
   const around = useMemo(() => ({ locale }), [locale])
+  // Only what the app calls is there, not all of MapLibre's map.
+  useImperativeHandle(ref, () => (created ? (currentMap as unknown as MapRef) : null)!, [created])
+  useEffect(() => {
+    if (openedAt?.latitude !== undefined && openedAt.longitude !== undefined) {
+      centreMapAt({ latitude: openedAt.latitude, longitude: openedAt.longitude })
+    }
+  }, [openedAt])
   useEffect(() => {
     let mounted = true
     Promise.resolve(mapLib).then(

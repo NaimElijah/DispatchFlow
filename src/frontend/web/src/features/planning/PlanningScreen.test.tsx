@@ -277,7 +277,7 @@ describe('the layout', () => {
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Solve again' }))
     const reached: (string | null)[] = []
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 7; step += 1) {
       await user.tab()
       const { activeElement } = document
       reached.push(activeElement?.getAttribute('aria-label') ?? activeElement?.textContent ?? null)
@@ -286,6 +286,7 @@ describe('the layout', () => {
     expect(reached).toEqual([
       'Route 1 Truck 1',
       'Route 2 Truck 2',
+      'Map',
       'Zoom in',
       'Zoom out',
       'Drag to rotate the map, click to turn north up',

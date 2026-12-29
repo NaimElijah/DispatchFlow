@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectMapDrawn, isMapDrawn, openPlanningMap } from './planningMap.ts'
+import { expectMapDrawn, isMapDrawn, openPlanningMap } from './openMap.ts'
 
 /** The policy with one worker source: ADR-069's, with `connect-src` naming only our own origin
  * until GlitchTip's address is chosen (ADR-079). */
