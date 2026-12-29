@@ -146,6 +146,20 @@ public final class PlainText {
     }
 
     /**
+     * The text a search compares with stored names and references: in the same normal form, and
+     * trimmed at both ends of all that renders as nothing, as {@link #of} stores them. So a text
+     * pasted with a direction mark or a no-break space beside it still finds what it names. It
+     * refuses nothing, since a character no stored text holds finds nothing.
+     *
+     * @param typed the search text as the dispatcher typed or pasted it, already capped in length
+     * @return the text to match, empty when it renders as nothing
+     */
+    public static String searchTextOf(String typed) {
+        Objects.requireNonNull(typed, "typed");
+        return trimmed(Normalizer.normalize(typed, Normalizer.Form.NFC), TextKind.NAME);
+    }
+
+    /**
      * What the text is.
      *
      * @return its kind

@@ -280,7 +280,7 @@ class OrderQueriesTest {
     }
 
     @ParameterizedTest(name = "the {0} date")
-    @MethodSource("searchesWithAYearPast9999")
+    @MethodSource("searchesWithAYearOutsideOneTo9999")
     void GivenAYearOutsideOneTo9999_WhenSearched_ThenTheDateIsRefusedBeforeAnyRead(
             String which, OrderQueries.Search search) {
         FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of());
@@ -292,11 +292,15 @@ class OrderQueriesTest {
         assertThat(views.searched()).isEmpty();
     }
 
-    static Stream<Arguments> searchesWithAYearPast9999() {
+    static Stream<Arguments> searchesWithAYearOutsideOneTo9999() {
         Optional<LocalDate> past9999 = Optional.of(LocalDate.of(10_000, 1, 1));
         return Stream.of(
                 Arguments.of("first", new OrderQueries.Search(Optional.empty(), past9999, Optional.empty(), false)),
-                Arguments.of("last", new OrderQueries.Search(Optional.empty(), Optional.empty(), past9999, false)));
+                Arguments.of("last", new OrderQueries.Search(Optional.empty(), Optional.empty(), past9999, false)),
+                Arguments.of(
+                        "first, of year 0,",
+                        new OrderQueries.Search(
+                                Optional.empty(), Optional.of(LocalDate.of(0, 12, 31)), Optional.empty(), false)));
     }
 
     @Test
@@ -305,6 +309,15 @@ class OrderQueriesTest {
                 new OrderQueries.Search(Optional.of("052-555-1234"), Optional.empty(), Optional.empty(), false);
 
         assertThat(search.toString()).doesNotContain("052").isEqualTo("Search[redacted]");
+    }
+
+    @Test
+    void GivenAFilterAndAPageOfOrders_WhenPrinted_ThenBothAreRedacted() {
+        OrderFilter filter = new OrderFilter(Optional.of("כהן"), Optional.empty(), Optional.empty(), false);
+
+        assertThat(filter).hasToString("OrderFilter[redacted]");
+        assertThat(new OrderList(List.of(row(1, false, Optional.empty(), Set.of())), false))
+                .hasToString("OrderList[redacted]");
     }
 
     private static OrderQueries queries(FixedOrdersViews views) {

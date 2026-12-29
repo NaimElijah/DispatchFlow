@@ -30,6 +30,7 @@ import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.PlainText;
 import com.dispatchflow.shared.Version;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,27 +71,27 @@ class JpaOrdersViews implements OrdersViews {
     private static final LocalDate LATEST = LocalDate.of(9999, 12, 31);
 
     private final CustomerSummaries customers;
-    private final OrderCustomerFlagRows dateOrders;
+    private final OrderCustomerFlagRows orderRows;
     private final ImportBatchRows importBatches;
 
     /**
      * Creates the adapter.
      *
      * @param customers the Spring Data interface over {@code orders.customer} for the views' reads
-     * @param dateOrders the Spring Data interface over a date's orders joined to their customers
+     * @param orderRows the Spring Data interface over the orders joined to their customers
      * @param importBatches the Spring Data interface over an import's columns and rows
      */
-    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows dateOrders, ImportBatchRows importBatches) {
+    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows orderRows, ImportBatchRows importBatches) {
         this.customers = Objects.requireNonNull(customers, "customers");
-        this.dateOrders = Objects.requireNonNull(dateOrders, "dateOrders");
+        this.orderRows = Objects.requireNonNull(orderRows, "orderRows");
         this.importBatches = Objects.requireNonNull(importBatches, "importBatches");
     }
 
     @Override
     public List<CustomerSummary> customersMatching(String text, int limit) {
-        // A text of only non-ASCII whitespace (U+3000, say) passes the contract's \S pattern but
-        // strips to empty, which would otherwise ILIKE '%%' and match every customer.
-        String trimmed = text.strip();
+        // A text that renders as nothing (U+3000, say) may pass the contract's \S pattern but trims
+        // to empty, which would otherwise ILIKE '%%' and match every customer.
+        String trimmed = PlainText.searchTextOf(text);
         if (trimmed.isEmpty()) {
             return List.of();
         }
@@ -134,7 +135,7 @@ class JpaOrdersViews implements OrdersViews {
      */
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        return byOrder(dateOrders.uncancelledOn(date), OrderFactFlagRow::id).stream()
+        return byOrder(orderRows.uncancelledOn(date), OrderFactFlagRow::id).stream()
                 .map(JpaOrdersViews::factOf)
                 .toList();
     }
@@ -301,7 +302,7 @@ class JpaOrdersViews implements OrdersViews {
      */
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
-        return byOrder(dateOrders.listedOn(date), OrderCustomerFlagRow::id).stream()
+        return byOrder(orderRows.listedOn(date), OrderCustomerFlagRow::id).stream()
                 .map(JpaOrdersViews::rowOf)
                 .toList();
     }
@@ -320,13 +321,13 @@ class JpaOrdersViews implements OrdersViews {
      */
     @Override
     public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
-        // A text of only non-ASCII whitespace (U+3000, say) passes the contract's \S pattern but
-        // strips to empty, which would otherwise match every order.
-        String text = filter.text().map(String::strip).orElse("");
+        // A text that renders as nothing (U+3000, say) may pass the contract's \S pattern but trims
+        // to empty, which would otherwise match every order.
+        String text = filter.text().map(PlainText::searchTextOf).orElse("");
         if (filter.text().isPresent() && text.isEmpty()) {
             return List.of();
         }
-        List<UUID> ids = dateOrders.pageOfIds(
+        List<UUID> ids = orderRows.pageOfIds(
                 escapeLike(text),
                 NormalizedAddress.searchTextOf(text),
                 PhoneNumber.searchDigitsOf(text),
@@ -338,7 +339,7 @@ class JpaOrdersViews implements OrdersViews {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return byOrder(dateOrders.listedAmong(ids), OrderCustomerFlagRow::id).stream()
+        return byOrder(orderRows.listedAmong(ids), OrderCustomerFlagRow::id).stream()
                 .map(JpaOrdersViews::rowOf)
                 .toList();
     }
