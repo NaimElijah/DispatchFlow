@@ -39,7 +39,22 @@ export const paths = {
   orders: '/api/v1/orders',
   register: '/api/v1/fleet/register',
   drivers: '/api/v1/fleet/drivers',
+  shapes: '/api/v1/routes/:routeId/shape',
 } as const
+
+/** The path of one route's shape, for {@link PlanningCore.count}. */
+export function shapePath(routeId: string): string {
+  return `/api/v1/routes/${encodeURIComponent(routeId)}/shape`
+}
+
+/**
+ * The line the fake core answers for a route it has no `shapes` entry for: two invented points near
+ * the depot, so a test that isn't about the line still gets one.
+ */
+export const SOME_LINE: readonly Schemas['GeoPoint'][] = [
+  { latitude: 31.244, longitude: 34.812 },
+  { latitude: 31.25, longitude: 34.8 },
+]
 
 /**
  * Matches the badge that says a plan's state, by all that a screen reader hears of it: the words
@@ -301,6 +316,11 @@ export interface PlanningCore {
   vehicles: readonly Schemas['VehicleView'][]
   depots: readonly Schemas['DepotView'][]
   drivers: readonly Schemas['DriverView'][]
+  /**
+   * Each route's line along the roads by its ID, or `'unavailable'` for one whose read answers 503
+   * `ROAD_NETWORK_UNAVAILABLE`. A route with no entry answers {@link SOME_LINE}.
+   */
+  shapes: Record<string, readonly Schemas['GeoPoint'][] | 'unavailable'>
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
   /** The job's limit: what the last solve asked for, or the default when it asked for none. */
@@ -332,6 +352,7 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     vehicles: [],
     depots: [],
     drivers: [],
+    shapes: {},
     progress: queued(),
     limitSeconds: RUNNING_LIMIT_SECONDS,
     requests,
@@ -417,6 +438,25 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     http.get(paths.drivers, ({ request }) => {
       record(request)
       return HttpResponse.json({ drivers: core.drivers } satisfies Schemas['Drivers'])
+    }),
+    http.get(paths.shapes, ({ request, params }) => {
+      record(request)
+      const routeId = String(params['routeId'])
+      const route = core.routes.find((served) => served.routeId === routeId)
+      if (route === undefined) {
+        return refusal(404, 'NOT_FOUND')
+      }
+      const shape = core.shapes[routeId] ?? (route.stops.length === 0 ? [] : SOME_LINE)
+      if (shape === 'unavailable') {
+        const answer = refusal(503, 'ROAD_NETWORK_UNAVAILABLE')
+        answer.headers.set('Retry-After', '30')
+        return answer
+      }
+      return HttpResponse.json({
+        routeId,
+        index: route.index,
+        line: [...shape],
+      } satisfies Schemas['RouteShape'])
     }),
   )
   return core

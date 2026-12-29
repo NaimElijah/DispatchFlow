@@ -34,7 +34,7 @@ enterprise-scale fleets.
 > its solve and the planning screen's reads, and placing a customer's location, registering a customer,
 > searching customers, listing every customer, finding the ones a new customer likely duplicates, listing the flagged addresses and counting the geocoding lookups waiting, placing an order, listing a date's orders and finding orders of every date, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots and vehicles, listing, registering and changing drivers, and reading, filling and changing a date's roster, which the core serves as thirty-five API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
-> page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
+> page opens a date's plan, requests its solve, follows it, draws its routes along the roads on the map and lists the orders it dropped with their
 > reasons, its page of all customers lists and searches them, its page of all orders lists, searches and narrows them, its flagged-addresses page lists the flagged customers and says how many lookups still wait, its location page puts
 > one's location into place, by a drag, a click or the keyboard, its customer form registers a customer, its depots, vehicles and
 > drivers pages list the depots, the vehicles and the drivers and add or change one, its roster page shows
@@ -166,8 +166,9 @@ curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
 However you stored the day, open http://localhost:5173/plans, which shows tomorrow's date. Press
 **Open a plan**, then **Plan routes**. The solve takes about as long as its time limit, 60 seconds,
 and the page then says "The plan is ready.", with the plan's figures, a card for each route, and the
-orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws no
-route yet (#228). The core answers the same plan:
+orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws
+each route along the roads, with its stops, while OSRM answers, as `just dev`'s does; without it the
+page names the routes it could not draw and offers *Try again*. The core answers the same plan:
 
 ```bash
 curl "http://localhost:8080/api/v1/plans?date=<YYYY-MM-DD>"   # the date's plan, with its planId
@@ -307,7 +308,7 @@ its customer form, its depots page, its vehicles page, its drivers page, its ros
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-five operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listCustomers`, `findLikelyDuplicateCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeOrder`, `listOrdersOnDate`, `searchOrders`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
-at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of every customer, the list of every order, the list of flagged addresses, the location page that puts a
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, drawn along the roads on the map, the orders it dropped and the vehicles it left out, the list of every customer, the list of every order, the list of flagged addresses, the location page that puts a
 flagged customer's location into place, the customer form, the depots, vehicles and drivers pages that list the depots, the vehicles and the drivers and add or change one, the roster page that shows a date's roster, sets its drivers' shifts and vehicles and fills it from the drivers' defaults, the order form, and the import screen that uploads an orders file, shows its preview and confirms or discards it, all twelve through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases

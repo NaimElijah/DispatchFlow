@@ -8,7 +8,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { Layer, Source, useMap, type MapLayerMouseEvent, type MapRef } from 'react-map-gl/maplibre'
+import {
+  Layer,
+  Source,
+  useMap,
+  type MapGeoJSONFeature,
+  type MapLayerMouseEvent,
+  type MapRef,
+} from 'react-map-gl/maplibre'
 import { themeColour } from '../../../../components/map/themeColour.ts'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import {
@@ -126,13 +133,18 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
   // By the prop's presence, not its value: a screen that keeps the choice passes `undefined` for none.
   const openStopId = 'selectedStopId' in props ? props.selectedStopId : clickedStopId
   const openStop = stops.find(({ stopId }) => stopId === openStopId)
+  const stopCount = stops.length
 
   useEffect(() => {
     if (map === undefined) {
       return undefined
     }
-    const clicked = ({ features }: MapLayerMouseEvent) => {
-      const stopId = features?.[0]?.properties['stopId']
+    const orderOf = ({ properties }: MapGeoJSONFeature) =>
+      Number(properties['drawOrder']) + (properties['routeId'] === selectedRoute ? stopCount : 0)
+    const clicked = ({ features = [] }: MapLayerMouseEvent) => {
+      // MapLibre lists what lies under the pointer from the top down only within one of its tiles.
+      const [top] = [...features].sort((one, other) => orderOf(other) - orderOf(one))
+      const stopId: unknown = top?.properties['stopId']
       if (typeof stopId === 'string') {
         setClickedStopId(stopId)
         onStopClick?.(stopId)
@@ -142,7 +154,7 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
     return () => {
       map.off('click', ROUTE_LAYERS.stop, clicked)
     }
-  }, [map, onStopClick])
+  }, [map, onStopClick, selectedRoute, stopCount])
 
   useEffect(() => {
     if (map === undefined) {
@@ -196,7 +208,7 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
   const stopOrder: ExpressionSpecification = [
     '+',
     ['get', 'drawOrder'],
-    forChosen(selectedRoute, { chosen: stops.length, other: 0, none: 0 }),
+    forChosen(selectedRoute, { chosen: stopCount, other: 0, none: 0 }),
   ]
 
   return (

@@ -2,6 +2,7 @@ import { notifications } from '@mantine/notifications'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { usePlanSelection } from '../features/planning/selectionStore.ts'
+import theme from '../styles/theme.css?raw'
 import { forgetDrawnMaps } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
 import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
@@ -53,9 +54,21 @@ beforeAll(() => {
   listen()
 })
 
+/**
+ * The theme's own colours, which no stylesheet gives in jsdom. A browser always has them, and the map's
+ * layers read them as they mount (`themeColour`), so every planning screen with routes needs them.
+ */
+const THEME_COLOURS = [...theme.matchAll(/^\s*(--app-color-[\w-]+):\s*(#\w+);/gm)].map(
+  ([, name = '', colour = '']) => [name, colour] as const,
+)
+
 // From the test's first render, so a <style> element the test adds and removes is caught too.
 beforeEach(() => {
   watchForStyleElements()
+  const { style } = document.documentElement
+  for (const [name, colour] of THEME_COLOURS) {
+    style.setProperty(name, colour)
+  }
 })
 
 /** Resolves after one turn of the event loop, on the real timer whatever a test faked. */
@@ -91,6 +104,9 @@ afterEach(async () => {
   // and <html>'s language, direction and the tab's title, so no test passes on what an earlier one
   // set.
   localStorage.clear()
+  for (const [name] of THEME_COLOURS) {
+    document.documentElement.style.removeProperty(name)
+  }
   usePlanSelection.setState(usePlanSelection.getInitialState(), true)
   forgetDrawnMaps()
   document.documentElement.removeAttribute('lang')
