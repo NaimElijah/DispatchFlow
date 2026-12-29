@@ -54,6 +54,36 @@ function renderTable(language: 'en' | 'he' = 'en', shown: readonly Row[] = rows)
 }
 
 describe('DataTable', () => {
+  test('GivenARowWithMoreToSay_WhenShown_ThenItStandsUnderThatRowAcrossEveryColumn', () => {
+    renderComponent(
+      <DataTable
+        caption="Refused rows"
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="Every row was imported."
+        aroundRow={({ row }, tableRow, columnCount) => (
+          <>
+            {tableRow}
+            {row === 3 && (
+              <tr>
+                <td colSpan={columnCount}>The phone number is wrong.</td>
+              </tr>
+            )}
+          </>
+        )}
+      />,
+    )
+
+    const shown = screen.getAllByRole('row').map((row) => row.textContent)
+    const note = shown.indexOf('The phone number is wrong.')
+    expect(shown).toHaveLength(rows.length + 2)
+    expect(shown[note - 1]).toContain('+972 50-123-4567')
+    expect(
+      screen.getByRole('cell', { name: 'The phone number is wrong.' }).getAttribute('colspan'),
+    ).toBe('3')
+  })
+
   test('GivenRows_WhenShown_ThenTheyAreARealTableWithItsCaptionAndColumnHeaders', () => {
     renderTable()
 

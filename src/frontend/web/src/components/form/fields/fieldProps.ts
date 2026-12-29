@@ -26,6 +26,15 @@ export interface FieldProps<TValues extends FieldValues, TValue, TParsed = TValu
   readonly required?: boolean
 }
 
+/** What a field that can stand in a table's cell takes beside {@link FieldProps}. */
+export interface CellFieldProps {
+  /**
+   * Whether the field stands in a table's cell, under its column's heading: a small one, whose label
+   * only a screen reader gets. The label then names the row too, such as "Vehicle for Dana Levi".
+   */
+  readonly isInCell?: boolean
+}
+
 /**
  * The path of a value a number field can hold: a required number, which the schema refuses empty,
  * or an optional one that takes `null`, which the field writes while its box is empty. A path whose

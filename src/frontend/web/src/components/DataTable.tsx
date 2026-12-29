@@ -1,4 +1,5 @@
 import { Table } from '@mantine/core'
+import { Fragment, type ReactElement, type ReactNode } from 'react'
 import { useTable, type CellContext, type RowData } from '@tanstack/react-table'
 import classes from './DataTable.module.css'
 import {
@@ -61,6 +62,14 @@ export interface DataTableProps<TRow extends RowData> {
    * pointer or by key, reaches the row (NFR-46).
    */
   readonly onRowClick?: (row: TRow) => void
+  /**
+   * Draws something around a row, such as the form its cells are the fields of, and rows of its own
+   * after it, such as why that form was refused; none when left out.
+   *
+   * @param tableRow the row as the table draws it
+   * @param columnCount how many columns a row of its own spans
+   */
+  readonly aroundRow?: (row: TRow, tableRow: ReactElement, columnCount: number) => ReactNode
 }
 
 /**
@@ -81,6 +90,7 @@ export function DataTable<TRow extends RowData>({
   emptyText,
   markOf,
   onRowClick,
+  aroundRow,
 }: DataTableProps<TRow>) {
   const table = useTable({
     features: dataTableFeatures,
@@ -114,20 +124,27 @@ export function DataTable<TRow extends RowData>({
           ) : (
             tableRows.map((row) => {
               const mark = markOf?.(row.original)
-              return (
+              const cells = row.getAllCells()
+              const tableRow = (
                 <Table.Tr
-                  key={row.id}
                   data-mark={mark}
                   data-clickable={onRowClick !== undefined || undefined}
                   aria-current={mark === 'selected' ? true : undefined}
                   onClick={onRowClick && (() => onRowClick(row.original))}
                 >
-                  {row.getAllCells().map((cell) => (
+                  {cells.map((cell) => (
                     <Table.Td key={cell.id}>
                       <table.FlexRender cell={cell} />
                     </Table.Td>
                   ))}
                 </Table.Tr>
+              )
+              return (
+                <Fragment key={row.id}>
+                  {aroundRow === undefined
+                    ? tableRow
+                    : aroundRow(row.original, tableRow, cells.length)}
+                </Fragment>
               )
             })
           )}

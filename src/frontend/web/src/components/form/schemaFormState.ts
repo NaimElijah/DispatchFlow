@@ -10,6 +10,11 @@ export interface SchemaFormState {
   readonly pending: boolean
   /** The form's resets, for a field whose input keeps state of its own, such as a time field. */
   readonly resets: FormResets
+  /**
+   * The `<form>`'s ID, when the fields stand outside it, as a table row's do: each control then names
+   * it, so Enter in one sends the form.
+   */
+  readonly formId?: string
 }
 
 /** The state `SchemaForm` gives the pieces inside it. */
