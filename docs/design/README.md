@@ -74,5 +74,8 @@ They are the variables of `src/frontend/web/src/styles/theme.css`, which holds t
 - A date is written DD/MM/YYYY (NFR-68).
 - The bar has no name or role until sign-in (#206), and no *Reports* until #237.
 - An area with several pages lists them in a row under the bar.
+- No English text says *solve*, as `planning.png` does: the button is *Plan routes*, then *Plan routes
+  again* ([DL §17][DL-17]).
 
+[DL-17]: ../architecture/domain_layer/domain_layer_design.md#17-ubiquitous-language
 [ADR-216]: ../ADRs/ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md

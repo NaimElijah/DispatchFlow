@@ -255,7 +255,7 @@ describe('the stop table', () => {
     core.version += 1
     const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
 
-    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+    await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
 
     expect(await screen.findByText('Loading its details…')).toBeDefined()
     expect(screen.queryByText('An order whose details could not be found')).toBeNull()

@@ -60,9 +60,7 @@ final class EsriCandidates {
      *     the answer can't then be read
      */
     static Optional<ProviderAnswer> map(List<EsriCandidate> candidates) {
-        List<EsriCandidate> ranked = candidates.stream()
-                .sorted(Comparator.comparingDouble(EsriCandidate::score).reversed())
-                .toList();
+        List<EsriCandidate> ranked = ranked(candidates);
         if (ranked.isEmpty()) {
             return Optional.empty();
         }
@@ -70,6 +68,13 @@ final class EsriCandidates {
         MatchQuality quality =
                 ranked.size() > 1 && competing(top, ranked.get(1)) ? MatchQuality.AMBIGUOUS : single(top);
         return Optional.of(new ProviderAnswer(new GeocodeMatch(pointOf(top), quality), top.addrType(), top.score()));
+    }
+
+    /** The candidates, the best score first. */
+    static List<EsriCandidate> ranked(List<EsriCandidate> candidates) {
+        return candidates.stream()
+                .sorted(Comparator.comparingDouble(EsriCandidate::score).reversed())
+                .toList();
     }
 
     private static boolean competing(EsriCandidate top, EsriCandidate second) {
@@ -92,14 +97,19 @@ final class EsriCandidates {
         }
     }
 
-    /** The great-circle distance between two candidates, by the haversine formula. */
+    /** The great-circle distance between two candidates, in metres. */
     static double metresBetween(EsriCandidate a, EsriCandidate b) {
-        double latitudeA = Math.toRadians(a.latitude());
-        double latitudeB = Math.toRadians(b.latitude());
-        double halfLatitude = (latitudeB - latitudeA) / 2;
-        double halfLongitude = Math.toRadians(b.longitude() - a.longitude()) / 2;
+        return metresBetween(a.latitude(), a.longitude(), b.latitude(), b.longitude());
+    }
+
+    /** The great-circle distance between two points in WGS 84 degrees, in metres, by the haversine formula. */
+    static double metresBetween(double latitudeA, double longitudeA, double latitudeB, double longitudeB) {
+        double radiansA = Math.toRadians(latitudeA);
+        double radiansB = Math.toRadians(latitudeB);
+        double halfLatitude = (radiansB - radiansA) / 2;
+        double halfLongitude = Math.toRadians(longitudeB - longitudeA) / 2;
         double h = Math.sin(halfLatitude) * Math.sin(halfLatitude)
-                + Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(halfLongitude) * Math.sin(halfLongitude);
+                + Math.cos(radiansA) * Math.cos(radiansB) * Math.sin(halfLongitude) * Math.sin(halfLongitude);
         return 2 * EARTH_RADIUS_METRES * Math.asin(Math.min(1, Math.sqrt(h)));
     }
 }

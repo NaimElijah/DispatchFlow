@@ -57,7 +57,7 @@ test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRu
   const core = coreWhoseSolvesEndAtOnce('OPTIMIZER_UNAVAILABLE')
   renderApp({ path: PLAN_PATH })
 
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
 
   const message = await screen.findByRole('alert')
   expect(
@@ -76,7 +76,7 @@ test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRu
     }),
     http.get(`/api/v1/solve-jobs/${secondJob}`, () => progressOf(secondJob, 45, queued())),
   )
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
 
   expect(await screen.findByText('Waiting in the queue')).toBeDefined()
   expect(versions).toEqual(['"2"'])
@@ -88,9 +88,9 @@ test('GivenAReasonTheAppDoesNotKnow_WhenTheJobFails_ThenAGenericTextShowsAndNotT
   coreWhoseSolvesEndAtOnce('SOMETHING_BRAND_NEW')
   renderApp({ path: PLAN_PATH })
 
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
 
-  expect(await screen.findByText('The solve failed.')).toBeDefined()
+  expect(await screen.findByText('The routes could not be planned.')).toBeDefined()
   expect(document.body.textContent).not.toContain('SOMETHING_BRAND_NEW')
 })
 
@@ -108,7 +108,7 @@ test('GivenAFailedSolveOnTheScreen_WhenAnotherDispatcherSolvesThePlan_ThenTheOld
   const user = userEvent.setup()
   const core = coreWhoseSolvesEndAtOnce('OPTIMIZER_UNAVAILABLE')
   renderApp({ path: PLAN_PATH })
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
   await screen.findByRole('alert')
   await screen.findByText(planStatus('Draft'))
 
@@ -128,7 +128,7 @@ test('GivenAFailedSolveOnAPlanCancelledSince_WhenAnotherPlanIsOpened_ThenTheOldR
   const user = userEvent.setup()
   const core = coreWhoseSolvesEndAtOnce('SOLVER_FAILED')
   renderApp({ path: PLAN_PATH })
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
   const reason = 'The search for routes failed before it finished.'
   expect(await screen.findByText(reason)).toBeDefined()
 
@@ -136,7 +136,7 @@ test('GivenAFailedSolveOnAPlanCancelledSince_WhenAnotherPlanIsOpened_ThenTheOldR
   core.status = { kind: 'CANCELLED' }
   core.version += 1
   server.use(http.post(paths.solves, () => refusal(412, 'STALE_VERSION')))
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
+  await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
   const nextPlanId = '0193a5b0-0000-7000-8000-000000000002'
   server.use(
     http.post(paths.plans, () => HttpResponse.json({ planId: nextPlanId }, { status: 201 })),

@@ -73,7 +73,7 @@ test('GivenARunningJob_WhenProgressArrives_ThenTheElapsedTimeOfTheLimitShows', a
   expect(screen.getByText('18 sec of 30 sec')).toBeDefined()
   // The seconds tick, so they stay out of what a screen reader is told of by itself.
   expect(screen.getByRole('status').textContent).toBe(
-    'Plan status: SolvingSearching for the best routes',
+    'Plan status: Planning routesSearching for the best routes',
   )
 })
 
@@ -146,12 +146,12 @@ test('GivenAJobThatEnded_WhenPollingStops_ThenThePlanIsReadUntilItTakesTheResult
   core.progress = succeeded()
   await pass(SOLVE_READ_INTERVAL_MS)
   await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe('Plan status: SolvingFinishing'),
+    expect(screen.getByRole('status').textContent).toBe('Plan status: Planning routesFinishing'),
   )
   const reads = core.count('GET', paths.plan)
   await pass(SOLVE_READ_INTERVAL_MS)
   expect(core.count('GET', paths.plan)).toBeGreaterThan(reads)
-  expect(screen.queryByRole('button', { name: /^Solve/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Plan routes/ })).toBeNull()
   // Nothing says the plan is ready until it is.
   expect(screen.queryByRole('alert')).toBeNull()
 
@@ -160,8 +160,8 @@ test('GivenAJobThatEnded_WhenPollingStops_ThenThePlanIsReadUntilItTakesTheResult
   await pass(SOLVE_READ_INTERVAL_MS)
 
   expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
-  expect(screen.getByText('The solve has finished.')).toBeDefined()
-  expect(screen.getByRole('button', { name: 'Solve again' })).toBeDefined()
+  expect(screen.getByText('The routes are planned.')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Plan routes again' })).toBeDefined()
 })
 
 test('GivenTheConnectionLostWhileAJobRuns_WhenItComesBack_ThenTheScreenFollowsTheJobAgain', async () => {
@@ -252,7 +252,7 @@ test('GivenAHiddenTab_WhenTimePasses_ThenNothingIsReadUntilItShowsAgain', async 
 test('GivenAPlanAnotherDispatcherIsSolving_WhenThatSolveEnds_ThenOnlyItsEndShows', async () => {
   const core = startPlanningCore({ kind: 'READY' })
   renderApp({ path: PLAN_PATH })
-  const solve = await screen.findByRole('button', { name: 'Solve again' })
+  const solve = await screen.findByRole('button', { name: 'Plan routes again' })
   core.version = 7
   core.status = { kind: 'SOLVING', jobId: JOB_ID }
   core.progress = searchingFor(10)
@@ -265,7 +265,7 @@ test('GivenAPlanAnotherDispatcherIsSolving_WhenThatSolveEnds_ThenOnlyItsEndShows
   core.progress = succeeded()
   await pass(SOLVE_READ_INTERVAL_MS)
 
-  expect(await screen.findByText('The solve has finished.')).toBeDefined()
+  expect(await screen.findByText('The routes are planned.')).toBeDefined()
   expect(screen.queryByText(/^The plan changed after it was opened here/)).toBeNull()
 })
 
