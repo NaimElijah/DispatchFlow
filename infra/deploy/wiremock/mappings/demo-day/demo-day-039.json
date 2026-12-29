@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "תאשור 13 באר שבע"
+        "equalTo": "החלוץ 26 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "תאשור 13, באר שבע",
+          "address": "החלוץ 26, באר שבע",
           "location": {
-            "x": 34.8008913,
-            "y": 31.2313281
+            "x": 34.7879628,
+            "y": 31.2373684
           },
           "score": 100,
           "attributes": {

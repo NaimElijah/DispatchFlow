@@ -13,9 +13,9 @@
   },
   {
     "reference": "SYN-179-0003",
-    "address": "אילת 15, באר שבע",
-    "latitude": 31.2432841,
-    "longitude": 34.7960241
+    "address": "החלוץ 128, באר שבע",
+    "latitude": 31.2419049,
+    "longitude": 34.7921886
   },
   {
     "reference": "SYN-179-0004",
@@ -37,9 +37,9 @@
   },
   {
     "reference": "SYN-179-0007",
-    "address": "יעקב אבינו 2ד, באר שבע",
-    "latitude": 31.2626762,
-    "longitude": 34.7976424
+    "address": "שדרות יצחק רגר 107, באר שבע",
+    "latitude": 31.2625558,
+    "longitude": 34.7979123
   },
   {
     "reference": "SYN-179-0008",
@@ -49,9 +49,9 @@
   },
   {
     "reference": "SYN-179-0009",
-    "address": "עליזה בגין 1, באר שבע",
-    "latitude": 31.2675885,
-    "longitude": 34.7499546
+    "address": "רוזמרין 18, באר שבע",
+    "latitude": 31.2586376,
+    "longitude": 34.755764
   },
   {
     "reference": "SYN-179-0010",
@@ -193,9 +193,9 @@
   },
   {
     "reference": "SYN-179-0033",
-    "address": "אברהם אבינו 17, באר שבע",
-    "latitude": 31.2632009,
-    "longitude": 34.7933583
+    "address": "שמעון בר גיורא 27, באר שבע",
+    "latitude": 31.2612765,
+    "longitude": 34.7928345
   },
   {
     "reference": "SYN-179-0034",
@@ -229,9 +229,9 @@
   },
   {
     "reference": "SYN-179-0039",
-    "address": "תאשור 13, באר שבע",
-    "latitude": 31.2313281,
-    "longitude": 34.8008913
+    "address": "החלוץ 26, באר שבע",
+    "latitude": 31.2373684,
+    "longitude": 34.7879628
   },
   {
     "reference": "SYN-179-0040",
@@ -253,9 +253,9 @@
   },
   {
     "reference": "SYN-179-0043",
-    "address": "נחל ערוגות 9, באר שבע",
-    "latitude": 31.2321839,
-    "longitude": 34.8267543
+    "address": "המעפילים 2, באר שבע",
+    "latitude": 31.2482207,
+    "longitude": 34.8073429
   },
   {
     "reference": "SYN-179-0044",
@@ -283,9 +283,9 @@
   },
   {
     "reference": "SYN-179-0048",
-    "address": "אברהם אבינו 10ד, באר שבע",
-    "latitude": 31.2631193,
-    "longitude": 34.7937445
+    "address": "שדרות יצחק רגר 121, באר שבע",
+    "latitude": 31.2637609,
+    "longitude": 34.7974936
   },
   {
     "reference": "SYN-179-0049",
@@ -349,15 +349,15 @@
   },
   {
     "reference": "SYN-179-0059",
-    "address": "נחל חבר 41, באר שבע",
-    "latitude": 31.2350131,
-    "longitude": 34.819195
+    "address": "המעפילים 4, באר שבע",
+    "latitude": 31.2484923,
+    "longitude": 34.8074671
   },
   {
     "reference": "SYN-179-0060",
-    "address": "עורבני 6, מיתר",
-    "latitude": 31.3360023,
-    "longitude": 34.8988112
+    "address": "לימונית 2, עומר",
+    "latitude": 31.274679,
+    "longitude": 34.8591025
   },
   {
     "address": "בית יד לבנים, באר שבע",

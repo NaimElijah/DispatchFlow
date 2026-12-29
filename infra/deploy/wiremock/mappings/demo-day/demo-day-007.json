@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "יעקב אבינו 2ד באר שבע"
+        "equalTo": "שדרות יצחק רגר 107 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "יעקב אבינו 2ד, באר שבע",
+          "address": "שדרות יצחק רגר 107, באר שבע",
           "location": {
-            "x": 34.7976424,
-            "y": 31.2626762
+            "x": 34.7979123,
+            "y": 31.2625558
           },
           "score": 100,
           "attributes": {
