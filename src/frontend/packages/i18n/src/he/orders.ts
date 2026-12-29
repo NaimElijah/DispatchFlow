@@ -59,7 +59,7 @@ export const orders: Strings<typeof english> = {
   },
   customerList: {
     title: 'כל הלקוחות',
-    intro: 'כל הלקוחות לפי שם, כולל מי שהוצא משימוש. כדי למצוא לקוח, יש להקליד שם, טלפון או כתובת.',
+    intro: 'כל הלקוחות לפי שם, כולל מי שהוצא משימוש.',
     search: 'חיפוש לקוח',
     searchHint: 'שם, טלפון או כתובת',
     caption: 'לקוחות',
@@ -69,6 +69,8 @@ export const orders: Strings<typeof english> = {
     none: 'אין לקוח מתאים. יש לבדוק את האיות.',
     found: 'לקוחות שנמצאו: {{count}}',
     cut: 'מוצגות רק {{count}} ההתאמות הראשונות. כדי לצמצם את הרשימה, יש להקליד עוד.',
+    listedSoFar: 'לקוחות ברשימה עד כה: {{count}}',
+    allListed: 'כל הלקוחות ברשימה: {{count}}',
     showMore: 'הצגת עוד',
     columns: {
       name: 'לקוח',

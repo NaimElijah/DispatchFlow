@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
-/** One customer a search found: its ID, name, E.164 phone, address as typed, and whether retired. */
+/**
+ * One customer of a list or a search: its ID, name, E.164 phone, address as typed, and whether
+ * retired.
+ */
 export type CustomerSummary = components['schemas']['CustomerSummary']
 
 /** What a search answers: the customers found, by name, and whether the list was cut. */
@@ -40,8 +43,8 @@ export function searchTextOf(typed: string): string {
  * an earlier one never stands in for it, or it would say "no customer matches" of a name still being
  * searched for.
  *
- * The answer is personal data: it stays in TanStack Query's memory only while the picker shows it
- * (NFR-230), and is never logged.
+ * The answer is personal data: it stays in TanStack Query's memory only while a screen searches for
+ * this text (NFR-230), and is never logged.
  *
  * @param text what to search for, as {@link searchTextOf} gives it
  */

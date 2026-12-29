@@ -1,4 +1,4 @@
-import { Button, Stack, Text, TextInput } from '@mantine/core'
+import { Stack, Text, TextInput } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import type { TFunction } from 'i18next'
 import { useMemo, useState } from 'react'
@@ -12,14 +12,15 @@ import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
+import { CustomerListEnd } from './CustomerListEnd.tsx'
 import { useCustomerPages } from './listCustomers.ts'
 import {
   CUSTOMER_SEARCH_DELAY_MS,
-  CUSTOMER_SEARCH_LIMIT,
   searchTextOf,
   useCustomerSearch,
   type CustomerSummary,
 } from './searchCustomers.ts'
+import classes from './CustomersPage.module.css'
 
 const columnHelper = createDataTableColumns<CustomerSummary>()
 
@@ -28,15 +29,27 @@ function columnsFor(t: TFunction<'orders'>) {
   return columnHelper.columns([
     columnHelper.accessor('name', {
       header: t('customerList.columns.name'),
-      cell: ({ getValue }) => <bdi>{getValue()}</bdi>,
+      cell: ({ getValue }) => (
+        <div className={classes.longText}>
+          <bdi>{getValue()}</bdi>
+        </div>
+      ),
     }),
     columnHelper.accessor('phone', {
       header: t('customerList.columns.phone'),
-      cell: ({ getValue }) => <bdi dir="ltr">{writtenPhone(getValue())}</bdi>,
+      cell: ({ getValue }) => (
+        <bdi dir="ltr" className={classes.oneLine}>
+          {writtenPhone(getValue())}
+        </bdi>
+      ),
     }),
     columnHelper.accessor('address', {
       header: t('customerList.columns.address'),
-      cell: ({ getValue }) => <bdi>{getValue()}</bdi>,
+      cell: ({ getValue }) => (
+        <div className={classes.longText}>
+          <bdi>{getValue()}</bdi>
+        </div>
+      ),
     }),
     columnHelper.accessor('retired', {
       header: t('customerList.columns.status'),
@@ -75,9 +88,19 @@ export function CustomersPage() {
 
   const isSearching = text !== ''
   const read = isSearching ? search : pages
-  const rows = isSearching
-    ? search.data?.customers
-    : pages.data?.pages.flatMap((page) => page.customers)
+  const rows = isSearching ? search.data?.customers : pages.data
+  // A later page's failure shows at the list's end, beside the button that asked for it.
+  const isNextPageFailed = !isSearching && pages.isFetchNextPageError
+  const statusText = (() => {
+    if (read.isPending && read.error === null) {
+      return t(isSearching ? 'customerList.searching' : 'customerList.loading')
+    }
+    if (!isSearching || search.data === undefined) {
+      return ''
+    }
+    const { customers, more } = search.data
+    return t(more ? 'customerList.cut' : 'customerList.found', { count: customers.length })
+  })()
 
   return (
     <Stack>
@@ -95,7 +118,7 @@ export function CustomersPage() {
             autoComplete="off"
             spellCheck={false}
           />
-          {read.error instanceof RequestError && (
+          {!isNextPageFailed && read.error instanceof RequestError && (
             <ProblemMessage
               operation="read"
               failure={read.error.failure}
@@ -103,13 +126,8 @@ export function CustomersPage() {
             />
           )}
           <Text role="status" size="sm">
-            {isSearching && search.data !== undefined
-              ? t('customerList.found', { count: search.data.customers.length })
-              : ''}
+            {statusText}
           </Text>
-          {read.isPending && read.error === null && (
-            <Text>{t(isSearching ? 'customerList.searching' : 'customerList.loading')}</Text>
-          )}
           {rows !== undefined && (
             <DataTable
               caption={t('customerList.caption')}
@@ -119,17 +137,8 @@ export function CustomersPage() {
               emptyText={t(isSearching ? 'customerList.none' : 'customerList.empty')}
             />
           )}
-          {isSearching && search.data?.more === true && (
-            <Text size="sm">{t('customerList.cut', { count: CUSTOMER_SEARCH_LIMIT })}</Text>
-          )}
-          {!isSearching && pages.hasNextPage && (
-            <Button
-              variant="default"
-              loading={pages.isFetchingNextPage}
-              onClick={() => void pages.fetchNextPage()}
-            >
-              {t('customerList.showMore')}
-            </Button>
+          {!isSearching && pages.data !== undefined && pages.data.length > 0 && (
+            <CustomerListEnd pages={pages} listedCount={pages.data.length} />
           )}
         </Stack>
       </Card>

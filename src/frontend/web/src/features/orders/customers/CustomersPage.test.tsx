@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -6,17 +6,17 @@ import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
 import { CUSTOMER_PAGE_SIZE } from './listCustomers.ts'
-import type { CustomerSummary } from './searchCustomers.ts'
+import { CUSTOMER_SEARCH_LIMIT, type CustomerSummary } from './searchCustomers.ts'
 
 const LIST_PATH = '/api/v1/customers'
 const SEARCH_PATH = '/api/v1/customers/search'
 
-/** Customer `n`, active unless said otherwise, with a phone and an address of its own. */
+/** Customer `n`, active unless said otherwise, with a phone of NFR-207's range and an address of its own. */
 function customer(n: number, name: string, retired = false): CustomerSummary {
   return {
     customerId: `0190a5e2-0000-7000-8000-${String(n).padStart(12, '0')}`,
     name,
-    phone: `+97252700${String(n).padStart(4, '0')}`,
+    phone: `+97250${String(n).padStart(7, '0')}`,
     address: `Herzl ${n}, Be’er Sheva`,
     retired,
   }
@@ -45,6 +45,37 @@ function listing(
   return asked
 }
 
+/** `count` customers, named in the order the core lists them. */
+function customers(count: number): CustomerSummary[] {
+  return Array.from({ length: count }, (_, index) =>
+    customer(index + 1, `Customer ${String(index + 1).padStart(3, '0')}`),
+  )
+}
+
+/** Answers the next read of the list with a failure the app doesn't try again by itself. */
+function failNextRead(): void {
+  server.use(
+    http.get(
+      LIST_PATH,
+      () =>
+        HttpResponse.json(
+          {
+            type: 'about:blank',
+            title: 'Internal Server Error',
+            status: 500,
+            code: 'UNEXPECTED_ERROR',
+            params: {},
+            traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          },
+          { status: 500 },
+        ),
+      { once: true },
+    ),
+  )
+}
+
+const showMore = () => screen.getByRole('button', { name: 'Show more' })
+
 /** The table's body rows, each as its cells' text; the table is named by its caption. */
 async function shownRows(caption = 'Customers'): Promise<string[][]> {
   const table = await screen.findByRole('table', { name: caption })
@@ -66,7 +97,7 @@ describe('all customers', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'All customers' })).toBeDefined()
     expect(await shownRows()).toEqual([
-      ['Dana Levi', '052-700-0001', 'Herzl 1, Be’er Sheva', 'Active'],
+      ['Dana Levi', '050-000-0001', 'Herzl 1, Be’er Sheva', 'Active'],
     ])
     expect(asked).toEqual([{ offset: '0', limit: String(CUSTOMER_PAGE_SIZE) }])
     // The name and the address keep their own reading order inside a right-to-left page (NFR-136).
@@ -85,20 +116,123 @@ describe('all customers', () => {
   })
 
   test('GivenMoreThanOnePage_WhenShowMoreIsPressed_ThenTheNextPageIsAdded', async () => {
-    const all = Array.from({ length: CUSTOMER_PAGE_SIZE + 1 }, (_, index) =>
-      customer(index + 1, `Customer ${String(index + 1).padStart(2, '0')}`),
-    )
-    const asked = listing(all)
+    const asked = listing(customers(CUSTOMER_PAGE_SIZE + 1))
     renderApp({ path: '/customers/all' })
     expect(await shownRows()).toHaveLength(CUSTOMER_PAGE_SIZE)
 
     await userEvent.click(screen.getByRole('button', { name: 'Show more' }))
 
-    await screen.findByText('Customer 51')
+    await screen.findByText('Customer 051')
     expect(await shownRows()).toHaveLength(CUSTOMER_PAGE_SIZE + 1)
     // The second page starts after the 50 already read, and is the last.
     expect(asked.map(({ offset }) => offset)).toEqual(['0', String(CUSTOMER_PAGE_SIZE)])
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
+  })
+
+  test('GivenMoreThanTwoPages_WhenShownToTheEndByKeyboard_ThenTheFocusStaysAndEndsOnTheCount', async () => {
+    const user = userEvent.setup()
+    listing(customers(2 * CUSTOMER_PAGE_SIZE + 1))
+    renderApp({ path: '/customers/all' })
+    expect(await screen.findByText('Customers listed so far: 50')).toBeDefined()
+
+    await user.click(screen.getByRole('textbox', { name: /Find a customer/ }))
+    await user.tab()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByText('Customers listed so far: 100')).toBeDefined()
+    expect(document.activeElement).toBe(showMore())
+
+    await user.keyboard('{Enter}')
+
+    const count = await screen.findByText('All customers are listed: 101')
+    await waitFor(() => expect(document.activeElement).toBe(count))
+    expect(count.getAttribute('role')).toBe('status')
+  })
+
+  test('GivenAPageLoading_WhenShowMoreIsPressedAgain_ThenItIsAskedForOnceAndTheButtonStaysEnabled', async () => {
+    const all = customers(CUSTOMER_PAGE_SIZE + 1)
+    listing(all)
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let asked = 0
+    server.use(
+      http.get(LIST_PATH, async () => {
+        asked += 1
+        await released
+        return HttpResponse.json({ customers: all.slice(CUSTOMER_PAGE_SIZE), more: false })
+      }),
+    )
+
+    await userEvent.click(showMore())
+    await waitFor(() => expect(showMore().getAttribute('aria-busy')).toBe('true'))
+    // A browser takes the focus from a disabled button; jsdom leaves it there.
+    expect(showMore()).toHaveProperty('disabled', false)
+    await userEvent.click(showMore())
+    release()
+
+    expect(await screen.findByText('All customers are listed: 51')).toBeDefined()
+    expect(asked).toBe(1)
+  })
+
+  test('GivenALaterPageFails_WhenTriedAgain_ThenThatPageIsAskedForAndAdded', async () => {
+    const asked = listing(customers(2 * CUSTOMER_PAGE_SIZE + 1))
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+    failNextRead()
+
+    await userEvent.click(showMore())
+
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    // It shows where the page was asked for: after the table, not above it.
+    const table = screen.getByRole('table', { name: 'Customers' })
+    expect(table.compareDocumentPosition(tryAgain) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+
+    await userEvent.click(tryAgain)
+
+    expect(await screen.findByText('Customers listed so far: 100')).toBeDefined()
+    expect(asked.map(({ offset }) => offset)).toEqual(['0', String(CUSTOMER_PAGE_SIZE)])
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.activeElement).toBe(showMore())
+  })
+
+  test('GivenACustomerAddedBetweenTwoPages_WhenShowMoreIsPressed_ThenNobodyIsListedTwice', async () => {
+    const all = customers(CUSTOMER_PAGE_SIZE + 1)
+    listing(all)
+    const { queryClient } = renderApp({ path: '/customers/all' })
+    await shownRows()
+    // First by name, so the last customer of the first page now opens the second one too.
+    const withAnother = [customer(900, 'Another customer'), ...all]
+    const asked = listing(withAnother)
+    const names = async () => (await shownRows()).map(([name]) => name)
+
+    await userEvent.click(showMore())
+
+    expect(await screen.findByText('All customers are listed: 51')).toBeDefined()
+    expect(await names()).toEqual(all.map(({ name }) => name))
+
+    await act(() => queryClient.refetchQueries({ queryKey: ['customers', 'list'] }))
+
+    expect(await screen.findByText('All customers are listed: 52')).toBeDefined()
+    expect(await names()).toEqual(withAnother.map(({ name }) => name))
+    expect(asked.map(({ offset }) => offset)).toEqual(['50', '0', '50'])
+  })
+
+  test('GivenACustomerRepeatedByAPage_WhenTheNextIsAskedFor_ThenItStartsAfterEveryRowAnswered', async () => {
+    const all = customers(2 * CUSTOMER_PAGE_SIZE)
+    listing(all)
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+    const asked = listing([customer(900, 'Another customer'), ...all])
+
+    await userEvent.click(showMore())
+    expect(await screen.findByText('Customers listed so far: 99')).toBeDefined()
+    await userEvent.click(showMore())
+
+    expect(await screen.findByText('All customers are listed: 100')).toBeDefined()
+    expect(asked.map(({ offset }) => offset)).toEqual(['50', '100'])
   })
 
   test('GivenAText_WhenTyped_ThenTheSearchAnswersInPlaceOfTheList', async () => {
@@ -122,6 +256,31 @@ describe('all customers', () => {
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
   })
 
+  test('GivenMoreMatchesThanTheLimit_WhenSearched_ThenTheStatusSaysTheListIsCut', async () => {
+    listing([DANA])
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.post(SEARCH_PATH, async () => {
+        await released
+        return HttpResponse.json({ customers: customers(CUSTOMER_SEARCH_LIMIT), more: true })
+      }),
+    )
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+
+    await userEvent.type(screen.getByRole('textbox', { name: /Find a customer/ }), 'Customer')
+
+    expect(screen.getByRole('status').textContent).toBe('Searching…')
+    release()
+    // Said once, and never that only twenty were found.
+    const cut = await screen.findByText(
+      'Only the first 20 matches are shown. Type more to narrow the list.',
+    )
+    expect(screen.getByRole('status')).toBe(cut)
+    expect(screen.queryByText(/Customers found/)).toBeNull()
+  })
+
   test('GivenNoCustomer_WhenThePageOpens_ThenItSaysNoneIsRegistered', async () => {
     listing([])
 
@@ -130,19 +289,19 @@ describe('all customers', () => {
     expect(await screen.findByText('No customer is registered yet.')).toBeDefined()
   })
 
-  test('GivenTheListFails_WhenThePageOpens_ThenTheFailureShowsWithTryAgain', async () => {
-    server.use(
-      http.get(LIST_PATH, () =>
-        HttpResponse.json(
-          { type: 'about:blank', status: 503, code: 'SERVICE_UNAVAILABLE', params: {} },
-          { status: 503, headers: { 'Retry-After': '1' } },
-        ),
-      ),
-    )
+  test('GivenTheListFails_WhenThePageOpens_ThenTheFailureShowsAndTryAgainReadsIt', async () => {
+    const asked = listing([DANA])
+    failNextRead()
 
     renderApp({ path: '/customers/all' })
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.queryByRole('table')).toBeNull()
 
-    expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
+    await userEvent.click(tryAgain)
+
+    expect((await shownRows()).map(([name]) => name)).toEqual(['Dana Levi'])
+    expect(asked.map(({ offset }) => offset)).toEqual(['0'])
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('GivenHebrew_WhenThePageRenders_ThenItIsRightToLeft', async () => {
@@ -154,7 +313,7 @@ describe('all customers', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'כל הלקוחות' })).toBeDefined()
     expect((await shownRows('לקוחות'))[0]).toEqual([
       'Dana Levi',
-      '052-700-0001',
+      '050-000-0001',
       'Herzl 1, Be’er Sheva',
       'פעיל',
     ])

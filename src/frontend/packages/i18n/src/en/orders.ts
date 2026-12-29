@@ -97,8 +97,7 @@ export const orders = {
   },
   customerList: {
     title: 'All customers',
-    intro:
-      'Every customer, by name, retired ones included. Type to find one by name, phone or address.',
+    intro: 'Every customer, by name, retired ones included.',
     search: 'Find a customer',
     searchHint: 'A name, a phone or an address',
     caption: 'Customers',
@@ -108,6 +107,8 @@ export const orders = {
     none: 'No customer matches. Check the spelling.',
     found: 'Customers found: {{count}}',
     cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
+    listedSoFar: 'Customers listed so far: {{count}}',
+    allListed: 'All customers are listed: {{count}}',
     showMore: 'Show more',
     columns: {
       name: 'Customer',
