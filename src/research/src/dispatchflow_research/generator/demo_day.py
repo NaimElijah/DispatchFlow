@@ -101,8 +101,12 @@ from dispatchflow_research.order_dates import (
 DEMO_SEED: Final = 179
 DEMO_ORDERS: Final = 60
 DEMO_VEHICLES: Final = 5
-FLEET_HEADROOM: Final = Decimal("1.15")
-"""How much more than the day's load the fleet carries: four vehicles carry 92 %, five 115 %."""
+FLEET_HEADROOM: Final = Decimal("1.18")
+"""How much more than the day's load the fleet carries: four vehicles carry 94 %, five 118 %.
+
+At 1.15 the routes filled so tightly that two morning orders were displaced (#222). At 1.20 the
+round up to `CAPACITY_STEP` can let four vehicles carry a day, so 1.18 keeps a margin both ways.
+"""
 CAPACITY_STEP: Final = Decimal("10")
 BLANK_PRIORITIES: Final = 4
 BAD_ORDER: Final = "SYN-179-0014"
