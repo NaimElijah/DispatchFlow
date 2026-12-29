@@ -35,8 +35,8 @@ enterprise-scale fleets.
 > searching customers, listing the flagged addresses and counting the geocoding lookups waiting, placing an order and listing a date's orders, previewing an order file and confirming or discarding it, reading the fleet register, adding and changing depots and vehicles, listing, registering and changing drivers, and reading, filling and changing a date's roster, which the core serves as thirty-two API operations, and the daily solve a worker
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
-> reasons, its flagged-addresses page lists the flagged customers and says how many lookups still wait, its location page drags
-> one's location into place, its customer form registers a customer, its depots, vehicles and
+> reasons, its flagged-addresses page lists the flagged customers and says how many lookups still wait, its location page puts
+> one's location into place, by a drag, a click or the keyboard, its customer form registers a customer, its depots, vehicles and
 > drivers pages list the depots, the vehicles and the drivers and add or change one, its roster page shows
 > who drives what on a date and fills it from the drivers' defaults, its order form finds a
 > customer and places an order, and its import screen uploads an orders file, shows its
@@ -307,7 +307,7 @@ page, its drivers page, its roster page, its order form and its import screen ca
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-two operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
-at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
+at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that puts a
 flagged customer's location into place, the customer form, the depots, vehicles and drivers pages that list the depots, the vehicles and the drivers and add or change one, the roster page that shows a date's roster, sets its drivers' shifts and vehicles and fills it from the drivers' defaults, the order form, and the import screen that uploads an orders file, shows its preview and confirms or discards it, all ten through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
@@ -523,7 +523,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Research | Its environment, with the optimizer and PyVRP installed, the order generator, and `just seed`'s day and command, against an in-memory core | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
-| Browser | The web app's production build in Chromium (Playwright): the map draws under the Content Security Policy, loads nothing from another origin, and shows its credits ([ADR-232](docs/ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) | `just e2e-check` |
+| Browser | The web app's production build in Chromium (Playwright): the map draws under the Content Security Policy, loads nothing from another origin and shows its credits; a customer's location is placed by the keyboard alone and by a click ([ADR-232](docs/ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) | `just e2e-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
 | Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |

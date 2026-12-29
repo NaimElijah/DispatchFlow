@@ -786,7 +786,8 @@ src/frontend/web/
                          the flagged-addresses list, the line of geocoding lookups waiting and
                          their queries in flagged/, with the filter
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
-                         the location page in location/, with its marker and its save,
+                         the location page in location/, with its marker, its controls for
+                         choosing on the map (ChooseOnMapControls.tsx) and its save,
                          the customer form and its page in customers/, with its save
                          (registerCustomer.ts) and the customer picker with its search
                          (searchCustomers.ts), the order form and its page in orders/,
@@ -822,11 +823,13 @@ src/frontend/web/
                          fleetCore.ts, one over the fleet register, the drivers and the rosters,
                          importCore.ts, one over an orders file's upload, confirmation and discard,
                          rosterFleet.ts, the fleet the roster's tests share,
-                         contractTable.ts, the codes a table of the contract lists,
+                         flaggedCore.ts, the location page's customers and the answers to its
+                         calls, contractTable.ts, the codes a table of the contract lists,
                          the example form, and mapLibreStub.tsx and useMapStub.ts, react-map-gl's
                          MapLibre components and hook as every test sees them, with drawnMaps.ts,
                          the props of each map drawn, of what is drawn on it and of the markers
-                         on a map now, and dragMarker.ts, which drops a marker as a drag ends
+                         on a map now, and dragMarker.ts, which drops a marker as a drag ends and
+                         clicks the map
 ```
 
 Imports point one way, from `src/` itself to `features/`, `routes/`, `components/` and `lib/`:
