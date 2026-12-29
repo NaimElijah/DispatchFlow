@@ -251,6 +251,20 @@ class OrdersViewsPersistenceIT {
                 .allSatisfy(summary -> assertThat(summary.name().text()).contains("-"));
     }
 
+    @Test
+    void GivenTwoCustomersWithOneName_WhenListedFromAnOffset_ThenTheLowerIdComesFirstAndTheOffsetSkipsIt() {
+        CustomerId second = seed(16, ContactName.of("QXLISTED"), PhoneNumber.parse("03-111-1116"));
+        CustomerId first = seed(15, ContactName.of("QXLISTED"), PhoneNumber.parse("03-111-1115"));
+
+        // Every IT shares the database, so the two stand somewhere among its other customers.
+        List<CustomerId> all = ids(views.customers(0, 100_000));
+        int at = all.indexOf(first);
+
+        assertThat(all).containsSubsequence(first, second);
+        assertThat(ids(views.customers(at, 2))).containsExactly(first, second);
+        assertThat(ids(views.customers(at + 1, 1))).containsExactly(second);
+    }
+
     private CustomerId seed(int n, ContactName name, PhoneNumber phone) {
         return seed(n, name, phone, Address.of("רחוב " + n + ", תל אביב"));
     }

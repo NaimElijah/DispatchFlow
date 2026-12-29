@@ -468,7 +468,7 @@ class CustomerControllerIT {
 
     /** Proxies log URLs, so what the dispatcher typed never goes in one (ADR-223). */
     @Test
-    void GivenTheTextInTheUrl_WhenSearched_ThenNoOperationServesIt() {
+    void GivenTheTextInTheUrl_WhenSearched_ThenNoOperationReadsIt() {
         MvcTestResult onTheCustomers = mvc.get()
                 .uri("/api/v1/customers?text={text}&limit={limit}", "QXINTHEURL", 50)
                 .exchange();
@@ -705,10 +705,10 @@ class CustomerControllerIT {
 
     @Test
     void GivenThreeCustomers_WhenListed_ThenTheyComeByNameWithRetiredOnesAndWithoutAnonymizedOnes() {
-        // Stored out of name order, so the list's order is the query's.
-        CustomerId retired = aNamedCustomer(903, "QXLIST Bet", CustomerEnd.RETIRED);
+        // By ID and in the order they are stored, the names run backwards: the order is the query's.
+        CustomerId retired = aNamedCustomer(901, "QXLIST Bet", CustomerEnd.RETIRED);
         CustomerId anonymized = aNamedCustomer(902, "QXLIST Gimel", CustomerEnd.ANONYMIZED);
-        CustomerId active = aNamedCustomer(901, "QXLIST Alef", CustomerEnd.NONE);
+        CustomerId active = aNamedCustomer(903, "QXLIST Alef", CustomerEnd.NONE);
 
         // Every IT shares the database, so the list holds other customers too: read every page, and
         // look at these three among them.
@@ -722,14 +722,14 @@ class CustomerControllerIT {
                 .doesNotContain(anonymized.value().toString());
         assertThat(listed).extracting(entry -> entry.get("retired")).containsExactly(false, true);
         assertThat(listed.getFirst())
-                .containsEntry("phone", "+972527000901")
-                .containsEntry("address", "רגר 901, באר שבע");
+                .containsEntry("phone", "+972527000903")
+                .containsEntry("address", "רגר 903, באר שבע");
     }
 
     @Test
     void GivenMoreCustomersThanThePage_WhenTheFirstPageIsListed_Then200WithMoreAndNoStore() {
-        aNamedCustomer(904, "QXLIST Dalet", CustomerEnd.NONE);
-        aNamedCustomer(905, "QXLIST He", CustomerEnd.NONE);
+        aNamedCustomer(904, "QXPAGE Dalet", CustomerEnd.NONE);
+        aNamedCustomer(905, "QXPAGE He", CustomerEnd.NONE);
 
         MvcTestResult page = listCustomers(0, 1);
 
