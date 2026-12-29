@@ -1,8 +1,8 @@
 import {
   depotSchema,
-  DIRECTION_MARKS,
   type DepotFormValues,
   type ParsedDepot,
+  withoutDirectionMarks,
 } from '@dispatchflow/schemas'
 import { Alert, Group, Stack, Text } from '@mantine/core'
 import { useState, type ClipboardEvent, type ReactNode } from 'react'
@@ -313,7 +313,8 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
   const { isSubmitted } = useFormState({ control })
 
   const pasteLocation = (event: ClipboardEvent) => {
-    const text = event.clipboardData.getData('text').replace(DIRECTION_MARKS, '')
+    // The pattern may match a space in several places, so long runs of them would freeze the page.
+    const text = withoutDirectionMarks(event.clipboardData.getData('text')).replace(/\s+/g, ' ')
     const copied = COPIED_LOCATION.exec(text)
     if (copied === null || pending) {
       return

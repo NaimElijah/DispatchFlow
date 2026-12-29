@@ -6,7 +6,7 @@ import {
   weightKg,
   wholeNumber,
 } from '@dispatchflow/schemas'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -19,8 +19,11 @@ import { SchemaForm } from '../SchemaForm.tsx'
 import { useSchemaForm } from '../useSchemaForm.ts'
 import { DateField } from './DateField.tsx'
 import { NumberField } from './NumberField.tsx'
+import { SelectField, type SelectOption } from './SelectField.tsx'
 import { TimeField } from './TimeField.tsx'
 import { TimeWindowField } from './TimeWindowField.tsx'
+
+type User = ReturnType<typeof userEvent.setup>
 
 const REQUIRED = 'This is required. Fill it in.'
 
@@ -169,6 +172,86 @@ function AmountsForm({
       <SaveButton />
     </SchemaForm>
   )
+}
+
+const vehicleChoiceSchema = z.object({ vehicle: z.string() })
+
+const VEHICLES: readonly SelectOption[] = [
+  { value: 'v1', label: 'V01' },
+  { value: 'v2', label: 'V02' },
+  { value: 'v3', label: 'V03' },
+]
+
+const NAMES_THAT_BEGIN_ALIKE: readonly SelectOption[] = [
+  { value: 'v1', label: 'V01' },
+  { value: 'v10', label: 'Van 10' },
+  { value: 'v11', label: 'Van 1' },
+]
+
+/**
+ * A form of one choice, whose save hands over the choice the form holds, with a button for each
+ * thing that can happen to the choice while the form is open.
+ */
+function VehicleChoiceForm({
+  chosen,
+  vehicles: openingVehicles,
+  onSave,
+}: {
+  readonly chosen: string
+  readonly vehicles: readonly SelectOption[]
+  readonly onSave: (vehicle: string) => void
+}) {
+  const form = useSchemaForm(vehicleChoiceSchema, { defaultValues: { vehicle: chosen } })
+  const [vehicles, setVehicles] = useState(openingVehicles)
+  const [first, ...others] = vehicles
+
+  return (
+    <SchemaForm
+      form={form}
+      schema={vehicleChoiceSchema}
+      save={{ isPending: false, error: null, reset: () => undefined }}
+      onSubmit={async ({ vehicle }) => onSave(vehicle)}
+    >
+      <SelectField control={form.control} name="vehicle" label="Vehicle" options={vehicles} />
+      <SaveButton />
+      <button type="button" onClick={() => setVehicles(others)}>
+        Retire the first
+      </button>
+      <button type="button" onClick={() => setVehicles([{ ...first, label: 'New' }, ...others])}>
+        Rename the first
+      </button>
+      <button type="button" onClick={() => form.reset({ vehicle: '' })}>
+        Choose none
+      </button>
+    </SchemaForm>
+  )
+}
+
+/**
+ * Opens a form on a chosen vehicle, or on none for an empty text, with the focus in its box and the
+ * box's text selected.
+ */
+async function openVehicleChoice(chosen: string, vehicles = VEHICLES) {
+  const user = userEvent.setup()
+  const onSave = vi.fn<(vehicle: string) => void>()
+  renderComponent(<VehicleChoiceForm chosen={chosen} vehicles={vehicles} onSave={onSave} />)
+  const vehicle = screen.getByRole<HTMLInputElement>('combobox', { name: 'Vehicle' })
+  await user.tab()
+  expect(document.activeElement).toBe(vehicle)
+  return { user, vehicle, onSave }
+}
+
+const press = (user: User, button: string) =>
+  user.click(screen.getByRole('button', { name: button }))
+
+/** The names the list holds, in its order. */
+const listedVehicles = () =>
+  [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)
+
+/** The option a screen reader is told is highlighted, or nothing when it is told of none. */
+const announcedIn = (box: HTMLElement) => {
+  const optionId = box.getAttribute('aria-activedescendant')
+  return optionId === null ? undefined : document.getElementById(optionId)?.textContent
 }
 
 /** The two ways a number gets into a box that has the focus. */
@@ -596,6 +679,33 @@ describe('fields', () => {
     expect(phone).toHaveProperty('value', '+972501234567')
   })
 
+  test('GivenAPhoneCopiedWithInvisibleDirectionMarks_WhenPasted_ThenTheFieldHoldsItWithoutThem', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole('textbox', { name: strings.phone })
+
+    await user.click(phone)
+    await user.paste('\u200f+972 50 123 4567\u200e')
+
+    expect(phone).toHaveProperty('value', '+972 50 123 4567')
+  })
+
+  test('GivenAPhoneSelectedWhole_WhenItTakesFocus_ThenItIsStillSelectedAsItWasTyped', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole<HTMLInputElement>('textbox', { name: strings.phone })
+    await user.type(phone, '+972501234567')
+    await user.tab()
+
+    // As Chrome does for Tab, which selects the text before the field hears of the focus.
+    phone.select()
+    act(() => phone.focus())
+
+    // What is typed next takes the old number's place.
+    expect(phone.value).toBe('+972501234567')
+    expect([phone.selectionStart, phone.selectionEnd]).toEqual([0, phone.value.length])
+  })
+
   test('GivenTheTextFields_WhenRendered_ThenEachAsksForNoAutofillItselfAndSoDoesTheForm', () => {
     renderComponent(<ExampleForm etag={null} />)
 
@@ -648,6 +758,31 @@ describe('fields', () => {
     expect(phone).toHaveProperty('value', '+44 20 7946 0958')
   })
 
+  test('GivenALabelPastedWithItsPhone_WhenTheUserLeavesTheField_ThenItShowsWhatWasPasted', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const phone = screen.getByRole('textbox', { name: strings.phone })
+    await user.click(phone)
+
+    await user.paste('טל: 050-0000008')
+    await user.tab()
+
+    // Shown as the number alone, it would look right and still be refused.
+    expect(phone).toHaveProperty('value', 'טל: 050-0000008')
+  })
+
+  test('GivenASelect_WhenItTakesFocus_ThenItsListStaysClosedUntilAskedFor', async () => {
+    const user = userEvent.setup()
+    renderComponent(<ExampleForm etag={null} />)
+    const select = screen.getByRole('combobox', { name: strings.depot })
+
+    act(() => select.focus())
+    expect(select.getAttribute('aria-expanded')).not.toBe('true')
+    await user.keyboard('{ArrowDown}')
+
+    expect(select.getAttribute('aria-expanded')).toBe('true')
+  })
+
   test('GivenTheSelectsOptions_WhenOpened_ThenEachSitsInABdi', async () => {
     const user = userEvent.setup()
     renderComponent(<ExampleForm etag={null} />)
@@ -660,6 +795,220 @@ describe('fields', () => {
       expect(shown.tagName, label).toBe('BDI')
       expect(shown.closest('[role="option"]'), label).not.toBeNull()
     }
+  })
+
+  test('GivenAChosenVehicle_WhenAPartOfAnotherIsTypedAndEntered_ThenTheBoxShowsItAndOnlyTheNextEnterSavesIt', async () => {
+    const { user, vehicle, onSave } = await openVehicleChoice('v1')
+
+    await user.keyboard('2{Enter}')
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(vehicle.value).toBe('V02')
+    expect(vehicle.getAttribute('aria-expanded')).toBe('false')
+
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(onSave.mock.calls).toEqual([['v2']]))
+  })
+
+  test.each([
+    { chosen: 'v1', name: 'V01' },
+    { chosen: '', name: '' },
+  ])(
+    'GivenTextThatMatchesNothing_WhenEnteredThenLeft_ThenNothingIsSavedAndTheChoiceIsBack (chosen: "$name")',
+    async ({ chosen, name }) => {
+      const { user, vehicle, onSave } = await openVehicleChoice(chosen)
+
+      await user.keyboard('zzz{Enter}')
+
+      expect(vehicle.value).toBe('zzz')
+      expect(vehicle.getAttribute('aria-expanded')).toBe('true')
+
+      await user.tab()
+
+      expect(vehicle.value).toBe(name)
+      expect(onSave).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each([
+    { text: 'an emptied box', keys: '{Delete}' },
+    { text: 'a part of several names', keys: 'V0' },
+  ])(
+    'GivenAChosenVehicleThatStillMatches_WhenEntered_ThenItStaysTheChoice ($text)',
+    async ({ keys }) => {
+      const { user, vehicle, onSave } = await openVehicleChoice('v2')
+      await user.keyboard(keys)
+      expect(listedVehicles()).toEqual(['V02', 'V01', 'V03'])
+
+      await user.keyboard('{Enter}')
+
+      expect(vehicle.value).toBe('V02')
+      expect(onSave).not.toHaveBeenCalled()
+
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => expect(onSave.mock.calls).toEqual([['v2']]))
+    },
+  )
+
+  test.each(['Main', 'Mai'])(
+    'GivenTwoOfOneNameAndTheSecondChosen_WhenItIsTypedAgainAndEntered_ThenItStaysTheChoice (typed: "%s")',
+    async (typed) => {
+      const { user, onSave } = await openVehicleChoice('d2', [
+        { value: 'd1', label: 'Main' },
+        { value: 'd2', label: 'Main' },
+      ])
+
+      await user.keyboard(`${typed}{Enter}{Enter}`)
+
+      await waitFor(() => expect(onSave.mock.calls).toEqual([['d2']]))
+    },
+  )
+
+  test.each([
+    { typed: '2', key: '{Enter}', listed: ['V02'] },
+    { typed: '2', key: '{ArrowDown}', listed: ['V02'] },
+    { typed: '{Delete}', key: '{Enter}', listed: ['V01', 'V02', 'V03'] },
+  ])(
+    'GivenTypedTextWhoseListEscapeClosed_WhenItOpensAgain_ThenItHoldsTheMatchesAndEnterTakesTheFirst ($typed, $key)',
+    async ({ typed, key, listed }) => {
+      const { user, vehicle, onSave } = await openVehicleChoice('v1')
+      await user.keyboard(`${typed}{Escape}`)
+      expect(vehicle.getAttribute('aria-expanded')).toBe('false')
+
+      await user.keyboard(key)
+
+      expect(vehicle.getAttribute('aria-expanded')).toBe('true')
+      expect(listedVehicles()).toEqual(listed)
+      expect(onSave).not.toHaveBeenCalled()
+
+      await user.keyboard('{Enter}')
+
+      expect(vehicle.value).toBe(listed[0])
+      expect(onSave).not.toHaveBeenCalled()
+    },
+  )
+
+  test('GivenANameThatALongerOneHolds_WhenTypedAndEntered_ThenItIsTakenAndNotTheLongerOne', async () => {
+    const { user, vehicle } = await openVehicleChoice('v1', NAMES_THAT_BEGIN_ALIKE)
+
+    await user.keyboard(' van 1 {Enter}')
+
+    expect(vehicle.value).toBe('Van 1')
+  })
+
+  test.each([
+    { way: 'a click on Save', leave: (user: User) => press(user, 'Save') },
+    { way: 'Tab, then Enter on Save', leave: (user: User) => user.keyboard('{Tab}{Enter}') },
+    {
+      way: 'Escape, then a click on Save',
+      leave: async (user: User) => {
+        await user.keyboard('{Escape}')
+        await press(user, 'Save')
+      },
+    },
+  ])(
+    'GivenANameTypedInFull_WhenSavedWithoutEnter_ThenItIsTheOneSaved ($way)',
+    async ({ leave }) => {
+      const { user, vehicle, onSave } = await openVehicleChoice('v2')
+      await user.keyboard('v03')
+
+      await leave(user)
+
+      await waitFor(() => expect(onSave.mock.calls).toEqual([['v3']]))
+      expect(vehicle.value).toBe('V03')
+    },
+  )
+
+  test.each([
+    { typed: 'Van 10', shown: 'Van 10', saved: 'v10' },
+    { typed: 'Van 1x', shown: 'V01', saved: 'v1' },
+  ])(
+    'GivenANameThatBeginsAnother_WhenTypedPastAndSaved_ThenItIsNotTheOneSaved (typed: "$typed")',
+    async ({ typed, shown, saved }) => {
+      const { user, vehicle, onSave } = await openVehicleChoice('v1', NAMES_THAT_BEGIN_ALIKE)
+
+      await user.keyboard(typed)
+      expect(vehicle.value).toBe(typed)
+      await press(user, 'Save')
+
+      await waitFor(() => expect(onSave.mock.calls).toEqual([[saved]]))
+      expect(vehicle.value).toBe(shown)
+    },
+  )
+
+  test('GivenAVehicleTypedAndTaken_WhenTheListIsOpenedAgain_ThenEveryVehicleIsListedInOrder', async () => {
+    const { user, vehicle } = await openVehicleChoice('v1')
+    await user.keyboard('V02')
+    expect(listedVehicles()).toEqual(['V02'])
+
+    await user.keyboard('{Enter}')
+    await user.click(vehicle)
+
+    expect(listedVehicles()).toEqual(['V01', 'V02', 'V03'])
+  })
+
+  test('GivenAChoiceLeftAsItWas_WhenEntered_ThenTheFormIsSaved', async () => {
+    const { user, onSave } = await openVehicleChoice('v2')
+
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(onSave.mock.calls).toEqual([['v2']]))
+  })
+
+  test.each([
+    { change: 'Retire the first', shown: 'V01', saved: 'v1' },
+    { change: 'Rename the first', shown: 'New', saved: 'v1' },
+    { change: 'Choose none', shown: '', saved: '' },
+  ])(
+    'GivenAChoiceThatChangedOutsideTheBox_WhenItsListIsOpenedThenClosedAndEnterPressed_ThenTheFormIsSavedWithIt ($change)',
+    async ({ change, shown, saved }) => {
+      const { user, vehicle, onSave } = await openVehicleChoice('v1')
+      await press(user, change)
+      expect(vehicle.value).toBe(shown)
+
+      await user.click(vehicle)
+      // Enter would keep the choice here, so no other may have the highlight's colour, its only sign.
+      expect(document.querySelector('[data-combobox-selected]')).toBeNull()
+      await user.keyboard('{Escape}{Enter}')
+
+      await waitFor(() => expect(onSave.mock.calls).toEqual([[saved]]))
+    },
+  )
+
+  test('GivenAnOpenList_WhenTypingAndTheArrowsMoveTheHighlight_ThenAScreenReaderIsToldOfTheOneEnterTakes', async () => {
+    const { user, vehicle } = await openVehicleChoice('v1')
+    expect(announcedIn(vehicle)).toBeUndefined()
+
+    await user.keyboard('V')
+    expect(announcedIn(vehicle)).toBe('V01')
+    await user.keyboard('{ArrowDown}')
+    expect(announcedIn(vehicle)).toBe('V02')
+    await user.keyboard('0')
+    expect(announcedIn(vehicle)).toBe('V01')
+    // The same option as the last arrow's: Mantine sees no change in it, and writes nothing.
+    await user.keyboard('{ArrowDown}')
+    expect(announcedIn(vehicle)).toBe('V02')
+    await user.keyboard('{Enter}')
+
+    expect(vehicle.value).toBe('V02')
+    expect(announcedIn(vehicle)).toBeUndefined()
+  })
+
+  test('GivenATypedListWithAHighlight_WhenItIsClosedOrMatchesNothing_ThenAScreenReaderIsToldOfNoOption', async () => {
+    const { user, vehicle } = await openVehicleChoice('v1')
+    const status = screen.getByRole('status')
+    await user.keyboard('V0')
+    expect(announcedIn(vehicle)).toBe('V01')
+    expect(status.textContent).toBe('')
+
+    await user.keyboard('{Escape}')
+    expect(vehicle.hasAttribute('aria-activedescendant')).toBe(false)
+    await user.keyboard('z')
+
+    expect(vehicle.hasAttribute('aria-activedescendant')).toBe(false)
+    expect(status.textContent).toBe('Nothing matches')
   })
 
   test('GivenADateFieldInHebrew_WhenADayIsChosen_ThenTheMonthIsNamedInHebrewAndTheDayShownAsDayMonthYear', async () => {

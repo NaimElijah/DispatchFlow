@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { depotIdOf, startFleetCore, vehicleIdOf } from './fleetCore.ts'
+import { accountIdOf, depotIdOf, startFleetCore, vehicleIdOf } from './fleetCore.ts'
 import { sendJson } from './sendJson.ts'
 
 const DEPOTS = '/api/v1/fleet/depots'
@@ -140,6 +140,26 @@ test.for([
 )
 
 test.for([
+  ['Name', { ...detailsOf(1, 1, 'V01'), plate: '7654321' }, 'DUPLICATE_VEHICLE_NAME'],
+  ['Plate', { ...detailsOf(1, 1, 'V03'), plate: '12-345-67' }, 'DUPLICATE_PLATE'],
+] as const)(
+  'GivenAnActiveVehicle_WhenAnotherIsChangedToIts%s_ThenTheFakeCoreAnswers422',
+  async ([, details, code]) => {
+    startFleetCore({
+      depots: [{ depotId: depotIdOf(1), name: 'North depot', active: true }],
+      vehicles: [
+        { vehicleId: vehicleIdOf(1), active: true, ...detailsOf(1, 1, 'V01'), plate: '1234567' },
+        { vehicleId: vehicleIdOf(2), active: true, ...detailsOf(1, 1, 'V02'), plate: '2222222' },
+      ],
+    })
+
+    expect(await refusalOf('PUT', `${VEHICLES}/${vehicleIdOf(2)}`, CURRENT, details)).toMatchObject(
+      { status: 422, error: { code, params: { usedBy: vehicleIdOf(1) } } },
+    )
+  },
+)
+
+test.for([
   ['ItsOwnNameAndPlate', 'PUT', `/${vehicleIdOf(1)}`, detailsOf(1, 1), 204],
   ['ARetiredVehiclesName', 'POST', '', { ...detailsOf(1, 1, 'V02'), plate: '7654321' }, 201],
 ] as const)(
@@ -177,3 +197,58 @@ test('GivenFifteenActiveVehicles_WhenOneMoreIsAdded_ThenTheFleetIsFull', async (
     error: { code: 'FLEET_FULL', params: { limit: 15 } },
   })
 })
+
+const DRIVERS = '/api/v1/fleet/drivers'
+
+/** A driver's details, as a change sends them. */
+const DRIVER_DETAILS = {
+  name: 'Dana Levi',
+  phone: '050-000-0001',
+  defaultShift: { start: '07:00', end: '16:00' },
+  defaultVehicleId: vehicleIdOf(1),
+}
+
+/** Starts a core with an active driver, 1, a retired one, 2, both at version 3, and a free account, 3. */
+function startDrivers() {
+  return startFleetCore({
+    drivers: [
+      { accountId: accountIdOf(1), active: true, etag: '"3"', ...DRIVER_DETAILS },
+      { accountId: accountIdOf(2), active: false, etag: '"3"', ...DRIVER_DETAILS },
+    ],
+    accounts: [{ accountId: accountIdOf(3), address: 'driver-3@dispatchflow.test' }],
+  })
+}
+
+test.for([
+  ['ARegisteredAccount', 1, 'DRIVER_ALREADY_REGISTERED'],
+  ['ARetiredDriversAccount', 2, 'DRIVER_ALREADY_REGISTERED'],
+  ['AnAccountThatIsNoDrivers', 9, 'NOT_AN_ACTIVE_DRIVER'],
+] as const)(
+  'Given%s_WhenADriverIsRegisteredForIt_ThenTheFakeCoreAnswers422',
+  async ([, digit, code]) => {
+    startDrivers()
+    const accountId = accountIdOf(digit)
+
+    expect(await refusalOf('POST', DRIVERS, {}, { accountId, ...DRIVER_DETAILS })).toMatchObject({
+      status: 422,
+      error: { code, params: { driver: accountId } },
+    })
+  },
+)
+
+test.for([
+  ['NoIfMatch', 1, {}, 400, 'INVALID_REQUEST'],
+  ['TheRegistersVersion', 1, CURRENT, 412, 'STALE_VERSION'],
+  ['AnOlderVersionOfARetiredDriver', 2, { 'If-Match': '"2"' }, 412, 'STALE_VERSION'],
+  ['ARetiredDriver', 2, { 'If-Match': '"3"' }, 422, 'NOT_AN_ACTIVE_DRIVER'],
+  ['AnUnknownDriver', 9, { 'If-Match': '"3"' }, 404, 'NOT_FOUND'],
+] as const)(
+  'Given%s_WhenADriverIsChanged_ThenTheFakeCoreRefusesIt',
+  async ([, digit, headers, status, code]) => {
+    startDrivers()
+
+    expect(
+      await refusalOf('PUT', `${DRIVERS}/${accountIdOf(digit)}`, { ...headers }, DRIVER_DETAILS),
+    ).toMatchObject({ status, error: { code } })
+  },
+)

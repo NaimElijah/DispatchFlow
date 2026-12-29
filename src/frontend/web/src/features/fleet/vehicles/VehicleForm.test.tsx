@@ -61,7 +61,7 @@ async function fillIn(user: User, { plate = '12-345-67', weight = '180', volume 
 async function choose(user: User, name: string, depot: string) {
   await user.click(depotField(name))
   await user.keyboard(depot)
-  await user.keyboard('{ArrowDown}{Enter}')
+  await user.keyboard('{Enter}')
 }
 
 const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save vehicle' }))
@@ -155,6 +155,19 @@ describe('adding a vehicle', () => {
 
     expect(core.writes[0].body).toMatchObject({ plate: '793-45 571' })
     expect(await screen.findByRole('cell', { name: '79345571' })).toBeDefined()
+  })
+
+  test('GivenAPlateCopiedWithInvisibleDirectionMarks_WhenPasted_ThenTheBoxHoldsItWithoutThem', async () => {
+    const user = userEvent.setup()
+    startFleetCore({ depots: [NORTH] })
+    await openForm(user, 'Add vehicle')
+
+    // A mark left in the box would draw the groups in the opposite order, though the box reads left
+    // to right.
+    await user.click(field(PLATE))
+    await user.paste('\u200f12 345 67')
+
+    expect(field(PLATE)).toHaveProperty('value', '12 345 67')
   })
 
   test('GivenAPlateOfElevenCharacters_WhenSaving_ThenTheFormRefusesBeforeSending', async () => {

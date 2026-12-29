@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { z } from './zod.ts'
 import { depotSchema } from './depot.ts'
+import { driverSchema } from './driver.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
 import { placeOrderSchema } from './placeOrder.ts'
@@ -231,6 +232,32 @@ test('GivenTheVehicleFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCome
       'name',
       'plate',
       'startDepotId',
+    ])
+    for (const issue of issues) {
+      expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
+    }
+  }
+})
+
+test('GivenTheDriverFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const wrong = [
+    { accountId: '', name: '', phone: '', defaultShift: { start: '16:00', end: '07:00' } },
+    {
+      name: 'x'.repeat(101),
+      phone: '123',
+      defaultShift: { start: '07:00', end: '07:00' },
+      defaultVehicleId: '',
+    },
+  ]
+
+  for (const values of wrong) {
+    const issues = driverSchema.safeParse(values, { error: () => SENTINEL }).error?.issues ?? []
+    expect(issues.map((issue) => issue.path.join('.')).sort()).toEqual([
+      'accountId',
+      'defaultShift',
+      'defaultVehicleId',
+      'name',
+      'phone',
     ])
     for (const issue of issues) {
       expect(issue.message, issue.path.join('.')).toBe(SENTINEL)

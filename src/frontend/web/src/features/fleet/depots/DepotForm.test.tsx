@@ -445,6 +445,7 @@ describe('typing a location', () => {
     ['31.2586832 34.7976453', 'Longitude'],
     ['(31.25868321234567, 34.79764531234567)', 'Latitude'],
     ['\u200e31.2586832° N, 34.7976453° E', 'Latitude'],
+    ['  31.2586832  ,\t 34.7976453 ', 'Latitude'],
   ])(
     'GivenALocationCopiedFromAMap_WhenPastedIntoOneBox_ThenBothAreFilled: %s into %s',
     async ([copied, box]) => {
@@ -463,6 +464,19 @@ describe('typing a location', () => {
       expect(core.writes[0].body).toEqual({ name: 'North depot', location: LOCATION })
     },
   )
+
+  test('GivenLongRunsOfSpaces_WhenPasted_ThenThePageDoesNotFreeze', async () => {
+    const user = userEvent.setup()
+    startFleetCore()
+    await openForm(user, 'Add depot')
+
+    // Matched space by space, these two runs would take a minute, far past the test's own limit.
+    const spaces = ' '.repeat(6000)
+    await user.click(field('Latitude'))
+    await user.paste(`31.25${spaces}34.79${spaces}x`)
+
+    expect(field('Longitude')).toHaveProperty('value', '')
+  })
 
   test('GivenOneNumber_WhenPasted_ThenOnlyItsBoxIsFilled', async () => {
     const user = userEvent.setup()

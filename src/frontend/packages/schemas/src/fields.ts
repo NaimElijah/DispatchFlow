@@ -53,8 +53,14 @@ export function optionalText(maxLength: number) {
     .transform(noneWhenEmpty)
 }
 
-/** The invisible direction marks that text copied from a right-to-left page may carry. */
-export const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
+/**
+ * A text without the invisible direction marks that one copied from a right-to-left page may carry,
+ * for a value that has no use for them, such as a phone or a plate: they fail its check, and nobody
+ * could see them to correct it.
+ */
+export const withoutDirectionMarks = (text: string) => text.replaceAll(DIRECTION_MARKS, '')
 
 /** A required choice from a select field: the chosen option's value. */
 export const choice = z.string().refine(isFilled, refusal('REQUIRED'))
@@ -93,12 +99,22 @@ function secondsOf(time: string): number {
 const endsAfterStart = ({ start, end }: WindowEnds) => secondsOf(end) > secondsOf(start)
 
 /**
- * A required time window: both ends, and the end after the start (BR-35). The order check's refusal
- * sits on the window itself, so the field shows it once for the pair.
+ * A required time window: both ends, and the end after the start. The order check's refusal sits on
+ * the window itself, so the field shows it once for the pair.
+ *
+ * @param endsTooEarly the refusal of a window that doesn't end after it starts: the server's own code
+ *   for this kind of window, so its text says what the two times are
  */
-export const timeWindow = z
-  .object({ start: timeOfDay, end: timeOfDay })
-  .refine(endsAfterStart, refusal('INVALID_TIME_WINDOW'))
+export function requiredWindow(endsTooEarly: SchemaCode) {
+  return z.object({ start: timeOfDay, end: timeOfDay }).refine(
+    // An end that is no time has its own refusal, and no order to check.
+    (ends) => !isLocalTime(ends.start) || !isLocalTime(ends.end) || endsAfterStart(ends),
+    refusal(endsTooEarly),
+  )
+}
+
+/** A required delivery window (BR-35): see {@link requiredWindow}. */
+export const timeWindow = requiredWindow('INVALID_TIME_WINDOW')
 
 /**
  * An optional time window: both ends or neither, where neither is two empty texts and means none,
@@ -193,11 +209,13 @@ export function optionalNumber<TBlock extends z.ZodType<number, number>>(block: 
 const isPhoneNumber = (text: string) => isValidPhoneNumber(text, PHONE_REGION)
 
 /**
- * A required phone number, as typed: a local Israeli number or an international one. The server
+ * A required phone number, as typed but for invisible direction marks (see
+ * {@link withoutDirectionMarks}): a local Israeli number or an international one. The server
  * parses it again and stores it as E.164 (FR-377).
  */
 export const phoneNumber = z
   .string()
+  .overwrite(withoutDirectionMarks)
   .trim()
   .refine(isFilled, { ...refusal('REQUIRED'), abort: true })
   .refine(isPhoneNumber, refusal('INVALID_PHONE_NUMBER'))
@@ -205,6 +223,7 @@ export const phoneNumber = z
 /** An optional phone number. Empty means none, and leaves the field out of the request body. */
 export const optionalPhoneNumber = z
   .string()
+  .overwrite(withoutDirectionMarks)
   .trim()
   .refine((text) => !isFilled(text) || isPhoneNumber(text), refusal('INVALID_PHONE_NUMBER'))
   .transform(noneWhenEmpty)

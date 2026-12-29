@@ -1,6 +1,6 @@
 # ADR-231: A plan's matrix is compressed with the JDK's Deflater and found by a SHA-256 of its locations
 
-- **Status:** Proposed; would amend ADR-052 and ADR-127
+- **Status:** Accepted
 - **Date:** 2026-12-28
 
 ## Context
@@ -15,9 +15,9 @@ numbers and the hash. [#191][ISSUE-191] builds that table. Two things are still 
 - **The hash:** its function, and the form of the points it is taken over.
 
 Measured on 2026-12-28 with Python's `zlib`, which is the same Deflate format, on a real 215-point
-table (15 depots and 200 customers, [ADR-060]): OSRM 26.11 over the Be'er Sheva extract, for random
-points in the city's box, each value a fraction rounded up as the core rounds it. A stand-in built from
-straight-line distances with random noise gave 44% and 56%.
+table (15 depots and 200 customers, the most [ADR-052] counts for a plan): OSRM 26.11 over the Be'er
+Sheva extract, for random points in the city's box, each value a fraction rounded up as the core rounds
+it. A stand-in built from straight-line distances with random noise gave 44% and 56%.
 
 | Part | Raw | Deflate, level 6 | Time |
 |---|---|---|---|
@@ -41,7 +41,7 @@ was written of the aggregates' tables, and the table [ADR-052] asks for has a `j
 
 ## Decision
 
-Decided on 28 December 2026.
+Decided on 29 December 2026.
 
 1. **The seconds and the metres are each a `bytea` of the JDK's Deflate, at its default level,** over
    the little-endian `int32` values in row-major order, as they travel to the optimizer ([ADR-052]),
@@ -58,7 +58,7 @@ Decided on 28 December 2026.
 ## Consequences
 
 - **Easy:** no new dependency, and no row in the tech stack. A row is about 180 kB, not 370 kB.
-- **Easy:** the hash finds a match, and spares a rewrite, without reading the stored list.
+- **Easy:** the hash finds a match, and spares a rewrite, with no need for the stored list.
 - **Hard:** zstd would be faster, at about the same size. At a few milliseconds a part, that doesn't
   matter at one company's 15 vehicles.
 - **Cost:** a deflate on each successful solve, and an inflate on each read of a stored matrix.
@@ -67,11 +67,13 @@ Decided on 28 December 2026.
 - **Risk:** the locations alone find a matrix, so a plan solved again over the same ones reuses its
   times however old the road data behind them is. [ADR-052] accepted that for up to 60 days
   ([NFR-129]), but nothing enforces the 60 days, and an order may be dated a year ahead ([BR-141]).
-- **Risk:** the hash and the numbers are not anonymous. With the plan's depots or its other points known,
-  either can give a customer's point back. [ADR-121] decision 8 keeps both after 90 days, which has to be
-  looked at again before retention is built, and before real data arrives.
-- **Risk:** stored numbers that can't be read are logged as an error and count as no match, so each
-  solve of that plan asks OSRM until its row is deleted by the database's owner.
+- **Risk:** the hash and the numbers are not anonymous. With some of the plan's points known, such as its
+  depots, the numbers can give a customer's point back, and with all its other points known, so can the
+  hash. [ADR-121] decision 8 keeps both after 90 days, which has to be looked at again before retention
+  is built, and before real data arrives.
+- **Risk:** stored numbers that can't be read are logged as an error and count as no match, so each solve
+  over those locations asks OSRM, until a successful solve over other locations replaces the row or the
+  database's owner deletes it.
 
 ## Alternatives considered
 
@@ -89,6 +91,8 @@ Decided on 28 December 2026.
 - a stored matrix's size or its time to compress matters: the plans grow past [ADR-060]'s limits, or a
   read of a stored matrix shows in a profile; or
 - the monthly refresh of the road data is built ([NFR-129]), which leaves stored matrices behind it; or
+- retention is about to be built, or real data to arrive: what the hash and the numbers give away is
+  looked at again; or
 - a second adapter table wants a JSON column.
 
 [ADR-052]: ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md
