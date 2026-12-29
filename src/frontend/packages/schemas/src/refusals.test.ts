@@ -3,7 +3,6 @@ import { z } from './zod.ts'
 import { depotSchema } from './fleet/depot.ts'
 import { driverSchema } from './fleet/driver.ts'
 import { exampleSchema } from './example.ts'
-import { requestSolveSchema } from './requestSolve.ts'
 import { placeOrderSchema } from './placeOrder.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
@@ -51,13 +50,13 @@ test('GivenTheExampleFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageCome
   }
 })
 
-test('GivenASolveRequestLeftWrong_WhenParsedWithAnErrorMap_ThenItsMessageComesFromTheMap', () => {
-  for (const limitSeconds of [null, 4, 61, 7.5]) {
-    const result = requestSolveSchema.safeParse({ limitSeconds }, { error: () => SENTINEL })
+test('GivenAPriorityWrongInEachWay_WhenParsedWithAnErrorMap_ThenItsMessageComesFromTheMap', () => {
+  for (const priority of [null, 0, 6, 2.5]) {
+    const result = placeOrderSchema.shape.priority.safeParse(priority, { error: () => SENTINEL })
 
     expect(
       result.error?.issues.map((issue) => issue.message),
-      String(limitSeconds),
+      String(priority),
     ).toEqual([SENTINEL])
   }
 })

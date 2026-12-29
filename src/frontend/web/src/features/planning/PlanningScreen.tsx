@@ -21,7 +21,7 @@ export interface PlanningScreenProps {
  * The planning screen (FR-24, FR-148 to FR-150): the plan's figures and lists in a panel at the start
  * side, the map in the main area, and the chosen route's stops under it. The parts share one selection.
  *
- * They are written in the order a keyboard goes through them: the heading and the solve form, the
+ * They are written in the order a keyboard goes through them: the heading and the solve button, the
  * routes and the dropped orders, the map, then the stop table. The grid only places them (WCAG 2.4.3).
  */
 export function PlanningScreen({ date, routeLines }: PlanningScreenProps) {
