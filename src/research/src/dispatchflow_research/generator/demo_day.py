@@ -1,17 +1,24 @@
 r"""The Alpha demo's day: about 60 orders and 5 vehicles in Be'er Sheva (ARD §5.2, #179).
 
-The day lives in `src/research/demo/`, committed for a reference date, in three files:
+The day lives in `src/research/demo/`, committed for a reference date, in five files:
 
-- `orders.csv`, the orders as Table A.1's CSV, which the web app's import screen takes (FR-10);
+- `orders.csv`, the orders as Table A.1's CSV, which the web app's import screen takes (FR-10), with
+  one row the import rejects: `BAD_ORDER`, its priority written as `BAD_PRIORITY` (BR-53, #222);
+- `orders-fix.csv`, the same header and that one row fixed, which the presenter uploads next. Not a
+  whole fixed twin: uploading the other 59 rows again would reject each as a duplicate reference
+  (FR-211, ADR-172). The row keeps its reference, which a rejected row never claims (BR-137);
 - `fleet.json`, the fleet as values to type into the forms, one entry per field: the depot, the
   vehicles, the drivers with the seeded Driver accounts (#181), and the date's roster (FR-04 to
-  FR-06, FR-54);
+  FR-06, FR-54); and `typedIn`, the customer typed into the form on demo day with the doubtful
+  address and where it really stands, for the drag (FR-63, FR-14), and the order typed for them
+  (#212);
 - `locations.json`, where each order's address stands, from which the fake Esri's stubs are written
-  (#165), and the one doubtful address once #222 picks it. The CSV holds no position, as Table A.1
-  has none.
+  (#165), and the one doubtful address #222 picked. The CSV holds no position, as Table A.1
+  has none;
+- `matrix.json`, the day's OSRM matrix, which `demo_solve` writes and reads (#222).
 
-By default the command re-dates the committed day: it copies the three files, changing only the
-CSV's date column and the roster's date, so the addresses #222 checked stay the same whatever the
+By default the command re-dates the committed day: it copies the files, changing only the CSVs'
+date column and the roster's date, so the addresses #222 checked stay the same whatever the
 extract holds now. Run from `src/research`::
 
     uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]
@@ -24,16 +31,21 @@ country's .osm.pbf>` it draws a new day from the extract instead, for tuning onl
 default. It checks everything before it writes anything.
 
 **The doubtful address** belongs to the customer typed into the form on demo day, so it is in no
-CSV row (#222). `--doubtful <address> --doubtful-at <lat,lon>` writes it into the written day's
-`locations.json`, as an entry with `"doubtful": true` and no reference, and every later run, of
-either mode, keeps it, so its stub stays partial. To commit a pick, re-date the committed day in
-place: `--out demo --date <its date>`.
+CSV row (#222). `--doubtful <address> --doubtful-at <lat,lon> --doubtful-place <lat,lon>` writes it
+into the written day's `locations.json`, as an entry with `"doubtful": true` and no reference, at
+the point where Esri would put it, and into `fleet.json`'s `typedIn`, with the place it really
+stands at. Every later run, of either mode, keeps it, so its stub stays partial. To commit a pick,
+re-date the committed day in place: `--out demo --date <its date>`.
 
 The fixed parameters, beyond #159's own distributions:
 
 - the seed, `DEMO_SEED`, and the counts, `DEMO_ORDERS` and `DEMO_VEHICLES`;
 - each vehicle carries the day's weight and volume times `FLEET_HEADROOM`, shared by the vehicles
-  and rounded up to `CAPACITY_STEP`, so four of them can't carry the day and five can;
+  and rounded up to `CAPACITY_STEP`, so four of them can't carry the day and five can. The day's
+  load is the typed-in order's and every row's but `HEAVY_ORDER`'s;
+- `HEAVY_ORDER` weighs `HEAVY_EXCESS_KG` more than a vehicle carries, so the solve drops it for
+  capacity whatever the search does (FR-144);
+- the typed-in order is `TYPED_ORDER`; its customer's name and phone are drawn after the plates;
 - `BLANK_PRIORITIES` orders of priority 3 have the cell blank, which means 3 (BR-53);
 - the windows and the drivers' shift are #159's, so each window lies inside the shift; the depot
   opens for that shift;
@@ -47,10 +59,12 @@ import json
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any, Final
+
+from faker import Faker
 
 from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX, Address, read_addresses
 from dispatchflow_research.generator.csv_file import (
@@ -61,7 +75,15 @@ from dispatchflow_research.generator.csv_file import (
     TIME_FORMAT,
     write_csv,
 )
-from dispatchflow_research.generator.day import SHIFT, DayParameters, SyntheticDay, generate
+from dispatchflow_research.generator.day import (
+    FAKER_LOCALE,
+    PHONE_RANGE,
+    SHIFT,
+    DayParameters,
+    SyntheticDay,
+    generate,
+    phone_text,
+)
 from dispatchflow_research.generator.fake_esri import (
     Place,
     check_places,
@@ -79,10 +101,26 @@ from dispatchflow_research.order_dates import (
 DEMO_SEED: Final = 179
 DEMO_ORDERS: Final = 60
 DEMO_VEHICLES: Final = 5
-FLEET_HEADROOM: Final = Decimal("1.15")
-"""How much more than the day's load the fleet carries: four vehicles carry 92 %, five 115 %."""
+FLEET_HEADROOM: Final = Decimal("1.18")
+"""How much more than the day's load the fleet carries, before the round up to `CAPACITY_STEP`.
+
+On the committed day, after it, four vehicles carry 97 % of the weight and 95 % of the volume, and
+five carry 122 % and 118 %. At 1.15 a search of 10 solutions displaced two morning orders
+(#222). At 1.20 the round up can let four vehicles carry a day's weight, so that only the
+volume needs the fifth.
+"""
 CAPACITY_STEP: Final = Decimal("10")
 BLANK_PRIORITIES: Final = 4
+BAD_ORDER: Final = "SYN-179-0014"
+"""The row the import rejects on demo day: spreadsheet row 15, the first order being row 2 (FR-412).
+
+Its priority, 2, is not 3, so the blank priorities and every later draw are those of #179's day.
+"""
+BAD_PRIORITY: Final = 7
+"""Past BR-53's 1 to 5: one cell, read and fixed at a glance (#222)."""
+HEAVY_ORDER: Final = "SYN-179-0030"
+HEAVY_EXCESS_KG: Final = Decimal("20")
+"""How much more than a vehicle carries the heavy order weighs, so no rounding hides the drop."""
 DEPOT_NAME: Final = "מחסן באר שבע"
 DRIVER_ACCOUNTS: Final = tuple(f"driver-{n}@dispatchflow.test" for n in range(1, 6))
 """The seeded Driver accounts the driver form picks, one per driver, in its order (#181).
@@ -93,16 +131,21 @@ PLATE_RANGE: Final = range(10_000_000, 100_000_000)
 """Eight-digit plates, written `123-45-678` as Israel's are."""
 DATE_COLUMN: Final = TABLE_A1_COLUMNS.index("date")
 ORDERS_FILE: Final = "orders.csv"
+FIX_FILE: Final = "orders-fix.csv"
 FLEET_FILE: Final = "fleet.json"
 LOCATIONS_FILE: Final = "locations.json"
 DOUBTFUL: Final = "doubtful"
 """The key that marks the doubtful address's entry in `locations.json`."""
+TYPED_IN: Final = "typedIn"
+"""The key of the typed-in customer and order in `fleet.json`."""
 STUB_PREFIX: Final = "demo-day"
 COMMITTED_DAY: Final = Path("demo")
 """The committed day, from `src/research`, where the command runs."""
 DEFAULT_OUT: Final = Path("../../data/demo")
 """Where a re-dated day goes by default: the root `data/`, which git ignores."""
 DEFAULT_MAPPINGS: Final = Path("../../infra/deploy/wiremock/mappings/demo-day")
+MATRIX_FILE: Final = "matrix.json"
+"""The day's OSRM matrix, which `demo_solve` writes over the day's points and reads back."""
 LF: Final = "\n"
 """Every text file is written with LF, as `.gitattributes` keeps them, on Windows too."""
 
@@ -111,8 +154,53 @@ type Entry = dict[str, Any]
 
 
 @dataclass(frozen=True)
+class TypedOrder:
+    """The order typed into #212's form on demo day, for the customer with the doubtful address."""
+
+    reference: str
+    window_start: time
+    window_end: time
+    weight_kg: Decimal
+    volume_l: Decimal
+    service_minutes: int
+    priority: int
+
+
+TYPED_ORDER: Final = TypedOrder(
+    reference="SYN-179-0061",
+    window_start=time(12, 0),
+    window_end=time(16, 0),
+    weight_kg=Decimal("18.50"),
+    volume_l=Decimal("30.00"),
+    service_minutes=6,
+    priority=3,
+)
+
+
+@dataclass(frozen=True)
+class TypedIn:
+    """The customer typed into the form on demo day, and their order; the address is the pick's."""
+
+    name: str
+    phone: str
+    order: TypedOrder
+
+
+@dataclass(frozen=True)
+class Pick:
+    """The doubtful address at its stub's point, and where it really stands, for the drag.
+
+    The two points differ: if they were the same, the demo would have nothing to drag (#222).
+    """
+
+    esri: Place
+    latitude: float
+    longitude: float
+
+
+@dataclass(frozen=True)
 class DemoDay:
-    """A demo day: #159's day with the demo's fleet, its vehicles' plates, and its blank priorities.
+    """A demo day: #159's day tuned for #222, with its fleet, plates, blank priorities and typed-in.
 
     Raises:
         ValueError: When the plates aren't one per vehicle.
@@ -121,6 +209,7 @@ class DemoDay:
     day: SyntheticDay
     plates: tuple[str, ...]
     blank_priorities: frozenset[str]
+    typed_in: TypedIn
 
     def __post_init__(self) -> None:
         """Refuses plates that aren't one per vehicle."""
@@ -153,8 +242,16 @@ def generate_demo_day(addresses: Sequence[Address], day_date: date) -> DemoDay:
             sent.add(text)
             usable.append(address)
     day = generate(usable, DayParameters(day_date, DEMO_ORDERS, DEMO_VEHICLES), DEMO_SEED)
-    capacity_kg = _capacity(sum((order.weight_kg for order in day.orders), Decimal(0)))
-    capacity_l = _capacity(sum((order.volume_l for order in day.orders), Decimal(0)))
+    carried = [order for order in day.orders if order.reference != HEAVY_ORDER]
+    weight = sum((o.weight_kg for o in carried), TYPED_ORDER.weight_kg)
+    volume = sum((o.volume_l for o in carried), TYPED_ORDER.volume_l)
+    capacity_kg, capacity_l = _capacity(weight), _capacity(volume)
+    orders = tuple(
+        replace(order, weight_kg=capacity_kg + HEAVY_EXCESS_KG)
+        if order.reference == HEAVY_ORDER
+        else order
+        for order in day.orders
+    )
     depot = replace(day.depot, name=DEPOT_NAME)
     vehicles = tuple(
         replace(
@@ -170,8 +267,15 @@ def generate_demo_day(addresses: Sequence[Address], day_date: date) -> DemoDay:
     defaults = [order.reference for order in day.orders if order.priority == DEFAULT_PRIORITY]
     blank = frozenset(draws.sample(defaults, min(BLANK_PRIORITIES, len(defaults))))
     plates = tuple(_plate(number) for number in draws.sample(PLATE_RANGE, len(vehicles)))
-    demo = replace(day, depot=depot, vehicles=vehicles, drivers=drivers)
-    return DemoDay(demo, plates, blank)
+    taken = {order.phone for order in day.orders} | {driver.phone for driver in day.drivers}
+    phone = phone_text(draws.choice(PHONE_RANGE))
+    while phone in taken:
+        phone = phone_text(draws.choice(PHONE_RANGE))
+    names = Faker(FAKER_LOCALE)
+    names.seed_instance(draws.getrandbits(32))
+    typed_in = TypedIn(names.name(), phone, TYPED_ORDER)
+    demo = replace(day, orders=orders, depot=depot, vehicles=vehicles, drivers=drivers)
+    return DemoDay(demo, plates, blank, typed_in)
 
 
 def order_entries(demo: DemoDay) -> list[Entry]:
@@ -233,29 +337,51 @@ def read_places(folder: Path) -> list[Place]:
     return places_of(read_entries(folder))
 
 
-def write_demo_day(demo: DemoDay, folder: Path, entries: Sequence[Entry]) -> None:
-    """Writes the day's three files into the folder, created when missing.
+def write_demo_day(
+    demo: DemoDay, folder: Path, entries: Sequence[Entry], placed: Entry | None
+) -> None:
+    """Writes the day's files into the folder, created when missing; `demo_solve` adds the matrix.
 
     Args:
         demo: The day.
         folder: Where its files go.
         entries: Its `locations.json`: `order_entries`, with a doubtful one or not.
+        placed: The typed-in customer's address and where it really stands, as `fleet.json` holds
+            them, or None before the doubtful address is picked.
 
     Raises:
         OSError: When a file can't be written.
+        ValueError: When `BAD_ORDER` is no order of the day, or is one of its blank priorities.
     """
+    bad = [order for order in demo.day.orders if order.reference == BAD_ORDER]
+    if len(bad) != 1 or BAD_ORDER in demo.blank_priorities:
+        raise ValueError(f"{BAD_ORDER} must be one order of the day, its priority written")
+    broken = tuple(
+        replace(order, priority=BAD_PRIORITY) if order.reference == BAD_ORDER else order
+        for order in demo.day.orders
+    )
     folder.mkdir(parents=True, exist_ok=True)
-    write_csv(demo.day, folder / ORDERS_FILE, blank_priorities=demo.blank_priorities)
-    _write_json(folder / FLEET_FILE, _fleet(demo))
+    write_csv(
+        replace(demo.day, orders=broken),
+        folder / ORDERS_FILE,
+        blank_priorities=demo.blank_priorities,
+    )
+    write_csv(replace(demo.day, orders=tuple(bad)), folder / FIX_FILE)
+    _write_json(folder / FLEET_FILE, _fleet(demo, placed))
     _write_json(folder / LOCATIONS_FILE, entries)
 
 
 def redate(
-    source: Path, target: Path, day_date: date, entries: Sequence[Entry] | None = None
+    source: Path,
+    target: Path,
+    day_date: date,
+    entries: Sequence[Entry] | None = None,
+    placed: Entry | None = None,
 ) -> None:
-    """Copies a day's three files, changing only the CSV's date column and the roster's date.
+    """Copies a day's files, changing only the CSVs' date column and the roster's date.
 
-    The target may be the source, which re-dates the day in place.
+    The target may be the source, which re-dates the day in place. The matrix, which holds no date,
+    is copied as it is when the source has one.
 
     Args:
         source: The day's folder.
@@ -263,28 +389,44 @@ def redate(
         day_date: The new date.
         entries: The `locations.json` to write in place of the source's, as `with_doubtful` gives
             it; the source's is copied as it is for None.
+        placed: The typed-in customer's address and place to write into `fleet.json`, from a new
+            pick; the source's are kept for None.
 
     Raises:
         OSError: When a file can't be read or written.
-        KeyError: When the fleet file holds no roster date.
+        KeyError: When the fleet file holds no roster date, or, given `placed`, no typed-in
+            customer.
     """
-    with (source / ORDERS_FILE).open(encoding=ENCODING, newline="") as file:
-        header, *rows = list(csv.reader(file))
+    written = day_date.strftime(DATE_FORMAT)
+    tables = {name: _redated_csv(source / name, written) for name in (ORDERS_FILE, FIX_FILE)}
     fleet = json.loads((source / FLEET_FILE).read_text(encoding="utf-8"))
     locations = (source / LOCATIONS_FILE).read_text(encoding="utf-8")
-    written = day_date.strftime(DATE_FORMAT)
-    redated = [[written if i == DATE_COLUMN else cell for i, cell in enumerate(r)] for r in rows]
+    matrix = source / MATRIX_FILE
+    copied = matrix.read_text(encoding="utf-8") if matrix.exists() else None
     fleet["roster"]["date"] = day_date.isoformat()
+    if placed is not None:
+        fleet[TYPED_IN]["customer"].update(placed)
     target.mkdir(parents=True, exist_ok=True)
-    with (target / ORDERS_FILE).open("w", encoding=ENCODING, newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow(header)
-        writer.writerows(redated)
+    for name, rows in tables.items():
+        with (target / name).open("w", encoding=ENCODING, newline="") as file:
+            csv.writer(file).writerows(rows)
     _write_json(target / FLEET_FILE, fleet)
     if entries is None:
         (target / LOCATIONS_FILE).write_text(locations, encoding="utf-8", newline=LF)
     else:
         _write_json(target / LOCATIONS_FILE, entries)
+    if copied is not None:
+        (target / MATRIX_FILE).write_text(copied, encoding="utf-8", newline=LF)
+
+
+def placed_customer(pick: Pick | None) -> Entry | None:
+    """The typed-in customer's address and place as `fleet.json` holds them; None for no pick."""
+    if pick is None:
+        return None
+    return {
+        "address": pick.esri.address,
+        "location": {"latitude": pick.latitude, "longitude": pick.longitude},
+    }
 
 
 def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | None = None) -> None:
@@ -311,7 +453,8 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
         refuse_an_out_of_range_date(day_date, moment)
     except DateRefusedError as error:
         parser.error(str(error))
-    doubtful = _doubtful(parser, parsed.doubtful, parsed.doubtful_at)
+    pick = _pick(parser, parsed.doubtful, parsed.doubtful_at, parsed.doubtful_place)
+    doubtful = None if pick is None else pick.esri
     if parsed.generate and parsed.extract is None:
         parser.error("--generate needs --extract")
     if parsed.extract is not None and not parsed.generate:
@@ -322,10 +465,14 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     mappings: Path = parsed.mappings or DEFAULT_MAPPINGS
     source = read_entries(parsed.day) if (parsed.day / LOCATIONS_FILE).exists() else []
     demo = None
+    placed = placed_customer(pick)
     if parsed.generate:
         demo = generate_demo_day(read_addresses(parsed.extract, BEER_SHEVA_BOX), day_date)
         picked = [entry for entry in source if entry.get(DOUBTFUL, False)]
         entries = with_doubtful([*order_entries(demo), *picked], doubtful)
+        if placed is None and (parsed.day / FLEET_FILE).exists():
+            source_fleet = json.loads((parsed.day / FLEET_FILE).read_text(encoding="utf-8"))
+            placed = _placed_of(source_fleet)
     else:
         entries = with_doubtful(source, doubtful)
     places = places_of(entries)
@@ -334,28 +481,55 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     except ValueError as error:
         parser.error(str(error))
     if demo is not None:
-        write_demo_day(demo, out, entries)
+        write_demo_day(demo, out, entries, placed)
     else:
-        redate(parsed.day, out, day_date, entries if doubtful is not None else None)
+        redate(parsed.day, out, day_date, entries if pick is not None else None, placed)
     stubs = write_stubs(places, mappings, STUB_PREFIX)
     print(f"wrote the demo day for {day_date} to {out}, and {stubs} stubs to {mappings}")
 
 
-def _doubtful(
-    parser: argparse.ArgumentParser, address: str | None, point: str | None
-) -> Place | None:
-    """The doubtful address at its point, or None when neither is given; exits on anything else."""
-    if address is None and point is None:
+def _pick(
+    parser: argparse.ArgumentParser,
+    address: str | None,
+    esri_at: str | None,
+    place: str | None,
+) -> Pick | None:
+    """The doubtful pick, or None when none of its three parts is given; exits on anything else."""
+    if address is None and esri_at is None and place is None:
         return None
-    if address is None or point is None:
-        parser.error("--doubtful and --doubtful-at go together")
+    if address is None or esri_at is None or place is None:
+        parser.error("--doubtful, --doubtful-at and --doubtful-place go together")
+    latitude, longitude = _point(parser, "--doubtful-at", esri_at)
+    right_latitude, right_longitude = _point(parser, "--doubtful-place", place)
+    if (latitude, longitude) == (right_latitude, right_longitude):
+        parser.error("--doubtful-place must differ from --doubtful-at, or there is nothing to drag")
+    return Pick(Place(address, longitude, latitude, doubtful=True), right_latitude, right_longitude)
+
+
+def _point(parser: argparse.ArgumentParser, option: str, point: str) -> tuple[float, float]:
+    """The option's LAT,LON inside the OSRM extract's box; exits otherwise."""
     try:
         latitude, longitude = (float(part) for part in point.split(","))
     except ValueError:
-        parser.error(f"--doubtful-at must be LAT,LON in degrees, but is {point!r}")
+        parser.error(f"{option} must be LAT,LON in degrees, but is {point!r}")
     if not BEER_SHEVA_BOX.contains(longitude, latitude):
-        parser.error(f"--doubtful-at {point} lies outside the OSRM extract's box")
-    return Place(address, longitude, latitude, doubtful=True)
+        parser.error(f"{option} {point} lies outside the OSRM extract's box")
+    return latitude, longitude
+
+
+def _placed_of(fleet: dict[str, Any]) -> Entry | None:
+    """The typed-in customer's address and place a fleet file holds, or None when it holds none."""
+    customer = fleet.get(TYPED_IN, {}).get("customer", {})
+    if customer.get("address") is None:
+        return None
+    return {"address": customer["address"], "location": customer["location"]}
+
+
+def _redated_csv(path: Path, written: str) -> list[list[str]]:
+    """A CSV file's header and rows, each row's date cell replaced by the written date."""
+    with path.open(encoding=ENCODING, newline="") as file:
+        header, *rows = list(csv.reader(file))
+    return [header, *([written if i == DATE_COLUMN else c for i, c in enumerate(r)] for r in rows)]
 
 
 def _capacity(load: Decimal) -> Decimal:
@@ -369,8 +543,8 @@ def _plate(number: int) -> str:
     return f"{digits[:3]}-{digits[3:5]}-{digits[5:]}"
 
 
-def _fleet(demo: DemoDay) -> dict[str, Any]:
-    """The fleet as its forms take it, one entry per field, and the date's roster."""
+def _fleet(demo: DemoDay, placed: Entry | None) -> dict[str, Any]:
+    """The fleet as its forms take it, one entry per field, the date's roster, and the typed-in."""
     day = demo.day
     opens, closes = (moment.strftime(TIME_FORMAT) for moment in SHIFT)
     vehicles = [
@@ -413,6 +587,30 @@ def _fleet(demo: DemoDay) -> dict[str, Any]:
         "vehicles": vehicles,
         "drivers": drivers,
         "roster": {"date": day.date.isoformat(), "entries": roster},
+        TYPED_IN: _typed_in(demo.typed_in, placed),
+    }
+
+
+def _typed_in(typed_in: TypedIn, placed: Entry | None) -> dict[str, Any]:
+    """The typed-in customer and order, as #212's and the customer form take them."""
+    order = typed_in.order
+    return {
+        "customer": {
+            "name": typed_in.name,
+            "phone": typed_in.phone,
+            **(placed or {"address": None, "location": None}),
+        },
+        "order": {
+            "reference": order.reference,
+            "window": {
+                "start": order.window_start.strftime(TIME_FORMAT),
+                "end": order.window_end.strftime(TIME_FORMAT),
+            },
+            "weightKg": str(order.weight_kg),
+            "volumeLitres": str(order.volume_l),
+            "serviceMinutes": order.service_minutes,
+            "priority": order.priority,
+        },
     }
 
 
@@ -456,6 +654,12 @@ def _parser() -> argparse.ArgumentParser:
         help="with --doubtful: where Esri would put that address, on its street. Not the right "
         "place #222 writes down for the drag: if they were the same, the demo would have "
         "nothing to drag",
+    )
+    parser.add_argument(
+        "--doubtful-place",
+        metavar="LAT,LON",
+        help="with --doubtful: where the address really stands, which the presenter drags its "
+        "marker to (#220); written into fleet.json's typedIn, and the matrix's last point",
     )
     parser.add_argument(
         "--generate",
