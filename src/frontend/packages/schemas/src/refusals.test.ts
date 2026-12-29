@@ -1,14 +1,14 @@
 import { expect, test } from 'vitest'
 import { z } from './zod.ts'
-import { depotSchema } from './depot.ts'
-import { driverSchema } from './driver.ts'
+import { depotSchema } from './fleet/depot.ts'
+import { driverSchema } from './fleet/driver.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
 import { placeOrderSchema } from './placeOrder.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
-import { rosterRowSchemaFor } from './rosterRow.ts'
-import { vehicleSchema } from './vehicle.ts'
+import { rosterRowSchemaFor } from './fleet/rosterRow.ts'
+import { vehicleSchema } from './fleet/vehicle.ts'
 
 const SENTINEL = 'translated by the error map'
 

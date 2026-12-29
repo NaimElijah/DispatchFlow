@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { depotSchema, type DepotFormValues } from './depot.ts'
-import { refusalOf } from './refusals.ts'
+import { refusalOf } from '../refusals.ts'
 
 /** A depot form filled in with its name alone. */
 const NAME_ONLY: DepotFormValues = {

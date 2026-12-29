@@ -1,6 +1,6 @@
-import { z } from './zod.ts'
-import { choice, requiredText, volumeLitres, weightKg, withoutDirectionMarks } from './fields.ts'
-import { refusal } from './refusals.ts'
+import { z } from '../zod.ts'
+import { choice, requiredText, volumeLitres, weightKg, withoutDirectionMarks } from '../fields.ts'
+import { refusal } from '../refusals.ts'
 
 /** The longest name a vehicle can have: the shared kernel's limit for a name (ADR-106). */
 const NAME_LENGTH = 100

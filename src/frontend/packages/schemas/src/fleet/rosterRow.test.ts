@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { refusalOf } from './refusals.ts'
+import { refusalOf } from '../refusals.ts'
 import { NO_VEHICLE, rosterRowSchemaFor, type RosterRowFormValues } from './rosterRow.ts'
 
 const ROW: RosterRowFormValues = { shift: { start: '07:00', end: '16:00' }, vehicleId: 'mine' }
