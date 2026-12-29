@@ -12,7 +12,6 @@ from dispatchflow_optimizer.application.outcomes import Solved
 from dispatchflow_optimizer.application.ports import SolutionLimit, SolverRegistry
 from dispatchflow_optimizer.application.solve import Solve
 from dispatchflow_optimizer.domain.drops import Capacity
-from dispatchflow_research.generator.demo_solve import daily_request
 
 from dispatchflow_research.generator.csv_file import ENCODING
 from dispatchflow_research.generator.demo_day import (
@@ -24,6 +23,7 @@ from dispatchflow_research.generator.demo_day import (
     FLEET_FILE,
     ORDERS_FILE,
 )
+from dispatchflow_research.generator.demo_solve import daily_request
 from dispatchflow_research.generator.fake_esri import normalize
 from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, stub_kinds
 
