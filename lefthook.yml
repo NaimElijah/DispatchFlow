@@ -112,6 +112,14 @@ pre-commit:
       glob: "src/frontend/mobile/**/*.{js,jsx,ts,tsx,mjs,cjs}"
       run: mise exec -- npx --no-install eslint --no-warn-ignored {staged_files}
 
+    # The browser tests are a package of their own, on npm, with Prettier's one file of settings.
+    - name: e2e format
+      env: *justfile-environment
+      root: tests/e2e/
+      glob: "tests/e2e/**/*"
+      run: mise exec -- npx --no-install prettier --config ../../src/frontend/.prettierrc.json --write --ignore-unknown {staged_files}
+      stage_fixed: true
+
 commit-msg:
   jobs:
     # commitlint, with the flags of the justfile's commit-message-check, which CI runs on each pull

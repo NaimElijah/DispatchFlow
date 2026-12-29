@@ -1,0 +1,7 @@
+{
+  "extends": "../../src/frontend/packages/tsconfig/node.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  }
+}

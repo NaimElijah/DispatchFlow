@@ -5,16 +5,16 @@ import { searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 /**
- * ADR-069's Content Security Policy, which `vite preview` sends so that a production build can be
- * checked against it before Caddy serves it. `connect-src` names only our own origin until
- * GlitchTip's address is chosen (ADR-079). The dev server sends no policy: Vite injects its own
- * scripts and styles there.
+ * ADR-069's Content Security Policy, as ADR-232 amends it, which `vite preview` sends so that a
+ * production build can be checked against it before Caddy serves it. `connect-src` names only our own
+ * origin until GlitchTip's address is chosen (ADR-079). The dev server sends no policy: Vite injects
+ * its own scripts and styles there.
  */
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "img-src 'self' blob: data:",
   "connect-src 'self'",
-  'worker-src blob:',
+  "worker-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'none'",
   "form-action 'self'",
