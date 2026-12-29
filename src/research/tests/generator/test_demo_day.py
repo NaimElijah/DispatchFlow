@@ -1,6 +1,8 @@
 import csv
 import json
 import re
+import shutil
+from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -23,15 +25,18 @@ from dispatchflow_research.generator.demo_day import (
     FLEET_FILE,
     HEAVY_ORDER,
     LOCATIONS_FILE,
+    MATRIX_FILE,
     ORDERS_FILE,
     STUB_PREFIX,
     TYPED_IN,
     TYPED_ORDER,
     generate_demo_day,
     main,
+    order_entries,
     read_entries,
     read_places,
     redate,
+    write_demo_day,
 )
 from dispatchflow_research.generator.fake_esri import normalize
 from tests.generator.extracts import tagged, write_extract
@@ -51,6 +56,7 @@ HOUSES = 70
 DOUBTFUL = "בית יד לבנים, באר שבע"
 DOUBTFUL_AT = "31.2489,34.7921"
 DOUBTFUL_PLACE = "31.2499,34.79866"
+OTHER_PICK = "מרכז הנגב, באר שבע"
 DEMO_PHONE = re.compile(r"050-00\d{5}")
 
 
@@ -153,7 +159,7 @@ def test_given_addresses_with_a_door_detail_or_sent_alike_when_generated_then_no
     assert alike not in used
 
 
-def test_given_an_extract_when_the_day_is_generated_then_its_three_files_hold_the_drawn_day(
+def test_given_an_extract_when_the_day_is_generated_then_its_files_hold_the_drawn_day(
     extract: Path, tmp_path: Path
 ) -> None:
     day_folder, mappings = tmp_path / "day", tmp_path / "mappings"
@@ -420,7 +426,7 @@ def test_given_the_committed_day_and_its_own_date_when_re_dated_then_nothing_cha
 
     redate(COMMITTED, tmp_path, own)
 
-    for name in (ORDERS_FILE, FLEET_FILE, LOCATIONS_FILE):
+    for name in (ORDERS_FILE, FIX_FILE, FLEET_FILE, LOCATIONS_FILE, MATRIX_FILE):
         assert (tmp_path / name).read_bytes() == (COMMITTED / name).read_bytes()
 
 
@@ -686,3 +692,115 @@ def test_given_the_committed_day_when_re_dated_then_the_fix_file_holds_the_new_d
     fixed = rows_of(out / FIX_FILE)
     assert [row["ref"] for row in fixed] == [BAD_ORDER]
     assert fixed[0]["date"] == OTHER_DATE.strftime(DATE_FORMAT)
+
+
+def test_given_another_pick_when_run_then_the_typed_in_customer_moves_to_its_place(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "day"
+
+    run(
+        "--day", str(COMMITTED), "--out", str(out), "--mappings", str(tmp_path / "m"),
+        "--doubtful", OTHER_PICK, "--doubtful-at", "31.2400,34.7900",
+        "--doubtful-place", "31.2410,34.7950",
+    )  # fmt: skip
+
+    before, after = committed_fleet()[TYPED_IN], fleet_of(out)[TYPED_IN]
+    assert after["customer"] == {
+        **before["customer"],
+        "address": OTHER_PICK,
+        "location": {"latitude": 31.241, "longitude": 34.795},
+    }
+    assert after["order"] == before["order"]
+
+
+def test_given_the_demo_parameters_when_generated_then_one_order_exceeds_a_vehicle_by_20_kg() -> (
+    None
+):
+    day = generate_demo_day(addresses_in_be_er_sheva(DEMO_ORDERS + 10), DEMO_DATE).day
+    capacity = day.vehicles[0].capacity_kg
+
+    too_heavy = [order for order in day.orders if order.weight_kg > capacity]
+
+    assert [order.reference for order in too_heavy] == [HEAVY_ORDER]
+    assert too_heavy[0].weight_kg == capacity + 20
+
+
+def test_given_the_committed_fleet_when_read_then_it_has_a_tenth_to_spare_over_its_load() -> None:
+    fleet = committed_fleet()
+    rows = [row for row in committed_rows() if row["ref"] != HEAVY_ORDER]
+    order = fleet[TYPED_IN]["order"]
+    for cell, field, typed in (
+        ("kg", "capacityKg", order["weightKg"]),
+        ("litres", "capacityLitres", order["volumeLitres"]),
+    ):
+        load = sum((Decimal(row[cell]) for row in rows), Decimal(typed))
+        assert sum(vehicle[field] for vehicle in fleet["vehicles"]) >= load * Decimal("1.1")
+
+
+def test_given_the_demo_parameters_when_generated_then_the_fleet_has_a_tenth_to_spare() -> None:
+    day = generate_demo_day(addresses_in_be_er_sheva(DEMO_ORDERS + 10), DEMO_DATE).day
+    carried = [order for order in day.orders if order.reference != HEAVY_ORDER]
+    weight = sum((order.weight_kg for order in carried), TYPED_ORDER.weight_kg)
+
+    assert DEMO_VEHICLES * day.vehicles[0].capacity_kg >= weight * Decimal("1.1")
+
+
+def test_given_a_picked_day_when_generated_again_without_a_pick_then_the_typed_in_customer_stays(
+    extract: Path,
+    tmp_path: Path,  # noqa: F811
+) -> None:
+    folder = tmp_path / "day"
+    folder.mkdir()
+    for name in (FLEET_FILE, LOCATIONS_FILE):
+        shutil.copyfile(COMMITTED / name, folder / name)
+
+    run(
+        "--generate", "--extract", str(extract), "--day", str(folder),
+        "--mappings", str(tmp_path / "m"),
+    )  # fmt: skip
+
+    customer = fleet_of(folder)[TYPED_IN]["customer"]
+    kept = committed_fleet()[TYPED_IN]["customer"]
+    assert (customer["address"], customer["location"]) == (kept["address"], kept["location"])
+
+
+@pytest.mark.parametrize("point", ["31.25", "north,east", "31.77,35.21"])
+def test_given_a_right_place_that_is_malformed_or_outside_when_run_then_refused_naming_its_option(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], point: str
+) -> None:
+    with pytest.raises(SystemExit):
+        run(
+            "--day", str(COMMITTED), "--out", str(tmp_path / "day"),
+            "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", point,
+        )  # fmt: skip
+
+    assert "--doubtful-place " in capsys.readouterr().err
+    assert not (tmp_path / "day").exists()
+
+
+def test_given_the_committed_typed_in_when_read_then_its_reference_phone_and_place_fit() -> None:
+    fleet = committed_fleet()
+    rows = committed_rows()
+    customer, order = fleet[TYPED_IN]["customer"], fleet[TYPED_IN]["order"]
+    corners = json.loads(REGION.read_text(encoding="utf-8"))["geometry"]["coordinates"][0]
+    place = customer["location"]
+
+    assert order["reference"] not in {row["ref"] for row in rows}
+    assert DEMO_PHONE.fullmatch(customer["phone"])
+    assert customer["phone"] not in {row["phone"] for row in rows}
+    assert customer["phone"] not in {driver["phone"] for driver in fleet["drivers"]}
+    assert min(c[0] for c in corners) <= place["longitude"] <= max(c[0] for c in corners)
+    assert min(c[1] for c in corners) <= place["latitude"] <= max(c[1] for c in corners)
+
+
+def test_given_the_bad_row_with_a_blank_priority_when_written_then_refused_and_nothing_written(
+    tmp_path: Path,
+) -> None:
+    demo = generate_demo_day(addresses_in_be_er_sheva(DEMO_ORDERS + 10), DEMO_DATE)
+    blank = replace(demo, blank_priorities=frozenset({BAD_ORDER}))
+
+    with pytest.raises(ValueError, match=BAD_ORDER):
+        write_demo_day(blank, tmp_path / "day", order_entries(blank), None)
+
+    assert not (tmp_path / "day").exists()

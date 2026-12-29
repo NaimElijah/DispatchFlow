@@ -14,8 +14,9 @@ addresses.
 A stub copies the answer shape of `infra/deploy/wiremock/README.md`: an exact match is one
 `PointAddress` candidate scoring 100, and the one doubtful address a `StreetName` candidate scoring
 95, which the core reads as partial (ADR-173 decision 2). Esri answers in WGS 84, the longitude in
-`location.x` and the latitude in `location.y`. The points are OpenStreetMap's, never Esri's: no
-Esri answer enters the repository (ADR-200).
+`location.x` and the latitude in `location.y`. The points are OpenStreetMap's, but for the doubtful
+address's, which is chosen by hand, and never Esri's: no Esri answer enters the repository
+(ADR-200).
 """
 
 import json

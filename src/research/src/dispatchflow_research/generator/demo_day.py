@@ -13,7 +13,7 @@ The day lives in `src/research/demo/`, committed for a reference date, in five f
   address and where it really stands, for the drag (FR-63, FR-14), and the order typed for them
   (#212);
 - `locations.json`, where each order's address stands, from which the fake Esri's stubs are written
-  (#165), and the one doubtful address once #222 picks it. The CSV holds no position, as Table A.1
+  (#165), and the one doubtful address #222 picked. The CSV holds no position, as Table A.1
   has none;
 - `matrix.json`, the day's OSRM matrix, which `demo_solve` writes and reads (#222).
 
@@ -102,10 +102,12 @@ DEMO_SEED: Final = 179
 DEMO_ORDERS: Final = 60
 DEMO_VEHICLES: Final = 5
 FLEET_HEADROOM: Final = Decimal("1.18")
-"""How much more than the day's load the fleet carries: four vehicles carry 94 %, five 118 %.
+"""How much more than the day's load the fleet carries, before the round up to `CAPACITY_STEP`.
 
-At 1.15 the routes filled so tightly that two morning orders were displaced (#222). At 1.20 the
-round up to `CAPACITY_STEP` can let four vehicles carry a day, so 1.18 keeps a margin both ways.
+On the committed day, after it, four vehicles carry 97 % of the weight and 95 % of the volume, and
+five carry 122 % and 118 %. At 1.15 a search of 10 solutions displaced two morning orders
+(#222). At 1.20 the round up can let four vehicles carry a day's weight, so that only the
+volume needs the fifth.
 """
 CAPACITY_STEP: Final = Decimal("10")
 BLANK_PRIORITIES: Final = 4
@@ -186,7 +188,7 @@ class TypedIn:
 
 @dataclass(frozen=True)
 class Pick:
-    """The doubtful address, where Esri would put it, and where it really stands, for the drag.
+    """The doubtful address at its stub's point, and where it really stands, for the drag.
 
     The two points differ: if they were the same, the demo would have nothing to drag (#222).
     """
