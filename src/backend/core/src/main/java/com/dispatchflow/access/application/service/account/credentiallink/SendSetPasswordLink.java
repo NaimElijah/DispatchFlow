@@ -10,8 +10,12 @@ import com.dispatchflow.shared.application.StaleVersion;
 
 /**
  * An Admin sends a user who has no password yet a new set-password link, which voids the older one
- * (FR-294, NFR-224). It works once and for 72 hours, and allows nothing but setting a password. A
- * user with a password recovers it instead (FR-345).
+ * (FR-424, NFR-224). It works once and for 72 hours, and allows nothing but setting a password
+ * (FR-294). A user with a password recovers it instead (FR-345).
+ *
+ * <p>The web adapter limits these links to 5 an hour per account they go to. It counts them with
+ * Bucket4j, and answers a request over the limit 429 before it reaches this use case (FR-425,
+ * ADR-071, ADR-239).
  *
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given
  * its password in the last 5 minutes, which {@code Session.requireFreshStepUp} checks (NFR-214,

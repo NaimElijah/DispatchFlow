@@ -6,7 +6,7 @@ import java.time.Duration;
 public enum LinkKind {
     /** A new user's first password: works for 72 hours (FR-294). */
     SET_PASSWORD(Duration.ofHours(72)),
-    /** A forgotten password: works for 1 hour (FR-345). */
+    /** A password forgotten or never set: works for 1 hour (FR-345, FR-426). */
     RECOVERY(Duration.ofHours(1)),
     /** A new email address: works for 1 hour (FR-388). */
     EMAIL_CHANGE(Duration.ofHours(1));

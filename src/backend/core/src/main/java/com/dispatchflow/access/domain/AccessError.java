@@ -65,8 +65,8 @@ public sealed interface AccessError extends DomainError {
     record PasswordHasUnpairedSurrogate() implements AccessError {}
 
     /**
-     * The account has no password yet: its set-password link was never used, so it can't sign in
-     * (FR-294). The sign-in endpoint answers it as it answers a wrong password (NFR-145).
+     * The account has no password yet: its user has set none through a link, so it can't sign in
+     * (FR-294, FR-426). The sign-in endpoint answers it as it answers a wrong password (NFR-145).
      */
     record PasswordNotSet() implements AccessError {}
 

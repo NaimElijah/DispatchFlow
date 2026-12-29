@@ -44,8 +44,8 @@ stays the authority.
 
 | ID | Actor | Goal | Main flow | Alternatives and failures | Requirements |
 |---|---|---|---|---|---|
-| UC-01 | Admin | Set up DispatchFlow | Sign in with the account created at deployment; set the company's settings | Sign-in fails; a forgotten password is recovered | FR-01, FR-52, FR-125, FR-291, FR-393, FR-172, FR-183, FR-184, FR-185, FR-186, FR-292, FR-299, FR-294, FR-296, FR-386, FR-346, FR-345, FR-350, FR-375 |
-| UC-02 | Admin | Give people access | Create users with roles; they receive a set-password link and sign in | A forgotten password is recovered; a leaver is deactivated; the last two Admins cannot be demoted | FR-02, FR-03, FR-52, FR-53, FR-123, BR-19, FR-172, FR-173, FR-174, FR-175, FR-177, FR-178, FR-179, FR-180, FR-293, FR-294, FR-296, FR-386, FR-297, FR-298, FR-345, FR-389, BR-123 |
+| UC-01 | Admin | Set up DispatchFlow | Sign in with the account created at deployment; set the company's settings | Sign-in fails; a forgotten password is recovered | FR-01, FR-52, FR-125, FR-291, FR-393, FR-172, FR-183, FR-184, FR-185, FR-186, FR-292, FR-299, FR-294, FR-424, FR-296, FR-386, FR-426, FR-346, FR-345, FR-350, FR-375 |
+| UC-02 | Admin | Give people access | Create users with roles; they receive a set-password link and sign in | A forgotten password is recovered; a leaver is deactivated; the last two Admins cannot be demoted | FR-02, FR-03, FR-52, FR-53, FR-123, BR-19, FR-172, FR-173, FR-174, FR-175, FR-177, FR-178, FR-179, FR-180, FR-293, FR-294, FR-424, FR-425, FR-296, FR-386, FR-426, FR-297, FR-298, FR-345, FR-389, BR-123 |
 | UC-03 | Dispatcher | Set up the fleet | Define depots; register vehicles and drivers; set a date's drivers, shifts and vehicles; retire what is no longer used | A vehicle breaks or a driver falls sick during the day | FR-04 to FR-06, FR-54, FR-56, FR-79, FR-129 to FR-132, FR-189, FR-190, FR-193, FR-195, FR-196, FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307 |
 | UC-04 | Dispatcher | Keep customers current | Create or import customers; check geocoded pins; fix a bad pin by dragging it or choosing its place on the map | No match, several matches, or the geocoder is down | FR-08, FR-12 to FR-14, FR-56, FR-59, FR-63, FR-64, FR-419, FR-83, FR-134, FR-139, FR-140, FR-215, FR-193, FR-208, FR-216, FR-217, FR-218, FR-210, FR-412, FR-415, FR-416, FR-418, NFR-287, FR-212, FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377 |
 | UC-05 | Dispatcher | Load the day's orders | Import a CSV or enter orders by form, or copy a previous day | A rejected row is left out and listed with its reasons; a file with no valid row imports nothing | FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-420, FR-204, FR-413, FR-414, FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398, FR-311, FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377 |
@@ -79,8 +79,11 @@ stays the authority.
 | FR-52 | A user receives first credentials, recovers a forgotten password and confirms a new email without help from the DispatchFlow team. These calls are exceptions to [NFR-01] (access token on every call). ([ADR-036](../ADRs/ADR-036-one-account-per-person-signed-in-by-email.md): one account per person, signed in by email) | Must |  |  |
 | FR-172 | Attempts to recover a password are limited to 5 an hour per account. | Must |  |  |
 | FR-294 | A new user gets a set-password link at their email; it works once, expires 72 hours after it is sent, and allows nothing except setting a password that meets [NFR-95] (password policy). ([ADR-036](../ADRs/ADR-036-one-account-per-person-signed-in-by-email.md): one account per person, signed in by email) | Must |  |  |
+| FR-424 | An Admin can send a user who has no password yet a new set-password link ([FR-294]: set-password link), which voids the older one ([NFR-224]: newer links void older ones). | Must |  |  |
+| FR-425 | New set-password links from an Admin ([FR-424]: new set-password link) are limited to 5 an hour per account they go to. ([ADR-239]: renewing a lost set-password link) | Must |  |  |
 | FR-296 | Every user signs in with their own email address. | Must |  |  |
 | FR-386 | A user who forgets their password recovers it through a link emailed to them ([FR-345]: recovery link rules); requesting one leaves their current password working. | Must |  |  |
+| FR-426 | A user who never set a password can ask for a recovery link too ([FR-345]: recovery link rules). ([ADR-239]: renewing a lost set-password link) | Must |  |  |
 | FR-345 | A recovery link works once, expires within 1 hour, and ends every session of the user when used. | Must |  |  |
 | FR-53 | An Admin can deactivate a user: sign-in stops, every session ends, and their history stays. | Must |  |  |
 | FR-173 | An access token issued before a user is deactivated is refused at once ([NFR-177]: revoked tokens refused at once). | Must |  |  |
@@ -1467,6 +1470,9 @@ DispatchFlow deliberately does not:
 [FR-375]: #messages-to-recipients
 [FR-376]: #messages-to-recipients
 [FR-423]: #messages-to-recipients
+[FR-424]: #company-users-and-roles
+[FR-425]: #company-users-and-roles
+[FR-426]: #company-users-and-roles
 [FR-377]: #messages-to-recipients
 [FR-379]: #messages-to-recipients
 [FR-380]: #messages-to-recipients
@@ -1692,6 +1698,7 @@ DispatchFlow deliberately does not:
 [NFR-218]: #nfr-218
 [NFR-219]: #nfr-219
 [NFR-220]: #nfr-220
+[NFR-224]: #nfr-224
 [NFR-228]: #nfr-228
 [NFR-229]: #nfr-229
 [NFR-230]: #nfr-230
@@ -1834,3 +1841,4 @@ DispatchFlow deliberately does not:
 [ADR-201]: ../ADRs/ADR-201-a-depots-hours-and-a-travel-time-peak-read-as-the-first-moment-after-a-skipped-hour-and-the-optimizer-client-keeps-the-value-free-stand-in.md
 [ADR-228]: ../ADRs/ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md
 [ADR-237]: ../ADRs/ADR-237-the-list-of-every-order-is-one-read-by-post-paged-by-offset-with-no-new-index.md
+[ADR-239]: ../ADRs/ADR-239-a-user-who-never-set-a-password-can-recover-one-and-new-links-are-limited.md
