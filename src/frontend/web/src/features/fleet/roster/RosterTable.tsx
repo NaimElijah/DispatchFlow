@@ -1,18 +1,26 @@
-import type { Language } from '@dispatchflow/i18n'
 import { formatNumber, formatTimeRange } from '@dispatchflow/formatters'
+import { Text } from '@mantine/core'
 import type { TFunction } from 'i18next'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
+import { SelectField } from '../../../components/form/fields/SelectField.tsx'
+import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
+import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { useLanguage } from '../../../components/useLanguage.ts'
 import { VehicleName } from '../VehicleName.tsx'
+import { driverName } from './driverName.ts'
+import type { RosterEditing } from './rosterEditing.ts'
 import classes from './RosterOnDate.module.css'
 import type { RosterEntry } from './rosterQueries.ts'
-import type { RosterRow, RosterVehicle } from './rosterRows.ts'
+import { RosterRow } from './RosterRow.tsx'
+import { rosterVehicles, type RosteredDriver, type RosterVehicle } from './rosterRows.ts'
+import { useRosterRow } from './rosterRowState.ts'
+import { RowFormElement } from './RowForm.tsx'
 
-const columnHelper = createDataTableColumns<RosterRow>()
+const columnHelper = createDataTableColumns<RosteredDriver>()
 
 /** A vehicle's name, as a warning when no plan can use it: it is retired, or not in the fleet. */
 export function RosterVehicleName({
@@ -31,24 +39,94 @@ export function RosterVehicleName({
   )
 }
 
-/** The vehicle a driver takes: `NOT_SET` still takes the default from a fill, `NO_VEHICLE` doesn't. */
-function VehicleCell({ entry, assigned }: RosterRow) {
+/**
+ * The vehicle a driver takes: `NOT_SET` still takes the default from a fill, `NO_VEHICLE` doesn't. It is
+ * a list to choose from while it can be changed.
+ */
+function VehicleCell() {
   const { t } = useTranslation('fleet')
-  if (entry.vehicle.kind === 'NOT_SET') {
+  const { name, canChangeVehicle, stored, vehicle, vehicleOptions, control } = useRosterRow()
+  if (canChangeVehicle) {
+    return (
+      <>
+        <SelectField
+          control={control}
+          name="vehicleId"
+          label={t('roster.vehicleOf', { name })}
+          options={vehicleOptions}
+          placeholder={t('roster.vehicleNotSet')}
+          isInCell
+        />
+        {vehicle?.vehicle.active === false && (
+          <StatusBadge tone="warning">{t('list.retired')}</StatusBadge>
+        )}
+      </>
+    )
+  }
+  if (stored.vehicle.kind === 'NOT_SET') {
     return <StatusBadge tone="warning">{t('roster.vehicleNotSet')}</StatusBadge>
   }
-  if (entry.vehicle.kind === 'NO_VEHICLE') {
+  if (stored.vehicle.kind === 'NO_VEHICLE') {
     return t('roster.noVehicle')
   }
   return (
     <>
-      <RosterVehicleName vehicle={assigned?.vehicle} />
-      {assigned && (
+      <RosterVehicleName vehicle={vehicle?.vehicle} />
+      {vehicle && (
         <>
           {' · '}
-          <bdi>{assigned.vehicle.plate}</bdi>
+          <bdi>{vehicle.vehicle.plate}</bdi>
         </>
       )}
+    </>
+  )
+}
+
+/** A driver's hours on the date, as fields while they can be changed. */
+function ShiftCell() {
+  const { t } = useTranslation('fleet')
+  const { name, canChangeShift, stored, control } = useRosterRow()
+  if (canChangeShift) {
+    return (
+      <TimeWindowField
+        control={control}
+        name="shift"
+        legend={t('roster.shiftOf', { name })}
+        required
+        isInCell
+      />
+    )
+  }
+  return (
+    <bdi className={classes.oneLine}>{formatTimeRange(stored.shift.start, stored.shift.end)}</bdi>
+  )
+}
+
+/** How much the row's vehicle carries, so another choice shows its own before it is saved. */
+function CapacityCell({ of }: { readonly of: 'capacityKg' | 'capacityLitres' }) {
+  const language = useLanguage()
+  const { vehicle } = useRosterRow()
+  return vehicle && <bdi>{formatNumber(vehicle.vehicle[of], language)}</bdi>
+}
+
+/** The row's save button, and what became of the last save, for a screen reader too. */
+function SaveCell() {
+  const { t } = useTranslation('fleet')
+  const { t: tCommon } = useTranslation('common')
+  const { name, canChangeShift, canChangeVehicle, formId, sending, outcome } = useRosterRow()
+  return (
+    <>
+      {(canChangeShift || canChangeVehicle) && (
+        <RowFormElement formId={formId} sending={sending}>
+          <SaveButton isMainAction={false} label={t('roster.saveOf', { name })}>
+            {tCommon('save')}
+          </SaveButton>
+        </RowFormElement>
+      )}
+      {/* Always there, so a screen reader announces what is said in it. */}
+      <Text size="xs" aria-live="polite">
+        {outcome}
+      </Text>
     </>
   )
 }
@@ -70,8 +148,13 @@ function DepotName({ depot }: { readonly depot: RosterVehicle['startDepot'] }) {
 }
 
 /** Where a vehicle leaves from and returns to: one name when they are the same depot. */
-function DepotsCell({ startDepot, endDepot }: RosterVehicle) {
+function DepotsCell() {
   const { t } = useTranslation('fleet')
+  const { vehicle } = useRosterRow()
+  if (vehicle === undefined) {
+    return null
+  }
+  const { startDepot, endDepot } = vehicle
   if (startDepot?.depotId === endDepot?.depotId) {
     return <DepotName depot={startDepot} />
   }
@@ -102,54 +185,36 @@ function DriverStatus({ status }: { readonly status: RosterEntry['status'] }) {
   }
 }
 
-function columnsFor(t: TFunction<'fleet'>, language: Language) {
-  return columnHelper.columns([
+function columnsFor(t: TFunction<'fleet'>, isPast: boolean) {
+  const shown = columnHelper.columns([
     columnHelper.accessor('driver', {
       header: t('roster.columns.driver'),
-      cell: ({ getValue }) => {
-        const driver = getValue()
-        return (
-          <bdi>
-            {driver === undefined
-              ? t('roster.unknownDriver')
-              : // Only an anonymized driver has no name (BR-98).
-                (driver.name ?? t('drivers.anonymized'))}
-          </bdi>
-        )
-      },
+      cell: ({ getValue }) => <bdi>{driverName(t, getValue())}</bdi>,
     }),
     columnHelper.display({
       id: 'vehicle',
       header: t('roster.columns.vehicle'),
-      cell: ({ row }) => <VehicleCell {...row.original} />,
+      cell: () => <VehicleCell />,
     }),
-    columnHelper.accessor(({ assigned }) => assigned?.vehicle.capacityKg, {
+    columnHelper.display({
       id: 'capacityKg',
       header: t('roster.columns.weight'),
-      cell: ({ getValue }) => {
-        const weight = getValue()
-        return weight !== undefined && <bdi>{formatNumber(weight, language)}</bdi>
-      },
+      cell: () => <CapacityCell of="capacityKg" />,
     }),
-    columnHelper.accessor(({ assigned }) => assigned?.vehicle.capacityLitres, {
+    columnHelper.display({
       id: 'capacityLitres',
       header: t('roster.columns.volume'),
-      cell: ({ getValue }) => {
-        const volume = getValue()
-        return volume !== undefined && <bdi>{formatNumber(volume, language)}</bdi>
-      },
+      cell: () => <CapacityCell of="capacityLitres" />,
     }),
-    columnHelper.accessor('assigned', {
+    columnHelper.display({
+      id: 'depots',
       header: t('roster.columns.depots'),
-      cell: ({ getValue }) => {
-        const assigned = getValue()
-        return assigned && <DepotsCell {...assigned} />
-      },
+      cell: () => <DepotsCell />,
     }),
-    columnHelper.accessor(({ entry: { shift } }) => formatTimeRange(shift.start, shift.end), {
+    columnHelper.display({
       id: 'shift',
       header: t('roster.columns.shift'),
-      cell: ({ getValue }) => <bdi className={classes.oneLine}>{getValue()}</bdi>,
+      cell: () => <ShiftCell />,
     }),
     columnHelper.accessor(({ entry }) => entry.status, {
       id: 'status',
@@ -157,23 +222,35 @@ function columnsFor(t: TFunction<'fleet'>, language: Language) {
       cell: ({ getValue }) => <DriverStatus status={getValue()} />,
     }),
   ])
+  if (isPast) {
+    return shown
+  }
+  return [
+    ...shown,
+    columnHelper.display({ id: 'actions', header: t('list.actions'), cell: () => <SaveCell /> }),
+  ]
+}
+
+/** What the table of the drivers on the date takes. */
+export interface RosterTableProps {
+  readonly rows: readonly RosteredDriver[]
+  readonly editing: RosterEditing
+  /** The account ID of the driver last added, whose vehicle takes the focus. */
+  readonly added: string | undefined
+  /** Called when a save took away the fields that had the focus. */
+  readonly onNothingLeft: () => void
 }
 
 /**
  * The drivers on a date's roster, one row each, whatever their status: a driver who won't be planned
- * stays, and their status says why (ADR-062).
+ * stays, and their status says why (ADR-062). Until the date passes, each row changes its driver's
+ * shift and vehicle, and saves them with its own button.
  */
-export function RosterTable({
-  rows,
-  isPast,
-}: {
-  readonly rows: readonly RosterRow[]
-  /** Whether the date has passed, so nobody can be added any more. */
-  readonly isPast: boolean
-}) {
+export function RosterTable({ rows, editing, added, onNothingLeft }: RosterTableProps) {
   const { t } = useTranslation('fleet')
-  const language = useLanguage()
-  const columns = useMemo(() => columnsFor(t, language), [t, language])
+  const { isPast, register } = editing
+  const columns = useMemo(() => columnsFor(t, isPast), [t, isPast])
+  const vehiclesById = useMemo(() => rosterVehicles(register), [register])
   return (
     <DataTable
       caption={t('roster.caption')}
@@ -181,6 +258,18 @@ export function RosterTable({
       rows={rows}
       getRowId={({ entry }) => entry.accountId}
       emptyText={isPast ? t('roster.pastEmpty') : t('roster.empty')}
+      aroundRow={(rostered, tableRow, columnCount) => (
+        <RosterRow
+          rostered={rostered}
+          editing={editing}
+          vehiclesById={vehiclesById}
+          takesFocus={rostered.entry.accountId === added}
+          onNothingLeft={onNothingLeft}
+          columnCount={columnCount}
+        >
+          {tableRow}
+        </RosterRow>
+      )}
     />
   )
 }

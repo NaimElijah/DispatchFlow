@@ -31,6 +31,13 @@ export {
 export { placeOrderSchema, PRIORITY, type PlaceOrderFormValues } from './placeOrder.ts'
 export { requestSolveSchema, SOLVE_LIMIT_SECONDS } from './requestSolve.ts'
 export { registerCustomerSchema, type RegisterCustomerFormValues } from './registerCustomer.ts'
+export {
+  addShiftSchema,
+  NO_VEHICLE,
+  rosterRowSchemaFor,
+  type AddShiftFormValues,
+  type RosterRowFormValues,
+} from './rosterRow.ts'
 export { refusal, refusalOf, schemaCodes, type SchemaCode, type SchemaRefusal } from './refusals.ts'
 export { z } from './zod.ts'
 export { vehicleSchema, type ParsedVehicle, type VehicleFormValues } from './vehicle.ts'

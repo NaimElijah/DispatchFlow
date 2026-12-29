@@ -5,6 +5,7 @@ import { TextLink } from '../../../components/TextLink.tsx'
 import { problemText, shownParams } from '../../../lib/problemText.ts'
 import type { Drivers } from '../../../lib/useDrivers.ts'
 import type { FleetRegister } from '../../../lib/useFleetRegister.ts'
+import { driverName } from './driverName.ts'
 import type { FilledRoster } from './rosterQueries.ts'
 
 /** The reason to skip a driver that is about their account, not their defaults (ADR-062). */
@@ -41,12 +42,7 @@ export function FillOutcome({ outcome, drivers, vehicles, areRecordsCurrent }: F
   const { filled, skipped } = outcome
   const driverOf = (accountId: string) => drivers.find((each) => each.accountId === accountId)
   const vehicleOf = (vehicleId: unknown) => vehicles.find((each) => each.vehicleId === vehicleId)
-  const nameOf = (accountId: string) => {
-    const driver = driverOf(accountId)
-    return driver === undefined
-      ? t('roster.unknownDriver')
-      : (driver.name ?? t('drivers.anonymized'))
-  }
+  const nameOf = (accountId: string) => driverName(t, driverOf(accountId))
   /** What the reason is about: the default vehicle, or the time the clock skips. */
   const subjectOf = (params: FilledRoster['skipped'][number]['params']) =>
     params.vehicle === undefined

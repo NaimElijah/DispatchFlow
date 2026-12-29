@@ -4,94 +4,24 @@ import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { codesInContractTable } from '../../../test/contractTable.ts'
-import {
-  accountIdOf,
-  depotIdOf,
-  problem,
-  startFleetCore,
-  vehicleIdOf,
-} from '../../../test/fleetCore.ts'
+import { accountIdOf, problem, startFleetCore, vehicleIdOf } from '../../../test/fleetCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
+import {
+  cellsOf,
+  DANA,
+  driver,
+  entry,
+  FLEET,
+  NORTH,
+  OMER,
+  ROSTER,
+  rosterTable,
+  SOUTH,
+  TOMORROW,
+  vehicle,
+  YESTERDAY,
+} from '../../../test/rosterFleet.ts'
 import { server } from '../../../test/server.ts'
-
-/** Tomorrow in Israel at `renderApp`'s clock, and yesterday. */
-const TOMORROW = '2026-11-26'
-const YESTERDAY = '2026-11-24'
-const ROSTER = `/fleet/roster/${TOMORROW}`
-
-const NORTH = {
-  depotId: depotIdOf(1),
-  name: 'North depot',
-  active: true,
-  location: { latitude: 31.2586832, longitude: 34.7976453 },
-  hours: { opens: '06:30', closes: '17:00' },
-}
-const SOUTH = {
-  depotId: depotIdOf(2),
-  name: 'South depot',
-  active: true,
-  location: { latitude: 31.23, longitude: 34.805 },
-}
-
-const vehicle = (number: number, changes: { active?: boolean; endDepotId?: string } = {}) => ({
-  vehicleId: vehicleIdOf(number),
-  name: `V0${number}`,
-  plate: `100000${number}`,
-  capacityKg: 1000 + number,
-  capacityLitres: 2000 + number,
-  startDepotId: NORTH.depotId,
-  endDepotId: NORTH.depotId,
-  active: true,
-  ...changes,
-})
-
-/** The hour a driver starts at, each one later than the last. */
-const hour = (digit: number) => String(digit + 5).padStart(2, '0')
-
-/** A driver whose default vehicle has this number, their own when left out. */
-const driver = (digit: number, name: string, vehicleNumber = digit) => ({
-  accountId: accountIdOf(digit),
-  name,
-  phone: `+97250000000${digit}`,
-  defaultShift: { start: `${hour(digit)}:00`, end: '16:00' },
-  defaultVehicleId: vehicleIdOf(vehicleNumber),
-  active: true,
-  etag: '"0"',
-})
-
-/** A rostered driver, in the vehicle with their own digit unless `changes` says otherwise. */
-const entry = (
-  digit: number,
-  changes: {
-    vehicle?: { kind: 'NOT_SET' } | { kind: 'NO_VEHICLE' }
-    status?: 'NOT_A_DRIVER' | 'RETIRED' | 'ANONYMIZED'
-  } = {},
-) => ({
-  accountId: accountIdOf(digit),
-  shift: { start: `${hour(digit)}:30`, end: '15:00' },
-  vehicle: { kind: 'ASSIGNED' as const, vehicleId: vehicleIdOf(digit) },
-  available: true,
-  status: 'ACTIVE' as const,
-  ...changes,
-})
-
-const FLEET = {
-  depots: [NORTH, SOUTH],
-  vehicles: [vehicle(1), vehicle(2), vehicle(3, { active: false })],
-}
-const DANA = driver(1, 'Dana Levi')
-const OMER = driver(2, 'Omer Katz')
-
-const rosterTable = () =>
-  screen.findByRole('table', { name: 'Who works on this date, when, and with which vehicle' })
-
-/** The texts of a driver's row of the roster, cell by cell. */
-async function cellsOf(name: string): Promise<(string | null)[]> {
-  const row = await within(await rosterTable()).findByRole('row', { name: new RegExp(name) })
-  return within(row)
-    .getAllByRole('cell')
-    .map(({ textContent }) => textContent)
-}
 
 const fillButton = () => screen.findByRole('button', { name: 'Fill from defaults' })
 
@@ -206,7 +136,7 @@ describe('the roster', () => {
       'On shift',
     ])
     expect((await cellsOf('Omer Katz'))[4]).toBe('Start depot: North depotEnd depot: South depot')
-    expect((await cellsOf('Noa Bar'))[1]).toBe('V03 (retired) · 1000003')
+    expect((await cellsOf('Noa Bar'))[1]).toBe('V03 · 1000003Retired')
     // A fill may still give Gil the default vehicle, and never Ben, whose "none" was chosen.
     expect((await cellsOf('Gil Paz')).slice(1, 5)).toEqual(['Not chosen yet', '', '', ''])
     expect((await cellsOf('Ben Azulay')).slice(1, 5)).toEqual(['No vehicle', '', '', ''])
@@ -268,26 +198,30 @@ describe('the roster', () => {
 
     const table = await screen.findByRole('table', { name: /not on this date yet/ })
     const rows = within(table).getAllByRole('row').slice(1)
-    expect(rows.map(({ textContent }) => textContent)).toEqual(['Omer Katz07:00–16:00V02'])
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      'Omer Katz07:00–16:00V02Add a shift',
+    ])
   })
 
-  test('GivenVehiclesNoLongerInUse_WhenTheRosterOpens_ThenBothTablesSaySoAndIsolateOnlyTheName', async () => {
+  test('GivenVehiclesNoLongerInUse_WhenAPastRosterAndTheListOpen_ThenBothSaySoAndIsolateOnlyTheName', async () => {
     startFleetCore({
       ...FLEET,
       drivers: [driver(3, 'Noa Bar'), driver(4, 'Gil Paz', 3)],
-      rosters: { [TOMORROW]: [entry(3)] },
+      rosters: { [YESTERDAY]: [entry(3)] },
     })
-    renderApp({ path: ROSTER })
-
+    const isolated = (cell: HTMLElement) =>
+      [...cell.querySelectorAll('bdi')].map(({ textContent }) => textContent)
+    // A past date's row is text, where one that can still be changed is a list to choose from.
+    const past = renderApp({ path: `/fleet/roster/${YESTERDAY}` })
     const rostered = await within(await rosterTable()).findByRole('cell', {
       name: 'V03 (retired) · 1000003',
     })
-    const unrostered = within(
-      screen.getByRole('table', { name: /not on this date yet/ }),
-    ).getByRole('cell', { name: 'V03 (retired)' })
-    const isolated = (cell: HTMLElement) =>
-      [...cell.querySelectorAll('bdi')].map(({ textContent }) => textContent)
     expect(isolated(rostered)).toEqual(['V03', '1000003'])
+    past.unmount()
+
+    renderApp({ path: ROSTER })
+    const list = await screen.findByRole('table', { name: /not on this date yet/ })
+    const [unrostered] = within(list).getAllByRole('cell', { name: 'V03 (retired)' })
     expect(isolated(unrostered)).toEqual(['V03'])
   })
 
@@ -302,12 +236,12 @@ describe('the roster', () => {
     const table = await screen.findByRole('table', { name: /not on this date yet/ })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map(({ textContent }) => textContent)).toEqual([
-      'Gil Paz09:00–16:00V03 (retired)',
-      'Tal Gabay10:00–16:00Not in the fleet',
+      'Gil Paz09:00–16:00V03 (retired)Add a shift',
+      'Tal Gabay10:00–16:00Not in the fleetAdd a shift',
     ])
     const warnings = [...document.querySelectorAll('td [data-tone="warning"]')]
     expect(warnings.map(({ textContent }) => textContent)).toEqual([
-      'V03 (retired)',
+      'Retired',
       'V03 (retired)',
       'Not in the fleet',
     ])
@@ -469,7 +403,7 @@ describe('the fill', () => {
     expect(await screen.findByText('Drivers filled from their defaults: 2.')).toBeDefined()
     expect(screen.getByText('Drivers on shift: 2 · Vehicles: 2')).toBeDefined()
     expect((await cellsOf('Dana Levi')).slice(5)).toEqual(['06:00–16:00', 'On shift'])
-    expect(screen.queryByRole('table', { name: /not on this date yet/ })).toBeNull()
+    expect(screen.getByText('Every active driver is on this date.')).toBeDefined()
     // A fill sets only what nobody set, so it sends no version (BR-76).
     expect(core.writes).toEqual([
       { operation: 'fillDayRoster', ifMatch: null, ifNoneMatch: null, body: undefined },
@@ -923,7 +857,8 @@ test('GivenHebrew_WhenTheRosterIsFilled_ThenEveryTextIsHebrewAndNamesAreIsolated
   expect(await screen.findByText('נהגים שהמילוי דילג עליהם: 1.')).toBeDefined()
   expect(screen.getByText('הרכב הזה כבר משויך לנהג אחר בתאריך הזה.')).toBeDefined()
   expect(screen.getByText('נהגים במשמרת: 1 · רכבים: 1')).toBeDefined()
-  for (const isolated of ['06:00–16:00', 'Dana Levi']) {
+  // Omer's default hours, in the list of those not on the date, and the name in Dana's row.
+  for (const isolated of ['07:00–16:00', 'Dana Levi']) {
     expect(screen.getByText(isolated).tagName).toBe('BDI')
   }
   // The skipped driver, in what the fill did and in the list of those not on the date.

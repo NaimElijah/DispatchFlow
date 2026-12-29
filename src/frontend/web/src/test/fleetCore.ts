@@ -20,10 +20,15 @@ export type FleetWrite =
   | 'registerDriver'
   | 'changeDriverDetails'
   | 'fillDayRoster'
+  | 'changeShift'
+  | 'assignVehicle'
+  | 'unassignVehicle'
 
 /** A write the fake core received: which one, the version it was sent with, and its body, if any. */
 export interface ReceivedWrite {
   readonly operation: FleetWrite
+  /** The driver a change of a roster is about, by account ID; no other write gives one. */
+  readonly driver?: string
   readonly ifMatch: string | null
   readonly ifNoneMatch: string | null
   readonly body: unknown
@@ -73,9 +78,10 @@ const MOST_ACTIVE_VEHICLES = 15
  * a driver's own values, their name, phone and shift, for a test to queue.
  *
  * It keeps each date's roster, and fills one as the core does (ADR-103): it sets only what nobody
- * set, and skips a driver whose default vehicle is retired, unknown or another driver's that date. It
- * has no clock and no accounts' roles, so a test queues a past date's refusal, and a fill that skips
- * a driver for their account or for an hour the clock skips.
+ * set, and skips a driver whose default vehicle is retired, unknown or another driver's that date, or
+ * whose status there is `NOT_A_DRIVER`. It takes the changes of a shift and a vehicle at the roster's
+ * own version, and refuses what the core's rules on drivers and vehicles do. It has no clock, so a
+ * test queues the refusals of a past date and of an hour the clock skips.
  */
 export function startFleetCore({
   depots: openingDepots = [],
@@ -118,6 +124,7 @@ export function startFleetCore({
    * 412, or what `apply` gives.
    *
    * @param isCurrent whether the version sent is the record's own: the register's when left out
+   * @param driver the driver a change of a roster is about
    */
   async function take(
     operation: FleetWrite,
@@ -127,13 +134,14 @@ export function startFleetCore({
       version === undefined
         ? request.headers.get('If-None-Match') === '*'
         : request.headers.get('If-Match') === etag(),
+    driver?: string,
   ): Promise<Response> {
     // A fill has no body.
     const sent = await request.text()
     const body: unknown = sent === '' ? undefined : JSON.parse(sent)
     const ifMatch = request.headers.get('If-Match')
     const ifNoneMatch = request.headers.get('If-None-Match')
-    writes.push({ operation, ifMatch, ifNoneMatch, body })
+    writes.push({ operation, ...(driver && { driver }), ifMatch, ifNoneMatch, body })
     const broken = brokenVersionHeader(operation, ifMatch, ifNoneMatch)
     if (broken !== undefined) {
       return problem(400, 'INVALID_REQUEST', {}, [broken])
@@ -207,9 +215,7 @@ export function startFleetCore({
     if (!vehicles.some(({ vehicleId, active }) => vehicleId === defaultVehicleId && active)) {
       return { code: 'VEHICLE_NOT_ACTIVE', params: { vehicle: defaultVehicleId } }
     }
-    const holder = entries.find(
-      ({ vehicle }) => vehicle.kind === 'ASSIGNED' && vehicle.vehicleId === defaultVehicleId,
-    )
+    const holder = entries.find((entry) => isAssigned(entry, defaultVehicleId))
     return (
       holder && {
         code: 'VEHICLE_ALREADY_ASSIGNED',
@@ -227,6 +233,10 @@ export function startFleetCore({
       const { accountId, defaultShift, defaultVehicleId } = driver
       const current = entries.find((entry) => entry.accountId === accountId)
       if (current !== undefined && current.vehicle.kind !== 'NOT_SET') {
+        continue
+      }
+      if (current?.status === 'NOT_A_DRIVER') {
+        skipped.push({ accountId, code: 'NOT_AN_ACTIVE_DRIVER', params: { driver: accountId } })
         continue
       }
       const refused = refusedDefault(driver, entries)
@@ -255,7 +265,106 @@ export function startFleetCore({
     return stored === undefined ? {} : { ETag: `"${stored.version}"` }
   }
 
+  /** Takes a change of one driver on a date's roster, at the roster's own version. */
+  const takeRosterChange = (
+    operation: 'changeShift' | 'assignVehicle' | 'unassignVehicle',
+    request: Request,
+    { date, accountId }: { readonly date: string; readonly accountId: string },
+    change: (entry: RosterEntry | undefined, body: never) => Response | RosterEntry,
+  ) =>
+    take(
+      operation,
+      request,
+      (body) => {
+        const stored = rosters.get(date)
+        const entries = stored?.entries ?? []
+        const current = entries.find((entry) => entry.accountId === accountId)
+        // Taking a vehicle off asks nothing of the driver, so one who can't drive can be freed of it.
+        const isActive =
+          driverOf(accountId)?.active === true && (current?.status ?? 'ACTIVE') === 'ACTIVE'
+        if (!isActive && operation !== 'unassignVehicle') {
+          return problem(422, 'NOT_AN_ACTIVE_DRIVER', { driver: accountId })
+        }
+        const changed = change(current, body)
+        if (changed instanceof Response) {
+          return changed
+        }
+        rosters.set(date, {
+          entries:
+            current === undefined
+              ? [...entries, changed]
+              : entries.map((entry) => (entry === current ? changed : entry)),
+          version: stored === undefined ? 0 : stored.version + 1,
+        })
+        return new HttpResponse(null, { status: 204, headers: rosterTag(date) })
+      },
+      () => {
+        const tag = rosterTag(date).ETag
+        return tag === undefined
+          ? request.headers.get('If-None-Match') === '*'
+          : request.headers.get('If-Match') === tag
+      },
+      accountId,
+    )
+
   server.use(
+    http.put<{ date: string; accountId: string }>(
+      '/api/v1/fleet/rosters/:date/drivers/:accountId/shift',
+      ({ request, params }) =>
+        takeRosterChange('changeShift', request, params, (entry, shift: Schemas['ShiftHours']) =>
+          entry === undefined
+            ? {
+                accountId: params.accountId,
+                shift,
+                vehicle: { kind: 'NOT_SET' },
+                available: true,
+                status: 'ACTIVE',
+              }
+            : { ...entry, shift },
+        ),
+    ),
+    http.put<{ date: string; accountId: string }>(
+      '/api/v1/fleet/rosters/:date/drivers/:accountId/vehicle',
+      ({ request, params }) =>
+        takeRosterChange(
+          'assignVehicle',
+          request,
+          params,
+          (entry, { vehicleId }: Schemas['AssignVehicleRequest']) => {
+            if (!vehicles.some((each) => each.vehicleId === vehicleId && each.active)) {
+              return problem(422, 'VEHICLE_NOT_ACTIVE', { vehicle: vehicleId })
+            }
+            if (entry === undefined) {
+              return problem(422, 'DRIVER_NOT_ROSTERED', { driver: params.accountId })
+            }
+            const holder = rosters
+              .get(params.date)
+              ?.entries.find((each) => isAssigned(each, vehicleId) && each !== entry)
+            if (holder !== undefined) {
+              return problem(422, 'VEHICLE_ALREADY_ASSIGNED', {
+                vehicle: vehicleId,
+                driver: holder.accountId,
+              })
+            }
+            if (entry.vehicle.kind === 'ASSIGNED' && entry.vehicle.vehicleId !== vehicleId) {
+              return problem(422, 'DRIVER_ALREADY_HAS_VEHICLE', {
+                driver: params.accountId,
+                vehicle: entry.vehicle.vehicleId,
+              })
+            }
+            return { ...entry, vehicle: { kind: 'ASSIGNED', vehicleId } }
+          },
+        ),
+    ),
+    http.delete<{ date: string; accountId: string }>(
+      '/api/v1/fleet/rosters/:date/drivers/:accountId/vehicle',
+      ({ request, params }) =>
+        takeRosterChange('unassignVehicle', request, params, (entry) =>
+          entry === undefined
+            ? problem(422, 'DRIVER_NOT_ROSTERED', { driver: params.accountId })
+            : { ...entry, vehicle: { kind: 'NO_VEHICLE' } },
+        ),
+    ),
     http.get<{ date: string }>('/api/v1/fleet/rosters/:date', async ({ params: { date } }) => {
       await readsMayAnswer
       return HttpResponse.json(
@@ -422,12 +531,27 @@ export function startFleetCore({
     changeDriversElsewhere: (changed: (drivers: readonly Driver[]) => Driver[]) => {
       drivers = changed(drivers)
     },
+    /** Someone else changes a date's roster: its entries become these, at the next version. */
+    changeRosterElsewhere: (
+      date: string,
+      changed: (entries: readonly RosterEntry[]) => RosterEntry[],
+    ) => {
+      const stored = rosters.get(date)
+      rosters.set(date, {
+        entries: changed(stored?.entries ?? []),
+        version: stored === undefined ? 0 : stored.version + 1,
+      })
+    },
     /** The driver accounts with no driver record become these. */
     changeAccountsElsewhere: (changed: readonly Account[]) => {
       accounts = [...changed]
     },
   }
 }
+
+/** Whether a rostered driver has this vehicle on the date. */
+const isAssigned = ({ vehicle }: RosterEntry, vehicleId: string) =>
+  vehicle.kind === 'ASSIGNED' && vehicle.vehicleId === vehicleId
 
 /** A phone as the core keeps it, in international form (FR-377). */
 const storedPhone = (typed: string) => parsePhoneNumberFromString(typed, 'IL')?.number ?? typed
@@ -440,7 +564,8 @@ const storedPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase
 
 /**
  * What a write's version headers break of the contract, if anything (ADR-157): an add sends
- * `If-Match` or `If-None-Match`, never both and never neither, and a change sends `If-Match`. A
+ * `If-Match` or `If-None-Match`, never both and never neither, and a change sends `If-Match`, but for a
+ * change of a roster, which a date with none yet takes with `If-None-Match`. A
  * driver's registration takes neither, and nor does a roster's fill.
  */
 function brokenVersionHeader(
@@ -451,8 +576,10 @@ function brokenVersionHeader(
   if (operation === 'registerDriver' || operation === 'fillDayRoster') {
     return undefined
   }
-  const isAdd = operation === 'addDepot' || operation === 'addVehicle'
-  const creates = isAdd && ifNoneMatch !== null
+  const mayBeFirst = (
+    ['addDepot', 'addVehicle', 'changeShift', 'assignVehicle', 'unassignVehicle'] as FleetWrite[]
+  ).includes(operation)
+  const creates = mayBeFirst && ifNoneMatch !== null
   if (creates && ifMatch !== null) {
     return { code: 'INVALID_VALUE', parameter: { name: 'If-None-Match', in: 'header' } }
   }

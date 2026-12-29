@@ -162,6 +162,24 @@ export const fleet = {
     skippedAccount:
       "This driver's account is not an active driver account. Ask your administrator, then fill again.",
     toDrivers: 'Go to the drivers',
+    addDriver: 'Add driver to date',
+    notOnDate: 'Drivers not on this date yet',
+    everyoneRostered: 'Every active driver is on this date.',
+    addShift: 'Add a shift',
+    addShiftFor: 'Add a shift for {{name}}',
+    shiftOf: 'Shift for {{name}}',
+    vehicleOf: 'Vehicle for {{name}}',
+    saveOf: 'Save {{name}}',
+    cancelOf: 'Cancel for {{name}}',
+    saved: 'Saved',
+    nothingToSave: 'No changes to save',
+    saveFailed: 'Not everything was saved',
+    shiftSaved: 'The new shift was saved.',
+    leftWithoutVehicle: 'The previous vehicle was taken off, so this driver has no vehicle now.',
+    newVehicleUnsure:
+      'The previous vehicle was taken off, but the new one may not have been saved.',
+    reloadFailed:
+      'The roster could not be read again. Your changes are still here. Press Reload to try again.',
     failedAfterLeaving:
       'A change to the roster for {{date}} may not have been saved. Open that date to check it.',
   },

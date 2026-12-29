@@ -25,7 +25,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > form, which registers a customer and shows each refusal on its field; the depots page and
 > the vehicles page, which list the fleet register's depots and vehicles and add or change one at the
 > register's version; the drivers page, which lists the drivers and adds one, or changes one at
-> the driver's own version; the roster page, which shows a date's roster and fills it from the
+> the driver's own version; the roster page, which shows a date's roster, sets each
+> driver's shift and vehicle at the version their row was edited at, and fills it from the
 > drivers' defaults; the order form, which finds a customer and places an order for it; and the
 > import screen, which uploads an orders file, shows its preview and confirms or discards it. The
 > application layers are declared, not built, but for Audit's `AuditLogService`, wired to record a
@@ -52,8 +53,8 @@ How DispatchFlow is built, as it is today. What it must do is in
 > and `core` serves thirty-two operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeCustomerLocation`, `listOrdersOnDate`,
 > `getFleetRegister`, `listDrivers`, `registerCustomer`, `searchCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
-> `changeDepotHours`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport`, `discardOrderImport`, `getDayRoster`, `fillDayRoster`, `getRouteShape`, `changeShift`, `assignVehicle` and `unassignVehicle`, the last
-> four of which no screen calls yet, and calls the optimization API's `solve`,
+> `changeDepotHours`, `addVehicle`, `changeVehicle`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport`, `discardOrderImport`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle` and `getRouteShape`, the last
+> of which no screen calls yet, and calls the optimization API's `solve`,
 > which the optimizer serves. The design the team is heading for is in [Target design](#target-design); this file
 > describes none of it as built beyond that.
 
@@ -510,7 +511,8 @@ page calls `listFlaggedCustomers` and `getGeocodingBacklog`, its location page `
 `getFleetRegister`, `addDepot`, `changeDepot` and `changeDepotHours`, its vehicles page
 `getFleetRegister`, `addVehicle` and `changeVehicle`, its drivers page `listDrivers`,
 `listUnlinkedDriverAccounts`, `getFleetRegister`, `registerDriver` and `changeDriverDetails`, its roster
-page `getDayRoster`, `fillDayRoster`, `listDrivers` and `getFleetRegister`, its order
+page `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`,
+`listDrivers` and `getFleetRegister`, its order
 form `searchCustomers` and `placeOrder`, and its import screen `previewOrderImport`,
 `getOrderImport`, `confirmOrderImport` and `discardOrderImport`.
 The phone app makes no request. The `core`
@@ -789,8 +791,8 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   once the roster is stored. A solve reads the same roster through `FleetFactsService.rosterOn`,
   which keeps only the active drivers. `FillDayRosterTest`, `ChangeShiftTest`, `AssignVehicleTest`,
   `UnassignVehicleTest`, `RosterQueriesTest`, `FleetFactsServiceTest`, `RosterViewsPersistenceIT`,
-  `FleetRosterControllerIT` and `RunSolveJobIT` test them, and `RosterPage.test.tsx` the web app's page
-  and its fill.
+  `FleetRosterControllerIT` and `RunSolveJobIT` test them, and the web app's `RosterPage.test.tsx`
+  its page and its fill, and `RosterRow.test.tsx` a row's changes and the version each sends.
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,

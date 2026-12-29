@@ -160,6 +160,14 @@ export const problems: Strings<typeof english> = {
       text: 'הרכב הזה כבר משויך לנהג אחר בתאריך הזה.',
       nextStep: 'יש לבחור רכב אחר, או לקחת אותו קודם מהנהג האחר.',
     },
+    DRIVER_NOT_ROSTERED: {
+      text: 'לנהג הזה אין משמרת בתאריך הזה.',
+      nextStep: 'יש להוסיף לנהג משמרת, ואז לבחור רכב.',
+    },
+    DRIVER_ALREADY_HAS_VEHICLE: {
+      text: 'לנהג הזה כבר יש רכב אחר בתאריך הזה.',
+      nextStep: 'יש לבחור "ללא רכב" ולשמור, ואז לבחור את הרכב החדש.',
+    },
     BLANK_DRIVER_NAME: {
       text: 'חסר שם לנהג.',
       nextStep: 'יש להזין את השם ולשמור שוב.',

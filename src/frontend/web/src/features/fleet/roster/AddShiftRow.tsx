@@ -1,0 +1,110 @@
+import { addShiftSchema, type AddShiftFormValues } from '@dispatchflow/schemas'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { FieldFor } from '../../../components/form/planProblem.ts'
+import { useFormSending } from '../../../components/form/useFormSending.ts'
+import { useSchemaForm } from '../../../components/form/useSchemaForm.ts'
+import { bodyOf, isRefusedWith } from '../../../lib/coreCalls.ts'
+import { useFormReload } from '../useFormReload.ts'
+import { AddShiftContext } from './addShiftState.ts'
+import { driverName } from './driverName.ts'
+import type { RosterEditing } from './rosterEditing.ts'
+import { useSaveRosterRow } from './rosterQueries.ts'
+import type { UnrosteredDriver } from './rosterRows.ts'
+import { RowForm } from './RowForm.tsx'
+
+/** A driver whose shift is being added, with the roster's version as their form opened. */
+export interface OpenShift extends UnrosteredDriver {
+  readonly etag: string | null
+}
+
+const fieldFor: FieldFor<AddShiftFormValues> = (code) =>
+  code === 'INVALID_SHIFT' || code === 'NONEXISTENT_LOCAL_TIME' ? 'shift' : undefined
+
+/** What the row of a driver whose shift is being added takes. */
+export interface AddShiftRowProps {
+  readonly open: OpenShift
+  readonly editing: RosterEditing
+  /** Called when the dispatcher cancels. */
+  readonly onCancel: () => void
+  /** Called once the driver is on the date, whoever added them. */
+  readonly onRostered: () => void
+  readonly columnCount: number
+  readonly children: ReactNode
+}
+
+/**
+ * The row that puts a driver on a date, with their shift alone: a vehicle can be given only to a
+ * driver who has one (FR-54). It opens with the driver's default hours, and sends the version it
+ * opened with. Its Reload takes the new version and keeps what was typed (ADR-227), unless someone
+ * else added the driver meanwhile, whose own row then shows their shift.
+ */
+export function AddShiftRow({
+  open,
+  editing,
+  onCancel,
+  onRostered,
+  columnCount,
+  children,
+}: AddShiftRowProps) {
+  const { t } = useTranslation('fleet')
+  const formId = useId()
+  const { driver } = open
+  const { accountId, defaultShift } = driver
+  const [etag, setEtag] = useState(open.etag)
+  const form = useSchemaForm(addShiftSchema, {
+    defaultValues: { shift: { start: defaultShift.start, end: defaultShift.end } },
+  })
+  const save = useSaveRosterRow(editing)
+  const reloading = useFormReload(save, async () => {
+    const fresh = await editing.reread()
+    if (fresh === undefined) {
+      return false
+    }
+    if (bodyOf(fresh).entries.some((entry) => entry.accountId === accountId)) {
+      onRostered()
+    } else {
+      setEtag(fresh.etag)
+    }
+    return true
+  })
+  const sending = useFormSending({
+    form,
+    schema: addShiftSchema,
+    save: reloading.save,
+    fieldFor,
+    onSubmit: async ({ shift }) => {
+      reloading.forget()
+      try {
+        await save.mutateAsync({ accountId, changes: [{ kind: 'SHIFT', shift }], etag })
+      } catch (error) {
+        if (error instanceof Error && isRefusedWith(error, 'DATE_IN_PAST')) {
+          editing.onDatePassed()
+        }
+        throw error
+      }
+      onRostered()
+    },
+  })
+
+  const { setFocus } = form
+  useEffect(() => {
+    setFocus('shift.start')
+  }, [setFocus, reloading.count])
+
+  return (
+    <AddShiftContext
+      value={{ name: driverName(t, driver), control: form.control, formId, sending, onCancel }}
+    >
+      <RowForm
+        formId={formId}
+        sending={sending}
+        resets={form.resets}
+        reloading={reloading}
+        columnCount={columnCount}
+      >
+        {children}
+      </RowForm>
+    </AddShiftContext>
+  )
+}

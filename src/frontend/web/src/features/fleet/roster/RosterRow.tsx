@@ -1,0 +1,323 @@
+import { NO_VEHICLE, rosterRowSchemaFor, type RosterRowFormValues } from '@dispatchflow/schemas'
+import { Alert } from '@mantine/core'
+import type { TFunction } from 'i18next'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useWatch } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
+import type { SelectOption } from '../../../components/form/fields/SelectField.tsx'
+import type { FieldFor } from '../../../components/form/planProblem.ts'
+import { useFormSending } from '../../../components/form/useFormSending.ts'
+import { useSchemaForm } from '../../../components/form/useSchemaForm.ts'
+import { bodyOf, isRefusedWith, type Answer } from '../../../lib/coreCalls.ts'
+import type { RequestFailure } from '../../../lib/problems.ts'
+import type { FleetRegister } from '../../../lib/useFleetRegister.ts'
+import { useFormReload } from '../useFormReload.ts'
+import { driverName } from './driverName.ts'
+import {
+  afterChange,
+  changesTo,
+  valuesOf,
+  vehicleIdOf,
+  type RosterChange,
+  type RowChoices,
+} from './rosterChanges.ts'
+import type { RosterEditing } from './rosterEditing.ts'
+import { useSaveRosterRow, type DayRoster, type RosterEntry } from './rosterQueries.ts'
+import type { RosteredDriver, RosterVehicle } from './rosterRows.ts'
+import { RosterRowContext } from './rosterRowState.ts'
+import { RowForm } from './RowForm.tsx'
+
+/** What a row's values are compared with, and the version a save of them sends. */
+interface Basis extends RowChoices {
+  readonly etag: string | null
+  /** The read it comes from or, after a save, the one from before it, which is behind it. */
+  readonly read: Answer<DayRoster> | undefined
+  /** Whether it was read, so the fields take its values; a save's are in them already. */
+  readonly isRead: boolean
+}
+
+const basisOf = ({ shift, vehicle }: RosterEntry, read: Answer<DayRoster>): Basis => ({
+  shift,
+  vehicle,
+  etag: read.etag,
+  read,
+  isRead: true,
+})
+
+/** The fields of the refusals the core names no field for. */
+const fieldFor: FieldFor<RosterRowFormValues> = (code) => {
+  switch (code) {
+    case 'INVALID_SHIFT':
+    case 'NONEXISTENT_LOCAL_TIME':
+      return 'shift'
+    case 'VEHICLE_ALREADY_ASSIGNED':
+    case 'VEHICLE_NOT_ACTIVE':
+      return 'vehicleId'
+    default:
+      return undefined
+  }
+}
+
+/** What a row's vehicle can be: none, the driver's own, or one in use that nobody else has. */
+function vehicleOptionsOf(
+  t: TFunction<'fleet'>,
+  { vehicles }: FleetRegister,
+  own: string | undefined,
+  isFree: (vehicle: FleetRegister['vehicles'][number]) => boolean,
+): readonly SelectOption[] {
+  const offered = vehicles
+    .filter((vehicle) => vehicle.vehicleId === own || isFree(vehicle))
+    .map(({ vehicleId, name, plate }) => ({ value: vehicleId, label: `${name} · ${plate}` }))
+  const isOwnUnknown = own !== undefined && !vehicles.some(({ vehicleId }) => vehicleId === own)
+  return [
+    { value: NO_VEHICLE, label: t('roster.noVehicle') },
+    ...(isOwnUnknown ? [{ value: own, label: t('drivers.unknownVehicle') }] : []),
+    ...offered,
+  ]
+}
+
+/** What a save stored before it failed, translated, or nothing when it stored nothing. */
+function storedBeforeFailure(
+  t: TFunction<'fleet'>,
+  stored: readonly RosterChange['kind'][],
+  failure: RequestFailure | undefined,
+): string | undefined {
+  if (failure === undefined) {
+    return undefined
+  }
+  const mayBeStored = failure.kind === 'network' || failure.kind === 'unexpected'
+  const texts = [
+    stored.includes('SHIFT') && t('roster.shiftSaved'),
+    stored.includes('TAKE_VEHICLE_OFF') &&
+      (mayBeStored ? t('roster.newVehicleUnsure') : t('roster.leftWithoutVehicle')),
+  ].filter((text) => text !== false)
+  return texts.length === 0 ? undefined : texts.join(' ')
+}
+
+/** What one driver's row takes. */
+export interface RosterRowProps {
+  readonly rostered: RosteredDriver
+  readonly editing: RosterEditing
+  /** The register's vehicles with their depots, by the vehicle's ID. */
+  readonly vehiclesById: ReadonlyMap<string, RosterVehicle>
+  /** Whether focus comes to the row's vehicle, as it does once its driver was added. */
+  readonly takesFocus: boolean
+  /** Called when a save left the row nothing to change, so its fields and their focus are gone. */
+  readonly onNothingLeft: () => void
+  readonly columnCount: number
+  /** The table's row, whose cells read this one's state with `useRosterRow`. */
+  readonly children: ReactNode
+}
+
+/**
+ * One driver's row of a date's roster: a form over their shift and their vehicle (FR-54, FR-190).
+ *
+ * One save sends what changed, one request after the other, each at the version the last one
+ * answered. When a later one fails the row says what was stored: a vehicle that was taken off is off.
+ *
+ * A row nobody edited follows each read of the roster, values and version together. From its first
+ * edit it keeps both, until a save or its own Reload (ADR-227), so nobody's change is overwritten
+ * unseen. A driver who can't be planned (ADR-062) can only be freed of their vehicle, and a past
+ * date's row shows what is stored (BR-142).
+ */
+export function RosterRow({
+  rostered,
+  editing,
+  vehiclesById,
+  takesFocus,
+  onNothingLeft,
+  columnCount,
+  children,
+}: RosterRowProps) {
+  const { t } = useTranslation('fleet')
+  const formId = useId()
+  const { isPast, read, register, reread, onDatePassed } = editing
+  const { entry, driver } = rostered
+  const { accountId } = entry
+  const isPlannable = entry.status === 'ACTIVE'
+
+  const [basis, setBasis] = useState(() => basisOf(entry, read))
+  const own = vehicleIdOf(basis)
+  const takenByOthers = useMemo(
+    () =>
+      new Set(
+        bodyOf(read)
+          .entries.filter((other) => other.accountId !== accountId)
+          .map(vehicleIdOf)
+          .filter((vehicleId) => vehicleId !== undefined),
+      ),
+    [read, accountId],
+  )
+  const schema = useMemo(
+    () =>
+      rosterRowSchemaFor({
+        own,
+        takenByOthers,
+        inUse: new Set(
+          register.vehicles.filter(({ active }) => active).map(({ vehicleId }) => vehicleId),
+        ),
+      }),
+    [own, takenByOthers, register],
+  )
+  const form = useSchemaForm(schema, { defaultValues: valuesOf(basis) })
+  const [shift, vehicleId] = useWatch({ control: form.control, name: ['shift', 'vehicleId'] })
+
+  const save = useSaveRosterRow(editing)
+  const [storedKinds, setStoredKinds] = useState<readonly RosterChange['kind'][]>([])
+  const [lastSave, setLastSave] = useState<'stored' | 'nothingToSend'>()
+  const reloading = useFormReload(save, async () => {
+    const fresh = await reread()
+    if (fresh === undefined) {
+      return false
+    }
+    const current = bodyOf(fresh).entries.find((each) => each.accountId === accountId)
+    // No operation takes a driver off a date, so a roster that was read again still has them.
+    if (current !== undefined) {
+      setBasis(basisOf(current, fresh))
+      // Here, and not once the row is drawn: a field that is reset then can't take the focus yet.
+      form.reset(valuesOf(current))
+      setStoredKinds([])
+    }
+    return true
+  })
+
+  const isEdited = changesTo({ shift, vehicleId }, basis).length > 0
+  const isHeld = isEdited || reloading.save.isPending || save.error !== null
+  if (!isHeld && basis.read !== read) {
+    setBasis(basisOf(entry, read))
+  }
+  useEffect(() => {
+    if (basis.isRead && changesTo(form.getValues(), basis).length > 0) {
+      form.reset(valuesOf(basis))
+    }
+  }, [basis, form])
+
+  const sending = useFormSending({
+    form,
+    schema,
+    save: reloading.save,
+    fieldFor,
+    onSubmit: async (values) => {
+      reloading.forget()
+      let changes = changesTo(values, basis)
+      if (changes.length === 0) {
+        if (save.error === null) {
+          setLastSave('nothingToSend')
+          return
+        }
+        if (!isPlannable) {
+          await reloading.reload()
+          return
+        }
+        // After a save that failed, the driver may no longer be what the row compares with: its answer
+        // may be all that was lost. The shift is sent all the same, so the core refuses it as stale
+        // if they no longer are.
+        changes = [{ kind: 'SHIFT', shift: values.shift }]
+      }
+      // A vehicle that an earlier try took off is still off; whether its shift was stored is over.
+      setStoredKinds((kinds) => kinds.filter((kind) => kind === 'TAKE_VEHICLE_OFF'))
+      try {
+        await save.mutateAsync({
+          accountId,
+          changes,
+          etag: basis.etag,
+          onStored: (change, etag, latestRead) => {
+            setStoredKinds((kinds) => [...kinds, change.kind])
+            setBasis((before) => ({
+              ...afterChange(before, change),
+              etag,
+              read: latestRead,
+              isRead: false,
+            }))
+          },
+        })
+      } catch (error) {
+        if (error instanceof Error && isRefusedWith(error, 'DATE_IN_PAST')) {
+          onDatePassed()
+        }
+        throw error
+      }
+      setStoredKinds([])
+      setLastSave('stored')
+      // The next edit is a fresh one, whose fields aren't refused while they are being typed.
+      form.reset(values)
+      if (!isPlannable) {
+        onNothingLeft()
+      }
+    },
+  })
+
+  const canChangeShift = !isPast && isPlannable
+  const canChangeVehicle = !isPast && (isPlannable || own !== undefined)
+  const firstField = canChangeShift ? 'shift.start' : 'vehicleId'
+  const { setFocus } = form
+  useEffect(() => {
+    // The button that was pressed goes with the refusal.
+    if (reloading.count > 0) {
+      setFocus(firstField)
+    }
+  }, [reloading.count, setFocus, firstField])
+  useEffect(() => {
+    if (takesFocus) {
+      setFocus('vehicleId')
+    }
+  }, [takesFocus, setFocus])
+
+  const outcome = () => {
+    if (sending.pending) {
+      return ''
+    }
+    if (save.error !== null) {
+      return t('roster.saveFailed')
+    }
+    if (lastSave === undefined || isEdited) {
+      return ''
+    }
+    return lastSave === 'stored' ? t('roster.saved') : t('roster.nothingToSave')
+  }
+  const warning = storedBeforeFailure(t, storedKinds, sending.failure)
+  // The page says that the date has passed, so only what became of the vehicle is left to say.
+  const pastNotice = warning !== undefined && (
+    <Alert color="yellow" role="status">
+      {warning}
+    </Alert>
+  )
+  const stored = isPast ? entry : basis
+
+  return (
+    <RosterRowContext
+      value={{
+        rostered,
+        name: driverName(t, driver),
+        canChangeShift,
+        canChangeVehicle,
+        stored,
+        vehicle: vehiclesById.get(
+          canChangeVehicle ? vehicleId : (vehicleIdOf(stored) ?? NO_VEHICLE),
+        ),
+        vehicleOptions: vehicleOptionsOf(
+          t,
+          register,
+          own,
+          (vehicle) => isPlannable && vehicle.active && !takenByOthers.has(vehicle.vehicleId),
+        ),
+        control: form.control,
+        formId,
+        sending,
+        outcome: outcome(),
+      }}
+    >
+      <RowForm
+        formId={formId}
+        sending={sending}
+        resets={form.resets}
+        reloading={reloading}
+        warning={warning}
+        notice={isPast ? pastNotice : undefined}
+        columnCount={columnCount}
+      >
+        {children}
+      </RowForm>
+    </RosterRowContext>
+  )
+}
