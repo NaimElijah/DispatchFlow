@@ -21,6 +21,12 @@ export type RosterEntry = Schemas['RosterEntryView']
 /** What a fill did: the drivers it gave a value, and those it skipped with the reason. */
 export type FilledRoster = Schemas['FilledRoster']
 
+/** A fill the core stored, and which read of the roster it is newer than. */
+export interface StoredFill extends FilledRoster {
+  /** When the roster was last read as the fill was answered: a roster read then is from before it. */
+  readonly lastReadAt: number | undefined
+}
+
 const rosterQueryKey = (date: DeliveryDate) => ['fleet', 'rosters', date] as const
 
 /**
@@ -67,17 +73,24 @@ const inTurn = (date: DeliveryDate) => ({ id: `roster-${date}` })
  * A failure that comes after the dispatcher left the date is told in a notice.
  */
 export function useFillRoster(date: DeliveryDate) {
+  const queryClient = useQueryClient()
   const reread = useRereadRoster(date)
   const tellOfFailureAfterLeaving = useTellOfFailureAfterLeaving(date)
   return useMutation({
     scope: inTurn(date),
     networkMode: 'always',
-    mutationFn: async (): Promise<FilledRoster> =>
-      bodyOf(
+    mutationFn: async (): Promise<StoredFill> => {
+      const filled = bodyOf(
         answerOf(
           await coreClient.POST('/fleet/rosters/{date}/fill', { params: { path: { date } } }),
         ),
-      ),
+      )
+      // Not the time of the press: the fill may have waited for a save, whose own read came after it.
+      return {
+        ...filled,
+        lastReadAt: queryClient.getQueryState(rosterQueryKey(date))?.dataUpdatedAt,
+      }
+    },
     onSuccess: reread,
     onError: () => {
       tellOfFailureAfterLeaving()

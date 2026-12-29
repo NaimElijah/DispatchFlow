@@ -770,6 +770,32 @@ describe('the fill', () => {
     expect((await cellsOf('Dana Levi'))[1]).toBe('V01 · 1000001')
   })
 
+  test('GivenAFillWaitingBehindASave_WhenTheRosterCannotBeReadAfterIt_ThenTheOldTableIsNotShown', async () => {
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    let answerSave: (response: Response) => void = () => undefined
+    core.answerNext('changeShift', () => new Promise((resolve) => (answerSave = resolve)))
+    renderApp({ path: ROSTER })
+    const user = userEvent.setup()
+    const shift = await screen.findByRole('group', { name: 'Shift for Dana Levi' })
+    await user.type(within(shift).getByRole('spinbutton', { name: 'From, hours' }), '0815')
+    await user.click(screen.getByRole('button', { name: 'Save Dana Levi' }))
+    await user.click(screen.getByRole('button', { name: 'Fill from defaults' }))
+    core.answerNext('fillDayRoster', () => {
+      server.use(http.get('/api/v1/fleet/rosters/:date', () => problem(500, 'UNEXPECTED_ERROR')))
+      return HttpResponse.json({ filled: [OMER.accountId], skipped: [] })
+    })
+
+    // The save's own read of the roster ends before the fill is sent, but after it was pressed.
+    act(() => answerSave(new HttpResponse(null, { status: 204, headers: { ETag: '"1"' } })))
+
+    expect(await screen.findByText('Drivers filled from their defaults: 1.')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
   test('GivenAFillThatFailedButWasStored_WhenItAnswers_ThenTheRosterIsReadAgainAndReloadClearsTheFailure', async () => {
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
     core.answerNext('fillDayRoster', () => {

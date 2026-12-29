@@ -81,7 +81,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const failedRead = reads.find(({ error }) => error !== null)
   const areReadsCurrent = !isReading && failedRead === undefined
   // A fill is stored, but the roster couldn't be read again since.
-  const isFromBeforeFill = filling.isSuccess && roster.dataUpdatedAt < filling.submittedAt
+  const isFromBeforeFill = filling.isSuccess && roster.dataUpdatedAt === filling.data.lastReadAt
   const isShown =
     joinedAsRead !== undefined &&
     !isFromBeforeFill &&
