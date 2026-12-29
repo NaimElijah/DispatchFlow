@@ -7,3 +7,8 @@
 .oneLine {
   white-space: nowrap;
 }
+
+/* Keeps its line while it says nothing, or the save buttons below would move under the pointer. */
+.saveOutcome {
+  min-block-size: 1lh;
+}

@@ -109,7 +109,7 @@ function CapacityCell({ of }: { readonly of: 'capacityKg' | 'capacityLitres' }) 
   return vehicle && <bdi>{formatNumber(vehicle.vehicle[of], language)}</bdi>
 }
 
-/** The row's save button, and what became of the last save, for a screen reader too. */
+/** The row's save button, and whether what the row holds is saved, for a screen reader too. */
 function SaveCell() {
   const { t } = useTranslation('fleet')
   const { t: tCommon } = useTranslation('common')
@@ -124,7 +124,7 @@ function SaveCell() {
         </RowFormElement>
       )}
       {/* Always there, so a screen reader announces what is said in it. */}
-      <Text size="xs" aria-live="polite">
+      <Text size="xs" aria-live="polite" className={classes.saveOutcome}>
         {outcome}
       </Text>
     </>

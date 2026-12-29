@@ -261,9 +261,7 @@ describe('a change of a row', () => {
     // What was said of the last save goes with the next edit.
     expect(screen.queryByText('Saved')).toBeNull()
     await save(user, 'Dana Levi')
-    expect(regions).toContain(
-      (await screen.findByText('Not everything was saved')).closest('[aria-live]'),
-    )
+    expect(regions).toContain((await screen.findByText('Not saved')).closest('[aria-live]'))
   })
 })
 
@@ -1278,5 +1276,41 @@ describe('requests of a date in line', () => {
       { exact: false },
     )
     expect(screen.queryByText(LEFT_WITHOUT, { exact: false })).toBeNull()
+  })
+})
+
+describe('what a row says of its change', () => {
+  const rowOf = async (name: string) => within((await saveOf(name)).closest('tr') as HTMLElement)
+  const startWithDana = () =>
+    startFleetCore({ ...FLEET, drivers: [DANA], rosters: { [TOMORROW]: [entry(1)] } })
+
+  test('GivenAChangeNotSaved_WhenItIsUndone_ThenTheRowSaysSoOnlyUntilThen', async () => {
+    const user = userEvent.setup()
+    startWithDana()
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    expect((await rowOf('Dana Levi')).getByText('Not saved yet')).toBeDefined()
+
+    await typeTime(user, 'Dana Levi', 'From', '0630')
+
+    expect(screen.queryByText('Not saved yet')).toBeNull()
+  })
+
+  test.each([
+    ['ARefusal', () => problem(422, 'NOT_AN_ACTIVE_DRIVER'), 'Not saved'],
+    ['ALostAnswer', () => HttpResponse.error(), 'May not be saved'],
+    ['AServerError', () => problem(500, 'UNEXPECTED_ERROR'), 'May not be saved'],
+  ])('Given%s_WhenNothingWasStoredBefore_ThenTheRowSaysNoMore', async (_given, answer, said) => {
+    const user = userEvent.setup()
+    const core = startWithDana()
+    core.answerNext('changeShift', answer)
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+
+    await save(user, 'Dana Levi')
+
+    await screen.findByRole('alert')
+    expect((await rowOf('Dana Levi')).getByText(said)).toBeDefined()
+    expect(screen.queryByText('Not everything was saved')).toBeNull()
   })
 })

@@ -1,7 +1,15 @@
 import { NO_VEHICLE, rosterRowSchemaFor, type RosterRowFormValues } from '@dispatchflow/schemas'
 import { Alert } from '@mantine/core'
 import type { TFunction } from 'i18next'
-import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { SelectOption } from '../../../../components/form/fields/SelectField.tsx'
@@ -76,6 +84,9 @@ function vehicleOptionsOf(
   ]
 }
 
+/** Whether a failed request may be stored all the same: nothing said that it was refused. */
+const mayBeStored = ({ kind }: RequestFailure) => kind === 'network' || kind === 'unexpected'
+
 /** What a save stored before it failed, translated, or nothing when it stored nothing. */
 function storedBeforeFailure(
   t: TFunction<'fleet'>,
@@ -85,13 +96,13 @@ function storedBeforeFailure(
   if (failure === undefined) {
     return undefined
   }
-  const mayBeStored = failure.kind === 'network' || failure.kind === 'unexpected'
+  const isUnsure = mayBeStored(failure)
   // "Only" is true when the rest was surely refused and the vehicle is as it was.
-  const isOnlyShift = !mayBeStored && !stored.includes('TAKE_VEHICLE_OFF')
+  const isOnlyShift = !isUnsure && !stored.includes('TAKE_VEHICLE_OFF')
   const texts = [
     stored.includes('SHIFT') && (isOnlyShift ? t('roster.onlyShiftSaved') : t('roster.shiftSaved')),
     stored.includes('TAKE_VEHICLE_OFF') &&
-      (mayBeStored ? t('roster.newVehicleUnsure') : t('roster.leftWithoutVehicle')),
+      (isUnsure ? t('roster.newVehicleUnsure') : t('roster.leftWithoutVehicle')),
   ].filter((text) => text !== false)
   return texts.length === 0 ? undefined : texts.join(' ')
 }
@@ -194,7 +205,8 @@ export function RosterRow({
       setLastSave(undefined)
     }
   }
-  useEffect(() => {
+  // Before the row is painted, or it would say for a moment that what was just read isn't saved yet.
+  useLayoutEffect(() => {
     if (basis.isRead && changesTo(form.getValues(), basis).length > 0) {
       form.reset(valuesOf(basis))
     }
@@ -283,9 +295,17 @@ export function RosterRow({
       return ''
     }
     if (save.error !== null) {
-      return t('roster.saveFailed')
+      if (storedKinds.length > 0) {
+        return t('roster.saveFailed')
+      }
+      return sending.failure !== undefined && mayBeStored(sending.failure)
+        ? t('roster.saveUnsure')
+        : t('roster.notSaved')
     }
-    if (lastSave === undefined || isEdited) {
+    if (isEdited) {
+      return t('roster.notSavedYet')
+    }
+    if (lastSave === undefined) {
       return ''
     }
     return lastSave === 'stored' ? t('roster.saved') : t('roster.nothingToSave')
