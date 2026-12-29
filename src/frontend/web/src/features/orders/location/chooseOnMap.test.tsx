@@ -199,16 +199,17 @@ describe('choosing a location on the map', () => {
 
     dragMarkerTo(ENTRANCE)
 
-    const first = screen.getByText(CHOSEN)
-    expect(regions).toContain(first.closest('[aria-live]'))
+    const first = screen.getByText(CHOSEN).closest('[aria-live]')
+    expect(regions).toContain(first)
 
-    // The same words again are a new node, or a screen reader would find nothing changed.
+    // The same words again go to a region that was empty: NVDA says nothing when a region's words are
+    // replaced by the same ones, even in a new element.
     await userEvent.click(button('Choose on the map'))
     clickMapAt(NEXT_STREET)
 
-    const second = screen.getByText(CHOSEN)
+    const second = screen.getByText(CHOSEN).closest('[aria-live]')
+    expect(regions).toContain(second)
     expect(second).not.toBe(first)
-    expect(regions).toContain(second.closest('[aria-live]'))
 
     await userEvent.click(button('Cancel'))
     expect(screen.queryByText(CHOSEN)).toBeNull()

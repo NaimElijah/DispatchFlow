@@ -1,11 +1,11 @@
-import { Button, Text } from '@mantine/core'
+import { Button, Text, VisuallyHidden } from '@mantine/core'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import classes from './ChooseOnMapControls.module.css'
 
 /**
  * The controls that place a location without a drag (WCAG 2.2 SC 2.5.7 and 2.1.1, NFR-46, ADR-070).
- * They hold no state: the page says whether the mode is on, and moves the marker. They are three
+ * They hold no state: the page says whether the mode is on, and moves the marker. They are separate
  * pieces, because the map comes between the toggle and the centre button in the page's order.
  */
 
@@ -63,5 +63,26 @@ export function UseMapCentreButton({
     <Button variant="default" disabled={isDisabled} onClick={onUse}>
       {t('placeLocation.useCentre')}
     </Button>
+  )
+}
+
+/**
+ * Tells a screen reader each time the location moves, by a drag too, since it can't see the marker.
+ *
+ * Two live regions take turns. The words are the same each time, and NVDA says nothing when a region's
+ * words are replaced by the same ones, so each move's go where there were none. Both are here before
+ * the first move: words that arrive with their region may go unheard.
+ *
+ * @param moves how often the location has moved since it was last saved or cancelled
+ */
+export function ChosenAnnouncement({ moves }: { readonly moves: number }) {
+  const { t } = useTranslation('orders')
+  const words = moves > 0 && t('placeLocation.chosen')
+  const isOdd = moves % 2 === 1
+  return (
+    <>
+      <VisuallyHidden aria-live="polite">{isOdd && words}</VisuallyHidden>
+      <VisuallyHidden aria-live="polite">{!isOdd && words}</VisuallyHidden>
+    </>
   )
 }

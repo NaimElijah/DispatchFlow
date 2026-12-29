@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -24,6 +24,7 @@ import {
 } from '../flagged/flaggedQueries.ts'
 import {
   ChooseOnMapToggle,
+  ChosenAnnouncement,
   MapCentreCrosshair,
   UseMapCentreButton,
 } from './ChooseOnMapControls.tsx'
@@ -289,13 +290,7 @@ export function PlaceLocationPage() {
               {t('placeLocation.cancel')}
             </Button>
           </Group>
-          {/* Always here, so a screen reader hears what is put in it. The key makes each move's words a
-              new node: the same words again would otherwise be no change to announce. */}
-          <VisuallyHidden aria-live="polite">
-            {ownDraft !== undefined && (
-              <span key={ownDraft.moves}>{t('placeLocation.chosen')}</span>
-            )}
-          </VisuallyHidden>
+          <ChosenAnnouncement moves={ownDraft?.moves ?? 0} />
         </Stack>
       }
       map={
