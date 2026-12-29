@@ -85,9 +85,9 @@ build dependency and its `just seed`.
 - `core` is the only client of `optimizer`, through `contracts/optimization-api/v1`. `optimizer` serves
   that contract.
 - Neither side owns a contract, so the contracts sit at the root, outside every component.
-- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirty-two operations, Planning's
+- Today `contracts/client-api/v1`, served under `/api/v1`, declares thirty-three operations, Planning's
   `listPlansOnDate`, `openPlan`, `getPlan`, `requestSolve`, `getSolveProgress` and `getRouteShape` and
-  Customers & Orders' `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` and `unassignVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
+  Customers & Orders' `registerCustomer`, `searchCustomers`, `findLikelyDuplicateCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeCustomerLocation`, `placeOrder`, `listOrdersOnDate`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport` and Fleet's `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle` and `unassignVehicle`, which `core` serves, and `contracts/optimization-api/v1` declares three: `GET /health/liveness`,
   `GET /health/readiness` and `POST /v1/solve`. `optimizer` serves them, and `core` calls the last
   through the client it generates at every build (#198).
 - `research` installs `optimizer` from `../backend/optimizer` as an editable path dependency, and adds
@@ -788,7 +788,9 @@ src/frontend/web/
                          the location page shares (flagFilter.ts, FlagFilterControl.tsx), and
                          the location page in location/, with its marker and its save,
                          the customer form and its page in customers/, with its save
-                         (registerCustomer.ts) and the customer picker with its search
+                         (registerCustomer.ts), its check for likely duplicates
+                         (likelyDuplicates.ts) and their warning
+                         (LikelyDuplicatesWarning.tsx), and the customer picker with its search
                          (searchCustomers.ts), the order form and its page in orders/,
                          with its save (placeOrder.ts), and the import screen in import/,
                          with its upload step and the chosen file, which the screen
@@ -875,7 +877,7 @@ must stand out from, [ADR-216](../ADRs/ADR-216-the-web-app-takes-the-exam-mockup
 contract's types ([ADR-217](../ADRs/ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md)), the problem types and the
 patterns they can't carry, over the types generated into its git-ignored `src/generated/`,
 [ADR-161](../ADRs/ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md)). Each ships its source, which the app compiles, and its `build` script is its type check;
-`api-client` generates its types before lint and test, through openapi-typescript's Node API in `generate.ts`, which types a `format: binary` part as a `Blob` so an upload takes a `File` ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) decision 8). `contracts/client-api/v1` declares thirty-two operations: `core` generates its
+`api-client` generates its types before lint and test, through openapi-typescript's Node API in `generate.ts`, which types a `format: binary` part as a `Blob` so an upload takes a `File` ([ADR-162](../ADRs/ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) decision 8). `contracts/client-api/v1` declares thirty-three operations: `core` generates its
 interfaces from them and the web app its client, and the phone app has none yet.
 [ADR-043](../ADRs/ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md)
 (Accepted) generates code from the contracts on both sides: `core`'s, the web app's and the
