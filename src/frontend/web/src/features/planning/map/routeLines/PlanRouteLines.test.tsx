@@ -291,7 +291,7 @@ describe('the plan’s route lines', () => {
     renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Solve again' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Plan routes again' }))
     core.shapes = { 'route 1': LINE_2, 'route 2': LINE_1 }
     core.status = { kind: 'READY' }
     core.version += 1
