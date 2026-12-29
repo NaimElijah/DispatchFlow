@@ -11,12 +11,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.lang.Character.UnicodeScript;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -44,11 +48,21 @@ class PublicPlacesListTest {
     /** The ARD's success criterion 4 counts places, not rows. */
     private static final int FEWEST_PLACES = 100;
 
-    /** The scripts the accuracy test covers (ADR-234). */
-    private static final Set<String> SCRIPTS = Set.of("he", "latin");
+    /** The scripts the accuracy test covers (ADR-085), each with the letters its addresses are written in. */
+    private static final Map<String, UnicodeScript> SCRIPTS =
+            Map.of("he", UnicodeScript.HEBREW, "ar", UnicodeScript.ARABIC, "latin", UnicodeScript.LATIN);
 
     /** The municipality's datasets the locations come from, never a geocoder's map. */
-    private static final Set<String> SOURCES = Set.of("addresses-br7", "health-br7");
+    private static final Set<String> SOURCES = Set.of("addresses-br7", "health-br7", "synagogues-br7");
+
+    /** What a second or third row of a place adds to its ID, as in {@code BS-002-3}. */
+    private static final Pattern ROW_SUFFIX = Pattern.compile("(?<=-\\d{3})-\\d$");
+
+    private static final Pattern NUMBER_WITH_A_LETTER = Pattern.compile("\\d\\p{IsHebrew}");
+
+    private static final Pattern STREET_ABBREVIATION = Pattern.compile("^(רח|שד)['׳]");
+
+    private static final Set<String> CITY_NAMES = Set.of("באר שבע", "Beer Sheva", "Be'er Sheva", "بئر السبع");
 
     private static List<Row> rows;
 
@@ -69,6 +83,21 @@ class PublicPlacesListTest {
 
         NormalizedAddress normalized() {
             return NormalizedAddress.of(Address.of(address));
+        }
+
+        /** The ID its place's rows share, such as {@code BS-002}. */
+        String placeId() {
+            return ROW_SUFFIX.matcher(id).replaceFirst("");
+        }
+
+        /** The house number its location is of, as this row's script writes it, or none for a place's own point. */
+        Optional<String> houseNumber() {
+            String[] streetAndNumber = place.sourceRef().split("/");
+            if (streetAndNumber.length < 2) {
+                return Optional.empty();
+            }
+            String number = streetAndNumber[1];
+            return Optional.of(script.equals("latin") ? number.replace('א', 'A').replace('ב', 'B') : number);
         }
     }
 
@@ -100,13 +129,13 @@ class PublicPlacesListTest {
     }
 
     @Test
-    void GivenTheList_WhenRead_ThenEveryScriptIsHeOrLatin() {
-        assertThat(rows).extracting(Row::script).isSubsetOf(SCRIPTS);
+    void GivenTheList_WhenRead_ThenEveryScriptIsHeArOrLatin() {
+        assertThat(rows).extracting(Row::script).isSubsetOf(SCRIPTS.keySet());
     }
 
     @Test
     void GivenTheList_WhenRead_ThenEveryScriptHasAtLeastOneRow() {
-        assertThat(rows).extracting(Row::script).containsAll(SCRIPTS);
+        assertThat(rows).extracting(Row::script).containsAll(SCRIPTS.keySet());
     }
 
     @Test
@@ -134,6 +163,70 @@ class PublicPlacesListTest {
                                 Row::place, Collectors.mapping(Row::location, Collectors.toSet()))))
                 .allSatisfy((place, locations) ->
                         assertThat(locations).as(place.toString()).hasSize(1));
+    }
+
+    /** #175 tallies by script, so a wrong label would move a row into the other script's rate. */
+    @Test
+    void GivenTheList_WhenRead_ThenEveryAddressIsWrittenInItsScript() {
+        assertThat(rows)
+                .allSatisfy(row -> assertThat(row.address()
+                                .codePoints()
+                                .filter(Character::isLetter)
+                                .mapToObj(UnicodeScript::of)
+                                .distinct())
+                        .as(row.id())
+                        .containsExactly(SCRIPTS.get(row.script())));
+    }
+
+    /** An address of another house would be measured against this one's location. */
+    @Test
+    void GivenTheList_WhenRead_ThenEveryAddressHoldsTheHouseNumberOfItsLocation() {
+        assertThat(rows)
+                .allSatisfy(row -> row.houseNumber()
+                        .ifPresent(number -> assertThat(row.address().split("[ ,]+"))
+                                .as(row.id())
+                                .contains(number)));
+    }
+
+    @Test
+    void GivenTheList_WhenRead_ThenEveryAddressNamesItsCity() {
+        assertThat(rows).allSatisfy(row -> assertThat(CITY_NAMES).as(row.id()).anyMatch(row.address()::endsWith));
+    }
+
+    /** Places are counted by their source, so a mistyped reference would count as one more place. */
+    @Test
+    void GivenTheList_WhenRead_ThenEachPlaceHasOneIdAndEachIdOnePlace() {
+        assertThat(rows.stream()
+                        .collect(Collectors.groupingBy(
+                                Row::placeId, Collectors.mapping(Row::place, Collectors.toSet()))))
+                .allSatisfy((id, places) -> assertThat(places).as(id).hasSize(1));
+        assertThat(rows.stream()
+                        .collect(Collectors.groupingBy(
+                                Row::place, Collectors.mapping(Row::placeId, Collectors.toSet()))))
+                .allSatisfy((place, ids) -> assertThat(ids).as(place.toString()).hasSize(1));
+    }
+
+    /** Only these rows can show whether FR-140 needs more than FR-398 does (#175). */
+    @Test
+    void GivenTheList_WhenRead_ThenSomePlacesAreSpelledInHebrewInTwoWays() {
+        assertThat(rows.stream()
+                        .filter(row -> row.script().equals("he"))
+                        .collect(Collectors.groupingBy(Row::place, Collectors.counting()))
+                        .values())
+                .anyMatch(spellings -> spellings > 1);
+    }
+
+    @Test
+    void GivenTheList_WhenRead_ThenItHoldsTheAddressesThatAreHardToFind() {
+        assertThat(rows)
+                .as("a house number with a letter")
+                .anyMatch(row -> NUMBER_WITH_A_LETTER.matcher(row.address()).find());
+        assertThat(rows)
+                .as("no house number")
+                .anyMatch(row -> row.address().chars().noneMatch(Character::isDigit));
+        assertThat(rows)
+                .as("an abbreviated street or boulevard")
+                .anyMatch(row -> STREET_ABBREVIATION.matcher(row.address()).find());
     }
 
     /** Two rows that normalize alike would pay Esri twice for one answer (FR-398, ADR-200). */
