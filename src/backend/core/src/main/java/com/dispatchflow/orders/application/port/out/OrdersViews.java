@@ -104,9 +104,7 @@ public interface OrdersViews {
 
     /**
      * The active customers likely to duplicate one being saved: the same phone, or a matching
-     * normalized address (FR-212).
-     *
-     * <p>To Be Implemented.
+     * normalized address (FR-212). A retired customer takes no new order (BR-43), so it is none.
      *
      * @param phone the phone being saved
      * @param address the normalized address being saved

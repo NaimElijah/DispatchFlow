@@ -1,0 +1,37 @@
+/*
+ * As the warning takes the focus, the browser scrolls until it just shows. The margin is the room of
+ * the save button under it, so the button that the warning names is in sight too.
+ */
+.warning > section {
+  scroll-margin-block-end: 4.5rem;
+}
+
+/*
+ * About five customers show at once, so the warning and the button fit a short window however many
+ * share an address. DataTable's own box does the scrolling.
+ */
+.list {
+  display: flex;
+  flex-direction: column;
+  max-block-size: 16rem;
+}
+
+/*
+ * A phone stays on one line: the warning sits in the form's narrow column, and a number broken at a
+ * hyphen reads as two numbers, out of order in Hebrew.
+ */
+.phone {
+  white-space: nowrap;
+}
+
+/*
+ * A very long word breaks, so it can't push what the customers share out of sight. A column keeps room
+ * for a usual word, which would otherwise break too on a narrow screen: the box scrolls there instead.
+ */
+.anyText {
+  overflow-wrap: anywhere;
+}
+
+.list th {
+  min-inline-size: 7rem;
+}
