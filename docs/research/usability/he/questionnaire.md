@@ -9,7 +9,7 @@ file.
 version was found. Before round 1, a bilingual person who hasn't seen the English translates this
 text back into English, and each difference in meaning is settled here ([study plan
 §11](../study-plan.md#11-the-dry-run)). The study reports the scores of each language apart only when
-each language had at least two participants ([§9](../study-plan.md#9-analysis-and-reporting)).
+each language had at least three participants ([§9](../study-plan.md#9-analysis-and-reporting)).
 
 ## The form's description
 

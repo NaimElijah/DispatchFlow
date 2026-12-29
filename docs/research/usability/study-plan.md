@@ -63,7 +63,7 @@ and *All orders* in task 3.
   screen be reachable from the shell's menu, and that their pull request name the path (decided on
   2026-12-10).
 - **The rest are reached already:** through *Orders*, *Plan*, or #219's *Place location* link.
-- **The dry run fills in the last column but one** from what was built.
+- **The dry run checks the last column but one** against what was built.
 
 | Screen | Ticket | Route | Reached from the menu by | Task |
 |---|---|---|---|---|
@@ -166,8 +166,9 @@ Before each session, about 15 minutes:
      ([#181][I-181]).
    - `just dev` then keeps watching for edits. Ctrl+C stops only the watch and leaves the stack
      running.
-4. **Write the demo day's files** for tomorrow with the command #179 adds, which takes tomorrow when
-   it is given no date. Copy the file with the bad row and its one-row fix file (#222) to the desktop
+4. **Write the demo day's files** for tomorrow: from `src/research`, run
+   `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day`. It takes tomorrow
+   when it is given no date, and writes into the root `data/demo/`. Copy the file with the bad row and its one-row fix file (#222) to the desktop
    as `orders-tomorrow.csv` and `orders-fix.csv`.
 5. **Enter task 1's starting state through the screens,** with the values of #179's fleet file:
    - the depot;

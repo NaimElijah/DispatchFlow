@@ -19,9 +19,9 @@ Personal data kept elsewhere (proof files, logs, traces, error reports and backu
 in [ADR-075][ADR-075]'s table, and joins this inventory as each store is built.
 The attribute that maps each column carries `@PersonalColumn`, and `PersonalColumnsIT` fails when a
 marked column is missing here, a row names a column that isn't marked, or a row's *Field* isn't the
-path that maps its column ([NFR-261][NFR-261], [ADR-181][ADR-181]). The command that answers a
-person's request ([NFR-49][NFR-49]) finds a person's columns in these tables. Retention clears them
-through each aggregate's own anonymize or erase method, which a new personal column needs too.
+path that maps its column ([NFR-261][NFR-261], [ADR-181][ADR-181]). The command that is to
+answer a person's request ([NFR-49][NFR-49]), not built yet, finds a person's columns in these
+tables. Retention is to clear them through each aggregate's own anonymize or erase method, which a new personal column needs too.
 
 - **What counts as personal** ([ADR-181][ADR-181]):
   - a column whose value is a personal value, such as a name, a phone, an address, a note, a
@@ -45,7 +45,9 @@ through each aggregate's own anonymize or erase method, which a new personal col
     plates.
 - *Field* is the entity and the path of attributes that maps the column, as the code names them.
 - *Kept until* names the row of the requirements or the ADR that sets the period. The retention job
-  that applies the periods is built with the nightly retention run ([ADR-121][ADR-121]).
+  that applies the periods isn't built yet: it comes with the nightly retention run
+  ([ADR-121][ADR-121]). Until then, only an import preview's rows (FR-399) and a finished geocoding
+  request are really deleted; every other value below is kept.
 - *Who can read* follows the permission matrix in `requirements.md`; "no role" means the core uses
   the value but no screen shows it.
 - **A request handles some rows its own way.** A person's request never exports a hash of a
@@ -125,7 +127,7 @@ through each aggregate's own anonymize or erase method, which a new personal col
 | `orders.geocode_cache.address_norm` | `GeocodeCacheEntry.addressNorm` | An address as the geocoder was asked it: normalized, with its apartment, floor, entrance and code details cut | FR-13, NFR-288 | Deleted 1 year after its last use (NFR-259, ADR-075); that deletion is built later, so the Alpha keeps it | No role; the core reads it before asking the geocoder |
 | `orders.geocode_cache.lat` | `GeocodeCacheEntry.lat` | The latitude the geocoder answered for that address | FR-12, FR-13 | As the address | No role; a customer copies it |
 | `orders.geocode_cache.lon` | `GeocodeCacheEntry.lon` | The longitude the geocoder answered for that address | FR-12, FR-13 | As the address | No role; a customer copies it |
-| `orders.geocode_request.address_norm` | `GeocodeRequestEntry.addressNorm` | A customer's normalized address, waiting in the geocoding outbox | FR-12, FR-64 | Deleted once the geocoding job answers it, drops it because the customer no longer awaits it, or gives up on it, which it does at the first try 24 hours or more after the request (FR-64). While the day's 1,000 lookups are used up nothing is tried, so a request can outlast its 24 hours until the next Israel day (NFR-135). Erasing a customer must delete its requests too, which #429 builds | No role; the geocoding job reads it |
+| `orders.geocode_request.address_norm` | `GeocodeRequestEntry.addressNorm` | A customer's normalized address, waiting in the geocoding outbox | FR-12, FR-64 | Deleted once the geocoding job answers it, drops it because the customer no longer awaits it, or gives up on it, which it does at the first try 24 hours or more after the request (FR-64). While the day's 1,000 lookups are used up nothing is tried, so a request can outlast its 24 hours until the next Israel day (NFR-135). A request whose stored address can't be read back is logged and stays until someone repairs or deletes it. Erasing a customer must delete its requests too, which #429 builds | No role; the geocoding job reads it |
 | `orders.import_row.address` | `ImportBatch.rows.address` | An imported row's address | FR-399 | Deleted with its preview: at once when it is confirmed or discarded, and within the hour after it expires (FR-399) | Admins and Dispatchers |
 | `orders.import_row.name` | `ImportBatch.rows.name` | An imported row's customer name | FR-399 | As the address | Admins and Dispatchers |
 | `orders.import_row.phone` | `ImportBatch.rows.phone` | An imported row's customer phone | FR-399 | As the address | Admins and Dispatchers |
@@ -161,12 +163,13 @@ an address change included.
 
 | Service | Used for | Receives | Held in | Kept |
 |---|---|---|---|---|
-| Esri ArcGIS Geocoding | Geocoding customer addresses ([FR-12]), and depot addresses from Semester B | The address text after normalization ([FR-398]), free text of at most 200 characters, with each apartment, floor or entrance marker and the word after it, and each code marker with its code, removed first ([NFR-288], ADR-205): a code marker, also after a Hebrew prefix letter such as `הקוד`, goes with every word up to its first digit within 3 words and the digit words after it, so a door code typed into the address stays here. The request also carries our API key, in a header, and the calling machine's IP address: in the Alpha, a team member's laptop. The customer's name, phone and other fields never go ([NFR-288]) | Outside Israel: Esri processes a request in the EU or the US, depending on where it comes from, and checks the key in the US. What it receives may be transferred to, stored and processed in the US or any country where Esri, its affiliates or its subcontractors have facilities ([ADR-200]). An accepted exception to [NFR-209] ([NFR-262], [NFR-288]; [ADR-173]) | The point and match quality: on the customer (`orders.customer`) until the customer is anonymized ([ADR-075]); in the geocode cache, `orders.geocode_cache`, keyed by that cut address text and the provider, with Esri's own answer type and score; and in Planning's solve inputs until 90 days after the plan's date ([ADR-121] decision 8). The address waits in `orders.geocode_request` ([#208][ISSUE-208]) until its lookup is done. The cache's deletion of an entry unused for a year ([ADR-075], *Geocode cache*) is built later, so in the Alpha cache entries are kept. The accuracy measurement ([#175][ISSUE-175]), run by hand, also leaves a private report under `data/results/geocoding/` on the laptop that ran it: the match quality, Esri's answer type and score, and the distances of each public place, with no point and no address. The team reads it in private, and nothing deletes it |
+| Esri ArcGIS Geocoding | Geocoding customer addresses ([FR-12]), and depot addresses from Semester B | The address text after normalization ([FR-398]), free text of at most 200 characters, with each apartment, floor or entrance marker and the word after it, and each code marker with its code, removed first ([NFR-288], ADR-205): a code marker, also after a Hebrew prefix letter such as `הקוד`, goes with every word up to its first digit within 3 words and the digit words after it, so a door code typed into the address stays here. The request also carries our API key, in a header, and the calling machine's IP address: in the Alpha, a team member's laptop. The customer's name, phone and other fields never go ([NFR-288]) | Outside Israel: Esri processes a request in the EU or the US, depending on where it comes from, and checks the key in the US. What it receives may be transferred to, stored and processed in the US or any country where Esri, its affiliates or its subcontractors have facilities ([ADR-200]). An accepted exception to [NFR-209] ([NFR-262], [NFR-288]; [ADR-173]) | The point and match quality: on the customer (`orders.customer`) until the customer is anonymized ([ADR-075]); in the geocode cache, `orders.geocode_cache`, keyed by that cut address text and the provider, with Esri's own answer type and score; and in a plan's stored matrix, `planning.plan_matrix`, whose points are to be emptied 90 days after the plan's date ([ADR-121] decision 8; not built yet). Planning's solve inputs are to hold it too. The address waits in `orders.geocode_request` ([#208][ISSUE-208]) until its lookup is done. The cache's deletion of an entry unused for a year ([ADR-075], *Geocode cache*) is built later, so in the Alpha cache entries are kept. The accuracy measurement ([#175][ISSUE-175]), run by hand, also leaves a private report under `data/results/geocoding/` on the laptop that ran it: the match quality, Esri's answer type and score, and the distances of each public place, with no point and no address. The team reads it in private, and nothing deletes it |
 
 Notes on the Esri row:
 
 - Esri is called only in `real` mode (`DISPATCHFLOW_GEOCODER_MODE=real`): by the Alpha demo and its
-  rehearsals, the accuracy measurement ([#175][ISSUE-175]) and the adapter's check by hand
+  rehearsals, the check of the demo day's addresses (`src/research/demo/README.md`), the accuracy
+  measurement ([#175][ISSUE-175]) and the adapter's check by hand
   ([#165][ISSUE-165]). Only synthetic and public addresses go until Q-42 (what needs legal advice
   about personal data) covers the transfer ([ADR-139][ADR-139], [ADR-173][ADR-173]).
   [#342][ISSUE-342] checked Esri's terms (NFR-148) and made the record below. Both leave points
@@ -175,7 +178,8 @@ Notes on the Esri row:
 - The adapter ([#165][ISSUE-165]) sends Esri the cut address text as `SingleLine` in a POST form,
   with `sourceCountry=ISR`, `maxLocations=2`, `forStorage=true` and the key in an `Authorization:
   Bearer` header, so no URL holds the address or the key. A text longer than Esri's 200 characters
-  is never sent. Its log lines hold only a status, Esri's error code and a reason. The cache's yearly
+  is never sent. Its log lines hold only a status, Esri's error code, a reason, or the length
+  of a text too long to send. The cache's yearly
   deletion is built later ([ADR-139]).
 - What Esri keeps of a request, as read on 2026-12-19 ([#342][ISSUE-342], [ADR-200]):
   - **Rights:** Esri gains no rights in what we send beyond serving it (its agreement, 5.1).

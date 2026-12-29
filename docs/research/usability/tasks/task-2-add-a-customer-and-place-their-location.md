@@ -56,21 +56,23 @@ tried, in order, and whether they found it unaided.
 
 Record which way the participant placed the location: by dragging it, or without dragging (#227).
 
-**If the address is typed differently from the card,** the fake geocoder has no mapping for it.
-Which flag the customer then gets depends on [#165][I-165]'s adapter, so check it at the dry run. The
-customer still lands in the flagged list, and the task goes on.
+**If the address is typed differently from the card,** the fake geocoder has no mapping for it. The
+customer is then saved with no location and the flag *No match* (לא נמצאה התאמה). They still land in
+the flagged list, and the task goes on.
 
 ## Before task 3
 
 Whatever the task's result, the facilitator makes the data match task 3's starting state, using the
 card:
 
-1. **Correct the customer's name, phone and address** to the card's, if any differs.
+1. **Note on the observer sheet** any name, phone or address that differs from the card's. No screen
+   changes a customer.
 2. **Leave any second customer the participant created.** It holds no order, so no solve uses it;
    note it on the observer sheet.
 3. **If the customer doesn't exist,** create them from the card.
-4. **Place the location:** open the customer from the list of flagged addresses, place the location
-   inside the circle, and save.
+4. **Place the location,** if the customer is still in the list of flagged addresses: open them from
+   it, place the location inside the circle, and save. No screen moves a location once it is saved, so
+   note one outside the circle on the observer sheet.
 
 ## Observer sheet
 
@@ -97,7 +99,6 @@ plan §10](../study-plan.md#10-data-handling)).
 [FR-12]: ../../../requirements/requirements.md#geocoding
 [FR-14]: ../../../requirements/requirements.md#geocoding
 [FR-63]: ../../../requirements/requirements.md#geocoding
-[I-165]: https://github.com/NaimElijah/DispatchFlow/issues/165
 [I-179]: https://github.com/NaimElijah/DispatchFlow/issues/179
 [I-203]: https://github.com/NaimElijah/DispatchFlow/issues/203
 [I-219]: https://github.com/NaimElijah/DispatchFlow/issues/219

@@ -457,12 +457,13 @@ sequenceDiagram
     participant Geo as Geocoding provider
     Dispatcher->>App: Enter customer and address
     App->>DF: Save customer
+    DF-->>App: Customer saved
     DF->>Geo: Look up the address
     alt A single match
         Geo-->>DF: Coordinates
-    else No match, several matches or provider down
-        Geo-->>DF: No usable answer
-        DF-->>App: Customer saved with an address flag
+    else A doubtful match, none, or still down after the retries
+        Geo-->>DF: No sure answer
+        DF-->>App: Customer listed with an address flag
     end
     Dispatcher->>App: Check the location on the map
     opt Fix a bad match
@@ -491,14 +492,15 @@ FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
 ### Main flow
 
 1. The Dispatcher can enter an order through a form: customer, delivery date, time window, weight
-   and volume demand, service duration and priority. The time window starts as the customer's. The
-   order can carry a reference from an outside system and a mark that it may be left at the door. A
+   and volume demand, service duration and priority. Left empty, the time window is the customer's.
+   The order can carry a reference from an outside system and a mark that it may be left at the door. A
    phone on the order is checked and stored in international form. (FR-09, FR-85, FR-364, FR-377)
 2. To load many orders, the Dispatcher downloads the template, fills it and imports it as a CSV file
    or an Excel workbook. The file has fixed, named columns. DispatchFlow reads the first sheet of a
    workbook. (FR-84, FR-309, FR-10, FR-138, FR-319)
 3. DispatchFlow reads Hebrew text as UTF-8, with or without a byte order mark, and otherwise as
-   Windows-1255. In that case the Dispatcher confirms a preview first. (FR-61, FR-313)
+   Windows-1255. Every upload shows a preview, which the Dispatcher confirms or discards. (FR-61,
+   FR-313)
 4. DispatchFlow validates every row and resolves each one to exactly one customer. A row names its
    customer by address, and DispatchFlow matches it on normalized address text. An Excel file is
    validated the same way, within the upload limits. (FR-203, FR-60, FR-205, FR-310, FR-398, FR-213)
@@ -527,7 +529,7 @@ FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
   keep their numbers. (FR-415, FR-412)
 - **4a.** A row is rejected. DispatchFlow lists every rejected row with its reason, by its row
   number in the file with the header as row 1, and shows the cells of one it couldn't read whole as
-  the file has them. The Dispatcher can still confirm: the other rows import, and the rejected rows
+  the file has them, unless they don't line up with the header. The Dispatcher can still confirm: the other rows import, and the rejected rows
   can be fixed in a file of their own and imported later. The same holds for an Excel file. (FR-203,
   FR-412, FR-420, FR-204, FR-213)
 - **4b.** A row matches several customers. DispatchFlow rejects it and lists them. (FR-312)
@@ -1016,8 +1018,8 @@ FR-361, FR-369, FR-383
 - **7a.** The Dispatcher declines the preview, the re-optimization fails, or the validator rejects
   it. The plan stays published and every route stays as it was. DispatchFlow tells the Dispatcher
   why it failed or was rejected. (BR-26, BR-86)
-- **7b.** The re-optimization runs past its limit, or a restart interrupts it or finds it queued. It
-  has failed. (BR-84, BR-85)
+- **7b.** The re-optimization hasn't returned within the grace time past its limit, or a restart
+  interrupts it or finds it queued. It has failed. (BR-84, BR-85)
 - **7c.** Something changed since the preview. If the proposal would move or drop a stop that
   changed, or relies on an order, vehicle or driver that changed, DispatchFlow applies nothing,
   names what changed, and the Dispatcher re-optimizes. A report on a stop that the proposal leaves
@@ -1379,7 +1381,7 @@ NFR-247
   time-changed or order-change messages. (FR-373)
 - **5a.** The time changes. Once the route has started, the recipient gets a "time changed" message
   whenever the projected arrival moves enough from the arrival last sent, with a new window. A stop
-  gets a limited number of them. (FR-353, FR-384)
+  gets a limited number of them. (FR-353, FR-422, FR-384)
 - **5b.** The order is dropped, moved to another date or cancelled after the route has started. The
   recipient gets a message. (FR-354)
 - **6a.** The stop fails. The recipient gets a "missed you" message with the company's dispatch
@@ -1388,7 +1390,7 @@ NFR-247
   repeating the format, and later ones get no answer. DispatchFlow keeps each reply other than a
   bare rating or an opt-out as a comment that Admins and Dispatchers can read. A comment is kept as
   plain text of limited length, shown escaped and exported with spreadsheet formula characters
-  neutralized. (FR-359, FR-360, NFR-203)
+  neutralized. A request keeps a limited number of them. (FR-359, FR-360, FR-423, NFR-203)
 - **7b.** A low rating alerts the dispatcher, as an at-risk stop does, and appears in the alert
   list. (FR-361)
 - **7c.** A reply comes from a phone with no recent rating request. It gets no answer and is not
@@ -1458,7 +1460,7 @@ sequenceDiagram
 
 ### Rows exercised
 
-FR-49, FR-348 to FR-363, FR-371 to FR-384, NFR-189 to NFR-193, NFR-196 to NFR-203
+FR-49, FR-348 to FR-363, FR-371 to FR-384, FR-422, FR-423, NFR-189 to NFR-193, NFR-196 to NFR-203
 
 ## Gaps
 
@@ -1588,8 +1590,8 @@ limits, and the order states. They need no use case of their own.
 These look like steps of a process that no use case describes:
 
 - Late and held driver reports, where a dispatcher confirms or refuses a report that arrives after
-  the plan moved on: BR-27, BR-88, BR-89, BR-90, BR-110, BR-130, BR-132, BR-133, BR-134, BR-135 and
-  BR-136.
+  the plan moved on: BR-27, BR-88, BR-89, BR-90, BR-110, BR-130, BR-132, BR-133, BR-134, BR-135,
+  BR-136 and BR-143.
 - Driver steps and outcomes: BR-18 (outcomes are final for drivers), BR-29 (stops done out of order)
   and BR-109 (the failure reasons).
 - How an order leaves *failed* or *dropped*: BR-94, BR-95 and BR-96.
@@ -1609,7 +1611,8 @@ requirements.md is unchanged. Which to fix there is still to be decided.
 
 - UC-04's own row says "check geocoded pins; fix a bad pin by dragging it or choosing its place
   on the map". The language says *location*, so this file writes it so. Cited rows also use "pin" for
-  a location: FR-14, FR-64, FR-130, FR-215, FR-217, FR-218, FR-237, FR-311 and FR-325.
+  a location: FR-14, FR-64, FR-130, FR-215, FR-217, FR-218, FR-237, FR-311, FR-320
+  and FR-325.
 - Cited rows use "flag" for a plan's violation: FR-196, FR-233, FR-234, FR-304, FR-306, FR-315 and
   BR-17. *Address flag* is a different thing and stays.
 
@@ -1671,7 +1674,6 @@ requirements.md is unchanged. Which to fix there is still to be decided.
 
 - UC-14's rows rely on Q-95 (consent for messages), Q-96 (which SMS provider) and Q-42 (legal advice
   on personal data). The flow can change when they are answered.
-- UC-04 relies on Q-02 (geocoding provider) and UC-06 on Q-20 (travel-time buckets and factors).
 
 ### TODO left in this file
 

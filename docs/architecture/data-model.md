@@ -72,7 +72,8 @@ PostgreSQL's own, the fixture's and `events` belongs to no module.
 
 ### How a table is mapped
 
-Every table is one of five kinds, and its kind decides its key.
+Every table that an entity of ours maps is one of five kinds, and its kind decides its key. The few
+that none maps are described with their schemas.
 
 | Kind | Mapped as | Key |
 |---|---|---|
@@ -96,7 +97,8 @@ Every table is one of five kinds, and its kind decides its key.
   ([ADR-126][ADR-126], [ADR-057][ADR-057]).
 - A foreign key runs from a child table to its root's table. `planning` adds composite ones, from a
   stop to a route of its own plan and from a revision's rows to the revision, and `reporting` one
-  more, below.
+  more, below. Two adapter tables have one as well: `orders.geocode_request` to its customer and
+  `planning.plan_matrix` to its plan.
   A column that names another aggregate's row (an order's `customer`, a vehicle's `start_depot`, a
   roster entry's `driver`) is a plain `uuid` with no foreign key. `ON DELETE CASCADE` appears only
   where retention deletes the parent with its children: `access.refresh_token`,
@@ -132,7 +134,7 @@ Every table is one of five kinds, and its kind decides its key.
   date and time (`IsraelDateTime`) is `timestamp(6)` with no zone, a date is `date`, and a time of
   day is `time`, and the session runs in UTC ([ADR-088][ADR-088]).
 - **Weights and volumes** are `numeric(8, 2)` kilograms and `numeric(9, 2)` litres
-  ([ADR-061][ADR-061]).
+  ([ADR-061][ADR-061]). The figures that a drop or a violation reports are plain `numeric`.
 - **Durations.** A bare `java.time.Duration` is `bigint` nanoseconds, through the shared adapter's
   `DurationConverter`, so every module stores one the same way and exactly ([ADR-128][ADR-128],
   decision 3). `planning` does: a leg's travel time (`leg_in_travel`, `leg_to_end_travel`), a late
@@ -147,7 +149,7 @@ Every table is one of five kinds, and its kind decides its key.
   in an anonymized row, and the load check enforces it too.
 - **Advisory locks** are taken with `pg_advisory_xact_lock(hashtext('<module>:<lock>:' || value))`,
   so each module's locks have their own names and are released at commit
-  ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`,
+  ([ADR-127][ADR-127], decision 9). The modules take `access:active-admins`, `access:seed`,
   `liveops:alert-dedupe-key:<key>`, `messaging:daily-cap:<day>`, `orders:confirm-import`, which a
   confirmation takes before its dates' locks, `orders:date-capacity:<date>`,
   `orders:geocode-cap:<day>`,
@@ -170,7 +172,7 @@ Every table is one of five kinds, and its kind decides its key.
 - **An import row's errors are JSON text.** `orders.import_row.errors` holds a list of `DomainError`
   records through `RowErrorsConverter`, which admits only records under `com.dispatchflow`
   ([ADR-127][ADR-127], decision 7). An unreadable row's `field_errors` column and a confirmed
-  import's `import_rejected_row.errors` use the same converter. The only other JSON in the schemas
+  import's `import_rejected_row.errors` use the same converter. The only other JSON in the modules' schemas
   is an unreadable row's `cell_texts`, its cells' text by column, which is personal data and only
   shown ([ADR-228][ADR-228]), and a stored matrix's `plan_matrix.locations`, personal data too
   ([ADR-231][ADR-231]). Every other value is relational. Because `import_rejected_row` is never
@@ -200,7 +202,7 @@ Every table is one of five kinds, and its kind decides its key.
 - **A child that moves between parents is owned by the root.** A plan's stops move between its routes
   and keep their IDs, so `Plan` holds every stop in one collection of its own that alone creates and
   deletes them, and a route's list only says which stops it serves
-  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8-v15-v17-v18).
+  ([ADR-127][ADR-127], decision 11). See [`planning`](#planning-v8-v15-v17-v18-v24).
 - **A date the adapter writes after the insert.** `liveops.route_run.delivery_date` and
   `liveops.alert.delivery_date` are columns the aggregates do not map ([ADR-127][ADR-127],
   decision 12). See [`liveops`](#liveops-v5).
@@ -275,7 +277,8 @@ What the constraints enforce:
   by the token, and each hash is unique across every link or every token
   (`credential_link_token_hash`, `refresh_token_token_hash`), because each lookup expects one row.
 - **Deletion.** An account is anonymized in place, never deleted, so its children have no cascade.
-  A session is deleted 30 days after it ends, and its tokens and contacts go with it.
+  A session is to be deleted 30 days after it ends, its tokens and contacts with it; that purge
+  isn't built yet.
 - **The company profile's one row.** A migration seeds the single `company_profile` row (V16) at
   version 0, under the constant key `company_profile_one_row` pins, so every database has the
   profile from the first boot and no code creates it ([ADR-190][ADR-190]). It starts as
@@ -465,8 +468,9 @@ erDiagram
   failed insert, so the caller's transaction stays usable and the alert's events are not published.
 - **Retention.** The partial indexes `delivery_outcome_personal_data` and `held_report_personal_data`
   find the rows whose proof file, failure text or correction reason retention may erase (NFR-31,
-  NFR-184). `kept_position_received_at` serves the deletion of positions 7 days after receipt, and
-  `kept_position_latest` finds a route's last two positions, newest first.
+  NFR-184). `kept_position_received_at` is for the deletion of positions 7 days after receipt, and
+  `kept_position_latest` finds a route's last two positions, newest first. The erasing
+  itself isn't built yet.
 - **`delivery_order_attempt`** serves the lookup of one attempt's delivery for an order.
 
 **The `delivery_date` columns.** A route's run and an alert hold no date, since the date belongs to
@@ -547,7 +551,8 @@ erDiagram
 - **An opt-in.** `opt_out_opt_in_has_dispatcher`: only a dispatcher removes an opt-out (FR-380).
   `opt_out` keeps a hash, never the phone, and a phone's latest entry is the one with the highest
   `appended`, whatever its time ([ADR-108][ADR-108]).
-- **A reply is kept once** by `provider_id` (NFR-199), and deleted after 90 days (NFR-184).
+- **A reply is kept once** by `provider_id` (NFR-199), and is to be deleted after 90 days (NFR-184).
+  Neither receiving a reply nor deleting one is built yet.
 - **Partial indexes** for the lookups the ports make: the messages the sender may claim
   (`outgoing_message_claimable`, where `state` is `PENDING` or `UNKNOWN`, oldest trigger first), when
   a phone was last messaged (`outgoing_message_accepted_to`, where `state = 'ACCEPTED'`) and the
@@ -615,7 +620,7 @@ erDiagram
 | `import_row` | A preview's rows, in row order. Value rows, and a batch that leaves the preview keeps none | A deferred unique on `(import_batch_id, position)` |
 | `import_rejected_row` | The rows a confirmed import left out, in row order: each one's number and reasons, never its contents. Value rows, written once at confirmation and kept with the batch, which nothing deletes | A deferred unique on `(import_batch_id, position)` |
 | `geocode_cache` | A geocoder's found answer for one cut address text: the point, our match quality, the provider's own answer type and score, when it was fetched and last used (FR-13, ADR-173 decision 3). An adapter table, which no aggregate maps; a lookup inserts a row and moves its last use, and nothing deletes one until retention is built (NFR-259) | `(address_norm, provider)` |
-| `geocode_request` | The geocoding outbox: a customer's normalized address waiting to be geocoded, when it was requested and last tried (FR-12, FR-64, DL §12). An adapter table, which no aggregate maps; a registration writes a row in its transaction, the geocoding job claims the due ones and deletes each once it is answered or given up on | `(customer_id, address_norm, requested_at)` |
+| `geocode_request` | The geocoding outbox: a customer's normalized address waiting to be geocoded, when it was requested and last tried (FR-12, FR-64, DL §12). An adapter table, which no aggregate maps; a registration or an import's confirmation writes a row in its transaction, the geocoding job claims the due ones and deletes each once it is answered or given up on | `(customer_id, address_norm, requested_at)` |
 | `geocode_tries` | How many requests the geocoding job claimed on each Israel day, which NFR-135 caps at 1,000. An adapter table in native SQL, with no personal data (ADR-204 decision 8) | `day` |
 
 - **A customer's location.** `customer_location_has_point`: a `MISSING` location has no point and
@@ -764,9 +769,9 @@ erDiagram
 | `plan_revision_route`, `plan_revision_stop` | A revision's routes and, flattened into one table, their stops. Value rows | A deferred unique on `(plan_id, revision, position)`. A stop's is also unique on `(plan_id, revision, route_position, stop_position)` |
 
 - **A job's phase.** `solve_job_phase_known` lists `QUEUED`, `BUILDING_MATRIX`, `RUNNING`,
-  `SUCCEEDED` and `FAILED`. A job has `claimed_at` from `BUILDING_MATRIX` on
-  (`solve_job_claimed_has_claim`), `search_started_at` from `RUNNING` on
-  (`solve_job_searched_has_search`), `ended_at` when `SUCCEEDED` or `FAILED`
+  `SUCCEEDED` and `FAILED`. A job has `claimed_at` while it is `BUILDING_MATRIX`,
+  `RUNNING` or `SUCCEEDED` (`solve_job_claimed_has_claim`) and `search_started_at` while `RUNNING` or
+  `SUCCEEDED` (`solve_job_searched_has_search`), so a `FAILED` job keeps neither. It has `ended_at` when `SUCCEEDED` or `FAILED`
   (`solve_job_ended_has_end`), and a `failure_reason` when `FAILED` only
   (`solve_job_failed_has_reason`). `solve_job_basis_only_for_reoptimization`: a `basis_revision` goes
   with the `REOPTIMIZATION` lane only. A failed job's violations are present exactly for a rejection
@@ -859,7 +864,8 @@ erDiagram
   `planned_stop_order_once`'s index, which leads with `plan_id`, the plan's load of its stops, and
   `route_not_yet_checked` the re-check job (FR-395). `V15` dropped `planned_stop_by_plan`, which
   only duplicated it.
-- **Not built yet.** `SolveJobRepository`'s two blanking methods throw `UnsupportedOperationException`
+- **Not built yet.** The watchdog, the midnight job and the re-check job, which the indexes above are
+  for. `SolveJobRepository`'s two blanking methods throw `UnsupportedOperationException`
   until M13, because nothing stores a job's input yet. `unfinishedOn` reads a job's date through its
   plan, in the plan table, since a job keeps no date of its own.
 
@@ -961,7 +967,7 @@ load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decisio
 | `fleet` | `DriverPersistenceIT`, `FleetRegisterPersistenceIT`, `DayRosterPersistenceIT` |
 | `liveops` | `DeliveryPersistenceIT`, `RouteRunPersistenceIT`, `AlertPersistenceIT`, `PositionLogPersistenceIT` |
 | `messaging` | `StopMessagesPersistenceIT`, `RatingRequestPersistenceIT`, `MessagingSettingsPersistenceIT`, `ReplyLogPersistenceIT`, `OptOutListPersistenceIT` |
-| `orders` | `CustomerPersistenceIT`, `OrderPersistenceIT`, `ImportBatchPersistenceIT` |
+| `orders` | `CustomerPersistenceIT`, `OrderPersistenceIT`, `ImportBatchPersistenceIT`, `GeocodeCachePersistenceIT` and `GeocodeRequestsPersistenceIT` (in `geocoding/`) |
 | `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`), `StoredMatricesPersistenceIT` (in `matrix/`) |
 | `reporting` | `BaselinePersistenceIT` |
 | `shared` (the kernel's adapter) | `VersionedSaveIT` (the save helper, the kernel's values and instantiators), `ListPositionsIT` (every list table refuses a negative position, [ADR-128][ADR-128], decision 4) |
