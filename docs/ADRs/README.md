@@ -155,6 +155,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-222](ADR-222-a-form-that-creates-a-record-never-offers-to-send-it-again-after-a-failure-that-may-have-stored-it.md) | A form that creates a record never offers to send it again after a failure that may have stored it | Accepted |
 | [ADR-227](ADR-227-a-form-saves-at-the-version-its-values-were-read-with.md) | A form saves at the version its values were read with, not the newest one the app knows | Accepted |
 | [ADR-233](ADR-233-a-tables-row-may-be-a-form-and-its-refusal-shows-under-it.md) | A table's row may be a form, and its refusal shows in a row under it | Accepted |
+| [ADR-234](ADR-234-a-second-read-by-post-keeps-its-hand-written-reads-only-mark.md) | A second read by `POST` keeps its hand-written `@ReadsOnly` mark | Proposed; would extend ADR-223 |
 | [ADR-216](ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md) | The web app takes the exam mockups' design, through one theme, a top bar and shared pieces | Accepted |
 | [ADR-090](ADR-090-scope-cuts-for-the-first-release.md) | The first release cuts ten capabilities, and each has its own trigger to reopen | Accepted |
 | [ADR-091](ADR-091-study-design-for-the-solver-comparison.md) | The solver comparison follows eleven fixed design choices, and a mutation run checks the validator first | Accepted |
@@ -913,5 +914,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-233, on 2026-12-29, lets a table's row be a form: the roster's rows hold fields and a save each,
 > with a refusal in a row under the driver's, and none takes the focus from another. It amends ADR-153,
 > whose table rows had no form and whose refusals show at the top (FR-54, BR-76).
+>
+> ADR-234, proposed on 2026-12-29, keeps `@ReadsOnly` hand-written on the second `POST` that only
+> reads, `findLikelyDuplicateCustomers` (FR-212), and moves both marks into the contract when ADR-068's
+> `@RequiresCapability` is generated. It would extend ADR-223, whose first trigger it answers (NFR-23).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

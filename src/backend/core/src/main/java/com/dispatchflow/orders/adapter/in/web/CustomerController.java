@@ -66,8 +66,8 @@ import org.springframework.web.util.UriComponentsBuilder;
  * <p>Finding customers is a {@code POST} that only reads: what the dispatcher types is personal data,
  * so it comes in the body and never in the URL (ADR-223). So is finding the likely duplicates, whose
  * phone and address go plain to the use case, which builds them as registering does, so a bad one is
- * refused on its field (ADR-215). A new customer is never its own duplicate, so it sends no {@code
- * except}.
+ * refused on its field (ADR-215), and it carries {@code @ReadsOnly} by hand too (ADR-234). A new
+ * customer is never its own duplicate, so it sends no {@code except}.
  *
  * <p>Placing a location: the contract bounds the latitude to -90 to 90 and the longitude to -180 to
  * 180, the kernel's own ranges, so the {@code GeoPoint} built here is never refused: only the
