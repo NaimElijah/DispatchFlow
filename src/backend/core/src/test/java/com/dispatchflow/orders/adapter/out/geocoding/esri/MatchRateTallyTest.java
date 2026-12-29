@@ -102,6 +102,21 @@ class MatchRateTallyTest {
     }
 
     @Test
+    void GivenElevenDistances_WhenSummarising_ThenThe90thPercentileRoundsItsRankUp() {
+        List<Double> distances = List.of(110.0, 100.0, 90.0, 80.0, 70.0, 60.0, 50.0, 40.0, 30.0, 20.0, 10.0);
+
+        assertThat(Spread.of(distances)).hasValue(new Spread(60, 100, 110));
+    }
+
+    @Test
+    void GivenAnAnswerEastOfTheKnownLocation_WhenMeasuring_ThenItsLongitudeCounts() {
+        EsriCandidate east = new EsriCandidate(LONGITUDE + 0.01, LATITUDE, 100, "PointAddress");
+
+        // 0.01 degree is about 1,112 m on the equator, times cos 31.5°.
+        assertThat(match(answered(hebrew("BS-901"), east)).metresOff()).isCloseTo(948.1, within(0.5));
+    }
+
+    @Test
     void GivenTenDistances_WhenSummarising_ThenTheMedianAnd90thPercentileAreRight() {
         List<Double> shuffled = List.of(70.0, 10.0, 100.0, 40.0, 20.0, 90.0, 60.0, 30.0, 80.0, 50.0);
 
@@ -156,7 +171,7 @@ class MatchRateTallyTest {
     }
 
     @Test
-    void GivenAnArabicRow_WhenTallying_ThenItStaysOutOfTheMainRateAndItsDistances() {
+    void GivenAnArabicRow_WhenTallying_ThenItStaysOutOfTheMainRate() {
         Row arabic = row("BS-902-3", "شارع المثال 1, مدينة المثال", "ar");
 
         MatchRateTally tally = tally(found(hebrew("BS-901"), 5), answered(arabic));

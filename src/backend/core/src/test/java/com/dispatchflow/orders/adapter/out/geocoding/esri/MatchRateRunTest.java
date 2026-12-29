@@ -107,14 +107,42 @@ class MatchRateRunTest {
     }
 
     @Test
-    void GivenFiveFailuresInARow_WhenRun_ThenTheRunStops() {
+    void GivenFiveFailuresInARow_WhenRun_ThenTheRunStopsWithTheLastOneHandedOverToo() {
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION))
                 .willReturn(okJson("{\"error\": {\"code\": 498}}")));
+        List<Integer> handedOver = new ArrayList<>();
 
-        List<Measured> measured = MatchRateRun.ask(client(), rows(8), soFar -> {});
+        List<Measured> measured = MatchRateRun.ask(client(), rows(8), soFar -> handedOver.add(soFar.size()));
 
         assertThat(measured).hasSize(5);
+        assertThat(handedOver).containsExactly(1, 2, 3, 4, 5);
         assertThat(requests()).isEqualTo(5);
+    }
+
+    /** A miss is an answer: only a row Esri didn't answer counts towards the stop. */
+    @Test
+    void GivenMoreThanFiveMissesInARow_WhenRun_ThenEveryRowIsAsked() {
+        esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION)).willReturn(okJson(NOT_FOUND)));
+
+        assertThat(MatchRateRun.ask(client(), rows(8), soFar -> {})).hasSize(8);
+    }
+
+    @Test
+    void GivenTwoCandidates_WhenRun_ThenTheSecondIsKeptForTheReport() {
+        esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION)).willReturn(okJson("""
+                {"spatialReference": {"wkid": 4326},
+                 "candidates": [
+                   {"location": {"x": 34.5, "y": 31.5}, "score": 100,
+                    "attributes": {"Score": 100, "Addr_type": "PointAddress"}},
+                   {"location": {"x": 34.5, "y": 31.6}, "score": 92,
+                    "attributes": {"Score": 92, "Addr_type": "PointAddress"}}]}
+                """)));
+
+        Match match = (Match)
+                MatchRateRun.ask(client(), rows(1), soFar -> {}).getFirst().answer();
+
+        assertThat(match.second())
+                .hasValueSatisfying(second -> assertThat(second.scoreGap()).isEqualTo(8));
     }
 
     @Test
