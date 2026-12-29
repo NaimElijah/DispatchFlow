@@ -21,24 +21,13 @@ const POLICY = policyWithWorkersFrom("'self'")
 /** ADR-069's first policy, which lets no worker start from a file of ours. */
 const POLICY_BEFORE_ADR_232 = policyWithWorkersFrom('blob:')
 
-/** A component library's injected styles, which are ADR-069's app-wide check, not the map's. */
-const STYLE_DIRECTIVES: readonly string[] = ['style-src-elem', 'style-src-attr']
-
-test('GivenTheProductionBuildUnderThePolicy_WhenTheMapLoads_ThenNoMapDirectiveIsViolated', async ({
+test('GivenTheProductionBuildUnderThePolicy_WhenTheMapLoads_ThenNoDirectiveIsViolated', async ({
   page,
-}, testInfo) => {
+}) => {
   const map = await openPlanningMap(page, POLICY)
   await expectMapDrawn(page, map)
 
-  const isStyle = ({ effectiveDirective }: { effectiveDirective: string }) =>
-    STYLE_DIRECTIVES.includes(effectiveDirective)
-  for (const { effectiveDirective, blockedURI } of map.violations.filter(isStyle)) {
-    testInfo.annotations.push({
-      type: 'style violation, for the app-wide check',
-      description: `${effectiveDirective}: ${blockedURI}`,
-    })
-  }
-  expect(map.violations.filter((violation) => !isStyle(violation))).toEqual([])
+  expect(map.violations).toEqual([])
 })
 
 test('GivenTheProductionBuildUnderThePolicy_WhenTheMapLoads_ThenEveryRequestStaysOnOurOrigin', async ({
