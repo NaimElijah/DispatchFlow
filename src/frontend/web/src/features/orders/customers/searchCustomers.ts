@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
-/** One customer a search found: its ID, name, E.164 phone, address as typed, and whether retired. */
+/**
+ * One customer of a list or a search: its ID, name, E.164 phone, address as typed, and whether
+ * retired.
+ */
 export type CustomerSummary = components['schemas']['CustomerSummary']
 
 /** What a search answers: the customers found, by name, and whether the list was cut. */
@@ -14,6 +17,9 @@ export type CustomerSearchResult = components['schemas']['CustomerSearchResult']
  * to read through. The contract takes up to 50.
  */
 export const CUSTOMER_SEARCH_LIMIT = 20
+
+/** How long a search box waits after the last key before it searches, so a word costs one call. */
+export const CUSTOMER_SEARCH_DELAY_MS = 300
 
 /** The longest text the search takes: the address's length (ADR-106), as the contract caps it. */
 const SEARCH_TEXT_LENGTH = 200
@@ -37,8 +43,8 @@ export function searchTextOf(typed: string): string {
  * an earlier one never stands in for it, or it would say "no customer matches" of a name still being
  * searched for.
  *
- * The answer is personal data: it stays in TanStack Query's memory only while the picker shows it
- * (NFR-230), and is never logged.
+ * The answer is personal data: it stays in TanStack Query's memory only while a screen searches for
+ * this text (NFR-230), and is never logged.
  *
  * @param text what to search for, as {@link searchTextOf} gives it
  */

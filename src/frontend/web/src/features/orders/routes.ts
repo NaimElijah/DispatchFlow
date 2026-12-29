@@ -1,5 +1,6 @@
 import { createRoute } from '@tanstack/react-router'
 import { shellRoute } from '../../routes/shellRoute.ts'
+import { CustomersPage } from './customers/CustomersPage.tsx'
 import { NewCustomerPage } from './customers/NewCustomerPage.tsx'
 import { FlaggedAddressesPage } from './flagged/FlaggedAddressesPage.tsx'
 import { ImportScreen } from './import/ImportScreen.tsx'
@@ -21,6 +22,13 @@ export const orderImportRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'orders/import',
   component: ImportScreen,
+})
+
+/** `/customers/all`: every customer, by name, and a search over them (FR-56, FR-134). */
+export const customersRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: 'customers/all',
+  component: CustomersPage,
 })
 
 /** `/customers/flagged`: the customers whose address is flagged, to check before a solve. */
@@ -60,6 +68,7 @@ export const placeLocationRoute = createRoute({
 export const ordersRoutes = [
   newOrderRoute,
   orderImportRoute,
+  customersRoute,
   flaggedAddressesRoute,
   newCustomerRoute,
   placeLocationRoute,

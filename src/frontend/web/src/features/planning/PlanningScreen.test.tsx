@@ -272,16 +272,18 @@ describe('the layout', () => {
     await screen.findByRole('button', { name: 'Stop 1' })
     await screen.findByRole('button', { name: 'Zoom in' })
 
-    screen.getByRole('textbox', { name: /^Time limit/ }).focus()
+    // Back from the route just chosen, over route 1, to the button before the routes.
+    await user.tab({ shift: true })
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Solve again' }))
     const reached: (string | null)[] = []
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 7; step += 1) {
       await user.tab()
       const { activeElement } = document
       reached.push(activeElement?.getAttribute('aria-label') ?? activeElement?.textContent ?? null)
     }
 
     expect(reached).toEqual([
-      'Solve again',
       'Route 1 Truck 1',
       'Route 2 Truck 2',
       'Map',

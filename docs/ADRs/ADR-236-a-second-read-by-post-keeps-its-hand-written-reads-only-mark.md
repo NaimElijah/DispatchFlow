@@ -1,6 +1,6 @@
-# ADR-234: A second read by `POST` keeps its hand-written `@ReadsOnly` mark
+# ADR-236: A second read by `POST` keeps its hand-written `@ReadsOnly` mark
 
-- **Status:** Proposed; would extend ADR-223
+- **Status:** Accepted
 - **Date:** 2026-12-29
 
 ## Context
@@ -25,6 +25,8 @@ Two ways stand open:
   check so far ([ADR-140] decision 3).
 
 ## Decision
+
+Decided on 29 December 2026.
 
 1. **`findLikelyDuplicateCustomers` carries `@ReadsOnly` by hand,** as `searchCustomers` does, and
    `ReadsOnlyTest` names both methods.

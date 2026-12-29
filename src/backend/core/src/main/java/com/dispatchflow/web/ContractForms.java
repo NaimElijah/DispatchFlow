@@ -3,6 +3,7 @@ package com.dispatchflow.web;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * The one form in which a request writes each type that the libraries reading it take in several
@@ -10,6 +11,9 @@ import java.util.UUID;
  * a path, a query and a header, so the two can't come to accept different forms.
  */
 final class ContractForms {
+
+    /** A whole number as JSON writes it: an optional minus, then 0 or digits with no leading zero. */
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("-?(?:0|[1-9][0-9]*)");
 
     private ContractForms() {}
 
@@ -33,6 +37,23 @@ final class ContractForms {
             throw new IllegalArgumentException("not a date as the contract writes it");
         }
         return date;
+    }
+
+    /**
+     * Reads the contract's {@code type: integer} in a path, a query or a header. Spring's own reader
+     * also takes {@code +5}, {@code 0x5}, {@code #5}, {@code 05} and spaces around the digits.
+     *
+     * @param text the number as JSON writes it, such as {@code 50} or {@code -1}
+     * @return the number; the contract's range is checked after, by the generated validation
+     * @throws IllegalArgumentException when the text is in any other form, or the number is outside
+     *     {@code int}'s range
+     */
+    static Integer wholeNumber(String text) {
+        if (!WHOLE_NUMBER.matcher(text).matches()) {
+            throw new IllegalArgumentException("not a whole number as the contract writes it");
+        }
+        // A NumberFormatException, an IllegalArgumentException, past int's range.
+        return Integer.valueOf(text);
     }
 
     /**

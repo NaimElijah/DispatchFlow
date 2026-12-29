@@ -106,8 +106,8 @@ class PlanningValuesTest {
     }
 
     @Test
-    void GivenTheRequirements_WhenTheNamedLimitsAreRead_ThenTheyAreFortyFiveAndTwenty() {
-        assertThat(SolveLimit.DEFAULT_DAILY.duration()).isEqualTo(Duration.ofSeconds(45));
+    void GivenTheRequirements_WhenTheNamedLimitsAreRead_ThenTheyAreSixtyAndTwenty() {
+        assertThat(SolveLimit.DEFAULT_DAILY.duration()).isEqualTo(Duration.ofSeconds(60));
         assertThat(SolveLimit.REOPTIMIZATION.duration()).isEqualTo(Duration.ofSeconds(20));
     }
 

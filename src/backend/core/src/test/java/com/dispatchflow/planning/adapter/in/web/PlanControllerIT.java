@@ -329,7 +329,7 @@ class PlanControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
         String job = read(result, "$.jobId");
-        assertThat(limitOf(job)).isEqualTo(45);
+        assertThat(limitOf(job)).isEqualTo(60);
     }
 
     /** The contract reads a request's null for an optional field as leaving it out. */
@@ -340,7 +340,7 @@ class PlanControllerIT {
         MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":null}");
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(limitOf(read(result, "$.jobId"))).isEqualTo(45);
+        assertThat(limitOf(read(result, "$.jobId"))).isEqualTo(60);
     }
 
     @Test

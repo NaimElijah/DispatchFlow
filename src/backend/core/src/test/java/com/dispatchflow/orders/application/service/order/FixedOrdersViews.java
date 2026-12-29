@@ -84,6 +84,11 @@ record FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow>
     }
 
     @Override
+    public List<CustomerSummary> customers(int offset, int limit) {
+        throw new UnsupportedOperationException(NOT_READ);
+    }
+
+    @Override
     public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
         throw new UnsupportedOperationException(NOT_READ);
     }

@@ -82,6 +82,16 @@ public interface OrdersViews {
     List<CustomerSummary> customersMatching(String text, int limit);
 
     /**
+     * One page of the customers, retired ones included and anonymized ones never, ordered by name
+     * then ID, so a dispatcher can see every customer (FR-56).
+     *
+     * @param offset how many customers, in that order, come before the page, 0 or more
+     * @param limit the most customers to answer, 1 or more
+     * @return the page's customers, each once, in that order; none past the last customer
+     */
+    List<CustomerSummary> customers(int offset, int limit);
+
+    /**
      * One customer, with its orders from today on.
      *
      * <p>To Be Implemented.

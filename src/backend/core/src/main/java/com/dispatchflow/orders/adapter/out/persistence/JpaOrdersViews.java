@@ -51,9 +51,9 @@ import org.springframework.stereotype.Component;
 /**
  * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
  * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
- * rebuilds it with on load. So far it finds customers for the search (FR-134), reads the flagged
- * customers (FR-63, #219) and the geocoding backlog (NFR-135, #396), reads a date's orders with
- * their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
+ * rebuilds it with on load. So far it finds customers for the search (FR-134), lists them page by
+ * page (FR-56), reads the flagged customers (FR-63, #219) and the geocoding backlog (NFR-135, #396),
+ * reads a date's orders with their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
  * BR-22, #211), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
  * FR-414, #213); the rest is still to build, so every other read throws {@code To Be Implemented.}
  * as its signature does.
@@ -93,6 +93,13 @@ class JpaOrdersViews implements OrdersViews {
                         PhoneNumber.searchDigitsOf(trimmed),
                         limit)
                 .stream()
+                .map(StoredCustomerSummary::toSummary)
+                .toList();
+    }
+
+    @Override
+    public List<CustomerSummary> customers(int offset, int limit) {
+        return customers.page(offset, limit).stream()
                 .map(StoredCustomerSummary::toSummary)
                 .toList();
     }

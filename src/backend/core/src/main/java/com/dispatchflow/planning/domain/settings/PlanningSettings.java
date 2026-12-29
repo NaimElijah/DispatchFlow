@@ -87,7 +87,7 @@ public class PlanningSettings extends AggregateRoot {
     }
 
     /**
-     * The settings before an Admin changes any: FR-321's buckets, a 10% buffer (FR-227), a 45-second
+     * The settings before an Admin changes any: FR-321's buckets, a 10% buffer (FR-227), a 60-second
      * daily limit (FR-19), no fixed vehicle cost (FR-21), and no departure allowance (ADR-101).
      *
      * @return the new settings, never saved
