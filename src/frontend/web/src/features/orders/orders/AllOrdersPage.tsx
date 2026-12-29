@@ -1,6 +1,6 @@
 import { formatLocalDate, formatNumber, formatTimeRange } from '@dispatchflow/formatters'
 import { Button, Checkbox, Group, List, Stack, Text, TextInput } from '@mantine/core'
-import { useDebouncedCallback } from '@mantine/hooks'
+import { useDebouncedCallback, useDidUpdate } from '@mantine/hooks'
 import { useRouteContext } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { useMemo, useRef, useState } from 'react'
@@ -192,6 +192,7 @@ export function AllOrdersPage() {
   const fromButton = useRef<HTMLButtonElement>(null)
   const toButton = useRef<HTMLButtonElement>(null)
   const status = useRef<HTMLParagraphElement>(null)
+  const failureMessage = useRef<HTMLDivElement>(null)
 
   // A first date after the last, or a last before the first, takes the other along with it, so the
   // range is never upside down.
@@ -236,6 +237,17 @@ export function AllOrdersPage() {
       ? pages.error.failure
       : undefined
   const isReadAgainAfterFailure = pages.isFetching && pages.isRefetchError
+
+  // The list's end goes while a failed re-read stands, and Try again goes once pressed. The focus
+  // either leaves goes to the message, or to the status line while there is none, never to the page's
+  // body (WCAG 2.4.3); it doesn't scroll, since the rows in sight stay.
+  useDidUpdate(() => {
+    const focused = document.activeElement
+    if ((pages.isRefetchError && focused === document.body) || focused === status.current) {
+      const target = failureMessage.current ?? status.current
+      target?.focus({ preventScroll: true })
+    }
+  }, [pages.isRefetchError, listFailure !== undefined])
   const statusText = (() => {
     if (rows === undefined) {
       return pages.isPending && pages.error === null ? t('orderList.loading') : ''
@@ -249,6 +261,10 @@ export function AllOrdersPage() {
     return t(pages.hasNextPage ? 'orderList.foundMore' : 'orderList.found', { count: rows.length })
   })()
 
+  // While the list is updated, no row means only that the last filters matched none, not that there
+  // are no orders. Left out while there are rows, so that a changed filter doesn't draw them again.
+  const emptyText =
+    rows?.length === 0 ? t(isReadFiltered || isUpdating ? 'orderList.none' : 'orderList.empty') : ''
   // Kept between two keys of a search, which would otherwise draw every row again.
   const table = useMemo(
     () =>
@@ -258,10 +274,10 @@ export function AllOrdersPage() {
           columns={columns}
           rows={rows}
           getRowId={(order) => order.orderId}
-          emptyText={t(isReadFiltered ? 'orderList.none' : 'orderList.empty')}
+          emptyText={emptyText}
         />
       ),
-    [rows, columns, isReadFiltered, t],
+    [rows, columns, emptyText, t],
   )
 
   return (
@@ -356,6 +372,7 @@ export function AllOrdersPage() {
           </Group>
           {listFailure !== undefined && (
             <ProblemMessage
+              ref={failureMessage}
               operation="read"
               failure={listFailure}
               onRetry={() => {
@@ -369,7 +386,8 @@ export function AllOrdersPage() {
             {statusText}
           </Text>
           {table}
-          {rows !== undefined && rows.length > 0 && !isUpdating && (
+          {/* Not while a failed re-read stands: Show more would clear the failure, and read no old row. */}
+          {rows !== undefined && rows.length > 0 && !isUpdating && !pages.isRefetchError && (
             <PagedListEnd
               pages={pages}
               countText={t(

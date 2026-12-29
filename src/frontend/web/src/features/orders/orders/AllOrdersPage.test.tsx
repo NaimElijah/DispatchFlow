@@ -507,6 +507,31 @@ describe('all orders', () => {
     expect(sent).toEqual([{ offset: 0, limit: 50 }])
   })
 
+  test('GivenNothingFound_WhenTheFiltersAreClearedAndTheAnswerIsAwaited_ThenItDoesNotSayThereAreNoOrders', async () => {
+    const user = userEvent.setup()
+    findingWhenTyped([DANA], [])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    await user.type(searchBox(), 'Zzz')
+    await screen.findByText(/No order matches/)
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.post(SEARCH_PATH, async () => {
+        await released
+        return HttpResponse.json({ orders: [DANA], more: false })
+      }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+
+    expect(await screen.findByText('Updating the list…')).toBeDefined()
+    expect(screen.queryByText(/There are no orders yet/)).toBeNull()
+    expect(screen.getByText(/No order matches/)).toBeDefined()
+    release()
+    expect(await screen.findByText('Dana Levi')).toBeDefined()
+  })
+
   test('GivenAFilterChanges_WhenTheAnswerIsAwaited_ThenTheOldRowsStay', async () => {
     const user = userEvent.setup()
     listing(orders(ORDER_PAGE_SIZE + 1))
@@ -645,6 +670,31 @@ describe('all orders', () => {
     expect(document.activeElement).not.toBe(document.body)
   })
 
+  test('GivenAReadOnReturnToTheTabFailed_WhenMoreFollow_ThenTryAgainIsTheOnlyWayOnAndTheMessageHasTheFocus', async () => {
+    const user = userEvent.setup()
+    const sent = listing(orders(ORDER_PAGE_SIZE + 1))
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    act(() => showMore().focus())
+    server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
+
+    returnToTheTab()
+
+    // Show more would read the next page alone, and pass the old rows off as read again.
+    const failure = await screen.findByRole('alert')
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
+    expect(screen.queryByText(/Orders listed so far/)).toBeNull()
+    // The focus that stood on it goes to the message, not to the page's body.
+    expect(document.activeElement).toBe(failure)
+
+    sent.length = 0
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('Orders listed so far: 50')).toBeDefined()
+    expect(sent.map(({ offset }) => offset)).toEqual([0])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   test('GivenAChangedFiltersReadFails_WhenTryAgainIsPressed_ThenItsOrdersAreListed', async () => {
     const user = userEvent.setup()
     listing([DANA])
@@ -710,6 +760,8 @@ describe('all orders', () => {
     // The later page's failure is not taken for the whole list's while that is read again.
     expect(await screen.findByText('Updating the list…')).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
+    // Show more goes meanwhile, and leaves its focus to the line that says so.
+    expect(document.activeElement).toBe(screen.getByText('Updating the list…'))
     release()
     await waitFor(() => expect(screen.queryByText('Updating the list…')).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
@@ -730,6 +782,7 @@ describe('all orders', () => {
     // The failure of the whole list takes the place of the later page's.
     await waitFor(() => expect(isAfter(table, screen.getByRole('alert'))).toBe(true))
     expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(document.activeElement).toBe(screen.getByRole('alert'))
     expect(await shownRows()).toHaveLength(ORDER_PAGE_SIZE)
   })
 
