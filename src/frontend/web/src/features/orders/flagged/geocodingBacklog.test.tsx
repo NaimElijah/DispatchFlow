@@ -25,13 +25,13 @@ const UNREAD = 'The number of address lookups waiting could not be read.'
 const TRYING_AGAIN = `${UNREAD} Trying again…`
 const CHECKING = 'Checking how many address lookups are waiting…'
 const FOUR_UNTIL_TOMORROW =
-  "4 address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location."
+  "4 address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, orders to addresses with no location are left out of the routes."
 
 /** What a screen reader hears while lookups wait, however many. */
 const SOME_WAITING_ANNOUNCED = 'Address lookups are waiting. More addresses may still be flagged.'
 /** What a screen reader hears once today's limit holds the waiting lookups back. */
 const LIMIT_ANNOUNCED =
-  "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, a solve leaves out orders to addresses with no location."
+  "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, orders to addresses with no location are left out of the routes."
 
 /** What the line says while this many lookups wait, two or more. */
 const waitingText = (count: number) =>
@@ -239,7 +239,7 @@ describe('the line of lookups waiting', () => {
       language: 'en',
       waiting: 1,
       capReached: true,
-      text: "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+      text: "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
     },
     { language: 'he', waiting: 0, capReached: false, text: 'אין כתובות שממתינות לאיתור.' },
     {

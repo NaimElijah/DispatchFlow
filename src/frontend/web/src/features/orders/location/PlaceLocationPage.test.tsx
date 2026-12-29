@@ -151,7 +151,9 @@ describe('placing a location', () => {
     await marker('Dana Levi')
     expect(document.title).toBe('Addresses to check · DispatchFlow')
     expect(
-      screen.getByText('2 of 2 flagged customers shown. A flag never blocks the solve.'),
+      screen.getByText(
+        '2 of 2 flagged customers shown. A flag never stops you from planning routes.',
+      ),
     ).toBeDefined()
     const card = within(screen.getByRole('list', { name: 'Flagged customers' }))
       .getByRole('link', { name: 'Dana Levi' })
@@ -626,7 +628,9 @@ describe('placing a location', () => {
     // The other customer flagged only for an import stays hidden.
     expect(within(cards).queryByText('Yossi Peretz')).toBeNull()
     expect(
-      screen.getByText('2 of 3 flagged customers shown. A flag never blocks the solve.'),
+      screen.getByText(
+        '2 of 3 flagged customers shown. A flag never stops you from planning routes.',
+      ),
     ).toBeDefined()
   })
 

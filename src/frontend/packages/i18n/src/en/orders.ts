@@ -121,23 +121,24 @@ export const orders = {
       waiting_two: 'Two address lookups waiting. More addresses may still be flagged.',
       waiting_other: '{{count}} address lookups waiting. More addresses may still be flagged.',
       untilTomorrow_one:
-        "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+        "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       untilTomorrow_two:
-        "Two address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+        "Two address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       untilTomorrow_other:
-        "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+        "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       tryingAgain: 'The number of address lookups waiting could not be read. Trying again…',
       unread: 'The number of address lookups waiting could not be read.',
       announced: {
         waiting: 'Address lookups are waiting. More addresses may still be flagged.',
         untilTomorrow:
-          "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+          "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       },
     },
   },
   placeLocation: {
     title: 'Addresses to check',
-    count: '{{shown}} of {{total}} flagged customers shown. A flag never blocks the solve.',
+    count:
+      '{{shown}} of {{total}} flagged customers shown. A flag never stops you from planning routes.',
     cards: 'Flagged customers',
     check: 'Check',
     heading: 'Place the location of <name>{{name}}</name>',

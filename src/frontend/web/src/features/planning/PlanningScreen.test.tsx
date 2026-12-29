@@ -224,8 +224,8 @@ describe('each state of the plan', () => {
     vi.setSystemTime(TEST_NOW)
     onTestFinished(() => void vi.useRealTimers())
     renderApp({ path: PLAN_PATH })
-    fireEvent.click(await screen.findByRole('button', { name: 'Solve again' }))
-    await screen.findByText(planStatus('Solving'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan routes again' }))
+    await screen.findByText(planStatus('Planning routes'))
 
     core.status = { kind: 'READY' }
     core.version += 1
@@ -248,7 +248,7 @@ describe('each state of the plan', () => {
     onTestFinished(() => void vi.useRealTimers())
     renderApp({ path: PLAN_PATH })
     fireEvent.click(await screen.findByRole('button', { name: 'Route 2 Truck 2' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Solve again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan routes again' }))
     await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
 
     // The vehicle keeps its route's ID and index, and the route takes in an order placed since.
@@ -275,7 +275,7 @@ describe('the layout', () => {
     // Back from the route just chosen, over route 1, to the button before the routes.
     await user.tab({ shift: true })
     await user.tab({ shift: true })
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Solve again' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Plan routes again' }))
     const reached: (string | null)[] = []
     for (let step = 0; step < 7; step += 1) {
       await user.tab()

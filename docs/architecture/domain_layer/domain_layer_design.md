@@ -1661,9 +1661,10 @@ The most likely changes, and whether each fits by adding code or needs existing 
 ## 17. Ubiquitous language
 
 One word per concept, and one meaning per word within a context. The code uses these names, the screens
-use the Hebrew column, and the documents use the English one. The Hebrew terms are the working terms. The
-code and screens use them, and the company's dispatcher checks them when there is one: a term changes
-where the company's own word differs. "—" in the Hebrew column marks a design term that no screen shows.
+use the Hebrew column, and the documents use the English one. An English screen uses the English term
+too, unless its row gives the screen's own words. The Hebrew terms are the working terms. The code and
+screens use them, and the company's dispatcher checks them when there is one: a term changes where the
+company's own word differs. "—" in the Hebrew column marks a design term that no screen shows.
 
 | Term | Context | Meaning | Hebrew | In code |
 |---|---|---|---|---|
@@ -1701,7 +1702,7 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 | Route | Planning | One vehicle's and driver's ordered stops in a plan | מסלול | `Route` |
 | Stop | Planning, Live Operations, Messaging | An order's place on a route. Its ID stays the same while it moves between routes | תחנה | `PlannedStop`, `StopId` |
 | Drop | Planning, Optimization | An order a plan leaves unserved, with its reason (FR-144) | לא שובצה | `DroppedOrder` |
-| Solve | Planning | Computing a date's routes from scratch | חישוב מסלולים | `Plan.requestSolve` |
+| Solve | Planning | Computing a date's routes from scratch. The English screens say *plan routes*, which a dispatcher knows: the button is *Plan routes*, and *Plan routes again* once the plan holds a result | חישוב מסלולים | `Plan.requestSolve` |
 | Solve job | Planning | One queued or running call to the optimizer | — | `SolveJob` |
 | Lane | Planning | One of two job queues: daily solves and re-optimizations | — | `Lane` |
 | Basis | Planning | What a result was computed from: for a plan, the solve that made its routes; for a proposal, the revision and time it started from | — | `SolveBasis`, `ProposalBasis` |
@@ -1752,8 +1753,8 @@ where the company's own word differs. "—" in the Hebrew column marks a design 
 **Words not used:** "van" (say *vehicle*), "re-opt" (say *re-optimization*), "flag" for a plan's
 violation (say *violation*; *address flag* is a different thing), "pin" for a customer's location (say
 *hand-placed location*), "version" for a plan's revision, "standing" for what a type answers (name
-the answer instead: *active state*, *status*; [ADR-174]), and "plan date" or "order date" (say
-*delivery date*).
+the answer instead: *active state*, *status*; [ADR-174]), "plan date" or "order date" (say *delivery
+date*), and, on a screen only, "solve" (say *plan routes*; `resources.test.ts` refuses it there).
 
 ---
 
