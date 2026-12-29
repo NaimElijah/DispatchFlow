@@ -642,7 +642,8 @@ customer, the list of flagged addresses, the location page, the customer form, t
   builds the phone and the address as registering does, so a bad one is refused on its field with
   no audit record, then asks `JpaOrdersViews` for the active customers with the same E.164 phone or
   normalized address, by name then ID, and says of each which of the two it shares (FR-212). The
-  customer form calls it before `registerCustomer`, and its *Save anyway* skips it.
+  customer form calls it before `registerCustomer`, and its *Save anyway* skips it, unless the save
+  before may have been stored. Leaving the form during the check registers nothing, and a notice says so.
   `RegisterCustomerTest`, `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and
   `CustomerControllerIT` test them, and `CustomerForm.test.tsx` the web app's form and
   `CustomerPicker.test.tsx` its customer search against MSW's answers.

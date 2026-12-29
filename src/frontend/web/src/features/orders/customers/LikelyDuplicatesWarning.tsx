@@ -27,7 +27,7 @@ function columnsFor(t: TFunction<'orders'>) {
     columnHelper.accessor((duplicate) => duplicate.customer.name, {
       id: 'name',
       header: t('customerForm.duplicates.name'),
-      cell: ({ getValue }) => <bdi>{getValue()}</bdi>,
+      cell: ({ getValue }) => <bdi className={classes.anyText}>{getValue()}</bdi>,
     }),
     columnHelper.accessor((duplicate) => duplicate.customer.phone, {
       id: 'phone',
@@ -41,7 +41,7 @@ function columnsFor(t: TFunction<'orders'>) {
     columnHelper.accessor((duplicate) => duplicate.customer.address, {
       id: 'address',
       header: t('customerForm.duplicates.address'),
-      cell: ({ getValue }) => <bdi>{getValue()}</bdi>,
+      cell: ({ getValue }) => <bdi className={classes.anyText}>{getValue()}</bdi>,
     }),
     columnHelper.display({
       id: 'shared',
@@ -60,12 +60,14 @@ export interface LikelyDuplicatesWarningProps {
 /**
  * The warning the customer form shows when the customer about to be saved likely exists already
  * (FR-212): each customer with the same phone or address, by name, phone and address, and which of
- * the two it shares, in words. It never refuses the save: it says how to save all the same. It takes
- * the focus as it appears, so a keyboard or screen-reader user meets it before pressing Save again.
+ * the two it shares, in words. It never refuses the save: it says what to do if it is the same
+ * customer, and how to save if it isn't. It takes the focus as it appears, so a keyboard or
+ * screen-reader user meets it before pressing Save again, and a screen reader reads out what to do.
  */
 export function LikelyDuplicatesWarning({ duplicates }: LikelyDuplicatesWarningProps) {
   const { t } = useTranslation('orders')
   const titleId = useId()
+  const explanationId = useId()
   const card = useRef<HTMLElement>(null)
   const columns = useMemo(() => columnsFor(t), [t])
   useEffect(() => {
@@ -73,21 +75,32 @@ export function LikelyDuplicatesWarning({ duplicates }: LikelyDuplicatesWarningP
   }, [])
 
   return (
-    <Card ref={card} tone="warning" tabIndex={-1} aria-labelledby={titleId}>
-      <Stack gap="sm">
-        <Title order={2} size="h4" id={titleId}>
-          {t('customerForm.duplicates.title')}
-        </Title>
-        <Text size="sm">{t('customerForm.duplicates.explanation')}</Text>
-        <DataTable
-          caption={t('customerForm.duplicates.caption')}
-          columns={columns}
-          rows={duplicates}
-          getRowId={(duplicate) => duplicate.customer.customerId}
-          emptyText=""
-        />
-        <Text size="sm">{t('customerForm.duplicates.nextStep')}</Text>
-      </Stack>
-    </Card>
+    <div className={classes.warning}>
+      <Card
+        ref={card}
+        tone="warning"
+        tabIndex={-1}
+        aria-labelledby={titleId}
+        aria-describedby={explanationId}
+      >
+        <Stack gap="sm">
+          <Title order={2} size="h4" id={titleId}>
+            {t('customerForm.duplicates.title')}
+          </Title>
+          <Text size="sm" id={explanationId}>
+            {t('customerForm.duplicates.explanation')}
+          </Text>
+          <div className={classes.list}>
+            <DataTable
+              caption={t('customerForm.duplicates.caption')}
+              columns={columns}
+              rows={duplicates}
+              getRowId={(duplicate) => duplicate.customer.customerId}
+              emptyText=""
+            />
+          </div>
+        </Stack>
+      </Card>
+    </div>
   )
 }
