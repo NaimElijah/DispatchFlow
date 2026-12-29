@@ -1,6 +1,6 @@
 r"""Solves the committed demo day as the core would ask the optimizer to, from its files (#222).
 
-Research is a primary adapter over the optimizer's application layer, with no HTTP and no core
+Research is a primary adapter over the optimizer's application layer, with no HTTP to it and no core
 (TS §8). `daily_request` builds the `DailyRequest` the core's `DailyRequestMapper` would send for
 the day once the bad row's fix and the typed-in order are in:
 
@@ -22,7 +22,10 @@ from `src/research`, with OSRM on the Be'er Sheva extract::
     uv run --locked python -m dispatchflow_research.generator.demo_solve solve [--runs N]
 
 `solve` runs the day under FR-19's 45-second limit with seeds 1 to N and prints each run's routes
-and drops, for tuning; #222's ten checks through the product come after.
+and drops, or why it found no plan, for tuning; #222's ten checks through the product come after.
+It reads neither the day's date, taking it for one with no clock change, nor the `door` column,
+which the demo day leaves at `no`. OR-Tools doesn't read the seed, so the clock alone makes the runs
+differ.
 """
 
 import argparse
@@ -35,11 +38,12 @@ from collections.abc import Sequence
 from datetime import datetime, time
 from pathlib import Path
 from typing import Any, Final
+from urllib.error import HTTPError
 
 from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
 from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
-from dispatchflow_optimizer.application.outcomes import Solved
-from dispatchflow_optimizer.application.ports import Budget, SolverRegistry, TimeLimit
+from dispatchflow_optimizer.application.outcomes import Failed, Rejected, Solved
+from dispatchflow_optimizer.application.ports import Budget, Solver, SolverRegistry, TimeLimit
 from dispatchflow_optimizer.application.requests import DailyInputs, DailyRequest
 from dispatchflow_optimizer.application.solve import Solve
 from dispatchflow_optimizer.domain.factory import DepotSpec, DriverSpec, OrderSpec, VehicleSpec
@@ -182,7 +186,8 @@ def write_matrix(folder: Path, osrm: str) -> None:
 
     Raises:
         OSError: When OSRM can't be reached or a file can't be read or written.
-        ValueError: When OSRM's answer isn't an `Ok` table of the points' size.
+        ValueError: When OSRM refuses the table, or its answer isn't an `Ok` table of the points'
+            size.
     """
     points = points_of(folder)
     body = json.dumps(
@@ -198,8 +203,12 @@ def write_matrix(folder: Path, osrm: str) -> None:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=OSRM_TIMEOUT_SECONDS) as response:
-        answer = json.loads(response.read())
+    try:
+        with urllib.request.urlopen(request, timeout=OSRM_TIMEOUT_SECONDS) as response:
+            answer = json.loads(response.read())
+    except HTTPError as refusal:
+        # OSRM answers a table it refuses with a 400 whose body holds its code, such as `TooBig`.
+        raise ValueError(f"OSRM refused the table: {_refusal_code(refusal)}") from refusal
     text = json.dumps(matrix_of(points, answer), separators=(",", ":")) + LF
     (folder / MATRIX_FILE).write_text(text, encoding="utf-8", newline=LF)
 
@@ -233,14 +242,20 @@ def matrix_of(points: Sequence[Point], answer: dict[str, Any]) -> dict[str, Any]
     }
 
 
-def main(arguments: Sequence[str] | None = None) -> None:
+def main(
+    arguments: Sequence[str] | None = None,
+    budget: Budget | None = None,
+    solver: Solver | None = None,
+) -> None:
     """Writes the matrix, or solves the day and prints each run's routes and drops.
 
     Args:
         arguments: The command line; `sys.argv`'s when None.
+        budget: What ends each search; FR-19's daily limit when None. A test passes a short one.
+        solver: What searches; OR-Tools when None.
 
     Raises:
-        SystemExit: When an argument is missing or malformed.
+        SystemExit: When an argument is missing or malformed, or a solve found no plan.
         OSError: When OSRM can't be reached or a file can't be read or written.
         StaleMatrixError: When the matrix's points are not the day's.
     """
@@ -249,11 +264,14 @@ def main(arguments: Sequence[str] | None = None) -> None:
         write_matrix(parsed.day, parsed.osrm)
         print(f"wrote {parsed.day / MATRIX_FILE} over {len(points_of(parsed.day))} points")
         return
-    solve = Solve(SolverRegistry([OrToolsSolver()]), MonotonicStopwatch())
+    solve = Solve(SolverRegistry([solver or OrToolsSolver()]), MonotonicStopwatch())
+    limit = budget or TimeLimit(DAILY_LIMIT_SECONDS)
+    unsolved = 0
     for seed in range(1, parsed.runs + 1):
-        outcome = solve.run(daily_request(parsed.day, TimeLimit(DAILY_LIMIT_SECONDS), seed))
+        outcome = solve.run(daily_request(parsed.day, limit, seed))
         if not isinstance(outcome, Solved):
-            print(f"seed {seed}: {type(outcome).__name__}")
+            unsolved += 1
+            print(f"seed {seed}: {_reason_of(outcome)}")
             continue
         routes = sum(1 for route in outcome.solution.routes if route.stops)
         drops = Counter(type(reason).__name__ for reason in outcome.drop_reasons.values())
@@ -261,6 +279,23 @@ def main(arguments: Sequence[str] | None = None) -> None:
             f"seed {seed}: {routes} routes, drops {dict(drops)}, "
             f"{outcome.stats.search_seconds:.1f} s"
         )
+    if unsolved:
+        raise SystemExit(f"{unsolved} of {parsed.runs} solves found no plan")
+
+
+def _reason_of(outcome: Rejected | Failed) -> str:
+    """Why a solve found no plan: the solver's failure, or the rules the validator found broken."""
+    if isinstance(outcome, Failed):
+        return f"failed, {outcome.kind}: {outcome.error}"
+    return f"rejected by the validator: {', '.join(sorted(outcome.report.rules()))}"
+
+
+def _refusal_code(refusal: HTTPError) -> str:
+    """The code in OSRM's refusal, or the HTTP status when its body holds none."""
+    try:
+        return str(json.loads(refusal.read())["code"])
+    except ValueError, KeyError, TypeError:
+        return f"HTTP {refusal.code}"
 
 
 def _orders(folder: Path) -> list[OrderSpec]:
@@ -326,6 +361,14 @@ def _rounded_up(rows: list[list[float | None]]) -> list[list[int | None]]:
     return [[None if value is None else math.ceil(value) for value in row] for row in rows]
 
 
+def _runs(text: str) -> int:
+    """The number of solves, at least one, so that no run can't pass for a success."""
+    runs = int(text)
+    if runs < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more, but is {text}")
+    return runs
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m dispatchflow_research.generator.demo_solve",
@@ -337,7 +380,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--osrm", default=DEFAULT_OSRM, help=f"OSRM's URL; {DEFAULT_OSRM}")
     parser.add_argument(
-        "--runs", type=int, default=DEFAULT_RUNS, help=f"solves, seeds 1 to N; {DEFAULT_RUNS}"
+        "--runs", type=_runs, default=DEFAULT_RUNS, help=f"solves, seeds 1 to N; {DEFAULT_RUNS}"
     )
     return parser
 
