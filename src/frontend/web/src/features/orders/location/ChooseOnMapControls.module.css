@@ -1,0 +1,38 @@
+/* As wide as its words, not as the box, and visibly pressed while the mode is on. */
+.toggle {
+  align-self: flex-start;
+}
+
+.toggle[aria-pressed='true'] {
+  background-color: var(--app-color-brand-tint);
+  border-color: var(--app-color-brand);
+  color: var(--app-color-brand);
+}
+
+/*
+ * A cross over the map's middle, whose arms stop short of the point itself. The light edge keeps it
+ * readable on every colour of the map. It lets every click through to the map under it.
+ */
+.crosshair {
+  --arm: linear-gradient(var(--app-color-text), var(--app-color-text));
+
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  background-image: var(--arm), var(--arm), var(--arm), var(--arm);
+  background-repeat: no-repeat;
+  background-position:
+    center top,
+    center bottom,
+    left center,
+    right center;
+  background-size:
+    2px 0.875rem,
+    2px 0.875rem,
+    0.875rem 2px,
+    0.875rem 2px;
+  filter: drop-shadow(0 0 1px var(--app-color-card)) drop-shadow(0 0 1px var(--app-color-card));
+  pointer-events: none;
+}

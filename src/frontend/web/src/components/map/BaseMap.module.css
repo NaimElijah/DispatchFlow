@@ -1,0 +1,13 @@
+/*
+ * The canvas takes the keyboard, and MapLibre gives it no focus style of its own. The outline is drawn
+ * inside, since the map's box and whatever holds it cut off what lies outside.
+ */
+.map :global(.maplibregl-canvas):focus-visible {
+  outline: 3px solid var(--app-color-brand);
+  outline-offset: -3px;
+}
+
+.map {
+  inline-size: 100%;
+  block-size: 100%;
+}

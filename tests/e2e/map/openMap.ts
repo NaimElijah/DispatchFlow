@@ -36,8 +36,8 @@ export interface PolicyViolation {
   readonly blockedURI: string
 }
 
-/** The planning screen, opened under a policy, and what it has done since. Both lists still grow. */
-export interface PlanningMap {
+/** A page with a map, opened under a policy, and what it has done since. Its lists still grow. */
+export interface OpenedMap {
   readonly canvas: Locator
   readonly violations: readonly PolicyViolation[]
   readonly requestedUrls: readonly string[]
@@ -47,17 +47,38 @@ export interface PlanningMap {
   readonly workerPolicies: readonly (string | undefined)[]
 }
 
+/** Answers a call to the core, by the path it was sent to. */
+export type CoreAnswer = (route: Route, url: URL) => Promise<void>
+
+/** Opens the planning screen, on a date with no plan, as `openMap` opens a page. */
+export function openPlanningMap(page: Page, policy: string): Promise<OpenedMap> {
+  return openMap(page, PLANNING_PATH, {
+    policy,
+    answers: {
+      '/api/v1/plans': (route, url) =>
+        route.fulfill({ json: { date: url.searchParams.get('date'), plans: [] } }),
+    },
+  })
+}
+
 /**
- * Opens the planning screen with a Content Security Policy on its document, and records every
- * violation and every request from before the page's first script.
+ * Opens a page with a map, and records every violation of its Content Security Policy and every
+ * request from before its first script.
  *
- * Nothing leaves the laptop: the tiles come from the committed fixture, the date has no plan, the
- * fonts and sprite answer 404, since the tests read no label, and a request to another origin is
- * recorded and refused.
+ * Nothing leaves the laptop: the tiles come from the committed fixture, the fonts and sprite answer
+ * 404, since the tests read no label, and a request to another origin is recorded and refused.
  *
- * @param policy the policy to send in place of the preview server's own
+ * @param path the page's address
+ * @param options.policy the policy to send in place of the preview server's own, which it keeps when
+ *   left out
+ * @param options.answers what answers each call the page makes to the core, by the call's path; any
+ *   other call answers 404
  */
-export async function openPlanningMap(page: Page, policy: string): Promise<PlanningMap> {
+export async function openMap(
+  page: Page,
+  path: string,
+  { policy, answers }: { policy?: string; answers: Readonly<Record<string, CoreAnswer>> },
+): Promise<OpenedMap> {
   const violations: PolicyViolation[] = []
   const requestedUrls: string[] = []
   const tileStatuses: number[] = []
@@ -97,7 +118,10 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
       await route.abort('blockedbyclient')
     } else if (request.isNavigationRequest()) {
       const response = await route.fetch()
-      const headers = { ...response.headers(), 'content-security-policy': policy }
+      const headers = response.headers()
+      if (policy !== undefined) {
+        headers['content-security-policy'] = policy
+      }
       await route.fulfill({ response, headers })
     } else if (url.pathname.startsWith(WORKER_PATH)) {
       const response = await route.fetch()
@@ -105,8 +129,8 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
       await route.fulfill({ response, body: TELL_OF_VIOLATIONS + (await response.text()) })
     } else if (url.pathname === '/map/israel.pmtiles') {
       await answerRange(route, tiles)
-    } else if (url.pathname === '/api/v1/plans') {
-      await route.fulfill({ json: { date: url.searchParams.get('date'), plans: [] } })
+    } else if (Object.hasOwn(answers, url.pathname)) {
+      await answers[url.pathname](route, url)
     } else if (url.pathname.startsWith('/map/') || url.pathname.startsWith('/api/')) {
       await route.fulfill({ status: 404 })
     } else {
@@ -114,7 +138,7 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
     }
   })
 
-  await page.goto(PLANNING_PATH)
+  await page.goto(path)
   return {
     canvas: page.getByRole('region', { name: 'Map', exact: true }),
     violations,
@@ -125,12 +149,12 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
 }
 
 /** Whether the map's middle shows a drawn tile. */
-export async function isMapDrawn(page: Page, { canvas }: PlanningMap): Promise<boolean> {
+export async function isMapDrawn(page: Page, { canvas }: OpenedMap): Promise<boolean> {
   return (await coloursInTheMiddle(page, canvas)) >= FEWEST_COLOURS_OF_A_DRAWN_TILE
 }
 
 /** Waits until the map has read its tiles by range and drawn one, which takes its worker. */
-export async function expectMapDrawn(page: Page, map: PlanningMap): Promise<void> {
+export async function expectMapDrawn(page: Page, map: OpenedMap): Promise<void> {
   await expect(map.canvas).toBeVisible()
   await expect
     .poll(() => coloursInTheMiddle(page, map.canvas), { message: 'colours in the map’s middle' })

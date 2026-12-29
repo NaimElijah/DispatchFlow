@@ -6,8 +6,9 @@ import { useVersionedSave, type VersionedSaveOptions } from '../../../lib/versio
 export type Placement = components['schemas']['PlaceCustomerLocationRequest']
 
 /**
- * The point a marker was dropped on, as the request carries it. MapLibre's `lngLat` and GeoJSON put
- * the longitude first, and the request names each axis, so this is the one place the two meet.
+ * A point the map gave, by a drop, a click or its middle, as the request carries it. MapLibre's
+ * `lngLat` and GeoJSON put the longitude first, and the request names each axis, so this is the one
+ * place the two meet.
  *
  * @param lngLat the point as MapLibre gives it
  */

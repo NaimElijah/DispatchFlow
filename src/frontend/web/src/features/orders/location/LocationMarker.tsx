@@ -19,7 +19,8 @@ export interface LocationMarkerProps {
  * A customer's location as a marker a dispatcher drags into place (FR-14, FR-218): one DOM marker,
  * which is fine for one customer (NFR-109 is about 200 stops, drawn as layers). It reports where it
  * was dropped and saves nothing, so the screen keeps the point as a candidate until the dispatcher
- * saves it. Dragging is its only way to move, which WCAG 2.2 SC 2.5.7 asks a second way for (#227).
+ * saves it. The way to move it without a drag, which WCAG 2.2 SC 2.5.7 asks for, is the page's own:
+ * `ChooseOnMapControls.tsx`.
  *
  * Its element carries `data-testid="customer-location-marker"`, for a browser test to find on the
  * map (#259).
@@ -54,7 +55,13 @@ export function LocationMarker({ name, at, onDropped, isDraggable }: LocationMar
 export function OldLocationMarker({ at }: { readonly at: Placement }) {
   const { t } = useTranslation('orders')
   return (
-    <Marker latitude={at.latitude} longitude={at.longitude} anchor="bottom">
+    <Marker
+      latitude={at.latitude}
+      longitude={at.longitude}
+      anchor="bottom"
+      // A click on it is meant for the map under it.
+      style={{ pointerEvents: 'none' }}
+    >
       <div
         role="img"
         aria-label={t('placeLocation.oldMarker')}
