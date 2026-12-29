@@ -142,6 +142,57 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+    get:
+      operationId: listCustomers
+      summary: List the customers
+      description: >-
+        One page of the customers, retired ones included and anonymized ones never, ordered by name
+        then ID, so a dispatcher can see every customer (FR-56). `more` is true when more customers
+        follow the page, which the next `offset` reads. The query holds only the two numbers, so no
+        URL holds personal data (ADR-223). It changes nothing, so it leaves no audit record (NFR-23).
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - name: offset
+          in: query
+          required: true
+          description: >-
+            How many customers, in the list's order, come before the page: 0 for the first. It is
+            capped far above one company's customers (ADR-024), so no request asks the database to
+            skip without end.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+        - name: limit
+          in: query
+          required: true
+          description: The most customers on the page, 1 to 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      responses:
+        '200':
+          description: The page's customers, possibly none, with `more` set when more follow.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /customers/search:
     post:
       operationId: searchCustomers
@@ -2639,6 +2690,20 @@ components:
         more:
           type: boolean
           description: True when more customers matched than `limit`, so the list was cut.
+    CustomerPage:
+      type: object
+      required:
+        - customers
+        - more
+      description: One page of the customers, ordered by name then ID (FR-56).
+      properties:
+        customers:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerSummary'
+        more:
+          type: boolean
+          description: True when more customers follow this page.
     CustomerSummary:
       type: object
       required:
@@ -2647,7 +2712,7 @@ components:
         - phone
         - address
         - retired
-      description: One customer in a search result (FR-134, FR-259).
+      description: One customer in a search result or a page of the list (FR-56, FR-134, FR-259).
       properties:
         customerId:
           $ref: '#/components/schemas/CustomerId'

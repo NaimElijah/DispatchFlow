@@ -93,6 +93,27 @@ class CustomerQueriesTest {
     }
 
     @Test
+    void GivenMoreCustomersThanTheLimit_WhenListed_ThenTheFirstPageIsCutAndMoreIsSet() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(51)), clock);
+
+        CustomerList page = queries.list(dispatcher, 0, CustomerQueries.MAX_LIST_PAGE);
+
+        assertThat(page.more()).isTrue();
+        assertThat(page.customers()).containsExactlyElementsOf(summaries(51).subList(0, CustomerQueries.MAX_LIST_PAGE));
+    }
+
+    @Test
+    void GivenAnOffset_WhenListed_ThenTheListStartsAfterIt() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(51)), clock);
+
+        CustomerList page = queries.list(dispatcher, CustomerQueries.MAX_LIST_PAGE, CustomerQueries.MAX_LIST_PAGE);
+
+        // Customer 51 alone follows the first 50, so nothing more does.
+        assertThat(page.customers()).containsExactlyElementsOf(summaries(51).subList(50, 51));
+        assertThat(page.more()).isFalse();
+    }
+
+    @Test
     void GivenTwoFlaggedCustomersOutOfNameOrder_WhenListing_ThenBothComeInTheViewsOrder() {
         FlaggedCustomer dana = aFlaggedCustomer("Dana", AddressFlag.PARTIAL_MATCH);
         FlaggedCustomer avi = aFlaggedCustomer("Avi", AddressFlag.NO_MATCH);
@@ -154,6 +175,11 @@ class CustomerQueriesTest {
         @Override
         public List<CustomerSummary> customersMatching(String text, int limit) {
             return all.subList(0, Math.min(limit, all.size()));
+        }
+
+        @Override
+        public List<CustomerSummary> customers(int offset, int limit) {
+            return all.subList(Math.min(offset, all.size()), Math.min(offset + limit, all.size()));
         }
 
         @Override
@@ -254,6 +280,11 @@ class CustomerQueriesTest {
 
         @Override
         public List<CustomerSummary> customersMatching(String text, int limit) {
+            throw new UnsupportedOperationException(NOT_READ);
+        }
+
+        @Override
+        public List<CustomerSummary> customers(int offset, int limit) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 

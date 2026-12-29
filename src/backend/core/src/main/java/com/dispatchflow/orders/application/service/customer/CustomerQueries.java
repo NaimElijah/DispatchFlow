@@ -32,6 +32,9 @@ public class CustomerQueries {
     /** The most customers one search answers, so a short text can't read the whole table. */
     public static final int MAX_SEARCH_RESULTS = 50;
 
+    /** The most customers one page of the list holds, as the contract caps it. */
+    public static final int MAX_LIST_PAGE = 50;
+
     private final OrdersViews views;
     private final Clock clock;
 
@@ -63,6 +66,24 @@ public class CustomerQueries {
         List<CustomerSummary> found = views.customersMatching(text, limit + 1);
         boolean more = found.size() > limit;
         return new CustomerList(more ? found.subList(0, limit) : found, more);
+    }
+
+    /**
+     * One page of every customer, so a dispatcher can see them all (FR-56).
+     *
+     * @param actor the dispatcher
+     * @param offset how many customers, by name then ID, come before the page, 0 or more; the web
+     *     adapter refuses a negative one, or one past the contract's cap, at the boundary
+     * @param limit the most customers on the page, from 1 to {@value #MAX_LIST_PAGE}; the web adapter
+     *     refuses any other value at the boundary
+     * @return the page's customers, retired ones included and anonymized ones never, ordered by name
+     *     then ID, with {@code more} set when more follow: the use case asks {@code
+     *     OrdersViews.customers} for one more than {@code limit}, and an extra one found sets it
+     */
+    public CustomerList list(Actor actor, int offset, int limit) {
+        List<CustomerSummary> page = views.customers(offset, limit + 1);
+        boolean more = page.size() > limit;
+        return new CustomerList(more ? page.subList(0, limit) : page, more);
     }
 
     /**
