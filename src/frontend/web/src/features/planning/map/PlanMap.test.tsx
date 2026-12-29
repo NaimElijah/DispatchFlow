@@ -165,7 +165,8 @@ describe('the plan on the map', () => {
 
   test('GivenTheOrdersCouldNotBeRead_WhenTheyAreReadAgain_ThenTheMapMovesToTheStops', async () => {
     const user = userEvent.setup()
-    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL'), { once: true }))
+    // Each time they are read, since a map that mounts after the panel's read has failed reads them too.
+    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL')))
     renderApp({ path: PLAN_PATH })
     // What is known shows meanwhile.
     await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX]))
@@ -182,10 +183,12 @@ describe('the plan on the map', () => {
 
   test('GivenTheRegisterCouldNotBeRead_WhenItIsReadAgain_ThenTheMapMovesToTheDepotsToo', async () => {
     const user = userEvent.setup()
-    server.use(http.get(paths.register, () => refusal(500, 'INTERNAL'), { once: true }))
+    let failing = true
+    server.use(http.get(paths.register, () => (failing ? refusal(500, 'INTERNAL') : undefined)))
     renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(boxesShown()).toEqual([[34.77, 31.25, 34.79, 31.26]]))
 
+    failing = false
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
     await waitFor(() => expect(boxesShown().at(-1)).toEqual(PLAN_BOX))
