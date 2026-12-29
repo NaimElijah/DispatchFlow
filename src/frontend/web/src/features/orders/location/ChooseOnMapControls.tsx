@@ -1,0 +1,67 @@
+import { Button, Text } from '@mantine/core'
+import { useId } from 'react'
+import { useTranslation } from 'react-i18next'
+import classes from './ChooseOnMapControls.module.css'
+
+/**
+ * The controls that place a location without a drag (WCAG 2.2 SC 2.5.7 and 2.1.1, NFR-46, ADR-070).
+ * They hold no state: the page says whether the mode is on, and moves the marker. They are three
+ * pieces, because the map comes between the toggle and the centre button in the page's order.
+ */
+
+/**
+ * Turns the mode on and off in which a click on the map places the location: a mode, so that a click
+ * while looking around the map moves nothing. How to use it shows only while it is on, above the
+ * button, where it takes the place of the page's text on dragging; it describes the button to a screen
+ * reader at any time.
+ */
+export function ChooseOnMapToggle({
+  isOn,
+  onChange,
+}: {
+  readonly isOn: boolean
+  readonly onChange: (isOn: boolean) => void
+}) {
+  const { t } = useTranslation('orders')
+  const hintId = useId()
+  return (
+    <>
+      <Text id={hintId} size="sm" hidden={!isOn}>
+        {t('placeLocation.chooseHint')}
+      </Text>
+      <Button
+        variant="default"
+        aria-pressed={isOn}
+        aria-describedby={hintId}
+        className={classes.toggle}
+        onClick={() => onChange(!isOn)}
+      >
+        {t('placeLocation.chooseOnMap')}
+      </Button>
+    </>
+  )
+}
+
+/**
+ * Marks the middle of the map it is put on, which *Use the map's centre* takes. A screen reader finds
+ * nothing of it, since the button's name says the same.
+ */
+export function MapCentreCrosshair() {
+  return <div aria-hidden data-testid="map-centre-crosshair" className={classes.crosshair} />
+}
+
+/** Places the location at the map's middle, for whoever moves the map with the keyboard. */
+export function UseMapCentreButton({
+  isDisabled,
+  onUse,
+}: {
+  readonly isDisabled: boolean
+  readonly onUse: () => void
+}) {
+  const { t } = useTranslation('orders')
+  return (
+    <Button variant="default" disabled={isDisabled} onClick={onUse}>
+      {t('placeLocation.useCentre')}
+    </Button>
+  )
+}

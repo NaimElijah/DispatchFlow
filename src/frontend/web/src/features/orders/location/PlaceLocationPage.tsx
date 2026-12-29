@@ -1,9 +1,9 @@
-import { Button, Group, Stack, Text } from '@mantine/core'
+import { Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Layer, Source } from 'react-map-gl/maplibre'
+import { Layer, Source, type MapRef } from 'react-map-gl/maplibre'
 import { Card } from '../../../components/Card.tsx'
 import { BaseMap } from '../../../components/map/BaseMap.tsx'
 import { CENTRAL_BEER_SHEVA_VIEW } from '../../../components/map/mapViews.ts'
@@ -22,9 +22,14 @@ import {
   useFlaggedCustomers,
   type FlaggedCustomer,
 } from '../flagged/flaggedQueries.ts'
+import {
+  ChooseOnMapToggle,
+  MapCentreCrosshair,
+  UseMapCentreButton,
+} from './ChooseOnMapControls.tsx'
 import { LocationMarker, OldLocationMarker } from './LocationMarker.tsx'
 import classes from './PlaceLocationPage.module.css'
-import { usePlaceLocation, type Placement } from './usePlaceLocation.ts'
+import { placementOf, usePlaceLocation, type Placement } from './usePlaceLocation.ts'
 
 const routeApi = getRouteApi('/_shell/customers/$customerId/location')
 
@@ -38,10 +43,11 @@ const CUSTOMER_ZOOM = 17
 const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMIZED', 'NOT_FOUND']
 
 /**
- * Where a dispatcher drags a flagged customer's location into place (FR-14, FR-218), as
+ * Where a dispatcher puts a flagged customer's location in its place (FR-14, FR-218), as
  * `docs/design/address-fix.png` draws it: the flagged customers as cards beside a map, the chosen
- * one outlined, and its location as a marker to drag. A drop is only a candidate until *Save
- * location* sends it, at the version the flagged list gave (BR-76); the stored location is
+ * one outlined, and its location as a marker. It moves by a drag or, once *Choose on the map* is on,
+ * by a click on the map or to the map's middle, which the keyboard can move (WCAG 2.2 SC 2.5.7 and
+ * 2.1.1, ADR-070). Wherever it goes is only a candidate until *Save location* sends it, at the version the flagged list gave (BR-76); the stored location is
  * hand-placed, wins over every later geocoding answer (BR-13), and clears the flags, so the customer
  * leaves the list (FR-217).
  *
@@ -67,6 +73,9 @@ export function PlaceLocationPage() {
   const flagged = useFlaggedCustomers()
   const [filter, setFilter] = useState<FlagFilter>(OPENING_FILTER)
   const [draft, setDraft] = useState<Draft>()
+  // The customer the mode is on for, so another one's opens with it off.
+  const [choosingFor, setChoosingFor] = useState<string>()
+  const map = useRef<MapRef>(null)
   // Said and read again even when the answer comes once the dispatcher has left: it is stored.
   const save = usePlaceLocation(() => {
     notifySaved({ text: t('placeLocation.saved') })
@@ -169,6 +178,19 @@ export function PlaceLocationPage() {
   const onReload = () => void flagged.refetch()
   // Until the customer is read again after a 412, a save would send the version just refused.
   const isRereading = ownDraft?.isStale === true && flagged.isFetching
+  const isChoosing = choosingFor === customerId
+  /** Makes a point the candidate, whichever way the dispatcher gave it. */
+  const moveCandidate = (point: Placement) => {
+    // A refusal was for the point it replaces.
+    save.reset()
+    const moves = (ownDraft?.moves ?? 0) + 1
+    // Until the read after a 412 ends, the only version known is the refused one.
+    setDraft(
+      isRereading
+        ? { customerId, point, moves, isStale: true }
+        : { customerId, point, moves, etag: ownDraft?.etag ?? customer.etag },
+    )
+  }
 
   return (
     <Layout
@@ -190,7 +212,8 @@ export function PlaceLocationPage() {
             />
           </h2>
           {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
-          <Text size="sm">{t('placeLocation.instructions')}</Text>
+          {/* One text at a time, or the box would leave the cards no room on a laptop's screen. */}
+          {!isChoosing && <Text size="sm">{t('placeLocation.instructions')}</Text>}
           {ownDraft?.isStale === true && (
             <Text size="sm" role="status">
               {t('placeLocation.changed')}
@@ -207,56 +230,85 @@ export function PlaceLocationPage() {
             />
           )}
           {final && <BackToList />}
+          <ChooseOnMapToggle
+            isOn={isChoosing}
+            onChange={(isOn) => setChoosingFor(isOn ? customerId : undefined)}
+          />
         </Stack>
       }
       boxEnd={
-        <Group gap="sm">
-          <Button
-            disabled={candidate === undefined || final}
-            loading={save.isPending || isRereading}
-            onClick={() => {
-              if (candidate !== undefined) {
-                save.mutate(
-                  {
-                    body: { customerId, point: candidate },
-                    etag: ownDraft?.etag ?? customer.etag,
-                  },
-                  {
-                    onSuccess: () => void navigate({ to: '/customers/flagged' }),
-                    onError: (error) => {
-                      if (error instanceof RequestError && error.failure.kind === 'stale') {
-                        // The page reads the customer again by itself and says so in its
-                        // own words: the core's asks for a reload the page has done. The
-                        // version the point was dropped on is gone: the next save sends the
-                        // one read now.
-                        save.reset()
-                        setDraft({ customerId, point: candidate, isStale: true })
-                        onReload()
-                      }
-                    },
-                  },
-                )
+        <Stack gap="sm" align="flex-start">
+          <UseMapCentreButton
+            isDisabled={!isChoosing || save.isPending}
+            onUse={() => {
+              // No map yet while MapLibre loads, and so no middle to take.
+              if (map.current !== null) {
+                moveCandidate(placementOf(map.current.getCenter()))
               }
             }}
-          >
-            {t('placeLocation.save')}
-          </Button>
-          <Button
-            variant="default"
-            disabled={candidate === undefined || save.isPending}
-            onClick={() => {
-              save.reset()
-              setDraft(undefined)
-            }}
-          >
-            {t('placeLocation.cancel')}
-          </Button>
-        </Group>
+          />
+          <Group gap="sm">
+            <Button
+              disabled={candidate === undefined || final}
+              loading={save.isPending || isRereading}
+              onClick={() => {
+                if (ownDraft !== undefined) {
+                  save.mutate(
+                    {
+                      body: { customerId, point: ownDraft.point },
+                      etag: ownDraft.etag ?? customer.etag,
+                    },
+                    {
+                      onSuccess: () => void navigate({ to: '/customers/flagged' }),
+                      onError: (error) => {
+                        if (error instanceof RequestError && error.failure.kind === 'stale') {
+                          // The page reads the customer again by itself and says so in its
+                          // own words: the core's asks for a reload the page has done. The
+                          // version the point was dropped on is gone: the next save sends the
+                          // one read now.
+                          save.reset()
+                          setDraft({ ...ownDraft, etag: undefined, isStale: true })
+                          onReload()
+                        }
+                      },
+                    },
+                  )
+                }
+              }}
+            >
+              {t('placeLocation.save')}
+            </Button>
+            <Button
+              variant="default"
+              disabled={candidate === undefined || save.isPending}
+              onClick={() => {
+                save.reset()
+                setDraft(undefined)
+              }}
+            >
+              {t('placeLocation.cancel')}
+            </Button>
+          </Group>
+          {/* Always here, so a screen reader hears what is put in it. The key makes each move's words a
+              new node: the same words again would otherwise be no change to announce. */}
+          <VisuallyHidden aria-live="polite">
+            {ownDraft !== undefined && (
+              <span key={ownDraft.moves}>{t('placeLocation.chosen')}</span>
+            )}
+          </VisuallyHidden>
+        </Stack>
       }
       map={
         <BaseMap
           // Each customer's map opens afresh, at its own location.
           key={customerId}
+          ref={map}
+          onClick={({ lngLat }) => {
+            // Not while the point it would replace is being saved.
+            if (isChoosing && !save.isPending) {
+              moveCandidate(placementOf(lngLat))
+            }
+          }}
           initialView={{
             latitude: centre.latitude,
             longitude: centre.longitude,
@@ -272,18 +324,10 @@ export function PlaceLocationPage() {
           <LocationMarker
             name={customer.name}
             at={candidate ?? { latitude: centre.latitude, longitude: centre.longitude }}
-            onDropped={(point) => {
-              // A refusal was for the point it replaces.
-              save.reset()
-              // Until the read after a 412 ends, the only version known is the refused one.
-              setDraft(
-                isRereading
-                  ? { customerId, point, isStale: true }
-                  : { customerId, point, etag: ownDraft?.etag ?? customer.etag },
-              )
-            }}
+            onDropped={moveCandidate}
             isDraggable={!save.isPending}
           />
+          {isChoosing && <MapCentreCrosshair />}
         </BaseMap>
       }
     />
@@ -291,10 +335,11 @@ export function PlaceLocationPage() {
 }
 
 /**
- * The point the marker was last dropped on, until it is saved or cancelled, with the customer it
- * belongs to: it is a candidate for that customer alone.
+ * The point the marker was last moved to, until it is saved or cancelled, with the customer it
+ * belongs to: it is a candidate for that customer alone. `moves` counts how often it moved, so that
+ * each move is announced.
  *
- * `etag` is the customer's version when the marker was first dropped, which the save sends: the
+ * `etag` is the customer's version when the marker was first moved, which the save sends: the
  * point was placed for the customer as it was then, not as a later read in the background has it
  * (BR-76, ADR-121 P22). After a 412 it is left out, and the save sends the version read again;
  * `isStale` says the page is reading the customer again, or has, for that save.
@@ -302,6 +347,7 @@ export function PlaceLocationPage() {
 interface Draft {
   readonly customerId: string
   readonly point: Placement
+  readonly moves: number
   readonly etag?: string
   readonly isStale?: boolean
 }
@@ -404,7 +450,7 @@ function isFinal(failure: RequestFailure): boolean {
   return failure.kind === 'refused' && FINAL_REFUSALS.includes(failure.problem.code)
 }
 
-/** The dashed line from where the location was to where the dispatcher dropped it. */
+/** The dashed line from where the location was to where the dispatcher moved it. */
 function MoveLine({ from, to }: { from: Placement; to: Placement }) {
   return (
     <Source

@@ -1,14 +1,17 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildMapStyle } from '@dispatchflow/map-style'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AttributionControl,
   Map as MapLibreMap,
   NavigationControl,
+  type MapLayerMouseEvent,
+  type MapRef,
   type ViewState,
 } from 'react-map-gl/maplibre'
 import { useLanguage } from '../useLanguage.ts'
+import classes from './BaseMap.module.css'
 import { mapUrlsOn } from './mapPaths.ts'
 import { CENTRAL_BEER_SHEVA_VIEW, type MapView } from './mapViews.ts'
 import { loadMapLibre } from './loadMapLibre.ts'
@@ -32,13 +35,21 @@ import { loadMapLibre } from './loadMapLibre.ts'
  *   GeoJSON layer, never as one marker each, to hold 30 frames a second (NFR-109).
  * @param initialView where the map opens, central Be'er Sheva when left out. Read only when the
  *   map is first mounted: to open somewhere else, mount a new map with a new `key`.
+ * @param onClick called when the map is clicked or tapped, a marker on it included; never at the end of
+ *   a drag, of the map or of a marker.
+ * @param ref the map itself, for what lies outside it, such as a button that reads its middle; `null`
+ *   until MapLibre has loaded. What lies on the map takes it from `useMap`.
  */
 export function BaseMap({
   children,
   initialView = CENTRAL_BEER_SHEVA_VIEW,
+  onClick,
+  ref,
 }: {
   children?: ReactNode
   initialView?: MapView
+  onClick?: (event: MapLayerMouseEvent) => void
+  ref?: Ref<MapRef>
 }) {
   const language = useLanguage()
   const { t } = useTranslation('common')
@@ -72,18 +83,22 @@ export function BaseMap({
     throw failure.error
   }
   return (
-    <MapLibreMap
-      key={language}
-      mapLib={mapLibre}
-      mapStyle={style}
-      initialViewState={view}
-      onMoveEnd={({ viewState }) => setView(viewState)}
-      locale={locale}
-      attributionControl={false}
-    >
-      <NavigationControl />
-      <AttributionControl compact={false} customAttribution={t('map.poweredByEsri')} />
-      {children}
-    </MapLibreMap>
+    <div className={classes.map}>
+      <MapLibreMap
+        key={language}
+        ref={ref}
+        mapLib={mapLibre}
+        mapStyle={style}
+        initialViewState={view}
+        onMoveEnd={({ viewState }) => setView(viewState)}
+        onClick={onClick}
+        locale={locale}
+        attributionControl={false}
+      >
+        <NavigationControl />
+        <AttributionControl compact={false} customAttribution={t('map.poweredByEsri')} />
+        {children}
+      </MapLibreMap>
+    </div>
   )
 }

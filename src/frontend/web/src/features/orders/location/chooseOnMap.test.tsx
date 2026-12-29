@@ -1,0 +1,255 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, test } from 'vitest'
+import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
+import { clickMapAt, draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
+import {
+  answering,
+  answeringPlacings,
+  ENTRANCE,
+  giveThemeColours,
+  heldBack,
+  locationPath,
+  NO_MATCH,
+  problem,
+  ROUGH,
+  ROUGH_POINT,
+  stored,
+} from '../../../test/flaggedCore.ts'
+import { renderApp } from '../../../test/renderApp.tsx'
+import { centreMapAt } from '../../../test/useMapStub.ts'
+import type { FlaggedCustomer } from '../flagged/flaggedQueries.ts'
+
+/** Another point inside the service area, a street away from the entrance. */
+const NEXT_STREET = { latitude: 31.2452, longitude: 34.7939 }
+
+/** What a screen reader is told once a location is chosen. */
+const CHOSEN = 'Location chosen. Press Save location to keep it.'
+
+/** Opens a customer's location page, and waits for its marker. */
+async function open(customer: FlaggedCustomer) {
+  const app = renderApp({ path: locationPath(customer) })
+  await screen.findByRole('img', { name: `Location of ${customer.name}` })
+  return app
+}
+
+function button(name: string): HTMLElement {
+  return screen.getByRole('button', { name })
+}
+
+/** How to use the mode, which describes its button even while it doesn't show. */
+function hint(): HTMLElement {
+  return screen.getByText(/^Click the place on the map\./)
+}
+
+/** The crosshair at the map's middle, which only a sighted user is shown. */
+function crosshair(): HTMLElement | null {
+  return screen.queryByTestId('map-centre-crosshair')
+}
+
+describe('choosing a location on the map', () => {
+  beforeEach(giveThemeColours)
+
+  test('GivenChooseModeOn_WhenTheMapIsClicked_ThenTheCandidateMovesThere', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(ENTRANCE)
+
+    expect(button('Choose on the map')).toHaveProperty('ariaPressed', 'true')
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
+    // As after a drag, the marker of the old location shows where it moved from.
+    expect(screen.getByRole('img', { name: 'Location before the move' })).toBeDefined()
+    expect(button('Save location')).toHaveProperty('disabled', false)
+  })
+
+  test('GivenChooseModeOff_WhenTheMapIsClicked_ThenTheCandidateStays', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+
+    clickMapAt(ENTRANCE)
+
+    expect(button('Choose on the map')).toHaveProperty('ariaPressed', 'false')
+    expect(draggableMarker()).toMatchObject(ROUGH_POINT)
+    expect(button('Save location')).toHaveProperty('disabled', true)
+  })
+
+  test('GivenChooseModeTurnedOffAgain_WhenTheMapIsClicked_ThenTheChosenCandidateStays', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(ENTRANCE)
+
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(NEXT_STREET)
+
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
+    expect(button('Save location')).toHaveProperty('disabled', false)
+  })
+
+  test('GivenChooseModeOn_WhenUsingTheMapsCentre_ThenTheCandidateIsTheCentre', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+
+    centreMapAt(NEXT_STREET)
+    await userEvent.click(button("Use the map's centre"))
+
+    expect(draggableMarker()).toMatchObject(NEXT_STREET)
+  })
+
+  test('GivenTheMode_WhenItTurnsOnAndOff_ThenTheCrosshairAndTheCentreButtonFollow', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+    expect(crosshair()).toBeNull()
+    expect(button("Use the map's centre")).toHaveProperty('disabled', true)
+
+    await userEvent.click(button('Choose on the map'))
+
+    expect(crosshair()).toHaveProperty('ariaHidden', 'true')
+    expect(button("Use the map's centre")).toHaveProperty('disabled', false)
+    expect(hint()).toHaveProperty('hidden', false)
+    expect(screen.queryByText(/^Drag the location/)).toBeNull()
+
+    await userEvent.click(button('Choose on the map'))
+
+    expect(crosshair()).toBeNull()
+    expect(button("Use the map's centre")).toHaveProperty('disabled', true)
+    expect(hint()).toHaveProperty('hidden', true)
+    expect(screen.getByText(/^Drag the location/)).toBeDefined()
+  })
+
+  test('GivenAChosenCandidate_WhenSaving_ThenTheSameRequestAsDraggingIsSent', async () => {
+    answering([ROUGH])
+    const sent = answeringPlacings(() => problem(503, 'TRY_AGAIN_LATER'), stored('"2"'))
+    await open(ROUGH)
+    dragMarkerTo(ENTRANCE)
+    await userEvent.click(button('Save location'))
+    await waitFor(() => {
+      expect(button('Save location')).toHaveProperty('disabled', false)
+    })
+    await userEvent.click(button('Cancel'))
+
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(ENTRANCE)
+    await userEvent.click(button('Save location'))
+
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual(sent[0])
+    expect(sent[1]).toEqual({ customerId: ROUGH.customerId, ifMatch: '"1"', body: ENTRANCE })
+  })
+
+  test('GivenARefusalOutsideTheArea_WhenAnotherPointIsClicked_ThenTheRefusalGoes', async () => {
+    answering([ROUGH])
+    answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt({ latitude: 32.0779, longitude: 34.774 })
+    await userEvent.click(button('Save location'))
+    await screen.findByText('This point is outside the area the company delivers to.')
+
+    clickMapAt(ENTRANCE)
+
+    expect(screen.queryByText('This point is outside the area the company delivers to.')).toBeNull()
+    expect(draggableMarker()).toMatchObject(ENTRANCE)
+  })
+
+  test('GivenASaveRunning_WhenTheMapIsClicked_ThenThePointBeingSavedStays', async () => {
+    answering([ROUGH], [])
+    const held = heldBack(stored('"2"'))
+    const sent = answeringPlacings(held.answer)
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(ENTRANCE)
+    await userEvent.click(button('Save location'))
+    await waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+
+    clickMapAt(NEXT_STREET)
+
+    expect(button("Use the map's centre")).toHaveProperty('disabled', true)
+    held.letGo()
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+    expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
+  })
+
+  test('GivenChooseModeOn_WhenAnotherCustomerOpens_ThenItsModeIsOff', async () => {
+    answering([ROUGH, NO_MATCH])
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+
+    const cards = screen.getByRole('list', { name: 'Flagged customers' })
+    await userEvent.click(within(cards).getByRole('link', { name: 'Avi Cohen' }))
+    await screen.findByRole('img', { name: 'Location of Avi Cohen' })
+    clickMapAt(ENTRANCE)
+
+    expect(button('Choose on the map')).toHaveProperty('ariaPressed', 'false')
+    expect(button('Save location')).toHaveProperty('disabled', true)
+  })
+
+  test('GivenTheCandidateMoves_WhenItMoves_ThenTheLiveRegionAnnouncesIt', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+    // The region is there, empty, before anything is said: one added with its text may go unheard.
+    const regions = [...document.querySelectorAll('[aria-live="polite"]')]
+    expect(screen.queryByText(CHOSEN)).toBeNull()
+
+    dragMarkerTo(ENTRANCE)
+
+    const first = screen.getByText(CHOSEN)
+    expect(regions).toContain(first.closest('[aria-live]'))
+
+    // The same words again are a new node, or a screen reader would find nothing changed.
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(NEXT_STREET)
+
+    const second = screen.getByText(CHOSEN)
+    expect(second).not.toBe(first)
+    expect(regions).toContain(second.closest('[aria-live]'))
+
+    await userEvent.click(button('Cancel'))
+    expect(screen.queryByText(CHOSEN)).toBeNull()
+  })
+
+  test('GivenOnlyTheKeyboard_WhenTabbing_ThenTheToggleMapCentreSaveAndCancelAreReachedInOrder', async () => {
+    const user = userEvent.setup()
+    answering([ROUGH])
+    await open(ROUGH)
+    dragMarkerTo(ENTRANCE)
+    button('Choose on the map').focus()
+    await user.keyboard('{Enter}')
+
+    const reached = [document.activeElement]
+    while (document.activeElement !== button('Cancel') && reached.length < 10) {
+      await user.tab()
+      reached.push(document.activeElement)
+    }
+
+    expect(reached).toEqual([
+      button('Choose on the map'),
+      screen.getByRole('region', { name: 'Map' }),
+      // The map's own buttons, which are part of it.
+      button('Zoom in'),
+      button('Zoom out'),
+      button('Drag to rotate the map, click to turn north up'),
+      button("Use the map's centre"),
+      button('Save location'),
+      button('Cancel'),
+    ])
+  })
+
+  test('GivenHebrew_WhenTheModeIsOn_ThenItsControlsAndAnnouncementAreInHebrew', async () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    answering([ROUGH])
+    renderApp({ path: locationPath(ROUGH) })
+    await screen.findByRole('img', { name: 'המיקום של Dana Levi' })
+
+    await userEvent.click(button('בחירה במפה'))
+    await userEvent.click(button('שימוש במרכז המפה'))
+
+    expect(screen.getByText(/^המיקום נבחר\./)).toBeDefined()
+  })
+})
