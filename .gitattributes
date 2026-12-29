@@ -12,4 +12,5 @@
 # The demo day's CSV and the core's copy stay as the generator writes them, with CSV's CRLF line
 # ends (RFC 4180), so re-dating the committed file changes only its dates (#179).
 src/research/demo/orders.csv -text
+src/research/demo/orders-fix.csv -text
 src/backend/core/src/test/resources/import/demo-day.csv -text
