@@ -711,15 +711,18 @@ class CustomerControllerIT {
         CustomerId active = aNamedCustomer(903, "QXLIST Alef", CustomerEnd.NONE);
 
         // Every IT shares the database, so the list holds other customers too: read every page, and
-        // look at these three among them.
+        // look for these three among them by ID, since an anonymized one has no name to look for.
+        Set<String> stored = Set.of(
+                active.value().toString(),
+                retired.value().toString(),
+                anonymized.value().toString());
         List<Map<String, Object>> listed = everyListedCustomer().stream()
-                .filter(entry -> String.valueOf(entry.get("name")).startsWith("QXLIST"))
+                .filter(entry -> stored.contains(String.valueOf(entry.get("customerId"))))
                 .toList();
 
         assertThat(listed)
                 .extracting(entry -> entry.get("customerId"))
-                .containsExactly(active.value().toString(), retired.value().toString())
-                .doesNotContain(anonymized.value().toString());
+                .containsExactly(active.value().toString(), retired.value().toString());
         assertThat(listed).extracting(entry -> entry.get("retired")).containsExactly(false, true);
         assertThat(listed.getFirst())
                 .containsEntry("phone", "+972527000903")

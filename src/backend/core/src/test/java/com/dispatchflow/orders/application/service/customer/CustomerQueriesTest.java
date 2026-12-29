@@ -103,6 +103,16 @@ class CustomerQueriesTest {
     }
 
     @Test
+    void GivenExactlyOnePageOfCustomers_WhenListed_ThenAllComeBackWithoutMore() {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(50)), clock);
+
+        CustomerList page = queries.list(dispatcher, 0, CustomerQueries.MAX_LIST_PAGE);
+
+        assertThat(page.customers()).containsExactlyElementsOf(summaries(50));
+        assertThat(page.more()).isFalse();
+    }
+
+    @Test
     void GivenAnOffset_WhenListed_ThenTheListStartsAfterIt() {
         CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(51)), clock);
 

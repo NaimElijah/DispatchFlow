@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
@@ -52,27 +52,32 @@ function customers(count: number): CustomerSummary[] {
   )
 }
 
-/** Answers the next read of the list with a failure the app doesn't try again by itself. */
-function failNextRead(): void {
-  server.use(
-    http.get(
-      LIST_PATH,
-      () =>
-        HttpResponse.json(
-          {
-            type: 'about:blank',
-            title: 'Internal Server Error',
-            status: 500,
-            code: 'UNEXPECTED_ERROR',
-            params: {},
-            traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
-          },
-          { status: 500 },
-        ),
-      { once: true },
-    ),
+/** A failure the app doesn't try again by itself. */
+function unexpectedError(): Response {
+  return HttpResponse.json(
+    {
+      type: 'about:blank',
+      title: 'Internal Server Error',
+      status: 500,
+      code: 'UNEXPECTED_ERROR',
+      params: {},
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+    },
+    { status: 500 },
   )
 }
+
+/** Answers the next read of the list with a failure. */
+function failNextRead(): void {
+  server.use(http.get(LIST_PATH, unexpectedError, { once: true }))
+}
+
+/** Answers each search with these customers, none of them cut. */
+function finding(...found: readonly CustomerSummary[]): void {
+  server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers: found, more: false })))
+}
+
+const searchBox = () => screen.getByRole('textbox', { name: /Find a customer/ })
 
 const showMore = () => screen.getByRole('button', { name: 'Show more' })
 
@@ -99,9 +104,21 @@ describe('all customers', () => {
     expect(await shownRows()).toEqual([
       ['Dana Levi', '050-000-0001', 'Herzl 1, Be’er Sheva', 'Active'],
     ])
-    expect(asked).toEqual([{ offset: '0', limit: String(CUSTOMER_PAGE_SIZE) }])
-    // The name and the address keep their own reading order inside a right-to-left page (NFR-136).
-    expect(screen.getByText('Herzl 1, Be’er Sheva').tagName).toBe('BDI')
+    // Written out: the contract takes at most 50 customers a page.
+    expect(asked).toEqual([{ offset: '0', limit: '50' }])
+    expect(document.title).toBe('All customers · DispatchFlow')
+    expect(screen.getByText('Customers › All customers')).toBeDefined()
+    expect(screen.getAllByRole('columnheader').map((heading) => heading.textContent)).toEqual([
+      'Customer',
+      'Phone',
+      'Address',
+      'Status',
+    ])
+    // Each keeps its own reading order inside a right-to-left page (NFR-136).
+    for (const value of ['Dana Levi', '050-000-0001', 'Herzl 1, Be’er Sheva']) {
+      expect(screen.getByText(value).tagName, value).toBe('BDI')
+    }
+    expect(screen.getByText('050-000-0001').getAttribute('dir')).toBe('ltr')
   })
 
   test('GivenARetiredCustomer_WhenListed_ThenItSaysRetiredInWords', async () => {
@@ -279,6 +296,99 @@ describe('all customers', () => {
     )
     expect(screen.getByRole('status')).toBe(cut)
     expect(screen.queryByText(/Customers found/)).toBeNull()
+  })
+
+  test('GivenAListWithMorePages_WhenATextIsSearchedAndCleared_ThenShowMoreGoesAndTheListComesBack', async () => {
+    const user = userEvent.setup()
+    listing(customers(CUSTOMER_PAGE_SIZE + 1))
+    finding(DANA)
+    renderApp({ path: '/customers/all' })
+    expect(await screen.findByRole('button', { name: 'Show more' })).toBeDefined()
+
+    await user.type(searchBox(), 'Dana')
+    await screen.findByText('Customers found: 1')
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
+    await user.clear(searchBox())
+
+    expect(await shownRows()).toHaveLength(CUSTOMER_PAGE_SIZE)
+    expect(showMore()).toBeDefined()
+    expect(screen.queryByText('Customers found: 1')).toBeNull()
+  })
+
+  test('GivenOnlySpaces_WhenTyped_ThenTheListStaysAndNothingIsSearched', async () => {
+    const user = userEvent.setup()
+    listing([DANA])
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+
+    await user.type(searchBox(), '   ')
+
+    expect((await shownRows()).map(([name]) => name)).toEqual(['Dana Levi'])
+    expect(screen.queryByText('Searching…')).toBeNull()
+  })
+
+  test('GivenAnAnswer_WhenTheTextChanges_ThenTheOldAnswerGoesBeforeTheNewOneComes', async () => {
+    const user = userEvent.setup()
+    listing([DANA, MOSHE])
+    finding(DANA)
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+    await user.type(searchBox(), 'Dan')
+    await screen.findByText('Customers found: 1')
+
+    fireEvent.change(searchBox(), { target: { value: 'Danz' } })
+
+    // At once, before the pause is over: Dana is no answer to "Danz".
+    expect(screen.queryByText('Dana Levi')).toBeNull()
+    expect(screen.getByText('Searching…')).toBeDefined()
+  })
+
+  test('GivenNobodyMatches_WhenSearched_ThenItSaysSoAndNotThatNoneIsRegistered', async () => {
+    const user = userEvent.setup()
+    listing([DANA])
+    finding()
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+
+    await user.type(searchBox(), 'Zzz')
+
+    expect(await screen.findByText('No customer matches. Check the spelling.')).toBeDefined()
+    expect(screen.queryByText('No customer is registered yet.')).toBeNull()
+  })
+
+  test('GivenAFailedSearch_WhenTryAgainIsPressed_ThenTheMatchesAreListed', async () => {
+    const user = userEvent.setup()
+    listing([DANA])
+    finding(MOSHE)
+    server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
+    renderApp({ path: '/customers/all' })
+    await shownRows()
+    await user.type(searchBox(), 'משה')
+    const failure = await screen.findByRole('alert')
+    // The list is no answer to the search that failed.
+    expect(screen.queryByText('Dana Levi')).toBeNull()
+
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }))
+
+    expect((await shownRows()).map(([name]) => name)).toEqual(['משה כהן'])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('GivenTheListAndASearch_WhenThePageIsLeft_ThenTheCacheForgetsTheCustomers', async () => {
+    const user = userEvent.setup()
+    listing([DANA])
+    finding(MOSHE)
+    const { queryClient, router } = renderApp({ path: '/customers/all' })
+    await shownRows()
+    await user.type(searchBox(), 'משה')
+    await screen.findByText('Customers found: 1')
+
+    await act(() => router.navigate({ to: '/customers/new' }))
+
+    await screen.findByRole('heading', { level: 1, name: 'New customer' })
+    await waitFor(() =>
+      expect(queryClient.getQueryCache().findAll({ queryKey: ['customers'] })).toEqual([]),
+    )
   })
 
   test('GivenNoCustomer_WhenThePageOpens_ThenItSaysNoneIsRegistered', async () => {
