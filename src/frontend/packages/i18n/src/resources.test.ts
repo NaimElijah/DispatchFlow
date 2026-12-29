@@ -33,3 +33,11 @@ test('GivenAStringWithPlaceholders_WhenBothLanguagesAreCompared_ThenEachHasTheSa
     expect(placeholdersOf(hebrewByKey.get(key) ?? ''), key).toEqual(placeholdersOf(text))
   }
 })
+
+// "Solve" is the domain's word, for the code and the documents, and too technical for a dispatcher:
+// the screens say "Plan routes" instead (domain_layer_design.md §17). "Resolve" is a word of its own.
+test('GivenEveryEnglishText_WhenReadForTheWordSolve_ThenNoneHoldsIt', () => {
+  const holdingSolve = english.filter(([, text]) => /(?<!re)solv/i.test(text))
+
+  expect(holdingSolve, 'say "plan routes" instead').toEqual([])
+})

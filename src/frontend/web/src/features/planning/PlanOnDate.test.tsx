@@ -61,7 +61,7 @@ describe('opening a plan', () => {
 
     expect(await screen.findByRole('button', { name: 'Open a plan' })).toBeDefined()
     expect(screen.getByText('There is no plan for this date.')).toBeDefined()
-    expect(screen.queryByRole('button', { name: /^Solve/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Plan routes/ })).toBeNull()
   })
 
   test('GivenADateWithNoPlan_WhenAPlanIsOpened_ThenItShowsReadyToBeSolved', async () => {
@@ -72,7 +72,7 @@ describe('opening a plan', () => {
     await user.click(await screen.findByRole('button', { name: 'Open a plan' }))
 
     expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Solve' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Plan routes' })).toBeDefined()
     const opened = core.requests.find((sent) => sent.method === 'POST')
     expect(await opened?.json()).toEqual({ date: PLAN_DATE })
     // The pressed button is gone, so a keyboard user's focus moves to the panel, not to the page.
@@ -238,7 +238,7 @@ describe('reading the plan', () => {
       const { unmount } = renderApp({ path: PLAN_PATH })
 
       expect(await screen.findByText(planStatus(words)), kind).toBeDefined()
-      expect(screen.queryByRole('button', { name: /^Solve/ }), kind).toBeNull()
+      expect(screen.queryByRole('button', { name: /^Plan routes/ }), kind).toBeNull()
       expect(screen.queryByRole('button', { name: 'Open a plan' }), kind).toBeNull()
       unmount()
     }
@@ -247,7 +247,7 @@ describe('reading the plan', () => {
   test('GivenEachPlanStatus_WhenThePanelShows_ThenItsBadgeHasThatStatusesTone', async () => {
     for (const [status, words, tone] of [
       [{ kind: 'DRAFT' }, 'Draft', 'plain'],
-      [{ kind: 'SOLVING', jobId: JOB_ID }, 'Solving', 'plain'],
+      [{ kind: 'SOLVING', jobId: JOB_ID }, 'Planning routes', 'plain'],
       [{ kind: 'READY' }, 'Ready', 'good'],
       [{ kind: 'PUBLISHED' }, 'Published', 'good'],
       [{ kind: 'COMPLETED' }, 'Completed', 'good'],
@@ -301,7 +301,7 @@ describe('reading the plan', () => {
     const user = userEvent.setup()
     startPlanningCore({ kind: 'DRAFT' })
     renderApp({ path: PLAN_PATH })
-    const solve = await screen.findByRole('button', { name: 'Solve' })
+    const solve = await screen.findByRole('button', { name: 'Plan routes' })
     let reachable = false
     const unlessReachable = () => (reachable ? undefined : HttpResponse.error())
     server.use(http.get(paths.plan, unlessReachable), http.get(paths.progress, unlessReachable))

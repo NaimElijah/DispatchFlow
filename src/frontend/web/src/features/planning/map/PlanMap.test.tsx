@@ -237,7 +237,7 @@ describe('the plan on the map', () => {
     const readsBefore = core.count('GET', paths.orders)
 
     core.version += 1
-    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+    await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
     await waitFor(() => expect(core.count('GET', paths.orders)).toBeGreaterThan(readsBefore))
     await screen.findByText('Emek Sara')
 
@@ -348,7 +348,7 @@ describe('the plan on the map', () => {
     ]
     core.routes = [routeServing(1, 'v1', ['a', 'b', 'new'])]
     core.version += 1
-    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+    await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
 
     await waitFor(() => expect(boxesShown()).toHaveLength(2))
     expect(boxesShown()[1]).toEqual([34.7, 31.244, 34.812, 31.3])
