@@ -265,6 +265,26 @@ class OrdersViewsPersistenceIT {
         assertThat(ids(views.customers(at + 1, 1))).containsExactly(second);
     }
 
+    @Test
+    void
+            GivenCustomersSharingThePhoneOrTheAddress_WhenLikelyDuplicatesAreRead_ThenEachComesOnceWithoutTheExceptedOne() {
+        ContactName name = ContactName.of("QXLIKELY");
+        PhoneNumber phone = PhoneNumber.parse("050-000-9217");
+        Address address = Address.of("רחוב QXLIKELY 17, תל אביב");
+        CustomerId byAddress = seed(18, name, PhoneNumber.parse("050-000-9218"), address);
+        CustomerId byBoth = seed(17, name, phone, address);
+        CustomerId retired = seed(19, name, phone, address);
+        change(retired, customer -> customer.retire(InUse.NONE, RETIRED_AT));
+        NormalizedAddress normalized = NormalizedAddress.of(address);
+
+        List<CustomerSummary> found = views.likelyDuplicatesOf(phone, normalized, Optional.empty());
+
+        // One name, so the lower ID comes first (FR-212).
+        assertThat(ids(found)).containsExactly(byBoth, byAddress);
+        assertThat(ids(views.likelyDuplicatesOf(phone, normalized, Optional.of(byBoth))))
+                .containsExactly(byAddress);
+    }
+
     private CustomerId seed(int n, ContactName name, PhoneNumber phone) {
         return seed(n, name, phone, Address.of("רחוב " + n + ", תל אביב"));
     }

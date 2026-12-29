@@ -52,7 +52,8 @@ import org.springframework.stereotype.Component;
  * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
  * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
  * rebuilds it with on load. So far it finds customers for the search (FR-134), lists them page by
- * page (FR-56), reads the flagged customers (FR-63, #219) and the geocoding backlog (NFR-135, #396),
+ * page (FR-56), finds the ones a customer being saved likely duplicates (FR-212), reads the flagged
+ * customers (FR-63, #219) and the geocoding backlog (NFR-135, #396),
  * reads a date's orders with their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
  * BR-22, #211), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
  * FR-414, #213); the rest is still to build, so every other read throws {@code To Be Implemented.}
@@ -220,14 +221,23 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     /**
-     * To Be Implemented.
+     * {@inheritDoc}
      *
-     * @throws UnsupportedOperationException always, until its ticket builds it
+     * <p>The query matches on the stored E.164 phone and normalized address, and the customer being
+     * changed is left out here rather than in SQL: the matches are a handful, and a null UUID bound
+     * to a native query has no type Postgres can compare.
+     *
+     * <p>It scans the table: the phone has no index, so the {@code OR} can't use the address's. That
+     * took about 70 ms at 100,000 customers, far under NFR-59's 500 ms, so an index on the phone waits
+     * until the check nears that, as the customer search's does (ADR-192).
      */
     @Override
     public List<CustomerSummary> likelyDuplicatesOf(
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return customers.likelyDuplicates(phone.e164(), address.text()).stream()
+                .map(StoredCustomerSummary::toSummary)
+                .filter(summary -> except.filter(summary.customer()::equals).isEmpty())
+                .toList();
     }
 
     /**

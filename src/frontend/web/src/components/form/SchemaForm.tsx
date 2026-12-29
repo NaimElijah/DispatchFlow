@@ -16,9 +16,11 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> extends F
   /**
    * What the save does: a `write`, the default, changes a record at the version it was read at; a
    * `create` makes a new one, which nothing stops from being stored twice, so a failure that may
-   * have stored it offers no way to send it again.
+   * have stored it offers no way to send it again. A `read` is for the failure of a check the save
+   * runs first, such as the customer form's for likely duplicates: it stored nothing, so a check
+   * that got no answer, or that the core failed on, offers Try again. A refused one doesn't.
    */
-  readonly operation?: 'write' | 'create'
+  readonly operation?: 'read' | 'write' | 'create'
   /**
    * Reloads the record the form changes, offered when someone else changed it first or the core
    * failed on a `write`. The form drops the failure's message first.
@@ -34,8 +36,8 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> extends F
  * reading order, a window's own refusal included. The core's go onto the fields they name, and
  * what names no field goes into the error summary at the top, which then takes focus so a keyboard
  * or screen-reader user meets it first. The user's input stays in the form whatever the failure.
- * Try again, offered when the core was busy, or out of reach on a `write`, sends the same values
- * again.
+ * Try again sends the same values again. It is offered when the core was busy, when a `write` or a
+ * `read` got no answer, and when the core failed on a `read`.
  *
  * A submission while the save is on its way is ignored, so a double press sends one write, even
  * two presses closer together than TanStack Query reports the first as pending. Nor can a field be

@@ -5,6 +5,7 @@ import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
 import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.customer.CustomerList;
+import com.dispatchflow.orders.application.port.out.customer.LikelyDuplicate;
 import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.application.service.customer.PlaceCustomerLocation;
 import com.dispatchflow.orders.application.service.customer.RegisterCustomer;
@@ -21,9 +22,12 @@ import com.dispatchflow.shared.adapter.in.web.model.CustomerPageDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerSearchResultDto;
 import com.dispatchflow.shared.adapter.in.web.model.CustomerSummaryDto;
 import com.dispatchflow.shared.adapter.in.web.model.DailyWindowDto;
+import com.dispatchflow.shared.adapter.in.web.model.FindLikelyDuplicateCustomersRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomerDto;
 import com.dispatchflow.shared.adapter.in.web.model.FlaggedCustomersDto;
 import com.dispatchflow.shared.adapter.in.web.model.GeocodingBacklogDto;
+import com.dispatchflow.shared.adapter.in.web.model.LikelyDuplicateCustomersDto;
+import com.dispatchflow.shared.adapter.in.web.model.LikelyDuplicateDto;
 import com.dispatchflow.shared.adapter.in.web.model.PlaceCustomerLocationRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisterCustomerRequestDto;
 import com.dispatchflow.shared.adapter.in.web.model.RegisteredCustomerDto;
@@ -41,9 +45,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Serves the company's customers, the generated {@code OrdersCustomersApi}: its one controller
  * (ApplicationRules rule 22), so every customer operation of the {@code orders-customers} tag lands
- * here. It registers a customer (FR-08, FR-59), finds customers (FR-134), lists every customer a
- * page at a time (FR-56), lists the flagged customers (FR-63, FR-149), tells how many geocoding
- * lookups wait (FR-64, NFR-135), and places a customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's types to the
+ * here. It registers a customer (FR-08, FR-59), finds customers (FR-134) and the ones a new customer
+ * likely duplicates (FR-212), lists every customer a page at a time (FR-56), lists the flagged
+ * customers (FR-63, FR-149), tells how many geocoding lookups wait (FR-64, NFR-135), and places a
+ * customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's types to the
  * use cases' and back, and decides nothing.
  *
  * <p>Registering passes the form's name, phone, address, note and default window to the use case as
@@ -60,7 +65,10 @@ import org.springframework.web.util.UriComponentsBuilder;
  * {@code etag} field, so the screen that places the location sends it back unchanged.
  *
  * <p>Finding customers is a {@code POST} that only reads: what the dispatcher types is personal data,
- * so it comes in the body and never in the URL (ADR-223).
+ * so it comes in the body and never in the URL (ADR-223). So is finding the likely duplicates, whose
+ * phone and address go plain to the use case, which builds them as registering does, so a bad one is
+ * refused on its field (ADR-215), and it carries {@code @ReadsOnly} by hand too (ADR-236). A new
+ * customer is never its own duplicate, so it sends no {@code except}.
  *
  * <p>Placing a location: the contract bounds the latitude to -90 to 90 and the longitude to -180 to
  * 180, the kernel's own ranges, so the {@code GeoPoint} built here is never refused: only the
@@ -145,6 +153,23 @@ class CustomerController implements OrdersCustomersApi {
         List<CustomerSummaryDto> customers =
                 found.customers().stream().map(CustomerController::summaryOf).toList();
         return ResponseEntity.ok(new CustomerSearchResultDto(customers, found.more()));
+    }
+
+    @Override
+    @ReadsOnly
+    public ResponseEntity<LikelyDuplicateCustomersDto> findLikelyDuplicateCustomers(
+            FindLikelyDuplicateCustomersRequestDto findLikelyDuplicateCustomersRequestDto,
+            @Nullable String xApp,
+            @Nullable String xAppVersion) {
+        List<LikelyDuplicate> found = customerQueries.likelyDuplicates(
+                CurrentActor.get(),
+                findLikelyDuplicateCustomersRequestDto.phone(),
+                findLikelyDuplicateCustomersRequestDto.address(),
+                Optional.empty());
+        return ResponseEntity.ok(new LikelyDuplicateCustomersDto(found.stream()
+                .map(duplicate -> new LikelyDuplicateDto(
+                        summaryOf(duplicate.customer()), duplicate.samePhone(), duplicate.sameAddress()))
+                .toList()));
     }
 
     @Override

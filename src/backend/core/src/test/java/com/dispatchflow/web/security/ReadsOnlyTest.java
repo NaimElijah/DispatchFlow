@@ -14,12 +14,13 @@ import org.junit.jupiter.api.Test;
 class ReadsOnlyTest {
 
     @Test
-    void GivenTheCoresControllers_WhenTheirMarksAreRead_ThenOnlyTheCustomerSearchIsMarkedAsReading() {
+    void GivenTheCoresControllers_WhenTheirMarksAreRead_ThenOnlyTheTwoCustomerReadsAreMarkedAsReading() {
         assertThat(ProductionClasses.ALL.stream()
                         .flatMap(type -> type.getMethods().stream())
                         .filter(method -> method.isAnnotatedWith(ReadsOnly.class))
                         .map(method -> method.getOwner().getSimpleName() + "." + method.getName()))
-                .as("add a method here only if its use case stores nothing, and see ADR-223's first trigger")
-                .containsExactly("CustomerController.searchCustomers");
+                .as("add a method here only if its use case stores nothing, and see ADR-236's triggers")
+                .containsExactlyInAnyOrder(
+                        "CustomerController.searchCustomers", "CustomerController.findLikelyDuplicateCustomers");
     }
 }

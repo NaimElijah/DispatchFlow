@@ -1,6 +1,6 @@
 # ADR-223: No client API URL holds personal data, so the customer search is a `POST` that only reads
 
-- **Status:** Accepted; extended by ADR-225; amended by ADR-235
+- **Status:** Accepted; extended by ADR-225 and ADR-236; amended by ADR-235
 - **Date:** 2026-12-25
 
 ## Context
