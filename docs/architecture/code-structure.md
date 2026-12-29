@@ -41,7 +41,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/frontend/packages/` | The shared TypeScript packages ([ADR-039](../ADRs/ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md)): `eslint-config`, `tsconfig`, `i18n`, `formatters`, `schemas`, `map-style` and `api-client`, all workspace packages |
 | `src/research/` | Benchmarks, simulation, the order generator and the day `just seed` loads: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
-| `tests/` | Tests that span components: `e2e/` and `load/`. Both are placeholders |
+| `tests/` | Tests that span components: `e2e/`, the Playwright tests, a package of its own on npm, and `load/`, a placeholder |
 | `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
@@ -733,7 +733,8 @@ A Vite project in the pnpm workspace ([ADR-143](../ADRs/ADR-143-the-web-app-shel
 ```text
 src/frontend/web/
   index.html             <html lang="en" dir="ltr">, until DocumentLanguage sets the chosen language
-  vite.config.ts         Vite and Vitest; ADR-069's policy on `vite preview`; the /api/ proxy;
+  vite.config.ts         Vite and Vitest; ADR-069's policy, as ADR-232 amends it, on `vite
+                         preview`; the /api/ proxy;
                          __APP_VERSION__, from package.json
   Dockerfile.dev         the dev server's image for compose.dev.yaml, built from src/frontend
   src/
@@ -885,12 +886,12 @@ optimizer's are built from the tree, never committed.
 | `web` | next to the code, in `src/` (`App.test.tsx`, `test/setup.test.ts`, and `test/workspace.test.ts`, which checks the workspace's lockfile) | Vitest, in jsdom, with MSW and user-event |
 | Shared TypeScript packages | next to the code, in each package's `src/` | Vitest |
 | `mobile` | next to the code, in `src/` (`App.test.tsx`) | Jest, through `jest-expo` |
-| End-to-end and load | `tests/e2e`, `tests/load` | No tool is configured yet |
+| Browser | `tests/e2e`, one folder per suite: `map/` runs the web app's production build under the Content Security Policy ([ADR-232](../ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) | Playwright, in Chromium |
+| Load | `tests/load` | No tool is configured yet |
 
 Unit and integration tests stay inside their component, where each tool looks for them. Root
-`tests/` holds only tests that span components. No end-to-end tool is configured, and [NFR-10]
-calls for k6 for load tests. [Tech stack §17](tech_stack.md#17-testing) decides on Playwright for end-to-end tests and k6
-for load tests.
+`tests/` holds only tests that span components. The end-to-end flows on the whole stack are not
+written yet, and [NFR-10] calls for k6 for load tests ([tech stack §17](tech_stack.md#17-testing)).
 
 The rule is that each side of a contract is tested against it ([NFR-162]). Both sides of the
 optimization API are, through the examples the contract gives for `POST /v1/solve`: the core's

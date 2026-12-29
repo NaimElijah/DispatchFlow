@@ -69,7 +69,7 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - `just check`: everything CI checks but a pull request's title.
 - `just format`: reformat every component.
 - `just <component>-check`: one component's checks (`core`, `optimizer`, `research`, `web`,
-  `mobile`, `contracts`, `infra`).
+  `mobile`, `e2e`, `contracts`, `infra`).
 - `just <component>-run`: start `core`, `optimizer`, `web` or `mobile`.
 - `just dev`: the whole stack in Docker, watching until Ctrl+C; `just dev-down` stops it, and
   `just db-reset` wipes its database, the one every checkout and worktree shares.

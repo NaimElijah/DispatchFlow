@@ -93,6 +93,10 @@ dist/
 build/
 coverage/
 
+# What Playwright leaves of a failed run: its traces
+test-results/
+playwright-report/
+
 # IDEs
 .idea/
 *.iml
