@@ -7,6 +7,7 @@ import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
+import com.dispatchflow.orders.application.service.customer.CustomerQueries;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
@@ -27,8 +28,10 @@ import com.dispatchflow.shared.PhoneNumber;
 import com.dispatchflow.shared.application.SettableClock;
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -465,7 +468,7 @@ class CustomerControllerIT {
 
     /** Proxies log URLs, so what the dispatcher typed never goes in one (ADR-223). */
     @Test
-    void GivenTheTextInTheUrl_WhenSearched_ThenNoOperationServesIt() {
+    void GivenTheTextInTheUrl_WhenSearched_ThenNoOperationReadsIt() {
         MvcTestResult onTheCustomers = mvc.get()
                 .uri("/api/v1/customers?text={text}&limit={limit}", "QXINTHEURL", 50)
                 .exchange();
@@ -475,7 +478,11 @@ class CustomerControllerIT {
                 .content("{}")
                 .exchange();
 
-        assertThat(onTheCustomers).hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
+        // GET /customers is the list (#534), which reads only an offset and a limit from the URL:
+        // the text is no parameter of it, so the call is refused for the offset it lacks.
+        assertThat(onTheCustomers).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(onTheCustomers, "$.errors[0].code")).isEqualTo("MISSING_PARAMETER");
+        assertThat(read(onTheCustomers, "$.errors[0].parameter.name")).isEqualTo("offset");
         assertThat(onTheSearch).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(readList(onTheSearch, "$.errors[*].pointer")).containsExactlyInAnyOrder("/text", "/limit");
         assertThat(Set.copyOf(readList(onTheSearch, "$.errors[*].code"))).containsExactly("REQUIRED");
@@ -696,6 +703,74 @@ class CustomerControllerIT {
         assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
     }
 
+    @Test
+    void GivenThreeCustomers_WhenListed_ThenTheyComeByNameWithRetiredOnesAndWithoutAnonymizedOnes() {
+        // By ID and in the order they are stored, the names run backwards: the order is the query's.
+        CustomerId retired = aNamedCustomer(901, "QXLIST Bet", CustomerEnd.RETIRED);
+        CustomerId anonymized = aNamedCustomer(902, "QXLIST Gimel", CustomerEnd.ANONYMIZED);
+        CustomerId active = aNamedCustomer(903, "QXLIST Alef", CustomerEnd.NONE);
+
+        // Every IT shares the database, so the list holds other customers too: read every page, and
+        // look for these three among them by ID, since an anonymized one has no name to look for.
+        Set<String> stored = Set.of(
+                active.value().toString(),
+                retired.value().toString(),
+                anonymized.value().toString());
+        List<Map<String, Object>> listed = everyListedCustomer().stream()
+                .filter(entry -> stored.contains(String.valueOf(entry.get("customerId"))))
+                .toList();
+
+        assertThat(listed)
+                .extracting(entry -> entry.get("customerId"))
+                .containsExactly(active.value().toString(), retired.value().toString());
+        assertThat(listed).extracting(entry -> entry.get("retired")).containsExactly(false, true);
+        assertThat(listed.getFirst())
+                .containsEntry("phone", "+972527000903")
+                .containsEntry("address", "רגר 903, באר שבע");
+    }
+
+    @Test
+    void GivenMoreCustomersThanThePage_WhenTheFirstPageIsListed_Then200WithMoreAndNoStore() {
+        aNamedCustomer(904, "QXPAGE Dalet", CustomerEnd.NONE);
+        aNamedCustomer(905, "QXPAGE He", CustomerEnd.NONE);
+
+        MvcTestResult page = listCustomers(0, 1);
+
+        assertThat(page).hasStatus(HttpStatus.OK);
+        assertThat(page).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(readList(page, "$.customers[*].customerId")).hasSize(1);
+        assertThat(readBoolean(page, "$.more")).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, 51, limit, TOO_LARGE",
+        "0, 0, limit, TOO_SMALL",
+        "-1, 10, offset, TOO_SMALL",
+        "100001, 10, offset, TOO_LARGE"
+    })
+    void GivenAPageTheContractRefuses_WhenListed_Then400AtItsParameter(
+            int offset, int limit, String parameter, String code) {
+        MvcTestResult refused = listCustomers(offset, limit);
+
+        assertThat(refused).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(refused, "$.errors[0].code")).isEqualTo(code);
+        assertThat(read(refused, "$.errors[0].parameter.name")).isEqualTo(parameter);
+        assertThat(read(refused, "$.errors[0].parameter.in")).isEqualTo("query");
+    }
+
+    @Test
+    void GivenAnOffsetWithAPlusSign_WhenListed_Then400WrongTypeAtTheOffset() {
+        MvcTestResult refused = mvc.get()
+                .uri("/api/v1/customers?offset=%2B1&limit=10")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+
+        assertThat(refused).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(refused, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(refused, "$.errors[0].parameter.name")).isEqualTo("offset");
+    }
+
     private MvcTestResult postCustomer(String body) {
         return mvc.post()
                 .uri("/api/v1/customers")
@@ -703,6 +778,30 @@ class CustomerControllerIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .exchange();
+    }
+
+    private MvcTestResult listCustomers(int offset, int limit) {
+        return mvc.get()
+                .uri("/api/v1/customers?offset={offset}&limit={limit}", offset, limit)
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .exchange();
+    }
+
+    /** Every customer the list answers, page after page, until one says no more follow. */
+    private List<Map<String, Object>> everyListedCustomer() {
+        List<Map<String, Object>> listed = new ArrayList<>();
+        boolean more = true;
+        while (more) {
+            MvcTestResult page = listCustomers(listed.size(), CustomerQueries.MAX_LIST_PAGE);
+            assertThat(page).hasStatus(HttpStatus.OK);
+            List<Map<String, Object>> customers = readEntries(page, "$.customers[*]");
+            listed.addAll(customers);
+            more = readBoolean(page, "$.more");
+            // A page that says more follow is full, so the loop always moves on.
+            assertThat(!more || customers.size() == CustomerQueries.MAX_LIST_PAGE)
+                    .isTrue();
+        }
+        return listed;
     }
 
     private MvcTestResult searchCustomers(String text, int limit) {
@@ -828,6 +927,41 @@ class CustomerControllerIT {
         return Address.of("רגר " + n + ", באר שבע");
     }
 
+    /** How a customer stored for the list ends: still active, retired, or anonymized. */
+    private enum CustomerEnd {
+        NONE,
+        RETIRED,
+        ANONYMIZED
+    }
+
+    /**
+     * Stores customer {@code n} under a name of its own, then retires or anonymizes it if asked. It is
+     * anonymized past its retention, a year and more after it was created with no order.
+     */
+    private CustomerId aNamedCustomer(int n, String name, CustomerEnd end) {
+        Customer customer = Customer.register(
+                CustomerId.of(new UUID(KEY_PREFIX, n)),
+                ContactName.of(name),
+                phoneOf(n),
+                addressOf(n),
+                DriverNote.of("הכניסה מהחצר"),
+                DEFAULTS,
+                CREATED);
+        transactions.inTransaction(() -> customers.add(customer));
+        if (end != CustomerEnd.NONE) {
+            transactions.inTransaction(() -> {
+                Customer stored = customers.get(customer.id()).orElseThrow();
+                if (end == CustomerEnd.RETIRED) {
+                    stored.retire(InUse.NONE, CREATED.plusSeconds(60));
+                } else {
+                    stored.anonymize(Optional.empty(), CREATED.plus(Duration.ofDays(400)));
+                }
+                customers.save(stored);
+            });
+        }
+        return customer.id();
+    }
+
     /** Customer {@code n}, registered with no location yet and not stored. */
     private static Customer registered(int n) {
         return Customer.register(
@@ -893,6 +1027,15 @@ class CustomerControllerIT {
 
     /** One boolean of an answer's JSON body. */
     private static boolean readBoolean(MvcTestResult result, String path) {
+        try {
+            return JsonPath.read(result.getResponse().getContentAsString(), path);
+        } catch (UnsupportedEncodingException unreadable) {
+            throw new AssertionError("the answer's body is unreadable", unreadable);
+        }
+    }
+
+    /** The objects a multi-result JSON path reads from an answer's body, each as a map. */
+    private static List<Map<String, Object>> readEntries(MvcTestResult result, String path) {
         try {
             return JsonPath.read(result.getResponse().getContentAsString(), path);
         } catch (UnsupportedEncodingException unreadable) {

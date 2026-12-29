@@ -83,7 +83,7 @@ test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCur
 
   for (const [link, heading] of [
     ['Orders', 'New order'],
-    ['Customers', 'Flagged addresses'],
+    ['Customers', 'All customers'],
     ['Fleet', 'Depots'],
     ['Plan', 'Plan for 26/11/2026'],
   ]) {
