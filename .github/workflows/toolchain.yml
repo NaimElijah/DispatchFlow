@@ -38,7 +38,9 @@ on:
       - src/frontend/packages/eslint-config/**
       - src/frontend/mobile/package-lock.json
       - src/frontend/mobile/eslint.config.js
+      - tests/e2e/package.json
       - tests/e2e/package-lock.json
+      - tests/e2e/playwright.config.ts
       - .github/workflows/toolchain.yml
   pull_request:
     branches: [dev, main]
@@ -63,7 +65,9 @@ on:
       - src/frontend/packages/eslint-config/**
       - src/frontend/mobile/package-lock.json
       - src/frontend/mobile/eslint.config.js
+      - tests/e2e/package.json
       - tests/e2e/package-lock.json
+      - tests/e2e/playwright.config.ts
       - .github/workflows/toolchain.yml
   workflow_dispatch:
 
