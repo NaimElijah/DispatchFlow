@@ -7,6 +7,7 @@ import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { writtenPhone } from '../../../components/form/fields/writtenPhone.ts'
 import type { LikelyDuplicate } from './likelyDuplicates.ts'
+import classes from './LikelyDuplicatesWarning.module.css'
 
 const columnHelper = createDataTableColumns<LikelyDuplicate>()
 
@@ -31,7 +32,11 @@ function columnsFor(t: TFunction<'orders'>) {
     columnHelper.accessor((duplicate) => duplicate.customer.phone, {
       id: 'phone',
       header: t('customerForm.duplicates.phone'),
-      cell: ({ getValue }) => <bdi dir="ltr">{writtenPhone(getValue())}</bdi>,
+      cell: ({ getValue }) => (
+        <bdi dir="ltr" className={classes.phone}>
+          {writtenPhone(getValue())}
+        </bdi>
+      ),
     }),
     columnHelper.accessor((duplicate) => duplicate.customer.address, {
       id: 'address',

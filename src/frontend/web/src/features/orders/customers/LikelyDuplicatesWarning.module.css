@@ -1,0 +1,7 @@
+/*
+ * A phone stays on one line: the warning sits in the form's narrow column, and a number broken at a
+ * hyphen reads as two numbers, out of order in Hebrew.
+ */
+.phone {
+  white-space: nowrap;
+}
