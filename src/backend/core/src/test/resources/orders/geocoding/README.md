@@ -58,7 +58,7 @@ source confirms the place and its spot, and the address is the municipality's al
 | No house number | BS-111 to BS-114 |
 | A street that also exists in Omer or Lehavim | BS-032, BS-039, BS-063, BS-066, BS-067, BS-075, BS-109 |
 
-No row is in Arabic ([ADR-233]).
+No row is in Arabic ([ADR-234]).
 
 ## What to keep in mind
 
@@ -73,4 +73,4 @@ No row is in Arabic ([ADR-233]).
 [ADR-173]: ../../../../../../../../docs/ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-219]: ../../../../../../../../docs/ADRs/ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md
 [STANDARD]: https://www.gov.il/he/pages/data_publication_standards_and_guidelines
-[ADR-233]: ../../../../../../../../docs/ADRs/ADR-233-the-geocoding-accuracy-test-covers-hebrew-and-latin-letters-not-arabic.md
+[ADR-234]: ../../../../../../../../docs/ADRs/ADR-234-the-geocoding-accuracy-test-covers-hebrew-and-latin-letters-not-arabic.md

@@ -44,7 +44,7 @@ class PublicPlacesListTest {
     /** The ARD's success criterion 4 counts places, not rows. */
     private static final int FEWEST_PLACES = 100;
 
-    /** The scripts the accuracy test covers (ADR-233). */
+    /** The scripts the accuracy test covers (ADR-234). */
     private static final Set<String> SCRIPTS = Set.of("he", "latin");
 
     /** The municipality's datasets the locations come from, never a geocoder's map. */

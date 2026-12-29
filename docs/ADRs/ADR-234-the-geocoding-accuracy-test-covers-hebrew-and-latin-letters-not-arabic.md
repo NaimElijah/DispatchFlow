@@ -1,4 +1,4 @@
-# ADR-233: The geocoding accuracy test covers Hebrew and Latin letters, not Arabic
+# ADR-234: The geocoding accuracy test covers Hebrew and Latin letters, not Arabic
 
 - **Status:** Proposed; would amend ADR-085 and ADR-139
 - **Date:** 2026-12-29
