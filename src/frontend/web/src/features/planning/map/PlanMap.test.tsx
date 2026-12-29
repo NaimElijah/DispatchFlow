@@ -140,7 +140,8 @@ describe('the plan on the map', () => {
     await within(legend).findByText('Truck 1')
     expect(within(legend).getAllByRole('listitem')).toHaveLength(1)
     // The routes draw, and nothing else: no dropped order's sign and no depot's marker.
-    expect(drawnOnMaps.sources.map(({ id }) => id)).not.toContain('dropped-orders')
+    const sources = new Set(drawnOnMaps.sources.map(({ id }) => id))
+    expect([...sources].sort()).toEqual(['route-lines', 'route-stops'])
     expect(drawnOnMaps.markers).toEqual([])
   })
 

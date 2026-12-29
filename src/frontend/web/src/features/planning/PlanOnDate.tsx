@@ -92,10 +92,10 @@ export function PlanOnDate({ date }: { readonly date: DeliveryDate }) {
           {running !== undefined && (
             <RunningSolve progress={running} answeredAtMs={progress.dataUpdatedAt} />
           )}
-          {plan !== undefined && holdsAResult(plan) && (
+          {plan !== undefined && etag !== undefined && holdsAResult(plan) && (
             // A new one for each version of the plan, so the orders are read again with it: a solve
             // may take in one that was placed since they were last read.
-            <PlanResult key={etag} plan={plan} date={date} />
+            <PlanResult key={etag} plan={plan} planVersion={etag} date={date} />
           )}
         </div>
       </section>

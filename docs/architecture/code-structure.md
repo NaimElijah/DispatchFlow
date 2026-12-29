@@ -827,7 +827,8 @@ src/frontend/web/
                          (coreClient.ts), the one query cache
                          (queryClient.ts), the versioned save (versionedSave.ts) and the
                          reads of the fleet register (useFleetRegister.ts) and of the
-                         company's drivers (useDrivers.ts)
+                         company's drivers (useDrivers.ts), and the key of the route shapes, which a
+                         placed location or a saved depot or vehicle marks stale (routeShapesKey.ts)
     test/                Vitest's setup, renderApp, renderComponent, the one MSW server, the <style>
                          check; lint/, the tests of the lint rules and the linter they share (lintAs.ts);
                          planningCore.ts, a fake core over the planning operations,

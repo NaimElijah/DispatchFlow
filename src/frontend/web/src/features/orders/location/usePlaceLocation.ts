@@ -31,8 +31,9 @@ export interface LocationPlacing {
  * core answers 204 with nothing to read; a refusal rejects with a `RequestError`, as
  * `useVersionedSave` says.
  *
- * A saved location also marks every route's shape stale, since a line runs through the stops' places
- * as the core knows them now: the planning map reads them again as it next shows (#228).
+ * It also marks every route's shape stale, since a line runs through the stops' places as the core knows
+ * them now: the planning screen reads them again as it next shows (#228). It does so whatever came of
+ * the save, since one whose answer was lost may be stored.
  *
  * The point is personal data: it stays in the mutation's memory and is never logged (NFR-19).
  *
@@ -43,14 +44,16 @@ export function usePlaceLocation(
 ) {
   const queryClient = useQueryClient()
   return useVersionedSave<LocationPlacing, never, string>({
-    send: ({ customerId, point }, header) =>
-      coreClient.PUT('/customers/{customerId}/location', {
-        params: { path: { customerId }, header },
-        body: point,
-      }),
-    onSaved: (saved, request) => {
-      void queryClient.invalidateQueries({ queryKey: ROUTE_SHAPES_KEY })
-      onSaved?.(saved, request)
+    send: async ({ customerId, point }, header) => {
+      try {
+        return await coreClient.PUT('/customers/{customerId}/location', {
+          params: { path: { customerId }, header },
+          body: point,
+        })
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: ROUTE_SHAPES_KEY })
+      }
     },
+    onSaved,
   })
 }

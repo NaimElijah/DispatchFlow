@@ -1147,8 +1147,8 @@ paths:
         '503':
           description: >-
             `ROAD_NETWORK_UNAVAILABLE`: the road-routing service could not draw the line. `params`
-            is empty. The map draws the route without its line, and offers to ask again, no sooner
-            than `Retry-After`. It doesn't keep asking by itself: a stop no road reaches answers this
+            is empty. The map draws the route without its line, and the page offers to ask again;
+            `Retry-After` says when that is worth doing. It doesn't keep asking by itself: a stop no road reaches answers this
             every time.
           headers:
             Cache-Control:

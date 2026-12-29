@@ -82,7 +82,11 @@ export const planning: Strings<typeof english> = {
     legend: 'מקרא המפה',
     depot: 'מרכז הפצה',
     dropped: 'הזמנה שלא שובצה',
-    routesNotDrawn: 'חלק מהמסלולים לא מוצגים על המפה.',
+    routesNotDrawn_one: 'לא מוצג על המפה: מסלול {{routes}}.',
+    routesNotDrawn_two: 'לא מוצגים על המפה: מסלולים {{routes}}.',
+    routesNotDrawn_other: 'לא מוצגים על המפה: מסלולים {{routes}}.',
+    noRouteDrawn: 'אף מסלול לא מוצג על המפה.',
+    noStopsShown: 'לא ניתן היה לקרוא את ההזמנות לתאריך הזה, ולכן המפה לא מציגה תחנות.',
   },
   solve: {
     title: 'חישוב מסלולים',

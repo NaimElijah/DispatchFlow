@@ -340,7 +340,7 @@ export const problems = {
     },
     // Planning: reading a route's line along the roads (#228).
     ROAD_NETWORK_UNAVAILABLE: {
-      text: 'The road network could not be reached, so the line along the roads could not be drawn.',
+      text: "The road service could not be reached, so the route's line could not be drawn.",
       nextStep:
         'Try again in a minute. If it fails again, a stop may be off every road: check its location.',
     },

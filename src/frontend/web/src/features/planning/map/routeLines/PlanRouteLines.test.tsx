@@ -1,6 +1,7 @@
+import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw/http'
+import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import { drawnOnMaps } from '../../../../test/drawnMaps.ts'
@@ -9,17 +10,18 @@ import {
   answering,
   answeringPlacings,
   ENTRANCE,
-  giveThemeColours,
   locationPath,
   ROUGH,
   stored,
 } from '../../../../test/flaggedCore.ts'
 import {
   depotNamed,
+  listed,
   orderOnDate,
   paths,
   PLAN_DATE,
   PLAN_PATH,
+  plansOnDate,
   refusal,
   routeServing,
   shapePath,
@@ -125,8 +127,19 @@ async function messageHeaded(headline: string) {
   return { message, tryAgain: () => within(message).getByRole('button', { name: 'Try again' }) }
 }
 
-/** The headline of the message the map shows for a shape it couldn't read. */
-const ROUTES_NOT_DRAWN = 'Some routes are not drawn on the map.'
+/** The headline of the message for route 2, when its shape alone couldn't be read. */
+const ROUTE_2_NOT_DRAWN = 'Not drawn on the map: route 2.'
+
+/** The panel beside the map, which holds the screen's messages. */
+const panel = () => screen.getByRole('region', { name: 'Plan details' })
+
+/** Goes to the location page of a flagged customer, moves the marker to the entrance and saves it. */
+async function placeRoughAtEntrance(router: ReturnType<typeof renderApp>['router']) {
+  await act(() => router.navigate({ to: locationPath(ROUGH) }))
+  await screen.findByRole('img', { name: 'Location of Dana Levi' })
+  dragMarkerTo(ENTRANCE)
+  await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+}
 
 /** What the routes' test hook holds now, as #259's browser script reads it. */
 function hookedRoutes(): readonly DrawnRoute[] | undefined {
@@ -136,7 +149,6 @@ function hookedRoutes(): readonly DrawnRoute[] | undefined {
 describe('the plan’s route lines', () => {
   let core: PlanningCore
   beforeEach(() => {
-    giveThemeColours()
     usePlanSelection.getState().clear()
     core = startPlanningCore({ kind: 'READY' })
     core.vehicles = [vehicleNamed('v1', 'Truck 1'), vehicleNamed('v2', 'Truck 2')]
@@ -171,12 +183,22 @@ describe('the plan’s route lines', () => {
       ['route 2', 2, '2'],
       ['route 1', 1, '1'],
     ])
-    // Beneath the dropped orders' signs, so they stay on top.
-    expect(
-      drawnOnMaps.layers
-        .filter(({ id }) => Object.values(ROUTE_LAYERS).includes(id as never))
-        .every(({ beforeId }) => beforeId === undefined || beforeId === DROPPED_ORDERS_RING),
-    ).toBe(true)
+  })
+
+  test('GivenADroppedOrderWithAPlace_WhenTheMapLoads_ThenEveryRouteLayerGoesBeneathItsSign', async () => {
+    core.orders = [
+      ...core.orders,
+      orderOnDate('d', { location: { latitude: 31.27, longitude: 34.81 } }),
+    ]
+    core.dropped = [{ orderId: 'd', attempt: 1, reason: { kind: 'DISPLACED' } }]
+    renderApp({ path: PLAN_PATH })
+
+    const layers = Object.values(ROUTE_LAYERS)
+    await waitFor(() =>
+      expect(
+        layers.map((layer) => drawnOnMaps.layers.findLast(({ id }) => id === layer)?.beforeId),
+      ).toEqual(layers.map(() => DROPPED_ORDERS_RING)),
+    )
   })
 
   test('GivenAPlanAndTheDatesOrders_WhenTheMapLoads_ThenEachStopCarriesItsLocationAndPlannedArrival', async () => {
@@ -220,18 +242,92 @@ describe('the plan’s route lines', () => {
     expect(usePlanSelection.getState()).toMatchObject({ routeId: 'route 2', stopId: undefined })
   })
 
+  test('GivenARouteChosenInTheList_WhenTheMapDraws_ThenItsLineIsTheOneThatStandsOut', async () => {
+    renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+
+    act(() => usePlanSelection.getState().selectRoute('route 2'))
+
+    const line = drawnOnMaps.layers.findLast(({ id }) => id === ROUTE_LAYERS.line)
+    expect(line).toMatchObject({
+      paint: {
+        'line-width': [
+          'case',
+          ['==', ['get', 'routeId'], 'route 2'],
+          expect.any(Number),
+          expect.any(Number),
+        ],
+      },
+    })
+  })
+
+  test('GivenAWithdrawnRoute_WhenTheMapLoads_ThenItsLineAndStopsDrawLikeAnyOther', async () => {
+    core.routes = [core.routes[0], { ...core.routes[1], withdrawn: true }]
+    renderApp({ path: PLAN_PATH })
+
+    await waitFor(() => expect(stopsDrawn()).toHaveLength(3))
+    await waitFor(() =>
+      expect(linesDrawn().map(({ routeId }) => routeId)).toEqual(['route 1', 'route 2']),
+    )
+  })
+
+  test('GivenAnotherDatesPlan_WhenTheDateChanges_ThenOnlyItsLinesAndStopsDraw', async () => {
+    const nextDate = '2026-11-27' as DeliveryDate
+    const nextPlanId = 'the next plan'
+    const nextRoute = routeServing(3, 'v1', ['e'])
+    server.use(
+      http.get(paths.plans, ({ request }) =>
+        request.url.endsWith(nextDate)
+          ? plansOnDate(nextDate, [listed({ kind: 'READY' }, nextPlanId)])
+          : undefined,
+      ),
+      http.get(`/api/v1/plans/${encodeURIComponent(nextPlanId)}`, () =>
+        HttpResponse.json(
+          {
+            planId: nextPlanId,
+            date: nextDate,
+            status: { kind: 'READY' },
+            routes: [nextRoute],
+            dropped: [],
+            excluded: [],
+          },
+          { headers: { ETag: '"0"' } },
+        ),
+      ),
+      http.get(paths.orders, ({ request }) =>
+        request.url.endsWith(nextDate)
+          ? HttpResponse.json({
+              date: nextDate,
+              orders: [orderOnDate('e', { location: { latitude: 31.28, longitude: 34.83 } })],
+            })
+          : undefined,
+      ),
+      http.get(shapePath('route 3'), () =>
+        HttpResponse.json({ routeId: 'route 3', index: 3, line: LINE_1 }),
+      ),
+    )
+    const { router } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: nextDate } }))
+
+    await waitFor(() => expect(linesDrawn().map(({ routeId }) => routeId)).toEqual(['route 3']))
+    await waitFor(() => expect(stopsDrawn().map(({ stopId }) => stopId)).toEqual([stopOf('e')]))
+  })
+
   test('GivenAStopWhoseOrderHasNoLocation_WhenTheMapLoads_ThenItIsLeftOffTheMap', async () => {
-    core.orders = [core.orders[0], orderOnDate('b'), core.orders[2]]
+    core.orders = [orderOnDate('a'), core.orders[1], core.orders[2]]
     renderApp({ path: PLAN_PATH })
 
     await waitFor(() => expect(stopsDrawn()).toHaveLength(2))
+    // The next one keeps its number, as the stop table has it.
     expect(stopsDrawn().map(({ stopId, sequence }) => [stopId, sequence])).toEqual([
-      [stopOf('a'), 1],
+      [stopOf('b'), 2],
       [stopOf('c'), 1],
     ])
   })
 
-  test('GivenTheOrdersReadFails_WhenTheMapLoads_ThenTheLinesStillDrawAndTheScreensOneMessageBringsTheStopsBack', async () => {
+  test('GivenTheOrdersReadFails_WhenTheMapLoads_ThenTheLinesStillDrawAndAMessageSaysTheStopsCouldNotBeShown', async () => {
     let failing = true
     server.use(
       http.get(paths.orders, () => (failing ? refusal(500, 'UNEXPECTED_ERROR') : undefined)),
@@ -240,12 +336,24 @@ describe('the plan’s route lines', () => {
 
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
     expect(stopsDrawn()).toEqual([])
-    // The screen says so once, for every read beside the plan, and the map adds no second message.
-    expect(await screen.findAllByRole('alert')).toHaveLength(1)
-    expect(screen.queryByText(ROUTES_NOT_DRAWN)).toBeNull()
+    const { tryAgain } = await messageHeaded(
+      "The day's orders could not be read, so the map shows no stops.",
+    )
+    // The one message for the reads beside the plan: the shapes were read, so they add none.
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
 
     failing = false
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await userEvent.click(tryAgain())
+    await waitFor(() => expect(stopsDrawn()).toHaveLength(3))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('GivenTheRegisterReadFails_WhenTheMapLoads_ThenTheMessageSaysNothingOfTheStops', async () => {
+    server.use(http.get(paths.register, () => refusal(500, 'UNEXPECTED_ERROR')))
+    renderApp({ path: PLAN_PATH })
+
+    await messageHeaded('Something went wrong.')
+    expect(screen.queryByText(/the map shows no stops/)).toBeNull()
     await waitFor(() => expect(stopsDrawn()).toHaveLength(3))
   })
 
@@ -258,15 +366,20 @@ describe('the plan’s route lines', () => {
     await waitFor(() => expect(core.count('GET', shapePath('route 1'))).toBe(1))
     expect(linesDrawn()).toEqual([])
     expect(core.count('GET', paths.orders)).toBe(0)
+    // An empty line is no failure.
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('GivenOneShapeFails_WhenTheMapLoads_ThenTheOtherLineDrawsAndAMessageSaysWhy', async () => {
     core.shapes = { ...core.shapes, 'route 2': 'unavailable' }
     renderApp({ path: PLAN_PATH })
 
-    const { message, tryAgain } = await messageHeaded(ROUTES_NOT_DRAWN)
+    const { message, tryAgain } = await messageHeaded(ROUTE_2_NOT_DRAWN)
     // The code's own words, with its next step (NFR-144).
-    expect(within(message).getByText(/road network could not be reached/)).toBeDefined()
+    expect(within(message).getByText(/road service could not be reached/)).toBeDefined()
+    expect(within(message).getByText(/Try again in a minute/)).toBeDefined()
+    // Beside the map, never over it: there it would hide the legend, stops and the zoom buttons.
+    expect(panel().contains(message)).toBe(true)
     expect(linesDrawn().map(({ routeId }) => routeId)).toEqual(['route 1'])
     // Its stops still show, from the plan and the orders.
     await waitFor(() => expect(stopsDrawn()).toHaveLength(3))
@@ -277,8 +390,114 @@ describe('the plan’s route lines', () => {
     await userEvent.click(tryAgain())
 
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
-    expect(screen.queryByText(ROUTES_NOT_DRAWN)).toBeNull()
+    expect(screen.queryByText(ROUTE_2_NOT_DRAWN)).toBeNull()
     expect(shapeReads(core)).toEqual({ 'route 1': 1, 'route 2': 2 })
+  })
+
+  test('GivenSomeShapesFail_WhenTheMapLoads_ThenTheMessageNamesEachOfTheirRoutes', async () => {
+    core.routes = [...core.routes, routeServing(7, 'v1', ['a'])]
+    core.shapes = { ...core.shapes, 'route 2': 'unavailable', 'route 7': 'unavailable' }
+    renderApp({ path: PLAN_PATH })
+
+    await messageHeaded('Not drawn on the map: routes 2, 7.')
+    expect(linesDrawn().map(({ routeId }) => routeId)).toEqual(['route 1'])
+  })
+
+  test('GivenEveryDrivenRoutesShapeFails_WhenTheMapLoads_ThenTheMessageSaysNoRouteIsDrawn', async () => {
+    // Nobody drives route 7, so its empty line draws nothing and is no failure.
+    core.routes = [...core.routes, routeServing(7, 'v1', [])]
+    core.shapes = { 'route 1': 'unavailable', 'route 2': 'unavailable' }
+    renderApp({ path: PLAN_PATH })
+
+    await messageHeaded('No route is drawn on the map.')
+    expect(linesDrawn()).toEqual([])
+  })
+
+  test('GivenTwoShapesThatFailed_WhenTriedAgain_ThenEachIsReadAgainUnderOneMessageUntilBothDraw', async () => {
+    core.shapes = { 'route 1': 'unavailable', 'route 2': 'unavailable' }
+    renderApp({ path: PLAN_PATH })
+    const first = await messageHeaded('No route is drawn on the map.')
+
+    await userEvent.click(first.tryAgain())
+    await waitFor(() => expect(shapeReads(core)).toEqual({ 'route 1': 2, 'route 2': 2 }))
+    const second = await messageHeaded('No route is drawn on the map.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+
+    core.shapes = { 'route 1': LINE_1, 'route 2': LINE_2 }
+    await userEvent.click(second.tryAgain())
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+    expect(shapeReads(core)).toEqual({ 'route 1': 3, 'route 2': 3 })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test.each<[string, () => Response, string]>([
+    ['no answer', () => HttpResponse.error(), 'The server could not be reached.'],
+    [
+      'a page from something in front of the core',
+      () => HttpResponse.html('<p>Sign in to the network</p>'),
+      'Something went wrong.',
+    ],
+  ])(
+    'Given %s_WhenAShapeIsRead_ThenTheOtherLineDrawsAndTryAgainDrawsIt',
+    async (_failure, answer, why) => {
+      let failing = true
+      server.use(http.get(shapePath('route 2'), () => (failing ? answer() : undefined)))
+      renderApp({ path: PLAN_PATH })
+
+      const { message, tryAgain } = await messageHeaded(ROUTE_2_NOT_DRAWN)
+      expect(within(message).getByText(why)).toBeDefined()
+      expect(linesDrawn().map(({ routeId }) => routeId)).toEqual(['route 1'])
+
+      failing = false
+      await userEvent.click(tryAgain())
+      await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+      expect(screen.queryByRole('alert')).toBeNull()
+    },
+  )
+
+  test('GivenAShapeThatFailed_WhenTryAgainFailsToo_ThenTheFocusStaysInThePanel', async () => {
+    core.shapes = { ...core.shapes, 'route 2': 'unavailable' }
+    renderApp({ path: PLAN_PATH })
+    const { tryAgain } = await messageHeaded(ROUTE_2_NOT_DRAWN)
+    let failAgain = () => {}
+    const released = new Promise<void>((resolve) => {
+      failAgain = resolve
+    })
+    server.use(
+      http.get(shapePath('route 2'), async () => {
+        await released
+        return refusal(503, 'ROAD_NETWORK_UNAVAILABLE')
+      }),
+    )
+
+    await userEvent.click(tryAgain())
+
+    // The message goes while the shape is read, and its button with it.
+    await waitFor(() => expect(screen.queryByText(ROUTE_2_NOT_DRAWN)).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(panel()))
+    failAgain()
+    await messageHeaded(ROUTE_2_NOT_DRAWN)
+    expect(document.activeElement).toBe(panel())
+  })
+
+  test('GivenAShapeNoRoadReaches_WhenTheUserReturnsToTheTabOrChangesTheLanguage_ThenItIsNotReadAgain', async () => {
+    core.shapes = { ...core.shapes, 'route 2': 'unavailable' }
+    renderApp({ path: PLAN_PATH })
+    await messageHeaded(ROUTE_2_NOT_DRAWN)
+    await waitFor(() => expect(core.count('GET', paths.orders)).toBe(1))
+
+    onTestFinished(() => focusManager.setFocused(undefined))
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    // The orders are read again on a return, so a read of the shape would have been sent by then too.
+    await waitFor(() => expect(core.count('GET', paths.orders)).toBe(2))
+    expect(shapeReads(core)).toEqual({ 'route 1': 1, 'route 2': 1 })
+
+    // Another language draws a new map.
+    await userEvent.click(screen.getByText('עב'))
+    await screen.findByRole('region', { name: 'מפה' })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(1))
+    expect(shapeReads(core)).toEqual({ 'route 1': 1, 'route 2': 1 })
   })
 
   test('GivenANewSolve_WhenThePlanVersionChanges_ThenTheShapesAreFetchedAgain', async () => {
@@ -292,6 +511,9 @@ describe('the plan’s route lines', () => {
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
 
     await userEvent.click(screen.getByRole('button', { name: 'Plan routes again' }))
+    await waitFor(() => expect(core.status?.kind).toBe('SOLVING'))
+    // The last solve's routes are on their way out.
+    await waitFor(() => expect(hookedRoutes()).toBeUndefined())
     core.shapes = { 'route 1': LINE_2, 'route 2': LINE_1 }
     core.status = { kind: 'READY' }
     core.version += 1
@@ -322,11 +544,70 @@ describe('the plan’s route lines', () => {
     const { router } = renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
 
-    await act(() => router.navigate({ to: locationPath(ROUGH) }))
-    await screen.findByRole('img', { name: 'Location of Dana Levi' })
-    dragMarkerTo(ENTRANCE)
-    await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
+    await placeRoughAtEntrance(router)
     await screen.findByText('The location is saved.')
+    const moved = [...LINE_2, { latitude: 31.27, longitude: 34.82 }]
+    core.shapes = { ...core.shapes, 'route 2': moved }
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: DATE } }))
+
+    await waitFor(() =>
+      expect(linesDrawn().map(({ points }) => points)).toEqual([lonLat(LINE_1), lonLat(moved)]),
+    )
+    expect(shapeReads(core)).toEqual({ 'route 1': 2, 'route 2': 2 })
+  })
+
+  test('GivenAPlacingWhoseAnswerWasLost_WhenThePlanIsShownAgain_ThenTheShapesAreFetchedAgain', async () => {
+    // The core may have stored it all the same.
+    answering([ROUGH], [ROUGH])
+    answeringPlacings(() => HttpResponse.error())
+    const { router } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+
+    await placeRoughAtEntrance(router)
+    await screen.findByRole('alert')
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: DATE } }))
+
+    await waitFor(() => expect(shapeReads(core)).toEqual({ 'route 1': 2, 'route 2': 2 }))
+  })
+
+  test('GivenALineDrawn_WhenItsReadAfterAPlacedLocationFails_ThenTheOldLineGoesAndTheMessageNamesIt', async () => {
+    answering([ROUGH], [])
+    answeringPlacings(stored('"2"'))
+    const { router } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+    await placeRoughAtEntrance(router)
+    await screen.findByText('The location is saved.')
+
+    core.shapes = { ...core.shapes, 'route 2': 'unavailable' }
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: DATE } }))
+
+    await messageHeaded(ROUTE_2_NOT_DRAWN)
+    // It ran through a place that has changed since.
+    await waitFor(() => expect(linesDrawn().map(({ routeId }) => routeId)).toEqual(['route 1']))
+  })
+
+  test('GivenADepotSavedSince_WhenThePlanIsShownAgain_ThenTheShapesAreFetchedAgain', async () => {
+    // Each line starts and ends at the vehicle's depots as they are now.
+    server.use(
+      http.get(paths.register, () =>
+        HttpResponse.json(
+          { depots: core.depots, vehicles: core.vehicles },
+          { headers: { ETag: '"5"' } },
+        ),
+      ),
+      http.put('/api/v1/fleet/depots/:depotId', () => new HttpResponse(null, { status: 204 })),
+    )
+    const { router } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+
+    await act(() => router.navigate({ to: '/fleet/depots' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Emek Sara' }))
+    const latitude = screen.getByRole('textbox', { name: 'Latitude' })
+    await userEvent.clear(latitude)
+    await userEvent.type(latitude, '31.3')
+    await userEvent.click(screen.getByRole('button', { name: 'Save depot' }))
+    await screen.findByText('The depot is saved.')
+    expect(shapeReads(core)).toEqual({ 'route 1': 1, 'route 2': 1 })
     await act(() => router.navigate({ to: '/plans/$date', params: { date: DATE } }))
 
     await waitFor(() => expect(shapeReads(core)).toEqual({ 'route 1': 2, 'route 2': 2 }))
@@ -344,12 +625,20 @@ describe('the plan’s route lines', () => {
   })
 
   test('GivenTheRoutesDrawn_WhenTheTestHookIsRead_ThenItHoldsOneLinePerRoute', async () => {
-    renderApp({ path: PLAN_PATH })
+    // Nobody drives route 7, so it has no line to list.
+    core.routes = [...core.routes, routeServing(7, 'v1', [])]
+    const { router, queryClient } = renderApp({ path: PLAN_PATH })
 
-    await waitFor(() => expect(hookedRoutes()).toHaveLength(2))
-    expect(hookedRoutes()).toEqual([
-      { routeId: 'route 1', index: 1, points: LINE_1.length },
-      { routeId: 'route 2', index: 2, points: LINE_2.length },
-    ])
+    await waitFor(() => expect(core.count('GET', shapePath('route 7'))).toBe(1))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    await waitFor(() =>
+      expect(hookedRoutes()).toEqual([
+        { routeId: 'route 1', index: 1, points: LINE_1.length },
+        { routeId: 'route 2', index: 2, points: LINE_2.length },
+      ]),
+    )
+
+    await act(() => router.navigate({ to: '/fleet/depots' }))
+    await waitFor(() => expect(hookedRoutes()).toBeUndefined())
   })
 })

@@ -1,23 +1,14 @@
 import { useEffect, useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
-import { ProblemMessage } from '../../../../components/ProblemMessage.tsx'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
-import { RequestError } from '../../../../lib/problems.ts'
-import { problemText } from '../../../../lib/problemText.ts'
 import type { PlanWorkspace } from '../../planQueries.ts'
 import { selectionIn, usePlanSelection } from '../../selectionStore.ts'
 import { useSolvedPlan } from '../../solvedPlan.ts'
 import { useOrdersOnDate, type DateOrder } from '../../useOrdersOnDate.ts'
 import { DROPPED_ORDERS_RING } from '../DroppedOrderSigns.tsx'
 import { publishDrawnRoutes } from './drawnRoutes.ts'
-import classes from './PlanRouteLines.module.css'
 import type { RouteLine, RouteStop } from './routeLinesSource.ts'
 import { RouteLines } from './RouteLines.tsx'
-import {
-  isRoadNetworkUnavailable,
-  ROAD_NETWORK_UNAVAILABLE,
-  useRouteShapes,
-} from './useRouteShapes.ts'
+import { useRouteShapes } from './useRouteShapes.ts'
 
 /** The date whose plan's routes to draw. */
 export interface PlanRouteLinesProps {
@@ -30,9 +21,8 @@ export interface PlanRouteLinesProps {
  * nothing.
  *
  * It is the one place that joins a plan's stops with the date's orders, which give each stop its
- * place: the plan names its stops' orders by ID alone. A shape that can't be read says so over the
- * map, with a Try again of its own. The orders it says nothing of: the screen's one message for the
- * reads beside the plan already does, and its Try again reads them again, which brings the stops.
+ * place: the plan names its stops' orders by ID alone. It only draws: the panel beside the map
+ * reads the shapes, and says which of them, or that the orders, couldn't be read (`PlanResult`).
  */
 export function PlanRouteLines({ date }: PlanRouteLinesProps) {
   const solved = useSolvedPlan(date)
@@ -48,9 +38,8 @@ interface DrawnPlanProps {
 }
 
 function DrawnPlan({ plan, planVersion, date }: DrawnPlanProps) {
-  const { t } = useTranslation('planning')
-  const { t: tProblems } = useTranslation('problems')
-  const { shapes, error: shapeError, retryFailed } = useRouteShapes(plan.routes, planVersion)
+  // The panel reads them. A new map, as another language draws, would ask again for one that failed.
+  const { shapes } = useRouteShapes(plan.routes, planVersion, { enabled: false })
   // Orders are personal data: a plan with no stop has no place to look up.
   const orders = useOrdersOnDate(date, {
     enabled: plan.routes.some(({ stops }) => stops.length > 0),
@@ -71,35 +60,20 @@ function DrawnPlan({ plan, planVersion, date }: DrawnPlanProps) {
   useEffect(() => publishDrawnRoutes(lines), [lines])
 
   return (
-    <>
-      <RouteLines
-        routes={lines}
-        stops={stops}
-        date={date}
-        selectedRoute={chosenRoute?.routeId}
-        selectedStopId={stopId}
-        onStopClick={selection.selectStop}
-        onPopupClose={() => {
-          if (chosenRoute !== undefined) {
-            selection.selectRoute(chosenRoute.routeId)
-          }
-        }}
-        beneath={DROPPED_ORDERS_RING}
-      />
-      {shapeError instanceof RequestError && (
-        <div className={classes.messages}>
-          <ProblemMessage
-            operation="read"
-            failure={shapeError.failure}
-            headline={t('map.routesNotDrawn')}
-            {...(isRoadNetworkUnavailable(shapeError)
-              ? { words: problemText(tProblems, ROAD_NETWORK_UNAVAILABLE) }
-              : {})}
-            onRetry={retryFailed}
-          />
-        </div>
-      )}
-    </>
+    <RouteLines
+      routes={lines}
+      stops={stops}
+      date={date}
+      selectedRoute={chosenRoute?.routeId}
+      selectedStopId={stopId}
+      onStopClick={selection.selectStop}
+      onPopupClose={() => {
+        if (chosenRoute !== undefined) {
+          selection.selectRoute(chosenRoute.routeId)
+        }
+      }}
+      beneath={DROPPED_ORDERS_RING}
+    />
   )
 }
 
