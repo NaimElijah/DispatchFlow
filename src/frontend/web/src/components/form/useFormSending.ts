@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, type BaseSyntheticEvent, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type BaseSyntheticEvent,
+  type RefObject,
+} from 'react'
 import { useFormState, type FieldValues, type UseFormReturn } from 'react-hook-form'
 import type { z } from 'zod'
 import { RequestError, type RequestFailure } from '../../lib/problems.ts'
@@ -57,6 +64,11 @@ export interface FormSending<TValues extends FieldValues> {
   readonly pending: boolean
   /** Checks the values and sends them: the `<form>`'s `onSubmit`, and Try again. */
   readonly submit: (event?: BaseSyntheticEvent) => Promise<void>
+  /**
+   * Whether the focus is on something outside this form's row of a table and the message under it, so
+   * the form must leave it there. It never is for a form that stands in no table.
+   */
+  readonly isFocusElsewhere: () => boolean
 }
 
 /**
@@ -83,6 +95,18 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
   const summary = useRef<HTMLDivElement>(null)
   const applied = useRef<RequestFailure | undefined>(undefined)
   const sending = useRef(false)
+  // A table's rows are forms side by side, so what ends in one leaves the focus with the one worked on.
+  const isFocusElsewhere = useCallback(() => {
+    // `null` for a form in no table, and `undefined` once the form is gone from its row.
+    const row = formElement.current?.closest('tr')
+    const focused = document.activeElement
+    return (
+      row !== null &&
+      focused !== document.body &&
+      !row?.contains(focused) &&
+      !summary.current?.contains(focused)
+    )
+  }, [])
 
   useEffect(() => {
     // Once per failure: a plan rebuilt for a new `fieldFor` must not set the errors again.
@@ -93,16 +117,10 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
     for (const { path, code, params } of plan?.onFields ?? []) {
       form.setError(path, { type: 'server', message: refusalAsText(code, params) })
     }
-    // A table's rows are forms side by side: one's refusal leaves the focus with the row worked on.
-    const row = formElement.current?.closest('tr')
-    const isFocusElsewhere =
-      row != null &&
-      document.activeElement !== document.body &&
-      !row.contains(document.activeElement)
-    if (!isFocusElsewhere) {
+    if (!isFocusElsewhere()) {
       summary.current?.focus()
     }
-  }, [failure, plan, form])
+  }, [failure, plan, form, isFocusElsewhere])
 
   const { submitCount, isSubmitSuccessful, isSubmitting } = useFormState({ control: form.control })
   // React Hook Form says so within the press itself. TanStack Query reports the save a moment later,
@@ -153,5 +171,5 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
     })(event)
   }
 
-  return { formElement, summary, failure, plan, pending, submit }
+  return { formElement, summary, failure, plan, pending, submit, isFocusElsewhere }
 }

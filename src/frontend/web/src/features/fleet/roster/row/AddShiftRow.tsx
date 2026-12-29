@@ -1,5 +1,5 @@
 import { addShiftSchema, type AddShiftFormValues } from '@dispatchflow/schemas'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FieldFor } from '../../../../components/form/planProblem.ts'
 import { useFormSending } from '../../../../components/form/useFormSending.ts'
@@ -11,7 +11,7 @@ import { driverName } from '../driverName.ts'
 import type { RosterEditing } from '../rosterEditing.ts'
 import { useSaveRosterRow } from '../rosterQueries.ts'
 import type { UnrosteredDriver } from '../rosterRows.ts'
-import { rowFailureWords } from './rowFailureWords.ts'
+import { mayBeStored, rowFailureWords } from './rowFailureWords.ts'
 import { RowForm } from './RowForm.tsx'
 
 /** A driver whose shift is being added, with the roster's version as their form opened. */
@@ -57,9 +57,13 @@ export function AddShiftRow({
   const { driver } = open
   const { accountId, defaultShift } = driver
   const [etag, setEtag] = useState(open.etag)
+  // Whether a save since that version may be stored, though its answer never came.
+  const [hasLostAnswer, setHasLostAnswer] = useState(false)
   const form = useSchemaForm(addShiftSchema, {
     defaultValues: { shift: { start: defaultShift.start, end: defaultShift.end } },
   })
+  // Whether a Reload found the driver on the date already.
+  const [isRosteredElsewhere, setIsRosteredElsewhere] = useState(false)
   const save = useSaveRosterRow(editing)
   const reloading = useFormReload(save, async () => {
     const fresh = await editing.reread()
@@ -67,9 +71,10 @@ export function AddShiftRow({
       return false
     }
     if (bodyOf(fresh).entries.some((entry) => entry.accountId === accountId)) {
-      onRostered(true)
+      setIsRosteredElsewhere(true)
     } else {
       setEtag(fresh.etag)
+      setHasLostAnswer(false)
     }
     return true
   })
@@ -86,6 +91,9 @@ export function AddShiftRow({
         if (error instanceof Error && isRefusedWith(error, 'DATE_IN_PAST')) {
           editing.onDatePassed()
         }
+        if (mayBeStored(error)) {
+          setHasLostAnswer(true)
+        }
         throw error
       }
       const row = document.getElementById(formId)?.closest('tr')
@@ -94,9 +102,22 @@ export function AddShiftRow({
   })
 
   const { setFocus } = form
+  const settleReload = useEffectEvent(() => {
+    const isFocusHere = !sending.isFocusElsewhere()
+    if (isRosteredElsewhere) {
+      onRostered(isFocusHere)
+    } else if (isFocusHere) {
+      setFocus('shift.start')
+    }
+  })
   useEffect(() => {
     setFocus('shift.start')
-  }, [setFocus, reloading.count])
+  }, [setFocus])
+  useEffect(() => {
+    if (reloading.count > 0) {
+      settleReload()
+    }
+  }, [reloading.count])
 
   return (
     <AddShiftContext
@@ -107,7 +128,13 @@ export function AddShiftRow({
         sending={sending}
         resets={form.resets}
         reloading={reloading}
-        words={rowFailureWords(t, sending.failure, t('roster.cancelAndAddAnother'))}
+        words={rowFailureWords(
+          t,
+          sending.failure,
+          hasLostAnswer,
+          t('roster.cancelAndAddAnother'),
+          t('roster.reloadThenAdd'),
+        )}
         columnCount={columnCount}
       >
         {children}

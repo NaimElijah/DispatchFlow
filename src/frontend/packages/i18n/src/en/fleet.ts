@@ -186,6 +186,10 @@ export const fleet = {
       'The roster could not be read again. Your changes are still here. Press Reload to try again.',
     changedMeanwhile:
       'The roster changed after you started editing this row, by a fill or by someone else.',
+    changedOrSaved:
+      'The roster changed after you started editing this row, by a fill, by someone else or by an earlier save of yours.',
+    reloadThenAdd:
+      'Your hours are still here. Press Reload and, if the driver is still on this list, save again.',
     reloadToCheck: 'Press Reload to check this driver.',
     unplannable: "This driver can't be planned.",
     canTakeVehicleOff: 'You can still take their vehicle off.',

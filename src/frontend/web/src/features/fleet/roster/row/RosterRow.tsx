@@ -33,7 +33,7 @@ import type { RosterEditing } from '../rosterEditing.ts'
 import { useSaveRosterRow, type DayRoster, type RosterEntry } from '../rosterQueries.ts'
 import type { RosteredDriver, RosterVehicle } from '../rosterRows.ts'
 import { RosterRowContext } from './rosterRowState.ts'
-import { rowFailureWords } from './rowFailureWords.ts'
+import { mayBeStored, rowFailureWords } from './rowFailureWords.ts'
 import { RowForm } from './RowForm.tsx'
 
 /** What a row's values are compared with, and the version a save of them sends. */
@@ -85,19 +85,20 @@ function vehicleOptionsOf(
   ]
 }
 
-/** Whether a failed request may be stored all the same: nothing said that it was refused. */
-const mayBeStored = ({ kind }: RequestFailure) => kind === 'network' || kind === 'unexpected'
-
-/** What a save stored before it failed, translated, or nothing when it stored nothing. */
+/**
+ * What a save stored before it failed, translated, or nothing when it stored nothing.
+ *
+ * @param isUnsure whether what failed may be stored all the same
+ */
 function storedBeforeFailure(
   t: TFunction<'fleet'>,
   stored: readonly RosterChange['kind'][],
   failure: RequestFailure | undefined,
+  isUnsure: boolean,
 ): string | undefined {
   if (failure === undefined) {
     return undefined
   }
-  const isUnsure = mayBeStored(failure)
   // "Only" is true when the rest was surely refused and the vehicle is as it was.
   const isOnlyShift = !isUnsure && !stored.includes('TAKE_VEHICLE_OFF')
   const texts = [
@@ -179,6 +180,8 @@ export function RosterRow({
   const save = useSaveRosterRow(editing)
   const [storedKinds, setStoredKinds] = useState<readonly RosterChange['kind'][]>([])
   const [lastSave, setLastSave] = useState<'stored' | 'nothingToSend'>()
+  // Whether a save since the last known values may be stored, though its answer never came.
+  const [hasLostAnswer, setHasLostAnswer] = useState(false)
   const reloading = useFormReload(save, async () => {
     const fresh = await reread()
     if (fresh === undefined) {
@@ -193,6 +196,7 @@ export function RosterRow({
       setStoredKinds([])
       // What an earlier save did is not what became of the one that was refused.
       setLastSave(undefined)
+      setHasLostAnswer(false)
     }
     return true
   })
@@ -250,6 +254,8 @@ export function RosterRow({
           etag: basis.etag,
           onStored: (change, etag, latestRead) => {
             setStoredKinds((kinds) => [...kinds, change.kind])
+            // Stored at the version the row knew, so no earlier save had been.
+            setHasLostAnswer(false)
             setBasis((before) => ({
               ...afterChange(before, change),
               etag,
@@ -262,13 +268,16 @@ export function RosterRow({
         if (error instanceof Error && isRefusedWith(error, 'DATE_IN_PAST')) {
           onDatePassed()
         }
+        if (mayBeStored(error)) {
+          setHasLostAnswer(true)
+        }
         throw error
       }
       setStoredKinds([])
       setLastSave('stored')
       // The next edit is a fresh one, whose fields aren't refused while they are being typed.
       form.reset(values)
-      if (!isPlannable) {
+      if (!isPlannable && !sending.isFocusElsewhere()) {
         onNothingLeft()
       }
     },
@@ -278,7 +287,11 @@ export function RosterRow({
   const canChangeVehicle = !isPast && (isPlannable || own !== undefined)
   const firstField = canChangeShift ? 'shift.start' : 'vehicleId'
   const { setFocus } = form
-  const focusFirstField = useEffectEvent(() => setFocus(firstField))
+  const focusFirstField = useEffectEvent(() => {
+    if (!sending.isFocusElsewhere()) {
+      setFocus(firstField)
+    }
+  })
   useEffect(() => {
     // The button that was pressed goes with the refusal.
     if (reloading.count > 0) {
@@ -291,6 +304,7 @@ export function RosterRow({
     }
   }, [takesFocus, setFocus])
 
+  const isUnsure = hasLostAnswer && sending.failure?.kind !== 'refused'
   const outcome = () => {
     if (sending.pending) {
       return ''
@@ -299,9 +313,7 @@ export function RosterRow({
       if (storedKinds.length > 0) {
         return t('roster.saveFailed')
       }
-      return sending.failure !== undefined && mayBeStored(sending.failure)
-        ? t('roster.saveUnsure')
-        : t('roster.notSaved')
+      return isUnsure ? t('roster.saveUnsure') : t('roster.notSaved')
     }
     if (isEdited) {
       return t('roster.notSavedYet')
@@ -311,7 +323,7 @@ export function RosterRow({
     }
     return lastSave === 'stored' ? t('roster.saved') : t('roster.nothingToSave')
   }
-  const warning = storedBeforeFailure(t, storedKinds, sending.failure)
+  const warning = storedBeforeFailure(t, storedKinds, sending.failure, isUnsure)
   // A driver left with no vehicle matters more than why the new one was refused.
   const isVehicleOff = storedKinds.includes('TAKE_VEHICLE_OFF')
   // The page says that the date has passed, so only what became of the vehicle is left to say.
@@ -353,6 +365,7 @@ export function RosterRow({
         words={rowFailureWords(
           t,
           sending.failure,
+          hasLostAnswer,
           own === undefined ? t('roster.askAdministrator') : t('roster.canTakeVehicleOff'),
         )}
         headline={isVehicleOff ? warning : undefined}
