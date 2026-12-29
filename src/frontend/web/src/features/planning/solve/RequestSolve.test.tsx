@@ -1,8 +1,9 @@
 import { resources } from '@dispatchflow/i18n'
-import { screen, waitFor, within } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
   JOB_ID,
@@ -17,62 +18,88 @@ import {
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
 
-/** The form's one field, named with its unit. */
-function limitField() {
-  return screen.findByRole('textbox', { name: /^Time limit/ })
+/** The button that requests the solve, once the plan is read. */
+function solveButton(name: 'Plan routes' | 'Plan routes again') {
+  return screen.findByRole('button', { name })
 }
 
-test('GivenADraftPlan_WhenSolveIsPressed_ThenItSendsIfMatchAndTheLimit', async () => {
+/** Holds a requested solve back from the fake core until the returned function is called. */
+function holdTheSolve() {
+  let release = () => {}
+  const released = new Promise<undefined>((resolve) => {
+    release = () => resolve(undefined)
+  })
+  // Lets the held answer go however the test ends, so a failure reads as itself.
+  onTestFinished(() => release())
+  server.use(http.post(paths.solves, () => released))
+  return () => release()
+}
+
+test('GivenADraftPlan_WhenPlanRoutesIsPressed_ThenItSendsIfMatchAndNoLimit', async () => {
   const user = userEvent.setup()
   const core = startPlanningCore({ kind: 'DRAFT' })
   core.version = 3
   renderApp({ path: PLAN_PATH })
-  const limit = await limitField()
-  expect(limit).toHaveProperty('value', '45')
 
-  await user.clear(limit)
-  await user.type(limit, '20')
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  await user.click(await solveButton('Plan routes'))
 
-  expect(await screen.findByText(planStatus('Solving'))).toBeDefined()
+  expect(await screen.findByText(planStatus('Planning routes'))).toBeDefined()
   expect(core.count('POST', paths.solves)).toBe(1)
   const sent = core.requests.find((request) => request.method === 'POST')
   expect(sent?.headers.get('If-Match')).toBe('"3"')
-  expect(await sent?.json()).toEqual({ limitSeconds: 20 })
+  // The core then takes the planning settings' default (FR-19).
+  expect(await sent?.json()).toEqual({})
   // Its version moved, so the plan is read again.
   await waitFor(() => expect(core.count('GET', paths.plan)).toBe(2))
-  // The form is gone, so a keyboard user's focus moves to the panel, not to the page.
-  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Solve' }))
+  // The button is gone, so a keyboard user's focus moves to the bar's Plan routes region, not to
+  // the page.
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
 })
 
-test('GivenALimitOf4Seconds_WhenSubmitted_ThenTheFormRefusesIt', async () => {
-  const user = userEvent.setup()
+test('GivenAPlanToSolve_WhenShown_ThenThereIsNoTimeLimitBox', async () => {
+  for (const [status, name] of [
+    ['DRAFT', 'Plan routes'],
+    ['READY', 'Plan routes again'],
+  ] as const) {
+    startPlanningCore({ kind: status })
+    const { unmount } = renderApp({ path: PLAN_PATH })
+    await solveButton(name)
+
+    const bar = screen.getByRole('region', { name: 'Plan routes' })
+    expect(within(bar).queryByRole('textbox'), status).toBeNull()
+    expect(within(bar).queryByText(/time limit/i), status).toBeNull()
+    unmount()
+  }
+})
+
+test('GivenTwoPressesWithNoPause_WhenSolving_ThenOneSolveIsSentAndTheButtonSaysItIsBusy', async () => {
   const core = startPlanningCore({ kind: 'DRAFT' })
+  const release = holdTheSolve()
   renderApp({ path: PLAN_PATH })
-  const limit = await limitField()
+  const solve = await solveButton('Plan routes')
 
-  await user.clear(limit)
-  await user.type(limit, '4')
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  fireEvent.click(solve)
+  fireEvent.click(solve)
 
-  expect(await screen.findByText(/less than the smallest value allowed/)).toBeDefined()
-  expect(limit.getAttribute('aria-invalid')).toBe('true')
-  expect(document.activeElement).toBe(limit)
-  expect(core.count('POST', paths.solves)).toBe(0)
+  await waitFor(() => expect(solve.getAttribute('aria-busy')).toBe('true'))
+  // Disabled, it would drop a keyboard user's focus to the page.
+  expect(solve).toHaveProperty('disabled', false)
+  release()
+  expect(await screen.findByText('Waiting in the queue')).toBeDefined()
+  expect(core.count('POST', paths.solves)).toBe(1)
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('GivenA412_WhenSolving_ThenThePlanIsRefetchedAndTheDispatcherIsTold', async () => {
   const user = userEvent.setup()
   const core = startPlanningCore({ kind: 'DRAFT' })
   renderApp({ path: PLAN_PATH })
-  const limit = await limitField()
-  await user.clear(limit)
-  await user.type(limit, '20')
+  const solve = await solveButton('Plan routes')
   const readsBefore = core.count('GET', paths.plan)
   // Another dispatcher's change, which this screen hasn't read.
   core.version = 7
 
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  await user.click(solve)
 
   const message = await screen.findByRole('alert')
   expect(within(message).getByText(/^The plan changed after it was opened here/)).toBeDefined()
@@ -80,24 +107,22 @@ test('GivenA412_WhenSolving_ThenThePlanIsRefetchedAndTheDispatcherIsTold', async
   // The reload the dispatcher would otherwise be asked for has already happened.
   expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
 
-  // The next solve carries the version just read and the limit still in the form, and takes the
-  // message away.
-  await user.click(await screen.findByRole('button', { name: 'Solve' }))
-  expect(await screen.findByText(planStatus('Solving'))).toBeDefined()
+  // The next solve carries the version just read, and takes the message away.
+  await user.click(await solveButton('Plan routes'))
+  expect(await screen.findByText(planStatus('Planning routes'))).toBeDefined()
   expect(screen.queryByText(/^The plan changed after/)).toBeNull()
-  expect(core.limitSeconds).toBe(20)
 })
 
 test('GivenA412AndThenNoConnection_WhenThePlanIsReadAtLast_ThenOnlyThenIsItCalledCurrent', async () => {
   const user = userEvent.setup()
   const core = startPlanningCore({ kind: 'DRAFT' })
   renderApp({ path: PLAN_PATH })
-  await limitField()
+  const solve = await solveButton('Plan routes')
   core.version = 7
   let reachable = false
   server.use(http.get(paths.plan, () => (reachable ? undefined : HttpResponse.error())))
 
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  await user.click(solve)
 
   expect(await screen.findByText('The server could not be reached.')).toBeDefined()
   expect(screen.queryByText(/^The plan changed after it was opened here/)).toBeNull()
@@ -112,32 +137,74 @@ test('GivenAnotherDispatchersSolveRunning_WhenSolving_ThenTheScreenFollowsThatSo
   const user = userEvent.setup()
   const core = startPlanningCore({ kind: 'READY' })
   renderApp({ path: PLAN_PATH })
-  await limitField()
+  const solveAgain = await solveButton('Plan routes again')
   core.version = 7
   core.status = { kind: 'SOLVING', jobId: JOB_ID }
 
-  await user.click(screen.getByRole('button', { name: 'Solve again' }))
+  await user.click(solveAgain)
 
   expect(await screen.findByText('Waiting in the queue')).toBeDefined()
   expect(screen.getByText(/^The plan changed after it was opened here/)).toBeDefined()
-  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Solve' }))
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
 })
 
-test('GivenTheQueueIsFull_WhenSolving_ThenTheRefusalSaysSoAndTheFormStays', async () => {
+test('GivenAPlanReadAsSolvingBeforeA412Arrives_WhenItArrives_ThenTheDispatcherIsStillTold', async () => {
+  const user = userEvent.setup()
+  const core = startPlanningCore({ kind: 'READY' })
+  const release = holdTheSolve()
+  renderApp({ path: PLAN_PATH })
+  const solveAgain = await solveButton('Plan routes again')
+  core.version = 7
+  core.status = { kind: 'SOLVING', jobId: JOB_ID }
+  await user.click(solveAgain)
+
+  // Coming back to the tab reads the plan, which takes the button away.
+  onTestFinished(() => focusManager.setFocused(undefined))
+  act(() => focusManager.setFocused(false))
+  act(() => focusManager.setFocused(true))
+  expect(await screen.findByText('Waiting in the queue')).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Plan routes again' })).toBeNull()
+  release()
+
+  expect(await screen.findByText(/^The plan changed after it was opened here/)).toBeDefined()
+})
+
+test('GivenTheQueueIsFull_WhenSolving_ThenTheRefusalTakesTheFocusAndTheButtonStays', async () => {
   const user = userEvent.setup()
   startPlanningCore({ kind: 'DRAFT' })
   server.use(
     http.post(paths.solves, () => refusal(422, 'SOLVE_QUEUE_FULL', { lane: 'DAILY', limit: 5 })),
   )
   renderApp({ path: PLAN_PATH })
-  await limitField()
 
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
+  await user.click(await solveButton('Plan routes'))
 
+  const message = await screen.findByRole('alert')
   expect(
-    await screen.findByText('The queue is full: it holds at most 5 waiting solves.'),
+    within(message).getByText(
+      'The queue is full: it holds at most 5 waiting requests to plan routes.',
+    ),
   ).toBeDefined()
-  expect(screen.getByRole('button', { name: 'Solve' })).toBeDefined()
+  expect(document.activeElement).toBe(message)
+  expect(screen.getByRole('button', { name: 'Plan routes' })).toBeDefined()
+})
+
+// It happens only when the app and the core are of different releases.
+test('GivenARequestTheCoreCannotRead_WhenSolving_ThenTheMessageSaysToReloadTheApp', async () => {
+  const user = userEvent.setup()
+  startPlanningCore({ kind: 'DRAFT' })
+  server.use(
+    http.post(paths.solves, () =>
+      refusal(400, 'INVALID_REQUEST', {}, [{ code: 'REQUIRED', pointer: '/limitSeconds' }]),
+    ),
+  )
+  renderApp({ path: PLAN_PATH })
+
+  await user.click(await solveButton('Plan routes'))
+
+  const { text, nextStep } = resources.en.problems.mismatch
+  const message = await screen.findByRole('alert')
+  expect(within(message).getByText(`${text} ${nextStep}`)).toBeDefined()
 })
 
 test('GivenARuleRefusesTheSolve_WhenSolvingInHebrew_ThenTheRefusalShowsInHebrew', async () => {
@@ -177,12 +244,11 @@ test('GivenASolveWhoseAnswerIsLost_WhenItWasStoredAllTheSame_ThenTheScreenFollow
       }),
     )
     const { unmount } = renderApp({ path: PLAN_PATH })
-    await limitField()
 
-    await user.click(screen.getByRole('button', { name: 'Solve' }))
+    await user.click(await solveButton('Plan routes'))
 
     expect(await screen.findByText('Waiting in the queue')).toBeDefined()
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Solve' }))
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
     unmount()
   }
 })
@@ -199,9 +265,8 @@ test('GivenNoConnectionOrABusyCore_WhenTheSolveIsTriedAgain_ThenItRuns', async (
     const core = startPlanningCore({ kind: 'DRAFT' })
     server.use(http.post(paths.solves, answer, { once: true }))
     const { unmount } = renderApp({ path: PLAN_PATH })
-    await limitField()
 
-    await user.click(screen.getByRole('button', { name: 'Solve' }))
+    await user.click(await solveButton('Plan routes'))
     expect(await screen.findByText(words)).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
@@ -215,43 +280,42 @@ test('GivenAPlanPublishedMeanwhile_WhenTheSolveIsRefused_ThenThePlanShowsAsItIs'
   const user = userEvent.setup()
   const core = startPlanningCore({ kind: 'READY' })
   renderApp({ path: PLAN_PATH })
-  await limitField()
+  const solveAgain = await solveButton('Plan routes again')
   core.status = { kind: 'PUBLISHED' }
 
-  await user.click(screen.getByRole('button', { name: 'Solve again' }))
+  await user.click(solveAgain)
 
   expect(await screen.findByText(planStatus('Published'))).toBeDefined()
-  expect(screen.queryByRole('button', { name: /^Solve/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Plan routes/ })).toBeNull()
 })
 
-test('GivenARefusedLimit_WhenTheLanguageIsChangedInTheBar_ThenTheRefusalTurnsHebrewAndTheInputStays', async () => {
+test('GivenAFailureOfTheCore_WhenReloadIsPressed_ThenTheMessageGoesAndThePlanIsReadAgain', async () => {
   const user = userEvent.setup()
-  startPlanningCore({ kind: 'DRAFT' })
+  const core = startPlanningCore({ kind: 'DRAFT' })
+  server.use(http.post(paths.solves, () => refusal(500, 'UNEXPECTED_ERROR')))
   renderApp({ path: PLAN_PATH })
-  const limit = await limitField()
-  await user.clear(limit)
-  await user.type(limit, '4')
-  await user.click(screen.getByRole('button', { name: 'Solve' }))
-  expect(await screen.findByText(/less than the smallest value allowed/)).toBeDefined()
+  await user.click(await solveButton('Plan routes'))
+  const reload = await screen.findByRole('button', { name: 'Reload' })
+  // The failure itself has the plan read, since the solve may be stored.
+  await waitFor(() => expect(core.count('GET', paths.plan)).toBe(2))
 
-  await user.click(screen.getByRole('button', { name: 'עברית' }))
+  await user.click(reload)
 
-  const hebrew = resources.he.problems.codes.TOO_SMALL
-  expect(await screen.findByText(`${hebrew.text} ${hebrew.nextStep}`)).toBeDefined()
-  expect(screen.queryByText(/less than the smallest value allowed/)).toBeNull()
-  expect(limit).toHaveProperty('value', '4')
+  await waitFor(() => expect(core.count('GET', paths.plan)).toBe(3))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
 })
 
 // Of a page's buttons only its main action is filled (ADR-216): once solved, that is publishing.
 test('GivenAPlanNotSolvedYetOrSolved_WhenShown_ThenOnlyTheFirstSolveIsTheMainAction', async () => {
   startPlanningCore({ kind: 'DRAFT' })
   const { unmount } = renderApp({ path: PLAN_PATH })
-  const first = await screen.findByRole('button', { name: 'Solve' })
+  const first = await solveButton('Plan routes')
   expect(first.dataset.variant).toBe('filled')
   unmount()
 
   startPlanningCore({ kind: 'READY' })
   renderApp({ path: PLAN_PATH })
-  const again = await screen.findByRole('button', { name: 'Solve again' })
+  const again = await solveButton('Plan routes again')
   expect(again.dataset.variant).toBe('default')
 })

@@ -9,9 +9,9 @@ import com.dispatchflow.shared.PhoneNumber;
 import java.util.Objects;
 
 /**
- * One customer in a list a dispatcher searches or is warned with (FR-134, FR-212, FR-259). An
- * anonymized customer has no name, phone or address to show, so it is never in such a list. The
- * name, phone and address are personal data, so it prints redacted.
+ * One customer in a list a dispatcher reads, searches or is warned with (FR-56, FR-134, FR-212,
+ * FR-259). An anonymized customer has no name, phone or address to show, so it is never in such a
+ * list. The name, phone and address are personal data, so it prints redacted.
  *
  * @param customer the customer
  * @param name its name (FR-59)

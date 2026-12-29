@@ -209,7 +209,7 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
     )
     shift = SyntheticShift(parameters.date, *SHIFT)
     drivers = tuple(
-        SyntheticDriver(name_faker.name(), _phone(phone), shift, vehicle)
+        SyntheticDriver(name_faker.name(), phone_text(phone), shift, vehicle)
         for vehicle, phone in zip(vehicles, driver_phones, strict=True)
     )
     return SyntheticDay(parameters.date, orders, depot, vehicles, drivers)
@@ -223,7 +223,7 @@ def _order(
         reference=reference,
         customer_name=name_faker.name(),
         address=address,
-        phone=_phone(phone),
+        phone=phone_text(phone),
         window_start=window_start,
         window_end=window_end,
         weight_kg=_hundredths(draws.randint(*WEIGHT_HUNDREDTHS_KG)),
@@ -233,7 +233,8 @@ def _order(
     )
 
 
-def _phone(number: int) -> str:
+def phone_text(number: int) -> str:
+    """A national significant number from `PHONE_RANGE` as a local mobile number, `050-0012345`."""
     digits = f"{number:0{LOCAL_PHONE_DIGITS}d}"
     return f"{digits[:3]}-{digits[3:]}"
 

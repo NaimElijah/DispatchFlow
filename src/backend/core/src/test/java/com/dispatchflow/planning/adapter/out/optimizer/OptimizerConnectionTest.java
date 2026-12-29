@@ -46,7 +46,7 @@ class OptimizerConnectionTest {
                 new OptimizerConnection(environmentWith(Map.of("DISPATCHFLOW_OPTIMIZER_BASEURL", LOCAL)));
 
         assertThat(connection.baseUrl()).isEqualTo(URI.create(LOCAL));
-        assertThat(connection.timeoutFor(SolveLimit.DEFAULT_DAILY)).isEqualTo(Duration.ofSeconds(75));
+        assertThat(connection.timeoutFor(SolveLimit.DEFAULT_DAILY)).isEqualTo(Duration.ofSeconds(90));
     }
 
     @Test

@@ -95,6 +95,30 @@ export const orders = {
     addCustomer: 'Add a new customer (opens in a new tab)',
     retired: 'Retired: gets no new orders',
   },
+  customerList: {
+    title: 'All customers',
+    intro: 'Every customer, by name, retired ones included.',
+    search: 'Find a customer',
+    searchHint: 'A name, a phone or an address',
+    caption: 'Customers',
+    loading: 'Loading the customers…',
+    searching: 'Searching…',
+    empty: 'No customer is registered yet.',
+    none: 'No customer matches. Check the spelling.',
+    found: 'Customers found: {{count}}',
+    cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
+    listedSoFar: 'Customers listed so far: {{count}}',
+    allListed: 'All customers are listed: {{count}}',
+    showMore: 'Show more',
+    columns: {
+      name: 'Customer',
+      phone: 'Phone',
+      address: 'Address',
+      status: 'Status',
+    },
+    active: 'Active',
+    retired: 'Retired',
+  },
   flagged: {
     title: 'Flagged addresses',
     caption: 'Customers whose address is flagged',
@@ -121,23 +145,24 @@ export const orders = {
       waiting_two: 'Two address lookups waiting. More addresses may still be flagged.',
       waiting_other: '{{count}} address lookups waiting. More addresses may still be flagged.',
       untilTomorrow_one:
-        "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+        "1 address lookup waiting. Today's limit of lookups is used up, so it waits until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       untilTomorrow_two:
-        "Two address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+        "Two address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       untilTomorrow_other:
-        "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+        "{{count}} address lookups waiting. Today's limit of lookups is used up, so they wait until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       tryingAgain: 'The number of address lookups waiting could not be read. Trying again…',
       unread: 'The number of address lookups waiting could not be read.',
       announced: {
         waiting: 'Address lookups are waiting. More addresses may still be flagged.',
         untilTomorrow:
-          "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, a solve leaves out orders to addresses with no location.",
+          "Today's limit of address lookups is used up, so the rest wait until tomorrow. Until then, orders to addresses with no location are left out of the routes.",
       },
     },
   },
   placeLocation: {
     title: 'Addresses to check',
-    count: '{{shown}} of {{total}} flagged customers shown. A flag never blocks the solve.',
+    count:
+      '{{shown}} of {{total}} flagged customers shown. A flag never stops you from planning routes.',
     cards: 'Flagged customers',
     check: 'Check',
     heading: 'Place the location of <name>{{name}}</name>',

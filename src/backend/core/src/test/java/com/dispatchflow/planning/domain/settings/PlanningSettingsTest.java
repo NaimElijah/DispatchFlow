@@ -31,7 +31,7 @@ class PlanningSettingsTest {
                 .isEqualTo(new TravelBucket(LocalTime.of(15, 30), LocalTime.of(18, 30), PEAK));
         assertThat(settings.travelBuckets().offPeak()).isEqualTo(TravelFactor.of(new BigDecimal("1.00")));
         assertThat(settings.buffer()).isEqualTo(Buffer.percent(new BigDecimal("10")));
-        assertThat(settings.defaultSolveLimit().duration()).isEqualTo(Duration.ofSeconds(45));
+        assertThat(settings.defaultSolveLimit().duration()).isEqualTo(Duration.ofSeconds(60));
         assertThat(settings.fixedVehicleCost()).isEqualTo(new FixedVehicleCost.Off());
         assertThat(settings.departureAllowance().minutes()).isZero();
         assertThat(settings.savedVersion()).isEmpty();
@@ -47,7 +47,7 @@ class PlanningSettingsTest {
 
         settings.changeTravelBuckets(buckets);
         settings.changeBuffer(Buffer.percent(BigDecimal.ZERO));
-        settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(60)));
+        settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(30)));
         settings.changeFixedVehicleCost(new FixedVehicleCost.On(Duration.ofMinutes(30)));
         settings.changeDepartureAllowance(DepartureAllowance.ofMinutes(15));
 
@@ -56,7 +56,7 @@ class PlanningSettingsTest {
                         Optional.empty(),
                         buckets,
                         Buffer.percent(BigDecimal.ZERO),
-                        SolveLimit.daily(Duration.ofSeconds(60)),
+                        SolveLimit.daily(Duration.ofSeconds(30)),
                         new FixedVehicleCost.On(Duration.ofMinutes(30)),
                         DepartureAllowance.ofMinutes(15)));
         assertThat(settings.pendingEvents()).isEmpty();

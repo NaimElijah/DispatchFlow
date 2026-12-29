@@ -24,7 +24,10 @@ const REQUESTED_AT = '2026-11-25T10:00:00Z'
 
 const SEARCH_STARTED_AT = '2026-11-25T10:00:04Z'
 
-/** The limit of a solve that was running before the test, unlike the form's own 45 seconds. */
+/** The limit of a solve requested with none, as the planning settings start with it (FR-19). */
+const DEFAULT_LIMIT_SECONDS = 60
+
+/** The limit of a solve that was running before the test, unlike the default. */
 const RUNNING_LIMIT_SECONDS = 30
 
 /** The paths of the fake core's operations, for `server.use` and {@link PlanningCore.count}. */
@@ -66,8 +69,13 @@ export function planStatus(state: string) {
     element.textContent === `Plan status: ${state}`
 }
 
-/** A refusal as the core sends one. */
-export function refusal(status: number, code: string, params: Record<string, unknown> = {}) {
+/** A refusal as the core sends one, with a 400's items when a test names them. */
+export function refusal(
+  status: number,
+  code: string,
+  params: Record<string, unknown> = {},
+  errors?: readonly Schemas['ProblemItem'][],
+) {
   return HttpResponse.json(
     {
       type: 'about:blank',
@@ -76,6 +84,7 @@ export function refusal(status: number, code: string, params: Record<string, unk
       code,
       params,
       traceId: '0af7651916cd43dd8448eb211c80319c',
+      ...(errors === undefined ? {} : { errors }),
     } satisfies Schemas['Problem'],
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
@@ -314,7 +323,7 @@ export interface PlanningCore {
   shapes: Record<string, readonly Schemas['GeoPoint'][] | 'unavailable'>
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
-  /** The job's limit: what the last solve asked for. */
+  /** The job's limit: what the last solve asked for, or the default when it asked for none. */
   limitSeconds: number
   /** Every request the screen sent, in order. */
   readonly requests: readonly Request[]
@@ -400,7 +409,8 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
       if (core.status?.kind !== 'DRAFT' && core.status?.kind !== 'READY') {
         return refusal(422, 'PLAN_NOT_DRAFT_OR_READY', { plan: PLAN_ID })
       }
-      const { limitSeconds } = (await request.json()) as Required<Schemas['RequestSolveRequest']>
+      const { limitSeconds = DEFAULT_LIMIT_SECONDS } =
+        (await request.json()) as Schemas['RequestSolveRequest']
       core.limitSeconds = limitSeconds
       core.status = { kind: 'SOLVING', jobId: JOB_ID }
       core.version += 1

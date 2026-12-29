@@ -41,7 +41,13 @@
   border-block-end: 1px solid var(--app-color-line);
 }
 
+/* A refusal's words wrap rather than fill the bar. They push the button down, but not sideways. */
 .solve {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: flex-end;
+  max-inline-size: 28rem;
   margin-inline-start: auto;
 }
 
@@ -126,6 +132,7 @@
   }
 
   .solve {
+    align-items: flex-start;
     margin-inline-start: 0;
   }
 

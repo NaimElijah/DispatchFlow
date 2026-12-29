@@ -7,8 +7,8 @@ import { usePlanOnDate } from './planQueries.ts'
 import { PlanResult } from './PlanResult.tsx'
 import { ReadFailure } from './ReadFailure.tsx'
 import { ChosenRoute } from './routeList/ChosenRoute.tsx'
+import { RequestSolve } from './solve/RequestSolve.tsx'
 import { RunningSolve } from './solve/RunningSolve.tsx'
-import { SolveForm } from './solve/SolveForm.tsx'
 import { SolveOutcome } from './solve/SolveOutcome.tsx'
 import { useFollowedSolve } from './solve/useFollowedSolve.ts'
 import { holdsAResult } from './solvedPlan.ts'
@@ -17,11 +17,11 @@ import { useKeptFocus } from './useKeptFocus.ts'
 
 /**
  * The parts of the planning screen that act on a date's plan, as three areas of its grid: the heading,
- * the bar above the map with the solve form, and the panel beside the map. The date's one plan that
+ * the bar above the map with the solve button, and the panel beside the map. The date's one plan that
  * isn't cancelled (BR-34) decides what they hold:
  *
  * - no plan: the offer to open one (FR-15);
- * - draft or ready: the form that requests a solve (FR-16, FR-19);
+ * - draft or ready: the button that requests a solve (FR-15);
  * - solving: how far the solve is, in place of the plan's figures (FR-142, FR-222);
  * - once solved: what the solve gave, beside why the last one failed, if it did (FR-65).
  */
@@ -53,7 +53,7 @@ export function PlanOnDate({ date }: { readonly date: DeliveryDate }) {
           className={classes.solve}
         >
           {plan !== undefined && etag !== undefined && canBeSolved && (
-            <SolveForm
+            <RequestSolve
               key={plan.planId}
               planId={plan.planId}
               etag={etag}

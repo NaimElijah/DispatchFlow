@@ -1,5 +1,5 @@
 /** A failure that trying again may pass, and the administrator hears of if it doesn't. */
-const solveAgain = 'Solve again. If it keeps happening, tell your administrator.'
+const solveAgain = 'Plan the routes again. If it keeps happening, tell your administrator.'
 
 /**
  * The English strings of the Planning area. The source of the namespace's shape, which
@@ -36,7 +36,7 @@ export const planning = {
   planStatus: '<word>Plan status:</word> {{status}}',
   status: {
     DRAFT: 'Draft',
-    SOLVING: 'Solving',
+    SOLVING: 'Planning routes',
     READY: 'Ready',
     PUBLISHED: 'Published',
     COMPLETED: 'Completed',
@@ -106,11 +106,9 @@ export const planning = {
     routesNotDrawn: 'Some routes are not drawn on the map.',
   },
   solve: {
-    title: 'Solve',
-    limit: 'Time limit',
-    limitHint: 'From {{min}} to {{max}} seconds',
-    submit: 'Solve',
-    submitAgain: 'Solve again',
+    title: 'Plan routes',
+    submit: 'Plan routes',
+    submitAgain: 'Plan routes again',
     requestedAt: 'Requested at <time>{{time}}</time>',
     phase: {
       QUEUED: 'Waiting in the queue',
@@ -123,21 +121,22 @@ export const planning = {
     elapsed: '{{elapsed}} of {{limit}}',
     overrun: 'Past its limit of {{limit}} by {{overrun}}',
     succeeded: {
-      text: 'The solve has finished.',
+      text: 'The routes are planned.',
       nextStep: 'The plan is ready.',
     },
     planChanged: {
       text: 'The plan changed after it was opened here, so this request was not accepted.',
-      nextStep: 'The screen now shows the plan as it is. Check it before you solve again.',
+      nextStep:
+        'The screen now shows the plan as it is. Check it before you plan the routes again.',
     },
   },
   solveFailures: {
     QUEUED_TOO_LONG: {
-      text: 'The solve waited in the queue for too long, so it was stopped.',
-      nextStep: 'Wait a few minutes, then solve again.',
+      text: 'The request waited in the queue for too long, so it was stopped.',
+      nextStep: 'Wait a few minutes, then plan the routes again.',
     },
     MATRIX_TOO_LONG: {
-      text: 'Working out the travel times took too long, so the solve was stopped.',
+      text: 'Working out the travel times took too long, so route planning was stopped.',
       nextStep: solveAgain,
     },
     OVERRAN: {
@@ -153,16 +152,16 @@ export const planning = {
       nextStep: solveAgain,
     },
     INTERRUPTED: {
-      text: 'The solve was interrupted before it finished.',
+      text: 'Route planning was interrupted before it finished.',
       nextStep: solveAgain,
     },
     DATE_PASSED: {
-      text: 'The delivery date passed before the solve finished.',
+      text: 'The delivery date passed before the routes were planned.',
       nextStep: 'Choose today or a later date.',
     },
     NO_ORDERS: {
       text: 'There are no orders to deliver on this date.',
-      nextStep: 'Add or import orders for this date, then solve again.',
+      nextStep: 'Add or import orders for this date, then plan the routes again.',
     },
     VALIDATOR_REJECTED: {
       text: 'The routes that were found broke a planning rule, so they were not used.',
@@ -170,7 +169,7 @@ export const planning = {
     },
     LOCK_NOT_HONOURED: {
       text: 'A locked route could not be kept as it is.',
-      nextStep: 'Unlock the route or change its stops, then solve again.',
+      nextStep: 'Unlock the route or change its stops, then plan the routes again.',
     },
     SOLVER_FAILED: {
       text: 'The search for routes failed before it finished.',
@@ -178,7 +177,7 @@ export const planning = {
     },
     NO_SOLUTION_WITHIN_BUDGET: {
       text: 'No routes were found within the time limit.',
-      nextStep: 'Solve again with a longer time limit.',
+      nextStep: solveAgain,
     },
     REQUEST_REFUSED: {
       text: 'The service that works out the routes refused the request. This is a fault in the system, not in your data.',
@@ -186,7 +185,7 @@ export const planning = {
     },
   },
   unknownSolveFailure: {
-    text: 'The solve failed.',
+    text: 'The routes could not be planned.',
     nextStep: solveAgain,
   },
   timeOnDate: '{{time}} on {{date}}',
@@ -245,6 +244,6 @@ export const planning = {
       ROUTE_FINISHED: 'Its driver finished its route.',
       WITHDRAWN: 'It was withdrawn from its route after it had made stops.',
     },
-    unknownCause: 'The solve left this vehicle out.',
+    unknownCause: 'It was left out when the routes were planned.',
   },
 } as const

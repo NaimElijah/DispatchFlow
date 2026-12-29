@@ -70,7 +70,8 @@ class FakeEsriStubsTest {
                 Arguments.of("רחוב ז'בוטינסקי הבדוי 7, קומה 2, באר שבע", MatchQuality.EXACT),
                 Arguments.of("רחוב הדמיון 8, באר שבע", MatchQuality.PARTIAL),
                 Arguments.of("רחוב המשוער 40, כניסה ב, באר שבע", MatchQuality.EXACT),
-                Arguments.of("רחוב שלא נמצא 1, באר שבע", MatchQuality.PARTIAL));
+                Arguments.of("רחוב שלא נמצא 1, באר שבע", MatchQuality.PARTIAL),
+                Arguments.of("בית יד לבנים, באר שבע", MatchQuality.PARTIAL));
     }
 
     /** The addresses whose stubs answer a failure, with the reason the core then gives. */

@@ -86,8 +86,6 @@ export const planning: Strings<typeof english> = {
   },
   solve: {
     title: 'חישוב מסלולים',
-    limit: 'מגבלת זמן',
-    limitHint: 'מ־{{min}} עד {{max}} שניות',
     submit: 'חישוב מסלולים',
     submitAgain: 'חישוב מסלולים שוב',
     requestedAt: 'התבקש בשעה <time>{{time}}</time>',
@@ -157,7 +155,7 @@ export const planning: Strings<typeof english> = {
     },
     NO_SOLUTION_WITHIN_BUDGET: {
       text: 'לא נמצאו מסלולים במסגרת מגבלת הזמן.',
-      nextStep: 'יש לחשב שוב עם מגבלת זמן ארוכה יותר.',
+      nextStep: solveAgain,
     },
     REQUEST_REFUSED: {
       text: 'השירות שמחשב את המסלולים דחה את הבקשה. זו תקלה במערכת, לא בנתונים שלך.',

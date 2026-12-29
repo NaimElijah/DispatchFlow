@@ -358,5 +358,11 @@
     "address": "עורבני 6, מיתר",
     "latitude": 31.3360023,
     "longitude": 34.8988112
+  },
+  {
+    "address": "בית יד לבנים, באר שבע",
+    "latitude": 31.255,
+    "longitude": 34.7982,
+    "doubtful": true
   }
 ]

@@ -330,11 +330,12 @@ export const problems = {
       nextStep: 'Reload the page to open it.',
     },
     PLAN_NOT_DRAFT_OR_READY: {
-      text: 'This plan cannot be solved in its current state.',
-      nextStep: 'If a solve is running, wait for it to end. Otherwise, choose another date.',
+      text: 'Routes cannot be planned while this plan is in its current state.',
+      nextStep:
+        'If its routes are already being planned, wait for that to finish. Otherwise, choose another date.',
     },
     SOLVE_QUEUE_FULL: {
-      text: 'The queue is full: it holds at most {{limit}} waiting solves.',
+      text: 'The queue is full: it holds at most {{limit}} waiting requests to plan routes.',
       nextStep: 'Try again once one of them has started.',
     },
     // Planning: reading a route's line along the roads (#228).
