@@ -106,8 +106,6 @@ export const planning = {
   },
   solve: {
     title: 'Solve',
-    limit: 'Time limit',
-    limitHint: 'From {{min}} to {{max}} seconds',
     submit: 'Solve',
     submitAgain: 'Solve again',
     requestedAt: 'Requested at <time>{{time}}</time>',
@@ -177,7 +175,7 @@ export const planning = {
     },
     NO_SOLUTION_WITHIN_BUDGET: {
       text: 'No routes were found within the time limit.',
-      nextStep: 'Solve again with a longer time limit.',
+      nextStep: solveAgain,
     },
     REQUEST_REFUSED: {
       text: 'The service that works out the routes refused the request. This is a fault in the system, not in your data.',

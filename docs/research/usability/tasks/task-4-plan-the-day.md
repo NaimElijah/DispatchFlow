@@ -44,9 +44,9 @@ hold:
 - the planned arrival time they read for the card's customer is the one the stop list shows;
 - the route they point to on the map is the one that serves that customer.
 
-The observer sheet also records the solve's time limit, since the participant may change it
-([#225][I-225]), and whether the screen showed what [#222][I-222] tunes: five routes and one drop for
-capacity. A difference there is DispatchFlow's, not the participant's, and the results list it apart.
+The observer sheet also records whether the screen showed what [#222][I-222] tunes: five routes and
+one drop for capacity. A difference there is DispatchFlow's, not the participant's, and the results
+list it apart.
 
 ## Screens to find from the menu
 
@@ -64,8 +64,8 @@ failed, not the participant.
 ## Before the next step
 
 Task 4 is the last task of round 1, so nothing waits on its end state. If the stretch step to publish
-the plan is built ([#236][I-236]) and added at the dry run, the facilitator first solves tomorrow with
-the default limit, unless the plan is already ready, so that the step starts from a ready plan.
+the plan is built ([#236][I-236]) and added at the dry run, the facilitator first solves tomorrow,
+unless the plan is already ready, so that the step starts from a ready plan.
 
 ## Observer sheet
 
@@ -73,9 +73,9 @@ Filled in from the recording after the session, one copy for each participant. A
 with the recording in the laptop's folder, outside the repository, and is deleted with it ([study
 plan §10](../study-plan.md#10-data-handling)).
 
-| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) | Limit used (s) | Routes and drops on screen |
-|---|---|---|---|---|---|---|
-| P_ | | | | | | |
+| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) | Routes and drops on screen |
+|---|---|---|---|---|---|
+| P_ | | | | | |
 
 | Answer | What the screen showed | What the participant said | Matches |
 |---|---|---|---|

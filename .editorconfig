@@ -25,8 +25,8 @@ end_of_line = crlf
 [Caddyfile]
 indent_style = tab
 
-# The demo day's CSV keeps CSV's CRLF line ends (RFC 4180), as .gitattributes says.
-[{src/research/demo/orders.csv,src/backend/core/src/test/resources/import/demo-day.csv}]
+# The demo day's CSVs keep CSV's CRLF line ends (RFC 4180), as .gitattributes says.
+[{src/research/demo/orders.csv,src/research/demo/orders-fix.csv,src/backend/core/src/test/resources/import/demo-day.csv}]
 end_of_line = crlf
 # The byte-order mark Excel needs to show Hebrew.
 charset = utf-8-bom

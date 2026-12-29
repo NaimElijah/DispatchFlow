@@ -18,6 +18,18 @@ test('GivenEachReasonTheContractLists_WhenWorded_ThenBothLanguagesHaveTheirOwnTe
   }
 })
 
+// The screen has no limit to change (ADR-234).
+test('GivenASearchThatFoundNoRoutes_WhenWorded_ThenItSaysToSolveAgainAndNotWithALongerLimit', () => {
+  for (const [language, nextStep] of [
+    ['en', 'Solve again. If it keeps happening, tell your administrator.'],
+    ['he', 'יש לחשב שוב. אם זה חוזר, יש לפנות למנהל המערכת.'],
+  ] as const) {
+    const t = createI18n(language).getFixedT(language, 'planning')
+
+    expect(solveFailureText(t, 'NO_SOLUTION_WITHIN_BUDGET').nextStep, language).toBe(nextStep)
+  }
+})
+
 test('GivenAReasonTheAppDoesNotKnow_WhenWorded_ThenAGenericTextShowsAndNeverTheReason', () => {
   const t = createI18n('en').getFixedT('en', 'planning')
 

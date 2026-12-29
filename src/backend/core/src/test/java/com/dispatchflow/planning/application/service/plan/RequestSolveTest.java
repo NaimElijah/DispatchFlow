@@ -143,12 +143,12 @@ class RequestSolveTest {
     }
 
     @Test
-    void GivenNoLimit_WhenRequestSolve_ThenTheJobHas45Seconds() {
+    void GivenNoLimit_WhenRequestSolve_ThenTheJobHas60Seconds() {
         request(aDraftPlan(), Optional.empty(), Optional.empty());
 
         assertThat(jobs.all())
                 .singleElement()
-                .satisfies(job -> assertThat(job.limit()).isEqualTo(SolveLimit.daily(Duration.ofSeconds(45))));
+                .satisfies(job -> assertThat(job.limit()).isEqualTo(SolveLimit.daily(Duration.ofSeconds(60))));
     }
 
     @Test

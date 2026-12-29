@@ -55,8 +55,8 @@ catch-all. Add a typed address to it, and a row to the table above, with a new s
 address's normalized text, which the command computes as the core does, and answers a `PointAddress`
 scoring 100 at the house's OpenStreetMap point, which the core reads as EXACT. The one doubtful
 address #222 picks, kept in `locations.json` with `"doubtful": true`, answers a `StreetName` scoring
-95, PARTIAL. The points are OpenStreetMap's (ODbL), never Esri's: when Esri can't place a demo
-address, replace the address, never its point.
+95, PARTIAL, at a point chosen by hand. The other points are OpenStreetMap's (ODbL), and none is
+Esri's: when Esri can't place a demo address, replace the address, never its point.
 
 `FakeEsriStubsTest` reads them too: every address of the core's copy of the demo CSV,
 `src/backend/core/src/test/resources/import/demo-day.csv`, must come back EXACT. WireMock reads the

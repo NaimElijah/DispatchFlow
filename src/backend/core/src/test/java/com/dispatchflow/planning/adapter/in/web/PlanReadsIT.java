@@ -423,7 +423,7 @@ class PlanReadsIT {
         assertThat(read(answer, "$.jobId", String.class)).isEqualTo(job.value().toString());
         assertThat(read(answer, "$.planId", String.class))
                 .isEqualTo(plan.value().toString());
-        assertThat(read(answer, "$.limitSeconds", Integer.class)).isEqualTo(45);
+        assertThat(read(answer, "$.limitSeconds", Integer.class)).isEqualTo(60);
         assertThat(read(answer, "$.requestedAt", String.class)).isEqualTo("2027-06-15T05:00:00Z");
         assertThat(read(answer, "$.phase", Map.class))
                 .isEqualTo(Map.of(
