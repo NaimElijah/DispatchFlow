@@ -50,6 +50,24 @@ That re-dates the committed day in place for its own date, so `locations.json` h
 partial, and `fleet.json`'s typed-in customer moves to the place. Commit them with the stubs, then
 write the matrix again.
 
+## An address Esri doesn't match
+
+Every imported address must be an exact match on real Esri, so the flagged list opens with the
+typed-in customer alone (#550). The fake Esri can't show a miss: its stubs come from this day's own
+files. After a check on real Esri, give each row that missed another house, by its reference:
+
+```sh
+mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day \
+    --replace SYN-179-0003 SYN-179-0009 --extract ../../data/osm/israel-and-palestine-<pin>.osm.pbf
+```
+
+Each named row moves to the nearest free house on a street, in its town, that another row stands
+on, since the check found Esri knows those streets. Every other cell, the date and the fleet stay.
+Check only the new addresses on real Esri, without resetting the database, whose geocode cache
+keeps the rest; replace again any that still miss. Then write the matrix again, copy `orders.csv`
+over the core's test copy, commit them with the stubs, and restart `wiremock`. What Esri answered
+stays in the team (ADR-200): write down only that the check is done.
+
 ## Solving it
 
 `matrix.json` comes from an OSRM on the pinned Be'er Sheva extract: `just dev`'s, at the address it
