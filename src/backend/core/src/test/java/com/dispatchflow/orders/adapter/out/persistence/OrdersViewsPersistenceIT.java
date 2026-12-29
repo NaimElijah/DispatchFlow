@@ -192,11 +192,22 @@ class OrdersViewsPersistenceIT {
     void GivenAStoredStateOlderThanItsCreation_WhenSearched_ThenStoredStateInvalid() {
         CustomerId retired = seed(7, ContactName.of("QXDAMAGED הדרום"), PhoneNumber.parse("03-333-3333"));
         change(retired, customer -> customer.retire(InUse.NONE, RETIRED_AT));
-        owner.sql("UPDATE orders.customer SET state_since = ? WHERE id = ?")
-                .params(CREATED.minusSeconds(1).atOffset(ZoneOffset.UTC), retired.value())
-                .update();
+        stateSince(retired, CREATED.minusSeconds(1));
 
-        assertThatThrownBy(() -> views.customersMatching("QXDAMAGED", 50)).isInstanceOf(StoredStateInvalid.class);
+        try {
+            assertThatThrownBy(() -> views.customersMatching("QXDAMAGED", 50)).isInstanceOf(StoredStateInvalid.class);
+        } finally {
+            // Every IT shares this database: a damaged row left behind fails any read of every
+            // customer, such as the list of them all (#534).
+            stateSince(retired, RETIRED_AT);
+        }
+    }
+
+    /** Sets customer {@code id}'s state time as the owner, past every check of the domain. */
+    private void stateSince(CustomerId id, Instant since) {
+        owner.sql("UPDATE orders.customer SET state_since = ? WHERE id = ?")
+                .params(since.atOffset(ZoneOffset.UTC), id.value())
+                .update();
     }
 
     @Test
