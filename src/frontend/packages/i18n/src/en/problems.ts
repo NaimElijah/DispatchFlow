@@ -337,6 +337,12 @@ export const problems = {
       text: 'The queue is full: it holds at most {{limit}} waiting solves.',
       nextStep: 'Try again once one of them has started.',
     },
+    // Planning: reading a route's line along the roads (#228).
+    ROAD_NETWORK_UNAVAILABLE: {
+      text: 'The road network could not be reached, so the line along the roads could not be drawn.',
+      nextStep:
+        'Try again in a minute. If it fails again, a stop may be off every road: check its location.',
+    },
     // Raised only by the app's own checks, before anything is sent.
     INCOMPLETE_TIME_WINDOW: {
       text: 'The window has only one of its two times.',

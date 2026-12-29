@@ -82,6 +82,7 @@ export const planning: Strings<typeof english> = {
     legend: 'מקרא המפה',
     depot: 'מרכז הפצה',
     dropped: 'הזמנה שלא שובצה',
+    routesNotDrawn: 'חלק מהמסלולים לא מוצגים על המפה.',
   },
   solve: {
     title: 'חישוב מסלולים',

@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import { drawnOnMaps } from '../../../../test/drawnMaps.ts'
 import { dragMarkerTo } from '../../../../test/dragMarker.ts'
 import {
@@ -17,6 +18,7 @@ import {
   depotNamed,
   orderOnDate,
   paths,
+  PLAN_DATE,
   PLAN_PATH,
   refusal,
   routeServing,
@@ -35,6 +37,9 @@ import { usePlanSelection } from '../../selectionStore.ts'
 import { DROPPED_ORDERS_RING } from '../DroppedOrderSigns.tsx'
 import { ROUTE_LAYERS } from './routeLayers.ts'
 import { DRAWN_ROUTES_HOOK, type DrawnRoute } from './drawnRoutes.ts'
+
+/** The plan's date, as the router takes it. */
+const DATE = PLAN_DATE as DeliveryDate
 
 /** Route 1's line along the roads, as the core answers it. */
 const LINE_1 = [
@@ -102,6 +107,15 @@ function clickStop(stopId: string) {
   })
 }
 
+/** The open stop popup on the map, by the stop's number its heading says. */
+async function stopPopup(heading: string): Promise<HTMLElement> {
+  const popup = (await screen.findByText(heading, { selector: 'strong' })).parentElement
+  if (popup === null) {
+    throw new Error(`No popup headed "${heading}"`)
+  }
+  return popup
+}
+
 /** The message whose headline this is, and its own Try again button. */
 async function messageHeaded(headline: string) {
   const message = (await screen.findByText(headline)).closest('[role="alert"]')
@@ -111,8 +125,7 @@ async function messageHeaded(headline: string) {
   return { message, tryAgain: () => within(message).getByRole('button', { name: 'Try again' }) }
 }
 
-/** The headlines of the two messages the map can show. */
-const STOPS_NOT_SHOWN = 'The stops are not shown on the map.'
+/** The headline of the message the map shows for a shape it couldn't read. */
 const ROUTES_NOT_DRAWN = 'Some routes are not drawn on the map.'
 
 /** What the routes' test hook holds now, as #259's browser script reads it. */
@@ -177,7 +190,10 @@ describe('the plan’s route lines', () => {
     ])
     clickStop(stopOf('b'))
     // routeServing times the second stop 20 minutes after 08:05 in Israel.
-    expect(await screen.findByText('Arrival 08:25')).toBeDefined()
+    const popup = await stopPopup('Stop 2')
+    expect(within(popup).getByText('08:25').getAttribute('datetime')).toBe(
+      '2026-11-26T06:25:00.000Z',
+    )
   })
 
   test('GivenAReadyPlan_WhenTheScreenOpens_ThenTheMapGetsEachStopsLocationNumberAndPlannedArrival', async () => {
@@ -186,7 +202,10 @@ describe('the plan’s route lines', () => {
     await waitFor(() => expect(stopsDrawn()).toHaveLength(3))
     expect(stopsDrawn().map(({ sequence }) => sequence)).toEqual([1, 2, 1])
     clickStop(stopOf('c'))
-    expect(await screen.findByText('Arrival 08:05')).toBeDefined()
+    const popup = await stopPopup('Stop 1')
+    expect(within(popup).getByText('08:05').getAttribute('datetime')).toBe(
+      '2026-11-26T06:05:00.000Z',
+    )
   })
 
   test('GivenAStopClickedOnTheMap_WhenTheStoreIsRead_ThenItHoldsThatStop', async () => {
@@ -212,22 +231,33 @@ describe('the plan’s route lines', () => {
     ])
   })
 
-  test('GivenTheOrdersReadFails_WhenTheMapLoads_ThenTheLinesStillDrawAndAMessageSaysTheStopsCouldNotBeShown', async () => {
+  test('GivenTheOrdersReadFails_WhenTheMapLoads_ThenTheLinesStillDrawAndTheScreensOneMessageBringsTheStopsBack', async () => {
     let failing = true
     server.use(
       http.get(paths.orders, () => (failing ? refusal(500, 'UNEXPECTED_ERROR') : undefined)),
     )
     renderApp({ path: PLAN_PATH })
 
-    const { tryAgain } = await messageHeaded(STOPS_NOT_SHOWN)
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
     expect(stopsDrawn()).toEqual([])
+    // The screen says so once, for every read beside the plan, and the map adds no second message.
+    expect(await screen.findAllByRole('alert')).toHaveLength(1)
     expect(screen.queryByText(ROUTES_NOT_DRAWN)).toBeNull()
 
     failing = false
-    await userEvent.click(tryAgain())
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(stopsDrawn()).toHaveLength(3))
-    expect(screen.queryByText(STOPS_NOT_SHOWN)).toBeNull()
+  })
+
+  test('GivenAPlanWithNoStop_WhenTheMapLoads_ThenNoOrderIsRead', async () => {
+    core.routes = [routeServing(1, 'v1', [])]
+    // A route nobody drives answers an empty line.
+    core.shapes = {}
+    renderApp({ path: PLAN_PATH })
+
+    await waitFor(() => expect(core.count('GET', shapePath('route 1'))).toBe(1))
+    expect(linesDrawn()).toEqual([])
+    expect(core.count('GET', paths.orders)).toBe(0)
   })
 
   test('GivenOneShapeFails_WhenTheMapLoads_ThenTheOtherLineDrawsAndAMessageSaysWhy', async () => {
@@ -279,7 +309,7 @@ describe('the plan’s route lines', () => {
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
 
     await act(() => router.navigate({ to: '/fleet/depots' }))
-    await act(() => router.navigate({ to: PLAN_PATH }))
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: DATE } }))
 
     await waitFor(() => expect(linesDrawn()).toHaveLength(2))
     expect(shapeReads(core)).toEqual({ 'route 1': 1, 'route 2': 1 })
@@ -297,7 +327,7 @@ describe('the plan’s route lines', () => {
     dragMarkerTo(ENTRANCE)
     await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
     await screen.findByText('The location is saved.')
-    await act(() => router.navigate({ to: PLAN_PATH }))
+    await act(() => router.navigate({ to: '/plans/$date', params: { date: DATE } }))
 
     await waitFor(() => expect(shapeReads(core)).toEqual({ 'route 1': 2, 'route 2': 2 }))
   })

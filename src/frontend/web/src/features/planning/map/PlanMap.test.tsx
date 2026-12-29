@@ -95,11 +95,15 @@ describe('the plan on the map', () => {
 
   test('GivenDroppedOrders_WhenShown_ThenEachWithAPlaceHasASignUnlikeAStops', async () => {
     renderApp({ path: PLAN_PATH })
-    await waitFor(() => expect(drawnOnMaps.sources).not.toEqual([]))
+    await waitFor(() =>
+      expect(drawnOnMaps.sources.some(({ id }) => id === 'dropped-orders')).toBe(true),
+    )
 
     // The one with no location can't be drawn: the list beside the map still has it.
     expect(droppedPoints()).toEqual([[34.95, 29.55]])
-    const [ring, cross] = drawnOnMaps.layers.slice(-2)
+    // By ID: the route lines' layers draw on the same map.
+    const ring = drawnOnMaps.layers.findLast(({ id }) => id === 'dropped-orders-ring')
+    const cross = drawnOnMaps.layers.findLast(({ id }) => id === 'dropped-orders-cross')
     expect(ring).toMatchObject({
       type: 'circle',
       paint: { 'circle-stroke-color': THEME.get('--app-color-field-line') },
@@ -135,7 +139,8 @@ describe('the plan on the map', () => {
     const legend = await screen.findByRole('list', { name: 'Map legend' })
     await within(legend).findByText('Truck 1')
     expect(within(legend).getAllByRole('listitem')).toHaveLength(1)
-    expect(drawnOnMaps.sources).toEqual([])
+    // The routes draw, and nothing else: no dropped order's sign and no depot's marker.
+    expect(drawnOnMaps.sources.map(({ id }) => id)).not.toContain('dropped-orders')
     expect(drawnOnMaps.markers).toEqual([])
   })
 

@@ -103,6 +103,7 @@ export const planning = {
     legend: 'Map legend',
     depot: 'Depot',
     dropped: 'Dropped order',
+    routesNotDrawn: 'Some routes are not drawn on the map.',
   },
   solve: {
     title: 'Solve',
