@@ -8,7 +8,11 @@
   white-space: nowrap;
 }
 
-/* Keeps its line while it says nothing, or the save buttons below would move under the pointer. */
+/*
+ * As high and as wide whatever it says, or the save buttons would move under the pointer: the longest
+ * of the texts that show with no message under the row, "No changes to save", fits on its one line.
+ */
 .saveOutcome {
+  inline-size: 7.5rem;
   min-block-size: 1lh;
 }
