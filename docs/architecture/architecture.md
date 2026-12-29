@@ -42,7 +42,7 @@ How DispatchFlow is built, as it is today. What it must do is in
 > and `CompanyService`, which answers the company's profile from the one row the migration creates,
 > and Customers & Orders' `PlaceCustomerLocation`, `RegisterCustomer`, `PlaceOrder` and
 > `GeocodeCustomers`, the geocoding job, each with its `Change`, `CustomerQueries`, of which the search, the flagged customers and the geocoding backlog are built,
-> `OrderQueries`, of which a date's orders are built, `OrdersForDateService`, of which a date's
+> `OrderQueries`, of which a date's orders and the search of every order are built, `OrdersForDateService`, of which a date's
 > uncancelled orders are built,
 > `ServiceAreaCheckService`, `PreviewOrderImport`, which checks an uploaded order file's rows
 > and keeps it as an hour-long preview, `ConfirmOrderImport` and `DiscardOrderImport`, each with
@@ -246,7 +246,7 @@ it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Chang
 `ImportQueries`, which `OrderImportController` serves, `ExpireImportPreviews` with its `Change`, which
 `ExpireImportPreviewsSchedule` runs every hour, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 customers, list the flagged ones and count the geocoding lookups waiting, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
-`ofDate` lists a date's orders, which `OrderController` serves, and `OrdersForDateService`, whose
+`ofDate` lists a date's orders and `search` finds a page of every order, which `OrderController` serves, and `OrdersForDateService`, whose
 `uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `register` and `drivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `unlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `roster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path
@@ -314,7 +314,7 @@ import-batch, customer and order repositories, `ConfirmOrderImportChange` those 
 geocoding outbox, `DiscardOrderImportChange` and `ExpireImportPreviewsChange` the import-batch repository, `RegisterCustomerChange` the customer
 repository and the geocoding outbox, `GeocodeCustomersChange` the customer repository and the
 geocoding outbox, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
-`PlanningViews`, and `CustomerQueries`' search, flagged customers and geocoding backlog, `OrderQueries`' `ofDate`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
+`PlanningViews`, and `CustomerQueries`' search, flagged customers and geocoding backlog, `OrderQueries`' `ofDate` and `search`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
 core's first read adapters
 ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)), and Fleet's `AddDepotChange`, `ChangeDepotChange`, `ChangeDepotHoursChange`, `AddVehicleChange` and `ChangeVehicleChange` call the fleet register, and `RegisterDriverChange` and `ChangeDriverDetailsChange` the driver repository, both of which `FleetQueries` reads through `JpaFleetViews`. No other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
@@ -451,7 +451,7 @@ Below it, `web.security` knows who the caller is
   trace filter puts back on the request's error and async dispatches; a changing call to an
   operation first writes its refused audit record, as a race's is (see below). Every method but `GET`,
   `HEAD`, `OPTIONS` and `TRACE` counts as changing, unless the handler is marked `@ReadsOnly`, as the
-  customer search and the likely-duplicate check are (ADR-223, ADR-236). No operation is open yet, and #171 adds the role check's 403 here.
+  customer search, the likely-duplicate check and the order search are (ADR-223, ADR-236, ADR-237). No operation is open yet, and #171 adds the role check's 403 here.
 - `PreconditionHeadersInterceptor`, after `AccessInterceptor` on the client API, refuses a call to
   an operation whose generated signature takes both `If-Match` and `If-None-Match` when it carries
   neither (400 `MISSING_PARAMETER` on `If-Match`) or both (400 `INVALID_VALUE` on `If-None-Match`),

@@ -146,7 +146,7 @@ public interface OrdersViews {
      * without their statuses (FR-421, FR-259). An anonymized customer's order has no name, address
      * or location (BR-98).
      *
-     * @param filter what narrows the list; {@link OrderFilter#NONE} for every order
+     * @param filter what narrows the list; one whose every part is empty lists every order
      * @param offset how many orders, in the list's order, come before the page, 0 or more
      * @param limit the most orders to answer, 1 or more
      * @return the page's orders, each once, ordered by delivery date, the latest first, then by the

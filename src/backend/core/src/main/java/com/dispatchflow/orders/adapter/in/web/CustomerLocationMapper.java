@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Writes a customer's point and flags as the contract's types, for every answer of this module that
- * carries them: the flagged customers and a date's orders.
+ * carries them: the flagged customers and a date's orders, and the search of every order, which
+ * carries the flags alone.
  */
 final class CustomerLocationMapper {
 

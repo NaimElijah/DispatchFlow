@@ -1,6 +1,6 @@
 # ADR-235: A client API list is paged by offset, and says whether more follow
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-237
 - **Date:** 2026-12-29
 
 ## Context

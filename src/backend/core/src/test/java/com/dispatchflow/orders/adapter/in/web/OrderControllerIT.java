@@ -663,6 +663,51 @@ class OrderControllerIT {
         assertThat(recordedOutcomesOfCall(read(result, "$.traceId"))).isEmpty();
     }
 
+    @Test
+    void GivenOrdersThatEachFailOneFilter_WhenSearchOrdersIsCalledWithAllOfThem_ThenOnlyTheOneThatMatchesComesBack() {
+        int n = 62;
+        CustomerId toCheck = aCustomer(n, false);
+        change(
+                toCheck,
+                customer -> customer.recordGeocode(
+                        new GeocodeResult.NotFound(
+                                NormalizedAddress.of(customer.address().orElseThrow())),
+                        CustomerBuilder.AREA));
+        CustomerId notToCheck = aCustomer(n + 1, false);
+        LocalDate from = dateOf(n + 1);
+        LocalDate to = dateOf(n + 2);
+        placedWithReference(toCheck, dateOf(n), "QXFOUR-BEFORE");
+        String matching = placedWithReference(toCheck, from, "QXFOUR-MATCH");
+        placedWithReference(notToCheck, from, "QXFOUR-NO-FLAG");
+        placedWithReference(toCheck, to, "QXANOTHER");
+        placedWithReference(toCheck, dateOf(n + 3), "QXFOUR-AFTER");
+        cancel(OrderId.of(UUID.fromString(matching)));
+
+        MvcTestResult found = searchOrders("{\"text\":\"QXFOUR\",\"fromDate\":\"" + from + "\",\"toDate\":\"" + to
+                + "\",\"onlyAddressToCheck\":true,\"offset\":0,\"limit\":50}");
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(found)
+                .bodyJson()
+                .extractingPath("$.orders[*].orderId")
+                .asArray()
+                .containsExactly(matching);
+        assertThat(found)
+                .bodyJson()
+                .extractingPath("$.orders[0]")
+                .convertTo(Map.class)
+                .satisfies(order -> {
+                    assertThat(order).containsEntry("cancelled", true);
+                    assertThat(order).containsEntry("hasLocation", false);
+                    assertThat(order).containsEntry("flags", List.of("NO_MATCH"));
+                });
+    }
+
+    /** Places a bare order with a reference, and answers its ID; a refused order has none, so it fails here. */
+    private String placedWithReference(CustomerId customer, LocalDate date, String reference) {
+        return read(postOrder(bodyWithText(customer, date, "reference", reference)), "$.orderId");
+    }
+
     private MvcTestResult searchOrders(String body) {
         return mvc.post()
                 .uri("/api/v1/orders/search")

@@ -313,7 +313,7 @@ a client of the core generated from the contract; and the phone app a heading. T
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.
 The core's persistence adapters store every module's aggregates in PostgreSQL, and Planning's read
-side reads its own for the planning screen, Customers & Orders' its own for the customer search and list, the flagged addresses, the geocoding backlog and a date's orders, and Fleet's its own for the register and the drivers.
+side reads its own for the planning screen, Customers & Orders' its own for the customer search and list, the flagged addresses, the geocoding backlog, a date's orders and the search of every order, and Fleet's its own for the register and the drivers.
 [architecture.md](docs/architecture/architecture.md) describes that system as it is, and
 [code-structure.md](docs/architecture/code-structure.md) the repository layout.
 

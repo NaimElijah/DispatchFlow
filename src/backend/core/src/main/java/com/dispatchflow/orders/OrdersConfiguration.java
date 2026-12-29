@@ -44,8 +44,8 @@ import org.springframework.context.annotation.Import;
  * search}, which #196 builds, its {@code flagged}, which #219 builds, its {@code
  * geocodingBacklog}, which #396 builds, and its {@code likelyDuplicates}, which #535 builds, while
  * its {@code show} still throws until its ticket builds it. {@code OrderQueries} is wired the
- * same way: its {@code ofDate}, which #211 built, while its {@code show} still
- * throws until its ticket builds it; and {@code ImportQueries}: its {@code preview} and {@code
+ * same way: its {@code ofDate}, which #211 built, and its {@code search}, which #533 builds, while
+ * its {@code show} still throws until its ticket builds it; and {@code ImportQueries}: its {@code preview} and {@code
  * show}, which #213 built, while its {@code template} still throws.
  */
 @Configuration(proxyBeanMethods = false)
