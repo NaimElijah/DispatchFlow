@@ -705,10 +705,10 @@ class CustomerControllerIT {
 
     @Test
     void GivenAnActiveCustomerWithThePhone_WhenChecked_ThenItIsAnswered() {
-        CustomerId stored = aDuplicateCandidate(931, "QXDUP Phone", "+972527659131", "רחוב QXDUP 31, דימונה", false);
+        CustomerId stored = aDuplicateCandidate(931, "QXDUP Phone", "+972500009131", "רחוב QXDUP 31, דימונה", false);
 
         // The phone is typed in its national form, so only its E.164 form can match it.
-        MvcTestResult result = findLikelyDuplicates("052-765-9131", "רחוב QXDUP 99, ערד");
+        MvcTestResult result = findLikelyDuplicates("050-000-9131", "רחוב QXDUP 99, ערד");
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
@@ -721,10 +721,10 @@ class CustomerControllerIT {
 
     @Test
     void GivenAnActiveCustomerAtTheAddress_WhenChecked_ThenItIsAnswered() {
-        CustomerId stored = aDuplicateCandidate(932, "QXDUP Address", "+972527659132", "רח' QXDUP 32, דימונה", false);
+        CustomerId stored = aDuplicateCandidate(932, "QXDUP Address", "+972500009132", "רח' QXDUP 32, דימונה", false);
 
         // The abbreviation and the punctuation differ, but the normalized addresses are equal (FR-398).
-        MvcTestResult result = findLikelyDuplicates("052-765-9932", "רחוב  QXDUP 32 / דימונה");
+        MvcTestResult result = findLikelyDuplicates("050-000-9932", "רחוב  QXDUP 32 / דימונה");
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(readList(result, "$.duplicates[*].customer.customerId"))
@@ -735,10 +735,10 @@ class CustomerControllerIT {
 
     @Test
     void GivenTwoCustomersSharingOneEach_WhenChecked_ThenBothComeByName() {
-        CustomerId byAddress = aDuplicateCandidate(933, "QXDUP Bet", "+972527659133", "רחוב QXDUP 33, דימונה", false);
-        CustomerId byPhone = aDuplicateCandidate(934, "QXDUP Alef", "+972527659134", "רחוב QXDUP 34, דימונה", false);
+        CustomerId byAddress = aDuplicateCandidate(933, "QXDUP Bet", "+972500009133", "רחוב QXDUP 33, דימונה", false);
+        CustomerId byPhone = aDuplicateCandidate(934, "QXDUP Alef", "+972500009134", "רחוב QXDUP 34, דימונה", false);
 
-        MvcTestResult result = findLikelyDuplicates("+972527659134", "רחוב QXDUP 33, דימונה");
+        MvcTestResult result = findLikelyDuplicates("+972500009134", "רחוב QXDUP 33, דימונה");
 
         assertThat(readList(result, "$.duplicates[*].customer.customerId"))
                 .containsExactly(byPhone.value().toString(), byAddress.value().toString());
@@ -746,9 +746,9 @@ class CustomerControllerIT {
 
     @Test
     void GivenOnlyARetiredCustomerWithThePhone_WhenChecked_ThenNoneIsAnswered() {
-        aDuplicateCandidate(935, "QXDUP Retired", "+972527659135", "רחוב QXDUP 35, דימונה", true);
+        aDuplicateCandidate(935, "QXDUP Retired", "+972500009135", "רחוב QXDUP 35, דימונה", true);
 
-        MvcTestResult result = findLikelyDuplicates("052-765-9135", "רחוב QXDUP 35, דימונה");
+        MvcTestResult result = findLikelyDuplicates("050-000-9135", "רחוב QXDUP 35, דימונה");
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(readList(result, "$.duplicates[*]")).isEmpty();
@@ -756,7 +756,7 @@ class CustomerControllerIT {
 
     @Test
     void GivenNoMatch_WhenChecked_ThenTheListIsEmpty() {
-        MvcTestResult result = findLikelyDuplicates("052-765-9136", "רחוב QXDUP 36, דימונה");
+        MvcTestResult result = findLikelyDuplicates("050-000-9136", "רחוב QXDUP 36, דימונה");
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(readList(result, "$.duplicates[*]")).isEmpty();
@@ -767,7 +767,7 @@ class CustomerControllerIT {
             delimiter = '|',
             value = {
                 "phone | not-a-phone | רחוב QXDUP 37, דימונה | INVALID_PHONE_NUMBER",
-                "address | 052-765-9137 | ' , ' | BLANK_ADDRESS"
+                "address | 050-000-9137 | ' , ' | BLANK_ADDRESS"
             })
     void GivenAValueTheSaveWouldRefuse_WhenChecked_Then422OnItsFieldAndNoAuditRecord(
             String field, String phone, String address, String code) {
@@ -784,9 +784,11 @@ class CustomerControllerIT {
     @Test
     void GivenAPropertyTheContractLacks_WhenChecked_Then400() {
         MvcTestResult result =
-                postLikelyDuplicates("{\"phone\":\"052-765-9138\",\"address\":\"רחוב QXDUP 38\",\"name\":\"QXDUP\"}");
+                postLikelyDuplicates("{\"phone\":\"050-000-9138\",\"address\":\"רחוב QXDUP 38\",\"name\":\"QXDUP\"}");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("UNKNOWN_PROPERTY");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/name");
     }
 
     private MvcTestResult findLikelyDuplicates(String phone, String address) {
