@@ -16,7 +16,7 @@ import type { UnrosteredDriver } from './rosterRows.ts'
 import { RosterVehicleName } from './RosterTable.tsx'
 import { RowFormElement } from './row/RowForm.tsx'
 
-const columnHelper = createDataTableColumns<UnrosteredDriver>()
+const columnHelper = createDataTableColumns<OpenShift>()
 
 /** A driver's default shift, or its fields while it is being added to the date. */
 function ShiftCell({ driver: { defaultShift } }: UnrosteredDriver) {
@@ -44,9 +44,9 @@ function ActionsCell({
   buttonId,
   onOpen,
 }: {
-  readonly driver: UnrosteredDriver
+  readonly driver: OpenShift
   readonly buttonId: string
-  readonly onOpen: (driver: UnrosteredDriver) => void
+  readonly onOpen: (driver: OpenShift) => void
 }) {
   const { t } = useTranslation('fleet')
   const { t: tCommon } = useTranslation('common')
@@ -88,7 +88,7 @@ function ActionsCell({
 function columnsFor(
   t: TFunction<'fleet'>,
   buttonIdOf: (accountId: string) => string,
-  onOpen: (driver: UnrosteredDriver) => void,
+  onOpen: (driver: OpenShift) => void,
 ) {
   return columnHelper.columns([
     columnHelper.accessor(({ driver }) => driver.name, {
@@ -122,7 +122,7 @@ function columnsFor(
 export interface UnrosteredDriversProps {
   readonly unrostered: readonly UnrosteredDriver[]
   readonly editing: RosterEditing
-  /** Called with a driver's account ID once they are on the date, for the focus to go to their row. */
+  /** Called once a driver is on the date, with their account ID, if the focus is to go to their row. */
   readonly onRostered: (accountId: string) => void
 }
 
@@ -144,20 +144,25 @@ export function UnrosteredDrivers({ unrostered, editing, onRostered }: Unrostere
   }, [cancelled, id])
 
   const { etag } = editing.read
+  // Never built anew for a new version: new columns make every cell anew, and that would drop the
+  // focus, the click or the digits that are in one.
   const columns = useMemo(
     () =>
       columnsFor(
         t,
         (accountId) => `${id}-${accountId}`,
-        (driver) => setOpen((shifts) => [...shifts, { ...driver, etag }]),
+        (driver) => setOpen((shifts) => [...shifts, driver]),
       ),
-    [t, id, etag],
+    [t, id],
   )
   const rows = useMemo(() => {
     const isListed = ({ driver }: OpenShift) =>
       unrostered.some((each) => each.driver.accountId === driver.accountId)
-    return [...unrostered, ...open.filter((shift) => !isListed(shift))]
-  }, [unrostered, open])
+    return [
+      ...unrostered.map((each) => ({ ...each, etag })),
+      ...open.filter((shift) => !isListed(shift)),
+    ]
+  }, [unrostered, open, etag])
   const close = (accountId: string) =>
     setOpen((shifts) => shifts.filter(({ driver }) => driver.accountId !== accountId))
 
@@ -180,9 +185,11 @@ export function UnrosteredDrivers({ unrostered, editing, onRostered }: Unrostere
               close(accountId)
               setCancelled({ accountId })
             }}
-            onRostered={() => {
+            onRostered={(hadFocus) => {
               close(accountId)
-              onRostered(accountId)
+              if (hadFocus) {
+                onRostered(accountId)
+              }
             }}
             columnCount={columnCount}
           >

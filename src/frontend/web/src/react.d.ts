@@ -4,7 +4,7 @@ import type {} from 'react'
 // to the page as it is written. Delete this file once @types/react knows the attribute.
 declare module 'react' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must repeat React's own `T` to merge
-  interface FormHTMLAttributes<T> {
+  interface HTMLAttributes<T> {
     writingsuggestions?: 'true' | 'false' | undefined
   }
 }

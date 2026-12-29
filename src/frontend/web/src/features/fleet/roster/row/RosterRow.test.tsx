@@ -390,10 +390,10 @@ describe('the vehicles a row offers', () => {
     await waitFor(() =>
       expect(screen.queryByRole('combobox', { name: 'Vehicle for Dana Levi' })).toBeNull(),
     )
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Roster' }))
     expect(changesSent(core)).toEqual([['unassignVehicle', '"0"', undefined]])
     expect((await cellsOf('Dana Levi'))[1]).toBe('No vehicle')
     expect(await offeredTo(user, 'Omer Katz')).toContain('V01 · 1000001')
-    expect(document.activeElement).not.toBe(document.body)
   })
 })
 
@@ -999,4 +999,284 @@ test('GivenHebrew_WhenARowIsEdited_ThenItsFieldsAndRefusalsAreHebrew', async () 
   expect(message.textContent).toContain('הרכב הקודם הוסר, ולכן לנהג הזה אין עכשיו רכב.')
   expect(screen.getByRole('button', { name: 'הוספת נהג לתאריך' })).toBeDefined()
   expect(screen.getByRole('button', { name: 'הוספת משמרת עבור Gil Paz' })).toBeDefined()
+})
+
+describe('a roster read again while a row is worked on', () => {
+  const GIL = driver(4, 'Gil Paz', 2)
+  const hoursOf = async (name: string) =>
+    within(await shiftOf(name)).getByRole('spinbutton', { name: 'From, hours' })
+  const addShiftFor = async (user: User, name: string) =>
+    user.click(await screen.findByRole('button', { name: `Add a shift for ${name}` }))
+  /** The driver's status is worked out on each read, so it changes at the roster's same version. */
+  const danaIsNoLongerADriver = () =>
+    server.use(
+      http.get('/api/v1/fleet/rosters/:date', () =>
+        HttpResponse.json(
+          {
+            date: TOMORROW,
+            entries: [entry(1, { status: 'NOT_A_DRIVER' }), entry(2)],
+            unavailableVehicleIds: [],
+          },
+          { headers: { ETag: '"0"' } },
+        ),
+      ),
+    )
+  const danasShiftIsLocked = () =>
+    waitFor(() => expect(screen.queryByRole('group', { name: 'Shift for Dana Levi' })).toBeNull())
+
+  test('GivenARowSavedBefore_WhenItsNextSaveIsRefusedAndReloaded_ThenItNoLongerSaysSaved', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1), entry(2)] },
+    })
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await save(user, 'Dana Levi')
+    await rowIsSaved('Dana Levi')
+    core.changeRosterElsewhere(TOMORROW, ([dana, omer]) => [
+      dana,
+      { ...omer, shift: { start: '09:45', end: '15:00' } },
+    ])
+
+    await typeTime(user, 'Dana Levi', 'From', '1000')
+    await save(user, 'Dana Levi')
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect((await cellsOf('Dana Levi'))[5]).toBe('08:15–15:00')
+    expect(screen.queryByText('Saved')).toBeNull()
+  })
+
+  test('GivenAnEditedShiftOfADriverWhoCanNoLongerBePlanned_WhenNoVehicleIsSaved_ThenOnlyTheVehicleIsTakenOff', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1), entry(2)] },
+    })
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    danaIsNoLongerADriver()
+    showTheTabAgain()
+    await danasShiftIsLocked()
+
+    await choose(user, 'Dana Levi', 'No vehicle')
+    await save(user, 'Dana Levi')
+
+    await waitFor(() => expect(changesSent(core)).toEqual([['unassignVehicle', '"0"', undefined]]))
+  })
+
+  test('GivenAShiftBeingTyped_WhenAnotherRowsSaveIsReadAgain_ThenEveryDigitIsKept', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, GIL],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    renderApp({ path: ROSTER })
+    await addShiftFor(user, 'Gil Paz')
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    const answerReads = core.holdReads()
+    await save(user, 'Dana Levi')
+    await user.click(await hoursOf('Gil Paz'))
+    await user.keyboard('10')
+
+    act(answerReads)
+    await rowIsSaved('Dana Levi')
+    await user.keyboard('30')
+
+    const boxes = within(await shiftOf('Gil Paz')).getAllByRole<HTMLInputElement>('spinbutton')
+    expect(boxes.map(({ value }) => value)).toEqual(['10', '30', '16', '00'])
+  })
+
+  test('GivenTwoOpenShiftsOnADateNobodyRostered_WhenBothAreSavedAtOnce_ThenBothAreStored', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({ ...FLEET, drivers: [DANA, OMER] })
+    renderApp({ path: ROSTER })
+    await addShiftFor(user, 'Dana Levi')
+    await addShiftFor(user, 'Omer Katz')
+
+    await save(user, 'Dana Levi')
+    await save(user, 'Omer Katz')
+
+    await waitFor(() =>
+      expect(changesSent(core).map(([, version]) => version)).toEqual(['none match *', '"0"']),
+    )
+    await vehicleOf('Dana Levi')
+    await vehicleOf('Omer Katz')
+  })
+
+  test('GivenTwoOpenShifts_WhenOneIsStoredWhileTheOtherIsTyped_ThenTheFocusStaysWithTheTyping', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER, GIL],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    renderApp({ path: ROSTER })
+    await addShiftFor(user, 'Omer Katz')
+    await addShiftFor(user, 'Gil Paz')
+    const answerReads = core.holdReads()
+    await save(user, 'Omer Katz')
+    await user.click(await hoursOf('Gil Paz'))
+    await user.keyboard('10')
+
+    act(answerReads)
+    await vehicleOf('Omer Katz')
+    await user.keyboard('30')
+
+    const boxes = within(await shiftOf('Gil Paz')).getAllByRole<HTMLInputElement>('spinbutton')
+    expect(boxes.map(({ value }) => value)).toEqual(['10', '30', '16', '00'])
+    expect((await vehicleOf('Omer Katz')).value).toBe('')
+  })
+
+  test('GivenARowBeingSaved_WhenItIsRefusedWhileAnotherIsWorkedOn_ThenTheFocusStaysThere', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1), entry(2)] },
+    })
+    const answer = holdNext(core, 'changeShift')
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await save(user, 'Dana Levi')
+    const omersHours = await hoursOf('Omer Katz')
+    await user.click(omersHours)
+
+    answer(problem(422, 'NONEXISTENT_LOCAL_TIME', { time: '08:15' }))
+
+    await screen.findByRole('alert')
+    expect(document.activeElement).toBe(omersHours)
+  })
+
+  test('GivenARowReloadedOnce_WhenItsDriverCanNoLongerBePlanned_ThenTheFocusStaysInTheOtherRow', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1), entry(2)] },
+    })
+    core.answerNext('changeShift', () => problem(412, 'STALE_VERSION'))
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await save(user, 'Dana Levi')
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    const omersHours = await hoursOf('Omer Katz')
+    await user.click(omersHours)
+
+    danaIsNoLongerADriver()
+    showTheTabAgain()
+    await danasShiftIsLocked()
+
+    expect(document.activeElement).toBe(omersHours)
+  })
+
+  test('GivenTheRowsFields_WhenTheyShow_ThenTheBrowserIsAskedNotToCheckOrPredictTheirText', async () => {
+    startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    const user = userEvent.setup()
+    renderApp({ path: ROSTER })
+    await addShiftFor(user, 'Omer Katz')
+
+    for (const field of [await vehicleOf('Dana Levi'), await hoursOf('Omer Katz')]) {
+      expect(field.closest('[spellcheck="false"][writingsuggestions="false"]')).not.toBeNull()
+    }
+  })
+})
+
+describe('requests of a date in line', () => {
+  test('GivenAnEditedRow_WhenAnotherSavesItsShiftAndItsVehicle_ThenItSendsTheLastVersion', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1), entry(2, { vehicle: NO_VEHICLE })] },
+    })
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Omer Katz', 'From', '0915')
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await choose(user, 'Dana Levi', 'V02')
+    await save(user, 'Dana Levi')
+    await rowIsSaved('Dana Levi')
+
+    await save(user, 'Omer Katz')
+
+    await rowIsSaved('Omer Katz')
+    expect(changesSent(core).map(([operation, version]) => [operation, version])).toEqual([
+      ['changeShift', '"0"'],
+      ['unassignVehicle', '"1"'],
+      ['assignVehicle', '"2"'],
+      ['changeShift', '"3"'],
+    ])
+  })
+
+  test('GivenAVehicleTakenOff_WhenAFillIsPressedBeforeTheNewOneIsGiven_ThenTheFillWaits', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    const answer = holdNext(core, 'unassignVehicle')
+    renderApp({ path: ROSTER })
+    await choose(user, 'Dana Levi', 'V02')
+    await save(user, 'Dana Levi')
+    await waitFor(() => expect(core.writes).toHaveLength(1))
+
+    await user.click(screen.getByRole('button', { name: 'Fill from defaults' }))
+    core.changeRosterElsewhere(TOMORROW, ([dana]) => [{ ...dana, vehicle: NO_VEHICLE }])
+    answer(new HttpResponse(null, { status: 204, headers: { ETag: '"1"' } }))
+
+    await waitFor(() =>
+      expect(core.writes.map(({ operation }) => operation)).toEqual([
+        'unassignVehicle',
+        'assignVehicle',
+        'fillDayRoster',
+      ]),
+    )
+  })
+
+  test('GivenMidnightPassed_WhenADriverIsAdded_ThenTheRosterSaysWhyAndBecomesReadOnly', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA, OMER],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    core.answerNext('changeShift', () => problem(422, 'DATE_IN_PAST', { date: TOMORROW }))
+    renderApp({ path: ROSTER })
+    await user.click(await screen.findByRole('button', { name: 'Add a shift for Omer Katz' }))
+
+    await save(user, 'Omer Katz')
+
+    await screen.findByText(PAST_LINE)
+    expect(screen.queryByRole('button', { name: 'Fill from defaults' })).toBeNull()
+  })
+
+  test('GivenAVehicleTakenOff_WhenTheServerFailsOnTheNewOne_ThenTheRowSaysItMayNotBeSaved', async () => {
+    const user = userEvent.setup()
+    const core = startFleetCore({
+      ...FLEET,
+      drivers: [DANA],
+      rosters: { [TOMORROW]: [entry(1)] },
+    })
+    core.answerNext('assignVehicle', () => problem(500, 'UNEXPECTED_ERROR'))
+    renderApp({ path: ROSTER })
+    await choose(user, 'Dana Levi', 'V02')
+
+    await save(user, 'Dana Levi')
+
+    await screen.findByText(
+      'The previous vehicle was taken off, but the new one may not have been saved.',
+      { exact: false },
+    )
+    expect(screen.queryByText(LEFT_WITHOUT, { exact: false })).toBeNull()
+  })
 })

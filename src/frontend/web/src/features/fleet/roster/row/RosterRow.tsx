@@ -1,7 +1,7 @@
 import { NO_VEHICLE, rosterRowSchemaFor, type RosterRowFormValues } from '@dispatchflow/schemas'
 import { Alert } from '@mantine/core'
 import type { TFunction } from 'i18next'
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from 'react'
 import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { SelectOption } from '../../../../components/form/fields/SelectField.tsx'
@@ -179,6 +179,8 @@ export function RosterRow({
       // Here, and not once the row is drawn: a field that is reset then can't take the focus yet.
       form.reset(valuesOf(current))
       setStoredKinds([])
+      // What an earlier save did is not what became of the one that was refused.
+      setLastSave(undefined)
     }
     return true
   })
@@ -187,12 +189,22 @@ export function RosterRow({
   const isHeld = isEdited || reloading.save.isPending || save.error !== null
   if (!isHeld && basis.read !== read) {
     setBasis(basisOf(entry, read))
+    if (changesTo(valuesOf(entry), basis).length > 0) {
+      // Someone else's values take the place of the ones this row saved.
+      setLastSave(undefined)
+    }
   }
   useEffect(() => {
     if (basis.isRead && changesTo(form.getValues(), basis).length > 0) {
       form.reset(valuesOf(basis))
     }
   }, [basis, form])
+  useEffect(() => {
+    // Their shift is locked and shows what is stored, so an edit of it can be neither seen nor undone.
+    if (!isPlannable) {
+      form.setValue('shift', valuesOf(basis).shift)
+    }
+  }, [isPlannable, basis, form])
 
   const sending = useFormSending({
     form,
@@ -253,12 +265,13 @@ export function RosterRow({
   const canChangeVehicle = !isPast && (isPlannable || own !== undefined)
   const firstField = canChangeShift ? 'shift.start' : 'vehicleId'
   const { setFocus } = form
+  const focusFirstField = useEffectEvent(() => setFocus(firstField))
   useEffect(() => {
     // The button that was pressed goes with the refusal.
     if (reloading.count > 0) {
-      setFocus(firstField)
+      focusFirstField()
     }
-  }, [reloading.count, setFocus, firstField])
+  }, [reloading.count])
   useEffect(() => {
     if (takesFocus) {
       setFocus('vehicleId')

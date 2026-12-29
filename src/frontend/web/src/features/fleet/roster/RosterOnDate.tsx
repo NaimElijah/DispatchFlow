@@ -222,7 +222,9 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
           )}
           {!isShown && isReading && <Text>{t('roster.loading')}</Text>}
           {lastShown !== undefined && editing !== undefined && (
-            <div hidden={!isShown}>
+            // The fields stand outside their `<form>`, so the browser is asked here what `SchemaForm`
+            // asks it on its own.
+            <div hidden={!isShown} spellCheck={false} writingsuggestions="false">
               <RosterTable
                 rows={lastShown.rows}
                 editing={editing}
@@ -240,6 +242,8 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
           tabIndex={-1}
           aria-label={t('roster.notOnDate')}
           hidden={!isShown}
+          spellCheck={false}
+          writingsuggestions="false"
         >
           <UnrosteredDrivers
             unrostered={lastShown.unrostered}

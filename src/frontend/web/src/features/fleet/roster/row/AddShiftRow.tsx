@@ -27,8 +27,11 @@ export interface AddShiftRowProps {
   readonly editing: RosterEditing
   /** Called when the dispatcher cancels. */
   readonly onCancel: () => void
-  /** Called once the driver is on the date, whoever added them. */
-  readonly onRostered: () => void
+  /**
+   * Called once the driver is on the date, whoever added them, with whether the focus was still in this
+   * row: the dispatcher may be typing in another by then.
+   */
+  readonly onRostered: (hadFocus: boolean) => void
   readonly columnCount: number
   readonly children: ReactNode
 }
@@ -62,7 +65,7 @@ export function AddShiftRow({
       return false
     }
     if (bodyOf(fresh).entries.some((entry) => entry.accountId === accountId)) {
-      onRostered()
+      onRostered(true)
     } else {
       setEtag(fresh.etag)
     }
@@ -83,7 +86,8 @@ export function AddShiftRow({
         }
         throw error
       }
-      onRostered()
+      const row = document.getElementById(formId)?.closest('tr')
+      onRostered(row?.contains(document.activeElement) ?? false)
     },
   })
 

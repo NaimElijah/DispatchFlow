@@ -93,7 +93,15 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
     for (const { path, code, params } of plan?.onFields ?? []) {
       form.setError(path, { type: 'server', message: refusalAsText(code, params) })
     }
-    summary.current?.focus()
+    // A table's rows are forms side by side: one's refusal leaves the focus with the row worked on.
+    const row = formElement.current?.closest('tr')
+    const isFocusElsewhere =
+      row != null &&
+      document.activeElement !== document.body &&
+      !row.contains(document.activeElement)
+    if (!isFocusElsewhere) {
+      summary.current?.focus()
+    }
   }, [failure, plan, form])
 
   const { submitCount, isSubmitSuccessful, isSubmitting } = useFormState({ control: form.control })
