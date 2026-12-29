@@ -1,0 +1,88 @@
+import { Stack, Text, Title } from '@mantine/core'
+import type { TFunction } from 'i18next'
+import { useEffect, useId, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Card } from '../../../components/Card.tsx'
+import { DataTable } from '../../../components/DataTable.tsx'
+import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
+import { writtenPhone } from '../../../components/form/fields/writtenPhone.ts'
+import type { LikelyDuplicate } from './likelyDuplicates.ts'
+
+const columnHelper = createDataTableColumns<LikelyDuplicate>()
+
+/** What a likely duplicate shares with the customer being saved, in words (NFR-46). */
+function sharedText(duplicate: LikelyDuplicate, t: TFunction<'orders'>): string {
+  if (duplicate.samePhone && duplicate.sameAddress) {
+    return t('customerForm.duplicates.sameBoth')
+  }
+  return duplicate.samePhone
+    ? t('customerForm.duplicates.samePhone')
+    : t('customerForm.duplicates.sameAddress')
+}
+
+/** The table's columns. Names, phones and addresses mix Hebrew with Latin, so each sits in `<bdi>`. */
+function columnsFor(t: TFunction<'orders'>) {
+  return columnHelper.columns([
+    columnHelper.accessor((duplicate) => duplicate.customer.name, {
+      id: 'name',
+      header: t('customerForm.duplicates.name'),
+      cell: ({ getValue }) => <bdi>{getValue()}</bdi>,
+    }),
+    columnHelper.accessor((duplicate) => duplicate.customer.phone, {
+      id: 'phone',
+      header: t('customerForm.duplicates.phone'),
+      cell: ({ getValue }) => <bdi dir="ltr">{writtenPhone(getValue())}</bdi>,
+    }),
+    columnHelper.accessor((duplicate) => duplicate.customer.address, {
+      id: 'address',
+      header: t('customerForm.duplicates.address'),
+      cell: ({ getValue }) => <bdi>{getValue()}</bdi>,
+    }),
+    columnHelper.display({
+      id: 'shared',
+      header: t('customerForm.duplicates.shared'),
+      cell: ({ row }) => sharedText(row.original, t),
+    }),
+  ])
+}
+
+/** What the warning shows. */
+export interface LikelyDuplicatesWarningProps {
+  /** The active customers with the same phone or address, by name, at least one. */
+  readonly duplicates: readonly LikelyDuplicate[]
+}
+
+/**
+ * The warning the customer form shows when the customer about to be saved likely exists already
+ * (FR-212): each customer with the same phone or address, by name, phone and address, and which of
+ * the two it shares, in words. It never refuses the save: it says how to save all the same. It takes
+ * the focus as it appears, so a keyboard or screen-reader user meets it before pressing Save again.
+ */
+export function LikelyDuplicatesWarning({ duplicates }: LikelyDuplicatesWarningProps) {
+  const { t } = useTranslation('orders')
+  const titleId = useId()
+  const card = useRef<HTMLElement>(null)
+  const columns = useMemo(() => columnsFor(t), [t])
+  useEffect(() => {
+    card.current?.focus()
+  }, [])
+
+  return (
+    <Card ref={card} tone="warning" tabIndex={-1} aria-labelledby={titleId}>
+      <Stack gap="sm">
+        <Title order={2} size="h4" id={titleId}>
+          {t('customerForm.duplicates.title')}
+        </Title>
+        <Text size="sm">{t('customerForm.duplicates.explanation')}</Text>
+        <DataTable
+          caption={t('customerForm.duplicates.caption')}
+          columns={columns}
+          rows={duplicates}
+          getRowId={(duplicate) => duplicate.customer.customerId}
+          emptyText=""
+        />
+        <Text size="sm">{t('customerForm.duplicates.nextStep')}</Text>
+      </Stack>
+    </Card>
+  )
+}

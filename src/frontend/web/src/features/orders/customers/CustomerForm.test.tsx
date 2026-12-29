@@ -12,6 +12,7 @@ import { renderApp } from '../../../test/renderApp.tsx'
 import { renderComponent } from '../../../test/renderComponent.tsx'
 import { server } from '../../../test/server.ts'
 import { CustomerForm } from './CustomerForm.tsx'
+import type { LikelyDuplicate } from './likelyDuplicates.ts'
 
 const CUSTOMERS_PATH = '/api/v1/customers'
 
@@ -661,6 +662,206 @@ describe('the customer form', () => {
 
     expect(codes).toContain('INVALID_PHONE_NUMBER')
     for (const code of [...codes, 'SERVICE_TIME_NEEDS_WINDOW']) {
+      expect(isProblemCode(code), code).toBe(true)
+      if (isProblemCode(code)) {
+        for (const language of ['en', 'he'] as const) {
+          const { text, nextStep } = resources[language].problems.codes[code]
+          expect(text, `${language} ${code}`).not.toBe('')
+          expect(nextStep, `${language} ${code}`).not.toBe('')
+        }
+      }
+    }
+  })
+})
+
+const CHECK_PATH = '/api/v1/customers/likely-duplicates'
+
+/** An active customer with the phone the form fills in, at another address. */
+const SAME_PHONE: LikelyDuplicate = {
+  customer: {
+    customerId: '0190a5e2-0000-7000-8000-000000000002',
+    name: 'משה כהן',
+    phone: '+972500012345',
+    address: 'Herzl 7, Be’er Sheva',
+    retired: false,
+  },
+  samePhone: true,
+  sameAddress: false,
+}
+
+/** Records each duplicate check the core receives, and answers each with these answers in turn. */
+function answeringChecks(...answers: (() => Response)[]): Request[] {
+  const requests: Request[] = []
+  server.use(
+    http.post(CHECK_PATH, ({ request }) => {
+      requests.push(request.clone())
+      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? none
+      return answer()
+    }),
+  )
+  return requests
+}
+
+/** The core's answer to a check, finding these customers. */
+function finding(...duplicates: LikelyDuplicate[]): () => Response {
+  return () => HttpResponse.json({ duplicates })
+}
+
+const none = finding()
+
+/** The warning's rows, each as its cells' text. */
+async function warnedRows(caption = 'Customers it may duplicate'): Promise<string[][]> {
+  const table = await screen.findByRole('table', { name: caption })
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent ?? ''),
+    )
+}
+
+describe('the likely-duplicate warning', () => {
+  test('GivenNoLikelyDuplicate_WhenSaved_ThenTheCustomerIsRegisteredAtOnce', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(none)
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(1)
+    // The phone and the address travel in the body, never in the address bar (ADR-223).
+    expect(new URL(checks[0].url).search).toBe('')
+    expect(await checks[0].json()).toEqual({ phone: '0500012345', address: 'Herzl 5, Be’er Sheva' })
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenACustomerWithTheSamePhone_WhenSaved_ThenTheWarningListsItAndNothingIsRegistered', async () => {
+    const user = userEvent.setup()
+    answeringChecks(finding(SAME_PHONE))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const warning = await screen.findByRole('region', { name: 'This customer may already exist' })
+    expect(await warnedRows()).toEqual([
+      ['משה כהן', '050-001-2345', 'Herzl 7, Be’er Sheva', 'Same phone'],
+    ])
+    // A keyboard or screen-reader user meets the warning first.
+    await waitFor(() => expect(document.activeElement).toBe(warning))
+    expect(screen.getByRole('button', { name: 'Save anyway' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Save customer' })).toBeNull()
+    expect(registrations).toHaveLength(0)
+    expect(screen.queryByText('The customer is saved.')).toBeNull()
+  })
+
+  test('GivenTheWarning_WhenSaveAnywayIsPressed_ThenTheCustomerIsRegistered', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(finding(SAME_PHONE))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Save anyway' }))
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    // Save anyway saves as typed, without checking again.
+    expect(checks).toHaveLength(1)
+    expect(registrations).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'This customer may already exist' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save customer' })).toBeDefined()
+  })
+
+  test('GivenTheWarning_WhenThePhoneChanges_ThenTheWarningGoesAndSaveChecksAgain', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(finding(SAME_PHONE), none)
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await screen.findByRole('region', { name: 'This customer may already exist' })
+
+    const phone = screen.getByRole('textbox', { name: 'Phone' })
+    await user.clear(phone)
+    await user.type(phone, '0500012399')
+
+    expect(screen.queryByRole('region', { name: 'This customer may already exist' })).toBeNull()
+    await save(user)
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(2)
+    expect(await checks[1].json()).toEqual({ phone: '0500012399', address: 'Herzl 5, Be’er Sheva' })
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenTheCheckFails_WhenSaved_ThenNothingIsRegisteredAndTheFailureShows', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(problem(500, 'UNEXPECTED_ERROR'), none)
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const summary = await screen.findByRole('alert')
+    expect(registrations).toHaveLength(0)
+    // The check stored nothing, so its failure says nothing of a customer that may be stored,
+    // and offers to try again.
+    expect(within(summary).queryByText(/may already be saved/)).toBeNull()
+    await user.click(within(summary).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(2)
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenTheCheckRefusesThePhone_WhenSaved_ThenThePhoneFieldShowsItsText', async () => {
+    const user = userEvent.setup()
+    answeringChecks(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'Phone',
+        description:
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
+      }),
+    ).toBeDefined()
+    expect(registrations).toHaveLength(0)
+  })
+
+  test('GivenTheWarningInHebrew_WhenItShows_ThenItIsInHebrewAndRightToLeft', async () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    const user = userEvent.setup()
+    answeringChecks(finding({ ...SAME_PHONE, sameAddress: true }))
+    answeringRegistrations(registered)
+    renderApp({ path: '/customers/new' })
+    await user.type(await screen.findByRole('textbox', { name: 'שם הלקוח' }), 'דנה לוי')
+    await user.type(screen.getByRole('textbox', { name: 'טלפון' }), '0500012345')
+    await user.type(screen.getByRole('textbox', { name: 'כתובת' }), 'הרצל 7, באר שבע')
+
+    await user.click(screen.getByRole('button', { name: 'שמירת הלקוח' }))
+
+    expect(await screen.findByRole('region', { name: 'ייתכן שהלקוח כבר קיים' })).toBeDefined()
+    expect((await warnedRows('לקוחות שייתכן שזה כפילות שלהם'))[0][3]).toBe('אותו טלפון ואותה כתובת')
+    expect(screen.getByRole('button', { name: 'שמירה בכל זאת' })).toBeDefined()
+    expect(document.documentElement.dir).toBe('rtl')
+  })
+
+  test('GivenEveryCodeTheCheckRefusesWith_WhenLookedUp_ThenEachHasTextAndANextStepInBothLanguages', () => {
+    const codes = codesInOperationTable('findLikelyDuplicateCustomers', '422')
+
+    expect(codes).toContain('INVALID_PHONE_NUMBER')
+    for (const code of codes) {
       expect(isProblemCode(code), code).toBe(true)
       if (isProblemCode(code)) {
         for (const language of ['en', 'he'] as const) {

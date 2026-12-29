@@ -54,7 +54,23 @@ export const orders = {
     serviceTime: 'Default service time',
     serviceTimeHint: "Only with a window. If it's empty, each order needs its own service time.",
     save: 'Save customer',
+    saveAnyway: 'Save anyway',
     saved: 'The customer is saved.',
+    duplicates: {
+      title: 'This customer may already exist',
+      explanation:
+        'Another customer has the same phone or address. Check it is not the same one before you save.',
+      caption: 'Customers it may duplicate',
+      name: 'Customer',
+      phone: 'Phone',
+      address: 'Address',
+      shared: 'Shares',
+      samePhone: 'Same phone',
+      sameAddress: 'Same address',
+      sameBoth: 'Same phone and address',
+      nextStep:
+        'To save a new customer all the same, press Save anyway. Changing the phone or the address checks again.',
+    },
   },
   orderForm: {
     title: 'New order',

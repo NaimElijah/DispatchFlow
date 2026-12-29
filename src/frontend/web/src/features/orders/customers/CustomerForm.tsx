@@ -13,8 +13,11 @@ import { TimeWindowField } from '../../../components/form/fields/TimeWindowField
 import type { FieldFor } from '../../../components/form/planProblem.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm } from '../../../components/form/SchemaForm.tsx'
+import type { FormSave } from '../../../components/form/useFormSending.ts'
 import { useSchemaForm } from '../../../components/form/useSchemaForm.ts'
 import { useNotifySaved } from '../../../components/useNotifySaved.ts'
+import { useLikelyDuplicateCheck } from './likelyDuplicates.ts'
+import { LikelyDuplicatesWarning } from './LikelyDuplicatesWarning.tsx'
 import { useRegisterCustomer } from './registerCustomer.ts'
 import classes from './CustomerForm.module.css'
 
@@ -47,13 +50,42 @@ const fieldFor: FieldFor<RegisterCustomerFormValues> = (code) =>
  * send it again (ADR-222). A busy core stored nothing, so it keeps Try again.
  * The customer's location is placed by geocoding after the save, and a doubtful one is fixed from
  * the flagged addresses, so the form shows none of it.
+ *
+ * Before it registers, Save asks the core for the active customers with the same phone or address
+ * (FR-212). If there are any, it saves nothing and shows them in a warning, and Save reads *Save
+ * anyway*, which registers the customer as typed. The warning stays only while the phone and the
+ * address are the ones it was found for: a change to either takes it away, and the next Save checks
+ * again. A failed check saved nothing, so it shows as a read's failure, with Try again.
  */
 export function CustomerForm() {
   const { t } = useTranslation('orders')
   const notifySaved = useNotifySaved()
   const form = useSchemaForm(registerCustomerSchema, { defaultValues: EMPTY })
   const save = useRegisterCustomer()
+  const check = useLikelyDuplicateCheck()
   const { control } = form
+  // Whether the last check found likely duplicates for the phone and address as they are now.
+  const [isWarned, setWarned] = useState(false)
+  const resetCheck = check.reset
+  useEffect(() => {
+    const { unsubscribe } = form.watch((_values, { name }) => {
+      if (name === 'phone' || name === 'address') {
+        // The customers found are personal data: they go with the warning they show in.
+        setWarned(false)
+        resetCheck()
+      }
+    })
+    return unsubscribe
+  }, [form, resetCheck])
+  // The form shows one failure and one pending state: the check's, then the registration's.
+  const sending: FormSave = {
+    isPending: check.isPending || save.isPending,
+    error: check.error ?? save.error,
+    reset: () => {
+      check.reset()
+      save.reset()
+    },
+  }
   const [saves, setSaves] = useState(0)
   useEffect(() => {
     // After the reset has rendered: a reset drops the fields' refs until they register again.
@@ -67,14 +99,23 @@ export function CustomerForm() {
       <SchemaForm
         form={form}
         schema={registerCustomerSchema}
-        save={save}
+        save={sending}
         fieldFor={fieldFor}
-        operation="create"
+        operation={check.error === null ? 'create' : 'read'}
         onSubmit={async (body) => {
+          if (!isWarned) {
+            const duplicates = await check.mutateAsync({ phone: body.phone, address: body.address })
+            if (duplicates.length > 0) {
+              setWarned(true)
+              return
+            }
+          }
           await save.mutateAsync(body)
           form.reset(EMPTY)
-          // The saved customer is personal data: the mutation forgets it once the form has.
+          // The saved customer is personal data: the mutations forget it once the form has.
           save.reset()
+          check.reset()
+          setWarned(false)
           setSaves((count) => count + 1)
           notifySaved({ text: t('customerForm.saved') })
         }}
@@ -104,7 +145,10 @@ export function CustomerForm() {
           max={MINUTES_IN_A_DAY}
           rechecks="defaults.window"
         />
-        <SaveButton>{t('customerForm.save')}</SaveButton>
+        {isWarned && check.data !== undefined && (
+          <LikelyDuplicatesWarning duplicates={check.data} />
+        )}
+        <SaveButton>{isWarned ? t('customerForm.saveAnyway') : t('customerForm.save')}</SaveButton>
       </SchemaForm>
     </div>
   )

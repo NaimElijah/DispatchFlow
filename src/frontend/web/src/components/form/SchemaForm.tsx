@@ -16,9 +16,11 @@ export interface SchemaFormProps<TValues extends FieldValues, TParsed> extends F
   /**
    * What the save does: a `write`, the default, changes a record at the version it was read at; a
    * `create` makes a new one, which nothing stops from being stored twice, so a failure that may
-   * have stored it offers no way to send it again.
+   * have stored it offers no way to send it again. A `read` is for the failure of a check the save
+   * runs first, such as the customer form's for likely duplicates: it stored nothing, so it offers
+   * Try again whatever went wrong.
    */
-  readonly operation?: 'write' | 'create'
+  readonly operation?: 'read' | 'write' | 'create'
   /**
    * Reloads the record the form changes, offered when someone else changed it first or the core
    * failed on a `write`. The form drops the failure's message first.
