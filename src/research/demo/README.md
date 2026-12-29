@@ -70,9 +70,10 @@ which may be in another town. Every other cell, the date and the fleet stay.
 Check only the new addresses on real Esri, by typing each in as a new customer: a second import
 refuses the references it has already taken (FR-211). Don't reset the database, whose geocode cache
 keeps the rest. If a new address misses too, run the command again with
-`--avoid "<address>" "<address>"...`, naming every house the earlier rounds replaced. The command
-keeps no record of them, and would often give the last one back. Set the geocoder back to `fake` as
-soon as the check ends.
+`--avoid "<address>" "<address>"...`, naming every house the earlier rounds replaced, or it would
+often give the last one back. The command prints each row's old and new address and keeps no record
+of them, so note them down after every round. Set the geocoder back to `fake` as soon as the check
+ends.
 
 Then write the matrix again, copy `orders.csv` over the core's test copy, commit them with the
 stubs, and restart `wiremock`. What Esri answered stays in the team (ADR-200): write down only that
@@ -102,13 +103,13 @@ mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day 
 
 From Geofabrik's extract of 1 December 2026 (`israel-and-palestine-261201.osm.pbf`, the root
 justfile's `geofabrik_extract`), with the seed 179. The extract changes every month, so the same
-seed may later draw other addresses: these files keep the day stable. Some rows were then moved
-with `--replace`, which generating again undoes: after it, check every address on real Esri again.
+seed may later draw other addresses: these files keep the day stable. Generating again undoes
+every `--replace`: after it, check every address on real Esri again.
 
 `just seed`'s day took 20 of the 100 OpenStreetMap features ADR-219 allows, and this one holds 62,
 the typed-in building among them. A house that `--replace` moved a row away from stays in git's
-history and counts too, so before you add a place, count the distinct addresses `locations.json` has
-ever held.
+history and counts too. So before you add a place, count the distinct addresses `locations.json` has
+ever held, and add the depot and `just seed`'s 20.
 
 Generate again only to tune the day (#222), then write the matrix again, copy `orders.csv` over the
 core's test copy, `src/backend/core/src/test/resources/import/demo-day.csv`, and commit the stubs

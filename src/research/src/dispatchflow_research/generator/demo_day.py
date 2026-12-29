@@ -64,10 +64,12 @@ The fixed parameters, beyond #159's own distributions:
 
 import argparse
 import csv
+import io
 import json
 import math
 import random
 import re
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time
@@ -595,7 +597,11 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
 
 
 def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> None:
-    """Moves the named rows to new houses in the day's folder, then its stubs; exits on refusal."""
+    """Moves the named rows to new houses in the day's folder, then its stubs; exits on refusal.
+
+    It prints each row's old and new address: a later round's `--avoid` needs them, and no file
+    keeps them.
+    """
     others = parsed.generate or parsed.date is not None or parsed.out is not None
     if others or any(
         p is not None for p in (parsed.doubtful, parsed.doubtful_at, parsed.doubtful_place)
@@ -607,8 +613,9 @@ def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> Non
         parser.error("--replace in another folder than demo/ needs --mappings too")
     mappings: Path = parsed.mappings or DEFAULT_MAPPINGS
     try:
+        before = read_entries(parsed.day)
         entries = replace_addresses(
-            read_entries(parsed.day),
+            before,
             parsed.replace,
             read_addresses(parsed.extract, BEER_SHEVA_BOX),
             parsed.avoid or (),
@@ -619,6 +626,9 @@ def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> Non
         parser.error(str(error))
     write_replaced(parsed.day, entries)
     stubs = write_stubs(places, mappings, STUB_PREFIX)
+    for old, new in zip(before, entries, strict=True):
+        if old != new:
+            print(f"{old['reference']}: {old['address']} -> {new['address']}")
     print(
         f"replaced {len(parsed.replace)} addresses in {parsed.day}, and wrote {stubs} stubs to "
         f"{mappings}; write the matrix again"
@@ -841,4 +851,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 if __name__ == "__main__":
+    # A redirected output is cp1252 on Windows, which can't hold the Hebrew addresses it prints.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

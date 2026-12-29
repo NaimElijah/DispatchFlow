@@ -1,7 +1,10 @@
 import csv
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
@@ -944,7 +947,7 @@ def test_given_replace_with_another_mode_when_run_then_refused_and_no_file_chang
         run("--replace", row["ref"], "--extract", str(extract), "--day", str(day_folder),
             "--mappings", str(mappings), *extra)  # fmt: skip
 
-    assert "--replace" in capsys.readouterr().err
+    assert "--replace goes alone" in capsys.readouterr().err
     assert files_of(day_folder, mappings) == before
 
 
@@ -1063,7 +1066,7 @@ def test_given_a_house_an_earlier_round_missed_when_avoided_then_it_never_comes_
 
 
 def test_given_an_avoided_address_the_extract_lacks_when_replaced_then_refused_naming_it() -> None:
-    # A typing slip would otherwise avoid nothing, and the house that missed would come back.
+    # A slip that names no house would otherwise avoid nothing, and the one that missed come back.
     with pytest.raises(ValueError, match="הרימון 88, באר שבע is no address of the extract"):
         replace_addresses(
             [ROW_THAT_MISSED, ANOTHER_ROW], ["A"], [FARTHER_HOUSE], ["הרימון 88, באר שבע"]
@@ -1208,13 +1211,41 @@ def test_given_replace_in_another_folder_without_mappings_when_run_then_refused_
         run("--replace", "SYN-179-0001", "--extract", str(committed_copy.extract),
             "--day", str(committed_copy.day))  # fmt: skip
 
-    assert "--mappings" in capsys.readouterr().err
+    assert "needs --mappings" in capsys.readouterr().err
     assert files_of(committed_copy.day) == before
 
 
-def test_given_an_address_to_avoid_without_replace_when_run_then_refused(
-    capsys: pytest.CaptureFixture[str],
+def test_given_the_command_as_the_readme_gives_it_when_run_then_the_committed_day_and_stubs_move(
+    committed_copy: CommittedCopy, tmp_path: Path
 ) -> None:
+    # The README's call names neither --day nor --mappings, so both defaults have to be right. It
+    # runs as a process whose output is cp1252, as a redirected one is on Windows.
+    working_folder = tmp_path / "src" / "research"
+    shutil.copytree(committed_copy.day, working_folder / "demo")
+    stubs = tmp_path / "infra/deploy/wiremock/mappings/demo-day"
+    shutil.copytree(committed_copy.mappings, stubs)
+    old, new = committed_rows()[0]["address"], committed_copy.houses["SYN-179-0001"].text
+    command = [sys.executable, "-m", "dispatchflow_research.generator.demo_day"]
+
+    finished = subprocess.run(
+        [*command, "--replace", "SYN-179-0001", "--extract", str(committed_copy.extract)],
+        cwd=working_folder,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True,
+        check=False,
+    )
+
+    assert finished.returncode == 0, finished.stderr.decode(errors="replace")
+    assert rows_of(working_folder / "demo" / ORDERS_FILE)[0]["address"] == new
+    assert normalize(new) in stub_kinds(stubs)
+    assert f"SYN-179-0001: {old} -> {new}" in finished.stdout.decode().splitlines()
+
+
+def test_given_an_address_to_avoid_without_replace_when_run_then_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
     with pytest.raises(SystemExit):
         run("--avoid", "הרימון 8, באר שבע")
 
