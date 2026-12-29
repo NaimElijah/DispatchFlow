@@ -15,6 +15,9 @@ export type CustomerSearchResult = components['schemas']['CustomerSearchResult']
  */
 export const CUSTOMER_SEARCH_LIMIT = 20
 
+/** How long a search box waits after the last key before it searches, so a word costs one call. */
+export const CUSTOMER_SEARCH_DELAY_MS = 300
+
 /** The longest text the search takes: the address's length (ADR-106), as the contract caps it. */
 const SEARCH_TEXT_LENGTH = 200
 
