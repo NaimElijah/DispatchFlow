@@ -61,7 +61,7 @@ mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solv
 mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solve solve --runs 10
 ```
 
-The first writes the matrix, the second solves the day with seeds 1 to 10 under the 45-second
+The first writes the matrix, the second solves the day with seeds 1 to 10 under the 60-second
 limit, with the core's default settings, and prints each run's routes and drops, or why it failed. A
 matrix whose points no longer match the day is refused.
 

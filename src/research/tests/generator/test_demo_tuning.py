@@ -28,7 +28,7 @@ from dispatchflow_research.generator.fake_esri import normalize
 from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, stub_kinds
 
 SOLUTIONS = 10
-"""A small budget with no clock in it, stricter than the demo's 45 seconds: a fleet too tight for
+"""A small budget with no clock in it, stricter than the demo's 60 seconds: a fleet too tight for
 the day fails here first (ADR-184, #176)."""
 VALID_PRIORITIES = {"", "1", "2", "3", "4", "5"}
 """BR-53's priorities, and the blank cell that means 3."""

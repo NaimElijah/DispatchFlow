@@ -67,7 +67,7 @@ the pinned Python and uv run.
 | `just seed [YYYY-MM-DD]` | Loads `seed/day.json` into the empty database of the core at `DISPATCHFLOW_CORE_URL`, `http://127.0.0.1:8080` by default |
 | `mise exec -- uv run --locked python -m dispatchflow_research.generator --help` | A synthetic day's orders as CSV; write it under the root `data/`, which git ignores. Pass the full `israel-and-palestine-<pin>.osm.pbf`, never the `beer-sheva.osm.pbf` clip: the clip cuts town boundaries, and houses there are dropped silently |
 | `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]` | Re-dates the committed demo day in `demo/` into `data/demo/`, tomorrow in Israel by default, and rewrites the fake Esri's `demo-day/` stubs. `--generate --extract` draws a new day, for tuning only |
-| `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solve matrix`, or `solve` | Writes the demo day's `matrix.json` from OSRM's `table`, or solves the day with seeds 1 to 10 at 45 s each |
+| `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solve matrix`, or `solve` | Writes the demo day's `matrix.json` from OSRM's `table`, or solves the day with seeds 1 to 10 at 60 s each |
 
 The demo day in `demo/` is committed: change it only through the `demo_day` command, and its
 `matrix.json` through `demo_solve matrix`, which a moved point needs again. Then copy its
