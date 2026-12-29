@@ -7,14 +7,14 @@ import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
-import { AddShiftRow, type OpenShift } from './AddShiftRow.tsx'
-import { AddShiftContext } from './addShiftState.ts'
+import { AddShiftRow, type OpenShift } from './row/AddShiftRow.tsx'
+import { AddShiftContext } from './row/addShiftState.ts'
 import { driverName } from './driverName.ts'
 import classes from './RosterOnDate.module.css'
 import type { RosterEditing } from './rosterEditing.ts'
 import type { UnrosteredDriver } from './rosterRows.ts'
 import { RosterVehicleName } from './RosterTable.tsx'
-import { RowFormElement } from './RowForm.tsx'
+import { RowFormElement } from './row/RowForm.tsx'
 
 const columnHelper = createDataTableColumns<UnrosteredDriver>()
 

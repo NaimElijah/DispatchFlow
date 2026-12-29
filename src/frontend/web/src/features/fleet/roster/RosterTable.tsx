@@ -15,10 +15,10 @@ import { driverName } from './driverName.ts'
 import type { RosterEditing } from './rosterEditing.ts'
 import classes from './RosterOnDate.module.css'
 import type { RosterEntry } from './rosterQueries.ts'
-import { RosterRow } from './RosterRow.tsx'
+import { RosterRow } from './row/RosterRow.tsx'
 import { rosterVehicles, type RosteredDriver, type RosterVehicle } from './rosterRows.ts'
-import { useRosterRow } from './rosterRowState.ts'
-import { RowFormElement } from './RowForm.tsx'
+import { useRosterRow } from './row/rosterRowState.ts'
+import { RowFormElement } from './row/RowForm.tsx'
 
 const columnHelper = createDataTableColumns<RosteredDriver>()
 

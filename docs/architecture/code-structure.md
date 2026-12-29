@@ -760,9 +760,10 @@ src/frontend/web/
                          selection they share (selectionStore.ts), and the calls behind them
                          (planQueries.ts, usePlanDetails.ts, useOrdersOnDate.ts), fleet/
                          a date's roster in roster/, with its calls (rosterQueries.ts), what
-                         joins it to the drivers and vehicles it names (rosterRows.ts), a
-                         driver's row, which is a form (RosterRow.tsx, RowForm.tsx), what a save of
-                         one sends (rosterChanges.ts) and at which version (rosterVersions.ts), and
+                         joins it to the drivers and vehicles it names (rosterRows.ts), the
+                         versions its own changes made (rosterVersions.ts) and, in roster/row/, a
+                         driver's row, which is a form (RosterRow.tsx, RowForm.tsx), and what a
+                         save of one sends (rosterChanges.ts), and
                          the depots page in depots/, the vehicles page in vehicles/ and the
                          drivers page in drivers/, each with the form that adds and changes
                          one and its calls (depotQueries.ts, vehicleQueries.ts,

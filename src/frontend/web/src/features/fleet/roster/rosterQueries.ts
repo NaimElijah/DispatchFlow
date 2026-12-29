@@ -6,7 +6,7 @@ import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
 import { preconditionHeaders } from '../../../lib/versionedSave.ts'
 import { driversQueryKey } from '../../../lib/useDrivers.ts'
 import { fleetRegisterQueryKey } from '../../../lib/useFleetRegister.ts'
-import type { RosterChange } from './rosterChanges.ts'
+import type { RosterChange } from './row/rosterChanges.ts'
 import type { RosterEditing } from './rosterEditing.ts'
 import { useTellOfFailureAfterLeaving } from './useTellOfFailureAfterLeaving.ts'
 

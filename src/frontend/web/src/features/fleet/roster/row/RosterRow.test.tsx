@@ -3,17 +3,17 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
-import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
-import { isProblemCode } from '../../../lib/problemText.ts'
-import { codesInOperationTable } from '../../../test/contractTable.ts'
+import { LANGUAGE_STORAGE_KEY } from '../../../../lib/languageSetting.ts'
+import { isProblemCode } from '../../../../lib/problemText.ts'
+import { codesInOperationTable } from '../../../../test/contractTable.ts'
 import {
   accountIdOf,
   problem,
   startFleetCore,
   vehicleIdOf,
   type FleetWrite,
-} from '../../../test/fleetCore.ts'
-import { renderApp } from '../../../test/renderApp.tsx'
+} from '../../../../test/fleetCore.ts'
+import { renderApp } from '../../../../test/renderApp.tsx'
 import {
   cellsOf,
   DANA,
@@ -25,8 +25,8 @@ import {
   rosterTable,
   TOMORROW,
   vehicle,
-} from '../../../test/rosterFleet.ts'
-import { server } from '../../../test/server.ts'
+} from '../../../../test/rosterFleet.ts'
+import { server } from '../../../../test/server.ts'
 
 type User = ReturnType<typeof userEvent.setup>
 type Core = ReturnType<typeof startFleetCore>

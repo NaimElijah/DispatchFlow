@@ -2,11 +2,11 @@ import { Stack, Table, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import type { FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import type { FormResets } from '../../../components/form/formResets.ts'
-import { SchemaFormStateContext } from '../../../components/form/schemaFormState.ts'
-import type { FormSending } from '../../../components/form/useFormSending.ts'
-import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
-import type { FormReload } from '../useFormReload.ts'
+import type { FormResets } from '../../../../components/form/formResets.ts'
+import { SchemaFormStateContext } from '../../../../components/form/schemaFormState.ts'
+import type { FormSending } from '../../../../components/form/useFormSending.ts'
+import { ProblemMessage } from '../../../../components/ProblemMessage.tsx'
+import type { FormReload } from '../../useFormReload.ts'
 
 /** What a table's row that is a form is made of. */
 export interface RowFormProps<TValues extends FieldValues> {

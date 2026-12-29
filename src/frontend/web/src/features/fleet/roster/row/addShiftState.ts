@@ -1,7 +1,7 @@
 import type { AddShiftFormValues } from '@dispatchflow/schemas'
 import { createContext } from 'react'
 import type { Control } from 'react-hook-form'
-import type { FormSending } from '../../../components/form/useFormSending.ts'
+import type { FormSending } from '../../../../components/form/useFormSending.ts'
 
 /** What the cells of a driver's row need while their shift is being added. */
 export interface AddShiftState {

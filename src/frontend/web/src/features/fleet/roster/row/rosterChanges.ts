@@ -1,5 +1,5 @@
 import { NO_VEHICLE, type RosterRowFormValues } from '@dispatchflow/schemas'
-import type { RosterEntry } from './rosterQueries.ts'
+import type { RosterEntry } from '../rosterQueries.ts'
 
 /** What a dispatcher sets for one driver on a date. */
 export type RowChoices = Pick<RosterEntry, 'shift' | 'vehicle'>
