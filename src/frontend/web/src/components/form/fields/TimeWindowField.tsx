@@ -35,8 +35,8 @@ export interface TimeWindowFieldProps<TValues extends FieldValues, TParsed = TVa
  * reason. Once the form was sent, a change to either end checks the window again. A hint, such as
  * what leaving the window empty means, shows under the legend and describes the group.
  *
- * In a table's cell the pair stands on one line, from left to right in both languages, as a shift is
- * written in a cell that only shows it.
+ * In a table's cell the pair stands on one line, from left to right in both languages with a dash
+ * between, as a shift is written in a cell that only shows it.
  */
 export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>({
   control,
@@ -86,6 +86,7 @@ export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>(
           group={group}
           isInCell={isInCell}
         />
+        {isInCell && <span aria-hidden>–</span>}
         <TimeField
           control={control}
           name={end('end')}

@@ -1399,3 +1399,17 @@ describe('what a row says of its change', () => {
     ])
   })
 })
+
+test('GivenHebrew_WhenAShiftCanBeChanged_ThenItStillRunsFromLeftToRightWithADashBetween', async () => {
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+  startFleetCore({ ...FLEET, drivers: [DANA], rosters: { [TOMORROW]: [entry(1)] } })
+  renderApp({ path: ROSTER })
+
+  const shift = await screen.findByRole('group', { name: 'המשמרת של Dana Levi' })
+
+  const boxes = within(shift).getAllByRole<HTMLInputElement>('spinbutton')
+  expect(boxes.map(({ value }) => value)).toEqual(['06', '30', '15', '00'])
+  const pair = shift.querySelector('[data-in-cell]')
+  expect(pair?.getAttribute('dir')).toBe('ltr')
+  expect(shift.textContent).toContain('–')
+})

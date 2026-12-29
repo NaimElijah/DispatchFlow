@@ -8,6 +8,7 @@
 /* As wide as its boxes, so that it starts where the column does in both directions. */
 .ends[data-in-cell] {
   flex-wrap: nowrap;
+  align-items: center;
   inline-size: fit-content;
   gap: var(--mantine-spacing-xs);
 }
