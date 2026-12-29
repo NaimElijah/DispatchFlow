@@ -22,6 +22,8 @@ test('GivenACauseTheAppDoesNotKnow_WhenWorded_ThenAGenericTextShowsAndNeverTheCa
 
   // Names every object has, and one a later core may send.
   for (const cause of ['A_CAUSE_OF_A_LATER_RELEASE', 'toString', 'constructor']) {
-    expect(exclusionCauseText(t, cause), cause).toBe('The solve left this vehicle out.')
+    expect(exclusionCauseText(t, cause), cause).toBe(
+      'It was left out when the routes were planned.',
+    )
   }
 })

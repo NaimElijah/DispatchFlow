@@ -21,7 +21,7 @@ test('GivenEachReasonTheContractLists_WhenWorded_ThenBothLanguagesHaveTheirOwnTe
 // The screen has no limit to change (ADR-234).
 test('GivenASearchThatFoundNoRoutes_WhenWorded_ThenItSaysToSolveAgainAndNotWithALongerLimit', () => {
   for (const [language, nextStep] of [
-    ['en', 'Solve again. If it keeps happening, tell your administrator.'],
+    ['en', 'Plan the routes again. If it keeps happening, tell your administrator.'],
     ['he', 'יש לחשב שוב. אם זה חוזר, יש לפנות למנהל המערכת.'],
   ] as const) {
     const t = createI18n(language).getFixedT(language, 'planning')
@@ -36,8 +36,8 @@ test('GivenAReasonTheAppDoesNotKnow_WhenWorded_ThenAGenericTextShowsAndNeverTheR
   // Names every object has, and one a later core may send.
   for (const reason of ['A_REASON_OF_A_LATER_RELEASE', 'toString', 'constructor']) {
     expect(solveFailureText(t, reason), reason).toEqual({
-      text: 'The solve failed.',
-      nextStep: 'Solve again. If it keeps happening, tell your administrator.',
+      text: 'The routes could not be planned.',
+      nextStep: 'Plan the routes again. If it keeps happening, tell your administrator.',
     })
   }
 })

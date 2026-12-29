@@ -341,7 +341,7 @@ describe('the route cards', () => {
       // Another dispatcher solved it since, and every order was dropped.
       core.routes = []
       core.version += 1
-      await user.click(screen.getByRole('button', { name: 'Solve again' }))
+      await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
       await screen.findByText('No vehicle drives in this plan.')
 
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()

@@ -164,9 +164,9 @@ curl "http://localhost:8080/api/v1/orders?date=<YYYY-MM-DD>"
 ```
 
 However you stored the day, open http://localhost:5173/plans, which shows tomorrow's date. Press
-**Open a plan**, then **Solve**. The solve takes about as long as its time limit, 60 seconds, and the
-page then says "The plan is ready.", with the plan's figures, a card for each route, and the orders
-the solve dropped and why. Press a route's card to see its stops under the map. The map draws no
+**Open a plan**, then **Plan routes**. The solve takes about as long as its time limit, 60 seconds,
+and the page then says "The plan is ready.", with the plan's figures, a card for each route, and the
+orders the solve dropped and why. Press a route's card to see its stops under the map. The map draws no
 route yet (#228). The core answers the same plan:
 
 ```bash

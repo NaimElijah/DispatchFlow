@@ -194,7 +194,7 @@ describe('what a plan leaves out', () => {
 
     expect(await cardsIn('Vehicles left out')).toEqual([
       'V2Its start or end depot has no location.',
-      'A vehicle whose details could not be foundThe solve left this vehicle out.',
+      'A vehicle whose details could not be foundIt was left out when the routes were planned.',
     ])
     expect(screen.getByText('V2').tagName).toBe('BDI')
     // Beside its heading, the count of its own cards, not of the one dropped order's.
@@ -291,7 +291,7 @@ describe('what a plan leaves out', () => {
     core.version += 1
     const answer = holdTheAnswerOf(paths.orders, () => ({ date: PLAN_DATE, orders: core.orders }))
 
-    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+    await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
 
     expect(await screen.findByText('Loading its details…')).toBeDefined()
     expect(screen.queryByText('An order whose details could not be found')).toBeNull()
@@ -309,7 +309,7 @@ describe('what a plan leaves out', () => {
     core.dropped = [dropOf(placedSince, { kind: 'DISPLACED' })]
     core.version += 1
 
-    await user.click(screen.getByRole('button', { name: 'Solve again' }))
+    await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
 
     expect(await screen.findByText('BS-1061')).toBeDefined()
     expect(screen.queryByText('BS-1047')).toBeNull()
@@ -363,7 +363,7 @@ describe('what a plan leaves out', () => {
     renderApp({ path: PLAN_PATH })
     expect(await screen.findByText('BS-1047')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Solve again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan routes again' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Dropped orders' })).toBeNull())
     // An order placed since the list was read is dropped in place of the first.
     const placedSince = '0193a5b0-0000-7000-8000-000000001060'

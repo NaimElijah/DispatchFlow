@@ -53,12 +53,13 @@ list it apart.
 The observer sheet records, for each one: where the participant looked first, each wrong place they
 tried, in order, and whether they found it unaided.
 
-- the planning screen, and on it the solve control;
+- the planning screen, and on it the button *Plan routes* (חישוב מסלולים);
 - the list of dropped orders;
 - the stop list of the route that serves the card's customer.
 
 **If the solve fails,** the screen shows its reason ([#225][I-225]). Record the reason, and let the
-participant solve once more. If it fails again, end the task. It is *not scored*: DispatchFlow
+participant press the button once more: *Plan routes*, or *Plan routes again* (חישוב מסלולים שוב) when
+the plan already holds routes. If it fails again, end the task. It is *not scored*: DispatchFlow
 failed, not the participant.
 
 ## Before the next step
@@ -86,7 +87,7 @@ plan §10](../study-plan.md#10-data-handling)).
 
 | Screen | Looked first | Wrong places, in order | Found unaided |
 |---|---|---|---|
-| Planning screen and the solve control | | | |
+| Planning screen and *Plan routes* (חישוב מסלולים) | | | |
 | Dropped orders | | | |
 | The customer's stop list | | | |
 
