@@ -9,36 +9,32 @@ import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { todayInIsrael, type DeliveryDate } from '../../../lib/deliveryDate.ts'
+import { bodyOf, isRefusedWith, type Answer } from '../../../lib/coreCalls.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useDrivers } from '../../../lib/useDrivers.ts'
 import { useFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { FillOutcome } from './FillOutcome.tsx'
 import classes from './RosterOnDate.module.css'
-import { useDayRoster, useFillRoster } from './rosterQueries.ts'
+import { useDayRoster, useFillRoster, type DayRoster, type FilledRoster } from './rosterQueries.ts'
+import type { RosterEditing } from './rosterEditing.ts'
 import { figuresOf, joinRoster, namesUnknown } from './rosterRows.ts'
 import { RosterTable } from './RosterTable.tsx'
 import { RosterTiles } from './RosterTiles.tsx'
+import { createRosterVersions } from './rosterVersions.ts'
 import { UnrosteredDrivers } from './UnrosteredDrivers.tsx'
 
-/** Whether the core refused a change because its date has passed (BR-142). */
-function isDateInPast(error: Error | null): boolean {
-  return (
-    error instanceof RequestError &&
-    error.failure.kind === 'refused' &&
-    error.failure.problem.code === 'DATE_IN_PAST'
-  )
-}
-
 /**
- * One date's roster: the drivers who work, their figures, the drivers who aren't on it yet, and the
- * button that fills it from the drivers' defaults (FR-54, FR-189).
+ * One date's roster: the drivers who work, each with a shift and a vehicle to change, their figures,
+ * the drivers who aren't on it yet, and the button that fills it from the drivers' defaults (FR-54,
+ * FR-189).
  *
  * A past date is shown read-only, with a line that says why (BR-142). Today is read once, as the date
  * opens, so when midnight passes meanwhile the core's refusal makes the page read-only, and the focus
  * goes from the button that is gone to that line.
  *
  * It joins three reads, which don't end together. A roster that names a driver or a vehicle the others
- * don't have yet stays hidden while one of the three is on its way or has failed.
+ * don't have yet stays hidden while one of the three is on its way or has failed. The rows shown last
+ * stay in place under it, so a change typed in one of them is still there when the roster shows.
  */
 export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('fleet')
@@ -49,11 +45,18 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const drivers = useDrivers()
   const register = useFleetRegister()
   const filling = useFillRoster(date)
+  const [lastFill, setLastFill] = useState<FilledRoster>()
+  // What the last fill did stays while another is on its way, so the page doesn't jump twice.
+  const fillOutcome = filling.isPending ? lastFill : filling.data
   const fillButton = useRef<HTMLButtonElement>(null)
   const pastNotice = useRef<HTMLDivElement>(null)
   const rosterCard = useRef<HTMLElement>(null)
+  const unrosteredCard = useRef<HTMLElement>(null)
+  const [versions] = useState(createRosterVersions)
+  const [added, setAdded] = useState<string>()
+  const [passedOnSave, setPassedOnSave] = useState(false)
 
-  const passedMeanwhile = isDateInPast(filling.error)
+  const passedMeanwhile = passedOnSave || isRefusedWith(filling.error, 'DATE_IN_PAST')
   const isPast = date < today || passedMeanwhile
   useEffect(() => {
     if (passedMeanwhile) {
@@ -65,7 +68,11 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const joinedAsRead = useMemo(
     () =>
       roster.data && drivers.data && register.data
-        ? joinRoster(roster.data, drivers.data, register.data)
+        ? {
+            ...joinRoster(bodyOf(roster.data), drivers.data, register.data),
+            read: roster.data,
+            register: register.data,
+          }
         : undefined,
     [roster.data, drivers.data, register.data],
   )
@@ -74,12 +81,16 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const failedRead = reads.find(({ error }) => error !== null)
   const areReadsCurrent = !isReading && failedRead === undefined
   // A fill is stored, but the roster couldn't be read again since.
-  const isFromBeforeFill = filling.isSuccess && roster.dataUpdatedAt < filling.submittedAt
+  const isFromBeforeFill = filling.isSuccess && roster.dataUpdatedAt === filling.data.lastReadAt
   const isShown =
     joinedAsRead !== undefined &&
     !isFromBeforeFill &&
     (areReadsCurrent || !namesUnknown(joinedAsRead))
   const joined = isShown ? joinedAsRead : undefined
+  const [lastShown, setLastShown] = useState(joined)
+  if (joined !== undefined && joined !== lastShown) {
+    setLastShown(joined)
+  }
   const figures = useMemo(() => joined && figuresOf(joined.rows), [joined])
 
   const fillFailure =
@@ -96,11 +107,34 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
     }
   }
 
+  const reread = async (): Promise<Answer<DayRoster> | undefined> => {
+    const [rosterRead, driversRead, registerRead] = await Promise.all([
+      roster.refetch(),
+      drivers.refetch(),
+      register.refetch(),
+    ])
+    return rosterRead.isSuccess && driversRead.isSuccess && registerRead.isSuccess
+      ? rosterRead.data
+      : undefined
+  }
+  const editing: RosterEditing | undefined = lastShown && {
+    date,
+    isPast,
+    read: lastShown.read,
+    register: lastShown.register,
+    versions,
+    reread,
+    onDatePassed: () => setPassedOnSave(true),
+  }
+
   const fill = () => {
     // The failure's own button goes away as the fill starts, so the focus moves to the one that stays.
     fillButton.current?.focus()
     if (!filling.isPending) {
-      filling.mutate()
+      filling.mutate(undefined, {
+        onSuccess: setLastFill,
+        onError: () => setLastFill(undefined),
+      })
     }
   }
 
@@ -128,15 +162,21 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
         }
       >
         {!isPast && (
-          <Button
-            ref={fillButton}
-            disabled={joinedAsRead === undefined}
-            aria-busy={filling.isPending}
-            leftSection={filling.isPending ? <Loader size="xs" color="white" /> : undefined}
-            onClick={fill}
-          >
-            {t('roster.fill')}
-          </Button>
+          <>
+            <Button
+              ref={fillButton}
+              variant="default"
+              disabled={joinedAsRead === undefined}
+              aria-busy={filling.isPending}
+              leftSection={filling.isPending ? <Loader size="xs" color="brand" /> : undefined}
+              onClick={fill}
+            >
+              {t('roster.fill')}
+            </Button>
+            <Button disabled={joined === undefined} onClick={() => unrosteredCard.current?.focus()}>
+              {t('roster.addDriver')}
+            </Button>
+          </>
         )}
       </PageHeader>
       {isPast && (
@@ -158,9 +198,9 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
       )}
       {/* Always there, so a screen reader announces what each fill did. */}
       <div aria-live="polite" className={classes.outcome}>
-        {filling.data !== undefined && drivers.data && register.data && (
+        {fillOutcome !== undefined && drivers.data && register.data && (
           <FillOutcome
-            outcome={filling.data}
+            outcome={fillOutcome}
             drivers={drivers.data.drivers}
             vehicles={register.data.vehicles}
             areRecordsCurrent={areReadsCurrent}
@@ -181,13 +221,39 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
             />
           )}
           {!isShown && isReading && <Text>{t('roster.loading')}</Text>}
-          {joined !== undefined && <RosterTable rows={joined.rows} />}
+          {lastShown !== undefined && editing !== undefined && (
+            // The fields stand outside their `<form>`, so the browser is asked here what `SchemaForm`
+            // asks it on its own.
+            <div hidden={!isShown} spellCheck={false} writingsuggestions="false">
+              <RosterTable
+                rows={lastShown.rows}
+                editing={editing}
+                added={added}
+                onNothingLeft={() => rosterCard.current?.focus()}
+              />
+            </div>
+          )}
         </Stack>
       </Card>
       {figures !== undefined && figures.driversOnShift > 0 && <RosterTiles figures={figures} />}
-      {joined !== undefined && !isPast && joined.unrostered.length > 0 && (
-        <Card>
-          <UnrosteredDrivers unrostered={joined.unrostered} />
+      {lastShown !== undefined && editing !== undefined && !isPast && (
+        <Card
+          ref={unrosteredCard}
+          tabIndex={-1}
+          aria-label={t('roster.notOnDate')}
+          hidden={!isShown}
+          spellCheck={false}
+          writingsuggestions="false"
+        >
+          <UnrosteredDrivers
+            unrostered={lastShown.unrostered}
+            editing={editing}
+            onRostered={(accountId) => {
+              // Their row takes it from here, unless the roster couldn't be read again.
+              rosterCard.current?.focus()
+              setAdded(accountId)
+            }}
+          />
         </Card>
       )}
     </Stack>

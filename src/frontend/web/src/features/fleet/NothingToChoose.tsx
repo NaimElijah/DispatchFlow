@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TextLink } from '../../components/TextLink.tsx'
 
-/** What stands in an add form's place. */
+/** What stands in a form's place. */
 export interface NothingToChooseProps {
   /** What the form needs and there is none of, and what to do about it, already translated. */
   readonly text: string
@@ -13,7 +13,7 @@ export interface NothingToChooseProps {
 }
 
 /**
- * What stands in an add form's place while a choice it requires has nothing to offer, such as a
+ * What stands in the place of a form, one that adds or one that changes, while a choice it requires has nothing to offer, such as a
  * vehicle's depot (BR-40). It says so, and focus goes to the link that leads to where one is added,
  * or to the cancel button when no page adds one.
  */

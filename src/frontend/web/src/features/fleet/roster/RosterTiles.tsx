@@ -20,7 +20,11 @@ export function RosterTiles({ figures }: { readonly figures: RosterFigures }) {
           label={t('roster.tiles.depot')}
           value={name}
           note={
-            hours ? <bdi>{formatTimeRange(hours.opens, hours.closes)}</bdi> : t('depots.noHours')
+            hours ? (
+              <bdi>{formatTimeRange(hours.opens, hours.closes)}</bdi>
+            ) : (
+              t('roster.tiles.noHours')
+            )
           }
         />
       ))}

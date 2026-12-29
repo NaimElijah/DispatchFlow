@@ -39,7 +39,7 @@ They are in `src/frontend/web/src/components/`.
 | `Card` | Every box of content. Its `tone` tints it: `good`, `warning` or `refused`. `outlineColour` outlines the chosen one, such as a route's card in its route's colour |
 | `StatusBadge` | A state in a small pill, always in words, or how many cards a heading has |
 | `NumberTiles`, `NumberTile` | The figures that sum a screen up, each with its name and an optional second line |
-| `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused`; `onRowClick` lets a row be chosen, with a button in one of its cells for the keyboard. It scrolls in a box of its own when it is too wide, so put no scrolling box around it |
+| `DataTable` | Every list of rows. `markOf` marks a row as `selected` or `refused`; `onRowClick` lets a row be chosen, with a button in one of its cells for the keyboard; `aroundRow` puts something around a row, such as a form's state and its refusal under it. It scrolls in a box of its own when it is too wide, so put no scrolling box around it |
 | Mantine's `Button` | The page's one main action is filled. The others are `variant="default"` |
 | Mantine's `Alert` | A message about what just happened: `color="green"`, `"yellow"` or `"red"` |
 

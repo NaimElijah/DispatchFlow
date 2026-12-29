@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { driverSchema, driverSchemaFor, type DriverFormValues } from './driver.ts'
-import { refusalOf } from './refusals.ts'
+import { refusalOf } from '../refusals.ts'
 
 const DRIVER: DriverFormValues = {
   accountId: '0190a5e2-0000-7000-8000-000000000201',

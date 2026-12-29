@@ -13,7 +13,7 @@ export interface RosterVehicle {
 }
 
 /** A driver on the date's roster, with the records the roster names by ID alone. */
-export interface RosterRow {
+export interface RosteredDriver {
   readonly entry: RosterEntry
   /** `undefined` when the drivers read don't have them. */
   readonly driver: Driver | undefined
@@ -31,32 +31,41 @@ export interface UnrosteredDriver {
 /** A date's roster joined with the drivers and the vehicles it names. */
 export interface JoinedRoster {
   /** Every rostered driver, whatever their status, in the order they were rostered. */
-  readonly rows: readonly RosterRow[]
+  readonly rows: readonly RosteredDriver[]
   /** The active drivers who aren't on the date yet, in the order they were registered. */
   readonly unrostered: readonly UnrosteredDriver[]
+}
+
+/** The register's vehicles with their depots, by the vehicle's ID, retired ones included. */
+export function rosterVehicles({
+  depots,
+  vehicles,
+}: FleetRegister): ReadonlyMap<string, RosterVehicle> {
+  const depotsById = new Map(depots.map((depot) => [depot.depotId, depot]))
+  return new Map(
+    vehicles.map((vehicle) => [
+      vehicle.vehicleId,
+      {
+        vehicle,
+        startDepot: depotsById.get(vehicle.startDepotId),
+        endDepot: depotsById.get(vehicle.endDepotId),
+      },
+    ]),
+  )
 }
 
 /** Joins a date's roster with the drivers and the fleet register, which it names by ID alone. */
 export function joinRoster(
   { entries }: DayRoster,
   { drivers }: Drivers,
-  { depots, vehicles }: FleetRegister,
+  register: FleetRegister,
 ): JoinedRoster {
-  const depotsById = new Map(depots.map((depot) => [depot.depotId, depot]))
-  const vehiclesById = new Map(vehicles.map((vehicle) => [vehicle.vehicleId, vehicle]))
+  const vehiclesById = rosterVehicles(register)
   const driversById = new Map(drivers.map((driver) => [driver.accountId, driver]))
   const rostered = new Set(entries.map(({ accountId }) => accountId))
 
-  const assignedTo = ({ vehicle: choice }: RosterEntry): RosterVehicle | undefined => {
-    const vehicle = choice.kind === 'ASSIGNED' ? vehiclesById.get(choice.vehicleId) : undefined
-    return (
-      vehicle && {
-        vehicle,
-        startDepot: depotsById.get(vehicle.startDepotId),
-        endDepot: depotsById.get(vehicle.endDepotId),
-      }
-    )
-  }
+  const assignedTo = ({ vehicle }: RosterEntry): RosterVehicle | undefined =>
+    vehicle.kind === 'ASSIGNED' ? vehiclesById.get(vehicle.vehicleId) : undefined
 
   return {
     rows: entries.map((entry) => ({
@@ -66,7 +75,7 @@ export function joinRoster(
     })),
     unrostered: drivers
       .filter(({ active, accountId }) => active && !rostered.has(accountId))
-      .map((driver) => ({ driver, vehicle: vehiclesById.get(driver.defaultVehicleId) })),
+      .map((driver) => ({ driver, vehicle: vehiclesById.get(driver.defaultVehicleId)?.vehicle })),
   }
 }
 
@@ -100,7 +109,7 @@ function isUsable({ vehicle, startDepot, endDepot }: RosterVehicle): boolean {
  * Sums up the drivers on shift, those whose status is `ACTIVE` (ADR-062), with a vehicle or without
  * one, and of their vehicles the ones a solve could use.
  */
-export function figuresOf(rows: readonly RosterRow[]): RosterFigures {
+export function figuresOf(rows: readonly RosteredDriver[]): RosterFigures {
   const onShift = rows.filter(({ entry }) => entry.status === 'ACTIVE')
   const vehicles = onShift.flatMap(({ assigned }) =>
     assigned !== undefined && isUsable(assigned) ? [assigned] : [],

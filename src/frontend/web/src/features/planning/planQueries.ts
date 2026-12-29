@@ -1,6 +1,13 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, isRefused, type Answer } from '../../lib/coreCalls.ts'
+import {
+  answerOf,
+  bodyOf,
+  isBug,
+  isRefused,
+  isRefusedWith,
+  type Answer,
+} from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
 import { useVersionedSave } from '../../lib/versionedSave.ts'
@@ -88,7 +95,7 @@ export function useOpenPlan(date: DeliveryDate) {
     // A returned promise keeps the button busy until the plan shows in its place.
     onSuccess: readPlansAgain,
     onError: (error) => {
-      if (hasCode(error, 'PLAN_ALREADY_EXISTS')) {
+      if (isRefusedWith(error, 'PLAN_ALREADY_EXISTS')) {
         return readPlansAgain()
       }
       if (mayBeStored(error)) {
@@ -109,14 +116,6 @@ function mayBeStored(error: Error): boolean {
   return (
     error instanceof RequestError &&
     (error.failure.kind === 'unexpected' || error.failure.kind === 'network')
-  )
-}
-
-function hasCode(error: Error, code: string): boolean {
-  return (
-    error instanceof RequestError &&
-    error.failure.kind === 'refused' &&
-    error.failure.problem.code === code
   )
 }
 

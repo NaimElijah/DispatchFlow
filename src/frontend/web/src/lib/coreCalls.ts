@@ -151,6 +151,15 @@ export function isRefused(error: Error | null): boolean {
   return error instanceof RequestError && error.failure.kind === 'refused'
 }
 
+/** Whether the core refused a call for this one reason, by its code, such as `DATE_IN_PAST`. */
+export function isRefusedWith(error: Error | null, code: string): boolean {
+  return (
+    error instanceof RequestError &&
+    error.failure.kind === 'refused' &&
+    error.failure.problem.code === code
+  )
+}
+
 /** The most times a read is tried again: TanStack Query's own default. */
 const READ_RETRIES = 3
 
