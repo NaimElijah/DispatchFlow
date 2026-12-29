@@ -92,7 +92,7 @@ interface VehicleFormProps {
 
 /** What the add form takes beside {@link VehicleFormProps}. */
 export interface AddVehicleFormProps extends VehicleFormProps {
-  /** The register's `ETag` as the form opens. */
+  /** The register's newest `ETag`. The form sends the one it opens with, until it is reloaded. */
   readonly etag: string | null
 }
 

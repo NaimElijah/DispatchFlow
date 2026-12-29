@@ -36,8 +36,9 @@ enterprise-scale fleets.
 > sends to the optimizer. The web app's planning
 > page opens a date's plan, requests its solve, follows it and lists the orders it dropped with their
 > reasons, its flagged-addresses page lists the flagged customers and says how many lookups still wait, its location page drags
-> one's location into place, its customer form registers a customer, its depots and
-> vehicles pages list the depots and the vehicles and add or change one, its order form finds a
+> one's location into place, its customer form registers a customer, its depots, vehicles and
+> drivers pages list the depots, the vehicles and the drivers and add or change one, its roster page shows
+> who drives what on a date and fills it from the drivers' defaults, its order form finds a
 > customer and places an order, and its import screen uploads an orders file, shows its
 > rejected rows with their reasons, and confirms or discards it. A solve plans the orders placed on a date with the depots and vehicles
 > in the fleet register and the drivers on that date's roster (#210, #211). Under `just dev` a solve
@@ -119,10 +120,9 @@ database, for tomorrow or the date you give it: a depot, 5 vehicles with their d
 roster, and 20 customers in Be'er Sheva with an order each
 ([ADR-221](docs/ADRs/ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md)).
 
-Or store a day of your own. The web app adds depots and vehicles, under *Fleet*, but it has no screen
-yet for drivers or the date's roster, and it doesn't show the IDs the next commands need, so use the
-API: a depot, a vehicle that starts and ends there, a driver for one of the seeded Driver accounts
-with that vehicle by default, and the date's roster, filled from the drivers' defaults:
+Or store a day of your own. It needs a depot, a vehicle that starts and ends there, a driver for one of
+the seeded Driver accounts with that vehicle by default, and the date's roster, filled from the
+drivers' defaults. Do all four in the web app, under *Fleet*, or with the API:
 
 ```bash
 # A depot: the answer's depotId is its ID, and its ETag, "0", the fleet register's version.
@@ -303,12 +303,12 @@ adapters depend on the domain.
 
 The core's optimizer client calls the optimizer's `POST /v1/solve`, and the web app's planning screen,
 its list of flagged addresses, its location page, its customer form, its depots page, its vehicles
-page, its order form and its import screen call the core.
+page, its drivers page, its roster page, its order form and its import screen call the core.
 Today the optimizer answers its two health probes, and solves a day at `POST /v1/solve`, in a worker process of its own, with an OR-Tools
 solver for daily capacity and time, whose solution its `Solve` use case judges; the core its health probe and the client API's first thirty-two operations: `listPlansOnDate`, `openPlan`,
 `getPlan`, `requestSolve`, `getSolveProgress`, `getRouteShape`, `placeCustomerLocation`, `registerCustomer`, `searchCustomers`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeOrder`, `listOrdersOnDate`, `getFleetRegister`, `addDepot`, `changeDepot`, `changeDepotHours`, `addVehicle`, `changeVehicle`, `listDrivers`, `registerDriver`, `changeDriverDetails`, `listUnlinkedDriverAccounts`, `getDayRoster`, `fillDayRoster`, `changeShift`, `assignVehicle`, `unassignVehicle`, `previewOrderImport`, `getOrderImport`, `confirmOrderImport` and `discardOrderImport`; the web app its shell (a top bar, routes, and English, or Hebrew right to left
 at a switch in the bar, and a map of Be'er Sheva from our own tiles on the planning screen), where that screen opens a date's plan, requests its solve, follows it and shows its figures, its routes with their stops, the orders it dropped and the vehicles it left out, the list of flagged addresses, the location page that drags a
-flagged customer's location into place, the customer form, the depots and vehicles pages that list the depots and the vehicles and add or change one, the order form, and the import screen that uploads an orders file, shows its preview and confirms or discards it, all eight through
+flagged customer's location into place, the customer form, the depots, vehicles and drivers pages that list the depots, the vehicles and the drivers and add or change one, the roster page that shows a date's roster and fills it from the drivers' defaults, the order form, and the import screen that uploads an orders file, shows its preview and confirms or discards it, all ten through
 a client of the core generated from the contract; and the phone app a heading. The domain layers, in the core and in the optimizer, are
 built and tested; their application layers are declared, and only the use cases
 [architecture.md](docs/architecture/architecture.md) names are built.

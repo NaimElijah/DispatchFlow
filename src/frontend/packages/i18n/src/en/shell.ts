@@ -24,6 +24,8 @@ export const shell = {
     fleet: 'Fleet',
     depots: 'Depots',
     vehicles: 'Vehicles',
+    drivers: 'Drivers',
+    roster: 'Roster',
   },
   deliveryDate: {
     shown: 'Delivery date: {{date}}',

@@ -1,5 +1,5 @@
 import { z } from './zod.ts'
-import { choice, DIRECTION_MARKS, requiredText, volumeLitres, weightKg } from './fields.ts'
+import { choice, requiredText, volumeLitres, weightKg, withoutDirectionMarks } from './fields.ts'
 import { refusal } from './refusals.ts'
 
 /** The longest name a vehicle can have: the shared kernel's limit for a name (ADR-106). */
@@ -18,7 +18,7 @@ const PLATE = /^[A-Za-z0-9]{1,10}$/
  */
 const plate = z
   .string()
-  .overwrite((text) => text.replaceAll(DIRECTION_MARKS, ''))
+  .overwrite(withoutDirectionMarks)
   .trim()
   .refine((text) => text !== '', { ...refusal('REQUIRED'), abort: true })
   .refine((text) => PLATE.test(text.replaceAll(SEPARATORS, '')), refusal('INVALID_PLATE'))
