@@ -383,13 +383,26 @@ class ImportRowParserTest {
         });
     }
 
+    /** The demo's bad row is spreadsheet row 15, its priority written as 7, and the only one (#222). */
     @Test
-    void GivenTheDemoFile_WhenParsed_ThenEveryRowPassesItsChecks() {
-        List<ImportRow> parsed =
+    void GivenTheDemoFile_WhenParsed_ThenRow15AloneIsRefusedForItsPriority() {
+        List<ImportRow> rows =
                 rowsOf("/import/demo-day.csv").stream().map(parser::parse).toList();
 
-        assertThat(parsed).hasSize(60).allSatisfy(row -> assertThat(row).isInstanceOf(ImportRow.Parsed.class));
-        assertThat(parsed.stream().map(row -> ((ImportRow.Parsed) row).line().order()))
+        assertThat(rows).hasSize(60);
+        assertThat(rows)
+                .filteredOn(row -> !(row instanceof ImportRow.Parsed))
+                .singleElement()
+                .isInstanceOfSatisfying(ImportRow.Unreadable.class, bad -> {
+                    assertThat(bad.number()).isEqualTo(RowNumber.of(15));
+                    assertThat(bad.fieldErrors())
+                            .containsExactly(new FieldRefused(PRIORITY, FieldRefusal.PRIORITY_OUT_OF_RANGE));
+                });
+        List<ImportRow.Parsed> parsed = rows.stream()
+                .filter(ImportRow.Parsed.class::isInstance)
+                .map(ImportRow.Parsed.class::cast)
+                .toList();
+        assertThat(parsed.stream().map(row -> row.line().order()))
                 .allSatisfy(order -> {
                     assertThat(order.window()).isPresent();
                     assertThat(order.reference()).isPresent();
@@ -399,9 +412,7 @@ class ImportRowParserTest {
                 .filteredOn(Priority.of(3)::equals)
                 .as("37 rows of priority 3 and 4 blank ones, which mean 3 (BR-53)")
                 .hasSize(41);
-        assertThat(parsed.stream()
-                        .map(row -> ((ImportRow.Parsed) row).line().date())
-                        .distinct())
+        assertThat(parsed.stream().map(row -> row.line().date()).distinct())
                 .hasSize(1);
     }
 
